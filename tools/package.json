@@ -1,0 +1,11 @@
+{
+  "name": "@xj/tools",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build-config": "tsx src/buildConfig.ts",
+    "import-assets": "tsx src/importAssets.ts"
+  },
+  "dependencies": { "@xj/shared": "*", "yaml": "^2.6.0" }
+}

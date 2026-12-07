@@ -1,0 +1,9 @@
+{
+  "name": "@xj/server",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "tsx watch src/main.ts", "start": "tsx src/main.ts" },
+  "dependencies": { "@xj/shared": "*", "ws": "^8.18.0" },
+  "devDependencies": { "@types/ws": "^8.5.0" }
+}

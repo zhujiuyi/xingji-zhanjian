@@ -1,0 +1,20 @@
+{
+  "name": "xingji-zhanjian",
+  "private": true,
+  "type": "module",
+  "workspaces": ["shared", "server", "client", "tools"],
+  "scripts": {
+    "dev": "concurrently -k -n server,client -c cyan,magenta \"npm:dev -w server\" \"npm:dev -w client\"",
+    "test": "vitest run",
+    "typecheck": "tsc -p shared --noEmit && tsc -p server --noEmit && tsc -p client --noEmit && tsc -p tools --noEmit",
+    "build:config": "npm run build-config -w tools",
+    "import:assets": "npm run import-assets -w tools"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "concurrently": "^9.1.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}
