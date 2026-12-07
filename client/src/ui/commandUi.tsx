@@ -1,0 +1,139 @@
+import { loadConfigPack } from '@xj/shared/config/pack';
+import type { Attitude } from '@xj/shared/protocol/messages';
+import * as act from '../game/actions';
+import { useUi } from '../state/store';
+import { world } from '../state/world';
+
+const pack = loadConfigPack();
+const ORDER: Record<string, string> = { idle: '待命', follow: '跟随', attack: '攻击', moveTo: '移动', retreat: '撤退' };
+const ATT: Record<Attitude, string> = { aggressive: '激进', balanced: '均衡', cautious: '保守' };
+
+function sideHp(owner: (s: { owner: string | null; side: string }) => boolean) {
+  let hp = 0;
+  let ships = 0;
+  for (const sq of useUi.getState().squadrons) {
+    if (!owner(sq)) continue;
+    for (const id of sq.shipIds) {
+      const e = world.entities.get(id);
+      if (!e?.hp) continue;
+      ships++;
+      hp += e.hp.shield + e.hp.armor + e.hp.structure;
+    }
+  }
+  return { hp, ships };
+}
+
+/** 顶部战况条：双方兵力对比（按总血量）、舰数。 */
+export function BattleBar() {
+  useUi((s) => s.tick);
+  const mine = sideHp((s) => s.side === 'player');
+  const foe = sideHp((s) => s.side === 'unflagged');
+  const total = Math.max(1, mine.hp + foe.hp);
+  return (
+    <div className="battlebar">
+      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+        <span style={{ color: 'var(--ok)' }}>我方 {mine.ships} 艘</span>
+        <span style={{ color: 'var(--text2)' }}>指挥视角 · Tab 返回</span>
+        <span style={{ color: 'var(--danger)' }}>敌方 {foe.ships} 艘</span>
+      </div>
+      <div className="bar">
+        <div style={{ width: `${(100 * mine.hp) / total}%`, background: 'var(--ok)' }} />
+        <div style={{ flex: 1, background: 'var(--danger)' }} />
+      </div>
+    </div>
+  );
+}
+
+/** 左侧中队列表：单击选中，双击选中并把镜头移过去。 */
+export function SquadList({ onFocus }: { onFocus: (ids: number[]) => void }) {
+  useUi((s) => s.tick);
+  const squads = useUi((s) => s.squadrons).filter((q) => q.owner === world.playerName);
+  const sel = useUi((s) => s.cmdSelection);
+  const groups = useUi((s) => s.groups);
+  const groupOf = (id: number) =>
+    Object.entries(groups)
+      .filter(([, ids]) => ids.includes(id))
+      .map(([g]) => g)
+      .join(',');
+  return (
+    <div className="squadlist">
+      <table className="grid">
+        <thead>
+          <tr>
+            <th>中队</th>
+            <th>舰型 × 数量</th>
+            <th>血量</th>
+            <th>指令</th>
+            <th>组</th>
+          </tr>
+        </thead>
+        <tbody>
+          {squads.map((q) => {
+            let hp = 0;
+            let max = 0;
+            for (const id of q.shipIds) {
+              const e = world.entities.get(id);
+              if (e?.hp && e.hpMax) {
+                hp += e.hp.shield + e.hp.armor + e.hp.structure;
+                max += e.hpMax.shield + e.hpMax.armor + e.hpMax.structure;
+              }
+            }
+            return (
+              <tr
+                key={q.id}
+                className={sel.includes(q.id) ? 'sel' : ''}
+                onClick={(e) => {
+                  const ui = useUi.getState();
+                  ui.set({ cmdSelection: e.shiftKey ? [...new Set([...ui.cmdSelection, q.id])] : [q.id] });
+                }}
+                onDoubleClick={() => {
+                  useUi.getState().set({ cmdSelection: [q.id] });
+                  onFocus([q.id]);
+                }}
+              >
+                <td>{q.name}</td>
+                <td>
+                  {pack.names[q.shipType] ?? q.shipType} × {q.shipIds.length}
+                </td>
+                <td className="mono">{max ? Math.round((100 * hp) / max) : 0}%</td>
+                <td>
+                  {ORDER[q.order.kind]} · {ATT[q.attitude]}
+                </td>
+                <td className="mono">{groupOf(q.id)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div style={{ padding: 6, color: 'var(--text3)', fontSize: 12 }}>
+        左键选中 · 拖框多选 · 右键下令 · Alt+数字 编组 · 数字 选组
+      </div>
+    </div>
+  );
+}
+
+/** 底部指挥面板：交战态度、撤退。 */
+export function CommandPanel() {
+  const sel = useUi((s) => s.cmdSelection);
+  const squads = useUi((s) => s.squadrons);
+  const current = squads.find((s) => s.id === sel[0])?.attitude;
+  return (
+    <div className="cmdpanel">
+      <span style={{ color: 'var(--text2)' }}>已选 {sel.length} 个中队</span>
+      {(Object.keys(ATT) as Attitude[]).map((a) => (
+        <button key={a} className={current === a ? 'active' : ''} disabled={!sel.length} onClick={() => void act.setStance(sel, a)}>
+          {ATT[a]}
+        </button>
+      ))}
+      <button disabled={!sel.length} onClick={() => void act.commandOrder(sel, { kind: 'retreat' })}>
+        撤退
+      </button>
+      <button
+        disabled={!sel.length || world.myShipId == null}
+        onClick={() => world.myShipId != null && void act.commandOrder(sel, { kind: 'follow', shipId: world.myShipId })}
+      >
+        跟随我
+      </button>
+    </div>
+  );
+}

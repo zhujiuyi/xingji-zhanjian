@@ -14,7 +14,7 @@ import { combatStep, type CombatContext } from './combat';
 import type { BeaconEntity, CelestialEntity, Entity, ShipEntity, Side } from './entity';
 import { isShip } from './entity';
 import { moveShips, validateMove } from './movement';
-import type { SystemLayout } from './systemLayout';
+import type { SystemLayout } from '@xj/shared/world/lifeng';
 import * as targeting from './targeting';
 import * as modulesApi from './modules';
 import type { AiHooks } from './hooks';
@@ -263,7 +263,7 @@ export class StarSystem {
 
   motionOf(e: Entity): EntityMotion {
     if (!isShip(e)) {
-      return { id: e.id, pos: e.pos, vel: e.vel, cmd: { kind: 'stop' }, state: 'idle', speedFrac: 0 };
+      return { id: e.id, pos: e.pos, vel: e.vel, cmd: { kind: 'stop' }, state: 'idle', speedFrac: 0, maxSpeed: 0, tau: 1 };
     }
     const m: EntityMotion = {
       id: e.id,
@@ -272,6 +272,8 @@ export class StarSystem {
       cmd: e.cmd,
       state: e.state,
       speedFrac: e.speedFrac,
+      maxSpeed: e.fitted.attrs.maxSpeed,
+      tau: e.tau,
     };
     if (e.warp) m.warp = { from: e.warp.from, to: e.warp.to, start: e.warp.start, duration: e.warp.duration };
     return m;

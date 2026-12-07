@@ -1,6 +1,6 @@
-import { AU } from '@xj/shared/formulas/motion';
-import type { Vec3 } from '@xj/shared/math/vec3';
-import type { CelestialKind } from '@xj/shared/protocol/messages';
+import { AU } from '../formulas/motion';
+import type { Vec3 } from '../math/vec3';
+import type { CelestialKind } from '../protocol/messages';
 
 export interface CelestialDef {
   name: string;

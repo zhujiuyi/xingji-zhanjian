@@ -1,0 +1,78 @@
+import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadConfigPack } from '@xj/shared/config/pack';
+import { LIFENG } from '@xj/shared/world/lifeng';
+
+/**
+ * 素材导入（《技术方案》3.10 的 M0 版本）：把用到的 .glb、贴图、图标复制到 client/public/assets/，
+ * 写出 manifest.json，并列出缺失清单。减面、KTX2 压缩在 M1 以后接入（目前模型都是 Blender 生成的低面数模型）。
+ */
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const src = join(root, '素材');
+const out = join(root, 'client/public/assets');
+
+interface Manifest {
+  models: Record<string, string>;
+  textures: Record<string, string>;
+  icons: Record<string, string>;
+  missing: string[];
+}
+
+const manifest: Manifest = { models: {}, textures: {}, icons: {}, missing: [] };
+
+function copy(from: string, toRel: string): boolean {
+  if (!existsSync(from)) return false;
+  const to = join(out, toRel);
+  mkdirSync(dirname(to), { recursive: true });
+  copyFileSync(from, to);
+  return true;
+}
+
+const pack = loadConfigPack();
+
+// 舰船模型
+for (const ship of Object.values(pack.ships)) {
+  const rel = `models/${ship.model}.glb`;
+  if (copy(join(src, '舰船', `${ship.model}.glb`), rel)) manifest.models[ship.model] = rel;
+  else manifest.missing.push(`舰船/${ship.model}.glb`);
+  const icon = `icons/ships/${ship.model}.png`;
+  if (copy(join(src, '图标/舰船', `${ship.model}.png`), icon)) manifest.icons[ship.model] = icon;
+}
+
+// 场景物体：星系布局里用到的 + 信标
+const sceneModels = new Set<string>(['信号点信标', '小行星_圆', '小行星_尖', '小行星_长']);
+const textures = new Set<string>([LIFENG.skybox]);
+for (const c of LIFENG.celestials) {
+  if (c.celestial === 'star' || c.celestial === 'planet') textures.add(c.visual);
+  else sceneModels.add(c.visual);
+}
+for (const m of sceneModels) {
+  const rel = `models/${m}.glb`;
+  if (copy(join(src, '场景物体', `${m}.glb`), rel)) manifest.models[m] = rel;
+  else manifest.missing.push(`场景物体/${m}.glb`);
+}
+for (const t of textures) {
+  const rel = `textures/${t}.png`;
+  if (copy(join(src, '贴图', `${t}.png`), rel)) manifest.textures[t] = rel;
+  else manifest.missing.push(`贴图/${t}.png`);
+}
+
+// 界面和舰级 SVG 图标（全部）
+for (const sub of ['界面', '舰级']) {
+  const dir = join(src, '图标', sub);
+  if (!existsSync(dir)) continue;
+  for (const f of readdirSync(dir)) {
+    if (!f.endsWith('.svg') || !statSync(join(dir, f)).isFile()) continue;
+    const key = f.slice(0, -4);
+    const rel = `icons/${sub === '界面' ? 'ui' : 'class'}/${f}`;
+    if (copy(join(dir, f), rel)) manifest.icons[`${sub}/${key}`] = rel;
+  }
+}
+
+mkdirSync(out, { recursive: true });
+writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 1));
+console.log(
+  `素材导入完成：模型 ${Object.keys(manifest.models).length}，贴图 ${Object.keys(manifest.textures).length}，图标 ${Object.keys(manifest.icons).length}`,
+);
+if (manifest.missing.length) console.log(`缺失（将用简单几何体占位）：\n  ${manifest.missing.join('\n  ')}`);

@@ -77,6 +77,9 @@ export interface EntityMotion {
   state: FlightState;
   /** 速度设定（0～1），推算时作为上限。 */
   speedFrac: number;
+  /** 当前最大速度和运动时间常数（含推进器等修正），客户端推算用 */
+  maxSpeed: number;
+  tau: number;
   /** 跃迁中：起点、终点和开始时刻（服务器星系时间），客户端据此插值。 */
   warp?: { from: Vec3; to: Vec3; start: number; duration: number };
 }

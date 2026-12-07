@@ -1,0 +1,56 @@
+import { dist, len, type Vec3 } from '@xj/shared/math/vec3';
+import type { EntitySnapshot, Standing } from '@xj/shared/protocol/messages';
+
+export type OverviewTab = 'general' | 'combat';
+
+export interface OverviewRow {
+  id: number;
+  name: string;
+  type: string;
+  distance: number;
+  speed: number;
+  standing: Standing;
+  kind: EntitySnapshot['kind'];
+  icon: string | null;
+}
+
+export interface OverviewInput {
+  snap: EntitySnapshot;
+  pos: Vec3;
+  vel: Vec3;
+  typeName: string;
+  icon: string | null;
+}
+
+/**
+ * 总览（《操作与界面设计》3.2 的 M0 版本）：页签“综合”列出所有对象，“战斗”只列舰船；按距离从近到远。
+ * 距离按表面计（天体减去半径）。不列出自己。
+ */
+export function overviewRows(items: OverviewInput[], myId: number | null, myPos: Vec3 | null, tab: OverviewTab): OverviewRow[] {
+  const rows: OverviewRow[] = [];
+  for (const it of items) {
+    const s = it.snap;
+    if (s.id === myId) continue;
+    if (tab === 'combat' && s.kind !== 'ship') continue;
+    const d = myPos ? Math.max(0, dist(myPos, it.pos) - (s.kind === 'celestial' ? s.radius : 0)) : 0;
+    rows.push({
+      id: s.id,
+      name: s.name,
+      type: it.typeName,
+      distance: d,
+      speed: len(it.vel),
+      standing: s.standing,
+      kind: s.kind,
+      icon: it.icon,
+    });
+  }
+  rows.sort((a, b) => a.distance - b.distance);
+  return rows;
+}
+
+/** 距离显示：< 10 km 用 m，< 1 AU 用 km，其余用 AU。 */
+export function formatDistance(m: number): string {
+  if (m < 10_000) return `${Math.round(m).toLocaleString()} m`;
+  if (m < 1.496e10) return `${Math.round(m / 1000).toLocaleString()} km`;
+  return `${(m / 1.495978707e11).toFixed(1)} AU`;
+}

@@ -271,7 +271,10 @@ export class NpcAi implements AiHooks {
       // 没有目标：跟随或原地
       if (sq.order.kind === 'follow') {
         const leader = sys.ship(sq.order.shipId);
-        if (leader && !leader.warp) {
+        // 被跟随的船跃迁走了：等它落地后跃迁追过去（落在它旁边 2.5 km）
+        if (leader && !leader.warp && dist(s.pos, leader.pos) > WARP_MIN_DISTANCE) {
+          if (s.cmd.kind !== 'warp') sys.issueMove(s.id, { kind: 'warp', target: leader.id, landing: 2_500 });
+        } else if (leader && !leader.warp) {
           const want = 2_500;
           if (s.cmd.kind !== 'keepRange' || s.cmd.target !== leader.id) {
             sys.issueMove(s.id, { kind: 'keepRange', target: leader.id, range: want });

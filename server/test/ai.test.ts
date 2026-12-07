@@ -117,3 +117,17 @@ describe('npc ai', () => {
     expect(sys.ai.order(sys, 'p2', [a.id], { kind: 'retreat' })?.code).toBe('NO_PERMISSION');
   });
 });
+
+describe('follow across warp', () => {
+  it('wingmen warp after the player', () => {
+    const sys = makeSystem();
+    const me = spawnPlayer(sys);
+    const squads = wingmen(sys, 'p1', me.id);
+    const planet = [...sys.entities.values()].find((e) => e.name === '砺锋 III')!;
+    sys.issueMove(me.id, { kind: 'warp', target: planet.id, landing: 0 });
+    run(sys, 150);
+    for (const sq of squads) {
+      for (const id of sq.shipIds) expect(dist(sys.ship(id)!.pos, me.pos)).toBeLessThan(20_000);
+    }
+  });
+});

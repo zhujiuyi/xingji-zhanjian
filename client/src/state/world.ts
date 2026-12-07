@@ -1,0 +1,127 @@
+import type { LayerHp } from '@xj/shared/formulas/combat';
+import type {
+  CombatEvent,
+  EntityMotion,
+  EntitySnapshot,
+  MotionUpdatePayload,
+  SystemEnterPayload,
+} from '@xj/shared/protocol/messages';
+import {
+  advance,
+  applyServerMotion,
+  createPredicted,
+  decayOffset,
+  ServerClock,
+  type Predicted,
+} from '../net/prediction';
+
+/** 客户端看到的一个实体：服务器快照 + 推算状态。 */
+export interface WorldEntity {
+  snap: EntitySnapshot;
+  pred: Predicted;
+  hp?: LayerHp;
+  hpMax?: LayerHp;
+}
+
+type CombatListener = (events: CombatEvent[], serverTime: number) => void;
+type EntityListener = (kind: 'spawn' | 'despawn', e: WorldEntity) => void;
+
+/**
+ * 每帧都要读写的世界状态（不走 React，避免每帧重渲染界面）。
+ * 界面通过 store 里的 tick 计数按 4 Hz 刷新。
+ */
+export class World {
+  readonly entities = new Map<number, WorldEntity>();
+  readonly clock = new ServerClock();
+  myShipId: number | null = null;
+  systemName = '';
+  skybox = '';
+  playerName = '';
+  private readonly combatListeners: CombatListener[] = [];
+  private readonly entityListeners: EntityListener[] = [];
+
+  readonly lookup = (id: number): Predicted | undefined => this.entities.get(id)?.pred;
+
+  onCombat(l: CombatListener): void {
+    this.combatListeners.push(l);
+  }
+  onEntity(l: EntityListener): void {
+    this.entityListeners.push(l);
+  }
+
+  localSec(): number {
+    return performance.now() / 1000;
+  }
+  serverNow(): number {
+    return this.clock.now(this.localSec());
+  }
+
+  enterSystem(p: SystemEnterPayload): void {
+    for (const e of [...this.entities.values()]) this.remove(e.snap.id);
+    this.systemName = p.systemName;
+    this.skybox = p.skybox;
+    this.clock.observe(p.time, this.localSec());
+    for (const s of p.entities) this.spawn(s);
+  }
+
+  spawn(s: EntitySnapshot): void {
+    const existing = this.entities.get(s.id);
+    if (existing) {
+      existing.snap = s;
+      return;
+    }
+    const e: WorldEntity = {
+      snap: s,
+      pred: createPredicted(s.motion, s.radius, this.serverNow()),
+      hp: s.hp,
+      hpMax: s.hpMax,
+    };
+    this.entities.set(s.id, e);
+    for (const l of this.entityListeners) l('spawn', e);
+  }
+
+  remove(id: number): void {
+    const e = this.entities.get(id);
+    if (!e) return;
+    this.entities.delete(id);
+    for (const l of this.entityListeners) l('despawn', e);
+  }
+
+  applyMotions(p: MotionUpdatePayload): void {
+    this.clock.observe(p.time, this.localSec());
+    const now = this.serverNow();
+    for (const m of p.motions) this.applyMotion(m, p.time, now);
+  }
+
+  private applyMotion(m: EntityMotion, t: number, now: number): void {
+    const e = this.entities.get(m.id);
+    if (!e) return;
+    applyServerMotion(e.pred, m, t, now, this.lookup);
+  }
+
+  applyCombat(events: CombatEvent[], time: number): void {
+    for (const ev of events) {
+      if (ev.kind === 'hp') {
+        const e = this.entities.get(ev.id);
+        if (e) e.hp = ev.hp;
+      }
+    }
+    for (const l of this.combatListeners) l(events, time);
+  }
+
+  /** 每帧：推进所有推算，衰减误差。 */
+  frame(frameDt: number): void {
+    const now = this.serverNow();
+    for (const e of this.entities.values()) {
+      if (e.snap.kind !== 'ship') continue;
+      advance(e.pred, now, this.lookup);
+      decayOffset(e.pred, frameDt);
+    }
+  }
+
+  me(): WorldEntity | undefined {
+    return this.myShipId == null ? undefined : this.entities.get(this.myShipId);
+  }
+}
+
+export const world = new World();

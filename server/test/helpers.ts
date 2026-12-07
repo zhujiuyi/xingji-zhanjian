@@ -1,7 +1,7 @@
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { add, type Vec3 } from '@xj/shared/math/vec3';
 import { StarSystem, type SpawnShipOptions } from '../src/space/starSystem';
-import { LIFENG } from '../src/space/systemLayout';
+import { LIFENG } from '@xj/shared/world/lifeng';
 
 export const pack = loadConfigPack();
 

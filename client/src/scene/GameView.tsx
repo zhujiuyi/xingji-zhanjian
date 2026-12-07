@@ -1,0 +1,291 @@
+import { useEffect, useRef } from 'react';
+import { add, len, scale, sub, type Vec3 } from '@xj/shared/math/vec3';
+import { renderPos } from '../net/prediction';
+import * as act from '../game/actions';
+import { useUi } from '../state/store';
+import { world } from '../state/world';
+import { boxSelect, pickMarker, sameTypeOnScreen, toggle } from '../command/selection';
+import { resolveClick } from '../input/clickAction';
+import { installKeybinds, markPendingUsed, trackId } from '../input/keybinds';
+import { CameraController } from './cameraController';
+import { Overlay } from './overlay';
+import { SpaceScene } from './spaceScene';
+
+/** 全局可用：其他组件（右键菜单、开发面板）读取帧率、渲染后端等。 */
+export const view: { scene: SpaceScene | null; camera: CameraController; overlay: Overlay | null } = {
+  scene: null,
+  camera: new CameraController(),
+  overlay: null,
+};
+
+/** 3D 画面 + 2D 标记层 + 鼠标操作。 */
+export function GameView() {
+  const glRef = useRef<HTMLCanvasElement>(null);
+  const uiRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const gl = glRef.current!;
+    const ov = uiRef.current!;
+    const scene = new SpaceScene(gl, world);
+    const overlay = new Overlay(ov);
+    const camera = view.camera;
+    view.scene = scene;
+    view.overlay = overlay;
+    let raf = 0;
+    let alive = true;
+    let skyName = '';
+    let last = performance.now();
+    let frames = 0;
+    let workMs = 0;
+    let fpsAt = last;
+    let tickAt = last;
+    let lastCenter: Vec3 = { x: 0, y: 0, z: 0 };
+    let shipLenSet = -1;
+
+    // 鼠标状态
+    let drag: { button: number; x: number; y: number; moved: boolean } | null = null;
+    let box: { x0: number; y0: number; x1: number; y1: number } | null = null;
+
+    const resize = () => {
+      scene.resize(gl.clientWidth, gl.clientHeight);
+    };
+
+    const focusSquadrons = (ids: number[]) => {
+      const ships = useUi
+        .getState()
+        .squadrons.filter((s) => ids.includes(s.id))
+        .flatMap((s) => s.shipIds)
+        .map((id) => world.entities.get(id))
+        .filter((e) => !!e);
+      const me = world.me();
+      if (!ships.length || !me) return;
+      let c = { x: 0, y: 0, z: 0 };
+      for (const e of ships) c = add(c, renderPos(e!.pred));
+      camera.cmdPan = sub(scale(c, 1 / ships.length), renderPos(me.pred));
+    };
+    const unbind = installKeybinds(camera, focusSquadrons);
+
+    const frame = () => {
+      if (!alive) return;
+      const now = performance.now();
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      world.frame(dt);
+      camera.update(dt);
+      if (world.skybox && world.skybox !== skyName) {
+        skyName = world.skybox;
+        scene.setSkybox(skyName);
+      }
+      const me = world.me();
+      if (me) {
+        lastCenter = renderPos(me.pred);
+        if (shipLenSet !== me.snap.id) {
+          shipLenSet = me.snap.id;
+          camera.setShipLength(me.snap.radius * 2);
+        }
+      }
+      if (trackId != null) {
+        const t = world.entities.get(trackId);
+        camera.trackWorld = t ? renderPos(t.pred) : null;
+      }
+      const pose = camera.pose(lastCenter);
+      scene.render(pose.pos, pose.look, pose.up, dt);
+      const ui = useUi.getState();
+      overlay.draw(scene, world, {
+        selectedId: ui.selectedId,
+        locks: ui.shipState?.locks ?? [],
+        activeTarget: ui.shipState?.activeTarget ?? null,
+        command: ui.view === 'command' && camera.blend > 0.6,
+        tactical: ui.tactical,
+        squadrons: ui.squadrons,
+        cmdSelection: ui.cmdSelection,
+        box,
+        playerName: world.playerName,
+      });
+      frames++;
+      workMs += performance.now() - now;
+      if (now - fpsAt > 1000) {
+        ui.set({ fps: Math.round((frames * 1000) / (now - fpsAt)), frameMs: Math.round((workMs / frames) * 10) / 10 });
+        frames = 0;
+        workMs = 0;
+        fpsAt = now;
+      }
+      if (now - tickAt > 250) {
+        tickAt = now;
+        ui.set({ tick: ui.tick + 1 });
+      }
+      raf = requestAnimationFrame(frame);
+    };
+
+    const local = (e: MouseEvent) => {
+      const r = ov.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+
+    const onDown = (e: PointerEvent) => {
+      const p = local(e);
+      useUi.getState().set({ contextMenu: null });
+      drag = { button: e.button, x: p.x, y: p.y, moved: false };
+      ov.setPointerCapture(e.pointerId);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!drag) return;
+      const p = local(e);
+      const dx = p.x - drag.x;
+      const dy = p.y - drag.y;
+      if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+      drag.moved = true;
+      const ui = useUi.getState();
+      if (drag.button === 0) {
+        if (ui.view === 'command') box = { x0: drag.x, y0: drag.y, x1: p.x, y1: p.y };
+        else camera.rotate(e.movementX, e.movementY);
+      } else if (drag.button === 1) {
+        if (ui.view === 'command') camera.pan(e.movementX, e.movementY);
+        else camera.rotate(e.movementX, e.movementY);
+      }
+    };
+    const onUp = (e: PointerEvent) => {
+      const d = drag;
+      drag = null;
+      ov.releasePointerCapture(e.pointerId);
+      if (!d) return;
+      const p = local(e);
+      const ui = useUi.getState();
+      if (ui.view === 'command') {
+        if (d.button === 0 && box) {
+          const ids = boxSelect(overlay.squadMarkers, box);
+          ui.set({ cmdSelection: e.shiftKey ? [...new Set([...ui.cmdSelection, ...ids])] : ids });
+          box = null;
+          return;
+        }
+        if (d.button === 0 && !d.moved) {
+          const m = pickMarker(overlay.squadMarkers, p.x, p.y);
+          if (m?.own) ui.set({ cmdSelection: e.shiftKey ? toggle(ui.cmdSelection, m.id) : [m.id] });
+          else if (!e.shiftKey) {
+            const hit = overlay.pick(p.x, p.y);
+            if (hit != null) ui.set({ selectedId: hit });
+            else ui.set({ cmdSelection: [] });
+          }
+          return;
+        }
+        if (d.button === 2 && !d.moved) commandRightClick(p.x, p.y);
+        return;
+      }
+      if (d.moved) return;
+      if (d.button === 0) {
+        const hit = overlay.pick(p.x, p.y);
+        const a = resolveClick({ pending: ui.pending, ctrl: e.ctrlKey, shift: e.shiftKey }, hit);
+        if (a.kind === 'pending') {
+          markPendingUsed();
+          act.runPending(a.cmd, a.id);
+        } else if (a.kind === 'lock') void act.lock(a.id);
+        else if (a.kind === 'unlock') void act.unlock(a.id);
+        else if (a.kind === 'select') {
+          ui.set({ selectedId: a.id });
+          // 单击已锁定的目标：设为当前目标
+          if (ui.shipState?.locks.some((l) => l.targetId === a.id && l.progress >= 1)) void act.setActiveTarget(a.id);
+        }
+      } else if (d.button === 2) {
+        const hit = overlay.pick(p.x, p.y);
+        ui.set({ contextMenu: { x: e.clientX, y: e.clientY, entityId: hit } });
+      }
+    };
+
+    /** 指挥视角右键：空地 = 移动；敌方 = 攻击；我方 = 跟随（5.3）。 */
+    const commandRightClick = (x: number, y: number) => {
+      const ui = useUi.getState();
+      const sel = ui.cmdSelection;
+      if (!sel.length) return;
+      const m = pickMarker(overlay.squadMarkers, x, y);
+      const hit = overlay.pick(x, y);
+      if (m && !m.own) {
+        const sq = ui.squadrons.find((s) => s.id === m.id);
+        const target = sq?.shipIds[0];
+        if (target != null) void act.commandOrder(sel, { kind: 'attack', targetId: target });
+        return;
+      }
+      if (hit != null) {
+        const ent = world.entities.get(hit);
+        if (ent?.snap.kind === 'ship') {
+          const kind = ent.snap.standing === 'hostile' ? 'attack' : 'follow';
+          void act.commandOrder(sel, kind === 'attack' ? { kind: 'attack', targetId: hit } : { kind: 'follow', shipId: hit });
+          return;
+        }
+      }
+      if (m?.own) {
+        const sq = ui.squadrons.find((s) => s.id === m.id);
+        const leader = sq?.shipIds[0];
+        if (leader != null) void act.commandOrder(sel, { kind: 'follow', shipId: leader });
+        return;
+      }
+      // 空地：射线与舰船所在水平面的交点
+      const me = world.me();
+      if (!me || !view.scene) return;
+      const dir = view.scene.rayDir(x, y, ov.clientWidth, ov.clientHeight);
+      const cam = view.scene.camWorld;
+      const planeY = renderPos(me.pred).y;
+      if (Math.abs(dir.y) < 1e-4) return;
+      const t = (planeY - cam.y) / dir.y;
+      if (t <= 0) return;
+      const pos = add(cam, scale(dir, t));
+      void act.commandOrder(sel, { kind: 'moveTo', pos });
+    };
+
+    const onDbl = (e: MouseEvent) => {
+      const p = local(e);
+      const ui = useUi.getState();
+      if (ui.view === 'command') {
+        const m = pickMarker(overlay.squadMarkers, p.x, p.y);
+        if (m?.own) ui.set({ cmdSelection: sameTypeOnScreen(overlay.squadMarkers, m, ov.clientWidth, ov.clientHeight) });
+        return;
+      }
+      if (overlay.pick(p.x, p.y) != null) return;
+      // 双击太空空白处：朝该方向飞（1.1）
+      const dir = scene.rayDir(p.x, p.y, ov.clientWidth, ov.clientHeight);
+      if (len(dir) > 0) void act.moveDirection(dir);
+    };
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      camera.zoom(e.deltaY);
+    };
+    const onCtx = (e: MouseEvent) => e.preventDefault();
+
+    ov.addEventListener('pointerdown', onDown);
+    ov.addEventListener('pointermove', onMove);
+    ov.addEventListener('pointerup', onUp);
+    ov.addEventListener('dblclick', onDbl);
+    ov.addEventListener('wheel', onWheel, { passive: false });
+    ov.addEventListener('contextmenu', onCtx);
+    window.addEventListener('resize', resize);
+
+    void scene.init().then(() => {
+      resize();
+      raf = requestAnimationFrame(frame);
+    });
+
+    return () => {
+      alive = false;
+      cancelAnimationFrame(raf);
+      unbind();
+      window.removeEventListener('resize', resize);
+      ov.removeEventListener('pointerdown', onDown);
+      ov.removeEventListener('pointermove', onMove);
+      ov.removeEventListener('pointerup', onUp);
+      ov.removeEventListener('dblclick', onDbl);
+      ov.removeEventListener('wheel', onWheel);
+      ov.removeEventListener('contextmenu', onCtx);
+      try {
+        scene.renderer.dispose();
+      } catch {
+        // 渲染器还没初始化完成时卸载
+      }
+    };
+  }, []);
+
+  return (
+    <div className="game-view">
+      <canvas ref={glRef} className="layer" />
+      <canvas ref={uiRef} className="layer overlay" />
+    </div>
+  );
+}

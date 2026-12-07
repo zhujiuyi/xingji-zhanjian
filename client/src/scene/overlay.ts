@@ -1,0 +1,263 @@
+import { add, len, scale, sub, type Vec3 } from '@xj/shared/math/vec3';
+import type { SquadronInfo, Standing } from '@xj/shared/protocol/messages';
+import { renderPos } from '../net/prediction';
+import type { SquadMarker } from '../command/selection';
+import type { World } from '../state/world';
+import type { SpaceScene } from './spaceScene';
+
+/** 关系颜色（《系统流程补遗》4.2）。 */
+export const STANDING_COLOR: Record<Standing, string> = {
+  self: '#30A46C',
+  own: '#30A46C',
+  hostile: '#E5484D',
+  neutral: '#8B8D98',
+  player: '#70B8FF',
+};
+
+export interface Hit {
+  id: number;
+  x: number;
+  y: number;
+}
+
+export interface OverlayInput {
+  selectedId: number | null;
+  locks: { targetId: number; progress: number }[];
+  activeTarget: number | null;
+  command: boolean;
+  tactical: boolean;
+  squadrons: SquadronInfo[];
+  cmdSelection: number[];
+  box: { x0: number; y0: number; x1: number; y1: number } | null;
+  playerName: string;
+}
+
+/**
+ * 画面上的 2D 标记层：舰船和天体的标记、选中框、锁定框；指挥视角的中队标记、指令线、拖框。
+ * 同时记录每个标记的屏幕位置，供点击拾取。
+ */
+export class Overlay {
+  hits: Hit[] = [];
+  squadMarkers: SquadMarker[] = [];
+
+  constructor(private readonly canvas: HTMLCanvasElement) {}
+
+  draw(scene: SpaceScene, world: World, o: OverlayInput): void {
+    const dpr = Math.min(2, window.devicePixelRatio);
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
+      this.canvas.width = Math.round(w * dpr);
+      this.canvas.height = Math.round(h * dpr);
+    }
+    const ctx = this.canvas.getContext('2d')!;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = '12px "Noto Sans SC", "Microsoft YaHei", sans-serif';
+    this.hits = [];
+    this.squadMarkers = [];
+
+    const me = world.me();
+    const myPos = me ? renderPos(me.pred) : null;
+    if (o.tactical && myPos && !o.command) this.drawTactical(ctx, scene, myPos, w, h);
+
+    const lockMap = new Map(o.locks.map((l) => [l.targetId, l.progress]));
+    const squadOf = new Map<number, SquadronInfo>();
+    for (const sq of o.squadrons) for (const id of sq.shipIds) squadOf.set(id, sq);
+
+    for (const e of world.entities.values()) {
+      const s = e.snap;
+      const wp = s.kind === 'ship' ? renderPos(e.pred) : s.motion.pos;
+      const p = scene.project(wp, w, h);
+      if (!p) continue;
+      if (s.kind === 'ship' && o.command && squadOf.has(s.id)) continue; // 指挥视角下按中队画
+      if (s.id === world.myShipId && !o.command) {
+        this.hits.push({ id: s.id, x: p.x, y: p.y });
+        continue;
+      }
+      const color = s.kind === 'ship' ? STANDING_COLOR[s.standing] : '#9AA4B2';
+      this.drawMarker(ctx, s.kind, s.celestial, p.x, p.y, color);
+      this.hits.push({ id: s.id, x: p.x, y: p.y });
+      const isSel = s.id === o.selectedId;
+      const lockP = lockMap.get(s.id);
+      if (isSel) this.corners(ctx, p.x, p.y, 12, '#E6EAF0');
+      if (lockP != null) {
+        const done = lockP >= 1;
+        ctx.setLineDash(done ? [] : [3, 3]);
+        this.corners(ctx, p.x, p.y, done ? 16 : 16 + (1 - lockP) * 20, s.id === o.activeTarget ? '#F5A524' : '#E5484D');
+        ctx.setLineDash([]);
+      }
+      // 名字：天体、选中、锁定、近处舰船
+      const near = myPos ? len(sub(wp, myPos)) < 30_000 : false;
+      if (s.kind !== 'ship' || isSel || lockP != null || near) {
+        ctx.fillStyle = s.kind === 'ship' ? color : '#9AA4B2';
+        ctx.fillText(s.name, p.x + 10, p.y - 8);
+      }
+    }
+
+    if (o.command) this.drawSquadrons(ctx, scene, world, o, w, h);
+    if (o.box) {
+      ctx.strokeStyle = '#30A46C';
+      ctx.fillStyle = 'rgba(48,164,108,0.12)';
+      const { x0, y0, x1, y1 } = o.box;
+      ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+      ctx.strokeRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+    }
+  }
+
+  private drawMarker(ctx: CanvasRenderingContext2D, kind: string, celestial: string | undefined, x: number, y: number, color: string): void {
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    if (kind === 'ship') {
+      // 舰船：三角形
+      ctx.moveTo(x, y - 5);
+      ctx.lineTo(x + 5, y + 4);
+      ctx.lineTo(x - 5, y + 4);
+      ctx.closePath();
+      ctx.stroke();
+    } else if (kind === 'beacon') {
+      ctx.arc(x, y, 5, 0, Math.PI * 2);
+      ctx.moveTo(x - 8, y);
+      ctx.lineTo(x + 8, y);
+      ctx.stroke();
+    } else if (celestial === 'stargate') {
+      ctx.rect(x - 5, y - 5, 10, 10);
+      ctx.stroke();
+    } else {
+      ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  private corners(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {
+    const k = r * 0.4;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (const [sx, sy] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ]) {
+      ctx.moveTo(x + sx * r, y + sy * (r - k));
+      ctx.lineTo(x + sx * r, y + sy * r);
+      ctx.lineTo(x + sx * (r - k), y + sy * r);
+    }
+    ctx.stroke();
+  }
+
+  /** 战术叠加层（5.2）：以自己舰船为中心的距离圈 10、20、50 km。 */
+  private drawTactical(ctx: CanvasRenderingContext2D, scene: SpaceScene, c: Vec3, w: number, h: number): void {
+    ctx.lineWidth = 1;
+    for (const r of [10_000, 20_000, 50_000]) {
+      ctx.strokeStyle = 'rgba(154,164,178,0.35)';
+      ctx.beginPath();
+      let first = true;
+      for (let i = 0; i <= 72; i++) {
+        const a = (i / 72) * Math.PI * 2;
+        const p = scene.project(add(c, { x: Math.cos(a) * r, y: 0, z: Math.sin(a) * r }), w, h);
+        if (!p) {
+          first = true;
+          continue;
+        }
+        if (first) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+        first = false;
+      }
+      ctx.stroke();
+      const lp = scene.project(add(c, { x: r, y: 0, z: 0 }), w, h);
+      if (lp) {
+        ctx.fillStyle = 'rgba(154,164,178,0.6)';
+        ctx.fillText(`${r / 1000} km`, lp.x + 4, lp.y);
+      }
+    }
+  }
+
+  /** 指挥视角：每个中队一个标记（职能符号 + 舰数 + 血量条）、指令线。 */
+  private drawSquadrons(ctx: CanvasRenderingContext2D, scene: SpaceScene, world: World, o: OverlayInput, w: number, h: number): void {
+    for (const sq of o.squadrons) {
+      const ships = sq.shipIds.map((id) => world.entities.get(id)).filter((e) => !!e);
+      if (!ships.length) continue;
+      let c = { x: 0, y: 0, z: 0 };
+      let hp = 0;
+      let hpMax = 0;
+      for (const e of ships) {
+        c = add(c, renderPos(e!.pred));
+        const a = e!.hp;
+        const m = e!.hpMax;
+        if (a && m) {
+          hp += a.shield + a.armor + a.structure;
+          hpMax += m.shield + m.armor + m.structure;
+        }
+      }
+      c = scale(c, 1 / ships.length);
+      const p = scene.project(c, w, h);
+      if (!p) continue;
+      const own = sq.owner === o.playerName;
+      const color = own ? STANDING_COLOR.own : sq.side === 'unflagged' ? STANDING_COLOR.hostile : STANDING_COLOR.player;
+      const sel = o.cmdSelection.includes(sq.id);
+      this.squadMarkers.push({ id: sq.id, x: p.x, y: p.y, own, shipType: sq.shipType });
+      ctx.fillStyle = sel ? 'rgba(48,164,108,0.35)' : 'rgba(14,17,22,0.75)';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = sel ? 2.5 : 1.5;
+      ctx.beginPath();
+      ctx.roundRect(p.x - 18, p.y - 11, 36, 22, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center';
+      ctx.fillText(`${ships.length}`, p.x, p.y + 4);
+      ctx.textAlign = 'left';
+      // 血量条
+      const frac = hpMax > 0 ? hp / hpMax : 1;
+      ctx.fillStyle = '#2A313B';
+      ctx.fillRect(p.x - 18, p.y + 14, 36, 3);
+      ctx.fillStyle = frac > 0.5 ? '#30A46C' : frac > 0.25 ? '#F5A524' : '#E5484D';
+      ctx.fillRect(p.x - 18, p.y + 14, 36 * frac, 3);
+      ctx.fillStyle = color;
+      ctx.fillText(sq.name, p.x + 22, p.y - 4);
+      // 指令线：移动绿色、攻击红色
+      if (own && sel) {
+        let target: Vec3 | null = null;
+        let lineColor = '#30A46C';
+        if (sq.order.kind === 'moveTo') target = sq.order.pos;
+        if (sq.order.kind === 'attack') {
+          const t = world.entities.get(sq.order.targetId);
+          if (t) target = renderPos(t.pred);
+          lineColor = '#E5484D';
+        }
+        if (sq.order.kind === 'follow') {
+          const t = world.entities.get(sq.order.shipId);
+          if (t) target = renderPos(t.pred);
+          lineColor = '#3E8ED0';
+        }
+        const tp = target ? scene.project(target, w, h) : null;
+        if (tp) {
+          ctx.strokeStyle = lineColor;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(tp.x, tp.y);
+          ctx.stroke();
+        }
+      }
+    }
+  }
+
+  /** 点击拾取：返回 14 px 内最近的对象。 */
+  pick(x: number, y: number, radius = 14): number | null {
+    let best: number | null = null;
+    let bestD = radius * radius;
+    for (const hit of this.hits) {
+      const d = (hit.x - x) ** 2 + (hit.y - y) ** 2;
+      if (d <= bestD) {
+        bestD = d;
+        best = hit.id;
+      }
+    }
+    return best;
+  }
+}

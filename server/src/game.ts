@@ -21,7 +21,7 @@ import { PlayerSession } from './net/session';
 import type { ShipEntity } from './space/entity';
 import { DEFAULT_KEEP_RANGE, DEFAULT_ORBIT } from './space/movement';
 import { StarSystem, type StepResult } from './space/starSystem';
-import { LIFENG } from './space/systemLayout';
+import { LIFENG } from '@xj/shared/world/lifeng';
 import { maxLocksOf } from './space/targeting';
 
 /** 同步范围半径 500 km（《宇宙结构与社交设计》2.4）。 */
@@ -388,13 +388,14 @@ export class GameServer {
     if (spawned.length) {
       s.send(MsgType.EntitySpawn, { entities: spawned.map((id) => this.sys.snapshot(this.sys.get(id)!, s.name)) });
     }
-    if (gone.length) s.send(MsgType.EntityDespawn, { ids: gone });
     for (const id of spawned) s.known.add(id);
+    // 先发战斗事件再发消失，客户端播放爆炸时还能找到被击毁的舰船位置
+    if (events.length) s.send(MsgType.CombatEvents, { time: r.time, events });
+    if (gone.length) s.send(MsgType.EntityDespawn, { ids: gone });
     for (const id of gone) s.known.delete(id);
 
     const motions = r.motions.filter((m) => s.known.has(m.id));
     s.send(MsgType.MotionUpdate, { time: r.time, motions });
-    if (events.length) s.send(MsgType.CombatEvents, { time: r.time, events });
     s.send(MsgType.ShipState, this.shipState(ship));
     s.send(MsgType.SquadronState, { squadrons: this.sys.ai.info() });
     for (const e of r.combat) {
