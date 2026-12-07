@@ -9,6 +9,7 @@
     "start:lag": "set SIM_LATENCY_MS=200&& tsx src/main.ts"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@xj/shared": "*",
     "ws": "^8.18.0"
   },
