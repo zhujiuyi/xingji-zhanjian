@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import { dist } from '@xj/shared/math/vec3';
+import { LIFENG } from '@xj/shared/world/lifeng';
+import { STEP_BUDGET_MS } from '../src/game';
+import { makeSystem, offset, pack, seededRng, spawnPlayer } from './helpers';
+
+describe('M0 验收', () => {
+  it('100 ships battle step under budget', () => {
+    const sys = makeSystem(seededRng(7));
+    spawnPlayer(sys, 'fit_spear_std', offset(-60_000));
+    const fits = ['fit_spear_std', 'fit_axe_std', 'fit_longji_std'];
+    const npcs = ['npc_raider', 'npc_waylayer', 'npc_blade_tooth'];
+    for (let i = 0; i < 10; i++) {
+      sys.ai.createSquadron(sys, { name: `友${i}`, owner: null, side: 'player', fitting: fits[i % 3], count: 5, pos: offset(-5_000, 0, i * 1_500) });
+      const n = pack.npcs[npcs[i % 3]];
+      sys.ai.createSquadron(sys, {
+        name: `敌${i}`,
+        owner: null,
+        side: 'unflagged',
+        fitting: n.fitting,
+        count: 5,
+        pos: offset(5_000, 0, i * 1_500),
+        npcKey: n.key,
+        bounty: n.bounty,
+        skillLevel: 2,
+      });
+    }
+    expect(sys.ships().length).toBe(101);
+    let max = 0;
+    let fires = 0;
+    for (let i = 0; i < 60; i++) {
+      const r = sys.step(1);
+      max = Math.max(max, r.durationMs);
+      fires += r.combat.filter((e) => e.kind === 'fire' || e.kind === 'missileVolley').length;
+    }
+    expect(fires).toBeGreaterThan(100); // 确实打起来了
+    expect(max).toBeLessThan(STEP_BUDGET_MS);
+  });
+
+  it('m0 acceptance: clear tier-1 anomaly with wingmen', () => {
+    const sys = makeSystem(seededRng(11));
+    const anomaly = LIFENG.anomalies[0].pos;
+    sys.sites.spawnSite(sys, 'anomaly_unflagged_t1', anomaly);
+    // 玩家开长戟、带两个僚舰中队，从 30 km 外接近
+    const me = spawnPlayer(sys, 'fit_longji_std', { x: anomaly.x - 30_000, y: anomaly.y, z: anomaly.z });
+    for (const [fit, count, name] of [
+      ['fit_axe_std', 2, '斧钺中队'],
+      ['fit_longji_std', 1, '长戟中队'],
+    ] as const) {
+      sys.ai.createSquadron(sys, {
+        name,
+        owner: 'p1',
+        side: 'player',
+        fitting: fit,
+        count,
+        pos: { x: me.pos.x - 1_000, y: me.pos.y, z: me.pos.z },
+        order: { kind: 'follow', shipId: me.id },
+      });
+    }
+    sys.issueMove(me.id, { kind: 'approach', target: [...sys.entities.values()].find((e) => e.kind === 'beacon')!.id });
+    let cleared = 0;
+    for (let i = 0; i < 900 && !cleared; i++) {
+      // 玩家：锁最近的敌人、开全部武器、让僚舰集火
+      const enemies = sys.ships().filter((s) => s.side === 'unflagged').sort((a, b) => dist(a.pos, me.pos) - dist(b.pos, me.pos));
+      const t = enemies[0];
+      if (t && !me.locks.some((l) => l.targetId === t.id)) sys.lock(me.id, t.id);
+      if (me.activeTarget != null) {
+        for (const m of me.modules) if (!m.active && m.type.slotType === 'weapon') sys.activateModule(me.id, m.slot);
+        if (i % 10 === 0) sys.ai.quickOrder(sys, 'p1', 'focusMyTarget');
+        if (me.cmd.kind !== 'orbit') sys.issueMove(me.id, { kind: 'orbit', target: me.activeTarget, radius: 5_000 });
+      }
+      const r = sys.step(1);
+      const c = r.combat.find((e) => e.kind === 'siteCleared');
+      if (c && c.kind === 'siteCleared') cleared = c.bountyTotal;
+      expect(sys.ship(me.id)).toBeDefined(); // 座舰不应被击毁
+    }
+    expect(cleared).toBe(8_400);
+    expect(sys.wallets.get('p1')).toBe(8_400);
+  });
+});

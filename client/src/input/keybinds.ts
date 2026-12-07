@@ -34,6 +34,15 @@ export function toggleCommandView(camera: CameraController): void {
     }
     camera.targetBlend = 1;
     camera.cmdPan = { x: 0, y: 0, z: 0 };
+    // 高度按战场范围自动选择：100 km 内最远舰船距离的 2.2 倍，在 8～200 km 之间
+    const c = renderPos(me.pred);
+    let far = 0;
+    for (const e of world.entities.values()) {
+      if (e.snap.kind !== 'ship') continue;
+      const d = Math.hypot(e.pred.pos.x - c.x, e.pred.pos.z - c.z);
+      if (d < 100_000) far = Math.max(far, d);
+    }
+    camera.cmdHeight = Math.max(8_000, Math.min(200_000, far * 2.2));
     ui.set({ view: 'command', tactical: true });
   } else {
     camera.targetBlend = 0;
