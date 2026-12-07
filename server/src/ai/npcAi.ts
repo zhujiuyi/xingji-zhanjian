@@ -1,0 +1,347 @@
+import { dist, len, sub } from '@xj/shared/math/vec3';
+import type { Attitude, SquadronInfo, SquadronOrder } from '@xj/shared/protocol/messages';
+import type { Fail } from '@xj/shared/protocol/errors';
+import type { ShipEntity, Side } from '../space/entity';
+import type { AiHooks } from '../space/hooks';
+import { maxRangeOf } from '../space/modules';
+import type { StarSystem } from '../space/starSystem';
+import { isLocked, maxLocksOf } from '../space/targeting';
+import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
+import {
+  expectedHit,
+  mainWeapon,
+  panelDps,
+  remainingEhp,
+  targetScore,
+  type Priority,
+} from './targetScore';
+
+export interface Squadron {
+  id: number;
+  name: string;
+  owner: string | null;
+  side: Side;
+  shipType: string;
+  shipIds: number[];
+  order: SquadronOrder;
+  attitude: Attitude;
+  priority: Priority;
+  nextDecisionAt: number;
+  /** 本中队每艘船分配到的目标 */
+  assign: Map<number, number>;
+}
+
+/** 发现敌人并交战的距离（6.3：驻守、巡逻下 100 km 内自动交战）。 */
+export const ENGAGE_RADIUS = 100_000;
+/** 中队决策间隔（6.1：10 s − 0.6 s × 指挥官等级；M0 没有指挥官）。 */
+export const DECISION_INTERVAL = 10;
+/** 防止过量集火：已分配的 10 s 预计伤害达到剩余 EHP 的 1.3 倍后换下一个目标（6.5）。 */
+const OVERKILL = 1.3;
+/** 船员行为误差（6.2）：环绕距离误差。 */
+const CREW_ERROR: Record<string, number> = { recruit: 0.2, regular: 0.1, veteran: 0.05, elite: 0 };
+
+/**
+ * NPC 中队层和单舰层 AI（《舰船装配与战斗设计》第 6 章的 M0 版本）。
+ * 中队层按决策间隔选目标；玩家下令立即重新决策。单舰层每步执行：锁定、走位、开火。
+ */
+export class NpcAi implements AiHooks {
+  readonly squadrons = new Map<number, Squadron>();
+  private nextId = 1;
+  /** 每艘船的环绕距离误差系数（生成时随机一次） */
+  private readonly errorK = new Map<number, number>();
+
+  createSquadron(
+    sys: StarSystem,
+    o: {
+      name: string;
+      owner: string | null;
+      side: Side;
+      fitting: string;
+      count: number;
+      pos: { x: number; y: number; z: number };
+      npcKey?: string;
+      bounty?: number;
+      skillLevel?: number;
+      crewGrade?: string;
+      order?: SquadronOrder;
+      attitude?: Attitude;
+    },
+  ): Squadron {
+    const id = this.nextId++;
+    const fit = sys.pack.fittings[o.fitting];
+    const sq: Squadron = {
+      id,
+      name: o.name,
+      owner: o.owner,
+      side: o.side,
+      shipType: fit.shipType,
+      shipIds: [],
+      order: o.order ?? { kind: 'idle' },
+      attitude: o.attitude ?? 'balanced',
+      priority: 'big',
+      nextDecisionAt: 0,
+      assign: new Map(),
+    };
+    const err = CREW_ERROR[o.crewGrade ?? 'regular'] ?? 0.1;
+    for (let i = 0; i < o.count; i++) {
+      const a = (i / Math.max(1, o.count)) * Math.PI * 2;
+      const pos = { x: o.pos.x + Math.cos(a) * 600 * (i + 1), y: o.pos.y, z: o.pos.z + Math.sin(a) * 600 * (i + 1) };
+      const s = sys.spawnShip({
+        fitting: o.fitting,
+        side: o.side,
+        owner: o.owner,
+        isPlayerShip: false,
+        pos,
+        npcKey: o.npcKey ?? null,
+        bounty: o.bounty ?? 0,
+        squadronId: id,
+        skillLevel: o.skillLevel ?? 3,
+      });
+      sq.shipIds.push(s.id);
+      this.errorK.set(s.id, 1 + (sys.rng() * 2 - 1) * err);
+    }
+    this.squadrons.set(id, sq);
+    return sq;
+  }
+
+  /** 玩家对自己的中队下令（立即生效）。 */
+  order(sys: StarSystem, owner: string, ids: number[], order: SquadronOrder): Fail | null {
+    const list = ids.map((i) => this.squadrons.get(i));
+    if (list.length === 0 || list.some((s) => !s || s.owner !== owner)) return { code: 'NO_PERMISSION' };
+    if (order.kind === 'attack' && !sys.ship(order.targetId)) return { code: 'ILLEGAL_TARGET' };
+    if (order.kind === 'follow' && !sys.ship(order.shipId)) return { code: 'ILLEGAL_TARGET' };
+    for (const s of list as Squadron[]) {
+      s.order = order;
+      s.nextDecisionAt = sys.time; // 立即重新决策
+    }
+    return null;
+  }
+
+  setAttitude(owner: string, ids: number[], attitude: Attitude): Fail | null {
+    const list = ids.map((i) => this.squadrons.get(i));
+    if (list.length === 0 || list.some((s) => !s || s.owner !== owner)) return { code: 'NO_PERMISSION' };
+    for (const s of list as Squadron[]) s.attitude = attitude;
+    return null;
+  }
+
+  /** 舰长视角快捷指令（《操作与界面设计》2.4）：集火我的目标、跟随我、全体撤退。 */
+  quickOrder(sys: StarSystem, owner: string, kind: 'focusMyTarget' | 'followMe' | 'retreat'): Fail | null {
+    const me = sys.ships().find((s) => s.owner === owner && s.isPlayerShip);
+    if (!me) return { code: 'MUST_BE_IN_SPACE' };
+    const ids = [...this.squadrons.values()].filter((s) => s.owner === owner).map((s) => s.id);
+    if (ids.length === 0) return null;
+    if (kind === 'focusMyTarget') {
+      if (me.activeTarget == null) return { code: 'ILLEGAL_TARGET', params: { reason: 'noTarget' } };
+      return this.order(sys, owner, ids, { kind: 'attack', targetId: me.activeTarget });
+    }
+    if (kind === 'followMe') return this.order(sys, owner, ids, { kind: 'follow', shipId: me.id });
+    return this.order(sys, owner, ids, { kind: 'retreat' });
+  }
+
+  info(): SquadronInfo[] {
+    return [...this.squadrons.values()].map((s) => ({
+      id: s.id,
+      name: s.name,
+      shipType: s.shipType,
+      shipIds: [...s.shipIds],
+      order: s.order,
+      attitude: s.attitude,
+      owner: s.owner,
+      side: s.side,
+    }));
+  }
+
+  // —— 每步 ——
+
+  beforeMove(sys: StarSystem): void {
+    for (const sq of [...this.squadrons.values()]) {
+      sq.shipIds = sq.shipIds.filter((id) => sys.ship(id));
+      if (sq.shipIds.length === 0) {
+        this.squadrons.delete(sq.id);
+        continue;
+      }
+      if (sq.order.kind === 'attack' && !sys.ship(sq.order.targetId)) {
+        sq.order = { kind: 'idle' };
+        sq.nextDecisionAt = sys.time;
+      }
+      // 指派的目标没了，或空闲时发现了敌人：立即重新决策
+      const lost = [...sq.assign.values()].some((t) => !sys.ship(t) || sys.ship(t)!.warp);
+      const idleWithEnemy =
+        sq.assign.size === 0 &&
+        (sq.order.kind === 'idle' || sq.order.kind === 'follow') &&
+        this.enemiesNear(sys, sq, ENGAGE_RADIUS).length > 0;
+      if (sys.time >= sq.nextDecisionAt || lost || idleWithEnemy) {
+        this.decide(sys, sq);
+        sq.nextDecisionAt = sys.time + DECISION_INTERVAL;
+      }
+      for (const id of sq.shipIds) this.actShip(sys, sq, sys.ship(id)!);
+    }
+  }
+
+  /** 敌人：对方阵营、未跃迁、在交战半径内（以中队中心计）。 */
+  private enemiesNear(sys: StarSystem, sq: Squadron, radius: number): ShipEntity[] {
+    const ships = sq.shipIds.map((id) => sys.ship(id)!).filter(Boolean);
+    return sys
+      .ships()
+      .filter((e) => e.side !== sq.side && !e.warp && ships.some((s) => dist(s.pos, e.pos) <= radius));
+  }
+
+  /** 中队层决策：分配目标（6.5，含防过量集火）。 */
+  private decide(sys: StarSystem, sq: Squadron): void {
+    sq.assign.clear();
+    const ships = sq.shipIds.map((id) => sys.ship(id)!).filter((s) => !s.warp);
+    if (sq.order.kind === 'retreat' || sq.order.kind === 'moveTo') return;
+    let candidates: ShipEntity[];
+    if (sq.order.kind === 'attack') {
+      const t = sys.ship(sq.order.targetId);
+      candidates = t ? [t] : [];
+    } else {
+      candidates = this.enemiesNear(sys, sq, ENGAGE_RADIUS);
+    }
+    if (candidates.length === 0) return;
+    const planned = new Map<number, number>();
+    for (const s of ships) {
+      const ranked = candidates
+        .map((t) => ({ t, score: targetScore(s, t, sq.priority) }))
+        .sort((a, b) => b.score - a.score);
+      let pick = ranked[0]?.t;
+      if (sq.order.kind !== 'attack') {
+        for (const { t } of ranked) {
+          if ((planned.get(t.id) ?? 0) < OVERKILL * remainingEhp(t)) {
+            pick = t;
+            break;
+          }
+        }
+      }
+      if (!pick) continue;
+      sq.assign.set(s.id, pick.id);
+      planned.set(pick.id, (planned.get(pick.id) ?? 0) + panelDps(s) * expectedHit(s, pick) * 10);
+    }
+  }
+
+  /** 交战距离（6.4）：激进 最佳射程 × 0.8；均衡 最佳射程；保守 最佳射程 + 0.5 × 衰减。 */
+  private engageRange(s: ShipEntity, sq: Squadron): number {
+    const w = mainWeapon(s);
+    if (!w) return 5_000;
+    let optimal: number;
+    let falloff: number;
+    if (w.family === 'missile') {
+      optimal = maxRangeOf(w) * 0.6;
+      falloff = maxRangeOf(w) * 0.2;
+    } else {
+      optimal = w.optimal!;
+      falloff = w.falloff!;
+    }
+    // 速射炮最佳射程很短，贴身作战时至少保持 1 km
+    const base = Math.max(1_000, optimal);
+    const k = this.errorK.get(s.id) ?? 1;
+    if (sq.attitude === 'aggressive') return Math.max(800, base * 0.8) * k;
+    if (sq.attitude === 'cautious') return (base + 0.5 * falloff) * k;
+    return base * k;
+  }
+
+  /** 单舰层：锁定、走位、开火、推进器、撤退。 */
+  private actShip(sys: StarSystem, sq: Squadron, s: ShipEntity): void {
+    if (s.warp) return;
+    // 撤退：跃迁到 150 km 以外最近的天体（M0 没有己方据点）
+    const lowHp = s.hp.structure < 0.3 * s.hpMax.structure;
+    const fleeing = sq.order.kind === 'retreat' || (lowHp && s.npcKey === 'npc_raider');
+    if (fleeing) {
+      if (s.cmd.kind !== 'warp') {
+        const dest = nearestCelestial(sys, s);
+        if (dest) sys.issueMove(s.id, { kind: 'warp', target: dest, landing: 0 });
+      }
+      this.setWeapons(sys, s, null);
+      return;
+    }
+    if (sq.order.kind === 'moveTo') {
+      if (s.cmd.kind !== 'moveTo' || dist(s.cmd.pos, sq.order.pos) > 1) sys.issueMove(s.id, { kind: 'moveTo', pos: sq.order.pos });
+      this.fireAtWill(sys, s);
+      return;
+    }
+
+    let targetId = sq.assign.get(s.id) ?? null;
+    let target = sys.ship(targetId);
+    if (!target || target.warp) {
+      targetId = null;
+      target = undefined;
+    }
+
+    if (!target) {
+      // 没有目标：跟随或原地
+      if (sq.order.kind === 'follow') {
+        const leader = sys.ship(sq.order.shipId);
+        if (leader && !leader.warp) {
+          const want = 2_500;
+          if (s.cmd.kind !== 'keepRange' || s.cmd.target !== leader.id) {
+            sys.issueMove(s.id, { kind: 'keepRange', target: leader.id, range: want });
+          }
+        }
+      } else if (s.cmd.kind !== 'stop' && s.cmd.kind !== 'keepRange') {
+        sys.issueMove(s.id, { kind: 'stop' });
+      }
+      this.setWeapons(sys, s, null);
+      this.setAfterburner(sys, s, false);
+      return;
+    }
+
+    // 锁定
+    if (!s.locks.some((l) => l.targetId === target!.id)) {
+      if (s.locks.length >= maxLocksOf(s)) sys.unlock(s.id, s.locks[0].targetId);
+      sys.lock(s.id, target.id);
+    }
+    // 走位：按交战距离环绕目标（劫掠艇贴身环绕）
+    const range = s.npcKey === 'npc_raider' ? 1_000 * (this.errorK.get(s.id) ?? 1) : this.engageRange(s, sq);
+    if (s.cmd.kind !== 'orbit' || s.cmd.target !== target.id || Math.abs(s.cmd.radius - range) > 1) {
+      sys.issueMove(s.id, { kind: 'orbit', target: target.id, radius: range });
+    }
+    const d = dist(s.pos, target.pos);
+    this.setAfterburner(sys, s, d > range * 2.5 && s.energy > s.fitted.attrs.energyMax * 0.3);
+    // 开火
+    if (isLocked(sys, s, target.id)) {
+      if (s.activeTarget !== target.id) sys.setActiveTarget(s.id, target.id);
+      this.setWeapons(sys, s, target);
+    }
+  }
+
+  /** 移动中：对已锁定且在射程内的目标开火。 */
+  private fireAtWill(sys: StarSystem, s: ShipEntity): void {
+    const t = s.activeTarget != null ? sys.ship(s.activeTarget) : undefined;
+    this.setWeapons(sys, s, t && isLocked(sys, s, t.id) ? t : null);
+  }
+
+  private setWeapons(sys: StarSystem, s: ShipEntity, target: ShipEntity | null | undefined): void {
+    for (const m of s.modules) {
+      const isWeapon = m.type.family === 'turret' || m.type.family === 'missile';
+      if (!isWeapon) continue;
+      if (!target) {
+        if (m.active && !m.stopping) sys.deactivateModule(s.id, m.slot);
+        continue;
+      }
+      const inRange = dist(s.pos, target.pos) <= maxRangeOf(m.type);
+      if (m.active && m.targetId !== target.id && !m.stopping) sys.deactivateModule(s.id, m.slot);
+      else if (!m.active && inRange) sys.activateModule(s.id, m.slot, target.id);
+    }
+  }
+
+  private setAfterburner(sys: StarSystem, s: ShipEntity, on: boolean): void {
+    const ab = s.modules.find((m) => m.type.family === 'afterburner');
+    if (!ab) return;
+    if (on && !ab.active) sys.activateModule(s.id, ab.slot);
+    else if (!on && ab.active && !ab.stopping) sys.deactivateModule(s.id, ab.slot);
+  }
+}
+
+function nearestCelestial(sys: StarSystem, s: ShipEntity): number | null {
+  let best: number | null = null;
+  let bestD = Infinity;
+  for (const e of sys.entities.values()) {
+    if (e.kind !== 'celestial' || e.celestial === 'star') continue;
+    const d = len(sub(e.pos, s.pos)) - e.radius;
+    if (d >= WARP_MIN_DISTANCE && d < bestD) {
+      bestD = d;
+      best = e.id;
+    }
+  }
+  return best;
+}

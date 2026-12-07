@@ -156,6 +156,8 @@ export type Attitude = 'aggressive' | 'balanced' | 'cautious';
 export interface SquadronInfo {
   id: number;
   name: string;
+  owner: string | null;
+  side: 'player' | 'unflagged';
   shipType: string;
   shipIds: number[];
   order: SquadronOrder;

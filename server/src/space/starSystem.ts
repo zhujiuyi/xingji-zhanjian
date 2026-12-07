@@ -18,6 +18,7 @@ import type { SystemLayout } from './systemLayout';
 import * as targeting from './targeting';
 import * as modulesApi from './modules';
 import type { AiHooks } from './hooks';
+import { NpcAi } from '../ai/npcAi';
 
 export interface SpawnShipOptions {
   fitting: string;
@@ -58,6 +59,8 @@ export class StarSystem {
   readonly hooks: AiHooks[] = [];
   /** 玩家钱包（M0 只在内存里） */
   readonly wallets = new Map<string, number>();
+  /** NPC 中队和单舰 AI */
+  readonly ai = new NpcAi();
 
   constructor(
     readonly layout: SystemLayout,
@@ -65,6 +68,7 @@ export class StarSystem {
     readonly rng: () => number = Math.random,
   ) {
     this.combat = { missiles: [] };
+    this.hooks.push(this.ai);
     for (const c of layout.celestials) {
       const e: CelestialEntity = {
         id: this.allocId(),
