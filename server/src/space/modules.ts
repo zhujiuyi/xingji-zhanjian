@@ -1,0 +1,97 @@
+import { computeShipAttributes } from '@xj/shared/formulas/fitting';
+import { motionTau } from '@xj/shared/formulas/motion';
+import { dist } from '@xj/shared/math/vec3';
+import type { ModuleType } from '@xj/shared/config/types';
+import type { Fail } from '@xj/shared/protocol/errors';
+import type { ModuleRuntime, ShipEntity } from './entity';
+import type { StarSystem } from './starSystem';
+import { isLocked } from './targeting';
+
+/** 模块是否需要目标。 */
+export const needsTarget = (t: ModuleType): boolean => t.family === 'turret' || t.family === 'missile';
+
+/** 武器的最远有效射程：炮塔 = 最佳 + 2 × 衰减（命中率降到 0），导弹 = 飞行速度 × 飞行时间。 */
+export function maxRangeOf(t: ModuleType): number {
+  if (t.family === 'turret') return (t.optimal ?? 0) + 2 * (t.falloff ?? 0);
+  if (t.family === 'missile' && t.missile) return t.missile.speed * t.missile.flightTime;
+  return 0;
+}
+
+export function moduleAt(ship: ShipEntity, slot: number): ModuleRuntime | undefined {
+  return ship.modules.find((m) => m.slot === slot);
+}
+
+/** 激活模块（《操作与界面设计》2.2 激活规则）。周期在下一个模拟步开始结算。 */
+export function activate(
+  sys: StarSystem,
+  shipId: number,
+  slot: number,
+  targetId: number | null,
+  once: boolean,
+): Fail | null {
+  const ship = sys.ship(shipId);
+  if (!ship) return { code: 'INVALID_INPUT', params: { field: 'shipId' } };
+  if (ship.warp) return { code: 'INVALID_INPUT', params: { reason: 'warping' } };
+  const m = moduleAt(ship, slot);
+  if (!m) return { code: 'INVALID_INPUT', params: { field: 'slot' } };
+  if (m.active) {
+    // 循环中再次激活：取消“待停止”
+    m.stopping = false;
+    return null;
+  }
+  let tid: number | null = null;
+  if (needsTarget(m.type)) {
+    tid = targetId ?? ship.activeTarget;
+    if (tid == null || !isLocked(sys, ship, tid)) return { code: 'ILLEGAL_TARGET', params: { reason: 'notLocked' } };
+    const target = sys.ship(tid);
+    if (!target) return { code: 'ILLEGAL_TARGET' };
+    const d = dist(ship.pos, target.pos);
+    const range = maxRangeOf(m.type);
+    if (d > range) return { code: 'OUT_OF_RANGE', params: { distance: Math.round(d), required: Math.round(range) } };
+  }
+  if ((m.type.energyCost ?? 0) > ship.energy) {
+    return { code: 'NOT_ENOUGH_ENERGY', params: { need: m.type.energyCost, have: Math.floor(ship.energy) } };
+  }
+  m.active = true;
+  m.stopping = false;
+  m.once = once;
+  m.targetId = tid;
+  m.cycleStart = sys.time;
+  m.nextCycleAt = sys.time; // 下一个模拟步开始第一个周期
+  return null;
+}
+
+/** 停止模块：本轮结束后停止（不能中途取消）。 */
+export function deactivate(sys: StarSystem, shipId: number, slot: number): Fail | null {
+  const ship = sys.ship(shipId);
+  if (!ship) return { code: 'INVALID_INPUT', params: { field: 'shipId' } };
+  const m = moduleAt(ship, slot);
+  if (!m) return { code: 'INVALID_INPUT', params: { field: 'slot' } };
+  if (m.active) {
+    // 还没开始第一个周期的直接停
+    if (m.nextCycleAt <= sys.time && m.cycleStart === m.nextCycleAt) {
+      m.active = false;
+      m.stopping = false;
+    } else m.stopping = true;
+  }
+  return null;
+}
+
+/** 进入跃迁时，需要目标的模块立即停止。 */
+export function stopTargetedModules(ship: ShipEntity): void {
+  for (const m of ship.modules) {
+    if (m.active && needsTarget(m.type)) {
+      m.active = false;
+      m.stopping = false;
+      m.targetId = null;
+    }
+  }
+}
+
+/** 主动模块状态变化后重算属性（推进加力器影响最大速度）。保持当前血量不变。 */
+export function refreshFitted(ship: ShipEntity): void {
+  const active = ship.modules.filter((m) => m.active && !needsTarget(m.type)).map((m) => m.type);
+  ship.fitted = computeShipAttributes(ship.shipType, ship.modulesFitted, ship.skillLevel, active);
+  const a = ship.fitted.attrs;
+  ship.tau = motionTau(a.alignTime, a.mass / ship.baseMass, a.agility);
+}

@@ -1,0 +1,108 @@
+import type { ModuleType, ShipType } from '@xj/shared/config/types';
+import type { FittedShip } from '@xj/shared/formulas/fitting';
+import type { LayerHp } from '@xj/shared/formulas/combat';
+import type { Vec3 } from '@xj/shared/math/vec3';
+import type {
+  CelestialKind,
+  EntityKind,
+  FlightState,
+  MoveCmd,
+} from '@xj/shared/protocol/messages';
+
+/** 阵营：玩家一方（玩家和玩家的 NPC）与无旗者互为敌对。M0 只有这两方。 */
+export type Side = 'player' | 'unflagged';
+
+export interface BaseEntity {
+  id: number;
+  kind: EntityKind;
+  name: string;
+  typeKey: string;
+  radius: number;
+  visual: string;
+  pos: Vec3;
+  vel: Vec3;
+}
+
+export interface CelestialEntity extends BaseEntity {
+  kind: 'celestial';
+  celestial: CelestialKind;
+}
+
+export interface BeaconEntity extends BaseEntity {
+  kind: 'beacon';
+  siteId: number;
+}
+
+export interface ModuleRuntime {
+  type: ModuleType;
+  slot: number;
+  active: boolean;
+  /** 本轮结束后停止 */
+  stopping: boolean;
+  cycleStart: number;
+  /** 下一次周期结算的时刻 */
+  nextCycleAt: number;
+  targetId: number | null;
+  /** 只激活一轮（自动循环关闭） */
+  once: boolean;
+}
+
+export interface LockRuntime {
+  targetId: number;
+  startedAt: number;
+  doneAt: number;
+}
+
+export interface WarpRuntime {
+  from: Vec3;
+  to: Vec3;
+  start: number;
+  duration: number;
+}
+
+export interface PendingMissile {
+  src: number;
+  dst: number;
+  arriveAt: number;
+  count: number;
+  module: ModuleType;
+  damageMult: number;
+}
+
+export interface ShipEntity extends BaseEntity {
+  kind: 'ship';
+  side: Side;
+  /** 玩家名（玩家的座舰和僚舰），NPC 敌人为 null */
+  owner: string | null;
+  isPlayerShip: boolean;
+  npcKey: string | null;
+  bounty: number;
+  squadronId: number | null;
+  shipType: ShipType;
+  modulesFitted: ModuleType[];
+  fitted: FittedShip;
+  /** 基础质量（未装配），用于 τ 的质量比 */
+  baseMass: number;
+  tau: number;
+  hp: LayerHp;
+  hpMax: LayerHp;
+  energy: number;
+  cmd: MoveCmd;
+  state: FlightState;
+  speedFrac: number;
+  warp: WarpRuntime | null;
+  /** 跃迁准备：上一步已满足条件，本步进入跃迁 */
+  warpReady: boolean;
+  locks: LockRuntime[];
+  activeTarget: number | null;
+  modules: ModuleRuntime[];
+  /** 最近一次受到伤害的时刻和伤害来源（用于赏金归属、AI 反击） */
+  lastDamagedBy: number | null;
+  /** 船员技能等效等级（玩家 M0 按 3 级） */
+  skillLevel: number;
+  destroyed: boolean;
+}
+
+export type Entity = CelestialEntity | BeaconEntity | ShipEntity;
+
+export const isShip = (e: Entity | undefined): e is ShipEntity => !!e && e.kind === 'ship';

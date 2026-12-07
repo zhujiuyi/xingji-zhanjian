@@ -1,0 +1,180 @@
+import type { DamageVector } from '@xj/shared/config/types';
+import {
+  applyDamage,
+  BASE_RESISTS,
+  missileDamageFactor,
+  scaleDamage,
+  turretHitChance,
+} from '@xj/shared/formulas/combat';
+import { cross, dist, len, norm, sub } from '@xj/shared/math/vec3';
+import type { ModuleRuntime, PendingMissile, ShipEntity } from './entity';
+import { moduleAt, maxRangeOf, needsTarget, refreshFitted } from './modules';
+import type { StarSystem } from './starSystem';
+import { isLocked } from './targeting';
+
+export interface CombatContext {
+  missiles: PendingMissile[];
+}
+
+/** 模块生效顺序：电子战 → 防御 → 武器 → 维修（2.1 第 ⑤ 步）。M0 只有推进和武器。 */
+const ORDER: Record<string, number> = { afterburner: 1, shieldExtender: 1, armorPlate: 1, turret: 2, missile: 2 };
+
+/** 角速度 = 相对速度垂直于视线的分量 / 距离（5.4）。 */
+export function angularVelocity(a: ShipEntity, b: ShipEntity): number {
+  const los = sub(b.pos, a.pos);
+  const d = len(los);
+  if (d < 1) return 0;
+  const rel = sub(b.vel, a.vel);
+  const perp = len(cross(rel, norm(los)));
+  return perp / d;
+}
+
+/** 推进战斗一步：回充、模块周期、导弹到达、伤害、击毁（2.1 第 ⑤⑥⑦ 步）。 */
+export function combatStep(sys: StarSystem, dt: number): void {
+  const damaged = new Set<number>();
+
+  for (const ship of sys.ships()) {
+    const a = ship.fitted.attrs;
+    ship.energy = Math.min(a.energyMax, ship.energy + a.energyRegen * dt);
+    if (ship.hp.shield < ship.hpMax.shield) {
+      ship.hp.shield = Math.min(ship.hpMax.shield, ship.hp.shield + (ship.hpMax.shield / a.shieldRechargeTime) * dt);
+    }
+  }
+
+  const due: { ship: ShipEntity; m: ModuleRuntime }[] = [];
+  for (const ship of sys.ships()) {
+    for (const m of ship.modules) if (m.active && m.nextCycleAt <= sys.time) due.push({ ship, m });
+  }
+  due.sort((x, y) => (ORDER[x.m.type.family] ?? 9) - (ORDER[y.m.type.family] ?? 9));
+
+  for (const { ship, m } of due) {
+    if (ship.destroyed) continue;
+    runCycle(sys, ship, m, damaged);
+  }
+
+  // 导弹到达
+  const still: PendingMissile[] = [];
+  for (const p of sys.combat.missiles) {
+    if (p.arriveAt > sys.time) {
+      still.push(p);
+      continue;
+    }
+    const src = sys.ship(p.src);
+    const dst = sys.ship(p.dst);
+    if (!dst || dst.warp) continue; // 目标已消失或跃迁离开：落空
+    const spec = p.module.missile!;
+    const factor = missileDamageFactor(dst.fitted.attrs.signature, len(dst.vel), spec.explosionRadius, spec.explosionVelocity);
+    const dmg = scaleDamage(p.module.damage!, p.damageMult * factor * p.count);
+    const dealt = dealDamage(sys, src ?? null, p.src, dst, dmg, damaged);
+    sys.events.push({ kind: 'missileHit', src: p.src, dst: p.dst, dmg: Math.round(dealt) });
+  }
+  sys.combat.missiles = still;
+
+  for (const id of damaged) {
+    const s = sys.ship(id);
+    if (s) sys.events.push({ kind: 'hp', id, hp: { ...s.hp } });
+  }
+}
+
+function stop(ship: ShipEntity, m: ModuleRuntime): void {
+  const wasProp = !needsTarget(m.type);
+  m.active = false;
+  m.stopping = false;
+  m.targetId = null;
+  if (wasProp) refreshFitted(ship);
+}
+
+function runCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, damaged: Set<number>): void {
+  // 上一轮已结束：待停止或只激活一轮的，现在停
+  const firstCycle = m.cycleStart === m.nextCycleAt;
+  if (!firstCycle && (m.stopping || m.once)) {
+    stop(ship, m);
+    return;
+  }
+  const t = m.type;
+  let target: ShipEntity | undefined;
+  if (needsTarget(t)) {
+    target = sys.ship(m.targetId);
+    if (!target || !isLocked(sys, ship, target.id) || dist(ship.pos, target.pos) > maxRangeOf(t)) {
+      stop(ship, m);
+      return;
+    }
+  }
+  const cost = t.energyCost ?? 0;
+  if (ship.energy < cost) {
+    stop(ship, m);
+    return;
+  }
+  ship.energy -= cost;
+  m.cycleStart = sys.time;
+  m.nextCycleAt = sys.time + (t.cycleTime ?? 1);
+  if (firstCycle && !needsTarget(t)) refreshFitted(ship);
+
+  if (!target) return;
+  const mult = ship.fitted.weaponDamageMult[t.size];
+  if (t.family === 'turret') {
+    const d = dist(ship.pos, target.pos);
+    const p = turretHitChance({
+      distance: d,
+      optimal: t.optimal!,
+      falloff: t.falloff!,
+      tracking: t.tracking! * ship.fitted.weaponTrackingMult[t.size],
+      weaponSig: t.weaponSig!,
+      targetSig: target.fitted.attrs.signature,
+      angularVelocity: angularVelocity(ship, target),
+    });
+    // 开火方或目标是玩家势力（玩家和玩家的 NPC）时必须掷骰；NPC 打 NPC 用期望值（5.4 性能优化）
+    const involvesPlayer = ship.owner != null || target.owner != null;
+    let k: number;
+    let hit: boolean;
+    if (involvesPlayer) {
+      hit = sys.rng() < p;
+      k = hit ? 0.9 + sys.rng() * 0.2 : 0;
+    } else {
+      hit = p > 0;
+      k = p;
+    }
+    let dealt = 0;
+    if (k > 0) dealt = dealDamage(sys, ship, ship.id, target, scaleDamage(t.damage!, mult * k), damaged);
+    sys.events.push({ kind: 'fire', src: ship.id, dst: target.id, weapon: t.key, hit, dmg: Math.round(dealt) });
+  } else if (t.family === 'missile') {
+    const spec = t.missile!;
+    const d = dist(ship.pos, target.pos);
+    const arriveAt = sys.time + Math.max(1, Math.ceil(d / spec.speed));
+    sys.combat.missiles.push({ src: ship.id, dst: target.id, arriveAt, count: 1, module: t, damageMult: mult });
+    sys.events.push({ kind: 'missileVolley', src: ship.id, dst: target.id, count: 1, arriveAt });
+  }
+}
+
+/** 结算一次伤害；击毁时生成事件、发赏金并移除实体。返回实际扣除的血量。 */
+export function dealDamage(
+  sys: StarSystem,
+  src: ShipEntity | null,
+  srcId: number,
+  dst: ShipEntity,
+  dmg: DamageVector,
+  damaged: Set<number>,
+): number {
+  const r = applyDamage(dst.hp, BASE_RESISTS, dmg);
+  dst.hp = r.hp;
+  dst.lastDamagedBy = srcId;
+  damaged.add(dst.id);
+  if (r.destroyed) destroyShip(sys, dst, src);
+  return r.dealt;
+}
+
+/** 击毁（第 8 章的 M0 简化版：不生成残骸和逃生舱）。赏金全额给击杀者所属玩家（带 NPC 不扣减）。 */
+export function destroyShip(sys: StarSystem, ship: ShipEntity, killer: ShipEntity | null): void {
+  if (ship.destroyed) return;
+  ship.destroyed = true;
+  sys.events.push({ kind: 'explode', id: ship.id });
+  if (ship.bounty > 0 && killer?.owner) {
+    const owner = killer.owner;
+    sys.wallets.set(owner, (sys.wallets.get(owner) ?? 0) + ship.bounty);
+    const playerShip = sys.ships().find((s) => s.owner === owner && s.isPlayerShip);
+    sys.events.push({ kind: 'bounty', shipId: playerShip?.id ?? killer.id, amount: ship.bounty });
+  }
+  sys.removeEntity(ship.id);
+}
+
+export { moduleAt };
