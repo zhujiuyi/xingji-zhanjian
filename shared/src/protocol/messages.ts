@@ -133,6 +133,7 @@ export interface ShipStatePayload {
   locks: LockState[];
   activeTarget: number | null;
   wallet: number;
+  maxLocks: number;
 }
 
 export type CombatEvent =
@@ -183,6 +184,7 @@ export interface ErrorPayload {
 }
 export interface SystemEnterPayload {
   systemName: string;
+  skybox: string;
   time: number;
   entities: EntitySnapshot[];
 }

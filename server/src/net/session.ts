@@ -1,0 +1,50 @@
+import type { WebSocket } from 'ws';
+import { encodeFrame } from '@xj/shared/protocol/codec';
+import { MsgType } from '@xj/shared/protocol/messages';
+
+/** 一个已连接的玩家会话。 */
+export class PlayerSession {
+  /** 同步范围内已发给客户端的实体 */
+  readonly known = new Set<number>();
+  /** 指令频率限制：本秒已收到的条数 */
+  private windowStart = 0;
+  private windowCount = 0;
+  private sendChain = 0;
+  helloDone = false;
+  closed = false;
+
+  constructor(
+    readonly name: string,
+    readonly ws: WebSocket,
+    /** 人为延迟（毫秒），用于验收弱网表现 */
+    private readonly latencyMs: number,
+  ) {}
+
+  send(type: MsgType, payload: unknown, seq = 0): void {
+    if (this.closed) return;
+    const frame = encodeFrame(type, seq, payload);
+    if (this.latencyMs <= 0) {
+      if (this.ws.readyState === this.ws.OPEN) this.ws.send(frame);
+      return;
+    }
+    // 保序的人为延迟：±20% 抖动，但不早于上一帧
+    const now = Date.now();
+    const jitter = this.latencyMs * (0.8 + Math.random() * 0.4);
+    const at = Math.max(this.sendChain, now + jitter);
+    this.sendChain = at;
+    setTimeout(() => {
+      if (!this.closed && this.ws.readyState === this.ws.OPEN) this.ws.send(frame);
+    }, at - now);
+  }
+
+  /** 每秒最多 limit 条指令；超出返回 false。 */
+  allow(limit = 20): boolean {
+    const now = Date.now();
+    if (now - this.windowStart >= 1000) {
+      this.windowStart = now;
+      this.windowCount = 0;
+    }
+    this.windowCount++;
+    return this.windowCount <= limit;
+  }
+}
