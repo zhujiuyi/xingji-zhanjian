@@ -1,0 +1,20 @@
+# 依赖与构建产物
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# 本地数据库与日志
+data/
+*.log
+
+# 素材原图：由 Blender 脚本重新渲染即可得到（约 960 MB），不进仓库
+素材/原图/
+
+# 本机工具状态
+.claude/scheduled_tasks.json
+.claude/settings.local.json
+.env
+.env.*
