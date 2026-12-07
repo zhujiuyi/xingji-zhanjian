@@ -2,11 +2,16 @@
   "name": "xingji-zhanjian",
   "private": true,
   "type": "module",
-  "workspaces": ["shared", "server", "client", "tools"],
+  "workspaces": [
+    "shared",
+    "server",
+    "client",
+    "tools"
+  ],
   "scripts": {
-    "dev": "concurrently -k -n server,client -c cyan,magenta \"npm:dev -w server\" \"npm:dev -w client\"",
-    "test": "vitest run",
-    "typecheck": "tsc -p shared --noEmit && tsc -p server --noEmit && tsc -p client --noEmit && tsc -p tools --noEmit",
+    "dev": "npm run build:config && concurrently -k -n server,client -c cyan,magenta \"npm:dev -w server\" \"npm:dev -w client\"",
+    "test": "npm run build:config && vitest run",
+    "typecheck": "npm run build:config && tsc -p shared --noEmit && tsc -p server --noEmit && tsc -p client --noEmit && tsc -p tools --noEmit",
     "build:config": "npm run build-config -w tools",
     "import:assets": "npm run import-assets -w tools"
   },

@@ -1,0 +1,4 @@
+# 无旗者（《NPC 与任务清单》1.2）。单艘赏金按 1.1：护卫 600、驱逐 1,200（一级站点，船员“新兵”）。
+- { key: npc_raider, group: unflagged, fitting: fit_raider, crewGrade: recruit, behavior: raider, bounty: 600 }
+- { key: npc_waylayer, group: unflagged, fitting: fit_waylayer, crewGrade: recruit, behavior: tackler, bounty: 600 }
+- { key: npc_blade_tooth, group: unflagged, fitting: fit_blade_tooth, crewGrade: recruit, behavior: brawler, bounty: 1200 }

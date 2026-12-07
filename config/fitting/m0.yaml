@@ -1,0 +1,19 @@
+# 装配方案：玩家出生配置、僚舰和 NPC 共用。模块顺序 = 武器槽、主动槽、被动槽。
+- key: fit_spear_std
+  shipType: shuttle_spear
+  modules: [rapid_gun_s, rapid_gun_s, rapid_gun_s, afterburner_s, shield_extender_s, armor_plate_s]
+- key: fit_axe_std
+  shipType: axe_halberd
+  modules: [rapid_gun_s, rapid_gun_s, rapid_gun_s, rapid_gun_s, rapid_gun_s, rapid_gun_s, afterburner_s, shield_extender_s, armor_plate_s]
+- key: fit_longji_std
+  shipType: long_ji
+  modules: [rapid_gun_m, rapid_gun_m, missile_standard, missile_standard, afterburner_m, shield_extender_m, shield_extender_m, armor_plate_m, armor_plate_m]
+- key: fit_raider
+  shipType: raider_boat
+  modules: [rapid_gun_s, rapid_gun_s, rapid_gun_s, afterburner_s, armor_plate_s]
+- key: fit_waylayer
+  shipType: waylayer
+  modules: [rapid_gun_s, missile_light, afterburner_s, shield_extender_s]
+- key: fit_blade_tooth
+  shipType: blade_tooth
+  modules: [rapid_gun_s, rapid_gun_s, rapid_gun_s, rapid_gun_s, missile_light, afterburner_s, shield_extender_s, armor_plate_s]

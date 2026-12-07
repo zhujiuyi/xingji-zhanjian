@@ -18,3 +18,7 @@ data/
 .claude/settings.local.json
 .env
 .env.*
+
+# 构建生成的配置数据包和客户端资源
+shared/generated/
+client/public/assets/

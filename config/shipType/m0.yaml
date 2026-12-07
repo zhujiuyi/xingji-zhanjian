@@ -1,0 +1,158 @@
+# M0 舰船。属性取《舰船装配与战斗设计》1.3 表 A、B 区间中值（暂定）。
+# 槽位和舰体加成见《舰船与装备清单》1.1。
+- key: shuttle_spear        # 梭镖
+  class: frigate
+  slots: { weapon: 3, active: 3, passive: 2, rig: 2 }
+  attributes:
+    shieldHp: 520
+    shieldRechargeTime: 300
+    armorHp: 480
+    structureHp: 420
+    energyMax: 320
+    energyRegen: 3.2
+    maxSpeed: 380
+    mass: 1250
+    agility: 1
+    alignTime: 3.5
+    warpSpeed: 6
+    lockRange: 38000
+    lockTimeBase: 1.3
+    maxLocks: 4
+    signature: 40
+    cpu: 150
+    power: 55
+  bonuses:
+    - { attr: "weaponDamage:S", op: pct, value: 5, perLevel: true }
+    - { attr: maxSpeed, op: pct, value: 5, perLevel: true }
+  model: 梭镖_玄穹
+  lengthM: 60
+
+- key: axe_halberd           # 斧钺
+  class: destroyer
+  slots: { weapon: 6, active: 2, passive: 2, rig: 2 }
+  attributes:
+    shieldHp: 1100
+    shieldRechargeTime: 400
+    armorHp: 1100
+    structureHp: 1000
+    energyMax: 500
+    energyRegen: 5
+    maxSpeed: 260
+    mass: 2000
+    agility: 1
+    alignTime: 4.5
+    warpSpeed: 6
+    lockRange: 48000
+    lockTimeBase: 2
+    maxLocks: 5
+    signature: 75
+    cpu: 215
+    power: 90
+  bonuses:
+    - { attr: "weaponDamage:S", op: pct, value: 5, perLevel: true }
+    - { attr: "weaponTracking:S", op: pct, value: 5, perLevel: true }
+  model: 斧钺_玄穹
+  lengthM: 110
+
+- key: long_ji               # 长戟
+  class: cruiser
+  slots: { weapon: 4, active: 4, passive: 4, rig: 3 }
+  attributes:
+    shieldHp: 3500
+    shieldRechargeTime: 500
+    armorHp: 3500
+    structureHp: 3000
+    energyMax: 1600
+    energyRegen: 12.5
+    maxSpeed: 195
+    mass: 12000
+    agility: 1
+    alignTime: 7
+    warpSpeed: 4
+    lockRange: 65000
+    lockTimeBase: 3.5
+    maxLocks: 6
+    signature: 135
+    cpu: 375
+    power: 850
+  bonuses:
+    - { attr: "weaponDamage:M", op: pct, value: 5, perLevel: true }
+    - { attr: hpAll, op: pct, value: 4, perLevel: true }
+  model: 长戟_玄穹
+  lengthM: 250
+
+# —— 无旗者（《NPC 与任务清单》1.2），用退役舰船改装，属性略低于同级标准舰 ——
+- key: raider_boat           # 劫掠艇
+  class: frigate
+  slots: { weapon: 3, active: 2, passive: 2, rig: 0 }
+  attributes:
+    shieldHp: 420
+    shieldRechargeTime: 300
+    armorHp: 420
+    structureHp: 380
+    energyMax: 300
+    energyRegen: 3
+    maxSpeed: 400
+    mass: 1150
+    agility: 1
+    alignTime: 3.2
+    warpSpeed: 6
+    lockRange: 35000
+    lockTimeBase: 1.3
+    maxLocks: 3
+    signature: 38
+    cpu: 140
+    power: 50
+  bonuses: []
+  model: 劫掠艇
+  lengthM: 50
+
+- key: waylayer              # 截道者
+  class: frigate
+  slots: { weapon: 2, active: 3, passive: 2, rig: 0 }
+  attributes:
+    shieldHp: 380
+    shieldRechargeTime: 300
+    armorHp: 460
+    structureHp: 400
+    energyMax: 320
+    energyRegen: 3.2
+    maxSpeed: 420
+    mass: 1100
+    agility: 1
+    alignTime: 3
+    warpSpeed: 6
+    lockRange: 40000
+    lockTimeBase: 1.2
+    maxLocks: 3
+    signature: 35
+    cpu: 140
+    power: 48
+  bonuses: []
+  model: 截道者
+  lengthM: 45
+
+- key: blade_tooth           # 刃齿
+  class: destroyer
+  slots: { weapon: 5, active: 2, passive: 2, rig: 0 }
+  attributes:
+    shieldHp: 950
+    shieldRechargeTime: 400
+    armorHp: 1000
+    structureHp: 900
+    energyMax: 480
+    energyRegen: 4.8
+    maxSpeed: 250
+    mass: 2000
+    agility: 1
+    alignTime: 4.6
+    warpSpeed: 6
+    lockRange: 45000
+    lockTimeBase: 2
+    maxLocks: 4
+    signature: 80
+    cpu: 200
+    power: 85
+  bonuses: []
+  model: 刃齿
+  lengthM: 100
