@@ -326,8 +326,8 @@ export interface ConfigPack {
   economy: EconomyConstants;
   /** NPC 商人表（按物品 key） */
   npcMarket: Record<string, NpcMarketEntry>;
-  /** M3 军队配置（任务 2 起必有） */
-  military?: MilitaryConfig;
+  /** M3 军队配置（config/military/constants.yaml） */
+  military: MilitaryConfig;
   /** 星图版本（星图数据包单独输出，客户端握手时一起比对） */
   mapVersion: string;
 }

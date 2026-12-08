@@ -8,6 +8,7 @@ import type {
   Fitting,
   ItemCategory,
   ItemType,
+  MilitaryConfig,
   ModuleType,
   NpcMarketEntry,
   NpcType,
@@ -176,6 +177,30 @@ function isNumericTree(v: unknown): boolean {
   if (Array.isArray(v)) return v.length > 0 && v.every(isNumericTree);
   if (v && typeof v === 'object') return Object.values(v).length > 0 && Object.values(v).every(isNumericTree);
   return false;
+}
+
+/** 读取并校验 config/military/constants.yaml（M3 军队配置）。 */
+function readMilitary(configDir: string, ships: Record<string, ShipType>): MilitaryConfig {
+  const file = 'military/constants.yaml';
+  const path = join(configDir, file);
+  if (!existsSync(path)) throw new ConfigError(file, '-', '找不到军队配置文件');
+  const m = (parse(readFileSync(path, 'utf8')) ?? {}) as MilitaryConfig;
+  const pos = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+  if (!m.limits || !pos(m.limits.ships) || !pos(m.limits.strength)) throw new ConfigError(file, 'limits', '规模上限必须是正数');
+  if (!pos(m.rentRate) || m.rentRate >= 1) throw new ConfigError(file, 'rentRate', '日租比例必须在 0～1 之间');
+  if (!pos(m.wagePerLevel)) throw new ConfigError(file, 'wagePerLevel', '日薪必须是正数');
+  if (!Array.isArray(m.hireable) || m.hireable.length === 0) throw new ConfigError(file, 'hireable', '至少要有一种可雇佣舰型');
+  for (const k of m.hireable) if (!ships[k]) throw new ConfigError(file, `hireable.${k}`, '引用的舰船不存在');
+  if (!Array.isArray(m.xpToLevel) || m.xpToLevel.length !== 9) throw new ConfigError(file, 'xpToLevel', '要有 9 个数（升 2～10 级）');
+  for (let i = 1; i < 9; i++) if (!(m.xpToLevel[i] > m.xpToLevel[i - 1])) throw new ConfigError(file, 'xpToLevel', '必须递增');
+  for (const [k, t] of Object.entries(m.traits ?? {})) {
+    if (!t.name || !Array.isArray(t.modifiers) || t.modifiers.length === 0) throw new ConfigError(file, `traits.${k}`, '缺少名称或修正器');
+    for (const md of t.modifiers) if (!md.stat || (md.op !== 'add' && md.op !== 'mul') || typeof md.value !== 'number') throw new ConfigError(file, `traits.${k}`, '修正器格式错误');
+  }
+  for (const k of ['volley', 'shieldPool', 'ewSuppress', 'emergencyWarp']) {
+    if (!pos(m.tacticCooldown?.[k])) throw new ConfigError(file, `tacticCooldown.${k}`, '缺少冷却时间');
+  }
+  return m;
 }
 
 /** 读取并校验 config/economy/constants.yaml。 */
@@ -505,7 +530,8 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     }
   }
   const mapVersion = starMap.version;
-  const body = { ships, modules, fittings, npcs, sites, items, stations, names, mapVersion, recipes, economy, npcMarket };
+  const military = readMilitary(configDir, ships);
+  const body = { ships, modules, fittings, npcs, sites, items, stations, names, mapVersion, recipes, economy, npcMarket, military };
   const version = createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 8);
   return { pack: { version, ...body }, starMap };
 }

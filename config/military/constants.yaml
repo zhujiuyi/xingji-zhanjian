@@ -1,0 +1,41 @@
+# M3 军队配置（M3 拍板 1、2；《舰船装配与战斗设计》5.12）。数值暂定。
+# 规模上限：M3 不看爵位，暂按“伯爵”档；M4 接入爵位后改为按爵位
+limits:
+  ships: 60
+  strength: 600
+# 日租 = 舰船基准价 × rentRate（回收代码 S19）
+rentRate: 0.03
+# 指挥官日薪 = wagePerLevel × 等级（S19）
+wagePerLevel: 2000
+# 可雇佣舰型：目前配置里只有这三种通用战舰；战巡、战列的舰船配置补齐后再加
+hireable:
+  - shuttle_spear
+  - axe_halberd
+  - long_ji
+# 升到 2～10 级所需的累计经验
+xpToLevel: [100, 250, 450, 700, 1000, 1400, 1900, 2500, 3200]
+# 指挥官特性（修正器写法同舰船：stat 为属性键，op 为 add / mul，when 为生效条件）
+traits:
+  steady_defender:
+    name: 擅长防守
+    modifiers:
+      - { stat: resistAll, op: add, value: 0.05, when: garrison }
+  reckless:
+    name: 激进冒进
+    modifiers:
+      - { stat: damage, op: mul, value: 1.05 }
+      - { stat: retreatAt, op: add, value: 0.10 }
+  logistics_expert:
+    name: 补给专家
+    modifiers:
+      - { stat: repair, op: mul, value: 1.10 }
+  swift:
+    name: 疾行
+    modifiers:
+      - { stat: maxSpeed, op: mul, value: 1.05 }
+# 舰队战术技能冷却（秒）
+tacticCooldown:
+  volley: 120
+  shieldPool: 150
+  ewSuppress: 120
+  emergencyWarp: 300
