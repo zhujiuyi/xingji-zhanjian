@@ -13,12 +13,12 @@ export type StationLocator = (stationId: number) => { systemId: number; regionId
 
 export type AssetCode = 'MOVE' | 'SPLIT' | 'STACK' | 'PACK' | 'ASSEMBLE' | 'TRASH' | 'GM' | 'CREATE' | 'FIT' | 'UNFIT' | 'DESTROY';
 
-class AssetError extends Error {
+export class AssetError extends Error {
   constructor(readonly fail: Fail) {
     super(fail.code);
   }
 }
-const bail = (code: Fail['code'], params?: Record<string, unknown>): never => {
+export const bail = (code: Fail['code'], params?: Record<string, unknown>): never => {
   throw new AssetError({ code, params });
 };
 
@@ -35,7 +35,7 @@ export async function whereIs(q: Queryable, charId: number): Promise<{ docked: n
  * 每个操作在一个事务里完成并加行锁；同一角色的操作由 KeyedQueue 串行；每次数量变化都写物品流水。
  */
 export class AssetService {
-  private readonly queue = new KeyedQueue();
+  readonly queue = new KeyedQueue();
 
   constructor(
     private readonly db: Db,
@@ -43,7 +43,7 @@ export class AssetService {
     private readonly stationLocator: StationLocator = () => null,
   ) {}
 
-  private unitVolume(typeKey: string): number {
+  unitVolume(typeKey: string): number {
     return this.pack.items[typeKey]?.volume ?? 1;
   }
 
@@ -51,14 +51,14 @@ export class AssetService {
     return this.pack.ships[ship.type_key]?.attributes.cargo ?? 0;
   }
 
-  private hpMax(ship: ShipRow, fittedKeys: string[] = []) {
+  hpMax(ship: ShipRow, fittedKeys: string[] = []) {
     const t = this.pack.ships[ship.type_key];
     const a = computeShipAttributes(t, fittedKeys.map((k) => this.pack.modules[k]).filter(Boolean), M0_SKILL_LEVEL).attrs;
     return { shield: a.shieldHp, armor: a.armorHp, structure: a.structureHp };
   }
 
   /** 执行一个资产操作：串行、事务、失败转成 Fail。 */
-  private op<T>(charId: number, fn: (q: Queryable, here: number) => Promise<T>): Promise<T | Fail> {
+  runOp<T>(charId: number, fn: (q: Queryable, here: number) => Promise<T>): Promise<T | Fail> {
     return this.queue.run(charId, async () => {
       try {
         return await this.db.tx(async (q) => {
@@ -74,7 +74,7 @@ export class AssetService {
   }
 
   /** 校验容器可访问：本站个人机库，或停在本站的自有已组装舰船货舱。返回货舱的舰船行。 */
-  private async checkLocation(q: Queryable, charId: number, here: number, loc: LocationRef): Promise<ShipRow | null> {
+  async checkLocation(q: Queryable, charId: number, here: number, loc: LocationRef): Promise<ShipRow | null> {
     if (loc.kind === 'hangar') {
       if (loc.stationId !== here) bail('NOT_DOCKED', { reason: 'otherStation' });
       return null;
@@ -85,13 +85,13 @@ export class AssetService {
     return ship!;
   }
 
-  private locOfItem(it: ItemRow): LocationRef | null {
+  locOfItem(it: ItemRow): LocationRef | null {
     if (it.location_type === 'hangar') return { kind: 'hangar', stationId: it.location_id };
     if (it.location_type === 'cargo') return { kind: 'cargo', shipId: it.location_id };
     return null;
   }
 
-  private async lockOwnItem(q: Queryable, charId: number, here: number, itemId: number): Promise<ItemRow> {
+  async lockOwnItem(q: Queryable, charId: number, here: number, itemId: number): Promise<ItemRow> {
     const [it] = await lockItems(q, [itemId]);
     if (!it || it.owner_id !== charId) bail('NO_PERMISSION');
     const loc = this.locOfItem(it!);
@@ -106,7 +106,7 @@ export class AssetService {
   }
 
   /** 把 qty 件放进容器：有同类堆叠就合并，否则新建堆叠。返回目标物品编号。 */
-  private async putInto(
+  async putInto(
     q: Queryable,
     charId: number,
     proto: Pick<ItemRow, 'type_key' | 'packaged' | 'bound'>,
@@ -136,13 +136,13 @@ export class AssetService {
   }
 
   /** 从一堆里取走 qty 件（取完就删行）。 */
-  private async takeFrom(q: Queryable, it: ItemRow, qty: number, code: AssetCode, to: string | null): Promise<void> {
+  async takeFrom(q: Queryable, it: ItemRow, qty: number, code: AssetCode, to: string | null): Promise<void> {
     if (qty === it.quantity) await q.query(`delete from item where id = $1`, [it.id]);
     else await q.query(`update item set quantity = quantity - $2, updated_at = $3 where id = $1`, [it.id, qty, Date.now()]);
     await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -qty, ownerId: it.owner_id, from: locKey(it.location_type, it.location_id), to, code });
   }
 
-  private async ensureCargoSpace(q: Queryable, ship: ShipRow, addVolume: number): Promise<void> {
+  async ensureCargoSpace(q: Queryable, ship: ShipRow, addVolume: number): Promise<void> {
     const cap = this.cargoCapacity(ship);
     const used = await this.usedVolume(q, ship.id);
     if (used + addVolume > cap + 1e-9) bail('CARGO_FULL', { need: addVolume, free: Math.max(0, cap - used) });
@@ -231,7 +231,7 @@ export class AssetService {
 
   /** 移动（qty 为空 = 整堆）。目标有同类堆叠时自动合并。 */
   move(charId: number, itemId: number, qty: number | null, to: LocationRef): Promise<Fail | null> {
-    return this.op(charId, async (q, here) => {
+    return this.runOp(charId, async (q, here) => {
       const it = await this.lockOwnItem(q, charId, here, itemId);
       const n = qty == null ? it.quantity : qty;
       if (!Number.isInteger(n) || n < 1 || n > it.quantity) bail('INVALID_INPUT', { field: 'quantity' });
@@ -251,7 +251,7 @@ export class AssetService {
 
   /** 拆分：数量 1～(堆叠数 − 1)（《系统流程补遗》1.5）。新堆叠在同一容器。 */
   split(charId: number, itemId: number, qty: number): Promise<Fail | { itemId: number }> {
-    return this.op(charId, async (q, here) => {
+    return this.runOp(charId, async (q, here) => {
       const it = await this.lockOwnItem(q, charId, here, itemId);
       if (!Number.isInteger(qty) || qty < 1 || qty > it.quantity - 1) bail('INVALID_INPUT', { field: 'quantity' });
       await q.query(`update item set quantity = quantity - $2, updated_at = $3 where id = $1`, [it.id, qty, Date.now()]);
@@ -267,7 +267,7 @@ export class AssetService {
 
   /** 合并：同类型、同打包状态、同绑定、同容器。 */
   stack(charId: number, targetId: number, sourceIds: number[]): Promise<Fail | null> {
-    return this.op(charId, async (q, here) => {
+    return this.runOp(charId, async (q, here) => {
       const target = await this.lockOwnItem(q, charId, here, targetId);
       const ids = [...new Set(sourceIds)].filter((i) => i !== targetId);
       const sources = await lockItems(q, ids);
@@ -295,7 +295,7 @@ export class AssetService {
 
   /** 打包舰船：停在本站、不是座舰、没有装配、货舱空、三层血量满 → 变成机库里的打包物品。 */
   repackage(charId: number, shipId: number): Promise<Fail | { itemId: number }> {
-    return this.op(charId, async (q, here) => {
+    return this.runOp(charId, async (q, here) => {
       const [s] = await q.query<ShipRow>(`select * from ship where id = $1 for update`, [shipId]);
       if (!s || s.owner_character_id !== charId) bail('NO_PERMISSION');
       if (s.station_id !== here) bail('NOT_DOCKED', { reason: 'otherStation' });
@@ -315,7 +315,7 @@ export class AssetService {
 
   /** 组装：机库里的打包舰船减 1，生成停在本站的满血舰船（外观按角色出身势力）。 */
   assemble(charId: number, itemId: number): Promise<Fail | { shipId: number }> {
-    return this.op(charId, async (q, here) => {
+    return this.runOp(charId, async (q, here) => {
       const it = await this.lockOwnItem(q, charId, here, itemId);
       if (!it.packaged || this.pack.items[it.type_key]?.category !== 'ship') bail('INVALID_INPUT', { reason: 'notPackagedShip' });
       if (it.location_type !== 'hangar') bail('INVALID_INPUT', { reason: 'notInHangar' });
@@ -338,7 +338,7 @@ export class AssetService {
 
   /** 销毁物品（不能销毁已装配的模块；客户端负责二次确认）。 */
   trash(charId: number, itemId: number): Promise<Fail | null> {
-    return this.op(charId, async (q, here) => {
+    return this.runOp(charId, async (q, here) => {
       const it = await this.lockOwnItem(q, charId, here, itemId);
       await this.takeFrom(q, it, it.quantity, 'TRASH', null);
       return null;
