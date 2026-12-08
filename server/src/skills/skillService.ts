@@ -131,6 +131,27 @@ export class SkillService {
     return this.game.pack.training;
   }
 
+  /**
+   * GM / 测试：把技能直接设到指定等级（训练点按 1.2 公式补齐或扣回，写 gm 流水，审计照常平衡）。
+   * 不检查前置和爵位；队列里已经达到的项在下次结算时自动跳过。
+   */
+  async gmSetLevels(charId: number, levels: Record<string, number>): Promise<null | Fail> {
+    return this.op(charId, async (_q, w) => {
+      const t = this.t;
+      for (const [key, level] of Object.entries(levels)) {
+        const def = this.game.pack.skills[key];
+        if (!def || !Number.isInteger(level) || level < 0 || level > 5) bail('INVALID_INPUT', { field: key });
+        const sk = w.st.skills.get(key) ?? { level: 0, points: 0 };
+        w.st.skills.set(key, sk);
+        const target = level === 0 ? 0 : cumulativePoints(t, def.difficulty, level);
+        if (target !== sk.points) w.st.ledger.push({ account: 'skill', delta: target - sk.points, balanceAfter: target, source: 'gm', skillKey: key, countsCap: false, at: w.now });
+        sk.points = target;
+        sk.level = level;
+      }
+      return null;
+    });
+  }
+
   /** 替换爵位查询（主会话接入任务 6：`setRankLookup((q, c) => factionOf(game).rankOf(c))`）。 */
   setRankLookup(fn: RankLookup): void {
     this.rankLookup = fn;
