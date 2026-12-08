@@ -1,4 +1,5 @@
 import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
+import type { Modifier } from '@xj/shared/config/types';
 import type { StarMap } from '@xj/shared/world/starMap';
 import { layoutFromMap } from '@xj/shared/world/systemLayout';
 import type { ShipRow } from '../db/rows';
@@ -36,6 +37,8 @@ export class Universe {
   minedOf: MinedLookup = () => 0;
   /** 舰船放进模拟后（M2：mining 模块从库里读舱位用量） */
   onShipPlaced: ((sys: StarSystem, ship: ShipEntity, row: ShipRow) => void) | null = null;
+  /** 驾驶员的技能上下文（M4 任务 8：技能模块按等级缓存提供舰体加成等级和属性修正器） */
+  shipSkillsOf: ((charId: number, shipKey: string) => { skillLevel: number; skillMods: Modifier[] } | undefined) | null = null;
 
   constructor(
     readonly map: StarMap,
@@ -78,6 +81,7 @@ export class Universe {
       name: row.name ?? undefined,
       hp: { shield: row.shield_hp, armor: row.armor_hp, structure: row.structure_hp },
       visual: skins?.[row.skin as FactionKey],
+      ...(row.pilot_character_id != null ? this.shipSkillsOf?.(row.pilot_character_id, row.type_key) : undefined),
     });
     this.onShipPlaced?.(sys, ship, row);
     return ship;

@@ -1,4 +1,4 @@
-import type { ConfigPack } from '@xj/shared/config/types';
+import type { ConfigPack, Modifier } from '@xj/shared/config/types';
 import { computeShipAttributes, M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
 import { motionTau } from '@xj/shared/formulas/motion';
 import { dist, type Vec3 } from '@xj/shared/math/vec3';
@@ -43,6 +43,8 @@ export interface SpawnShipOptions {
   squadronId?: number | null;
   bounty?: number;
   skillLevel?: number;
+  /** 驾驶员技能给的属性修正器（M4 任务 8） */
+  skillMods?: Modifier[];
   protection?: { kind: 'arrival' | 'undock'; until: number } | null;
 }
 
@@ -228,7 +230,8 @@ export class StarSystem {
     if (!shipType) throw new Error(`未知舰船 ${o.shipType}`);
     const modulesFitted = (fit ? fit.modules : (o.modules ?? [])).map((k) => this.pack.modules[k]).filter(Boolean);
     const skillLevel = o.skillLevel ?? M0_SKILL_LEVEL;
-    const fitted = computeShipAttributes(shipType, modulesFitted, skillLevel);
+    const skillMods = o.skillMods ?? [];
+    const fitted = computeShipAttributes(shipType, modulesFitted, skillLevel, [], skillMods);
     const a = fitted.attrs;
     const id = o.id ?? this.allocId();
     const ship: ShipEntity = {
@@ -281,6 +284,7 @@ export class StarSystem {
       lastDamagedBy: null,
       lastCombatAt: -Infinity,
       skillLevel,
+      skillMods,
       destroyed: false,
       damageBy: new Map(),
       holdUsed: { cargo: 0, ore: 0 },

@@ -12,6 +12,7 @@ import type {
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { Queryable } from '../db/db';
+import { shipSkillContext } from '@xj/shared/formulas/skills';
 import { NpcAi } from '../ai/npcAi';
 import type { GameServer, Reply } from '../game';
 import { checkTrainingLedger, type TrainingAuditAlert } from './audit';
@@ -85,6 +86,11 @@ export function register(game: GameServer): void {
   const svc = new SkillService(game);
   // 实时模拟里的战术技能数按“战术指挥”真实等级（M4 任务 8；缓存在每次技能操作后更新，上线时 ensureStarted 也会刷新）
   NpcAi.tacticsLevelOf = (by) => svc.levelCache.get(by)?.tactical_command ?? 0;
+  // 舰船属性：驾驶员技能的舰体加成等级和属性修正器（M4 任务 8；没有缓存的角色按起步前的 0 级）
+  game.universe.shipSkillsOf = (charId, shipKey) => {
+    const ctx = shipSkillContext(game.pack, svc.levelCache.get(charId) ?? {}, shipKey);
+    return { skillLevel: ctx.bonusLevel, skillMods: ctx.mods };
+  };
   const api: SkillsApi = {
     levelOf: (c, k, q) => svc.levelOf(c, k, q),
     levels: (c) => svc.levels(c),

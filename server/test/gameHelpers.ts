@@ -48,7 +48,13 @@ let seq = 0;
 /** 直接建好已激活账号和角色（出生在出身势力新手站，座舰「启程」停靠中）。 */
 /** M0～M3 测试用到的技能（按 3 级；M2 工程决定 1 / M3 工程决定 1 的口径） */
 export const M3_TEST_SKILLS: Record<string, number> = Object.fromEntries(
-  ['trade', 'wholesale', 'tycoon', 'brokerage', 'taxation', 'remote_trading', 'refining', 'manufacturing', 'remote_management', 'contracting', 'mining', 'offense_command', 'defense_command', 'mobility_command', 'logistics_command', 'tactical_command', 'fleet_coordination'].map((k) => [k, 3]),
+  [
+    ...['trade', 'wholesale', 'tycoon', 'brokerage', 'taxation', 'remote_trading', 'refining', 'manufacturing', 'remote_management', 'contracting', 'mining', 'offense_command', 'defense_command', 'mobility_command', 'logistics_command', 'tactical_command', 'fleet_coordination'],
+    // 各舰级驾驶（舰体加成按 3 级，同 M0 口径）
+    ...Object.values(pack.skills)
+      .filter((d) => d.effects.some((e) => e.stat === 'ship.pilot'))
+      .map((d) => d.key),
+  ].map((k) => [k, 3]),
 );
 
 export async function makePlayer(game: GameServer, name: string, faction: FactionKey = 'xuanqiong', opts: { skills?: 'm3' | 'starter' } = {}) {

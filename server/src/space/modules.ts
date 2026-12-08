@@ -102,7 +102,7 @@ export function stopTargetedModules(ship: ShipEntity): void {
 /** 主动模块状态变化后重算属性（推进加力器影响最大速度）。保持当前血量不变。 */
 export function refreshFitted(ship: ShipEntity): void {
   const active = ship.modules.filter((m) => m.active && !needsTarget(m.type)).map((m) => m.type);
-  ship.fitted = computeShipAttributes(ship.shipType, ship.modulesFitted, ship.skillLevel, active);
+  ship.fitted = computeShipAttributes(ship.shipType, ship.modulesFitted, ship.skillLevel, active, ship.skillMods);
   const a = ship.fitted.attrs;
   ship.tau = motionTau(a.alignTime, a.mass / ship.baseMass, a.agility);
 }

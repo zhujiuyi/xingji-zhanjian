@@ -1,4 +1,4 @@
-import type { FactionKey, SkillDef, TrainingConstants } from '../config/types';
+import type { ConfigPack, FactionKey, Modifier, SkillDef, TrainingConstants } from '../config/types';
 import type { SkillQueueEntry } from '../skills/types';
 
 /**
@@ -220,4 +220,49 @@ export function checkSkillQueue(
     lv[e.skillKey] = expected;
   }
   return null;
+}
+
+// —— 舰船属性的技能上下文（M4 任务 8） ——
+
+/** 技能效果里能直接对上舰船属性的 stat（其余战斗类效果在任务 4d 接入） */
+const SHIP_ATTR_STATS: Record<string, string> = {
+  shieldHp: 'shieldHp',
+  armorHp: 'armorHp',
+  structureHp: 'structureHp',
+  cpu: 'cpu',
+  power: 'power',
+  maxSpeed: 'maxSpeed',
+  warpSpeed: 'warpSpeed',
+  lockRange: 'lockRange',
+  cargo: 'cargo',
+  'targeting.locks': 'maxLocks',
+};
+
+export interface ShipSkillContext {
+  /** 舰体加成按这个等级计算（该舰的驾驶技能等级） */
+  bonusLevel: number;
+  /** 技能给舰船属性的修正器 */
+  mods: Modifier[];
+}
+
+/**
+ * 驾驶某舰型时的技能上下文：舰体加成等级 = 该舰第一项驾驶要求的技能等级（没有驾驶要求时取 ship.pilot 对应本舰级的技能）；
+ * 修正器 = 技能效果里对上舰船属性、且没有 when 或 when 等于本舰级的那些（value × 等级）。
+ */
+export function shipSkillContext(pack: Pick<ConfigPack, 'ships' | 'skills'>, levels: Record<string, number>, shipKey: string): ShipSkillContext {
+  const ship = pack.ships[shipKey];
+  if (!ship) return { bonusLevel: 0, mods: [] };
+  let pilot = ship.requiredSkills?.[0]?.skill;
+  if (!pilot) pilot = Object.values(pack.skills).find((d) => d.effects.some((e) => e.stat === 'ship.pilot' && e.when === ship.class))?.key;
+  const bonusLevel = pilot ? (levels[pilot] ?? 0) : 0;
+  const mods: Modifier[] = [];
+  for (const [key, lv] of Object.entries(levels)) {
+    if (!lv) continue;
+    for (const e of pack.skills[key]?.effects ?? []) {
+      const attr = SHIP_ATTR_STATS[e.stat];
+      if (!attr || (e.when && e.when !== ship.class)) continue;
+      mods.push({ attr, op: e.op, value: e.value * lv });
+    }
+  }
+  return { bonusLevel, mods };
 }

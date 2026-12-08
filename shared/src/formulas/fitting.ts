@@ -64,6 +64,8 @@ export function computeShipAttributes(
   modules: ModuleType[],
   skillLevel: number,
   activeModules: ModuleType[] = [],
+  /** 技能给舰船属性的修正器（M4 任务 8，shipSkillContext） */
+  extraMods: Modifier[] = [],
 ): FittedShip {
   const attrs: ShipAttributes = { ...ship.attributes };
   const dmg: Record<ModuleSize, number> = { S: 1, M: 1, U: 1, L: 1, XL: 1, XXL: 1 };
@@ -73,6 +75,7 @@ export function computeShipAttributes(
   for (const b of ship.bonuses) mods.push(b.perLevel ? { ...b, value: b.value * skillLevel } : b);
   for (const m of modules) if (m.slotType === 'passive' && m.modifiers) mods.push(...m.modifiers);
   for (const m of activeModules) if (m.modifiers) mods.push(...m.modifiers);
+  mods.push(...extraMods);
 
   const keyed = attrs as unknown as Record<string, number>;
   // 先加值

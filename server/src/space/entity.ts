@@ -1,4 +1,4 @@
-import type { ModuleType, ShipType } from '@xj/shared/config/types';
+import type { Modifier, ModuleType, ShipType } from '@xj/shared/config/types';
 import type { FittedShip } from '@xj/shared/formulas/fitting';
 import type { LayerHp } from '@xj/shared/formulas/combat';
 import type { Vec3 } from '@xj/shared/math/vec3';
@@ -130,6 +130,8 @@ export interface ShipEntity extends BaseEntity {
   lastCombatAt: number;
   /** 船员技能等效等级（玩家 M0 按 3 级） */
   skillLevel: number;
+  /** 驾驶员技能给的属性修正器（M4 任务 8；NPC 为空） */
+  skillMods: Modifier[];
   destroyed: boolean;
   /**
    * 玩家角色造成的伤害（M2，悬赏按伤害比例分配）：攻击方角色编号 → 累计伤害和最近一次的星系时间（s）。
