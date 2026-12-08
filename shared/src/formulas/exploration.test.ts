@@ -21,7 +21,7 @@ describe('探索公式', () => {
     for (const seed of [1, 7, 42, 99]) {
       const g = generateCircuit({ size: 6, terminals: 4, locked: 2, damaged: 2 }, rngOf(seed));
       expect(g.minSteps).toBeGreaterThan(0);
-      const solved = g.cells.map((c, i) => ({ ...c, rot: g.solution[i] }));
+      const solved = g.cells.map((c, i) => ({ ...c, rot: g.solution[i] >= 0 ? g.solution[i] : c.rot }));
       expect(circuitPowered(6, solved).connected).toBe(4);
       expect(g.cells.filter((c) => c.locked)).toHaveLength(2);
     }

@@ -30,7 +30,8 @@ interface SiteRuntime {
 export interface MissionSiteOptions {
   name: string;
   waves: SiteWaveEntry[][];
-  privateTo: number;
+  /** 只对这个角色可见；不填 = 所有人可见（探索的战斗点） */
+  privateTo?: number;
   /** 从第几波开始（重启或星系重新加载后按已清的波次重刷） */
   startWave?: number;
   /** 第一波第一个中队是歼灭目标 */

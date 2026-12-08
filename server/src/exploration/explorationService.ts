@@ -1,0 +1,584 @@
+import type { ExplorationSiteTemplate } from '@xj/shared/config/types';
+import type {
+  CircuitPuzzle,
+  ContainerView,
+  DirectionalHit,
+  MinigameState,
+  MinigameStepPayload,
+  ProbeLaunchPayload,
+  ProbeView,
+  ScanDirectionalPayload,
+  SignalBand,
+  SignalsView,
+  SignalView,
+  SiteKind,
+  SiteView,
+  SpectrumPuzzle,
+} from '@xj/shared/exploration/types';
+import { AU_M, circuitPowered, generateCircuit, probeContribution, signalEstimate, signalStrength, spectrumFeedback } from '@xj/shared/formulas/exploration';
+import { add, dist, dot, len, norm, scale, sub, type Vec3 } from '@xj/shared/math/vec3';
+import type { Fail } from '@xj/shared/protocol/errors';
+import { MsgType } from '@xj/shared/protocol/messages';
+import type { Queryable } from '../db/db';
+import { createItem } from '../db/repos/itemRepo';
+import type { GameServer } from '../game';
+import { skillsOf } from '../skills/index';
+import type { StarSystem } from '../space/starSystem';
+import { layoutFromMap } from '@xj/shared/world/systemLayout';
+
+interface SignalRow {
+  id: number;
+  system_id: number;
+  code: string;
+  kind: SiteKind;
+  tier: number;
+  band: SignalBand;
+  hiddenness: number;
+  pos_x: number;
+  pos_y: number;
+  pos_z: number;
+  site_key: string;
+  expires_at: number;
+}
+
+interface ContainerState {
+  id: number;
+  name: string;
+  pos: Vec3;
+  minigame: 'spectrum' | 'circuit';
+  state: ContainerView['state'];
+  lockedUntil: number | null;
+  failures: number;
+}
+
+interface SiteRow {
+  id: number;
+  signal_id: number;
+  system_id: number;
+  site_key: string;
+  kind: SiteKind;
+  tier: number;
+  status: string;
+  containers: ContainerState[];
+  expires_at: number;
+}
+
+interface Session {
+  state: MinigameState;
+  charId: number;
+  answer?: number[];
+  solution?: number[];
+}
+
+const pickOf = <T>(list: readonly T[], rng: () => number): T => list[Math.floor(rng() * list.length)];
+function rngOf(seed: number): () => number {
+  let a = seed >>> 0 || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * 探索（M4 任务 10；《成长、探索与 PvE 设计》3.1～3.5）：星系信号（signal 表，按星系类型补足、到期消失）、舰载全向与定向扫描、
+ * 探针（每人最多 8 个、寿命 2 小时，内存）、探针扫描（3.2 公式，未到 100% 只给带误差的估计）、站点（第一次定位时生成，site_state）、
+ * 容器小游戏（频谱解码、回路复原；题目答案只在服务器）、掉落进当前舰船货舱。
+ */
+export class ExplorationService {
+  private readonly probes = new Map<number, { systemId: number; list: ProbeView[] }>();
+  /** 角色已定位的信号（信号编号 → 是否已定位） */
+  private readonly known = new Map<number, Map<number, number>>();
+  private readonly sessions = new Map<number, Session>();
+  private readonly cooldown = new Map<string, number>();
+  private nextProbe = 1;
+  private nextSession = 1;
+
+  constructor(private readonly game: GameServer) {}
+
+  private get k() {
+    return this.game.pack.signals;
+  }
+
+  // ———————————————— 信号 ————————————————
+
+  /** 星系类型（决定信号数量和等级，3.1） */
+  private areaOf(systemId: number): keyof SignalConstantsArea {
+    const sys = this.game.map.systems[systemId];
+    const zone = this.game.map.regions[sys.regionId]?.zone;
+    if (sys.isNewbie) return 'newbie';
+    if (zone === 'core' || zone === 'wanxiang') return 'core';
+    if (zone === 'fief') return 'fief';
+    if (zone === 'nearWild') return 'nearWild';
+    return 'deepWild';
+  }
+
+  /** 补足一个星系的信号（到期的删除），返回当前信号 */
+  async ensureSignals(q: Queryable, systemId: number, now: number): Promise<SignalRow[]> {
+    await q.query(`delete from signal where system_id = $1 and expires_at <= $2`, [systemId, now]);
+    const have = await q.query<SignalRow>(`select * from signal where system_id = $1 order by id`, [systemId]);
+    const area = this.k.perSystem[this.areaOf(systemId)];
+    const rng = rngOf(systemId * 131 + Math.floor(now / 3_600_000));
+    const target = area.min + Math.floor(rng() * (area.max - area.min + 1));
+    const templates = Object.values(this.game.pack.explorationSites);
+    for (let i = have.length; i < target; i++) {
+      const tier = pickOf(area.tiers, rng);
+      const pool = templates.filter((t) => t.tier === tier);
+      if (!pool.length) break;
+      const tpl = pickOf(pool, rng);
+      const pos = this.randomPos(systemId, rng);
+      const code = `${String.fromCharCode(65 + Math.floor(rng() * 26))}${String.fromCharCode(65 + Math.floor(rng() * 26))}${String.fromCharCode(65 + Math.floor(rng() * 26))}-${100 + Math.floor(rng() * 900)}`;
+      const life = (this.k.lifetimeH.min + rng() * (this.k.lifetimeH.max - this.k.lifetimeH.min)) * 3_600_000;
+      const [r] = await q.query<SignalRow>(
+        `insert into signal (system_id, code, kind, tier, band, hiddenness, pos_x, pos_y, pos_z, site_key, expires_at, created_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning *`,
+        [systemId, code, tpl.kind, tier, tpl.band, this.k.hiddennessByTier[tier - 1] ?? 5, pos.x, pos.y, pos.z, tpl.key, Math.round(now + life), now],
+      );
+      have.push(r);
+    }
+    return have;
+  }
+
+  /** 星系里的一个随机位置：随机行星附近 0.5～3 AU */
+  private randomPos(systemId: number, rng: () => number): Vec3 {
+    const layout = layoutFromMap(this.game.map, this.game.pack, systemId);
+    const planets = layout.celestials.filter((c) => c.celestial === 'planet');
+    const base = planets.length ? planets[Math.floor(rng() * planets.length)].pos : layout.spawn;
+    const r = (0.5 + rng() * 2.5) * AU_M;
+    const a = rng() * Math.PI * 2;
+    return { x: base.x + Math.cos(a) * r, y: base.y + (rng() - 0.5) * 0.2 * AU_M, z: base.z + Math.sin(a) * r };
+  }
+
+  private posOf(s: SignalRow): Vec3 {
+    return { x: Number(s.pos_x), y: Number(s.pos_y), z: Number(s.pos_z) };
+  }
+
+  /** 角色所在星系和座舰（太空中） */
+  private here(charId: number): { sys: StarSystem; shipPos: Vec3; shipId: number } | null {
+    const s = this.game.sessions.get(charId);
+    if (!s || s.shipId == null || s.dockedStationId != null) return null;
+    const f = this.game.universe.locate(s.shipId);
+    return f ? { sys: f.sys, shipPos: f.ship.pos, shipId: f.ship.id } : null;
+  }
+
+  private signalView(s: SignalRow, charId: number, strength: number, shipPos?: Vec3): SignalView {
+    const resolved = strength >= 100;
+    const tpl = this.game.pack.explorationSites[s.site_key];
+    return {
+      id: Number(s.id),
+      code: s.code,
+      systemId: s.system_id,
+      strength,
+      resolved,
+      band: null,
+      ...(resolved ? { kind: s.kind, name: tpl?.names?.[Number(s.id) % (tpl.names?.length || 1)] ?? tpl?.key, tier: s.tier, pos: this.posOf(s) } : {}),
+      ...(shipPos && !resolved ? { direction: norm(sub(this.posOf(s), shipPos)) } : {}),
+    };
+  }
+
+  /** 舰载全向扫描：列出本星系信号（初始强度 0～10%；已定位的给真实坐标） */
+  async scanSystem(charId: number): Promise<Fail | { signals: SignalView[]; readyAt: number }> {
+    const h = this.here(charId);
+    if (!h) return { code: 'MUST_BE_IN_SPACE' };
+    const now = this.game.now();
+    const key = `sys:${charId}`;
+    if ((this.cooldown.get(key) ?? 0) > now) return { code: 'ON_COOLDOWN', params: { until: this.cooldown.get(key) } };
+    this.cooldown.set(key, now + (this.k.scan.systemDurationS + this.k.scan.systemCooldownS) * 1000);
+    const rows = await this.game.db.tx((q) => this.ensureSignals(q, h.sys.layout.systemId, now));
+    const mine = this.known.get(charId) ?? new Map<number, number>();
+    this.known.set(charId, mine);
+    const signals = rows.map((s) => {
+      const seen = mine.get(Number(s.id)) ?? Math.round(rngOf(charId * 7 + Number(s.id))() * this.k.scan.systemMaxStrength * 10) / 10;
+      if (!mine.has(Number(s.id))) mine.set(Number(s.id), seen);
+      return this.signalView(s, charId, seen, h.shipPos);
+    });
+    void this.game.events.emit('scanPerformed', { charId, systemId: h.sys.layout.systemId, kind: 'system' });
+    return { signals, readyAt: this.cooldown.get(key)! };
+  }
+
+  /** 定向扫描：锥形内的舰船和站点信标（不含隐身） */
+  scanDirectional(charId: number, p: ScanDirectionalPayload): Fail | { hits: DirectionalHit[]; readyAt: number } {
+    const h = this.here(charId);
+    if (!h) return { code: 'MUST_BE_IN_SPACE' };
+    const d = this.k.scan.directional;
+    const angle = Math.max(d.minAngleDeg, Math.min(d.maxAngleDeg, Number(p?.angleDeg) || d.maxAngleDeg));
+    const range = Math.max(d.minRangeAu, Math.min(d.maxRangeAu, Number(p?.rangeAu) || d.maxRangeAu)) * AU_M;
+    const dir = p?.dir && len(p.dir) > 0 ? norm(p.dir) : { x: 0, y: 0, z: 1 };
+    const cosHalf = Math.cos(((angle / 2) * Math.PI) / 180);
+    const hits: DirectionalHit[] = [];
+    for (const e of h.sys.entities.values()) {
+      if (e.id === h.shipId || (e.kind !== 'ship' && e.kind !== 'beacon')) continue;
+      if (e.privateTo != null && e.privateTo !== charId) continue;
+      const v = sub(e.pos, h.shipPos);
+      const r = len(v);
+      if (r > range || (angle < 360 && r > 0 && dot(norm(v), dir) < cosHalf)) continue;
+      hits.push({ kind: e.kind === 'ship' ? 'ship' : 'site', typeKey: e.typeKey, name: e.name, distanceAu: Math.round((r / AU_M) * 100) / 100 });
+    }
+    const now = this.game.now();
+    void this.game.events.emit('scanPerformed', { charId, systemId: h.sys.layout.systemId, kind: 'directional' });
+    return { hits: hits.sort((a, b) => a.distanceAu - b.distanceAu), readyAt: now + d.cooldownS * 1000 };
+  }
+
+  // ———————————————— 探针 ————————————————
+
+  private launcherOf(charId: number): string | null {
+    const h = this.here(charId);
+    const ship = h ? h.sys.ship(h.shipId) : null;
+    return ship?.modulesFitted.find((m) => m.key.startsWith('probe_launcher'))?.key ?? null;
+  }
+
+  launchProbes(charId: number, p: ProbeLaunchPayload): Fail | ProbeView[] {
+    const h = this.here(charId);
+    if (!h) return { code: 'MUST_BE_IN_SPACE' };
+    if (!this.launcherOf(charId)) return { code: 'INVALID_INPUT', params: { reason: 'noLauncher' } };
+    const radius = this.k.scan.radiiAu.includes(Number(p?.radiusAu)) ? Number(p.radiusAu) : 8;
+    const n = Math.max(1, Math.min(this.k.scan.maxProbes, Number(p?.count) || this.k.scan.maxProbes));
+    const center = p?.center ?? h.shipPos;
+    const r = radius * AU_M;
+    // 阵型：十字（中心 + 四周 + 上下）、紧凑（更密）、平面（一圈）
+    const spread = p?.formation === 'compact' ? 0.5 : 1;
+    const offsets: Vec3[] =
+      p?.formation === 'plane'
+        ? Array.from({ length: n }, (_, i) => ({ x: Math.cos((i / n) * Math.PI * 2) * r, y: 0, z: Math.sin((i / n) * Math.PI * 2) * r }))
+        : [{ x: 0, y: 0, z: 0 }, { x: r, y: 0, z: 0 }, { x: -r, y: 0, z: 0 }, { x: 0, y: 0, z: r }, { x: 0, y: 0, z: -r }, { x: 0, y: r, z: 0 }, { x: 0, y: -r, z: 0 }, { x: r, y: 0, z: r }].map((o) => scale(o, spread));
+    const now = this.game.now();
+    const list = offsets.slice(0, n).map((o) => ({ id: this.nextProbe++, pos: add(center, o), radiusAu: radius, expiresAt: now + this.k.scan.probeLifetimeS * 1000 }));
+    this.probes.set(charId, { systemId: h.sys.layout.systemId, list });
+    return list;
+  }
+
+  moveProbes(charId: number, list: { id: number; pos: Vec3; radiusAu: number }[]): Fail | ProbeView[] {
+    const cur = this.probes.get(charId);
+    if (!cur) return { code: 'INVALID_INPUT', params: { reason: 'noProbes' } };
+    for (const m of list ?? []) {
+      const pr = cur.list.find((x) => x.id === m.id);
+      if (!pr || !this.k.scan.radiiAu.includes(m.radiusAu)) continue;
+      pr.pos = m.pos;
+      pr.radiusAu = m.radiusAu;
+    }
+    return cur.list;
+  }
+
+  recallProbes(charId: number): null {
+    this.probes.delete(charId);
+    return null;
+  }
+
+  /** 探测强度 P（3.2）：20 × (1 + 5% × 天体扫描) × (1 + 5% × 信号分析) × 发射器系数 */
+  private async strengthOf(charId: number): Promise<number> {
+    const sk = skillsOf(this.game);
+    const a = await sk.levelOf(charId, 'astrometrics');
+    const b = await sk.levelOf(charId, 'signal_analysis');
+    const l = this.launcherOf(charId) ?? 'probe_launcher';
+    const mult = l.endsWith('_adv') ? this.k.scan.launcherMult.advanced : l.endsWith('_imp') ? this.k.scan.launcherMult.improved : this.k.scan.launcherMult.standard;
+    return this.k.scan.baseStrength * (1 + 0.05 * a) * (1 + 0.05 * b) * mult;
+  }
+
+  /** 探针扫描：每个信号按覆盖探针算强度；100% 定位（第一次定位生成站点、发训练点） */
+  async scanProbes(charId: number, band: 'wide' | SignalBand): Promise<Fail | SignalsView> {
+    const h = this.here(charId);
+    const cur = this.probes.get(charId);
+    if (!h || !cur || cur.systemId !== h.sys.layout.systemId) return { code: 'INVALID_INPUT', params: { reason: 'noProbes' } };
+    const now = this.game.now();
+    cur.list = cur.list.filter((p) => p.expiresAt > now);
+    const P = await this.strengthOf(charId);
+    const mine = this.known.get(charId) ?? new Map<number, number>();
+    this.known.set(charId, mine);
+    const rows = await this.game.db.tx((q) => this.ensureSignals(q, h.sys.layout.systemId, now));
+    const rng = rngOf(charId * 997 + Math.floor(now / 1000));
+    const signals: SignalView[] = [];
+    for (const s of rows) {
+      const pos = this.posOf(s);
+      const bm = band === 'wide' ? this.k.scan.bandMult.wide : band === s.band ? this.k.scan.bandMult.right : this.k.scan.bandMult.wrong;
+      const covering = cur.list.filter((p) => dist(p.pos, pos) <= p.radiusAu * AU_M);
+      const contribs = covering.map((p) => probeContribution({ factor: this.k.scan.probeFactor, strength: P, hiddenness: s.hiddenness, radiusAu: p.radiusAu, distanceAu: dist(p.pos, pos) / AU_M, bandMult: bm }));
+      const st = signalStrength(contribs, this.k.scan.capsByProbes);
+      const strength = Math.max(mine.get(Number(s.id)) ?? 0, st.strength);
+      const wasResolved = (mine.get(Number(s.id)) ?? 0) >= 100;
+      mine.set(Number(s.id), strength);
+      const v = this.signalView(s, charId, strength);
+      if (!v.resolved && covering.length) v.estimate = signalEstimate(pos, covering, st.strength, rng);
+      if (v.resolved && !wasResolved) await this.onResolved(charId, s, now);
+      signals.push(v);
+    }
+    void this.game.events.emit('scanPerformed', { charId, systemId: h.sys.layout.systemId, kind: 'probes' });
+    return { systemId: h.sys.layout.systemId, signals, probes: cur.list, sites: await this.sitesIn(h.sys.layout.systemId) };
+  }
+
+  /** 第一次定位：发训练点（扫描定位每个 100，日上限由技能模块截断），生成站点并刷出信标 */
+  private async onResolved(charId: number, s: SignalRow, now: number): Promise<void> {
+    await this.game.db.tx(async (q) => {
+      await skillsOf(this.game).grantPoints(q, charId, 100, 'scan', { type: 'signal', id: Number(s.id) });
+      await this.ensureSite(q, s, now);
+    });
+    void skillsOf(this.game).pushUpdate(charId);
+    void this.game.events.emit('signalResolved', { charId, signalId: Number(s.id), systemId: s.system_id });
+  }
+
+  // ———————————————— 站点 ————————————————
+
+  private normSite(r: SiteRow): SiteRow {
+    return { ...r, containers: (typeof r.containers === 'string' ? JSON.parse(r.containers) : r.containers) ?? [] };
+  }
+
+  async ensureSite(q: Queryable, s: SignalRow, now: number): Promise<SiteRow> {
+    const [have] = await q.query<SiteRow>(`select * from site_state where signal_id = $1`, [s.id]);
+    if (have) return this.normSite(have);
+    const tpl = this.game.pack.explorationSites[s.site_key] as ExplorationSiteTemplate;
+    const rng = rngOf(Number(s.id) * 13);
+    const pos = this.posOf(s);
+    const n = tpl.containers ? tpl.containers.count.min + Math.floor(rng() * (tpl.containers.count.max - tpl.containers.count.min + 1)) : 0;
+    const containers: ContainerState[] = Array.from({ length: n }, (_, i) => ({
+      id: i + 1,
+      name: `${tpl.kind === 'data' ? '数据容器' : '遗迹容器'} ${i + 1}`,
+      pos: { x: pos.x + Math.cos((i / Math.max(1, n)) * Math.PI * 2) * 1_500, y: pos.y, z: pos.z + Math.sin((i / Math.max(1, n)) * Math.PI * 2) * 1_500 },
+      minigame: tpl.containers!.minigame,
+      state: 'sealed',
+      lockedUntil: null,
+      failures: 0,
+    }));
+    const [r] = await q.query<SiteRow>(
+      `insert into site_state (signal_id, system_id, site_key, kind, tier, containers, expires_at, created_at, updated_at) values ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $8) returning *`,
+      [s.id, s.system_id, s.site_key, s.kind, s.tier, JSON.stringify(containers), s.expires_at, now],
+    );
+    const site = this.normSite(r);
+    this.spawnInSim(site, s);
+    return site;
+  }
+
+  /** 站点在实时模拟里的信标（星系载入时），战斗点和带守卫的站点刷波次 */
+  private readonly spawned = new WeakMap<StarSystem, Set<number>>();
+  private spawnInSim(site: SiteRow, s: SignalRow): void {
+    const sys = this.game.universe.systems.get(site.system_id);
+    if (!sys) return;
+    const set = this.spawned.get(sys) ?? new Set<number>();
+    this.spawned.set(sys, set);
+    if (set.has(site.id)) return;
+    set.add(site.id);
+    const tpl = this.game.pack.explorationSites[site.site_key];
+    const name = tpl?.names?.[Number(s.id) % (tpl.names?.length || 1)] ?? site.site_key;
+    const waves = tpl?.guards && (tpl.kind === 'combat' || rngOf(site.id)() < (tpl.guardChance ?? 1)) ? tpl.guards : null;
+    if (waves?.length) sys.sites.spawnMissionSite(sys, this.posOf(s), { name, waves, privateTo: undefined });
+    else sys.addBeacon(name, `site_${site.kind}`, this.posOf(s), -site.id);
+  }
+
+  async sitesIn(systemId: number): Promise<SiteView[]> {
+    const rows = (await this.game.db.query<SiteRow>(`select * from site_state where system_id = $1 and status = 'active' order by id`, [systemId])).map((r) => this.normSite(r));
+    // 星系重新载入后补刷信标
+    for (const r of rows) {
+      const [sig] = await this.game.db.query<SignalRow>(`select * from signal where id = $1`, [r.signal_id]);
+      if (sig) this.spawnInSim(r, sig);
+    }
+    return Promise.all(rows.map((r) => this.siteView(r)));
+  }
+
+  private async siteView(r: SiteRow): Promise<SiteView> {
+    const [s] = await this.game.db.query<SignalRow>(`select * from signal where id = $1`, [r.signal_id]);
+    const tpl = this.game.pack.explorationSites[r.site_key];
+    return {
+      id: Number(r.id),
+      signalId: Number(r.signal_id),
+      kind: r.kind,
+      tier: r.tier,
+      name: tpl?.names?.[Number(r.signal_id) % (tpl.names?.length || 1)] ?? r.site_key,
+      systemId: r.system_id,
+      pos: s ? this.posOf(s) : { x: 0, y: 0, z: 0 },
+      containers: r.containers.map((c) => ({ ...c })),
+      expiresAt: Number(r.expires_at),
+    };
+  }
+
+  async signalsView(charId: number): Promise<Fail | SignalsView> {
+    const s = this.game.sessions.get(charId);
+    const systemId = s?.shipId != null ? this.game.universe.locate(s.shipId)?.sys.layout.systemId : undefined;
+    if (systemId == null) return { code: 'MUST_BE_IN_SPACE' };
+    const now = this.game.now();
+    const rows = await this.game.db.tx((q) => this.ensureSignals(q, systemId, now));
+    const mine = this.known.get(charId) ?? new Map<number, number>();
+    const cur = this.probes.get(charId);
+    return {
+      systemId,
+      signals: rows.filter((r) => mine.has(Number(r.id))).map((r) => this.signalView(r, charId, mine.get(Number(r.id))!)),
+      probes: cur?.systemId === systemId ? cur.list.filter((p) => p.expiresAt > now) : [],
+      sites: (await this.sitesIn(systemId)).filter((x) => (mine.get(x.signalId) ?? 0) >= 100),
+    };
+  }
+
+  // ———————————————— 小游戏 ————————————————
+
+  private moduleFor(charId: number, kind: 'spectrum' | 'circuit'): string | null {
+    const h = this.here(charId);
+    const ship = h ? h.sys.ship(h.shipId) : null;
+    const prefix = kind === 'spectrum' ? 'hacking_module' : 'relic_analyzer';
+    return ship?.modulesFitted.find((m) => m.key.includes(prefix))?.key ?? null;
+  }
+
+  async startMinigame(charId: number, siteId: number, containerId: number): Promise<Fail | MinigameState> {
+    const h = this.here(charId);
+    if (!h) return { code: 'MUST_BE_IN_SPACE' };
+    const [row] = await this.game.db.query<SiteRow>(`select * from site_state where id = $1 and status = 'active'`, [siteId]);
+    if (!row) return { code: 'INVALID_INPUT', params: { field: 'siteId' } };
+    const site = this.normSite(row);
+    const c = site.containers.find((x) => x.id === containerId);
+    const now = this.game.now();
+    if (!c || c.state === 'open' || c.state === 'destroyed') return { code: 'INVALID_INPUT', params: { field: 'containerId' } };
+    if (c.lockedUntil != null && c.lockedUntil > now) return { code: 'ON_COOLDOWN', params: { until: c.lockedUntil } };
+    if (dist(c.pos, h.shipPos) > this.game.pack.signals.minigames.containerRangeM) return { code: 'OUT_OF_RANGE', params: { required: this.game.pack.signals.minigames.containerRangeM } };
+    const mod = this.moduleFor(charId, c.minigame);
+    if (!mod) return { code: 'INVALID_INPUT', params: { reason: 'noModule' } };
+    const grade = mod.endsWith('_adv') ? 2 : mod.endsWith('_imp') ? 1 : 0;
+    const seed = Math.floor(Math.random() * 2 ** 31);
+    const rng = rngOf(seed);
+    const tier = Math.max(1, Math.min(4, site.tier)) - 1;
+    const sk = skillsOf(this.game);
+    const id = this.nextSession++;
+    let sess: Session;
+    if (c.minigame === 'spectrum') {
+      const cfg = this.game.pack.signals.minigames.spectrum;
+      const g = cfg.byTier[tier];
+      const lv = await sk.levelOf(charId, 'data_hacking');
+      const answer = Array.from({ length: g.length }, () => Math.floor(rng() * g.symbols));
+      const reveal = lv >= 5 ? 2 : lv >= 3 ? 1 : 0;
+      const attempts = cfg.baseAttempts + (lv >= 2 ? 1 : 0) + (lv >= 4 ? 1 : 0) + grade;
+      const puzzle: SpectrumPuzzle = {
+        kind: 'spectrum',
+        length: g.length,
+        symbols: g.symbols,
+        attemptsMax: attempts,
+        attemptsLeft: attempts,
+        deadline: now + cfg.timeS * 1000,
+        revealed: Array.from({ length: reveal }, (_, i) => ({ index: i, symbol: answer[i] })),
+        history: [],
+      };
+      sess = { charId, answer, state: { sessionId: id, siteId, containerId, seed, puzzle, status: 'playing' } };
+    } else {
+      const cfg = this.game.pack.signals.minigames.circuit;
+      const g = cfg.byTier[tier];
+      const lv = await sk.levelOf(charId, 'relic_restoration');
+      const gen = generateCircuit(g, rng);
+      const steps = Math.ceil(gen.minSteps * cfg.stepMult) + lv;
+      const puzzle: CircuitPuzzle = { kind: 'circuit', size: g.size, cells: gen.cells, stepsMax: steps, stepsLeft: steps, charges: cfg.chargesPerActivation, terminals: g.terminals, connected: circuitPowered(g.size, gen.cells).connected };
+      sess = { charId, solution: gen.solution, state: { sessionId: id, siteId, containerId, seed, puzzle, status: 'playing' } };
+    }
+    this.sessions.set(id, sess);
+    return sess.state;
+  }
+
+  async stepMinigame(charId: number, p: MinigameStepPayload): Promise<Fail | MinigameState> {
+    const sess = this.sessions.get(Number(p?.sessionId));
+    if (!sess || sess.charId !== charId || sess.state.status !== 'playing') return { code: 'INVALID_INPUT', params: { field: 'sessionId' } };
+    const pz = sess.state.puzzle;
+    const now = this.game.now();
+    if (pz.kind === 'spectrum') {
+      if (p.step.kind !== 'guess') return { code: 'INVALID_INPUT', params: { field: 'step' } };
+      if (now > pz.deadline) return this.finish(sess, 'failed', 0);
+      const guess = p.step.symbols;
+      if (!Array.isArray(guess) || guess.length !== pz.length || guess.some((x) => !Number.isInteger(x) || x < 0 || x >= pz.symbols)) return { code: 'INVALID_INPUT', params: { field: 'symbols' } };
+      const fb = spectrumFeedback(sess.answer!, guess);
+      pz.attemptsLeft--;
+      pz.history.push({ guess, ...fb });
+      if (fb.exact === pz.length) return this.finish(sess, 'success', 1);
+      if (pz.attemptsLeft <= 0) return this.finish(sess, 'failed', 0);
+      return sess.state;
+    }
+    const cell = pz.cells[Number((p.step as { cell?: number }).cell)];
+    if (!cell) return { code: 'INVALID_INPUT', params: { field: 'cell' } };
+    if (p.step.kind === 'repair') {
+      if (!cell.damaged || pz.charges <= 0) return { code: 'INVALID_INPUT', params: { reason: 'repair' } };
+      cell.damaged = false;
+      pz.charges--;
+    } else if (p.step.kind === 'rotate') {
+      if (cell.locked || cell.damaged) return { code: 'INVALID_INPUT', params: { reason: cell.locked ? 'locked' : 'damaged' } };
+      cell.rot = (cell.rot + 1) % 4;
+      pz.stepsLeft--;
+    } else return { code: 'INVALID_INPUT', params: { field: 'step' } };
+    const pw = circuitPowered(pz.size, pz.cells);
+    pz.cells.forEach((c, i) => (c.powered = pw.powered[i]));
+    pz.connected = pw.connected;
+    if (pz.connected >= pz.terminals) return this.finish(sess, 'success', 1);
+    if (pz.stepsLeft <= 0) return this.finish(sess, 'failed', 0);
+    return sess.state;
+  }
+
+  /** 收手（回路复原按已连通的终端比例拿物品；频谱解码算失败） */
+  async quitMinigame(charId: number, sessionId: number): Promise<Fail | MinigameState> {
+    const sess = this.sessions.get(Number(sessionId));
+    if (!sess || sess.charId !== charId || sess.state.status !== 'playing') return { code: 'INVALID_INPUT', params: { field: 'sessionId' } };
+    const pz = sess.state.puzzle;
+    if (pz.kind === 'circuit') return this.finish(sess, 'quit', pz.connected / pz.terminals);
+    return this.finish(sess, 'failed', 0);
+  }
+
+  /** 结束：成功开容器发掉落；失败锁 10 分钟、第 2 次失败自毁（回路复原失败直接坍塌） */
+  private async finish(sess: Session, status: MinigameState['status'], share: number): Promise<MinigameState> {
+    sess.state.status = status;
+    this.sessions.delete(sess.state.sessionId);
+    const now = this.game.now();
+    const charId = sess.charId;
+    const h = this.here(charId);
+    const loot: { typeKey: string; quantity: number }[] = [];
+    let siteDone = false;
+    let siteRow: SiteRow | null = null;
+    await this.game.db.tx(async (q) => {
+      const [row] = await q.query<SiteRow>(`select * from site_state where id = $1 for update`, [sess.state.siteId]);
+      if (!row) return;
+      const site = this.normSite(row);
+      siteRow = site;
+      const c = site.containers.find((x) => x.id === sess.state.containerId)!;
+      const tpl = this.game.pack.explorationSites[site.site_key];
+      const circuit = sess.state.puzzle.kind === 'circuit';
+      if (share > 0 && tpl?.containers) {
+        c.state = 'open';
+        const rng = rngOf(sess.state.seed + 1);
+        const total = tpl.containers.loot.reduce((s, l) => s + l.weight, 0);
+        for (let i = 0; i < tpl.containers.rolls; i++) {
+          let x = rng() * total;
+          const e = tpl.containers.loot.find((l) => (x -= l.weight) < 0) ?? tpl.containers.loot[0];
+          const qty = Math.floor((e.quantity.min + Math.floor(rng() * (e.quantity.max - e.quantity.min + 1))) * share);
+          if (qty > 0) loot.push({ typeKey: e.typeKey, quantity: qty });
+        }
+        for (const l of loot) {
+          if (h) await createItem(q, { typeKey: l.typeKey, quantity: l.quantity, ownerId: charId, locationType: 'cargo', locationId: h.shipId }, 'EXPLORE', now);
+        }
+      } else {
+        c.failures++;
+        if (circuit || c.failures >= this.game.pack.signals.minigames.spectrum.destroyAfterFailures) c.state = 'destroyed';
+        else {
+          c.state = 'locked';
+          c.lockedUntil = now + this.game.pack.signals.minigames.spectrum.lockS * 1000;
+        }
+      }
+      siteDone = site.containers.every((x) => x.state === 'open' || x.state === 'destroyed');
+      await q.query(`update site_state set containers = $2::jsonb, status = $3, completed_at = $4, expires_at = $5, updated_at = $6 where id = $1`, [
+        site.id,
+        JSON.stringify(site.containers),
+        siteDone ? 'completed' : 'active',
+        siteDone ? now : null,
+        siteDone ? now + this.game.pack.signals.completedLingerS * 1000 : site.expires_at,
+        now,
+      ]);
+      if (siteDone) {
+        const tp = [500, 1000, 2000, 3500][Math.max(1, Math.min(4, site.tier)) - 1];
+        await skillsOf(this.game).grantPoints(q, charId, tp, 'site', { type: 'site', id: site.id });
+      }
+    });
+    sess.state.loot = loot;
+    this.game.push(charId, ['inventory', 'exploration']);
+    void this.game.events.emit('containerOpened', { charId, siteId: sess.state.siteId, containerId: sess.state.containerId, success: share > 0 });
+    const done = siteRow as SiteRow | null;
+    if (siteDone && done) void this.game.events.emit('siteCompleted', { charId, siteId: done.id, systemId: done.system_id, kind: done.kind, tier: done.tier });
+    this.game.sendTo(charId, MsgType.SignalUpdate, { systemId: done?.system_id ?? 0 });
+    return sess.state;
+  }
+
+  /** 测试用：某会话的答案（服务器侧） */
+  answerOf(sessionId: number): number[] | undefined {
+    return this.sessions.get(sessionId)?.answer;
+  }
+  solutionOf(sessionId: number): number[] | undefined {
+    return this.sessions.get(sessionId)?.solution;
+  }
+}
+
+type SignalConstantsArea = Record<'newbie' | 'core' | 'fief' | 'nearWild' | 'deepWild', unknown>;

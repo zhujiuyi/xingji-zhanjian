@@ -126,7 +126,7 @@ export function rotateSteps(shape: PipeShape, from: number, target: number): num
 
 /**
  * 生成回路（3.5）：随机生成覆盖全盘的生成树，只保留能源格到各终端的路径，按连接定形状；路径外的格子放随机直管 / 弯管干扰；
- * 再随机旋转（锁死格保持正确朝向），返回盘面、正确朝向和最少步数。
+ * 再随机旋转（锁死格保持正确朝向），返回盘面、正确朝向（路径外的格子为 -1）和最少步数。
  */
 export function generateCircuit(o: { size: number; terminals: number; locked: number; damaged: number }, rng: () => number): { cells: CircuitCell[]; solution: number[]; minSteps: number } {
   const n = o.size * o.size;
@@ -184,7 +184,8 @@ export function generateCircuit(o: { size: number; terminals: number; locked: nu
   for (let i = 0; i < n; i++) {
     const s = onTree.has(i) ? shapeOf([...dirs[i]]) : { shape: (rng() < 0.5 ? 'straight' : 'bend') as PipeShape, rot: pick(4) };
     cells.push({ shape: s.shape, rot: s.rot, locked: false, damaged: false, source: i === source || undefined, terminal: terminals.includes(i) || undefined, powered: false });
-    solution.push(s.rot);
+    // 路径外的干扰格不需要转，正确朝向记 -1
+    solution.push(onTree.has(i) ? s.rot : -1);
   }
   // 锁死格、损坏格从路径上的格子里挑（能源格、终端除外）
   const pathCells = [...onTree].filter((i) => i !== source && !terminals.includes(i) && cells[i].shape !== 'cross');
