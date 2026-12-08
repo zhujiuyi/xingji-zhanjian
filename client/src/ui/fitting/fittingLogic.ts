@@ -1,4 +1,5 @@
 import type { ConfigPack, ShipType } from '@xj/shared/config/types';
+import { shipSkillContext } from '@xj/shared/formulas/skills';
 import {
   CLASS_MODULE_SIZE,
   emptySlots,
@@ -122,7 +123,9 @@ export function firstFreeSlot(ship: ShipType, slots: FittedSlots, moduleKey: str
 }
 
 /** 属性面板的数据：与服务端、shared 的 fittingStats 完全一致（技能按 M1 的 3 级）。 */
-export const statsOf = (ship: ShipType, slots: FittedSlots, pack: ConfigPack): FittingStats => fittingStats(ship, slots, pack, M0_SKILL_LEVEL);
+/** levels 不传按 M0 的 3 级；传了按驾驶技能等级算舰体加成（M4 任务 15） */
+export const statsOf = (ship: ShipType, slots: FittedSlots, pack: ConfigPack, levels?: Record<string, number>): FittingStats =>
+  levels ? fittingStats(ship, slots, pack, shipSkillContext(pack, levels, ship.key).bonusLevel) : fittingStats(ship, slots, pack, M0_SKILL_LEVEL);
 
 // —— 装配上下文：真实装配或模拟模式 ——
 

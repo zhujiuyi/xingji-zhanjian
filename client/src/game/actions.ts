@@ -231,9 +231,22 @@ export async function startGame(): Promise<void> {
       const v = { ...useUi.getState().dataVersion };
       for (const k of d.kinds) v[k] = (v[k] ?? 0) + 1;
       useUi.getState().set({ dataVersion: v });
+      if (d.kinds.includes('skills')) void refreshSkills();
+    });
+    conn.on(MsgType.SkillUpdate, (p) => {
+      if ((p as { completed?: unknown[] })?.completed?.length) void refreshSkills();
     });
     conn.onClose = (reason) => useUi.getState().set({ phase: 'disconnected', disconnectReason: reason });
   }
   await conn.connect();
   useUi.getState().set({ phase: 'game' });
+  void refreshSkills();
+}
+
+/** 刷新本人技能等级（M4 任务 15：合同上限、装配预览等按真实等级显示） */
+export async function refreshSkills(): Promise<void> {
+  const r = await conn.request(MsgType.SkillsQuery);
+  if (!r.ok) return;
+  const v = r.payload as { skills: { key: string; level: number }[] };
+  useUi.getState().set({ skillLevels: Object.fromEntries(v.skills.filter((x) => x.level > 0).map((x) => [x.key, x.level])) });
 }

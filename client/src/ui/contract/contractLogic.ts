@@ -77,7 +77,8 @@ export function fmtTime(at: number): string {
 // —— 费用 ——
 
 /** 同时持有（作为发起方且未结束）的合同上限 = 5 + 合同管理 × 3（3 级 = 14）。 */
-export const contractLimit = (k: ContractK): number => k.contract.limitBase + k.contract.limitPerLevel * M0_SKILL_LEVEL;
+/** 同时发起中的合同上限 = 基础 + 每级 × 合同管理等级（M4 任务 15：按真实等级，缺省按 M0 的 3 级） */
+export const contractLimit = (k: ContractK, contractingLevel = M0_SKILL_LEVEL): number => k.contract.limitBase + k.contract.limitPerLevel * contractingLevel;
 
 /** 合同金额（工程决定 21）：交换 = 双方游戏币之和；拍卖 = 一口价（没有则起拍价）；运输 = 报酬。 */
 export { contractAmount };

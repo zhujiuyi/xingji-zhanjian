@@ -183,6 +183,8 @@ export interface UiState {
   /** 本人能用的舰队战术技能和冷却（M3），skillTime = 收到时的星系时间 */
   tacticSkills: TacticSkillState[];
   skillTime: number;
+  /** 本人技能等级（M4 任务 15：技能 key → 等级，登录后和技能变化时刷新） */
+  skillLevels: Record<string, number>;
   selectedId: number | null;
   pending: PendingCmd;
   view: ViewMode;
@@ -263,6 +265,7 @@ export const useUi = create<UiState>((set, get) => ({
   squadrons: [],
   tacticSkills: [],
   skillTime: 0,
+  skillLevels: {},
   selectedId: null,
   pending: null,
   view: 'captain',

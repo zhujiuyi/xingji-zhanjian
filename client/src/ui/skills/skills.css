@@ -1,0 +1,10 @@
+/* 技能窗口（M4 任务 15，《系统流程补遗》4.4：900×640） */
+.sk { display: flex; height: 100%; font-size: 13px; }
+.sk-left { width: 50%; border-right: 1px solid var(--border); overflow: auto; }
+.sk-right { flex: 1; padding: 8px 12px; overflow: auto; }
+.sk-cats { flex-wrap: wrap; }
+.sk h4 { margin: 10px 0 4px; font-size: 13px; color: var(--text2); font-weight: normal; }
+.sk .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; flex-wrap: wrap; }
+.sk .dim { color: var(--text3); font-size: 12px; }
+.sk-bar { height: 3px; background: rgba(230, 234, 240, 0.08); margin-top: 3px; }
+.sk-bar > div { height: 100%; background: var(--ok); }

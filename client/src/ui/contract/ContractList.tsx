@@ -25,6 +25,7 @@ function placeText(stationId: number, here: number | null): string {
  * 收到 DataChanged 的 contracts 时重新拉取。
  */
 export function ContractList(props: { scope: 'mine' | 'available'; onOpen: (c: ContractView) => void; onLoaded?: (list: ContractView[]) => void }) {
+  const contracting = useUi((s) => s.skillLevels.contracting ?? 0);
   const ver = useUi((s) => s.dataVersion.contracts);
   const systemId = useUi((s) => s.location?.systemId ?? null);
   const myName = useUi((s) => s.characterName);
@@ -63,7 +64,7 @@ export function ContractList(props: { scope: 'mine' | 'available'; onOpen: (c: C
         <span style={{ flex: 1 }} />
         {props.scope === 'mine' ? (
           <span className="hint">
-            发起中 {type == null ? issuedOpen : '—'} / {contractLimit(econ)}
+            发起中 {type == null ? issuedOpen : '—'} / {contractLimit(econ, contracting)}
           </span>
         ) : (
           <span className="hint">公开合同只显示本星域的；指定给你的合同不限地点</span>

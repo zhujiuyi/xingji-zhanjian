@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useUi } from '../../state/store';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import type { ShipType } from '@xj/shared/config/types';
 import { BASE_RESISTS, type Layer } from '@xj/shared/formulas/combat';
@@ -51,7 +52,8 @@ const Row = (p: { k: string; v: ReactNode; hint?: string }) => (
  */
 export function StatsPanel(p: { ship: ShipType; slots: FittedSlots }) {
   const check = validateFitting(p.ship, p.slots, pack);
-  const st = statsOf(p.ship, p.slots, pack);
+  const levels = useUi((s) => s.skillLevels);
+  const st = statsOf(p.ship, p.slots, pack, Object.keys(levels).length ? levels : undefined);
   const a = st.attrs;
   return (
     <div className="fit-stats">
