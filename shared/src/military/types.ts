@@ -111,7 +111,7 @@ export interface MilitaryOverview {
   fleets: FleetInfo[];
   commanders: CommanderInfo[];
   templates: FleetTemplate[];
-  /** 规模上限（M3 拍板 1：60 艘、兵力点 600） */
+  /** 规模上限（M3 拍板 1：60 艘、兵力点 200） */
   limits: { ships: number; strength: number };
   used: { ships: number; strength: number };
   /** 所有舰船日租 + 指挥官日薪 */
@@ -224,4 +224,47 @@ export interface Delegation {
   fleetIds: number[];
   permissions: DelegationPermission[];
   expiresAt: number | null;
+}
+
+// —— 消息负载（M3 任务 3） ——
+
+/** FleetRecruit：在停靠的 NPC 空间站船坞雇佣舰船。fleetId 为空时新建舰队（name 为舰队名）。 */
+export interface FleetRecruitPayload {
+  typeKey: string;
+  count: number;
+  fleetId?: number | null;
+  name?: string;
+}
+
+/** FleetDismiss：解雇整支舰队，或某个中队里的若干艘（不退租金）。 */
+export interface FleetDismissPayload {
+  fleetId: number;
+  squadronId?: number;
+  count?: number;
+}
+
+/** FleetOrganize：编制操作（只能在同一星系、双方都不在行军或交战时进行）。 */
+export type FleetOrganizePayload =
+  | { op: 'rename'; fleetId: number; name: string }
+  | { op: 'moveShips'; fromSquadronId: number; toFleetId: number; count: number }
+  | { op: 'newFleet'; fromSquadronId: number; count: number; name: string };
+
+export interface FleetTemplateSavePayload {
+  name: string;
+  squadrons: { typeKey: string; count: number }[];
+  /** 传了就覆盖这份模板 */
+  templateId?: number;
+}
+
+/** FleetTemplateApply：按模板把舰队补齐（缺多少雇多少，扣首日租金），并记住模板供自动补员用。 */
+export interface FleetTemplateApplyPayload {
+  fleetId: number;
+  templateId: number;
+}
+
+/** FleetTactics：战术风格和自动补员开关。 */
+export interface FleetTacticsPayload {
+  fleetId: number;
+  tactics?: Partial<FleetTactics>;
+  autoReplenish?: boolean;
 }

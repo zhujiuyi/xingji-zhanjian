@@ -17,6 +17,7 @@ export const COURIER_CRATE = 'courier_crate';
 export class Effects {
   private readonly pushes = new Map<number, Set<DataKind>>();
   private readonly notes: { charId: number; level: NotifyPayload['level']; text: string }[] = [];
+  private readonly afters: (() => void)[] = [];
 
   push(charId: number, ...kinds: DataKind[]): void {
     const s = this.pushes.get(charId) ?? new Set<DataKind>();
@@ -28,9 +29,15 @@ export class Effects {
     this.notes.push({ charId, level, text });
   }
 
+  /** 提交后执行（例如发事件）。 */
+  after(fn: () => void): void {
+    this.afters.push(fn);
+  }
+
   flush(game: GameServer): void {
     for (const [charId, kinds] of this.pushes) game.push(charId, [...kinds]);
     for (const n of this.notes) game.notify(n.charId, n.level, n.text);
+    for (const f of this.afters) f();
   }
 }
 

@@ -2,10 +2,10 @@
 # 规模上限：M3 不看爵位，暂按“伯爵”档；M4 接入爵位后改为按爵位
 limits:
   ships: 60
-  strength: 600
-# 日租 = 舰船基准价 × rentRate（回收代码 S19）
-rentRate: 0.03
-# 指挥官日薪 = wagePerLevel × 等级（S19）
+  strength: 200
+# 日租 = 兵力点 × rentPerStrength（《经济与产业设计》9.3：舰队 400 万 / 200 兵力点；回收代码 S10 雇佣 NPC）
+rentPerStrength: 20000
+# 指挥官日薪 = wagePerLevel × 等级（S10）
 wagePerLevel: 2000
 # 可雇佣舰型：目前配置里只有这三种通用战舰；战巡、战列的舰船配置补齐后再加
 hireable:

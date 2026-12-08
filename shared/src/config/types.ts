@@ -297,8 +297,8 @@ export interface SiteTemplate {
 export interface MilitaryConfig {
   /** 规模上限（M4 改为按爵位） */
   limits: { ships: number; strength: number };
-  /** 日租 = 舰船基准价 × rentRate */
-  rentRate: number;
+  /** 日租 = 兵力点 × rentPerStrength（《经济与产业设计》9.3） */
+  rentPerStrength: number;
   /** 指挥官日薪 = wagePerLevel × 等级 */
   wagePerLevel: number;
   /** 可雇佣的舰型 key */

@@ -1,0 +1,211 @@
+import type { FleetStatus, FleetTactics, StrategicOrder } from '@xj/shared/military/types';
+import type { Queryable } from '../db/db';
+
+export interface FleetRow {
+  id: number;
+  owner_id: number;
+  name: string;
+  commander_id: number | null;
+  system_id: number;
+  station_id: number | null;
+  status: FleetStatus;
+  orders: StrategicOrder[];
+  tactics: Partial<FleetTactics>;
+  next_system_id: number | null;
+  next_arrive_at: number | null;
+  supply: number;
+  morale: 'normal' | 'low' | 'broken';
+  auto_replenish: boolean;
+  template_id: number | null;
+  rent_paid_until: number;
+  created_at: number;
+  updated_at: number;
+}
+
+/** 中队剩余血量（数值结算、交接用；空对象 = 满血）。值为整个中队的合计。 */
+export interface HpPool {
+  shield?: number;
+  armor?: number;
+  hull?: number;
+}
+
+export interface SquadronRow {
+  id: number;
+  fleet_id: number;
+  type_key: string;
+  count: number;
+  crew_grade: 'recruit' | 'regular' | 'veteran' | 'elite';
+  hp_pool: HpPool;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface TemplateRow {
+  id: number;
+  owner_id: number;
+  name: string;
+  squadrons: { typeKey: string; count: number }[];
+  created_at: number;
+}
+
+const json = <T>(v: unknown): T => (typeof v === 'string' ? (JSON.parse(v) as T) : (v as T));
+
+function normFleet(r: FleetRow): FleetRow {
+  r.orders = json<StrategicOrder[]>(r.orders) ?? [];
+  r.tactics = json<Partial<FleetTactics>>(r.tactics) ?? {};
+  return r;
+}
+function normSquadron(r: SquadronRow): SquadronRow {
+  r.hp_pool = json<HpPool>(r.hp_pool) ?? {};
+  return r;
+}
+
+export async function insertFleet(
+  q: Queryable,
+  f: { ownerId: number; name: string; systemId: number; stationId: number | null; at: number; rentPaidUntil: number },
+): Promise<FleetRow> {
+  const [r] = await q.query<FleetRow>(
+    `insert into fleet (owner_id, name, system_id, station_id, status, rent_paid_until, created_at, updated_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $7) returning *`,
+    [f.ownerId, f.name, f.systemId, f.stationId, f.stationId != null ? 'docked' : 'garrison', f.rentPaidUntil, f.at],
+  );
+  return normFleet(r);
+}
+
+export async function fleetById(q: Queryable, id: number, lock = false): Promise<FleetRow | null> {
+  const [r] = await q.query<FleetRow>(`select * from fleet where id = $1${lock ? ' for update' : ''}`, [id]);
+  return r ? normFleet(r) : null;
+}
+
+export async function fleetsOf(q: Queryable, ownerId: number): Promise<FleetRow[]> {
+  return (await q.query<FleetRow>(`select * from fleet where owner_id = $1 order by id`, [ownerId])).map(normFleet);
+}
+
+/** 租金到期的舰队（rent_paid_until ≤ at）。 */
+export async function fleetsRentDue(q: Queryable, at: number): Promise<FleetRow[]> {
+  return (await q.query<FleetRow>(`select * from fleet where rent_paid_until <= $1 order by owner_id, id`, [at])).map(normFleet);
+}
+
+/** 开着自动补员、记住了模板、停在空间站的舰队。 */
+export async function fleetsToReplenish(q: Queryable): Promise<FleetRow[]> {
+  return (
+    await q.query<FleetRow>(`select * from fleet where auto_replenish and template_id is not null and station_id is not null and status = 'docked' order by id`)
+  ).map(normFleet);
+}
+
+export async function allFleets(q: Queryable): Promise<FleetRow[]> {
+  return (await q.query<FleetRow>(`select * from fleet order by id`)).map(normFleet);
+}
+
+const FLEET_COLS = [
+  'name',
+  'commander_id',
+  'system_id',
+  'station_id',
+  'status',
+  'orders',
+  'tactics',
+  'next_system_id',
+  'next_arrive_at',
+  'supply',
+  'morale',
+  'auto_replenish',
+  'template_id',
+  'rent_paid_until',
+] as const;
+export type FleetPatch = Partial<Pick<FleetRow, (typeof FLEET_COLS)[number]>>;
+
+export async function updateFleet(q: Queryable, id: number, patch: FleetPatch, at: number): Promise<void> {
+  const sets: string[] = [];
+  const vals: unknown[] = [id];
+  for (const col of FLEET_COLS) {
+    if (!(col in patch)) continue;
+    const v = patch[col];
+    const isJson = col === 'orders' || col === 'tactics';
+    vals.push(isJson ? JSON.stringify(v) : v);
+    sets.push(`${col} = $${vals.length}${isJson ? '::jsonb' : ''}`);
+  }
+  if (!sets.length) return;
+  vals.push(at);
+  await q.query(`update fleet set ${sets.join(', ')}, updated_at = $${vals.length} where id = $1`, vals);
+}
+
+export async function deleteFleet(q: Queryable, id: number): Promise<void> {
+  await q.query(`update npc_commander set status = 'idle' where id = (select commander_id from fleet where id = $1)`, [id]);
+  await q.query(`delete from fleet where id = $1`, [id]);
+}
+
+export async function squadronsOf(q: Queryable, fleetIds: number[]): Promise<SquadronRow[]> {
+  if (!fleetIds.length) return [];
+  return (await q.query<SquadronRow>(`select * from squadron where fleet_id = any($1) order by fleet_id, id`, [fleetIds])).map(normSquadron);
+}
+
+export async function squadronById(q: Queryable, id: number): Promise<SquadronRow | null> {
+  const [r] = await q.query<SquadronRow>(`select * from squadron where id = $1 for update`, [id]);
+  return r ? normSquadron(r) : null;
+}
+
+export async function insertSquadron(
+  q: Queryable,
+  s: { fleetId: number; typeKey: string; count: number; crewGrade?: SquadronRow['crew_grade']; hpPool?: HpPool; at: number },
+): Promise<SquadronRow> {
+  const [r] = await q.query<SquadronRow>(
+    `insert into squadron (fleet_id, type_key, count, crew_grade, hp_pool, created_at, updated_at)
+     values ($1, $2, $3, $4, $5::jsonb, $6, $6) returning *`,
+    [s.fleetId, s.typeKey, s.count, s.crewGrade ?? 'regular', JSON.stringify(s.hpPool ?? {}), s.at],
+  );
+  return normSquadron(r);
+}
+
+export async function updateSquadron(q: Queryable, id: number, patch: { count?: number; hpPool?: HpPool; fleetId?: number }, at: number): Promise<void> {
+  const sets: string[] = [];
+  const vals: unknown[] = [id];
+  if (patch.count != null) {
+    vals.push(patch.count);
+    sets.push(`count = $${vals.length}`);
+  }
+  if (patch.hpPool) {
+    vals.push(JSON.stringify(patch.hpPool));
+    sets.push(`hp_pool = $${vals.length}::jsonb`);
+  }
+  if (patch.fleetId != null) {
+    vals.push(patch.fleetId);
+    sets.push(`fleet_id = $${vals.length}`);
+  }
+  if (!sets.length) return;
+  vals.push(at);
+  await q.query(`update squadron set ${sets.join(', ')}, updated_at = $${vals.length} where id = $1`, vals);
+}
+
+export async function deleteSquadron(q: Queryable, id: number): Promise<void> {
+  await q.query(`delete from squadron where id = $1`, [id]);
+}
+
+export async function templatesOf(q: Queryable, ownerId: number): Promise<TemplateRow[]> {
+  return (await q.query<TemplateRow>(`select * from fleet_template where owner_id = $1 order by id`, [ownerId])).map((r) => ({
+    ...r,
+    squadrons: json<TemplateRow['squadrons']>(r.squadrons),
+  }));
+}
+
+export async function saveTemplate(
+  q: Queryable,
+  t: { id?: number; ownerId: number; name: string; squadrons: TemplateRow['squadrons']; at: number },
+): Promise<number | null> {
+  if (t.id != null) {
+    const rows = await q.query<{ id: number }>(`update fleet_template set name = $3, squadrons = $4::jsonb where id = $1 and owner_id = $2 returning id`, [
+      t.id,
+      t.ownerId,
+      t.name,
+      JSON.stringify(t.squadrons),
+    ]);
+    return rows[0]?.id ?? null;
+  }
+  const [r] = await q.query<{ id: number }>(`insert into fleet_template (owner_id, name, squadrons, created_at) values ($1, $2, $3::jsonb, $4) returning id`, [
+    t.ownerId,
+    t.name,
+    JSON.stringify(t.squadrons),
+    t.at,
+  ]);
+  return r.id;
+}

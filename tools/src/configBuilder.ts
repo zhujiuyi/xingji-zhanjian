@@ -187,7 +187,7 @@ function readMilitary(configDir: string, ships: Record<string, ShipType>): Milit
   const m = (parse(readFileSync(path, 'utf8')) ?? {}) as MilitaryConfig;
   const pos = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0;
   if (!m.limits || !pos(m.limits.ships) || !pos(m.limits.strength)) throw new ConfigError(file, 'limits', '规模上限必须是正数');
-  if (!pos(m.rentRate) || m.rentRate >= 1) throw new ConfigError(file, 'rentRate', '日租比例必须在 0～1 之间');
+  if (!pos(m.rentPerStrength)) throw new ConfigError(file, 'rentPerStrength', '每兵力点日租必须是正数');
   if (!pos(m.wagePerLevel)) throw new ConfigError(file, 'wagePerLevel', '日薪必须是正数');
   if (!Array.isArray(m.hireable) || m.hireable.length === 0) throw new ConfigError(file, 'hireable', '至少要有一种可雇佣舰型');
   for (const k of m.hireable) if (!ships[k]) throw new ConfigError(file, `hireable.${k}`, '引用的舰船不存在');

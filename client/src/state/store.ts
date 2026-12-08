@@ -190,7 +190,7 @@ export const useUi = create<UiState>((set, get) => ({
   shipId: null,
   wallet: 0,
   route: { destination: null, systems: [], autopilot: false },
-  dataVersion: { inventory: 0, ships: 0, wallet: 0, fittings: 0, route: 0, orders: 0, contracts: 0, industry: 0 },
+  dataVersion: { inventory: 0, ships: 0, wallet: 0, fittings: 0, route: 0, orders: 0, contracts: 0, industry: 0, military: 0 },
   windows: { inventory: false, assets: false, fitting: false, market: false, industry: false, contracts: false, wallet: false, military: false, battleReports: false, map: null },
   windowIntent: {},
   jumping: false,
