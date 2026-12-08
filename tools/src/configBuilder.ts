@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import type {
   ConfigPack,
+  EconomyConstants,
   Fitting,
   ItemType,
   ModuleType,
@@ -20,8 +21,8 @@ import { loadMapGenParams } from './mapgen/params';
 import { validateStarMap } from './mapgen/validate';
 
 /** 物品体积（《经济与产业设计》7.1）：小 / 中型模块 5 / 10 m³；打包舰船按舰级。 */
-export const MODULE_VOLUME = { S: 5, M: 10 } as const;
-export const PACKAGED_SHIP_VOLUME: Record<ShipClassKey, number> = { frigate: 2_500, destroyer: 5_000, cruiser: 10_000 };
+export const MODULE_VOLUME = { S: 5, M: 10, U: 5 } as const;
+export const PACKAGED_SHIP_VOLUME: Record<ShipClassKey, number> = { frigate: 2_500, destroyer: 5_000, cruiser: 10_000, industrial: 20_000, mining: 20_000 };
 
 export interface BuildOptions {
   /** 素材目录：给出时校验空间站和舰船模型文件存在 */
@@ -172,10 +173,10 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   // 物品类型：从舰船和模块派生
   const items: Record<string, ItemType> = {};
   for (const s of Object.values(ships)) {
-    items[s.key] = { key: s.key, category: 'ship', volume: PACKAGED_SHIP_VOLUME[s.class], basePrice: s.basePrice, stackable: true };
+    items[s.key] = { key: s.key, category: 'ship', volume: PACKAGED_SHIP_VOLUME[s.class], basePrice: s.basePrice, stackable: true, icon: names[s.key] ?? s.key, npcTrade: 'none', tradable: !s.bound };
   }
   for (const m of Object.values(modules)) {
-    items[m.key] = { key: m.key, category: 'module', volume: MODULE_VOLUME[m.size], basePrice: m.basePrice, stackable: true };
+    items[m.key] = { key: m.key, category: 'module', volume: MODULE_VOLUME[m.size], basePrice: m.basePrice, stackable: true, icon: names[m.key] ?? m.key, npcTrade: 'none', tradable: true };
   }
 
   // 显示名校验：每个 key 都要有中文名
@@ -201,7 +202,11 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     }
   }
   const mapVersion = starMap.version;
-  const body = { ships, modules, fittings, npcs, sites, items, stations, names, mapVersion };
+  // 配方、经济常数、NPC 商人表由 M2 任务 2 填充
+  const recipes = {};
+  const economy = {} as EconomyConstants;
+  const npcMarket = {};
+  const body = { ships, modules, fittings, npcs, sites, items, stations, names, mapVersion, recipes, economy, npcMarket };
   const version = createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 8);
   return { pack: { version, ...body }, starMap };
 }

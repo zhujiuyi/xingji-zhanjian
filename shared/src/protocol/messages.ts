@@ -52,6 +52,33 @@ export enum MsgType {
   ApplyFitting = 315,
   BoardShip = 316,
   RepairShip = 317,
+  // 市场（M2，320～329）
+  MarketQuery = 320,
+  MarketMyOrders = 321,
+  PlaceOrder = 322,
+  ModifyOrder = 323,
+  CancelOrder = 324,
+  InstantTrade = 325,
+  PriceHistoryQuery = 326,
+  // 合同与悬赏（M2，330～339）
+  ContractQuery = 330,
+  ContractCreate = 331,
+  ContractAccept = 332,
+  ContractBid = 333,
+  ContractComplete = 334,
+  ContractCancel = 335,
+  ContractFail = 336,
+  BountyPlace = 337,
+  BountyQuery = 338,
+  // 工业（M2，340～349）
+  IndustryQuery = 340,
+  IndustryStart = 341,
+  IndustryCancel = 342,
+  RefineQuote = 343,
+  RefineItems = 344,
+  // 钱包与服务（M2，350～359）
+  WalletQuery = 350,
+  RepairQuote = 351,
   // 开发
   DevCommand = 190,
   // 服务器 → 客户端
@@ -67,6 +94,8 @@ export enum MsgType {
   DataChanged = 208,
   /** 路线和自动驾驶状态 */
   RouteState = 209,
+  /** 小行星储量变化（M2，负载 AsteroidUpdatePayload） */
+  AsteroidUpdate = 210,
 }
 
 /** 飞行状态（《操作与界面设计》1.7 中 M0 用到的部分）。 */
@@ -97,7 +126,7 @@ export type MoveCmd =
   | { kind: 'jump'; gate: number }
   | { kind: 'dock'; station: number };
 
-export type EntityKind = 'ship' | 'celestial' | 'beacon' | 'wreck';
+export type EntityKind = 'ship' | 'celestial' | 'beacon' | 'wreck' | 'asteroid';
 export type CelestialKind = 'star' | 'planet' | 'stargate' | 'asteroidBelt' | 'station';
 /** 关系（决定颜色，《操作与界面设计》3.2）：自己、自己的 NPC、敌对、中立。 */
 export type Standing = 'self' | 'own' | 'hostile' | 'neutral' | 'player';
@@ -139,6 +168,9 @@ export interface EntitySnapshot {
   motion: EntityMotion;
   hp?: LayerHp;
   hpMax?: LayerHp;
+  /** 小行星：矿石物品 key 和剩余储量（单位，M2） */
+  ore?: string;
+  remaining?: number;
 }
 
 export interface ModuleState {
@@ -179,6 +211,8 @@ export interface ShipStatePayload {
   /** 交战计时结束时间 */
   combatTimerUntil: number | null;
   autopilot: boolean;
+  /** 舱位用量（m³，M2）：货舱；矿舱（没有矿舱的船为 null） */
+  holds: { cargo: { used: number; cap: number }; ore: { used: number; cap: number } | null };
 }
 
 export type CombatEvent =
@@ -279,4 +313,11 @@ export type DevCommandPayload =
 export interface DataChangedPayload {
   kinds: import('../asset/types').DataKind[];
   locations?: import('../asset/types').LocationRef[];
+  /** kinds 含 wallet 时附带最新余额（M2，停靠中没有 ShipState 也能刷新显示） */
+  wallet?: number;
+}
+
+/** 小行星储量变化（M2，每步只发有变化的；采空另发 EntityDespawn）。 */
+export interface AsteroidUpdatePayload {
+  updates: { id: number; remaining: number }[];
 }

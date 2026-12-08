@@ -1,17 +1,26 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { openDb, type Db } from '../src/db/db';
-import { runMigrations } from '../src/db/migrate';
+import { MIGRATIONS_DIR, runMigrations } from '../src/db/migrate';
 import { openPostgres } from '../src/db/postgres';
 
 const opened: Db[] = [];
 afterEach(async () => {
   for (const d of opened.splice(0)) await d.close().catch(() => {});
 });
+
+/** 迁移目录里的全部编号（M2 起每个任务各加一个文件）。 */
+function allMigrationVersions(): number[] {
+  return readdirSync(MIGRATIONS_DIR)
+    .map((f) => /^(\d{4})_.+\.sql$/.exec(f))
+    .filter((m): m is RegExpExecArray => !!m)
+    .map((m) => Number(m[1]))
+    .sort((a, b) => a - b);
+}
 
 async function memDb(): Promise<Db> {
   const db = await openDb({ kind: 'pglite', dataDir: null });
@@ -22,10 +31,12 @@ async function memDb(): Promise<Db> {
 describe('db', () => {
   it('migrations run once and record versions', async () => {
     const db = await memDb();
-    expect(await runMigrations(db)).toEqual([1]);
+    const all = allMigrationVersions();
+    expect(all.slice(0, 2)).toEqual([1, 2]);
+    expect(await runMigrations(db)).toEqual(all);
     expect(await runMigrations(db)).toEqual([]);
-    const rows = await db.query<{ version: number }>('select version from schema_migrations');
-    expect(rows.map((r) => r.version)).toEqual([1]);
+    const rows = await db.query<{ version: number }>('select version from schema_migrations order by version');
+    expect(rows.map((r) => r.version)).toEqual(all);
   });
 
   it('tx rolls back on throw', async () => {
@@ -70,7 +81,7 @@ describe('db', () => {
     const conn = server.getServerConn();
     const db = await openPostgres(`postgres://postgres:postgres@${conn}/postgres?sslmode=disable`);
     try {
-      expect(await runMigrations(db)).toEqual([1]);
+      expect(await runMigrations(db)).toEqual(allMigrationVersions());
       await db.tx(async (q) => {
         await q.query(`insert into wallet (owner_type, owner_id, balance) values ('character', 2, 5)`);
       });

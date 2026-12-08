@@ -5,7 +5,7 @@ import type { FittedSlots } from '@xj/shared/formulas/fitting';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
 import { ensureContainer, locKey, useInventory, type ContainerEntry, type Send } from '../../state/inventory';
-import { useUi } from '../../state/store';
+import { itemWindowActions, runItemWindowAction, useUi } from '../../state/store';
 import { fitToFirstSlot, normalizeSlots } from '../fitting/fittingLogic';
 import { canStack, planDrop, runDrop, useDrag, type DropTarget } from './dragDrop';
 import { QuantityDialog } from './QuantityDialog';
@@ -202,9 +202,10 @@ export function useItemActions() {
             ],
           }),
       },
-      { group: 3, label: '在市场出售', disabled: LATER },
-      { group: 3, label: '查看市场详情', disabled: LATER },
-      { group: 3, label: '创建合同', disabled: LATER },
+      // M2：只写窗口意图并打开窗口，具体操作在市场、合同、工业窗口里完成
+      ...itemWindowActions(item, pack, multi ? o.selected.map((s) => s.id) : [item.id]).map(
+        (a): MenuEntry => ({ group: 3, label: a.label, disabled: a.label === '查看市场详情' ? null : (ro ?? a.disabled), run: () => runItemWindowAction(a) }),
+      ),
       { group: 3, label: '修理', disabled: LATER },
       {
         group: 4,

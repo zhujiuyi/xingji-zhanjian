@@ -157,7 +157,7 @@ export function InfoDialog(props: { typeKey: string; skin?: string | null; extra
   if (s) {
     const a = s.attributes;
     rows.push(
-      ['舰级', { frigate: '护卫舰', destroyer: '驱逐舰', cruiser: '巡洋舰' }[s.class]],
+      ['舰级', { frigate: '护卫舰', destroyer: '驱逐舰', cruiser: '巡洋舰', industrial: '工业舰', mining: '采矿舰' }[s.class]],
       ['槽位', `武器 ${s.slots.weapon} · 主动 ${s.slots.active} · 被动 ${s.slots.passive} · 改装件 ${s.slots.rig}`],
       ['CPU / 能源', `${a.cpu} / ${a.power}`],
       ['护盾 / 装甲 / 结构', `${a.shieldHp} / ${a.armorHp} / ${a.structureHp}`],

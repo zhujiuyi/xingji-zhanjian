@@ -20,6 +20,10 @@ import { InventoryWindow } from './ui/inventory/InventoryWindow';
 import { AssetsWindow } from './ui/inventory/AssetsWindow';
 import { FittingWindow } from './ui/fitting/FittingWindow';
 import { MapView } from './map/MapView';
+import { MarketWindow } from './ui/market/MarketWindow';
+import { IndustryWindow } from './ui/industry/IndustryWindow';
+import { ContractWindow } from './ui/contract/ContractWindow';
+import { WalletWindow } from './ui/wallet/WalletWindow';
 
 function focusSquadrons(ids: number[]) {
   const ships = useUi
@@ -70,6 +74,10 @@ function Game() {
           {windows.inventory && <InventoryWindow />}
           {windows.assets && <AssetsWindow />}
           {windows.fitting && <FittingWindow />}
+          {windows.market && <MarketWindow />}
+          {windows.industry && <IndustryWindow />}
+          {windows.contracts && <ContractWindow />}
+          {windows.wallet && <WalletWindow />}
           <MapView />
           <PendingIndicator />
           <ArrivalBanner />

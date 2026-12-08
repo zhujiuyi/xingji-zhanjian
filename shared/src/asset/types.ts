@@ -1,7 +1,10 @@
 import type { LayerHp } from '../formulas/combat';
 
-/** 资产容器：空间站个人机库，或舰船货舱。 */
-export type LocationRef = { kind: 'hangar'; stationId: number } | { kind: 'cargo'; shipId: number };
+/** 资产容器：空间站个人机库、舰船货舱，或舰船矿舱（M2，只放矿石）。 */
+export type LocationRef =
+  | { kind: 'hangar'; stationId: number }
+  | { kind: 'cargo'; shipId: number }
+  | { kind: 'oreHold'; shipId: number };
 
 export interface ItemView {
   id: number;
@@ -43,4 +46,4 @@ export interface AssetLocationSummary {
   shipCount: number;
 }
 
-export type DataKind = 'inventory' | 'ships' | 'wallet' | 'fittings' | 'route';
+export type DataKind = 'inventory' | 'ships' | 'wallet' | 'fittings' | 'route' | 'orders' | 'contracts' | 'industry';

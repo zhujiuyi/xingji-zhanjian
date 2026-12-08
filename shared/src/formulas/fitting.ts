@@ -4,7 +4,7 @@ import { BASE_RESISTS, effectiveHp } from './combat';
 import type { Modifier, ModuleSize, ModuleType, ShipAttributes, ShipClassKey, ShipType } from '../config/types';
 
 /** 舰级允许的模块尺寸（《舰船装配与战斗设计》2.7：必须与舰体允许的尺寸匹配）。 */
-export const CLASS_MODULE_SIZE: Record<ShipClassKey, ModuleSize> = { frigate: 'S', destroyer: 'S', cruiser: 'M' };
+export const CLASS_MODULE_SIZE: Record<ShipClassKey, ModuleSize> = { frigate: 'S', destroyer: 'S', cruiser: 'M', industrial: 'M', mining: 'M' };
 
 /** 舰船最终属性 + 武器修正倍率（按尺寸）。 */
 export interface FittedShip {
@@ -27,8 +27,8 @@ export function computeShipAttributes(
   activeModules: ModuleType[] = [],
 ): FittedShip {
   const attrs: ShipAttributes = { ...ship.attributes };
-  const dmg: Record<ModuleSize, number> = { S: 1, M: 1 };
-  const trk: Record<ModuleSize, number> = { S: 1, M: 1 };
+  const dmg: Record<ModuleSize, number> = { S: 1, M: 1, U: 1 };
+  const trk: Record<ModuleSize, number> = { S: 1, M: 1, U: 1 };
 
   const mods: Modifier[] = [];
   for (const b of ship.bonuses) mods.push(b.perLevel ? { ...b, value: b.value * skillLevel } : b);
@@ -126,7 +126,7 @@ export function validateFitting(ship: ShipType, slots: FittedSlots, pack: Config
       const slot = { kind, index };
       if (!m) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'unknown' });
       if (m.slotType !== kind) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'slotType' });
-      if (m.size !== size) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'size' });
+      if (m.size !== 'U' && m.size !== size) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'size' });
       if (m.limitGroup === 'propulsion' && ++propulsion > 1) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'limitGroup' });
       cpu += m.cpu;
       power += m.power;

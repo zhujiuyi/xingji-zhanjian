@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { LocationRef } from '@xj/shared/asset/types';
+import type { DataKind, LocationRef } from '@xj/shared/asset/types';
 import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
 import type { SlotRef } from '@xj/shared/formulas/fitting';
 import { PROTOCOL_VERSION } from '@xj/shared/index';
@@ -15,6 +15,7 @@ import {
   type FleetQuickOrderPayload,
   type HelloPayload,
   type MoveCmd,
+  type NotifyPayload,
   type ShipStatePayload,
   type SquadronStancePayload,
   type SystemEnterPayload,
@@ -42,6 +43,9 @@ import { recoverOnBoot } from './universe/recovery';
 import { saveShipState, Snapshotter } from './universe/shipPersistence';
 import { Universe } from './universe/universe';
 import { reservedNames, spawnLocator, stationLocator } from './world/worldInfo';
+import { registerEconomy, type M2Events } from './services';
+import { EventBus } from './util/eventBus';
+import { Scheduler } from './util/scheduler';
 
 /** 同步范围半径 500 km（《宇宙结构与社交设计》2.4）。 */
 export const SYNC_RADIUS = 500_000;
@@ -66,9 +70,20 @@ export interface GameOptions {
   rng?: () => number;
   log?: (msg: string) => void;
   secureCookie?: boolean;
+  /** 经济时钟（UTC 毫秒），测试注入以快进；默认 Date.now（M2） */
+  now?: () => number;
 }
 
-type Reply = { err: Fail | null; payload?: unknown };
+export type Reply = { err: Fail | null; payload?: unknown };
+/** 消息处理器（M2 模块用 registerHandler 登记）。 */
+export type Handler = (s: PlayerSession, p: Record<string, unknown>) => Promise<Reply>;
+/** 开服任务的参数：上次存活时间（没有记录为 null）和本次开服时间（UTC 毫秒）。 */
+export interface BootInfo {
+  lastAliveAt: number | null;
+  now: number;
+}
+/** 存活心跳间隔（M2 工程决定 24）。 */
+export const ALIVE_EVERY_MS = 60_000;
 
 /**
  * 游戏服务器（M1）：HTTP 接口 + WebSocket + 多星系宇宙 + 数据库持久化。
@@ -98,6 +113,17 @@ export class GameServer {
   /** 进行中的后台异步任务（停机时等它们完成再关库） */
   private readonly pending = new Set<Promise<unknown>>();
   private stopped = false;
+  /** M2：模块登记的消息处理器（dispatch 先查这里） */
+  private readonly handlers = new Map<MsgType, { fn: Handler; readOnly: boolean }>();
+  /** M2：开服任务（迁移和恢复之后、开始接受连接之前按登记顺序执行） */
+  private readonly bootHooks: { name: string; fn: (info: BootInfo) => Promise<void> }[] = [];
+  /** M2：模块之间的事件总线（只在事务提交后 emit） */
+  readonly events: EventBus<M2Events>;
+  /** M2：定时任务（真实运行时每秒 runDue；tickMs = 0 时由测试手动调用） */
+  readonly scheduler: Scheduler;
+  private schedTimer: NodeJS.Timeout | null = null;
+  /** 本次开服读到的上次存活时间（UTC 毫秒） */
+  lastAliveAt: number | null = null;
 
   /** 登记一个后台异步任务。 */
   track<T>(p: Promise<T>): Promise<T> {
@@ -117,6 +143,59 @@ export class GameServer {
     this.snapshotter = new Snapshotter(this.db);
     this.autopilot = new Autopilot(this);
     this.universe.onBeforeUnload = (sys) => this.snapshotter.snapshotSystem(sys);
+    this.events = new EventBus<M2Events>((p) => this.track(p), this.log);
+    this.scheduler = new Scheduler(() => this.now(), this.log);
+    registerEconomy(this);
+  }
+
+  // —— M2 扩展点 ——
+
+  /** 当前经济时间（UTC 毫秒）。经济模块一律用它，不直接调 Date.now()。 */
+  now(): number {
+    return this.opts.now ? this.opts.now() : Date.now();
+  }
+
+  /**
+   * 登记消息处理器（M2 模块用）。dispatch 先查注册表，所以也能接管 M1 的消息（例如任务 3 把 RepairShip 改为收费）。
+   * readOnly 的查询不计入指令频率限制。同一类型只能登记一次。
+   */
+  registerHandler(type: MsgType, fn: Handler, opts: { readOnly?: boolean } = {}): void {
+    if (this.handlers.has(type)) throw new Error(`消息 ${MsgType[type] ?? type} 已有处理器`);
+    this.handlers.set(type, { fn, readOnly: !!opts.readOnly });
+  }
+
+  /** 登记开服任务（例如 NPC 首次挂单、停机期间到期的合同结算）。出错只写日志。 */
+  onBoot(name: string, fn: (info: BootInfo) => Promise<void>): void {
+    this.bootHooks.push({ name, fn });
+  }
+
+  /** 通知某角色的客户端重新拉取数据；含 wallet 时先刷新会话缓存的余额并随消息带上。角色不在线时忽略。 */
+  push(charId: number, kinds: DataKind[]): void {
+    const s = this.sessions.get(charId);
+    if (!s) return;
+    if (!kinds.includes('wallet')) {
+      s.send(MsgType.DataChanged, { kinds });
+      return;
+    }
+    void this.track(
+      balanceOf(this.db, 'character', charId).then((b) => {
+        s.wallet = b;
+        s.send(MsgType.DataChanged, { kinds, wallet: b });
+      }),
+    );
+  }
+
+  /** 给在线角色发一条通知（《经济与产业设计》7.1 的分级）。 */
+  notify(charId: number, level: NotifyPayload['level'], text: string): void {
+    const n: NotifyPayload = { level, text };
+    this.sessions.get(charId)?.send(MsgType.Notify, n);
+  }
+
+  private async writeAlive(): Promise<void> {
+    await this.db.query(
+      `insert into server_state (key, value) values ('last_alive_at', $1) on conflict (key) do update set value = excluded.value`,
+      [this.now()],
+    );
   }
 
   get map(): StarMap {
@@ -130,6 +209,19 @@ export class GameServer {
     await runMigrations(this.db);
     const rep = await recoverOnBoot(this.db, this);
     if (rep.lingering) this.log(`恢复：${rep.lingering} 艘太空中的舰船按掉线处理放回模拟`);
+    // M2：读上次存活时间 → 开服任务 → 立即写一次存活时间，之后每 60 s 一次
+    const [alive] = await this.db.query<{ value: number }>(`select value from server_state where key = 'last_alive_at'`);
+    this.lastAliveAt = alive ? Number(alive.value) : null;
+    const bootAt = this.now();
+    for (const h of this.bootHooks) {
+      try {
+        await h.fn({ lastAliveAt: this.lastAliveAt, now: bootAt });
+      } catch (e) {
+        this.log(`开服任务 ${h.name} 出错：${(e as Error).stack}`);
+      }
+    }
+    await this.writeAlive();
+    if (!this.scheduler.names().includes('aliveHeartbeat')) this.scheduler.every('aliveHeartbeat', ALIVE_EVERY_MS, () => this.writeAlive());
     this.http = createServer(
       makeApiHandler({ db: this.db, auth: this.auth, characters: this.characters, status: () => this.status(), secureCookie: this.opts.secureCookie }),
     );
@@ -148,7 +240,10 @@ export class GameServer {
     const addr = this.http.address();
     const port = typeof addr === 'object' && addr ? addr.port : this.opts.port;
     // tickMs = 0：不开计时器，由调用方逐步调用 tick()（测试用）
-    if (this.opts.tickMs !== 0) this.timer = setInterval(() => void this.track(this.tick()), this.opts.tickMs ?? 1000);
+    if (this.opts.tickMs !== 0) {
+      this.timer = setInterval(() => void this.track(this.tick()), this.opts.tickMs ?? 1000);
+      this.schedTimer = setInterval(() => void this.track(this.scheduler.runDue(this.now())), 1000);
+    }
     return port;
   }
 
@@ -156,6 +251,8 @@ export class GameServer {
   async shutdown(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    if (this.schedTimer) clearInterval(this.schedTimer);
+    this.schedTimer = null;
     this.stopped = true;
     while (this.ticking) await new Promise((r) => setTimeout(r, 10));
     for (const s of [...this.sessions.values()]) s.ws.close(1001, 'shutdown');
@@ -235,7 +332,8 @@ export class GameServer {
       return;
     }
     // 指令频率限制只针对操作指令；只读查询（仓库、资产、装配方案）不计入
-    const readOnly = type === MsgType.InventoryQuery || type === MsgType.AssetsQuery || type === MsgType.FittingsQuery;
+    const readOnly =
+      type === MsgType.InventoryQuery || type === MsgType.AssetsQuery || type === MsgType.FittingsQuery || !!this.handlers.get(type)?.readOnly;
     if (!readOnly && !s.allow()) return s.send(MsgType.Error, { code: 'RATE_LIMITED' }, seq);
     let r: Reply;
     try {
@@ -376,6 +474,8 @@ export class GameServer {
   // —— 指令 ——
 
   private async dispatch(s: PlayerSession, type: MsgType, p: Record<string, unknown>): Promise<Reply> {
+    const registered = this.handlers.get(type);
+    if (registered) return registered.fn(s, p);
     const ok = (err: Fail | null, payload?: unknown): Reply => ({ err, payload });
     const num = (k: string): number => p[k] as number;
     const f = s.shipId != null && s.dockedStationId == null ? this.universe.locate(s.shipId) : null;
@@ -579,13 +679,17 @@ export class GameServer {
     }
   }
 
-  /** 处理一个星系的步结果：赏金入账、座舰被毁、过境事件。 */
+  /** 处理一个星系的步结果：赏金入账、座舰被毁、过境事件；采矿产出交给 harvest 事件（不等写库，不阻塞模拟步）。 */
   private async afterStep(systemId: number, step: StepResult): Promise<void> {
     for (const e of step.combat) {
       if (e.kind === 'bounty') await this.creditBounty(e.shipId, e.amount);
-      if (e.kind === 'explode') await this.onShipExplode(e.id);
+      if (e.kind === 'explode') {
+        const kill = step.kills.find((k) => k.shipId === e.id);
+        await this.onShipExplode(systemId, e.id, kill?.attackers ?? []);
+      }
     }
     for (const t of step.transits) await this.handleTransit(systemId, t);
+    if (step.harvests.length) void this.events.emit('harvest', { systemId, events: step.harvests });
   }
 
   sessionByShip(shipId: number): PlayerSession | undefined {
@@ -605,20 +709,28 @@ export class GameServer {
     }
   }
 
-  /** 座舰被毁（M1 工程决定 12）：删舰船、装配和货舱物品（流水 DESTROY），角色在克隆基地醒来。 */
-  private async onShipExplode(shipId: number): Promise<void> {
+  /**
+   * 座舰被毁（M1 工程决定 12）：删舰船、装配、货舱和矿舱物品（流水 DESTROY），角色在克隆基地醒来。
+   * M2：事务提交后发 shipDestroyed（悬赏支付、运输委托货箱检查）。
+   */
+  private async onShipExplode(systemId: number, shipId: number, attackers: { charId: number; damage: number }[]): Promise<void> {
     const row = await shipById(this.db, shipId);
     if (!row) return; // NPC
     const charId = row.pilot_character_id ?? row.owner_character_id;
-    await this.db.tx(async (q) => {
-      const items = await q.query<ItemRow>(`select * from item where location_type in ('fitted', 'cargo') and location_id = $1 for update`, [shipId]);
+    const fitted = await this.db.tx(async (q) => {
+      const items = await q.query<ItemRow>(
+        `select * from item where location_type in ('fitted', 'cargo', 'oreHold') and location_id = $1 order by id for update`,
+        [shipId],
+      );
       await q.query(`delete from ship_fitting where ship_id = $1`, [shipId]);
       for (const it of items) {
         await q.query(`delete from item where id = $1`, [it.id]);
         await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -it.quantity, ownerId: it.owner_id, from: locKey(it.location_type, it.location_id), code: 'DESTROY' });
       }
       await q.query(`delete from ship where id = $1`, [shipId]);
+      return items.filter((it) => it.location_type === 'fitted').flatMap((it) => Array<string>(it.quantity).fill(it.type_key));
     });
+    void this.events.emit('shipDestroyed', { shipId, ownerId: row.owner_character_id, typeKey: row.type_key, fitted, systemId, attackers });
     this.linger.cancel(shipId);
     this.moduleCache.delete(shipId);
     await this.autopilot.onShipLost(charId);
@@ -728,6 +840,10 @@ export class GameServer {
       protection: ship.protection,
       combatTimerUntil: ship.combatTimerUntil > sys.time ? ship.combatTimerUntil : null,
       autopilot: this.autopilot.isOn(s.characterId),
+      holds: {
+        cargo: { used: ship.holdUsed.cargo, cap: ship.fitted.attrs.cargo },
+        ore: ship.shipType.holds?.ore ? { used: ship.holdUsed.ore, cap: ship.shipType.holds.ore } : null,
+      },
     };
   }
 

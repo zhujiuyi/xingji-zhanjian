@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import type { ItemView } from '@xj/shared/asset/types';
+import type { ConfigPack, ItemType } from '@xj/shared/config/types';
+import {
+  itemWindowActions,
+  openWindowIntent,
+  runItemWindowAction,
+  SIDE_MENU_WINDOWS,
+  takeWindowIntent,
+  toggleWindowKey,
+  useUi,
+  windowForAltKey,
+} from '../state/store';
+
+const itemType = (key: string, category: ItemType['category'], extra: Partial<ItemType> = {}): ItemType => ({
+  key,
+  category,
+  volume: 1,
+  basePrice: 100,
+  stackable: true,
+  icon: key,
+  npcTrade: 'buySell',
+  tradable: true,
+  ...extra,
+});
+const pack = {
+  items: {
+    gun: itemType('gun', 'module'),
+    rock: itemType('rock', 'ore', { npcTrade: 'buyOnly' }),
+    crate: itemType('crate', 'crate', { tradable: false }),
+    spear: itemType('spear', 'ship'),
+  },
+  ships: {} as ConfigPack['ships'],
+};
+const item = (id: number, typeKey: string, extra: Partial<ItemView> = {}): ItemView => ({
+  id,
+  typeKey,
+  quantity: 10,
+  packaged: false,
+  bound: false,
+  unitVolume: 1,
+  location: { kind: 'hangar', stationId: 60_000_001 },
+  ...extra,
+});
+const byLabel = (list: ReturnType<typeof itemWindowActions>, label: string) => list.find((a) => a.label === label)!;
+
+describe('side menu (M2)', () => {
+  it('side menu opens market industry contract wallet windows', () => {
+    // 侧边主菜单项和 Alt 快捷键
+    const hk = Object.fromEntries(SIDE_MENU_WINDOWS.map((w) => [w.key, w.hotkey]));
+    expect(hk).toMatchObject({ market: 'Alt+R', industry: 'Alt+J', contracts: 'Alt+K', inventory: 'Alt+H' });
+    expect(windowForAltKey('KeyR')).toBe('market');
+    expect(windowForAltKey('KeyJ')).toBe('industry');
+    expect(windowForAltKey('KeyK')).toBe('contracts');
+    expect(windowForAltKey('KeyM')).toBeNull(); // 星图另行处理
+
+    // 点菜单项 / 顶部游戏币：开关窗口
+    const w0 = useUi.getState().windows;
+    expect([w0.market, w0.industry, w0.contracts, w0.wallet]).toEqual([false, false, false, false]);
+    for (const k of ['market', 'industry', 'contracts', 'wallet'] as const) toggleWindowKey(k);
+    const w1 = useUi.getState().windows;
+    expect([w1.market, w1.industry, w1.contracts, w1.wallet]).toEqual([true, true, true, true]);
+    toggleWindowKey('wallet');
+    expect(useUi.getState().windows.wallet).toBe(false);
+    expect(useUi.getState().windows.inventory).toBe(false); // 其他窗口不受影响
+
+    // 带意图打开：窗口取走意图后清除
+    toggleWindowKey('market');
+    openWindowIntent('market', { typeKey: 'gun', sellItemId: 7 });
+    expect(useUi.getState().windows.market).toBe(true);
+    expect(takeWindowIntent('market')).toEqual({ typeKey: 'gun', sellItemId: 7 });
+    expect(takeWindowIntent('market')).toBeUndefined();
+
+    // 物品右键：在市场出售 / 查看市场详情 / 创建合同 / 精炼
+    const gun = itemWindowActions(item(1, 'gun'), pack);
+    expect(gun.map((a) => a.label)).toEqual(['在市场出售', '查看市场详情', '创建合同', '精炼']);
+    expect(byLabel(gun, '在市场出售').disabled).toBeNull();
+    expect(byLabel(gun, '创建合同').disabled).toBeNull();
+    expect(byLabel(gun, '精炼').disabled).toBe('只有矿石可以精炼');
+    expect(byLabel(itemWindowActions(item(2, 'gun', { bound: true }), pack), '在市场出售').disabled).toBe('绑定物品不能交易');
+    expect(byLabel(itemWindowActions(item(3, 'crate'), pack), '创建合同').disabled).toBe('这个物品不能交易');
+    expect(byLabel(itemWindowActions(item(4, 'spear'), pack), '在市场出售').disabled).toBe('舰船要先打包');
+    expect(byLabel(itemWindowActions(item(5, 'gun', { location: { kind: 'cargo', shipId: 9 } }), pack), '在市场出售').disabled).toBe('先把物品移到空间站机库');
+
+    const rock = itemWindowActions(item(6, 'rock'), pack, [6, 8]);
+    expect(byLabel(rock, '精炼').disabled).toBeNull();
+    runItemWindowAction(byLabel(rock, '精炼'));
+    expect(useUi.getState().windows.industry).toBe(true);
+    expect(useUi.getState().windowIntent.industry).toEqual({ tab: 'refine', itemIds: [6, 8] });
+    runItemWindowAction(byLabel(gun, '创建合同'));
+    expect(useUi.getState().windowIntent.contracts).toEqual({ createWithItemIds: [1] });
+  });
+});

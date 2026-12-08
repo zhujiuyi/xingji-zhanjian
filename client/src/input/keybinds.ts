@@ -1,7 +1,7 @@
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { renderPos } from '../net/prediction';
 import * as act from '../game/actions';
-import { useUi } from '../state/store';
+import { toggleWindowKey, useUi, windowForAltKey } from '../state/store';
 import { world } from '../state/world';
 import { applyGroupKey, groupKey } from '../command/selection';
 import type { CameraController } from '../scene/cameraController';
@@ -110,10 +110,13 @@ export function installKeybinds(camera: CameraController, focusSquadrons: (ids: 
     // 侧边主菜单快捷键（《操作与界面设计》3.8）
     if (e.altKey && !e.ctrlKey) {
       const w = ui.windows;
+      const win = windowForAltKey(code);
+      if (win) {
+        e.preventDefault();
+        toggleWindowKey(win);
+        return;
+      }
       const map: Record<string, () => void> = {
-        KeyH: () => ui.set({ windows: { ...w, inventory: !w.inventory } }),
-        KeyA: () => ui.set({ windows: { ...w, assets: !w.assets } }),
-        KeyG: () => ui.set({ windows: { ...w, fitting: !w.fitting } }),
         KeyM: () => ui.set({ windows: { ...w, map: w.map === 'nav' ? null : 'nav' } }),
         KeyB: () => ui.set({ windows: { ...w, map: w.map === 'strategic' ? null : 'strategic' } }),
       };

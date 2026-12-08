@@ -218,6 +218,7 @@ export async function startGame(): Promise<void> {
     });
     conn.on(MsgType.DataChanged, (p) => {
       const d = p as DataChangedPayload;
+      if (typeof d.wallet === 'number') useUi.getState().set({ wallet: d.wallet });
       const v = { ...useUi.getState().dataVersion };
       for (const k of d.kinds) v[k] = (v[k] ?? 0) + 1;
       useUi.getState().set({ dataVersion: v });

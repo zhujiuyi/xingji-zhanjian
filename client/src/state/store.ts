@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { ShipStatePayload, SquadronInfo } from '@xj/shared/protocol/messages';
-import type { DataKind } from '@xj/shared/asset/types';
+import type { DataKind, ItemView } from '@xj/shared/asset/types';
+import type { ConfigPack } from '@xj/shared/config/types';
 import type { SecurityBand } from '@xj/shared/world/starMap';
 
 export interface LocationState {
@@ -49,6 +50,87 @@ export interface ContextMenuState {
   entityId: number | null;
 }
 
+/** 可开关的窗口（星图单独按 MapMode 管理）。M2 加 市场、工业、合同、钱包。 */
+export type WindowKey = 'inventory' | 'assets' | 'fitting' | 'market' | 'industry' | 'contracts' | 'wallet';
+export type WindowsState = Record<WindowKey, boolean> & { map: MapMode | null };
+
+/** 打开窗口时带的意图（物品右键“在市场出售”“精炼”等），窗口读取后自行清除。 */
+export interface WindowIntent {
+  market?: { typeKey?: string; sellItemId?: number };
+  industry?: { tab: 'manufacture' | 'refine'; itemIds?: number[] };
+  contracts?: { createWithItemIds?: number[] };
+}
+
+/** 侧边主菜单的窗口项（《操作与界面设计》3.8，M2 加 市场 Alt+R、工业 Alt+J、合同 Alt+K；钱包从顶部游戏币打开）。 */
+export const SIDE_MENU_WINDOWS: { key: WindowKey; label: string; hotkey: string | null; code: string | null }[] = [
+  { key: 'inventory', label: '仓库', hotkey: 'Alt+H', code: 'KeyH' },
+  { key: 'assets', label: '资产', hotkey: 'Alt+A', code: 'KeyA' },
+  { key: 'fitting', label: '装配', hotkey: 'Alt+G', code: 'KeyG' },
+  { key: 'market', label: '市场', hotkey: 'Alt+R', code: 'KeyR' },
+  { key: 'industry', label: '工业', hotkey: 'Alt+J', code: 'KeyJ' },
+  { key: 'contracts', label: '合同', hotkey: 'Alt+K', code: 'KeyK' },
+];
+
+/** Alt + 按键 → 窗口（侧边主菜单快捷键）。 */
+export function windowForAltKey(code: string): WindowKey | null {
+  return SIDE_MENU_WINDOWS.find((w) => w.code === code)?.key ?? null;
+}
+
+/** 开关一个窗口（纯函数）。 */
+export function toggleWindow(w: WindowsState, key: WindowKey): WindowsState {
+  return { ...w, [key]: !w[key] };
+}
+
+/** 打开窗口并带上意图（纯函数；已打开时保持打开，意图覆盖同一窗口的旧意图）。 */
+export function openWindowWith<K extends keyof WindowIntent>(
+  s: Pick<UiState, 'windows' | 'windowIntent'>,
+  key: K & WindowKey,
+  intent?: WindowIntent[K],
+): Pick<UiState, 'windows' | 'windowIntent'> {
+  const windowIntent = { ...s.windowIntent };
+  if (intent === undefined) delete windowIntent[key];
+  else windowIntent[key] = intent;
+  return { windows: { ...s.windows, [key]: true }, windowIntent };
+}
+
+/** 物品右键里打开经济窗口的项（M2）：disabled 为不可用原因。 */
+export interface ItemWindowAction {
+  label: '在市场出售' | '查看市场详情' | '创建合同' | '精炼';
+  disabled: string | null;
+  window: 'market' | 'industry' | 'contracts';
+  intent: WindowIntent[keyof WindowIntent];
+}
+
+/**
+ * 物品右键的 在市场出售 / 查看市场详情 / 创建合同 / 精炼（纯函数）。selectedIds：多选时一起带入（含被点的这堆）。
+ * 只决定可用性和意图；真正的校验在服务器（M2 工程决定 17：绑定物品、未打包舰船、密封货箱不能交易）。
+ */
+export function itemWindowActions(item: ItemView, pack: Pick<ConfigPack, 'items' | 'ships'>, selectedIds: number[] = [item.id]): ItemWindowAction[] {
+  const type = pack.items[item.typeKey];
+  const inHangar = item.location.kind === 'hangar';
+  const isShip = type?.category === 'ship' || !!pack.ships[item.typeKey];
+  const notTradable = item.bound
+    ? '绑定物品不能交易'
+    : type?.tradable === false
+      ? '这个物品不能交易'
+      : isShip && !item.packaged
+        ? '舰船要先打包'
+        : null;
+  const notHere = inHangar ? null : '先把物品移到空间站机库';
+  const ids = selectedIds.includes(item.id) ? selectedIds : [item.id];
+  return [
+    { label: '在市场出售', disabled: notTradable ?? notHere, window: 'market', intent: { typeKey: item.typeKey, sellItemId: item.id } },
+    { label: '查看市场详情', disabled: null, window: 'market', intent: { typeKey: item.typeKey } },
+    { label: '创建合同', disabled: notTradable ?? notHere, window: 'contracts', intent: { createWithItemIds: ids } },
+    {
+      label: '精炼',
+      disabled: type?.category === 'ore' ? notHere : '只有矿石可以精炼',
+      window: 'industry',
+      intent: { tab: 'refine', itemIds: ids },
+    },
+  ];
+}
+
 export interface UiState {
   phase: 'login' | 'character' | 'connecting' | 'game' | 'disconnected';
   characterId: number | null;
@@ -60,7 +142,9 @@ export interface UiState {
   route: RouteStateUi;
   /** 数据版本：收到 DataChanged 时对应项 +1，窗口据此重新拉取 */
   dataVersion: Record<DataKind, number>;
-  windows: { inventory: boolean; assets: boolean; fitting: boolean; map: MapMode | null };
+  windows: WindowsState;
+  /** 打开窗口时带的意图（M2） */
+  windowIntent: WindowIntent;
   /** 跳门过场中 */
   jumping: boolean;
   /** 抵达横幅（3 s） */
@@ -104,8 +188,9 @@ export const useUi = create<UiState>((set, get) => ({
   shipId: null,
   wallet: 0,
   route: { destination: null, systems: [], autopilot: false },
-  dataVersion: { inventory: 0, ships: 0, wallet: 0, fittings: 0, route: 0 },
-  windows: { inventory: false, assets: false, fitting: false, map: null },
+  dataVersion: { inventory: 0, ships: 0, wallet: 0, fittings: 0, route: 0, orders: 0, contracts: 0, industry: 0 },
+  windows: { inventory: false, assets: false, fitting: false, market: false, industry: false, contracts: false, wallet: false, map: null },
+  windowIntent: {},
   jumping: false,
   banner: null,
   disconnectReason: '',
@@ -140,3 +225,33 @@ export const useUi = create<UiState>((set, get) => ({
     setTimeout(() => set({ notifications: get().notifications.filter((x) => x.id !== n.id) }), 8_000);
   },
 }));
+
+/** 开关窗口（侧边主菜单、Alt 快捷键）。 */
+export function toggleWindowKey(key: WindowKey): void {
+  const s = useUi.getState();
+  s.set({ windows: toggleWindow(s.windows, key) });
+}
+
+/** 打开窗口并带上意图（物品右键“在市场出售”“精炼”“创建合同”等）。 */
+export function openWindowIntent<K extends keyof WindowIntent>(key: K & WindowKey, intent?: WindowIntent[K]): void {
+  const s = useUi.getState();
+  s.set(openWindowWith(s, key, intent));
+}
+
+/** 执行物品右键的经济窗口项：写意图并打开窗口。 */
+export function runItemWindowAction(a: ItemWindowAction): void {
+  const s = useUi.getState();
+  s.set({ windows: { ...s.windows, [a.window]: true }, windowIntent: { ...s.windowIntent, [a.window]: a.intent } });
+}
+
+/** 窗口取走自己的意图（取后清除，避免下次打开重复执行）。 */
+export function takeWindowIntent<K extends keyof WindowIntent>(key: K): WindowIntent[K] | undefined {
+  const s = useUi.getState();
+  const v = s.windowIntent[key];
+  if (v !== undefined) {
+    const next = { ...s.windowIntent };
+    delete next[key];
+    s.set({ windowIntent: next });
+  }
+  return v;
+}

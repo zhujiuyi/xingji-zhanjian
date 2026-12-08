@@ -52,6 +52,25 @@ export type TransitEvent =
   | { kind: 'dockStart'; shipId: number; stationStaticId: number }
   | { kind: 'dock'; shipId: number; stationStaticId: number };
 
+/** 一次采矿循环的产出（M2）：由 mining 模块在步后写库（矿舱或货舱，流水 MINE）。 */
+export interface HarvestEvent {
+  shipId: number;
+  /** 采矿器所在模块槽位 */
+  slot: number;
+  asteroidId: number;
+  beltId: number;
+  idx: number;
+  /** 矿石物品 key */
+  typeKey: string;
+  units: number;
+}
+
+/** 本步被击毁的舰船和最近 15 分钟内对它造成伤害的玩家角色（M2，悬赏分配用）。 */
+export interface KillRecord {
+  shipId: number;
+  attackers: { charId: number; damage: number }[];
+}
+
 /** 实体编号分配器：跨星系全局唯一。NPC、天体、信标从 1e12 起（玩家舰船用数据库编号）。 */
 export class IdAllocator {
   constructor(private n = 1e12) {}
@@ -73,6 +92,10 @@ export interface StepResult {
   spawned: EntitySnapshot[];
   despawned: number[];
   transits: TransitEvent[];
+  /** 本步的采矿产出（M2） */
+  harvests: HarvestEvent[];
+  /** 本步击毁的舰船及其攻击方（M2） */
+  kills: KillRecord[];
   durationMs: number;
 }
 
@@ -89,6 +112,9 @@ export class StarSystem {
   private despawnedIds: number[] = [];
   readonly events: CombatEvent[] = [];
   readonly transits: TransitEvent[] = [];
+  /** 本步的采矿产出、击毁记录（step 结束时取走） */
+  readonly harvests: HarvestEvent[] = [];
+  readonly kills: KillRecord[] = [];
   readonly combat: CombatContext;
   /** NPC AI、异常空间等挂在这里，每步调用（任务 7、8） */
   readonly hooks: AiHooks[] = [];
@@ -226,6 +252,8 @@ export class StarSystem {
       lastCombatAt: -Infinity,
       skillLevel,
       destroyed: false,
+      damageBy: new Map(),
+      holdUsed: { cargo: 0, ore: 0 },
     };
     this.entities.set(id, ship);
     this.spawnedIds.push(id);
@@ -321,6 +349,10 @@ export class StarSystem {
       s.hpMax = { ...e.hpMax };
       if (e.squadronId != null) s.squadronId = e.squadronId;
     }
+    if (e.kind === 'asteroid') {
+      s.ore = e.ore;
+      s.remaining = e.remaining;
+    }
     return s;
   }
 
@@ -369,6 +401,8 @@ export class StarSystem {
       motions,
       combat: this.events.splice(0),
       transits: this.transits.splice(0),
+      harvests: this.harvests.splice(0),
+      kills: this.kills.splice(0),
       spawned,
       despawned: this.despawnedIds.splice(0),
       durationMs: 0,

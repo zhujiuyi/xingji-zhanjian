@@ -38,6 +38,18 @@ export interface BeaconEntity extends BaseEntity {
   siteId: number;
 }
 
+/** 小行星（M2，由 mining 模块生成和维护）。 */
+export interface AsteroidEntity extends BaseEntity {
+  kind: 'asteroid';
+  /** 所属小行星带的星图编号和带内序号 */
+  beltId: number;
+  idx: number;
+  /** 矿石物品 key */
+  ore: string;
+  /** 剩余储量（单位） */
+  remaining: number;
+}
+
 export interface ModuleRuntime {
   type: ModuleType;
   slot: number;
@@ -116,8 +128,15 @@ export interface ShipEntity extends BaseEntity {
   /** 船员技能等效等级（玩家 M0 按 3 级） */
   skillLevel: number;
   destroyed: boolean;
+  /**
+   * 玩家角色造成的伤害（M2，悬赏按伤害比例分配）：攻击方角色编号 → 累计伤害和最近一次的星系时间（s）。
+   * 只记玩家座舰造成的伤害（NPC、僚舰不算），超过 15 分钟的记录丢弃。
+   */
+  damageBy: Map<number, { damage: number; at: number }>;
+  /** 舱位用量（m³，M2）：上舰时从库读，采矿时同步更新 */
+  holdUsed: { cargo: number; ore: number };
 }
 
-export type Entity = CelestialEntity | BeaconEntity | ShipEntity;
+export type Entity = CelestialEntity | BeaconEntity | ShipEntity | AsteroidEntity;
 
 export const isShip = (e: Entity | undefined): e is ShipEntity => !!e && e.kind === 'ship';

@@ -146,6 +146,28 @@ function runCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, damaged: 
   }
 }
 
+/** 悬赏的伤害统计窗口：最近 15 分钟（星系时间 s，M2 工程决定 22）。 */
+export const DAMAGE_WINDOW_S = 15 * 60;
+
+/** 记一笔玩家伤害（只记玩家座舰造成的；NPC、僚舰不算），并丢弃超过 15 分钟的记录。 */
+export function recordDamage(dst: ShipEntity, src: ShipEntity | null, dealt: number, now: number): void {
+  for (const [k, v] of dst.damageBy) if (now - v.at > DAMAGE_WINDOW_S) dst.damageBy.delete(k);
+  if (!src || !src.isPlayerShip || src.owner == null || dealt <= 0) return;
+  const r = dst.damageBy.get(src.owner);
+  if (r) {
+    r.damage += dealt;
+    r.at = now;
+  } else dst.damageBy.set(src.owner, { damage: dealt, at: now });
+}
+
+/** 最近 15 分钟内对这艘船造成过伤害的玩家角色（按伤害降序）。 */
+export function attackersOf(ship: ShipEntity, now: number): { charId: number; damage: number }[] {
+  return [...ship.damageBy]
+    .filter(([, v]) => now - v.at <= DAMAGE_WINDOW_S)
+    .map(([charId, v]) => ({ charId, damage: v.damage }))
+    .sort((a, b) => b.damage - a.damage || a.charId - b.charId);
+}
+
 /** 结算一次伤害；击毁时生成事件、发赏金并移除实体。返回实际扣除的血量。 */
 export function dealDamage(
   sys: StarSystem,
@@ -160,6 +182,7 @@ export function dealDamage(
   dst.lastCombatAt = sys.time;
   if (src) src.lastCombatAt = sys.time;
   dst.lastDamagedBy = srcId;
+  recordDamage(dst, src, r.dealt, sys.time);
   damaged.add(dst.id);
   if (r.destroyed) destroyShip(sys, dst, src);
   return r.dealt;
@@ -170,6 +193,7 @@ export function destroyShip(sys: StarSystem, ship: ShipEntity, killer: ShipEntit
   if (ship.destroyed) return;
   ship.destroyed = true;
   sys.events.push({ kind: 'explode', id: ship.id });
+  sys.kills.push({ shipId: ship.id, attackers: attackersOf(ship, sys.time) });
   if (ship.bounty > 0 && killer?.owner != null) {
     const owner = killer.owner;
     sys.wallets.set(owner, (sys.wallets.get(owner) ?? 0) + ship.bounty);
