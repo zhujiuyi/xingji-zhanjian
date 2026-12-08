@@ -84,3 +84,118 @@ export function hullCombatOf(pack: ConfigPack, typeKey: string): HullCombat | nu
   m.set(typeKey, r);
   return r;
 }
+
+// —— 指挥官（《舰船装配与战斗设计》5.12） ——
+
+export type CommandStat = 'attack' | 'defense' | 'mobility' | 'logistics';
+export const COMMAND_STATS: readonly CommandStat[] = ['attack', 'defense', 'mobility', 'logistics'];
+export type CommandStats = Record<CommandStat, number>;
+/** 每项属性上限、每级获得的点数 */
+export const STAT_MAX = 10;
+export const POINTS_PER_LEVEL = 3;
+/** 玩家指挥属性 = 技能等级 × 2（M2 工程决定 1：技能统一按 3 级 → 6 点） */
+export const PLAYER_COMMAND_SKILL = 3;
+export const playerCommandStats = (skill = PLAYER_COMMAND_SKILL): CommandStats => ({ attack: skill * 2, defense: skill * 2, mobility: skill * 2, logistics: skill * 2 });
+/** 玩家“战术指挥”技能等级（技能统一按 3 级） */
+export const PLAYER_TACTICS_SKILL = 3;
+
+/** 等级可用的舰队战术技能数：1～3 级 1 个，4～6 级 2 个，7～9 级 3 个，10 级 4 个。 */
+export function tacticSlotsOf(level: number): number {
+  return level >= 10 ? 4 : level >= 7 ? 3 : level >= 4 ? 2 : 1;
+}
+
+/** 中队决策间隔（6.1：10 s − 0.6 s × 指挥官等级，没有指挥官为 10 s）。 */
+export function decisionIntervalOf(level: number | null): number {
+  return 10 - 0.6 * (level ?? 0);
+}
+
+/** 累计经验对应的等级（xpToLevel[i] = 升到 i + 2 级所需的累计经验）。 */
+export function levelOfXp(xp: number, xpToLevel: readonly number[]): number {
+  let lv = 1;
+  for (const need of xpToLevel) if (xp >= need) lv++;
+  return Math.min(10, lv);
+}
+
+/**
+ * 按特性倾向分配 n 点属性：每点优先给倾向项，倾向项满了或没有倾向时给当前最低的一项；每项不超过 10。
+ * pick(k) 返回 0～k−1 的随机整数（同分时决定给哪一项，测试可注入）。
+ */
+export function allocatePoints(stats: CommandStats, n: number, lean: CommandStat | null, pick: (k: number) => number): CommandStats {
+  const s = { ...stats };
+  for (let i = 0; i < n; i++) {
+    // 每级 3 点：2 点给倾向项，1 点给最低项，保证有短板但不会全压在一项上
+    const toLean = lean != null && i % POINTS_PER_LEVEL !== POINTS_PER_LEVEL - 1 && s[lean] < STAT_MAX;
+    if (toLean) {
+      s[lean!]++;
+      continue;
+    }
+    const open = COMMAND_STATS.filter((k) => s[k] < STAT_MAX);
+    if (!open.length) break;
+    const low = Math.min(...open.map((k) => s[k]));
+    const cands = open.filter((k) => s[k] === low);
+    s[cands[pick(cands.length)]]++;
+  }
+  return s;
+}
+
+/** 特性修正器（与配置 MilitaryConfig.traits 同一写法）。 */
+export interface TraitModifier {
+  stat: string;
+  op: 'add' | 'mul';
+  value: number;
+  when?: string;
+}
+
+/** 指挥官给舰队的倍率和加值（数值结算、实时模拟落地共用）。 */
+export interface FleetCommandMods {
+  damage: number;
+  hp: number;
+  speed: number;
+  /** 对准时间倍率（越小越快） */
+  align: number;
+  repair: number;
+  /** 抗性加值（0.05 = +5 个百分点） */
+  resist: number;
+  /** 撤退阈值加值（0.10 = 晚撤 10 个百分点） */
+  retreatAt: number;
+}
+
+export const NO_COMMAND_MODS: FleetCommandMods = { damage: 1, hp: 1, speed: 1, align: 1, repair: 1, resist: 0, retreatAt: 0 };
+
+/**
+ * 舰队的指挥修正（5.12）：NPC 指挥官属性；玩家亲自带队时每项取玩家与指挥官中较高的一方；
+ * 玩家在场实时指挥时伤害和维修量再 +5%；特性按 when 条件生效（garrison = 驻守状态）。
+ */
+export function fleetCommandMods(o: {
+  commander: CommandStats | null;
+  traits: TraitModifier[][];
+  player?: CommandStats | null;
+  present?: boolean;
+  garrison?: boolean;
+}): FleetCommandMods {
+  const st: CommandStats = { attack: 0, defense: 0, mobility: 0, logistics: 0 };
+  for (const k of COMMAND_STATS) st[k] = Math.max(o.commander?.[k] ?? 0, o.player?.[k] ?? 0);
+  const m: FleetCommandMods = {
+    damage: 1 + st.attack * 0.01,
+    hp: 1 + st.defense * 0.01,
+    speed: 1 + st.mobility * 0.01,
+    align: 1 - st.mobility * 0.01,
+    repair: 1 + st.logistics * 0.02,
+    resist: 0,
+    retreatAt: 0,
+  };
+  for (const list of o.traits) {
+    for (const t of list) {
+      if (t.when === 'garrison' && !o.garrison) continue;
+      const key = t.stat === 'resistAll' ? 'resist' : t.stat === 'maxSpeed' ? 'speed' : t.stat;
+      if (!(key in m)) continue;
+      const k = key as keyof FleetCommandMods;
+      m[k] = t.op === 'mul' ? m[k] * t.value : m[k] + t.value;
+    }
+  }
+  if (o.present) {
+    m.damage *= 1.05;
+    m.repair *= 1.05;
+  }
+  return m;
+}

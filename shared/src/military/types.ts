@@ -116,6 +116,8 @@ export interface MilitaryOverview {
   used: { ships: number; strength: number };
   /** 所有舰船日租 + 指挥官日薪 */
   dailyCost: number;
+  /** 停靠空间站的待招募指挥官（不在有船坞的空间站时为空） */
+  pool: CommanderInfo[];
 }
 
 /** 船坞可雇佣的舰型和价格 */
@@ -267,4 +269,18 @@ export interface FleetTacticsPayload {
   fleetId: number;
   tactics?: Partial<FleetTactics>;
   autoReplenish?: boolean;
+}
+
+// —— 消息负载（M3 任务 4） ——
+
+/** CommanderHire：雇佣停靠空间站招募池里的指挥官（付首日日薪）。 */
+export interface CommanderHirePayload {
+  commanderId: number;
+}
+
+/** CommanderAssign：派到舰队（fleetId 为 null 时摘下）；dismiss 为真时解雇（不退日薪）。 */
+export interface CommanderAssignPayload {
+  commanderId: number;
+  fleetId?: number | null;
+  dismiss?: boolean;
 }

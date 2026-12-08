@@ -195,7 +195,13 @@ function readMilitary(configDir: string, ships: Record<string, ShipType>): Milit
   for (let i = 1; i < 9; i++) if (!(m.xpToLevel[i] > m.xpToLevel[i - 1])) throw new ConfigError(file, 'xpToLevel', '必须递增');
   for (const [k, t] of Object.entries(m.traits ?? {})) {
     if (!t.name || !Array.isArray(t.modifiers) || t.modifiers.length === 0) throw new ConfigError(file, `traits.${k}`, '缺少名称或修正器');
+    if (!['attack', 'defense', 'mobility', 'logistics'].includes(t.lean)) throw new ConfigError(file, `traits.${k}.lean`, '倾向项必须是 attack / defense / mobility / logistics');
     for (const md of t.modifiers) if (!md.stat || (md.op !== 'add' && md.op !== 'mul') || typeof md.value !== 'number') throw new ConfigError(file, `traits.${k}`, '修正器格式错误');
+  }
+  if (!pos(m.poolPerStation)) throw new ConfigError(file, 'poolPerStation', '必须是正整数');
+  for (const f of ['xuanqiong', 'yaoguang', 'nomos', 'oseria']) {
+    const n = m.commanderNames?.[f];
+    if (!n || !n.family?.length || !n.given?.length) throw new ConfigError(file, `commanderNames.${f}`, '缺少姓或名');
   }
   for (const k of ['volley', 'shieldPool', 'ewSuppress', 'emergencyWarp']) {
     if (!pos(m.tacticCooldown?.[k])) throw new ConfigError(file, `tacticCooldown.${k}`, '缺少冷却时间');

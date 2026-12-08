@@ -188,6 +188,7 @@ export class FleetService {
       limits: { ...this.cfg.limits },
       used: { ships: used.ships, strength: used.strength },
       dailyCost: used.rent + cmd.reduce((s, c) => s + c.dailyWage, 0),
+      pool: [],
     };
   }
 

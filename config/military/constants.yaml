@@ -14,23 +14,27 @@ hireable:
   - long_ji
 # 升到 2～10 级所需的累计经验
 xpToLevel: [100, 250, 450, 700, 1000, 1400, 1900, 2500, 3200]
-# 指挥官特性（修正器写法同舰船：stat 为属性键，op 为 add / mul，when 为生效条件）
+# 指挥官特性（修正器写法同舰船：stat 为属性键，op 为 add / mul，when 为生效条件；lean 为升级时属性点的倾向项）
 traits:
   steady_defender:
     name: 擅长防守
+    lean: defense
     modifiers:
       - { stat: resistAll, op: add, value: 0.05, when: garrison }
   reckless:
     name: 激进冒进
+    lean: attack
     modifiers:
       - { stat: damage, op: mul, value: 1.05 }
       - { stat: retreatAt, op: add, value: 0.10 }
   logistics_expert:
     name: 补给专家
+    lean: logistics
     modifiers:
       - { stat: repair, op: mul, value: 1.10 }
   swift:
     name: 疾行
+    lean: mobility
     modifiers:
       - { stat: maxSpeed, op: mul, value: 1.05 }
 # 舰队战术技能冷却（秒）
@@ -39,3 +43,19 @@ tacticCooldown:
   shieldPool: 150
   ewSuppress: 120
   emergencyWarp: 300
+# 每座有船坞的 NPC 空间站每天刷新的待招募指挥官人数（UTC 日切换时整批换新）
+poolPerStation: 3
+# 指挥官名字池（按空间站所属势力；万象港等无势力站随机取一个势力）
+commanderNames:
+  xuanqiong:
+    family: [赫连, 拓跋, 慕容, 宇文, 独孤, 长孙, 尉迟, 司马, 上官, 令狐]
+    given: [承岳, 镇远, 怀戎, 定川, 破虏, 守疆, 霆, 骁, 岳峙, 崇武]
+  yaoguang:
+    family: [苏, 林, 顾, 温, 沈, 陆, 谢, 江, 叶, 程]
+    given: [明远, 知行, 澄, 若谷, 景曜, 清和, 予安, 怀瑾, 思齐, 星衡]
+  oseria:
+    family: [瑟, 欧, 卡, 伊, 缇, 莫, 娜, 薇]
+    given: [洛赫, 缇娅, 萨尔, 弥恩, 赫拉, 奥丝, 卢恩, 塞娜]
+  nomos:
+    family: [指挥核, 战术节点, 协调体]
+    given: [NC-07, NC-12, NC-31, NC-44, NC-58, NC-63, NC-79, NC-86, NC-91, NC-95]

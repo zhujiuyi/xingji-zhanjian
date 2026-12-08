@@ -306,7 +306,11 @@ export interface MilitaryConfig {
   /** 指挥官升到 n+1 级所需累计经验（下标 0 = 升 2 级） */
   xpToLevel: number[];
   /** 指挥官特性：key → 中文名和修正器（与舰船修正器同一写法） */
-  traits: Record<string, { name: string; modifiers: { stat: string; op: 'add' | 'mul'; value: number; when?: string }[] }>;
+  traits: Record<string, { name: string; lean: 'attack' | 'defense' | 'mobility' | 'logistics'; modifiers: { stat: string; op: 'add' | 'mul'; value: number; when?: string }[] }>;
+  /** 每座有船坞的 NPC 空间站每天的待招募指挥官人数 */
+  poolPerStation: number;
+  /** 指挥官名字池（按势力：姓 / 名） */
+  commanderNames: Record<string, { family: string[]; given: string[] }>;
   /** 舰队战术技能冷却（秒） */
   tacticCooldown: Record<string, number>;
 }
