@@ -38,6 +38,8 @@ export class CharacterService {
     private readonly spawn: SpawnLocator,
     /** 不能使用的名字：星图名称、配置里的中文名（NPC 名称覆盖表） */
     private readonly reserved: Set<string>,
+    /** 经济时钟（物品流水时间）；GameServer 传 () => game.now()，默认真实时间 */
+    private readonly clock: () => number = Date.now,
   ) {}
 
   async byAccount(accountId: number): Promise<CharacterRow | null> {
@@ -87,12 +89,13 @@ export class CharacterService {
           stationId: where.stationId,
           fittingKey: 'fit_qicheng',
           code: 'NEW_CHAR',
+          at: this.clock(),
         });
         if (this.pack.ships[STARTER_MINING_SHIP] && this.pack.items[STARTER_MINING_SHIP]) {
           const hangar = { ownerId: c.id, locationType: 'hangar' as const, locationId: where.stationId };
-          await createItem(q, { ...hangar, typeKey: STARTER_MINING_SHIP, quantity: 1, packaged: true, bound: true }, 'CREATE');
+          await createItem(q, { ...hangar, typeKey: STARTER_MINING_SHIP, quantity: 1, packaged: true, bound: true }, 'CREATE', this.clock());
           if (this.pack.modules[STARTER_MINER]) {
-            await createItem(q, { ...hangar, typeKey: STARTER_MINER, quantity: STARTER_MINER_COUNT }, 'CREATE');
+            await createItem(q, { ...hangar, typeKey: STARTER_MINER, quantity: STARTER_MINER_COUNT }, 'CREATE', this.clock());
           }
         }
         await q.query(`update character set last_free_ship_at = $2 where id = $1`, [c.id, now]);

@@ -40,15 +40,15 @@ export async function ledger(
   );
 }
 
-/** 新建一堆物品并记流水（来源代码 code，例如 NEW_CHAR、GM）。 */
-export async function createItem(q: Queryable, it: NewItem, code: string): Promise<ItemRow> {
+/** 新建一堆物品并记流水（来源代码 code，例如 NEW_CHAR、GM）。at = 流水时间（经济模块传 game.now()），不传为 Date.now()。 */
+export async function createItem(q: Queryable, it: NewItem, code: string, at?: number): Promise<ItemRow> {
   const now = Date.now();
   const [r] = await q.query<ItemRow>(
     `insert into item (type_key, quantity, owner_type, owner_id, location_type, location_id, packaged, bound, created_at, updated_at)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9) returning *`,
     [it.typeKey, it.quantity, it.ownerType ?? 'character', it.ownerId, it.locationType, it.locationId, !!it.packaged, !!it.bound, now],
   );
-  await ledger(q, { itemId: r.id, typeKey: r.type_key, delta: r.quantity, ownerId: r.owner_id, to: locKey(r.location_type, r.location_id), code });
+  await ledger(q, { itemId: r.id, typeKey: r.type_key, delta: r.quantity, ownerId: r.owner_id, to: locKey(r.location_type, r.location_id), code, at });
   return r;
 }
 

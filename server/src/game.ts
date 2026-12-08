@@ -137,8 +137,8 @@ export class GameServer {
     this.log = opts.log ?? ((m) => console.log(m));
     this.universe = new Universe(opts.map, opts.pack, opts.rng ?? Math.random, this.log);
     this.auth = new AuthService(this.db);
-    this.characters = new CharacterService(this.db, opts.pack, spawnLocator(opts.map), reservedNames(opts.map, opts.pack));
-    this.assets = new AssetService(this.db, opts.pack, stationLocator(opts.map));
+    this.characters = new CharacterService(this.db, opts.pack, spawnLocator(opts.map), reservedNames(opts.map, opts.pack), () => this.now());
+    this.assets = new AssetService(this.db, opts.pack, stationLocator(opts.map), () => this.now());
     this.fitting = new FittingService(this.db, opts.pack, this.assets);
     this.snapshotter = new Snapshotter(this.db);
     this.autopilot = new Autopilot(this);
@@ -455,6 +455,7 @@ export class GameServer {
         stationId: st,
         fittingKey: 'fit_qicheng',
         code: 'FREE_SHIP',
+        at: this.now(),
       });
       await q.query(`update character set last_free_ship_at = $2, updated_at = $2 where id = $1`, [charId, now]);
       return ship;
@@ -724,7 +725,7 @@ export class GameServer {
       await q.query(`delete from ship_fitting where ship_id = $1`, [shipId]);
       for (const it of items) {
         await q.query(`delete from item where id = $1`, [it.id]);
-        await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -it.quantity, ownerId: it.owner_id, from: locKey(it.location_type, it.location_id), code: 'DESTROY' });
+        await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -it.quantity, ownerId: it.owner_id, from: locKey(it.location_type, it.location_id), code: 'DESTROY', at: this.now() });
       }
       await q.query(`delete from ship where id = $1`, [shipId]);
       return items.filter((it) => it.location_type === 'fitted').flatMap((it) => Array<string>(it.quantity).fill(it.type_key));

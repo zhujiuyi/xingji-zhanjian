@@ -83,7 +83,7 @@ export class FittingService {
       bail(e.code, { reason: e.reason, cpu: check.cpuUsed, cpuMax: check.cpuMax, power: check.powerUsed, powerMax: check.powerMax });
     }
     await this.assets.takeFrom(q, it, 1, 'FIT', locKey('fitted', ship.id));
-    const fitted = await createItem(q, { typeKey: it.type_key, quantity: 1, ownerId: charId, locationType: 'fitted', locationId: ship.id }, 'FIT');
+    const fitted = await createItem(q, { typeKey: it.type_key, quantity: 1, ownerId: charId, locationType: 'fitted', locationId: ship.id }, 'FIT', this.assets.now());
     await q.query(`insert into ship_fitting (ship_id, slot_type, slot_index, item_id, online) values ($1, $2, $3, $4, true)`, [
       ship.id,
       slot.kind,
@@ -107,7 +107,7 @@ export class FittingService {
     }
     await q.query(`delete from ship_fitting where ship_id = $1 and slot_type = $2 and slot_index = $3`, [ship.id, slot.kind, slot.index]);
     await q.query(`delete from item where id = $1`, [it.id]);
-    await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -1, ownerId: charId, from: locKey('fitted', ship.id), code: 'UNFIT' });
+    await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -1, ownerId: charId, from: locKey('fitted', ship.id), code: 'UNFIT', at: this.assets.now() });
     await this.assets.putInto(q, charId, { type_key: it.type_key, packaged: false, bound: false }, 1, to, 'UNFIT', locKey('fitted', ship.id));
     return { ...slots, [slot.kind]: slots[slot.kind].map((k, i) => (i === slot.index ? null : k)) };
   }

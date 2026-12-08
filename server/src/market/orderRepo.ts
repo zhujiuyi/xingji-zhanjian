@@ -242,7 +242,7 @@ export async function createNpcItemsBulk(
 /** 往已有的 NPC 托管物品堆里补 qty 件（可堆叠物品回补），写 NPC_SUPPLY 流水。 */
 export async function supplyIntoItem(q: Queryable, it: ItemRow, qty: number, at: number): Promise<void> {
   await q.query(`update item set quantity = quantity + $2, updated_at = $3 where id = $1`, [it.id, qty, at]);
-  await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: qty, ownerId: it.owner_id, to: locKey(it.location_type, it.location_id), code: 'NPC_SUPPLY' });
+  await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: qty, ownerId: it.owner_id, to: locKey(it.location_type, it.location_id), code: 'NPC_SUPPLY', at });
 }
 
 /** NPC 回补：剩余量 + n（卖档同时加总量）。 */

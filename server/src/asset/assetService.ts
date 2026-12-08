@@ -57,6 +57,8 @@ export class AssetService {
     private readonly db: Db,
     private readonly pack: ConfigPack,
     private readonly stationLocator: StationLocator = () => null,
+    /** 经济时钟（物品流水时间）；GameServer 传 () => game.now()，默认真实时间 */
+    readonly now: () => number = Date.now,
   ) {}
 
   unitVolume(typeKey: string): number {
@@ -165,6 +167,7 @@ export class AssetService {
           q,
           { typeKey: proto.type_key, quantity: 1, ownerId: charId, locationType: lt, locationId: lid, packaged: proto.packaged, bound: proto.bound },
           code,
+          this.now(),
         );
         last = it.id;
       }
@@ -177,13 +180,14 @@ export class AssetService {
     );
     if (same) {
       await q.query(`update item set quantity = quantity + $2, updated_at = $3 where id = $1`, [same.id, qty, Date.now()]);
-      await ledger(q, { itemId: same.id, typeKey: same.type_key, delta: qty, ownerId: charId, from, to: locKey(lt, lid), code });
+      await ledger(q, { itemId: same.id, typeKey: same.type_key, delta: qty, ownerId: charId, from, to: locKey(lt, lid), code, at: this.now() });
       return same.id;
     }
     const it = await createItem(
       q,
       { typeKey: proto.type_key, quantity: qty, ownerId: charId, locationType: lt, locationId: lid, packaged: proto.packaged, bound: proto.bound },
       code,
+      this.now(),
     );
     return it.id;
   }
@@ -202,6 +206,7 @@ export class AssetService {
       code,
       refType: ref?.type,
       refId: ref?.id,
+      at: this.now(),
     });
   }
 
@@ -264,13 +269,14 @@ export class AssetService {
         [owner.type, owner.id, dest.type, dest.id, it.type_key, it.packaged, it.bound, it.id],
       );
     }
-    const plus = (row: ItemRow) => ledger(q, { itemId: row.id, typeKey: row.type_key, delta: qty, ownerId: owner.id, from: fromKey, to: toKey, code, ...ref });
+    const at = this.now();
+    const plus = (row: ItemRow) => ledger(q, { itemId: row.id, typeKey: row.type_key, delta: qty, ownerId: owner.id, from: fromKey, to: toKey, code, ...ref, at });
     if (!target && qty === it.quantity) {
       const [row] = await q.query<ItemRow>(
         `update item set location_type = $2, location_id = $3, owner_type = $4, owner_id = $5, updated_at = $6 where id = $1 returning *`,
         [it.id, dest.type, dest.id, owner.type, owner.id, now],
       );
-      await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -qty, ownerId: it.owner_id, from: fromKey, to: toKey, code, ...ref });
+      await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -qty, ownerId: it.owner_id, from: fromKey, to: toKey, code, ...ref, at });
       await plus(row);
       return row;
     }
@@ -338,6 +344,7 @@ export class AssetService {
       q,
       { typeKey, quantity: qty, ownerType: 'npc', ownerId, locationType: loc.type, locationId: loc.id, packaged: t.category === 'ship', bound: false },
       code,
+      this.now(),
     );
   }
 
@@ -472,11 +479,12 @@ export class AssetService {
       const it = await this.lockOwnItem(q, charId, here, itemId);
       if (!Number.isInteger(qty) || qty < 1 || qty > it.quantity - 1) bail('INVALID_INPUT', { field: 'quantity' });
       await q.query(`update item set quantity = quantity - $2, updated_at = $3 where id = $1`, [it.id, qty, Date.now()]);
-      await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -qty, ownerId: charId, from: locKey(it.location_type, it.location_id), code: 'SPLIT' });
+      await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -qty, ownerId: charId, from: locKey(it.location_type, it.location_id), code: 'SPLIT', at: this.now() });
       const n = await createItem(
         q,
         { typeKey: it.type_key, quantity: qty, ownerId: charId, locationType: it.location_type, locationId: it.location_id, packaged: it.packaged, bound: it.bound },
         'SPLIT',
+        this.now(),
       );
       return { itemId: n.id };
     });
@@ -506,7 +514,7 @@ export class AssetService {
         total += s.quantity;
       }
       await q.query(`update item set quantity = quantity + $2, updated_at = $3 where id = $1`, [target.id, total, Date.now()]);
-      await ledger(q, { itemId: target.id, typeKey: target.type_key, delta: total, ownerId: charId, to: locKey(target.location_type, target.location_id), code: 'STACK' });
+      await ledger(q, { itemId: target.id, typeKey: target.type_key, delta: total, ownerId: charId, to: locKey(target.location_type, target.location_id), code: 'STACK', at: this.now() });
       return null;
     });
   }
@@ -549,6 +557,7 @@ export class AssetService {
         systemId,
         stationId: here,
         code: 'ASSEMBLE',
+        at: this.now(),
         bound: it.bound || !!this.pack.ships[it.type_key]?.bound,
       });
       return { shipId: ship.id };

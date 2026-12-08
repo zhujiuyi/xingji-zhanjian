@@ -65,6 +65,8 @@ export interface NewShip {
   code: string;
   /** 是否绑定：从打包物品组装时取物品行的 bound；不给则按舰型（新手舰「启程」） */
   bound?: boolean;
+  /** 模块物品流水时间（经济时钟）；不给为 Date.now() */
+  at?: number;
 }
 
 /**
@@ -85,7 +87,7 @@ export async function createFittedShip(q: Queryable, pack: ConfigPack, s: NewShi
   );
   const counters: Record<string, number> = { weapon: 0, active: 0, passive: 0 };
   for (const m of modules) {
-    const item = await createItem(q, { typeKey: m.key, quantity: 1, ownerId: s.ownerId, locationType: 'fitted', locationId: ship.id }, s.code);
+    const item = await createItem(q, { typeKey: m.key, quantity: 1, ownerId: s.ownerId, locationType: 'fitted', locationId: ship.id }, s.code, s.at);
     await q.query(`insert into ship_fitting (ship_id, slot_type, slot_index, item_id, online) values ($1, $2, $3, $4, true)`, [
       ship.id,
       m.slotType,

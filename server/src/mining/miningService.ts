@@ -126,7 +126,7 @@ export class MiningService {
       );
       itemId = row.id;
     }
-    await ledger(q, { itemId, typeKey, delta: units, ownerId: charId, from: `asteroid:${ref}`, to: locKey(lt, shipId), code: 'MINE', refType: 'asteroid', refId: ref });
+    await ledger(q, { itemId, typeKey, delta: units, ownerId: charId, from: `asteroid:${ref}`, to: locKey(lt, shipId), code: 'MINE', refType: 'asteroid', refId: ref, at: this.game.now() });
   }
 
   /** 舰船放进模拟：排队从库里读货舱、矿舱用量（读完之前采矿循环不出矿）。 */
