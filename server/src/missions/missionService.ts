@@ -459,7 +459,10 @@ export class MissionService {
     // 限时完成另 +10%（5.3）：用时不超过时限一半（M4 工程决定 8）
     if (t.accepted_at != null && t.expires_at != null && now - t.accepted_at <= (t.expires_at - t.accepted_at) / 2) r.coins = Math.round(r.coins * (1 + this.k.onTimeBonus));
     const ref = { type: 'mission', id: t.id };
-    if (r.coins > 0) await addBalance(q, 'character', charId, r.coins, 'F02', ref, now);
+    if (r.coins > 0) {
+      await addBalance(q, 'character', charId, r.coins, 'F02', ref, now);
+      await this.game.incomeTax?.(q, charId, r.coins);
+    }
     const f = factionOf(this.game);
     if (r.contribution > 0) await f.grantContribution(q, charId, r.contribution, 'mission', ref);
     const sk = skillsOf(this.game);

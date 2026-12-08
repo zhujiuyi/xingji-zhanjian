@@ -14,7 +14,7 @@ export const WALLET_CODES = ['F01', 'F02', 'F03', 'F06', 'F10', 'S01', 'S02', 'S
 export type WalletCode = (typeof WALLET_CODES)[number];
 
 /** T 流水的 ref_type（工程决定 11）。 */
-export const TRANSFER_REF_TYPES = ['order', 'trade', 'contract', 'bid', 'bounty'] as const;
+export const TRANSFER_REF_TYPES = ['order', 'trade', 'contract', 'bid', 'bounty', 'corp'] as const;
 export type TransferRefType = (typeof TRANSFER_REF_TYPES)[number];
 
 /** M1 已有的物品流水代码。 */
@@ -36,5 +36,5 @@ export const ITEM_CODES_M2 = [
   'CRATE_OPEN',
 ] as const;
 /** M4 新增的物品流水代码：任务奖励物品、任务货箱发放和回收 */
-export const ITEM_CODES_M4 = ['MISSION', 'MISSION_CARGO'] as const;
+export const ITEM_CODES_M4 = ['MISSION', 'MISSION_CARGO', 'CORP_HANGAR', 'CORP_DISBAND'] as const;
 export type ItemLedgerCode = (typeof ITEM_CODES_M1)[number] | (typeof ITEM_CODES_M2)[number] | (typeof ITEM_CODES_M4)[number];

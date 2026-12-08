@@ -62,7 +62,8 @@ export interface ShipRow {
  * contract（合同托管，= 合同号）、crate（装进密封货箱，= 货箱物品编号）、industry（生产作业锁定，= 作业号）、
  * npcStock（NPC 物资库，= 星域编号）。
  */
-export type LocationType = 'hangar' | 'cargo' | 'fitted' | 'oreHold' | 'order' | 'contract' | 'crate' | 'industry' | 'npcStock';
+/** corpHangar：军团仓库（location_id = corp_hangar_division.id，owner_type = corp，M4 任务 7） */
+export type LocationType = 'hangar' | 'cargo' | 'fitted' | 'oreHold' | 'order' | 'contract' | 'crate' | 'industry' | 'npcStock' | 'corpHangar';
 
 export interface ItemRow {
   id: number;

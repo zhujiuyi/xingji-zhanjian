@@ -26,7 +26,7 @@ import type { StarMap } from '@xj/shared/world/starMap';
 import { AssetService } from './asset/assetService';
 import { AuthService } from './auth/authService';
 import { CharacterService } from './character/characterService';
-import type { Db } from './db/db';
+import type { Db, Queryable } from './db/db';
 import { runMigrations } from './db/migrate';
 import { ledger, locKey } from './db/repos/itemRepo';
 import { createFittedShip, pilotedShip, shipById, updateShip } from './db/repos/shipRepo';
@@ -718,11 +718,18 @@ export class GameServer {
     return undefined;
   }
 
+  /** 成员税（M4 任务 7，军团模块登记）：在发钱的事务里把税转入军团主账户，返回税额 */
+  incomeTax: ((q: Queryable, charId: number, amount: number) => Promise<number>) | null = null;
+
   private async creditBounty(shipId: number, amount: number): Promise<void> {
     const row = await shipById(this.db, shipId);
     const charId = row?.pilot_character_id;
     if (!charId) return;
-    const bal = await this.db.tx((q) => addBalance(q, 'character', charId, amount, 'F01'));
+    const bal = await this.db.tx(async (q) => {
+      const b = await addBalance(q, 'character', charId, amount, 'F01');
+      if (b == null || !this.incomeTax) return b;
+      return (await this.incomeTax(q, charId, amount)) > 0 ? balanceOf(q, 'character', charId) : b;
+    });
     const s = this.sessions.get(charId);
     if (s && bal != null) {
       s.wallet = bal;

@@ -47,6 +47,8 @@ export enum MsgType {
   ItemRepackage = 305,
   ShipAssemble = 306,
   ItemTrash = 307,
+  /** 军团仓库存取（M4 任务 7，负载 CorpHangarMovePayload，corp/types） */
+  CorpHangarMove = 308,
   // 装配（M1）
   FitModule = 310,
   UnfitModule = 311,

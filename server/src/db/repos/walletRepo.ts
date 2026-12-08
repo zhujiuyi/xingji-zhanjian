@@ -4,14 +4,15 @@ import type { Queryable } from '../db';
 export const walletKeyOf = (ownerType: string, ownerId: number, division = 1): string => `${ownerType}:${ownerId}:${division}`;
 
 /** 钱包（角色 division = 1）。余额变化同时写流水，余额不能为负（表约束）。 */
-export async function ensureWallet(q: Queryable, ownerType: string, ownerId: number): Promise<void> {
-  await q.query(`insert into wallet (owner_type, owner_id, division, balance) values ($1, $2, 1, 0) on conflict do nothing`, [ownerType, ownerId]);
+export async function ensureWallet(q: Queryable, ownerType: string, ownerId: number, division = 1): Promise<void> {
+  await q.query(`insert into wallet (owner_type, owner_id, division, balance) values ($1, $2, $3, 0) on conflict do nothing`, [ownerType, ownerId, division]);
 }
 
-export async function balanceOf(q: Queryable, ownerType: string, ownerId: number): Promise<number> {
-  const [r] = await q.query<{ balance: number }>(`select balance from wallet where owner_type = $1 and owner_id = $2 and division = 1`, [
+export async function balanceOf(q: Queryable, ownerType: string, ownerId: number, division = 1): Promise<number> {
+  const [r] = await q.query<{ balance: number }>(`select balance from wallet where owner_type = $1 and owner_id = $2 and division = $3`, [
     ownerType,
     ownerId,
+    division,
   ]);
   return r?.balance ?? 0;
 }
@@ -20,13 +21,13 @@ export async function balanceOf(q: Queryable, ownerType: string, ownerId: number
  * 按钱包键升序给多个钱包加行锁（事务内使用；跨钱包操作先调它，避免死锁，M2 全局约束“串行”）。
  * 不存在的钱包先建出来。
  */
-export async function lockWallets(q: Queryable, keys: { ownerType: string; ownerId: number }[]): Promise<void> {
-  const uniq = new Map<string, { ownerType: string; ownerId: number }>();
-  for (const k of keys) uniq.set(walletKeyOf(k.ownerType, k.ownerId), k);
+export async function lockWallets(q: Queryable, keys: { ownerType: string; ownerId: number; division?: number }[]): Promise<void> {
+  const uniq = new Map<string, { ownerType: string; ownerId: number; division?: number }>();
+  for (const k of keys) uniq.set(walletKeyOf(k.ownerType, k.ownerId, k.division ?? 1), k);
   const sorted = [...uniq.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   for (const [, k] of sorted) {
-    await ensureWallet(q, k.ownerType, k.ownerId);
-    await q.query(`select balance from wallet where owner_type = $1 and owner_id = $2 and division = 1 for update`, [k.ownerType, k.ownerId]);
+    await ensureWallet(q, k.ownerType, k.ownerId, k.division ?? 1);
+    await q.query(`select balance from wallet where owner_type = $1 and owner_id = $2 and division = $3 for update`, [k.ownerType, k.ownerId, k.division ?? 1]);
   }
 }
 
@@ -42,16 +43,18 @@ export async function addBalance(
   code: string,
   ref?: { type: string; id: number },
   at?: number,
+  /** 钱包分部（军团 1～4，角色只有 1） */
+  division = 1,
 ): Promise<number | null> {
   if (!Number.isSafeInteger(amount)) throw new Error(`金额必须是整数：${amount}`);
-  await ensureWallet(q, ownerType, ownerId);
+  await ensureWallet(q, ownerType, ownerId, division);
   const rows = await q.query<{ balance: number }>(
-    `update wallet set balance = balance + $3 where owner_type = $1 and owner_id = $2 and division = 1 and balance + $3 >= 0 returning balance`,
-    [ownerType, ownerId, amount],
+    `update wallet set balance = balance + $3 where owner_type = $1 and owner_id = $2 and division = $4 and balance + $3 >= 0 returning balance`,
+    [ownerType, ownerId, amount, division],
   );
   if (!rows.length) return null;
   await q.query(`insert into wallet_ledger (wallet_key, amount, balance_after, code, ref_type, ref_id, at) values ($1, $2, $3, $4, $5, $6, $7)`, [
-    walletKeyOf(ownerType, ownerId),
+    walletKeyOf(ownerType, ownerId, division),
     amount,
     rows[0].balance,
     code,

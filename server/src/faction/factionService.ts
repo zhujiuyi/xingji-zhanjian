@@ -304,6 +304,9 @@ export class FactionService {
 
   // —— 记账（调用方事务内） ——
 
+  /** 获得可用贡献后的回调（军团贡献税，军团模块登记） */
+  onGranted: ((q: Queryable, charId: number, amount: number) => Promise<void>) | null = null;
+
   async grantContribution(q: Queryable, charId: number, amount: number, source: ContributionSource, ref?: { type: string; id: number }): Promise<number> {
     if (!isInt(amount) || amount < 0) throw new Error(`贡献必须是非负整数：${amount}`);
     if (amount === 0) return 0;
@@ -316,6 +319,8 @@ export class FactionService {
     const nr = rankForCumulative(this.cfg.rankThresholds, r.cumulative);
     if (rr && nr > rr.rank) await updateRankRecord(q, charId, row.loyalty, { rank: nr, reached_at: now }, now);
     this.note(charId, r.ledgerId);
+    // 军团贡献税（M4 任务 7）：教程、恢复、GM 不计
+    if (!['tutorial', 'restore', 'gm'].includes(source)) await this.onGranted?.(q, charId, amount);
     return amount;
   }
 

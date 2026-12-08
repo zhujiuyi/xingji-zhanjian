@@ -187,7 +187,8 @@ export type CorpQueryPayload =
   | { kind: 'applications' }
   | { kind: 'wallet'; division: WalletDivision; beforeId?: number }
   | { kind: 'pool'; beforeId?: number }
-  | { kind: 'hangarLog'; stationId: number; beforeId?: number };
+  | { kind: 'hangarLog'; stationId: number; beforeId?: number }
+  | { kind: 'hangar'; stationId: number };
 
 /** CorpQuery { kind: 'mine' } 的回应 */
 export interface MyCorpView {
@@ -252,6 +253,22 @@ export interface CorpSettingsPayload {
   hangarNames?: Partial<Record<HangarDivision, string>>;
 }
 /** CorpDisband：发起解散（24 小时冷静期）或撤销 */
+/** 军团仓库存取：to = corp 存入第 division 分区；to = hangar 取到个人机库（同一空间站） */
+export interface CorpHangarMovePayload {
+  itemId: number;
+  quantity: number;
+  to: 'corp' | 'hangar';
+  division?: HangarDivision;
+}
+
+/** 军团仓库一个分区的物品 */
+export interface CorpHangarItem {
+  id: number;
+  typeKey: string;
+  quantity: number;
+  division: HangarDivision;
+}
+
 export interface CorpDisbandPayload {
   cancel?: boolean;
 }
