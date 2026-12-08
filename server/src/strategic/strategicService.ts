@@ -486,7 +486,8 @@ export class StrategicService {
 
   /** 给在线角色推送战略地图变化（内容没变就不推）。only 指定时只推这些角色。 */
   async pushUpdates(only?: number[]): Promise<void> {
-    const targets = only ?? [...this.game.sessions.keys()];
+    // 只推在线的角色；都不在线时不查库
+    const targets = (only ?? [...this.game.sessions.keys()]).filter((id) => this.game.sessions.has(id));
     if (!targets.length) return;
     const fleets = await allFleets(this.game.db);
     const squads = await squadronsOf(

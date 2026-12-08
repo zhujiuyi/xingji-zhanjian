@@ -48,5 +48,19 @@ export function register(game: GameServer): void {
     await svc.advance();
     await svc.pushUpdates();
   });
-  game.events.on('fleetChanged', (e) => svc.pushUpdates([e.ownerId]));
+  // fleetChanged：攒一批所有者，下一轮事件循环统一推一次（一轮推进里很多舰队到达时只查一次库）
+  const dirty = new Set<number>();
+  let scheduled = false;
+  game.events.on('fleetChanged', (e) => {
+    if (!game.sessions.has(e.ownerId)) return;
+    dirty.add(e.ownerId);
+    if (scheduled) return;
+    scheduled = true;
+    setTimeout(() => {
+      scheduled = false;
+      const ids = [...dirty];
+      dirty.clear();
+      void game.track(svc.pushUpdates(ids));
+    }, 0);
+  });
 }

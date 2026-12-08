@@ -112,3 +112,102 @@ describe('M2 压测', () => {
     }
   }, 120_000);
 });
+
+// —— M3 压测（任务 14）——
+describe('M3 压测', () => {
+  it('strategic layer 200 fleets under budget', async () => {
+    const { openDb } = await import('../src/db/db');
+    const { GameServer } = await import('../src/game');
+    const { strategicOf } = await import('../src/strategic/index');
+    const { insertFleet, insertSquadron } = await import('../src/military/fleetRepo');
+    const { strategicDistances, wanxiangSystems, STRATEGIC_TICK_MS } = await import('@xj/shared/formulas/strategic');
+    const { seededRng } = await import('./helpers');
+    let clock = Date.UTC(2026, 11, 16, 12, 0, 0);
+    const db = await openDb({ kind: 'pglite', dataDir: null });
+    const game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(5), log: () => {}, now: () => clock });
+    await game.start();
+    try {
+      const wx = wanxiangSystems(map);
+      const systems = Object.values(map.systems).filter((s) => !wx.has(s.id)).map((s) => s.id);
+      const fleets: { owner: number; id: number }[] = [];
+      for (let o = 0; o < 20; o++) {
+        const { characterId } = await makePlayer(game, `行军压测${o}`);
+        for (let k = 0; k < 10; k++) {
+          const sys = systems[(o * 10 + k) * 7 % systems.length];
+          const f = await insertFleet(db, { ownerId: characterId, name: `压测${k}`, systemId: sys, stationId: null, at: clock, rentPaidUntil: clock + 86_400_000 });
+          await insertSquadron(db, { fleetId: f.id, typeKey: k % 3 === 0 ? 'long_ji' : 'shuttle_spear', count: 5, at: clock });
+          fleets.push({ owner: characterId, id: f.id });
+        }
+      }
+      const S = strategicOf(game);
+      for (const f of fleets) {
+        const [row] = await db.query<{ system_id: number }>(`select system_id from fleet where id = $1`, [f.id]);
+        const d = strategicDistances(map, Number(row.system_id));
+        const target = [...d.entries()].find(([, h]) => h >= 4 && h <= 6)?.[0];
+        if (target != null) ok(await S.setOrders(f.owner, { fleetIds: [f.id], order: { kind: 'move', systemId: target } }));
+      }
+      // 出发时间错开：每支舰队的第一跳到达时间不同（真实情况下下令有先后）
+      await db.query(`update fleet set next_arrive_at = next_arrive_at + (id % 9) * 10000 where status = 'marching'`);
+      const marching = async () => Number((await db.query<{ n: number }>(`select count(*)::int as n from fleet where status = 'marching'`))[0].n);
+      expect(await marching()).toBeGreaterThanOrEqual(190);
+      let worst = 0;
+      let hops = 0;
+      for (let i = 0; i < 120 && (await marching()) > 0; i++) {
+        clock += STRATEGIC_TICK_MS;
+        const t0 = performance.now();
+        hops += await S.advance();
+        await S.pushUpdates();
+        worst = Math.max(worst, performance.now() - t0);
+      }
+      console.log(`战略层压测：200 支舰队，共到达 ${hops} 跳，推进一轮最长 ${worst.toFixed(1)} ms`);
+      expect(await marching()).toBe(0);
+      expect(worst).toBeLessThan(STRATEGIC_BUDGET_MS);
+    } finally {
+      await game.shutdown();
+      await db.close();
+    }
+  }, 120_000);
+
+  it('numeric battles 50 concurrent under budget', async () => {
+    const { openDb } = await import('../src/db/db');
+    const { GameServer } = await import('../src/game');
+    const { battlesOf } = await import('../src/battle/index');
+    const { insertFleet, insertSquadron } = await import('../src/military/fleetRepo');
+    const { wanxiangSystems } = await import('@xj/shared/formulas/strategic');
+    const { seededRng } = await import('./helpers');
+    let clock = Date.UTC(2026, 11, 17, 12, 0, 0);
+    const db = await openDb({ kind: 'pglite', dataDir: null });
+    const game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(6), log: () => {}, now: () => clock });
+    await game.start();
+    try {
+      const wx = wanxiangSystems(map);
+      const systems = Object.values(map.systems).filter((s) => !wx.has(s.id)).map((s) => s.id);
+      const B = battlesOf(game);
+      for (let k = 0; k < 50; k++) {
+        const { characterId } = await makePlayer(game, `战斗压测${k}`);
+        const f = await insertFleet(db, { ownerId: characterId, name: '压测', systemId: systems[k * 5], stationId: null, at: clock, rentPaidUntil: clock + 86_400_000 });
+        await insertSquadron(db, { fleetId: f.id, typeKey: 'shuttle_spear', count: 16, at: clock });
+        expect(await B.onEncounter({ systemId: systems[k * 5], fleetIds: [f.id] })).not.toBeNull();
+      }
+      expect(B.live.size).toBe(50);
+      let worst = 0;
+      for (let i = 0; i < 60 && B.live.size > 0; i++) {
+        clock += 10_000;
+        const t0 = performance.now();
+        await B.tick();
+        worst = Math.max(worst, performance.now() - t0);
+      }
+      console.log(`数值结算压测：50 场同时进行，推进一轮最长 ${worst.toFixed(1)} ms`);
+      expect(B.live.size).toBe(0);
+      expect(worst).toBeLessThan(BATTLE_BUDGET_MS);
+    } finally {
+      await game.shutdown();
+      await db.close();
+    }
+  }, 120_000);
+});
+
+/** 战略层推进一轮的预算（每 10 s 一轮，含推送） */
+const STRATEGIC_BUDGET_MS = 500;
+/** 50 场数值战斗推进一轮的预算（每 2 s 扫一次，每场 10 s 一轮） */
+const BATTLE_BUDGET_MS = 1_500;
