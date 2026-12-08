@@ -23,19 +23,22 @@ export function skillLabel(s: TacticSkillState, now: number): { text: string; us
   return { text: '可用', usable: true };
 }
 
+/** 一方的舰数（按中队数据）和血量（只算同步范围内的舰船；远处的舰船没有血量数据，known = false） */
 function sideHp(owner: (s: { owner: number | null; side: string }) => boolean) {
   let hp = 0;
   let ships = 0;
+  let known = false;
   for (const sq of useUi.getState().squadrons) {
     if (!owner(sq)) continue;
+    ships += sq.shipIds.length;
     for (const id of sq.shipIds) {
       const e = world.entities.get(id);
       if (!e?.hp) continue;
-      ships++;
+      known = true;
       hp += e.hp.shield + e.hp.armor + e.hp.structure;
     }
   }
-  return { hp, ships };
+  return { hp, ships, known };
 }
 
 /** 顶部战况条：双方兵力对比（按总血量）、舰数。 */
@@ -51,15 +54,15 @@ export function BattleBar() {
     <div className="battlebar">
       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
         <span style={{ color: 'var(--ok)' }}>
-          我方 {mine.ships} 艘 · {Math.round((100 * mine.hp) / total)}%
+          我方 {mine.ships} 艘{mine.known && foe.known ? ` · ${Math.round((100 * mine.hp) / total)}%` : ''}
         </span>
         <span style={{ color: 'var(--text2)' }}>指挥视角 · Tab 返回</span>
         <span style={{ color: 'var(--danger)' }}>
-          敌方 {foe.ships} 艘 · {Math.round((100 * foe.hp) / total)}%
+          敌方 {foe.ships} 艘{mine.known && foe.known ? ` · ${Math.round((100 * foe.hp) / total)}%` : ''}
         </span>
       </div>
       <div className="bar">
-        <div style={{ width: `${(100 * mine.hp) / total}%`, background: 'var(--ok)' }} />
+        <div style={{ width: `${mine.known && foe.known ? (100 * mine.hp) / total : (100 * mine.ships) / Math.max(1, mine.ships + foe.ships)}%`, background: 'var(--ok)' }} />
         <div style={{ flex: 1, background: 'var(--danger)' }} />
       </div>
     </div>
@@ -117,7 +120,9 @@ export function SquadList({ onFocus }: { onFocus: (ids: number[]) => void }) {
                 <td>
                   {pack.names[q.shipType] ?? q.shipType} × {q.shipIds.length}
                 </td>
-                <td className="mono">{max ? Math.round((100 * hp) / max) : 0}%</td>
+                <td className="mono" title={max ? '' : '舰船在同步范围外，跃迁过去才能看到血量'}>
+                  {max ? `${Math.round((100 * hp) / max)}%` : '—'}
+                </td>
                 <td>
                   {ORDER[q.order.kind]} · {ATT[q.attitude]}
                 </td>

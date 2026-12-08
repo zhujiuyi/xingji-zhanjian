@@ -379,13 +379,13 @@ export class BattleService {
     return reportId;
   }
 
-  /** 一方的战报（7.5），顺带给这一方的指挥官加经验：10 + 2 × 敌方损失战力 ÷ 本方舰队数，胜方 × 1.5（暂定）。 */
+  /** 一方的战报（7.5），顺带给这一方的指挥官加经验：10 + 5 × 敌方损失兵力点 ÷ 本方有指挥官的舰队数，胜方 × 1.5（暂定；一级异常空间约 120，约 27 场升满 10 级）。 */
   private async sideReport(q: Queryable, side: BSide, st: BState, si: 0 | 1, winner: 'a' | 'b' | 'draw'): Promise<BattleSideReport> {
     const all = side.squads;
     const enemy = st.sides[1 - si];
-    const enemyLost = enemy.squads.reduce((n, x) => n + (x.startCount - alive(x)) * x.power, 0);
+    const enemyLost = enemy.squads.reduce((n, x) => n + (x.startCount - alive(x)) * strengthOf(this.game.pack.ships[x.typeKey]?.class ?? 'frigate'), 0);
     const won = (winner === 'a' && si === 0) || (winner === 'b' && si === 1);
-    const xpEach = Math.round((10 + (2 * enemyLost) / Math.max(1, side.forces.filter((f) => f.commanderId != null).length)) * (won ? 1.5 : 1));
+    const xpEach = Math.round((10 + (5 * enemyLost) / Math.max(1, side.forces.filter((f) => f.commanderId != null).length)) * (won ? 1.5 : 1));
     const commanderXp: BattleSideReport['commanderXp'] = [];
     for (const f of side.forces) {
       if (f.commanderId == null) continue;
