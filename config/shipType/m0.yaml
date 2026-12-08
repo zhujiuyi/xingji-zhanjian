@@ -1,5 +1,7 @@
 # M0 舰船。属性取《舰船装配与战斗设计》1.3 表 A、B 区间中值（暂定）。
 # 槽位和舰体加成见《舰船与装备清单》1.1。
+# 标准舰（梭镖、斧钺、长戟）写 targetPrice（目标基准价），最终基准价由配方算出（M2 工程决定 5）；
+# 无旗者舰船不生成配方，basePrice 手配。
 - key: shuttle_spear        # 梭镖
   class: frigate
   slots: { weapon: 3, active: 3, passive: 2, rig: 2 }
@@ -27,7 +29,7 @@
     - { attr: maxSpeed, op: pct, value: 5, perLevel: true }
   model: 梭镖_玄穹
   lengthM: 60
-  basePrice: 30000
+  targetPrice: 30000
   skins: { xuanqiong: 梭镖_玄穹, yaoguang: 梭镖_曜光, nomos: 梭镖_诺摩斯, oseria: 梭镖_奥瑟里亚 }
 
 - key: axe_halberd           # 斧钺
@@ -57,7 +59,7 @@
     - { attr: "weaponTracking:S", op: pct, value: 5, perLevel: true }
   model: 斧钺_玄穹
   lengthM: 110
-  basePrice: 100000
+  targetPrice: 100000
   skins: { xuanqiong: 斧钺_玄穹, yaoguang: 斧钺_曜光, nomos: 斧钺_诺摩斯, oseria: 斧钺_奥瑟里亚 }
 
 - key: long_ji               # 长戟
@@ -87,7 +89,7 @@
     - { attr: hpAll, op: pct, value: 4, perLevel: true }
   model: 长戟_玄穹
   lengthM: 250
-  basePrice: 800000
+  targetPrice: 800000
   skins: { xuanqiong: 长戟_玄穹, yaoguang: 长戟_曜光, nomos: 长戟_诺摩斯, oseria: 长戟_奥瑟里亚 }
 
 # —— 无旗者（《NPC 与任务清单》1.2），用退役舰船改装，属性略低于同级标准舰 ——

@@ -33,3 +33,36 @@ station_oseria: 奥瑟里亚空间站
 station_wanxiang_hub: 万象港中枢站
 station_wanxiang_gate: 万象外关站
 station_independent: 独立空间站
+# —— M2 民用舰、采集模块 ——
+mining_ant: 掘蚁
+deep_plow: 深犁
+pack_beast: 驮兽
+miner_std: 采矿器
+# —— M2 矿石（《经济与产业设计》1.3）——
+ore_greyrock: 灰岩
+ore_ochre: 赭石矿
+ore_azure: 青纹矿
+ore_glassbead: 玻珠矿
+ore_mottled: 斑铜岩
+ore_obsidian: 黑曜矿
+ore_frost: 霜辉矿
+ore_amethyst: 紫晶簇
+ore_stareater: 噬星矿
+ore_void: 虚空结晶
+# —— M2 矿物（1.2）——
+grey_iron: 灰铁
+red_copper: 赤铜
+silicon_crystal: 硅晶
+cobalt_silver: 钴银
+iridium_tungsten: 铱钨
+glow_titanium: 辉钛
+shade_palladium: 幽钯
+void_crystal: 虚晶
+# —— M2 可购材料（1.6 中级品、3.3 中间材料）——
+circuit_board: 电路板
+alloy_component: 合金构件
+propellant: 推进剂
+ceramic_matrix: 陶瓷基体
+magnetic_fluid: 磁约束液
+# —— M2 派生物品（蓝图原件的名称由构建工具按“<产品名>蓝图”生成）——
+courier_crate: 密封货箱

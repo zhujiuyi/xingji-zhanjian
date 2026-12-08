@@ -1,0 +1,188 @@
+# 由 `npm run gen:recipes` 按《技能与配方全表》2.1、2.2 生成（M2 工程决定 5）。生成一次并提交，此后为权威数据，可手工微调；
+# 重新生成会覆盖手工改动。config/recipe/fixed.yaml 里同 key 的配方优先。
+# 每行注释：产品中文名、目标价 → 按配方算出的基准价。
+# 中型推进加力器：目标 30000 → 基准价 29920
+- key: afterburner_m
+  product: afterburner_m
+  inputs:
+    cobalt_silver: 140
+    red_copper: 1100
+    propellant: 17
+    magnetic_fluid: 27
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型推进加力器：目标 5000 → 基准价 5192
+- key: afterburner_s
+  product: afterburner_s
+  inputs:
+    cobalt_silver: 23
+    red_copper: 190
+    propellant: 3
+    magnetic_fluid: 5
+  outputQuantity: 1
+  timeS: 1200
+
+# 中型装甲板：目标 30000 → 基准价 29788
+- key: armor_plate_m
+  product: armor_plate_m
+  inputs:
+    grey_iron: 4800
+    cobalt_silver: 110
+    iridium_tungsten: 34
+    ceramic_matrix: 68
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型装甲板：目标 5000 → 基准价 5060
+- key: armor_plate_s
+  product: armor_plate_s
+  inputs:
+    grey_iron: 800
+    cobalt_silver: 19
+    iridium_tungsten: 6
+    ceramic_matrix: 11
+  outputQuantity: 1
+  timeS: 1200
+
+# 斧钺：目标 100000 → 基准价 99000
+- key: axe_halberd
+  product: axe_halberd
+  inputs:
+    grey_iron: 12000
+    red_copper: 3000
+    silicon_crystal: 1000
+    cobalt_silver: 240
+    iridium_tungsten: 50
+    glow_titanium: 7
+  outputQuantity: 1
+  timeS: 7200
+
+# 深犁：目标 2500000 → 基准价 2492600
+- key: deep_plow
+  product: deep_plow
+  inputs:
+    grey_iron: 450000
+    red_copper: 95000
+    silicon_crystal: 19000
+    cobalt_silver: 5700
+    alloy_component: 280
+  outputQuantity: 1
+  timeS: 28800
+
+# 采矿器：目标 20000 → 基准价 19866
+- key: miner_std
+  product: miner_std
+  inputs:
+    grey_iron: 3600
+    cobalt_silver: 91
+    silicon_crystal: 300
+  outputQuantity: 1
+  timeS: 1800
+
+# 掘蚁：目标 50000 → 基准价 49984
+- key: mining_ant
+  product: mining_ant
+  inputs:
+    grey_iron: 9100
+    red_copper: 1900
+    silicon_crystal: 380
+    cobalt_silver: 110
+    alloy_component: 6
+  outputQuantity: 1
+  timeS: 3600
+
+# 轻型导弹发射器：目标 5000 → 基准价 5031
+- key: missile_light
+  product: missile_light
+  inputs:
+    red_copper: 190
+    silicon_crystal: 63
+    cobalt_silver: 15
+    iridium_tungsten: 5
+    circuit_board: 1
+  outputQuantity: 1
+  timeS: 1200
+
+# 标准导弹发射器：目标 30000 → 基准价 29810
+- key: missile_standard
+  product: missile_standard
+  inputs:
+    red_copper: 1100
+    silicon_crystal: 380
+    cobalt_silver: 91
+    iridium_tungsten: 27
+    circuit_board: 7
+  outputQuantity: 1
+  timeS: 3600
+
+# 驮兽：目标 400000 → 基准价 398860
+- key: pack_beast
+  product: pack_beast
+  inputs:
+    grey_iron: 73000
+    red_copper: 15000
+    silicon_crystal: 3000
+    cobalt_silver: 910
+    alloy_component: 45
+  outputQuantity: 1
+  timeS: 14400
+
+# 中型速射炮：目标 30000 → 基准价 29810
+- key: rapid_gun_m
+  product: rapid_gun_m
+  inputs:
+    red_copper: 1100
+    silicon_crystal: 380
+    cobalt_silver: 91
+    iridium_tungsten: 27
+    circuit_board: 7
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型速射炮：目标 5000 → 基准价 5031
+- key: rapid_gun_s
+  product: rapid_gun_s
+  inputs:
+    red_copper: 190
+    silicon_crystal: 63
+    cobalt_silver: 15
+    iridium_tungsten: 5
+    circuit_board: 1
+  outputQuantity: 1
+  timeS: 1200
+
+# 中型护盾扩展器：目标 30000 → 基准价 29788
+- key: shield_extender_m
+  product: shield_extender_m
+  inputs:
+    grey_iron: 4800
+    cobalt_silver: 110
+    iridium_tungsten: 34
+    ceramic_matrix: 68
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型护盾扩展器：目标 5000 → 基准价 5060
+- key: shield_extender_s
+  product: shield_extender_s
+  inputs:
+    grey_iron: 800
+    cobalt_silver: 19
+    iridium_tungsten: 6
+    ceramic_matrix: 11
+  outputQuantity: 1
+  timeS: 1200
+
+# 梭镖：目标 30000 → 基准价 29964
+- key: shuttle_spear
+  product: shuttle_spear
+  inputs:
+    grey_iron: 3700
+    red_copper: 910
+    silicon_crystal: 300
+    cobalt_silver: 73
+    iridium_tungsten: 15
+    glow_titanium: 2
+  outputQuantity: 1
+  timeS: 3600

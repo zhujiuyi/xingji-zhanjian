@@ -86,7 +86,7 @@ async function main(): Promise<void> {
       }
       case 'isk': {
         const c = await byName(args[0]);
-        const bal = await db.tx((q) => addBalance(q, 'character', c.id, Number(args[1]), 'GM'));
+        const bal = await db.tx((q) => addBalance(q, 'character', c.id, Number(args[1]), 'F10'));
         console.log(`余额 ${bal}`);
         break;
       }

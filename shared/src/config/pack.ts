@@ -1,7 +1,27 @@
-import type { ConfigPack } from './types';
+import type { ConfigPack, ItemCategory, ItemType } from './types';
 import packJson from '../../generated/configPack.json';
 
 /** 配置数据包（由 `npm run build:config` 从 config/ 生成）。客户端和服务器共用同一份。 */
 export function loadConfigPack(): ConfigPack {
   return packJson as unknown as ConfigPack;
 }
+
+/**
+ * 物品图标所在的 `素材/图标/` 子目录（M2）：舰船按模型名放在「舰船」，模块按装备图标名放在「装备」，
+ * 其余（矿石、矿物、材料、蓝图、货箱）放在「物品」。`ItemType.icon` 是该目录下不含扩展名的文件名。
+ */
+export const ITEM_ICON_DIR: Record<ItemCategory, string> = {
+  ship: '舰船',
+  module: '装备',
+  ore: '物品',
+  mineral: '物品',
+  material: '物品',
+  blueprint: '物品',
+  crate: '物品',
+};
+
+/** 物品图标相对 `素材/图标/` 的路径（不含扩展名），例如 `物品/灰岩`、`舰船/掘蚁_玄穹`。 */
+export const itemIconPath = (item: Pick<ItemType, 'category' | 'icon'>): string => `${ITEM_ICON_DIR[item.category]}/${item.icon}`;
+
+/** 小行星贴图名（`素材/贴图/<名>.png`）：矿种_<矿石中文名>。 */
+export const oreTextureName = (pack: Pick<ConfigPack, 'names'>, oreKey: string): string => `矿种_${pack.names[oreKey] ?? oreKey}`;

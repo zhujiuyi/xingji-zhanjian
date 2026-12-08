@@ -11,6 +11,8 @@ export function iconKeyOf(typeKey: string, skin?: string | null): string | null 
   if (pack.modules[typeKey]) return `装备/${typeKey}`;
   const s = pack.ships[typeKey];
   if (s) return (skin && s.skins?.[skin as FactionKey]) || s.model;
+  // 矿石、矿物、材料、蓝图、货箱（M2）：manifest 键为 物品/<key>
+  if (pack.items[typeKey]) return `物品/${typeKey}`;
   return null;
 }
 

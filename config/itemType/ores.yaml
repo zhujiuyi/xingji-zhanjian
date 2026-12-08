@@ -1,0 +1,62 @@
+# 矿石（《经济与产业设计》1.3）。精炼以 100 单位为一批，outputs 为产率 100% 时每批产出。
+# 基准价照表手配（= 按 75% 产率折算的矿物价值，表中已取整）；NPC 商人只收购（工程决定 15）。
+# M2 不做富集、高纯变种（工程决定 4）。小行星贴图为 素材/贴图/矿种_<中文名>.png。
+- key: ore_greyrock          # 灰岩（常见）
+  category: ore
+  volume: 0.5
+  basePrice: 7.5
+  refine: { batch: 100, outputs: { grey_iron: 500 } }
+
+- key: ore_ochre             # 赭石矿（常见）
+  category: ore
+  volume: 0.5
+  basePrice: 10.5
+  refine: { batch: 100, outputs: { grey_iron: 400, red_copper: 100 } }
+
+- key: ore_azure             # 青纹矿（常见）
+  category: ore
+  volume: 0.6
+  basePrice: 12
+  refine: { batch: 100, outputs: { red_copper: 150, silicon_crystal: 40 } }
+
+- key: ore_glassbead         # 玻珠矿（普通）
+  category: ore
+  volume: 1.0
+  basePrice: 20
+  refine: { batch: 100, outputs: { silicon_crystal: 80, cobalt_silver: 20 } }
+
+- key: ore_mottled           # 斑铜岩（稀少）
+  category: ore
+  volume: 1.2
+  basePrice: 63
+  refine: { batch: 100, outputs: { red_copper: 300, cobalt_silver: 60, iridium_tungsten: 15 } }
+
+- key: ore_obsidian          # 黑曜矿（稀少）
+  category: ore
+  volume: 2.0
+  basePrice: 141
+  refine: { batch: 100, outputs: { grey_iron: 2000, iridium_tungsten: 50, glow_titanium: 6 } }
+
+- key: ore_frost             # 霜辉矿（稀少）
+  category: ore
+  volume: 3.0
+  basePrice: 162
+  refine: { batch: 100, outputs: { silicon_crystal: 200, cobalt_silver: 100, glow_titanium: 15 } }
+
+- key: ore_amethyst          # 紫晶簇（稀有）
+  category: ore
+  volume: 4.0
+  basePrice: 475
+  refine: { batch: 100, outputs: { silicon_crystal: 300, glow_titanium: 10, shade_palladium: 20 } }
+
+- key: ore_stareater         # 噬星矿（稀有）
+  category: ore
+  volume: 8.0
+  basePrice: 860
+  refine: { batch: 100, outputs: { grey_iron: 10000, iridium_tungsten: 100, shade_palladium: 30 } }
+
+- key: ore_void              # 虚空结晶（极稀有，只在深荒）
+  category: ore
+  volume: 10.0
+  basePrice: 2440
+  refine: { batch: 100, outputs: { shade_palladium: 10, void_crystal: 20 } }

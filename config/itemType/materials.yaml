@@ -1,0 +1,8 @@
+# 可购材料（工程决定 4）：《技能与配方全表》2.2 的配比要用到，M2 只能向 NPC 买（卖价再 × 1.3，5.6）。
+# 电路板、合金构件、推进剂为行星中级品（《经济与产业设计》1.6：400 币、1 m³）；
+# 陶瓷基体、磁约束液为中间材料（3.3 简单反应产物），体积规格没写，取 1 m³（同行星中级品）。
+- { key: circuit_board, category: material, volume: 1, basePrice: 400 }     # 电路板
+- { key: alloy_component, category: material, volume: 1, basePrice: 400 }   # 合金构件
+- { key: propellant, category: material, volume: 1, basePrice: 400 }        # 推进剂
+- { key: ceramic_matrix, category: material, volume: 1, basePrice: 60 }     # 陶瓷基体
+- { key: magnetic_fluid, category: material, volume: 1, basePrice: 200 }    # 磁约束液

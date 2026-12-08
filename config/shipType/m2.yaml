@@ -1,0 +1,98 @@
+# M2 民用舰（《舰船与装备清单》1.2；属性取《舰船装配与战斗设计》1.3 表 A 对应舰级区间下限，
+# 表 B 民用舰行：锁定 30 km、4 s、3 个，能量池 / 回充 / CPU / 能源取同尺寸战舰下限的 50%）。
+# 舱位按 3.4：采矿护卫舰矿舱 5,000、采矿驳船矿舱 20,000，工业舰货舱 5,000 m³。
+# targetPrice 为目标基准价（《舰船装配与战斗设计》1.5、《经济与产业设计》2.2），最终基准价由配方算出（工程决定 5）。
+# 舰体加成 harvestYield：采集产量百分比；perLevel 为每级加成，不带 perLevel 的是固有加成（工程决定 7）。
+# 新角色出生送的“绑定掘蚁”用同一个 mining_ant，绑定记在物品行的 bound 字段上（M2 已拍板的问题 3）。
+- key: mining_ant            # 掘蚁：采矿护卫舰
+  class: frigate
+  harvestOnly: true
+  slots: { weapon: 2, active: 2, passive: 2, rig: 2 }
+  attributes:
+    shieldHp: 350
+    shieldRechargeTime: 300
+    armorHp: 350
+    structureHp: 350
+    energyMax: 125
+    energyRegen: 1.25
+    maxSpeed: 300
+    mass: 1000
+    agility: 1
+    alignTime: 3
+    warpSpeed: 6
+    lockRange: 30000
+    lockTimeBase: 4
+    maxLocks: 3
+    signature: 30
+    cpu: 60
+    power: 23
+    cargo: 150
+  holds: { ore: 5000 }
+  bonuses:
+    - { attr: harvestYield, op: pct, value: 5, perLevel: true }
+    - { attr: harvestYield, op: pct, value: 50 }
+  model: 掘蚁_玄穹
+  lengthM: 60
+  targetPrice: 50000
+  skins: { xuanqiong: 掘蚁_玄穹, yaoguang: 掘蚁_曜光, nomos: 掘蚁_诺摩斯, oseria: 掘蚁_奥瑟里亚 }
+
+- key: deep_plow             # 深犁：采矿驳船
+  class: mining
+  harvestOnly: true
+  slots: { weapon: 3, active: 3, passive: 3, rig: 3 }
+  attributes:
+    shieldHp: 1500
+    shieldRechargeTime: 400
+    armorHp: 1000
+    structureHp: 2500
+    energyMax: 600
+    energyRegen: 5
+    maxSpeed: 80
+    mass: 40000
+    agility: 1
+    alignTime: 12
+    warpSpeed: 3
+    lockRange: 30000
+    lockTimeBase: 4
+    maxLocks: 3
+    signature: 200
+    cpu: 150
+    power: 350
+    cargo: 450
+  holds: { ore: 20000 }
+  bonuses:
+    - { attr: harvestYield, op: pct, value: 5, perLevel: true }
+    - { attr: harvestYield, op: pct, value: 100 }
+  model: 深犁_玄穹
+  lengthM: 250
+  targetPrice: 2500000
+  skins: { xuanqiong: 深犁_玄穹, yaoguang: 深犁_曜光, nomos: 深犁_诺摩斯, oseria: 深犁_奥瑟里亚 }
+
+- key: pack_beast            # 驮兽：工业舰（运货、小规模采矿）
+  class: industrial
+  slots: { weapon: 1, active: 3, passive: 4, rig: 3 }
+  attributes:
+    shieldHp: 600
+    shieldRechargeTime: 400
+    armorHp: 600
+    structureHp: 1500
+    energyMax: 600
+    energyRegen: 5
+    maxSpeed: 140
+    mass: 15000
+    agility: 1
+    alignTime: 8
+    warpSpeed: 3
+    lockRange: 30000
+    lockTimeBase: 4
+    maxLocks: 3
+    signature: 100
+    cpu: 150
+    power: 350
+    cargo: 5000
+  bonuses:
+    - { attr: cargo, op: pct, value: 5, perLevel: true }
+  model: 驮兽_玄穹
+  lengthM: 180
+  targetPrice: 400000
+  skins: { xuanqiong: 驮兽_玄穹, yaoguang: 驮兽_曜光, nomos: 驮兽_诺摩斯, oseria: 驮兽_奥瑟里亚 }

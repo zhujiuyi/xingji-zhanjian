@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadConfigPack } from '@xj/shared/config/pack';
+import { ITEM_ICON_DIR, itemIconPath, loadConfigPack, oreTextureName } from '@xj/shared/config/pack';
 import type { StarMap } from '@xj/shared/world/starMap';
 import { starVisual } from '@xj/shared/world/systemLayout';
 
@@ -53,6 +53,8 @@ for (const sys of Object.values(map.systems)) {
   textures.add(starVisual(sys.star));
 }
 for (const p of Object.values(map.planets)) textures.add(p.visual);
+// 小行星矿种贴图（M2）：矿种_<矿石中文名>
+for (const it of Object.values(pack.items)) if (it.category === 'ore') textures.add(oreTextureName(pack, it.key));
 for (const st of Object.values(pack.stations)) sceneModels.add(st.model);
 for (const m of sceneModels) {
   const rel = `models/${m}.glb`;
@@ -65,13 +67,19 @@ for (const t of textures) {
   else manifest.missing.push(`贴图/${t}.png`);
 }
 
-// 装备 PNG 图标：按模块中文名找文件，分尺寸的名字前缀挪到后面（“小型速射炮” → `速射炮_小型.png`，《技术方案》3.10）
+// 装备 PNG 图标：文件名由构建工具写进 ItemType.icon（“小型速射炮” → `速射炮_小型`，《技术方案》3.10）
 for (const m of Object.values(pack.modules)) {
-  const name = pack.names[m.key] ?? m.key;
-  const sized = /^(小型|中型|大型|轻型|标准|重型|旗舰)(.+)$/.exec(name);
-  const file = [name, ...(sized ? [`${sized[2]}_${sized[1]}`] : [])].find((c) => existsSync(join(src, '图标/装备', `${c}.png`)));
+  const file = pack.items[m.key]?.icon;
   const rel = `icons/modules/${m.key}.png`;
   if (file && copy(join(src, '图标/装备', `${file}.png`), rel)) manifest.icons[`装备/${m.key}`] = rel;
+}
+
+// 物品 PNG 图标（M2：矿石、矿物、材料、蓝图、货箱），图标键 `物品/<物品 key>`
+for (const it of Object.values(pack.items)) {
+  if (ITEM_ICON_DIR[it.category] !== '物品') continue;
+  const rel = `icons/items/${it.key}.png`;
+  if (copy(join(src, '图标', itemIconPath(it) + '.png'), rel)) manifest.icons[`物品/${it.key}`] = rel;
+  else manifest.missing.push(`图标/${itemIconPath(it)}.png`);
 }
 
 // 界面和舰级 SVG 图标（全部）

@@ -3,15 +3,28 @@ import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
 import { computeShipAttributes, M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
 import type { Fail } from '@xj/shared/protocol/errors';
 import type { Db, Queryable } from '../db/db';
-import type { ItemRow, ShipRow } from '../db/rows';
+import type { ItemRow, LocationType, ShipRow } from '../db/rows';
 import { createItem, ledger, locKey, lockItems } from '../db/repos/itemRepo';
 import { createFittedShip } from '../db/repos/shipRepo';
+import type { ItemLedgerCode } from '../economy/ledgerCodes';
 import { KeyedQueue } from '../util/keyedQueue';
 
 /** 空间站所在星系和星域（由星图提供）。 */
 export type StationLocator = (stationId: number) => { systemId: number; regionId: number } | null;
 
-export type AssetCode = 'MOVE' | 'SPLIT' | 'STACK' | 'PACK' | 'ASSEMBLE' | 'TRASH' | 'GM' | 'CREATE' | 'FIT' | 'UNFIT' | 'DESTROY';
+/** 物品流水代码（M1 + M2 工程决定 11）。 */
+export type AssetCode = ItemLedgerCode;
+
+/** 托管位置（M2）：订单、合同、密封货箱、生产作业。 */
+export type EscrowLoc = { type: 'order' | 'contract' | 'crate' | 'industry'; id: number };
+/** NPC 一方物品的 owner_id（owner_type = 'npc'）。 */
+export const NPC_OWNER_ID = 0;
+
+/** 容器引用 → item 表的 location_type / location_id。 */
+export function locParts(loc: LocationRef): { lt: LocationType; lid: number } {
+  if (loc.kind === 'hangar') return { lt: 'hangar', lid: loc.stationId };
+  return { lt: loc.kind, lid: loc.shipId };
+}
 
 export class AssetError extends Error {
   constructor(readonly fail: Fail) {
@@ -47,8 +60,19 @@ export class AssetService {
     return this.pack.items[typeKey]?.volume ?? 1;
   }
 
+  /** 可堆叠（蓝图、密封货箱不可堆叠，移动和托管时保留物品编号，工程决定 12）。 */
+  stackable(typeKey: string): boolean {
+    return this.pack.items[typeKey]?.stackable ?? true;
+  }
+
   private cargoCapacity(ship: ShipRow): number {
     return this.pack.ships[ship.type_key]?.attributes.cargo ?? 0;
+  }
+
+  /** 舰船某个舱的容量（m³）：货舱 = attributes.cargo，矿舱 = holds.ore（没有为 0）。 */
+  holdCapacity(ship: ShipRow, kind: 'cargo' | 'oreHold'): number {
+    if (kind === 'cargo') return this.cargoCapacity(ship);
+    return this.pack.ships[ship.type_key]?.holds?.ore ?? 0;
   }
 
   hpMax(ship: ShipRow, fittedKeys: string[] = []) {
@@ -88,20 +112,21 @@ export class AssetService {
   locOfItem(it: ItemRow): LocationRef | null {
     if (it.location_type === 'hangar') return { kind: 'hangar', stationId: it.location_id };
     if (it.location_type === 'cargo') return { kind: 'cargo', shipId: it.location_id };
+    if (it.location_type === 'oreHold') return { kind: 'oreHold', shipId: it.location_id };
     return null;
   }
 
   async lockOwnItem(q: Queryable, charId: number, here: number, itemId: number): Promise<ItemRow> {
     const [it] = await lockItems(q, [itemId]);
-    if (!it || it.owner_id !== charId) bail('NO_PERMISSION');
+    if (!it || it.owner_type !== 'character' || it.owner_id !== charId) bail('NO_PERMISSION');
     const loc = this.locOfItem(it!);
-    if (!loc) bail('INVALID_INPUT', { reason: 'fitted' });
+    if (!loc) bail('INVALID_INPUT', { reason: it!.location_type === 'fitted' ? 'fitted' : 'locked' });
     await this.checkLocation(q, charId, here, loc!);
     return it!;
   }
 
-  private async usedVolume(q: Queryable, shipId: number): Promise<number> {
-    const rows = await q.query<ItemRow>(`select * from item where location_type = 'cargo' and location_id = $1`, [shipId]);
+  private async usedVolume(q: Queryable, shipId: number, lt: 'cargo' | 'oreHold' = 'cargo'): Promise<number> {
+    const rows = await q.query<ItemRow>(`select * from item where location_type = $2 and location_id = $1`, [shipId, lt]);
     return rows.reduce((s, r) => s + r.quantity * this.unitVolume(r.type_key), 0);
   }
 
@@ -115,8 +140,20 @@ export class AssetService {
     code: AssetCode,
     from: string | null,
   ): Promise<number> {
-    const lt = loc.kind === 'hangar' ? 'hangar' : 'cargo';
-    const lid = loc.kind === 'hangar' ? loc.stationId : loc.shipId;
+    const { lt, lid } = locParts(loc);
+    if (!this.stackable(proto.type_key)) {
+      // 不可堆叠：每件一行，不合并
+      let last = 0;
+      for (let i = 0; i < qty; i++) {
+        const it = await createItem(
+          q,
+          { typeKey: proto.type_key, quantity: 1, ownerId: charId, locationType: lt, locationId: lid, packaged: proto.packaged, bound: proto.bound },
+          code,
+        );
+        last = it.id;
+      }
+      return last;
+    }
     const [same] = await q.query<ItemRow>(
       `select * from item where owner_type = 'character' and owner_id = $1 and location_type = $2 and location_id = $3
          and type_key = $4 and packaged = $5 and bound = $6 order by id limit 1 for update`,
@@ -136,16 +173,164 @@ export class AssetService {
   }
 
   /** 从一堆里取走 qty 件（取完就删行）。 */
-  async takeFrom(q: Queryable, it: ItemRow, qty: number, code: AssetCode, to: string | null): Promise<void> {
+  async takeFrom(q: Queryable, it: ItemRow, qty: number, code: AssetCode, to: string | null, ref?: { type: string; id: number }): Promise<void> {
     if (qty === it.quantity) await q.query(`delete from item where id = $1`, [it.id]);
     else await q.query(`update item set quantity = quantity - $2, updated_at = $3 where id = $1`, [it.id, qty, Date.now()]);
-    await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -qty, ownerId: it.owner_id, from: locKey(it.location_type, it.location_id), to, code });
+    await ledger(q, {
+      itemId: it.id,
+      typeKey: it.type_key,
+      delta: -qty,
+      ownerId: it.owner_id,
+      from: locKey(it.location_type, it.location_id),
+      to,
+      code,
+      refType: ref?.type,
+      refId: ref?.id,
+    });
   }
 
   async ensureCargoSpace(q: Queryable, ship: ShipRow, addVolume: number): Promise<void> {
     const cap = this.cargoCapacity(ship);
     const used = await this.usedVolume(q, ship.id);
     if (used + addVolume > cap + 1e-9) bail('CARGO_FULL', { need: addVolume, free: Math.max(0, cap - used) });
+  }
+
+  /**
+   * 往舰船的货舱或矿舱放 qty 件 typeKey 之前的校验：矿舱只收矿石（INVALID_INPUT {reason: 'oreOnly'}），
+   * 没有矿舱的船回 INVALID_INPUT {reason: 'noOreHold'}；超出容量回 CARGO_FULL。机库不限。
+   */
+  async ensureRoom(q: Queryable, ship: ShipRow, loc: LocationRef, typeKey: string, qty: number): Promise<void> {
+    if (loc.kind === 'hangar') return;
+    const vol = qty * this.unitVolume(typeKey);
+    if (loc.kind === 'cargo') return this.ensureCargoSpace(q, ship, vol);
+    if (this.pack.items[typeKey]?.category !== 'ore') bail('INVALID_INPUT', { reason: 'oreOnly' });
+    const cap = this.holdCapacity(ship, 'oreHold');
+    if (cap <= 0) bail('INVALID_INPUT', { reason: 'noOreHold' });
+    const used = await this.usedVolume(q, ship.id, 'oreHold');
+    if (used + vol > cap + 1e-9) bail('CARGO_FULL', { need: vol, free: Math.max(0, cap - used) });
+  }
+
+  // —— 托管与 NPC（M2）——
+
+  /** 能否进订单、合同托管：绑定物品、未打包的舰船、密封货箱、配置里不可交易的物品都不行。 */
+  assertTradable(it: ItemRow): void {
+    const t = this.pack.items[it.type_key];
+    const bad =
+      it.bound || !t || !t.tradable || t.category === 'crate' || (t.category === 'ship' && !it.packaged) || !!this.pack.ships[it.type_key]?.bound;
+    if (bad) bail('INVALID_INPUT', { reason: 'notTradable' });
+  }
+
+  /**
+   * 把一堆里的 qty 件换到 dest 位置、owner 名下（事务内，调用方已对 it 加锁）。
+   * - 整堆移动且（不合并或没有可合并的堆）：原行就地改位置和所有者，保留编号；
+   * - 否则：从原堆扣 qty（取完删行），合并进目标堆（merge 且可堆叠）或新建一行。
+   * 流水：原所有者 −qty、新所有者 +qty 各一条（同一 ref）。返回目标行。
+   */
+  private async transfer(
+    q: Queryable,
+    it: ItemRow,
+    qty: number,
+    dest: { type: LocationType; id: number },
+    owner: { type: string; id: number },
+    code: AssetCode,
+    opts: { merge: boolean; ref?: { type: string; id: number } },
+  ): Promise<ItemRow> {
+    if (!Number.isInteger(qty) || qty < 1 || qty > it.quantity) bail('INVALID_INPUT', { field: 'quantity' });
+    const fromKey = locKey(it.location_type, it.location_id);
+    const toKey = locKey(dest.type, dest.id);
+    const ref = { refType: opts.ref?.type, refId: opts.ref?.id };
+    const now = Date.now();
+    let target: ItemRow | undefined;
+    if (opts.merge && this.stackable(it.type_key)) {
+      [target] = await q.query<ItemRow>(
+        `select * from item where owner_type = $1 and owner_id = $2 and location_type = $3 and location_id = $4
+           and type_key = $5 and packaged = $6 and bound = $7 and id <> $8 order by id limit 1 for update`,
+        [owner.type, owner.id, dest.type, dest.id, it.type_key, it.packaged, it.bound, it.id],
+      );
+    }
+    const plus = (row: ItemRow) => ledger(q, { itemId: row.id, typeKey: row.type_key, delta: qty, ownerId: owner.id, from: fromKey, to: toKey, code, ...ref });
+    if (!target && qty === it.quantity) {
+      const [row] = await q.query<ItemRow>(
+        `update item set location_type = $2, location_id = $3, owner_type = $4, owner_id = $5, updated_at = $6 where id = $1 returning *`,
+        [it.id, dest.type, dest.id, owner.type, owner.id, now],
+      );
+      await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -qty, ownerId: it.owner_id, from: fromKey, to: toKey, code, ...ref });
+      await plus(row);
+      return row;
+    }
+    await this.takeFrom(q, it, qty, code, toKey, opts.ref);
+    if (target) {
+      const [row] = await q.query<ItemRow>(`update item set quantity = quantity + $2, updated_at = $3 where id = $1 returning *`, [target.id, qty, now]);
+      await plus(row);
+      return row;
+    }
+    const [row] = await q.query<ItemRow>(
+      `insert into item (type_key, quantity, owner_type, owner_id, location_type, location_id, packaged, bound, created_at, updated_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9) returning *`,
+      [it.type_key, qty, owner.type, owner.id, dest.type, dest.id, it.packaged, it.bound, now],
+    );
+    await plus(row);
+    return row;
+  }
+
+  /**
+   * 把 qty 件放进托管位置（订单、合同、密封货箱、生产作业），所有者不变（工程决定 21）。不合并；返回托管中的物品行
+   * （整堆或不可堆叠时就是原行，编号不变）。订单、合同、货箱要求可交易（否则 INVALID_INPUT {reason: 'notTradable'}）。
+   * 默认流水代码：order / contract → ESCROW_IN，crate → CRATE_PACK，industry → JOB。调用方须已对 item 加锁。
+   */
+  async lockToEscrow(q: Queryable, item: ItemRow, qty: number, loc: EscrowLoc, code?: AssetCode): Promise<ItemRow> {
+    if (loc.type !== 'industry') this.assertTradable(item);
+    const c: AssetCode = code ?? (loc.type === 'crate' ? 'CRATE_PACK' : loc.type === 'industry' ? 'JOB' : 'ESCROW_IN');
+    return this.transfer(q, item, qty, { type: loc.type, id: loc.id }, { type: item.owner_type, id: item.owner_id }, c, { merge: false, ref: loc });
+  }
+
+  /**
+   * 从托管位置放出 qty 件到 to（机库、货舱、矿舱），归 newOwnerId（角色）名下。可堆叠的与目标同类堆合并；
+   * 不可堆叠的保留编号。放进货舱、矿舱时校验容量和“矿舱只收矿石”。返回目标物品编号。调用方须已对 item 加锁。
+   */
+  async releaseFromEscrow(q: Queryable, item: ItemRow, qty: number, to: LocationRef, newOwnerId: number, code: AssetCode): Promise<number> {
+    if (to.kind !== 'hangar') {
+      const [ship] = await q.query<ShipRow>(`select * from ship where id = $1 for update`, [to.shipId]);
+      if (!ship) bail('INVALID_INPUT', { field: 'to' });
+      await this.ensureRoom(q, ship!, to, item.type_key, qty);
+    }
+    const { lt, lid } = locParts(to);
+    const row = await this.transfer(q, item, qty, { type: lt, id: lid }, { type: 'character', id: newOwnerId }, code, {
+      merge: true,
+      ref: { type: item.location_type, id: item.location_id },
+    });
+    return row.id;
+  }
+
+  /**
+   * 凭空生成 NPC 一方的物品（工程决定 15：NPC 卖单回补，流水 NPC_SUPPLY），owner_type = 'npc'。
+   * loc 一般是 { type: 'order', id: 订单号 }。不可堆叠的物品每次只能生成 1 件。
+   */
+  async createNpcItem(
+    q: Queryable,
+    typeKey: string,
+    qty: number,
+    loc: { type: LocationType; id: number },
+    code: 'NPC_SUPPLY' = 'NPC_SUPPLY',
+    ownerId = NPC_OWNER_ID,
+  ): Promise<ItemRow> {
+    const t = this.pack.items[typeKey];
+    if (!t) throw new Error(`未知物品 ${typeKey}`);
+    if (!Number.isInteger(qty) || qty < 1) throw new Error(`数量必须是正整数：${qty}`);
+    if (!t.stackable && qty !== 1) throw new Error(`不可堆叠物品 ${typeKey} 每次只能生成 1 件`);
+    return createItem(
+      q,
+      { typeKey, quantity: qty, ownerType: 'npc', ownerId, locationType: loc.type, locationId: loc.id, packaged: t.category === 'ship', bound: false },
+      code,
+    );
+  }
+
+  /** 玩家卖给 NPC 的物品进 NPC 物资库（location npcStock = 星域编号，owner npc），可堆叠的合并。默认流水 NPC_BUY。调用方须已对 item 加锁。 */
+  async toNpcStock(q: Queryable, item: ItemRow, qty: number, regionId: number, code: AssetCode = 'NPC_BUY'): Promise<void> {
+    await this.transfer(q, item, qty, { type: 'npcStock', id: regionId }, { type: 'npc', id: NPC_OWNER_ID }, code, {
+      merge: true,
+      ref: { type: item.location_type, id: item.location_id },
+    });
   }
 
   // —— 查询 ——
@@ -157,13 +342,13 @@ export class AssetService {
   async list(charId: number, loc: LocationRef): Promise<Fail | InventoryView> {
     try {
       let ship: ShipRow | null = null;
-      if (loc.kind === 'cargo') {
+      if (loc.kind !== 'hangar') {
         const [s] = await this.db.query<ShipRow>(`select * from ship where id = $1`, [loc.shipId]);
         if (!s || s.owner_character_id !== charId) return { code: 'NO_PERMISSION' };
+        if (loc.kind === 'oreHold' && this.holdCapacity(s, 'oreHold') <= 0) return { code: 'INVALID_INPUT', params: { reason: 'noOreHold' } };
         ship = s;
       }
-      const lt = loc.kind === 'hangar' ? 'hangar' : 'cargo';
-      const lid = loc.kind === 'hangar' ? loc.stationId : loc.shipId;
+      const { lt, lid } = locParts(loc);
       const rows = await this.db.query<ItemRow>(
         `select * from item where owner_type = 'character' and owner_id = $1 and location_type = $2 and location_id = $3 order by id`,
         [charId, lt, lid],
@@ -186,7 +371,7 @@ export class AssetService {
         ]);
         ships = await Promise.all(srows.map((s) => this.shipView(s, charId)));
       }
-      return { location: loc, items, ships, capacity: ship ? this.cargoCapacity(ship) : null, used };
+      return { location: loc, items, ships, capacity: ship ? this.holdCapacity(ship, loc.kind === 'oreHold' ? 'oreHold' : 'cargo') : null, used };
     } catch (e) {
       if (e instanceof AssetError) return e.fail;
       throw e;
@@ -247,9 +432,15 @@ export class AssetService {
       if (JSON.stringify(fromLoc) === JSON.stringify(to)) return null;
       if (ship) {
         if (it.packaged && this.pack.items[it.type_key]?.category === 'ship' && ship.id === it.location_id) bail('INVALID_INPUT');
-        await this.ensureCargoSpace(q, ship, n * this.unitVolume(it.type_key));
+        await this.ensureRoom(q, ship, to, it.type_key, n);
       }
-      const toKey = locKey(to.kind === 'hangar' ? 'hangar' : 'cargo', to.kind === 'hangar' ? to.stationId : to.shipId);
+      const { lt, lid } = locParts(to);
+      if (!this.stackable(it.type_key)) {
+        // 不可堆叠：只改位置，保留编号（工程决定 12）
+        await this.transfer(q, it, n, { type: lt, id: lid }, { type: 'character', id: charId }, 'MOVE', { merge: false });
+        return null;
+      }
+      const toKey = locKey(lt, lid);
       await this.takeFrom(q, it, n, 'MOVE', toKey);
       await this.putInto(q, charId, it, n, to, 'MOVE', locKey(it.location_type, it.location_id));
       return null;
@@ -276,6 +467,7 @@ export class AssetService {
   stack(charId: number, targetId: number, sourceIds: number[]): Promise<Fail | null> {
     return this.runOp(charId, async (q, here) => {
       const target = await this.lockOwnItem(q, charId, here, targetId);
+      if (!this.stackable(target.type_key)) bail('INVALID_INPUT', { reason: 'notStackable' });
       const ids = [...new Set(sourceIds)].filter((i) => i !== targetId);
       const sources = await lockItems(q, ids);
       if (sources.length !== ids.length) bail('INVALID_INPUT', { field: 'sourceIds' });
@@ -309,7 +501,7 @@ export class AssetService {
       if (s.pilot_character_id != null) bail('INVALID_INPUT', { reason: 'activeShip' });
       const [fit] = await q.query(`select 1 from ship_fitting where ship_id = $1 limit 1`, [shipId]);
       if (fit) bail('INVALID_INPUT', { reason: 'fitted' });
-      const [cargo] = await q.query(`select 1 from item where location_type = 'cargo' and location_id = $1 limit 1`, [shipId]);
+      const [cargo] = await q.query(`select 1 from item where location_type in ('cargo', 'oreHold') and location_id = $1 limit 1`, [shipId]);
       if (cargo) bail('INVALID_INPUT', { reason: 'cargoNotEmpty' });
       const max = this.hpMax(s);
       const full = s.shield_hp >= max.shield - 1e-6 && s.armor_hp >= max.armor - 1e-6 && s.structure_hp >= max.structure - 1e-6;

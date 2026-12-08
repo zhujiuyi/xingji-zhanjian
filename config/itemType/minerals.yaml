@@ -1,0 +1,9 @@
+# 矿物（《经济与产业设计》1.2），精炼产物，体积一律 0.01 m³/单位。NPC 商人可买可卖。
+- { key: grey_iron, category: mineral, volume: 0.01, basePrice: 2 }            # 灰铁
+- { key: red_copper, category: mineral, volume: 0.01, basePrice: 6 }           # 赤铜
+- { key: silicon_crystal, category: mineral, volume: 0.01, basePrice: 18 }     # 硅晶
+- { key: cobalt_silver, category: mineral, volume: 0.01, basePrice: 60 }       # 钴银
+- { key: iridium_tungsten, category: mineral, volume: 0.01, basePrice: 200 }   # 铱钨
+- { key: glow_titanium, category: mineral, volume: 0.01, basePrice: 800 }      # 辉钛
+- { key: shade_palladium, category: mineral, volume: 0.01, basePrice: 2500 }   # 幽钯
+- { key: void_crystal, category: mineral, volume: 0.01, basePrice: 15000 }     # 虚晶

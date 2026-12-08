@@ -8,10 +8,13 @@ import {
   type SlotKind,
   type SlotRef,
 } from '@xj/shared/formulas/fitting';
+import type { LayerHp } from '@xj/shared/formulas/combat';
+import { DEFAULT_REPAIR, repairCost } from '@xj/shared/formulas/economy';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { bail, type AssetService } from '../asset/assetService';
 import type { Db, Queryable } from '../db/db';
 import { createItem, ledger, locKey } from '../db/repos/itemRepo';
+import { addBalance } from '../db/repos/walletRepo';
 import type { SavedFittingRow, ShipRow } from '../db/rows';
 
 export interface SavedFitting {
@@ -98,9 +101,9 @@ export class FittingService {
     ]);
     if (!row) bail('INVALID_INPUT', { reason: 'slotEmpty' });
     const [it] = await q.query<{ id: number; type_key: string }>(`select id, type_key from item where id = $1 for update`, [row.item_id]);
-    if (to.kind === 'cargo') {
+    if (to.kind !== 'hangar') {
       const target = await this.assets.checkLocation(q, charId, ship.station_id!, to);
-      await this.assets.ensureCargoSpace(q, target!, this.assets.unitVolume(it.type_key));
+      await this.assets.ensureRoom(q, target!, to, it.type_key, 1);
     }
     await q.query(`delete from ship_fitting where ship_id = $1 and slot_type = $2 and slot_index = $3`, [ship.id, slot.kind, slot.index]);
     await q.query(`delete from item where id = $1`, [it.id]);
@@ -209,12 +212,37 @@ export class FittingService {
     });
   }
 
-  /** 修理：M1 免费修满（已拍板，M2 再定价）。 */
-  repair(charId: number, shipId: number): Promise<Fail | null> {
+  /** 舰船的维修费（S18，“已拍板的问题”1）和满血血量。常数读 pack.economy.repair，缺失时用默认值。 */
+  private async repairCostOf(q: Queryable, ship: ShipRow): Promise<{ cost: number; max: LayerHp }> {
+    const slots = await this.slotsOf(ship.id, q);
+    const max = this.assets.hpMax(ship, SLOT_KINDS.flatMap((k) => slots[k]).filter((x): x is string => !!x));
+    const hp = { shield: ship.shield_hp, armor: ship.armor_hp, structure: ship.structure_hp };
+    const k = { repair: this.pack.economy?.repair ?? DEFAULT_REPAIR };
+    return { cost: repairCost(this.pack.ships[ship.type_key], hp, max, k), max };
+  }
+
+  /** 维修报价：自有、停靠中的舰船。满血（或只缺护盾）为 0。 */
+  async repairQuote(charId: number, shipId: number): Promise<Fail | { cost: number }> {
+    const [ship] = await this.db.query<ShipRow>(`select * from ship where id = $1`, [shipId]);
+    if (!ship || ship.owner_character_id !== charId) return { code: 'NO_PERMISSION' };
+    if (ship.station_id == null) return { code: 'NOT_DOCKED' };
+    return { cost: (await this.repairCostOf(this.db, ship)).cost };
+  }
+
+  /**
+   * 修理（M2 收费，回收代码 S18）：只对停在当前站的自有舰船；canRepairAt 判断当前站有没有“维修”服务
+   * （没有回 INVALID_INPUT {reason: 'noRepairService'}）。修满三层血量，扣维修费；余额不足回
+   * NOT_ENOUGH_MONEY {need}，不修。满血免费。at = 流水时间（经济模块传 game.now()）。
+   */
+  repair(charId: number, shipId: number, opts: { canRepairAt?: (stationId: number) => boolean; at?: number } = {}): Promise<Fail | { cost: number }> {
     return this.assets.runOp(charId, async (q, here) => {
+      if (opts.canRepairAt && !opts.canRepairAt(here)) bail('INVALID_INPUT', { reason: 'noRepairService' });
       const ship = await this.ownShipHere(q, charId, here, shipId);
-      const slots = await this.slotsOf(shipId, q);
-      const max = this.assets.hpMax(ship, SLOT_KINDS.flatMap((k) => slots[k]).filter((x): x is string => !!x));
+      const { cost, max } = await this.repairCostOf(q, ship);
+      if (cost > 0) {
+        const bal = await addBalance(q, 'character', charId, -cost, 'S18', { type: 'ship', id: shipId }, opts.at);
+        if (bal == null) bail('NOT_ENOUGH_MONEY', { need: cost });
+      }
       await q.query(`update ship set shield_hp = $2, armor_hp = $3, structure_hp = $4, updated_at = $5 where id = $1`, [
         shipId,
         max.shield,
@@ -222,7 +250,7 @@ export class FittingService {
         max.structure,
         Date.now(),
       ]);
-      return null;
+      return { cost };
     });
   }
 }

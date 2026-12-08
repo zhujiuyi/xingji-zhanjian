@@ -1,0 +1,13 @@
+# M2 采集模块（《经济与产业设计》2.2；工程决定 7）。
+# 通用尺寸（U），任何舰级都能装；装在武器槽。每循环产量 12 m³、循环 60 s、射程 10 km、CPU 25、能源 2、不耗能量。
+# 目标价 2 万（《技能与配方全表》2.3 通用标准型）。改进型、深层采矿器要 4 级以上技能，M2 不进配置（工程决定 1）。
+- key: miner_std             # 采矿器
+  family: miner
+  size: U
+  targetPrice: 20000
+  slotType: weapon
+  cpu: 25
+  power: 2
+  cycleTime: 60
+  energyCost: 0
+  harvest: { m3: 12, range: 10000 }

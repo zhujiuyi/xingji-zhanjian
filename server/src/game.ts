@@ -576,8 +576,7 @@ export class GameServer {
         if (!r) s.shipId = num('shipId');
         return this.after(s, r, ['ships']);
       }
-      case MsgType.RepairShip:
-        return this.after(s, await this.fitting.repair(charId, num('shipId')), ['ships']);
+      // RepairShip 由经济模块注册的处理器接管（M2 收费修理）
       case MsgType.DevCommand:
         return ok(await this.dev(s, sys, ship, p as unknown as DevCommandPayload));
       default:

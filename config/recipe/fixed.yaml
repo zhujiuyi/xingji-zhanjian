@@ -1,0 +1,13 @@
+# 手工配方：优先级高于 generated.yaml（同 key 时覆盖生成结果，M2 工程决定 5）。
+# 长戟用《经济与产业设计》4.1 的标准型巡洋舰示例配方：材料 734,000 → 基准价 807,400；时间按 4.7 巡洋舰 5 小时。
+- key: long_ji
+  product: long_ji
+  inputs:
+    grey_iron: 100000
+    red_copper: 25000
+    silicon_crystal: 8000
+    cobalt_silver: 2000
+    iridium_tungsten: 400
+    glow_titanium: 50
+  outputQuantity: 1
+  timeS: 18000

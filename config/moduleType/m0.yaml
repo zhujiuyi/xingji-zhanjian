@@ -1,9 +1,10 @@
 # M0 模块。武器基准取《舰船装配与战斗设计》5.4、5.5（小型为基准，中型按尺寸换算）；
 # 防御和推进模块按 3.5（数值暂定）。动能炮标准弹：动能 70% + 爆破 30%。
+# targetPrice 为目标基准价（《技能与配方全表》2.3：小型 5,000、中型 3 万），最终基准价由配方算出（M2 工程决定 5）。
 - key: rapid_gun_s           # 小型速射炮
   family: turret
   size: S
-  basePrice: 5000
+  targetPrice: 5000
   slotType: weapon
   cpu: 10
   power: 8
@@ -18,7 +19,7 @@
 - key: rapid_gun_m           # 中型速射炮
   family: turret
   size: M
-  basePrice: 25000
+  targetPrice: 30000
   slotType: weapon
   cpu: 25
   power: 110
@@ -33,7 +34,7 @@
 - key: missile_light         # 轻型导弹发射器
   family: missile
   size: S
-  basePrice: 5000
+  targetPrice: 5000
   slotType: weapon
   cpu: 20
   power: 6
@@ -45,7 +46,7 @@
 - key: missile_standard      # 标准导弹发射器
   family: missile
   size: M
-  basePrice: 25000
+  targetPrice: 30000
   slotType: weapon
   cpu: 40
   power: 90
@@ -57,7 +58,7 @@
 - key: shield_extender_s     # 小型护盾扩展器
   family: shieldExtender
   size: S
-  basePrice: 5000
+  targetPrice: 5000
   slotType: passive
   cpu: 15
   power: 10
@@ -68,7 +69,7 @@
 - key: shield_extender_m     # 中型护盾扩展器
   family: shieldExtender
   size: M
-  basePrice: 25000
+  targetPrice: 30000
   slotType: passive
   cpu: 30
   power: 80
@@ -79,7 +80,7 @@
 - key: armor_plate_s         # 小型装甲板
   family: armorPlate
   size: S
-  basePrice: 5000
+  targetPrice: 5000
   slotType: passive
   cpu: 10
   power: 10
@@ -90,7 +91,7 @@
 - key: armor_plate_m         # 中型装甲板
   family: armorPlate
   size: M
-  basePrice: 25000
+  targetPrice: 30000
   slotType: passive
   cpu: 20
   power: 100
@@ -101,7 +102,7 @@
 - key: afterburner_s         # 小型推进加力器（速度 +120%，《舰船装配与战斗设计》3.5）
   family: afterburner
   size: S
-  basePrice: 5000
+  targetPrice: 5000
   limitGroup: propulsion
   slotType: active
   cpu: 15
@@ -114,7 +115,7 @@
 - key: afterburner_m         # 中型推进加力器
   family: afterburner
   size: M
-  basePrice: 25000
+  targetPrice: 30000
   limitGroup: propulsion
   slotType: active
   cpu: 25

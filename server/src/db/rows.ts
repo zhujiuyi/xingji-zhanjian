@@ -27,6 +27,8 @@ export interface CharacterRow {
   security_status: number;
   last_free_ship_at: number | null;
   delete_requested_at: number | null;
+  /** 审计冻结市场、合同操作的时间（M2 工程决定 25；null = 未冻结） */
+  trade_frozen_at?: number | null;
   created_at: number;
   updated_at: number;
 }
@@ -55,7 +57,12 @@ export interface ShipRow {
   updated_at: number;
 }
 
-export type LocationType = 'hangar' | 'cargo' | 'fitted';
+/**
+ * 物品位置（item.location_type）。M2 新增：oreHold（矿舱，= ship.id）、order（订单托管，= 订单号）、
+ * contract（合同托管，= 合同号）、crate（装进密封货箱，= 货箱物品编号）、industry（生产作业锁定，= 作业号）、
+ * npcStock（NPC 物资库，= 星域编号）。
+ */
+export type LocationType = 'hangar' | 'cargo' | 'fitted' | 'oreHold' | 'order' | 'contract' | 'crate' | 'industry' | 'npcStock';
 
 export interface ItemRow {
   id: number;
