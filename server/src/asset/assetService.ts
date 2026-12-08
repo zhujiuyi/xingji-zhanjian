@@ -150,11 +150,18 @@ export class AssetService {
 
   // —— 查询 ——
 
+  /**
+   * 只读查看容器：任何空间站里自己的机库、自己舰船的货舱（含太空中的当前座舰）。
+   * 只能看不能动——实际操作仍要求停靠在同一空间站（op 里校验）。
+   */
   async list(charId: number, loc: LocationRef): Promise<Fail | InventoryView> {
     try {
-      const w = await whereIs(this.db, charId);
-      if (w.docked == null) return { code: 'NOT_DOCKED' };
-      const ship = await this.checkLocation(this.db, charId, w.docked, loc);
+      let ship: ShipRow | null = null;
+      if (loc.kind === 'cargo') {
+        const [s] = await this.db.query<ShipRow>(`select * from ship where id = $1`, [loc.shipId]);
+        if (!s || s.owner_character_id !== charId) return { code: 'NO_PERMISSION' };
+        ship = s;
+      }
       const lt = loc.kind === 'hangar' ? 'hangar' : 'cargo';
       const lid = loc.kind === 'hangar' ? loc.stationId : loc.shipId;
       const rows = await this.db.query<ItemRow>(

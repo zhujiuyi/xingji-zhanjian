@@ -1,0 +1,275 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import type { ItemView, LocationRef, ShipView } from '@xj/shared/asset/types';
+import { loadConfigPack } from '@xj/shared/config/pack';
+import type { FittedSlots } from '@xj/shared/formulas/fitting';
+import { MsgType } from '@xj/shared/protocol/messages';
+import * as act from '../../game/actions';
+import { ensureContainer, locKey, useInventory, type ContainerEntry, type Send } from '../../state/inventory';
+import { useUi } from '../../state/store';
+import { fitToFirstSlot, normalizeSlots } from '../fitting/fittingLogic';
+import { canStack, planDrop, runDrop, useDrag, type DropTarget } from './dragDrop';
+import { QuantityDialog } from './QuantityDialog';
+import { ConfirmDialog, InfoDialog, PopupMenu, factionName, type MenuEntry, type MenuState } from './widgets';
+
+const pack = loadConfigPack();
+const LATER = '后续版本';
+
+/** 查询：失败不弹提示（窗口里自己显示原因）。 */
+export const query: Send = (t, p) => act.conn.request(t, p);
+/** 操作：失败时 act.req 已在屏幕上方提示中文原因。 */
+export const send: Send = (t, p) => act.req(t, p);
+
+export const nameOf = (typeKey: string): string => pack.names[typeKey] ?? typeKey;
+export const shipLabel = (s: ShipView): string => s.name || nameOf(s.typeKey);
+
+const toast = (text: string, kind: 'error' | 'info' = 'info') => useUi.getState().toast(text, kind);
+
+export function openWindow(k: 'inventory' | 'assets' | 'fitting'): void {
+  const w = useUi.getState().windows;
+  if (!w[k]) useUi.getState().set({ windows: { ...w, [k]: true } });
+}
+
+/** 数据版本：物品或舰船变化都要重新拉取容器。 */
+export const useInvVersion = (): number => useUi((s) => s.dataVersion.inventory + s.dataVersion.ships);
+
+/** 读取一个容器（按容器缓存，收到 DataChanged 或换了停靠站时重新拉取）。 */
+export function useContainer(loc: LocationRef | null): ContainerEntry | null {
+  const ver = useInvVersion();
+  const station = useUi((s) => s.location?.stationId ?? null);
+  const key = loc ? locKey(loc) : '';
+  const entry = useInventory((s) => (key ? s.containers[key] : undefined));
+  useEffect(() => {
+    if (loc) ensureContainer(loc, ver, query, String(station));
+  }, [key, ver, station]);
+  return entry ?? null;
+}
+
+/** 当前停靠站里自己的当前座舰（从机库数据里找）。 */
+export function activeShipHere(): ShipView | null {
+  const st = useUi.getState().location?.stationId;
+  if (st == null) return null;
+  return useInventory.getState().containers[locKey({ kind: 'hangar', stationId: st })]?.view?.ships.find((s) => s.active) ?? null;
+}
+
+/** 换船（BoardShip）：成功后把界面状态的当前舰船改过来。 */
+export async function boardShip(ship: ShipView): Promise<void> {
+  const r = await act.boardShip(ship.id);
+  if (r.ok) {
+    useUi.getState().set({ shipId: ship.id });
+    toast(`已换乘 ${shipLabel(ship)}`);
+  }
+}
+
+/** 装配到当前舰船：打开装配窗口，并装到第一个可用槽位（规则与双击浏览器相同）。 */
+export async function fitToCurrentShip(item: ItemView): Promise<void> {
+  openWindow('fitting');
+  const ship = activeShipHere();
+  if (!ship) return toast('当前舰船不在这个空间站', 'error');
+  const type = pack.ships[ship.typeKey];
+  const r = await query(MsgType.FittingsQuery);
+  if (!r.ok) return toast('读取装配失败', 'error');
+  const slots = normalizeSlots(type, (r.payload as { slots: FittedSlots | null }).slots);
+  const out = await fitToFirstSlot({ mode: 'real', ship: type, slots, shipId: ship.id, readOnly: null }, item.typeKey, item.id, pack, send);
+  if (out.ok) toast(`已装上 ${nameOf(item.typeKey)}`);
+  else if (out.reason) toast(out.reason, 'error');
+}
+
+type Dialog =
+  | { kind: 'qty'; title: string; max: number; initial?: number; okText: string; onOk: (n: number) => void }
+  | { kind: 'confirm'; title: string; text: ReactNode; okText: string; onOk: () => void }
+  | { kind: 'info'; typeKey: string; skin?: string | null; extra?: [string, ReactNode][] };
+
+/**
+ * 物品操作（仓库窗口、资产窗口共用）：右键菜单、数量框、销毁确认、查看信息、拖放。
+ * 返回的 elements 要渲染在窗口里。
+ */
+export function useItemActions() {
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+
+  /** 放下：按 planDrop 的结果发请求；Shift 拖动先弹数量框。 */
+  const drop = async (target: DropTarget, shift: boolean): Promise<void> => {
+    const d = useDrag.getState().drag;
+    useDrag.getState().set(null);
+    if (!d) return;
+    const actions = planDrop(d, target, shift);
+    for (const a of actions) if (a.kind === 'none' && a.reason) toast(a.reason, 'error');
+    await runDrop(actions, send, (a) =>
+      setDialog({
+        kind: 'qty',
+        title: `移动数量（${nameOf(d.kind === 'items' ? (d.items.find((i) => i.id === a.itemId)?.typeKey ?? '') : '')}）`,
+        max: a.max,
+        okText: '移动',
+        onOk: (n) => void runDrop([{ kind: 'move', itemId: a.itemId, quantity: n >= a.max ? null : n, to: a.to }], send),
+      }),
+    );
+  };
+
+  const trash = (items: ItemView[]) => {
+    if (!items.length) return;
+    const text =
+      items.length === 1 ? (
+        <>
+          确定销毁 <b>{nameOf(items[0].typeKey)}</b> × {items[0].quantity.toLocaleString()}？
+        </>
+      ) : (
+        <>确定销毁选中的 {items.length} 堆物品？</>
+      );
+    setDialog({
+      kind: 'confirm',
+      title: '销毁物品',
+      text: (
+        <>
+          {text}
+          <div style={{ color: 'var(--danger)', marginTop: 6 }}>销毁后无法找回。</div>
+        </>
+      ),
+      okText: '销毁',
+      onOk: async () => {
+        for (const it of items) if (!(await send(MsgType.ItemTrash, { itemId: it.id })).ok) break;
+      },
+    });
+  };
+
+  /** 物品右键菜单（3.7 物品行）。selected：当前多选（含被点的这堆时才算多选）。 */
+  const itemMenu = (e: React.MouseEvent, item: ItemView, o: { siblings: ItemView[]; selected: ItemView[]; readOnly?: string | null }) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const ro = o.readOnly ?? null;
+    const isShip = pack.items[item.typeKey]?.category === 'ship' || !!pack.ships[item.typeKey];
+    const isModule = !!pack.modules[item.typeKey];
+    const same = o.siblings.filter((s) => s.id !== item.id && canStack(s, item));
+    const multi = o.selected.length > 1 && o.selected.some((s) => s.id === item.id);
+    const entries: MenuEntry[] = [];
+    if (multi) {
+      const stackable = o.selected.filter((s) => s.id !== item.id && canStack(s, item));
+      entries.push({
+        group: 2,
+        label: `合并选中的同类（${stackable.length + 1} 堆）`,
+        disabled: ro ?? (stackable.length ? null : '选中的物品里没有可以和它合并的'),
+        run: () => void send(MsgType.ItemStack, { targetId: item.id, sourceIds: stackable.map((s) => s.id) }),
+      });
+    }
+    entries.push(
+      {
+        group: 2,
+        label: '拆分…',
+        disabled: ro ?? (item.quantity < 2 ? '数量只有 1，不能拆分' : null),
+        run: () =>
+          setDialog({
+            kind: 'qty',
+            title: `拆分 ${nameOf(item.typeKey)}（共 ${item.quantity.toLocaleString()}）`,
+            max: item.quantity - 1,
+            initial: Math.floor(item.quantity / 2),
+            okText: '拆分',
+            onOk: (n) => void send(MsgType.ItemSplit, { itemId: item.id, quantity: n }),
+          }),
+      },
+      {
+        group: 2,
+        label: '合并全部同类',
+        disabled: ro ?? (same.length ? null : '这个容器里没有其他同类堆叠'),
+        run: () => void send(MsgType.ItemStack, { targetId: item.id, sourceIds: same.map((s) => s.id) }),
+      },
+    );
+    if (isModule)
+      entries.push({
+        group: 2,
+        label: '装配到当前舰船',
+        disabled: ro ?? (activeShipHere() ? null : '当前舰船不在这个空间站'),
+        run: () => void fitToCurrentShip(item),
+      });
+    if (isShip && item.packaged)
+      entries.push({
+        group: 2,
+        label: '组装',
+        disabled: ro ?? (item.location.kind === 'hangar' ? null : '先把打包的舰船移到机库'),
+        run: () =>
+          void send(MsgType.ShipAssemble, { itemId: item.id }).then((r) => r.ok && toast(`已组装 ${nameOf(item.typeKey)}，在机库舰船栏里`)),
+      });
+    entries.push(
+      {
+        group: 3,
+        label: '查看信息',
+        run: () =>
+          setDialog({
+            kind: 'info',
+            typeKey: item.typeKey,
+            extra: [
+              ['数量', item.quantity.toLocaleString()],
+              ['总体积', `${(item.quantity * item.unitVolume).toLocaleString()} m³`],
+              ['状态', [item.packaged ? '打包' : '', item.bound ? '绑定（不能交易）' : ''].filter(Boolean).join('、') || '—'],
+            ],
+          }),
+      },
+      { group: 3, label: '在市场出售', disabled: LATER },
+      { group: 3, label: '查看市场详情', disabled: LATER },
+      { group: 3, label: '创建合同', disabled: LATER },
+      { group: 3, label: '修理', disabled: LATER },
+      {
+        group: 4,
+        label: multi ? `销毁选中的 ${o.selected.length} 堆…` : '销毁…',
+        disabled: ro,
+        run: () => trash(multi ? o.selected : [item]),
+        hint: 'Delete',
+      },
+    );
+    setMenu({ x: e.clientX, y: e.clientY, title: `${nameOf(item.typeKey)} × ${item.quantity.toLocaleString()}`, entries });
+  };
+
+  /** 机库里已组装舰船的右键菜单。 */
+  const shipMenu = (e: React.MouseEvent, ship: ShipView, o: { openCargo?: (shipId: number) => void; readOnly?: string | null }) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const ro = o.readOnly ?? null;
+    const damaged = ship.hp.shield < ship.hpMax.shield - 0.5 || ship.hp.armor < ship.hpMax.armor - 0.5 || ship.hp.structure < ship.hpMax.structure - 0.5;
+    const entries: MenuEntry[] = [
+      { group: 2, label: '设为当前舰船', disabled: ro ?? (ship.active ? '已经是当前舰船' : null), run: () => void boardShip(ship) },
+      ...(o.openCargo ? [{ group: 2 as const, label: '打开货舱', run: () => o.openCargo!(ship.id) }] : []),
+      {
+        group: 2,
+        label: '装配',
+        disabled: ship.active ? null : '先设为当前舰船',
+        run: () => openWindow('fitting'),
+      },
+      { group: 2, label: '修理', disabled: ro ?? (damaged ? null : '舰船没有受损'), run: () => void act.repairShip(ship.id).then((r) => r.ok && toast('维修完成（M1 免费）')) },
+      {
+        group: 2,
+        label: '打包',
+        disabled: ro ?? (ship.active ? '当前驾驶的舰船不能打包，先换乘别的舰船' : damaged ? '舰船受损，先修理' : null),
+        run: () => void send(MsgType.ItemRepackage, { shipId: ship.id }).then((r) => r.ok && toast(`${shipLabel(ship)} 已打包`)),
+      },
+      {
+        group: 3,
+        label: '查看信息',
+        run: () =>
+          setDialog({
+            kind: 'info',
+            typeKey: ship.typeKey,
+            skin: ship.skin,
+            extra: [
+              ['外观', factionName(ship.skin)],
+              ['当前血量', `${Math.round(ship.hp.shield)} / ${Math.round(ship.hp.armor)} / ${Math.round(ship.hp.structure)}`],
+              ['状态', ship.active ? '当前舰船' : '停放'],
+            ],
+          }),
+      },
+    ];
+    setMenu({ x: e.clientX, y: e.clientY, title: shipLabel(ship), entries });
+  };
+
+  const elements = (
+    <>
+      {menu && <PopupMenu menu={menu} onClose={() => setMenu(null)} />}
+      {dialog?.kind === 'qty' && (
+        <QuantityDialog title={dialog.title} max={dialog.max} initial={dialog.initial} okText={dialog.okText} onOk={dialog.onOk} onCancel={() => setDialog(null)} />
+      )}
+      {dialog?.kind === 'confirm' && (
+        <ConfirmDialog title={dialog.title} text={dialog.text} okText={dialog.okText} danger onOk={dialog.onOk} onCancel={() => setDialog(null)} />
+      )}
+      {dialog?.kind === 'info' && <InfoDialog typeKey={dialog.typeKey} skin={dialog.skin} extra={dialog.extra} onClose={() => setDialog(null)} />}
+    </>
+  );
+
+  return { drop, trash, itemMenu, shipMenu, elements, busy: !!dialog };
+}

@@ -102,7 +102,15 @@ export const setDestination = (
 ) => req(MsgType.SetDestination, { destination, ...o });
 export const toggleAutopilot = (on: boolean) => req(MsgType.AutopilotToggle, { on });
 export const repairShip = (shipId: number) => req(MsgType.RepairShip, { shipId });
-export const boardShip = (shipId: number) => req(MsgType.BoardShip, { shipId });
+/** 换船：成功后同步界面和世界状态里的当前座舰。 */
+export const boardShip = async (shipId: number) => {
+  const r = await req(MsgType.BoardShip, { shipId });
+  if (r.ok) {
+    world.myShipId = shipId;
+    useUi.getState().set({ shipId });
+  }
+  return r;
+};
 
 /** 按待命指令（Q/W/E/A/S/D）作用于对象。 */
 export function runPending(kind: NonNullable<ReturnType<typeof useUi.getState>['pending']>, id: number): void {

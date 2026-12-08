@@ -1,0 +1,78 @@
+/* 仓库、资产窗口（M1 任务 13；颜色、字号按《系统流程补遗》4.2～4.3） */
+.inv { position: relative; display: flex; flex-direction: column; height: 100%; outline: none; }
+.inv-main { flex: 1; display: flex; min-height: 0; }
+.inv-tree { flex: 1; border-right: 1px solid var(--border); overflow: auto; padding: 4px 0; min-width: 0; }
+.inv-node { height: 24px; line-height: 24px; padding-right: 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; display: flex; gap: 6px; }
+.inv-node:hover { background: rgba(230, 234, 240, 0.05); }
+.inv-node.sel { background: rgba(230, 234, 240, 0.1); }
+.inv-node.off { color: var(--text3); cursor: default; }
+.inv-node.drop, .inv-scroll.drop { outline: 1px dashed var(--info); outline-offset: -1px; background: rgba(62, 142, 208, 0.12); }
+.inv-node .cnt { margin-left: auto; color: var(--text3); font-family: var(--mono); font-size: 11px; }
+.inv-node .cur { color: var(--ok); font-size: 11px; }
+.inv-items { width: 70%; display: flex; flex-direction: column; min-width: 0; }
+.inv-bar { display: flex; gap: 4px; padding: 4px; border-bottom: 1px solid var(--border); }
+.inv-bar input, .inv-bar select, .inv-bar button { height: 24px; font-size: 12px; }
+.inv-scroll { flex: 1; overflow: auto; position: relative; }
+.inv-msg { padding: 12px; color: var(--text3); font-size: 12px; line-height: 20px; }
+
+/* 物品网格 */
+.inv-grid { display: grid; grid-template-columns: repeat(auto-fill, 72px); gap: 4px; padding: 4px; align-content: start; }
+.inv-tile { width: 72px; height: 84px; border: 1px solid var(--border); border-radius: 4px; background: #10141a; position: relative; display: flex; flex-direction: column; align-items: center; font-size: 11px; cursor: pointer; overflow: hidden; }
+.inv-tile:hover { border-color: var(--text3); }
+.inv-tile.sel, table.grid tr.sel td { background: rgba(62, 142, 208, 0.18); }
+.inv-tile.sel { border-color: var(--info); }
+.inv-tile.drop, table.grid tr.drop td { outline: 1px dashed var(--ok); outline-offset: -1px; }
+.inv-tile .inv-icon { margin-top: 4px; }
+.inv-tile .qty { position: absolute; right: 3px; top: 36px; font-size: 11px; background: rgba(5, 7, 11, 0.75); padding: 0 3px; border-radius: 2px; }
+.inv-tile .pk { position: absolute; left: 3px; top: 3px; font-size: 10px; color: var(--warn); }
+.inv-tile .nm { padding: 2px 3px 0; text-align: center; line-height: 13px; max-height: 28px; overflow: hidden; color: var(--text2); }
+.inv-list td { cursor: pointer; }
+.inv-list .tag, .inv-row .tag { margin-left: 6px; font-size: 10px; color: var(--warn); border: 1px solid rgba(245, 165, 36, 0.5); border-radius: 2px; padding: 0 3px; }
+.inv-icon { display: block; border-radius: 3px; object-fit: contain; flex: none; }
+.inv-icon.ph { display: flex; align-items: center; justify-content: center; background: #1a1f27; color: var(--text2); border: 1px solid var(--border); }
+
+/* 机库舰船栏 */
+.inv-ships { display: flex; gap: 4px; flex-wrap: wrap; padding: 4px; border-bottom: 1px solid var(--border); }
+.inv-ship { width: 156px; padding: 4px; border: 1px solid var(--border); border-radius: 4px; background: #10141a; font-size: 12px; display: flex; gap: 6px; cursor: context-menu; }
+.inv-ship.active { border-color: var(--ok); }
+.inv-ship .info { flex: 1; min-width: 0; }
+.inv-ship .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inv-ship .sub { color: var(--text3); font-size: 11px; }
+.inv-ship.active .sub { color: var(--ok); }
+.inv-ship .hpbars i { display: block; height: 2px; margin-top: 2px; }
+
+/* 容量条 24 px */
+.inv-cap { height: 24px; flex: none; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; font-family: var(--mono); }
+.inv-cap .bar { flex: 1; height: 8px; background: #0b0e13; border: 1px solid var(--border); border-radius: 2px; overflow: hidden; }
+.inv-cap .fill { height: 100%; background: var(--info); }
+.inv-cap .fill.warn { background: var(--warn); }
+
+/* 右键菜单补充 */
+.inv-menu { z-index: 30; }
+.inv-menu .item.disabled { color: var(--text3); cursor: default; }
+.inv-menu .item.disabled:hover { background: none; }
+.inv-menu .item.danger { color: var(--danger); }
+.inv-menu .item.danger.disabled { color: var(--text3); }
+.inv-menu .sep { height: 1px; background: var(--border); margin: 4px 0; }
+
+/* 窗口内模态框 */
+.inv-modal { position: absolute; inset: 0; background: rgba(5, 7, 11, 0.6); display: flex; align-items: center; justify-content: center; z-index: 20; }
+.inv-dialog { width: 300px; max-height: 90%; overflow: auto; background: #10141a; border: 1px solid var(--border); border-radius: 4px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.inv-dialog .dlg-title { font-size: 14px; }
+.inv-dialog .note { color: var(--warn); font-size: 12px; min-height: 16px; }
+.inv-dialog .btns { display: flex; justify-content: flex-end; gap: 6px; }
+button.danger { border-color: var(--danger); color: var(--danger); }
+button.danger:hover { background: rgba(229, 72, 77, 0.15); }
+
+/* 资产窗口 */
+.ast { position: relative; display: flex; flex-direction: column; height: 100%; }
+.ast-top { height: 32px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 6px; border-bottom: 1px solid var(--border); }
+.ast-top input { height: 24px; flex: 1; font-size: 12px; }
+.ast-main { flex: 1; display: flex; min-height: 0; }
+.ast-tree { width: 35%; border-right: 1px solid var(--border); overflow: auto; padding: 4px 0; }
+.ast-right { width: 65%; display: flex; flex-direction: column; min-width: 0; }
+.ast-head { padding: 6px 8px; border-bottom: 1px solid var(--border); font-size: 12px; line-height: 18px; }
+.ast-head .t { font-size: 14px; }
+.ast-head .ro { color: var(--warn); }
+.ast-pin { border-bottom: 1px solid var(--border); padding-bottom: 4px; margin-bottom: 4px; }
+.inv-node .tw { width: 10px; color: var(--text3); flex: none; text-align: center; }

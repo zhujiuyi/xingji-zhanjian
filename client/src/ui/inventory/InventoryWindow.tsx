@@ -1,12 +1,200 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { ItemView, LocationRef } from '@xj/shared/asset/types';
+import { loadConfigPack } from '@xj/shared/config/pack';
+import { locKey, sameLoc, useInventory } from '../../state/inventory';
 import { useUi } from '../../state/store';
 import { Window } from '../Window';
+import { ContainerTree, type ContainerNode } from './ContainerTree';
+import { capacityRatio, clickSelect, filterItems, ITEM_FILTERS, selectAll, useDrag, type ItemFilter, type Selection } from './dragDrop';
+import { shipLabel, useContainer, useItemActions } from './ItemActions';
+import { ItemGrid, ShipStrip } from './ItemGrid';
+import './inventory.css';
 
-/** 占位：M1 任务 13～14 实现。 */
+const pack = loadConfigPack();
+const vol = (n: number) => (n >= 100 ? Math.round(n).toLocaleString() : (Math.round(n * 10) / 10).toLocaleString());
+
+function loadViewMode(): 'grid' | 'list' {
+  try {
+    return localStorage.getItem('inv:view') === 'list' ? 'list' : 'grid';
+  } catch {
+    return 'grid';
+  }
+}
+
+/**
+ * 仓库窗口（《操作与界面设计》3.11，《系统流程补遗》4.4：720×520，左容器树 30% / 右物品区 70%，底部容量条 24 px）。
+ * 拖到容器树节点 = 移动；拖到同类堆叠上 = 合并；按住 Shift 拖动先问数量；右键物品看操作；Ctrl+A 全选、Ctrl/Shift+左键多选、Delete 销毁。
+ */
 export function InventoryWindow() {
   const close = () => useUi.getState().set({ windows: { ...useUi.getState().windows, inventory: false } });
+  const stationId = useUi((s) => s.location?.stationId ?? null);
+  const shipId = useUi((s) => s.shipId);
+  const hangarLoc = useMemo<LocationRef | null>(() => (stationId != null ? { kind: 'hangar', stationId } : null), [stationId]);
+  const hangar = useContainer(hangarLoc);
+  const containers = useInventory((s) => s.containers);
+  const [picked, setPicked] = useState<LocationRef | null>(null);
+  const [q, setQ] = useState('');
+  const [filter, setFilter] = useState<ItemFilter>('all');
+  const [view, setView] = useState<'grid' | 'list'>(loadViewMode);
+  const [sel, setSel] = useState<Selection>({ ids: [], anchor: null });
+  const [overBg, setOverBg] = useState(false);
+  const actions = useItemActions();
+
+  // —— 容器树：当前舰船货舱、本站机库（停在本站的其他舰船货舱挂在下面）、军团仓库（以后）——
+  const ships = hangar?.view?.ships ?? [];
+  const active = ships.find((s) => s.active) ?? null;
+  const subOf = (loc: LocationRef): string | undefined => {
+    const v = containers[locKey(loc)]?.view;
+    if (!v) return undefined;
+    return v.capacity != null ? `${vol(v.used)}/${vol(v.capacity)}` : `${v.items.length} 堆`;
+  };
+  const nodes: ContainerNode[] = [];
+  if (stationId == null) {
+    if (shipId != null) nodes.push({ loc: { kind: 'cargo', shipId }, label: '当前舰船 · 货舱', depth: 0 });
+  } else {
+    if (active) nodes.push({ loc: { kind: 'cargo', shipId: active.id }, label: `${shipLabel(active)} · 货舱`, depth: 0 });
+    nodes.push({ loc: hangarLoc, label: '本站机库', depth: 0 });
+    for (const s of ships.filter((x) => !x.active)) nodes.push({ loc: { kind: 'cargo', shipId: s.id }, label: `${shipLabel(s)} · 货舱`, depth: 1 });
+  }
+  for (const n of nodes) if (n.loc) n.sub = subOf(n.loc);
+  nodes.push({ loc: null, label: '军团仓库', depth: 0, disabled: '后续版本' });
+  const usable = nodes.filter((n) => n.loc && !n.disabled).map((n) => n.loc!);
+  const current = picked && usable.some((l) => sameLoc(l, picked)) ? picked : (hangarLoc ?? usable[0] ?? null);
+  const entry = useContainer(current);
+  const curKey = current ? locKey(current) : '';
+  const curLabel = nodes.find((n) => n.loc && current && sameLoc(n.loc, current))?.label ?? '仓库';
+
+  const all = entry?.view?.items ?? [];
+  const visible = useMemo(() => filterItems(all, q, filter, pack), [all, q, filter]);
+  const order = visible.map((i) => i.id);
+  const selectedItems = visible.filter((i) => sel.ids.includes(i.id));
+
+  useEffect(() => setSel({ ids: [], anchor: null }), [curKey]);
+  useEffect(() => {
+    // 数据刷新后去掉已经不存在的选中项
+    if (sel.ids.some((id) => !all.some((i) => i.id === id))) setSel((s) => ({ ...s, ids: s.ids.filter((id) => all.some((i) => i.id === id)) }));
+  }, [all]);
+
+  const startDrag = (e: React.DragEvent, it: ItemView) => {
+    if (!current) return;
+    let ids = sel.ids;
+    if (!ids.includes(it.id)) {
+      ids = [it.id];
+      setSel({ ids, anchor: it.id });
+    }
+    useDrag.getState().set({ kind: 'items', items: visible.filter((i) => ids.includes(i.id)), from: current, shift: e.shiftKey });
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', `xj-items:${ids.join(',')}`);
+  };
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if ((e.target as HTMLElement).tagName === 'INPUT') return;
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyA') {
+      e.preventDefault();
+      e.stopPropagation();
+      setSel(selectAll(order));
+    } else if (e.code === 'Delete' && selectedItems.length) {
+      e.preventDefault();
+      actions.trash(selectedItems);
+    } else if (e.code === 'Escape' && sel.ids.length) {
+      setSel({ ids: [], anchor: null });
+    }
+  };
+
+  const v = entry?.view;
+  const ratio = v ? capacityRatio(v.used, v.capacity) : null;
+  const selVol = selectedItems.reduce((s, i) => s + i.quantity * i.unitVolume, 0);
+
   return (
-    <Window id="InventoryWindow" title="仓库" def={{ x: 260, y: 80, w: 720, h: 520 }} extra={<button onClick={close}>×</button>}>
-      <div style={{ padding: 8, color: 'var(--text3)' }}>仓库窗口（开发中）</div>
+    <Window id="inventory-m1" title={`仓库 · ${curLabel}`} def={{ x: 260, y: 80, w: 720, h: 520 }} extra={<button onClick={close}>×</button>}>
+      <div className="inv" tabIndex={-1} onKeyDown={onKey}>
+        <div className="inv-main">
+          <div style={{ width: '30%', display: 'flex' }}>
+            <ContainerTree nodes={nodes} selected={current} onSelect={setPicked} onDrop={(e, loc) => void actions.drop({ kind: 'container', loc }, e.shiftKey)} />
+          </div>
+          <div className="inv-items">
+            <div className="inv-bar">
+              <input placeholder="搜索物品" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 60 }} />
+              <select value={filter} onChange={(e) => setFilter(e.target.value as ItemFilter)}>
+                {ITEM_FILTERS.map((f) => (
+                  <option key={f.key} value={f.key}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                title={view === 'grid' ? '切换到列表' : '切换到网格'}
+                onClick={() => {
+                  const next = view === 'grid' ? 'list' : 'grid';
+                  setView(next);
+                  try {
+                    localStorage.setItem('inv:view', next);
+                  } catch {
+                    // 忽略
+                  }
+                }}
+              >
+                {view === 'grid' ? '列表' : '网格'}
+              </button>
+            </div>
+            <div
+              className={`inv-scroll${overBg ? ' drop' : ''}`}
+              onClick={(e) => e.target === e.currentTarget && setSel({ ids: [], anchor: null })}
+              onDragOver={(e) => {
+                if (!current || !useDrag.getState().drag) return;
+                e.preventDefault();
+                setOverBg(true);
+              }}
+              onDragLeave={(e) => e.target === e.currentTarget && setOverBg(false)}
+              onDrop={(e) => {
+                setOverBg(false);
+                if (!current) return;
+                e.preventDefault();
+                void actions.drop({ kind: 'container', loc: current }, e.shiftKey);
+              }}
+            >
+              {current?.kind === 'hangar' && (
+                <ShipStrip
+                  ships={ships}
+                  onMenu={(e, s) => actions.shipMenu(e, s, { openCargo: (id) => setPicked({ kind: 'cargo', shipId: id }) })}
+                  onDoubleClick={(s) => setPicked({ kind: 'cargo', shipId: s.id })}
+                />
+              )}
+              {!current ? (
+                <div className="inv-msg">需要停靠在空间站才能使用仓库</div>
+              ) : entry?.error ? (
+                <div className="inv-msg">{entry.error}</div>
+              ) : !v ? (
+                <div className="inv-msg">读取中…</div>
+              ) : !all.length ? (
+                <div className="inv-msg">这个容器是空的。可以把物品拖到这里。</div>
+              ) : !visible.length ? (
+                <div className="inv-msg">没有符合条件的物品</div>
+              ) : (
+                <ItemGrid
+                  items={visible}
+                  view={view}
+                  selected={sel.ids}
+                  onClick={(e, it) => setSel(clickSelect(sel, order, it.id, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }))}
+                  onMenu={(e, it) => actions.itemMenu(e, it, { siblings: all, selected: selectedItems })}
+                  onDragStart={startDrag}
+                  onDropItem={(e, it) => void actions.drop({ kind: 'item', item: it }, e.shiftKey)}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="inv-cap">
+          <span>
+            {v ? (v.capacity != null ? `已用 ${vol(v.used)} / ${vol(v.capacity)} m³` : `已用 ${vol(v.used)} m³（机库容量无上限）`) : '—'}
+          </span>
+          <div className="bar">
+            {ratio != null && <div className={`fill${ratio >= 1 ? ' warn' : ''}`} style={{ width: `${Math.min(100, ratio * 100)}%` }} />}
+          </div>
+          <span style={{ color: 'var(--text2)' }}>{selectedItems.length ? `选中 ${selectedItems.length} 堆 · ${vol(selVol)} m³` : `${all.length} 堆`}</span>
+        </div>
+        {actions.elements}
+      </div>
     </Window>
   );
 }

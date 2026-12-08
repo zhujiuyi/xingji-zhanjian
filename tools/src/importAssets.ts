@@ -65,6 +65,15 @@ for (const t of textures) {
   else manifest.missing.push(`贴图/${t}.png`);
 }
 
+// 装备 PNG 图标：按模块中文名找文件，分尺寸的名字前缀挪到后面（“小型速射炮” → `速射炮_小型.png`，《技术方案》3.10）
+for (const m of Object.values(pack.modules)) {
+  const name = pack.names[m.key] ?? m.key;
+  const sized = /^(小型|中型|大型|轻型|标准|重型|旗舰)(.+)$/.exec(name);
+  const file = [name, ...(sized ? [`${sized[2]}_${sized[1]}`] : [])].find((c) => existsSync(join(src, '图标/装备', `${c}.png`)));
+  const rel = `icons/modules/${m.key}.png`;
+  if (file && copy(join(src, '图标/装备', `${file}.png`), rel)) manifest.icons[`装备/${m.key}`] = rel;
+}
+
 // 界面和舰级 SVG 图标（全部）
 for (const sub of ['界面', '舰级']) {
   const dir = join(src, '图标', sub);

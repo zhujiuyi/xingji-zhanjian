@@ -1,0 +1,188 @@
+import type { ConfigPack, ShipType } from '@xj/shared/config/types';
+import {
+  CLASS_MODULE_SIZE,
+  emptySlots,
+  fittingStats,
+  M0_SKILL_LEVEL,
+  SLOT_KINDS,
+  validateFitting,
+  type FittedSlots,
+  type FittingCheck,
+  type FittingStats,
+  type SlotKind,
+  type SlotRef,
+} from '@xj/shared/formulas/fitting';
+import { MsgType } from '@xj/shared/protocol/messages';
+import type { Send } from '../../state/inventory';
+
+// —— 装配窗口的计算部分（M1 计划任务 14）。校验和属性一律调用 shared 的 validateFitting / fittingStats，与服务端裁决同一份代码 ——
+
+export const SLOT_NAME: Record<SlotKind, string> = { weapon: '武器槽', active: '主动槽', passive: '被动槽', rig: '改装件槽' };
+const CLASS_NAME: Record<string, string> = { frigate: '护卫舰', destroyer: '驱逐舰', cruiser: '巡洋舰' };
+
+export const slotKey = (s: SlotRef): string => `${s.kind}:${s.index}`;
+
+/** 方案（服务端 FittingsQuery 返回）。 */
+export interface SavedFitting {
+  id: number;
+  name: string;
+  shipType: string;
+  slots: FittedSlots;
+}
+
+/** 把任意来源的槽位表补齐成舰体的槽位数（多余的丢弃，缺的补空）。 */
+export function normalizeSlots(ship: ShipType, slots: Partial<FittedSlots> | null | undefined): FittedSlots {
+  const out = emptySlots(ship);
+  for (const k of SLOT_KINDS) out[k] = out[k].map((_, i) => slots?.[k]?.[i] ?? null);
+  return out;
+}
+
+export const withSlot = (slots: FittedSlots, slot: SlotRef, key: string | null): FittedSlots => ({
+  ...slots,
+  [slot.kind]: slots[slot.kind].map((k, i) => (i === slot.index ? key : k)),
+});
+
+const checkReason = (e: FittingCheck['errors'][number], check: FittingCheck, ship: ShipType, pack: ConfigPack, moduleKey: string): string => {
+  const m = pack.modules[moduleKey];
+  switch (e.reason) {
+    case 'size':
+      return `尺寸不符：${CLASS_NAME[ship.class] ?? ship.class}只能装 ${CLASS_MODULE_SIZE[ship.class]} 型模块，这是 ${m?.size ?? '?'} 型`;
+    case 'slotType':
+      return m ? `这是${SLOT_NAME[m.slotType]}模块，不能装进${SLOT_NAME[e.slot.kind]}` : '槽位类型不对';
+    case 'limitGroup':
+      return '推进器只能装 1 个';
+    case 'cpu':
+      return `CPU 不足：装上后 ${fmt(check.cpuUsed)} / ${fmt(check.cpuMax)}`;
+    case 'power':
+      return `能源不足：装上后 ${fmt(check.powerUsed)} / ${fmt(check.powerMax)}`;
+    default:
+      return '未知模块';
+  }
+};
+
+const fmt = (n: number) => (Math.round(n * 10) / 10).toLocaleString();
+
+export type PlaceResult = { ok: true; next: FittedSlots; check: FittingCheck } | { ok: false; reason: string };
+
+/**
+ * 试着把模块放进某个槽位（不发请求）。replace：槽位已有模块时直接替换（模拟模式）。
+ * 只把“这次放入带来的”问题算作失败：本槽位的错误，或者错误数比放入前多了。
+ */
+export function placeCheck(ship: ShipType, slots: FittedSlots, moduleKey: string, slot: SlotRef, pack: ConfigPack, replace = false): PlaceResult {
+  const m = pack.modules[moduleKey];
+  if (!m) return { ok: false, reason: '这不是可以装配的模块' };
+  if (slot.index < 0 || slot.index >= (slots[slot.kind]?.length ?? 0)) return { ok: false, reason: '没有这个槽位' };
+  const cur = slots[slot.kind][slot.index];
+  if (cur && !replace) return { ok: false, reason: `槽位已装 ${pack.names[cur] ?? cur}，先卸下` };
+  if (m.slotType !== slot.kind) return { ok: false, reason: `这是${SLOT_NAME[m.slotType]}模块，不能装进${SLOT_NAME[slot.kind]}` };
+  const before = validateFitting(ship, slots, pack);
+  const next = withSlot(slots, slot, moduleKey);
+  const check = validateFitting(ship, next, pack);
+  if (!check.ok) {
+    const own = check.errors.find((e) => e.slot.kind === slot.kind && e.slot.index === slot.index);
+    if (own) return { ok: false, reason: checkReason(own, check, ship, pack, moduleKey) };
+    if (check.errors.length > before.errors.length) {
+      const e = check.errors.find((x) => x.reason === 'cpu' || x.reason === 'power') ?? check.errors[0];
+      return { ok: false, reason: checkReason(e, check, ship, pack, moduleKey) };
+    }
+  }
+  return { ok: true, next, check };
+}
+
+/** 拖动模块时每个槽位能不能放（null = 能放；否则是原因）。 */
+export function slotReasons(ship: ShipType, slots: FittedSlots, moduleKey: string, pack: ConfigPack, replace = false): Map<string, string | null> {
+  const out = new Map<string, string | null>();
+  for (const kind of SLOT_KINDS) {
+    slots[kind].forEach((_, index) => {
+      const r = placeCheck(ship, slots, moduleKey, { kind, index }, pack, replace);
+      out.set(slotKey({ kind, index }), r.ok ? null : r.reason);
+    });
+  }
+  return out;
+}
+
+/** 双击浏览器里的模块：装到第一个可用的空槽；没有时返回第一个原因。 */
+export function firstFreeSlot(ship: ShipType, slots: FittedSlots, moduleKey: string, pack: ConfigPack): { slot: SlotRef } | { reason: string } {
+  const m = pack.modules[moduleKey];
+  if (!m) return { reason: '这不是可以装配的模块' };
+  const list = slots[m.slotType] ?? [];
+  if (!list.length) return { reason: `这艘船没有${SLOT_NAME[m.slotType]}` };
+  let reason: string | null = null;
+  for (let index = 0; index < list.length; index++) {
+    if (list[index]) continue;
+    const r = placeCheck(ship, slots, moduleKey, { kind: m.slotType, index }, pack);
+    if (r.ok) return { slot: { kind: m.slotType, index } };
+    reason ??= r.reason;
+  }
+  return { reason: reason ?? `${SLOT_NAME[m.slotType]}已经装满` };
+}
+
+/** 属性面板的数据：与服务端、shared 的 fittingStats 完全一致（技能按 M1 的 3 级）。 */
+export const statsOf = (ship: ShipType, slots: FittedSlots, pack: ConfigPack): FittingStats => fittingStats(ship, slots, pack, M0_SKILL_LEVEL);
+
+// —— 装配上下文：真实装配或模拟模式 ——
+
+export interface FitContext {
+  mode: 'real' | 'sim';
+  ship: ShipType;
+  slots: FittedSlots;
+  /** 真实模式的舰船编号 */
+  shipId: number | null;
+  /** 真实模式下不能装卸时的原因（太空中只读等）；模拟模式忽略 */
+  readOnly: string | null;
+}
+
+export type FitOutcome = { ok: true; slots: FittedSlots } | { ok: false; reason: string | null };
+
+/**
+ * 把一个模块放到槽位上：先在本地校验，不合法时直接返回原因、不发请求；
+ * 模拟模式只改本地槽位表；真实模式发 FitModule（itemId 为空 = 没有这个模块）。
+ */
+export async function dropModuleOnSlot(ctx: FitContext, typeKey: string, itemId: number | null, slot: SlotRef, pack: ConfigPack, send: Send): Promise<FitOutcome> {
+  if (ctx.mode === 'real' && ctx.readOnly) return { ok: false, reason: ctx.readOnly };
+  const r = placeCheck(ctx.ship, ctx.slots, typeKey, slot, pack, ctx.mode === 'sim');
+  if (!r.ok) return { ok: false, reason: r.reason };
+  if (ctx.mode === 'sim') return { ok: true, slots: r.next };
+  if (ctx.shipId == null) return { ok: false, reason: '当前没有舰船' };
+  if (itemId == null) return { ok: false, reason: '没有这个模块（可在模拟模式里试装）' };
+  const res = await send(MsgType.FitModule, { shipId: ctx.shipId, itemId, slot });
+  return res.ok ? { ok: true, slots: r.next } : { ok: false, reason: null };
+}
+
+/** 卸下槽位里的模块（真实模式回本站机库；模拟模式直接清空）。 */
+export async function removeFromSlot(ctx: FitContext, slot: SlotRef, send: Send): Promise<FitOutcome> {
+  if (!ctx.slots[slot.kind]?.[slot.index]) return { ok: false, reason: null };
+  if (ctx.mode === 'sim') return { ok: true, slots: withSlot(ctx.slots, slot, null) };
+  if (ctx.readOnly) return { ok: false, reason: ctx.readOnly };
+  if (ctx.shipId == null) return { ok: false, reason: '当前没有舰船' };
+  const res = await send(MsgType.UnfitModule, { shipId: ctx.shipId, slot });
+  return res.ok ? { ok: true, slots: withSlot(ctx.slots, slot, null) } : { ok: false, reason: null };
+}
+
+/** 双击：装到第一个可用槽位。 */
+export async function fitToFirstSlot(ctx: FitContext, typeKey: string, itemId: number | null, pack: ConfigPack, send: Send): Promise<FitOutcome> {
+  if (ctx.mode === 'real' && ctx.readOnly) return { ok: false, reason: ctx.readOnly };
+  const f = firstFreeSlot(ctx.ship, ctx.slots, typeKey, pack);
+  if ('reason' in f) return { ok: false, reason: f.reason };
+  return dropModuleOnSlot(ctx, typeKey, itemId, f.slot, pack, send);
+}
+
+/** 模拟模式的初始状态：空槽位的指定舰船。 */
+export function simStart(shipType: string, pack: ConfigPack, from?: Partial<FittedSlots> | null): { shipType: string; slots: FittedSlots } {
+  return { shipType, slots: normalizeSlots(pack.ships[shipType], from) };
+}
+
+/** 方案相对已拥有模块的缺件（只用于界面提示；真正的缺件以服务器 ApplyFitting 的回答为准）。 */
+export function fittingNeeds(slots: FittedSlots): Map<string, number> {
+  const need = new Map<string, number>();
+  for (const k of SLOT_KINDS) for (const key of slots[k] ?? []) if (key) need.set(key, (need.get(key) ?? 0) + 1);
+  return need;
+}
+
+/** 方案名：1～24 个字（服务端同样校验）。 */
+export function fittingNameError(name: string): string | null {
+  const n = name.trim();
+  if (!n) return '请输入方案名';
+  if ([...n].length > 24) return '方案名最多 24 个字';
+  return null;
+}

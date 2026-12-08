@@ -110,7 +110,8 @@ describe('asset service', () => {
     const { assets, charId } = await setup();
     const far = await assets.grant(charId, 'rapid_gun_s', 5, OTHER, 'GM');
     expect(await assets.move(charId, far, null, hangar)).toMatchObject({ code: 'NOT_DOCKED' });
-    expect(await assets.list(charId, { kind: 'hangar', stationId: OTHER })).toMatchObject({ code: 'NOT_DOCKED' });
+    // 别的空间站只能看（只读），不能动
+    expect(((await assets.list(charId, { kind: 'hangar', stationId: OTHER })) as InventoryView).items[0].quantity).toBe(5);
     expect(await assets.trash(charId, far)).toMatchObject({ code: 'NOT_DOCKED' });
     const sum = await assets.summary(charId);
     expect(sum.map((s) => s.stationId).sort()).toEqual([STATION, OTHER]);
