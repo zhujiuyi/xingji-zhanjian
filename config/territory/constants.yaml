@@ -1,0 +1,59 @@
+# 封地常数（TerritoryConfig；《经济与产业设计》9.8、9.4、4.6、5.4、2.5，《势力爵位与领地系统》4.2～4.7，
+# M5 计划工程决定 3、4、7、10、11，拍板 3）。数值暂定；比例写小数（0.03 = 3%）。
+# 物品 key：燃料棒 fuel_rod、口粮 ration 由 M5 任务 3（行星产品）提供。
+
+# 三种封地（9.8 封地表）。minRank 是军团长爵位级：男爵 3、伯爵 5、公爵 7（《势力爵位与领地系统》3.4）
+fiefs:
+  planet:
+    minRank: 3
+    startPrice: 5000
+    planetEquiv: 1
+    tributeContribution: 500
+    tributeResources: { fuel_rod: 100, ration: 200 }
+    exemptionFee: 2000000
+  system:
+    minRank: 5
+    startPrice: 30000
+    planetEquiv: 5
+    tributeContribution: 3000
+    tributeResources: { fuel_rod: 500, ration: 1000 }
+    exemptionFee: 10000000
+  region:
+    minRank: 7
+    startPrice: 150000
+    planetEquiv: 20
+    tributeContribution: 12000
+    tributeResources: { fuel_rod: 2000, ration: 4000 }
+    exemptionFee: 40000000
+
+# 持有第 n 块封地时贡赋 ×(1 + 0.15 × (n − 1))，只乘在第 n 块上（工程决定 3）
+nthMultiplierStep: 0.15
+# 上级留存 30%（贡献进上级军团贡献池，只加可用贡献），其余 70% 继续上缴（9.4、工程决定 7）
+retainRatio: 0.3
+# 持有上限（星球当量）= 军团长爵位基础 + 近 30 天转入贡献池的量 ÷ 10,000（向下取整）（9.8、4.7）
+# 键是爵位级：男爵 3、子爵 4、伯爵 5、侯爵 6、公爵 7；男爵以下不能持有封地
+holdingCapBase: { 3: 2, 4: 4, 5: 10, 6: 15, 7: 40 }
+poolCapDivisor: 10000
+poolWindowDays: 30
+# 连续欠缴满 3 周收回，进入下一批拍品（4.6）
+revokeOverdueWeeks: 3
+
+# 竞拍（拍板 3、工程决定 4）：周一维护后开拍，周四 12:00 UTC 截止；
+# 截止前 10 分钟内出价，截止推到出价后 10 分钟；最低加价 = 当前价 × 5%，至少 100 点
+auction:
+  closeWeekday: 4
+  closeHourUtc: 12
+  antiSnipeS: 600
+  minIncrementRatio: 0.05
+  minIncrement: 100
+  # 每周批次：未封出封地 × 10%（离核心近的优先，《战略 AI 与开服状态》1.7）
+  batchRatio: 0.1
+  # 停机期间到期的拍卖顺延到开服后 30 分钟（《系统流程补遗》1.3）
+  shutdownGraceS: 1800
+
+# 领主税（工程决定 10）：封地星系内 NPC 空间站交易附加税 0～3%（5.4）；
+# 设施费中 1% 转给领主，领主可再加收生产税 0～5%（4.6）
+lordTax: { marketSurchargeMax: 0.03, productionShare: 0.01, productionSurchargeMax: 0.05 }
+
+# 殖民地出口税（2.5、工程决定 11）：NPC 直辖 5%（S13）、NPC 贵族封地 10%（暂定，S13）、玩家封地领主设定 0～15%（T）
+exportTax: { npcDirect: 0.05, nobleFief: 0.1, playerMax: 0.15 }

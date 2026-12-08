@@ -1,0 +1,20 @@
+# M5 NPC 商人经营表（任务 3；规则沿用 m2.yaml 文件头：Q 按“常态价 × Q”≈ 300 万币取两位有效数字，各档目标量 = ⌈Q × 50% / 30% / 20%⌉）。
+# 范围按 M5 拍板 1：燃料棒进表；新增的行星中级、高级品照 M4 拍板 7 进表。M4 已定义但没进表的冷却剂、化工原料，
+# 本阶段成了高级品和燃料棒配方的材料，一并补进来。行星原料、初级品不进表（只靠殖民地；生物质 M4 已在表里）。
+# ρ（5.6）：燃料棒 0.15；行星品（category = planetary）0.08；材料类（category = material，卖价 × 1.3）沿用 M4 的 0.01；
+#   行星高级品 5.6 写“每日限量”，用 0.01 的慢回补近似。
+# hubs：燃料棒、口粮、医疗包是贡赋和开发维持的必需品，所有商行站都挂；新增高级品只挂核心商行站（hubs: core，控制开服挂单量）。
+
+# —— 燃料棒（只有 NPC 出售，S07）——
+- { typeKey: fuel_rod, quantity: 13000, rho: 0.15 }   # 240 币
+
+# —— 行星中级品 ——
+- { typeKey: ration, quantity: 7500, rho: 0.08 }   # 口粮，400 币
+- { typeKey: medkit, quantity: 7500, rho: 0.08 }   # 医疗包，400 币
+- { typeKey: coolant, quantity: 7500, rho: 0.01 }   # 冷却剂（material），400 币
+- { typeKey: chemical_feedstock, quantity: 7500, rho: 0.01 }   # 化工原料（material），400 币
+
+# —— 行星高级品 ——
+- { typeKey: prefab_module, quantity: 500, rho: 0.01, hubs: core }   # 建筑预制模块，6000 币
+- { typeKey: colony_supplies, quantity: 500, rho: 0.01, hubs: core }   # 殖民补给箱，6000 币
+- { typeKey: fortification_component, quantity: 500, rho: 0.01, hubs: core }   # 防御工事组件，6000 币

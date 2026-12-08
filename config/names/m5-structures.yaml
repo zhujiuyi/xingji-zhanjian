@@ -1,0 +1,23 @@
+# M5 任务 4：建筑类型与建筑套件的中文名（套件蓝图名由构建工具派生为“<套件名>蓝图”）。
+
+# 建筑类型（config/structureType/types.yaml）
+stationSmall: 小型空间站
+stationMedium: 中型空间站
+stationLarge: 大型空间站
+miningFacility: 采矿设施
+listeningPost: 监听站
+heavyTurret: 重型炮台
+aaTurret: 防空炮台
+factionCore: 势力核心
+superShipyard: 超级船坞
+jumpBridge: 跳跃桥
+beaconTower: 信标塔
+
+# 建筑套件（config/itemType/structureKits.yaml）
+kit_station_small: 小型空间站套件
+kit_station_medium: 中型空间站套件
+kit_station_large: 大型空间站套件
+kit_mining_facility: 采矿设施套件
+kit_listening_post: 监听站套件
+kit_heavy_turret: 重型炮台套件
+kit_aa_turret: 防空炮台套件

@@ -1,0 +1,21 @@
+# 防御开发（DefenseDevConfig；《舰船装配与战斗设计》9.1，《宇宙结构与社交设计》3.2）。数值暂定。
+# rows 下标 = 防御开发等级 0～10，是星球系数为 1 时的值。
+# 星球系数 = 防御基础值 ÷ 100 × 区域系数；护盾 EHP、炮台数（向下取整）、驻守上限乘系数，占领时长不乘。
+# M5 只计算和显示（工程决定 1、9），护盾和炮台参战随 M6。
+rows:
+  - { level: 0, shieldEhp: 0, heavyTurrets: 0, aaTurrets: 0, garrisonCap: 2000, captureTimeS: 3600 }
+  - { level: 1, shieldEhp: 2500000, heavyTurrets: 1, aaTurrets: 1, garrisonCap: 3500, captureTimeS: 5400 }
+  - { level: 2, shieldEhp: 5000000, heavyTurrets: 2, aaTurrets: 2, garrisonCap: 5000, captureTimeS: 7200 }
+  - { level: 3, shieldEhp: 7500000, heavyTurrets: 3, aaTurrets: 2, garrisonCap: 7500, captureTimeS: 8100 }
+  - { level: 4, shieldEhp: 10000000, heavyTurrets: 4, aaTurrets: 3, garrisonCap: 10000, captureTimeS: 9000 }
+  - { level: 5, shieldEhp: 13000000, heavyTurrets: 5, aaTurrets: 3, garrisonCap: 14000, captureTimeS: 9900 }
+  - { level: 6, shieldEhp: 16000000, heavyTurrets: 6, aaTurrets: 4, garrisonCap: 18000, captureTimeS: 10800 }
+  - { level: 7, shieldEhp: 19500000, heavyTurrets: 7, aaTurrets: 5, garrisonCap: 23000, captureTimeS: 11700 }
+  - { level: 8, shieldEhp: 23000000, heavyTurrets: 8, aaTurrets: 6, garrisonCap: 28000, captureTimeS: 12600 }
+  - { level: 9, shieldEhp: 26500000, heavyTurrets: 9, aaTurrets: 7, garrisonCap: 34000, captureTimeS: 13500 }
+  - { level: 10, shieldEhp: 30000000, heavyTurrets: 10, aaTurrets: 8, garrisonCap: 40000, captureTimeS: 14400 }
+
+# 区域系数（3.2）：首都星系 ×3、其他核心星系 ×2、封地区 ×1、无主区 ×1；新手星系、万象星域不可攻占，不计算
+zoneCoef: { capital: 3, core: 2, fief: 1, wild: 1 }
+# 占领时长加成（s，不乘系数；M6）：势力核心区 +1 h、首都星系 +2 h
+captureExtraS: { core: 3600, capital: 7200 }

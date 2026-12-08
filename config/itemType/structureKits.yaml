@@ -1,0 +1,14 @@
+# 建筑套件（M5 任务 4，category = structureKit）。由 tools/src/config/structures.ts 读取（configBuilder 的原料表跳过本文件）。
+# 体积按建筑尺寸取 config/structureType/constants.yaml 的 kitVolume（工程决定 12：小 5,000、中 20,000、大 80,000 m³）；
+# 基准价由套件配方（config/structureType/kitRecipes.yaml）推导，与 4.9 造价偏差 ≤ 5%；配方材料缺失时暂以造价作基准价。
+# 每种套件派生一份蓝图原件 <key>_bpo（价格 = 套件基准价 × 5，同舰船）。
+# 只列 M5 能建的 7 种；势力核心、超级船坞、跳跃桥、信标塔（拍板 6 不做）没有套件。
+# icon：套件专用图标还没有（素材/图标/物品/ 下缺 7 张），暂用“建筑预制模块”的图标。
+
+- { key: kit_station_small, category: structureKit, structureType: stationSmall, icon: 建筑预制模块 }
+- { key: kit_station_medium, category: structureKit, structureType: stationMedium, icon: 建筑预制模块 }
+- { key: kit_station_large, category: structureKit, structureType: stationLarge, icon: 建筑预制模块 }
+- { key: kit_mining_facility, category: structureKit, structureType: miningFacility, icon: 建筑预制模块 }
+- { key: kit_listening_post, category: structureKit, structureType: listeningPost, icon: 建筑预制模块 }
+- { key: kit_heavy_turret, category: structureKit, structureType: heavyTurret, icon: 建筑预制模块 }
+- { key: kit_aa_turret, category: structureKit, structureType: aaTurret, icon: 建筑预制模块 }

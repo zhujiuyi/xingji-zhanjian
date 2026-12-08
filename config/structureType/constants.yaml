@@ -1,0 +1,63 @@
+# 建筑常数（M5 任务 4；字段与 shared/src/config/types.ts 的 StructureConstants 一一对应）。比例写小数。
+# 规格：《经济与产业设计》4.9；《舰船装配与战斗设计》9.3、9.6；《宇宙结构与社交设计》2.2；M5 计划工程决定 12、13。
+
+# 设施位：每颗星球 3 个、每颗卫星 1 个（2.2）
+slotsPerPlanet: 3
+slotsPerMoon: 1
+# 部署、加燃料、取矿、拆除：舰船离星球或卫星 50 km 内
+rangeM: 50000
+# 部署中血量为正常值的 50%、不能开火（9.6）
+deployHpRatio: 0.5
+# 部署时间 × (1 − 5% × 「部署工程」等级)（《技能与配方全表》第 1 章）
+deploySkill: deployment_engineering
+deploySkillReduction: 0.05
+# 拆除读条 = 部署时间的一半（工程决定 12）
+unanchorTimeRatio: 0.5
+# 燃料棒物品（任务 3 新增）、每 60 秒按小时耗量折算扣一次、连续 7 天没油自毁
+fuelItem: fuel_rod
+fuelTickS: 60
+selfDestructDays: 7
+
+# 炮台参数（9.3）：空间站炮台位和独立炮台共用。防空炮台衰减射程规格没写，暂取 15 km
+turrets:
+  heavy:
+    hp: { shield: 50000, armor: 100000, structure: 100000 }
+    dps: 1200
+    optimalM: 100000
+    falloffM: 50000
+    tracking: 0.01
+    signatureRes: 1000
+    maxTargets: 1
+    lockS: 5
+  aa:
+    hp: { shield: 20000, armor: 40000, structure: 40000 }
+    dps: 300
+    optimalM: 30000
+    falloffM: 15000
+    tracking: 0.3
+    signatureRes: 40
+    maxTargets: 3
+    lockS: 5
+
+# 炮台把 15 分钟内攻击过本建筑或本军团成员的算作攻击者（工程决定 13）
+aggressionWindowS: 900
+# 监听站：所在星系及 3 跳的战略层视野，规模 ±20%（工程决定 13）
+listening: { jumps: 3, sizeError: 0.2 }
+# 采矿设施：每小时 100 m³，设施仓库 10,000 m³（4.9）
+mining: { m3PerHour: 100, storageM3: 10000 }
+
+# 玩家空间站服务（4.6、4.9、工程决定 13）
+playerStation:
+  # 精炼厂基础产率：中型 66%、大型 70%
+  refineBase: 0.66
+  refineBaseLarge: 0.7
+  # 工程中心：时间 −15%、材料 −1%；大型 −25%、−2%
+  engineering: { timeReduction: 0.15, materialReduction: 0.01 }
+  engineeringLarge: { timeReduction: 0.25, materialReduction: 0.02 }
+  # 业主费上限：工程中心 10%、精炼厂 5%（3.1）
+  ownerFeeMax: { engineering: 0.1, refinery: 0.05 }
+  # 系统回收 0.5%（S03）
+  systemFee: 0.005
+
+# 建筑套件体积（m³，工程决定 12 暂定；规格未给）
+kitVolume: { S: 5000, M: 20000, L: 80000 }

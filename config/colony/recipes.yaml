@@ -1,0 +1,38 @@
+# M5 任务 3：行星加工配方（《经济与产业设计》1.6 四级表、2.5 加工厂产能、3.2）。key = 产品 key。
+# 殖民地加工厂自动从仓储取料、产品放回仓储；中级、高级品也能在 NPC 空间站“行星加工”里做（速度相同，设施费 2%）。
+# 每周期：初级 3,600 s 原料 600 → 100（basicPlant）；中级 7,200 s 两种初级品各 80 → 20（advancedPlant）；
+#         高级 14,400 s 三种中级品各 20 → 5（highTechPlant）。
+# 构建校验（tools/src/config/colony.ts）：输入是低一级的行星产品；输入基准价之和 × 行星加工溢价 1.3 ÷ 产量 与产品基准价偏差 ≤ 5%。
+
+# —— 初级品（tier 1）——
+- { key: industrial_salt, product: industrial_salt, tier: 1, inputs: { rock_salt: 600 }, outputQuantity: 100, cycleS: 3600, facility: basicPlant }
+- { key: silicon_substrate, product: silicon_substrate, tier: 1, inputs: { silica_sand: 600 }, outputQuantity: 100, cycleS: 3600, facility: basicPlant }
+- { key: refined_heavy_metal, product: refined_heavy_metal, tier: 1, inputs: { heavy_metal_sludge: 600 }, outputQuantity: 100, cycleS: 3600, facility: basicPlant }
+- { key: sulfide, product: sulfide, tier: 1, inputs: { lava_sulfur: 600 }, outputQuantity: 100, cycleS: 3600, facility: basicPlant }
+- { key: rare_earth_element, product: rare_earth_element, tier: 1, inputs: { rare_earth_sand: 600 }, outputQuantity: 100, cycleS: 3600, facility: basicPlant }
+- { key: biomass, product: biomass, tier: 1, inputs: { microbial_mat: 600 }, outputQuantity: 100, cycleS: 3600, facility: basicPlant }
+- { key: nutrient_paste, product: nutrient_paste, tier: 1, inputs: { algae_slurry: 600 }, outputQuantity: 100, cycleS: 3600, facility: basicPlant }
+- { key: pure_water, product: pure_water, tier: 1, inputs: { raw_water: 600 }, outputQuantity: 100, cycleS: 3600, facility: basicPlant }
+- { key: methane_fuel, product: methane_fuel, tier: 1, inputs: { frozen_methane: 600 }, outputQuantity: 100, cycleS: 3600, facility: basicPlant }
+- { key: inert_gas, product: inert_gas, tier: 1, inputs: { helium_hydrogen: 600 }, outputQuantity: 100, cycleS: 3600, facility: basicPlant }
+- { key: plasma, product: plasma, tier: 1, inputs: { ion_wind: 600 }, outputQuantity: 100, cycleS: 3600, facility: basicPlant }
+# 势力特产（1.9）：孢质 → 活性孢质（300 币）
+- { key: active_spore, product: active_spore, tier: 1, inputs: { spore: 600 }, outputQuantity: 100, cycleS: 3600, facility: basicPlant }
+
+# —— 中级品（tier 2）——
+- { key: ration, product: ration, tier: 2, inputs: { nutrient_paste: 80, pure_water: 80 }, outputQuantity: 20, cycleS: 7200, facility: advancedPlant }
+- { key: medkit, product: medkit, tier: 2, inputs: { biomass: 80, pure_water: 80 }, outputQuantity: 20, cycleS: 7200, facility: advancedPlant }
+- { key: circuit_board, product: circuit_board, tier: 2, inputs: { silicon_substrate: 80, rare_earth_element: 80 }, outputQuantity: 20, cycleS: 7200, facility: advancedPlant }
+- { key: alloy_component, product: alloy_component, tier: 2, inputs: { refined_heavy_metal: 80, sulfide: 80 }, outputQuantity: 20, cycleS: 7200, facility: advancedPlant }
+- { key: propellant, product: propellant, tier: 2, inputs: { methane_fuel: 80, plasma: 80 }, outputQuantity: 20, cycleS: 7200, facility: advancedPlant }
+- { key: coolant, product: coolant, tier: 2, inputs: { pure_water: 80, inert_gas: 80 }, outputQuantity: 20, cycleS: 7200, facility: advancedPlant }
+- { key: superconducting_coil, product: superconducting_coil, tier: 2, inputs: { plasma: 80, rare_earth_element: 80 }, outputQuantity: 20, cycleS: 7200, facility: advancedPlant }
+- { key: chemical_feedstock, product: chemical_feedstock, tier: 2, inputs: { industrial_salt: 80, sulfide: 80 }, outputQuantity: 20, cycleS: 7200, facility: advancedPlant }
+- { key: polymer, product: polymer, tier: 2, inputs: { biomass: 80, methane_fuel: 80 }, outputQuantity: 20, cycleS: 7200, facility: advancedPlant }
+
+# —— 高级品（tier 3）——
+- { key: prefab_module, product: prefab_module, tier: 3, inputs: { alloy_component: 20, chemical_feedstock: 20, circuit_board: 20 }, outputQuantity: 5, cycleS: 14400, facility: highTechPlant }
+- { key: colony_supplies, product: colony_supplies, tier: 3, inputs: { ration: 20, medkit: 20, polymer: 20 }, outputQuantity: 5, cycleS: 14400, facility: highTechPlant }
+- { key: precision_instrument, product: precision_instrument, tier: 3, inputs: { circuit_board: 20, superconducting_coil: 20, coolant: 20 }, outputQuantity: 5, cycleS: 14400, facility: highTechPlant }
+- { key: fortification_component, product: fortification_component, tier: 3, inputs: { alloy_component: 20, superconducting_coil: 20, polymer: 20 }, outputQuantity: 5, cycleS: 14400, facility: highTechPlant }
+- { key: energy_core, product: energy_core, tier: 3, inputs: { superconducting_coil: 20, coolant: 20, propellant: 20 }, outputQuantity: 5, cycleS: 14400, facility: highTechPlant }

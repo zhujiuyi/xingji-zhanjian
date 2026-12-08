@@ -59,7 +59,9 @@ export class NpcTrader {
       if (it.category === 'blueprint') {
         out.push({ tier: 0, isBuy: false, price: Math.max(1, Math.round(it.basePrice * PRICE_SCALE)), target: e.quantity });
       } else {
-        const p = tierPrices(it.basePrice, k, { sellMult: it.category === 'material' ? k.npc.materialSellMult : 1 });
+        // 5.6：可购材料与行星高级品卖价 × 1.3；燃料棒按常态价
+        const premium = (it.category === 'material' && typeKey !== 'fuel_rod') || it.planetaryTier === 3;
+        const p = tierPrices(it.basePrice, k, { sellMult: premium ? k.npc.materialSellMult : 1 });
         if (it.npcTrade === 'buySell') p.sell.forEach((price, j) => out.push({ tier: j, isBuy: false, price, target: share(j) }));
         p.buy.forEach((price, j) => out.push({ tier: NPC_BUY_TIER_BASE + j, isBuy: true, price, target: share(j) }));
       }

@@ -26,7 +26,10 @@ import { validateStarMap } from './mapgen/validate';
 import { deriveBasePrices, MAX_PRICE_DEVIATION } from './recipes';
 import { applyM4Equipment } from './config/ships';
 import { readSkillConfig } from './config/skills';
+import { readStructureConfig } from './config/structures';
 import { readM4Content } from './config/content';
+import { readTerritoryContent } from './config/territory';
+import { readColonyConfig } from './config/colony';
 
 /** 物品体积（《经济与产业设计》7.1）：小 / 中型模块 5 / 10 m³，通用模块规格没写，取 5 m³；打包舰船按舰级。 */
 export const MODULE_VOLUME = { S: 5, M: 10, U: 5, L: 25, XL: 1_000, XXL: 10_000 } as const;
@@ -293,7 +296,8 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   const npcRows = readTable<NpcType>(configDir, 'npcType');
   const siteRows = readTable<SiteTemplate>(configDir, 'siteTemplate');
   const stationRows = readTable<StationType>(configDir, 'stationType');
-  const itemRows = readTable<RawItemRow>(configDir, 'itemType');
+  // structureKits.yaml 是建筑套件（M5 任务 4，tools/src/config/structures.ts 读取），不是原料
+  const itemRows = readTable<RawItemRow>(configDir, 'itemType', (f) => f === 'structureKits.yaml');
   const recipeRows = readTable<RecipeDef>(configDir, 'recipe', (f) => !!opts.ignoreGenerated && f === 'generated.yaml');
   const npcMarketRows = readTable<NpcMarketEntry>(configDir, 'npcMarket');
   const names = (parse(readFileSync(join(configDir, 'names.zh.yaml'), 'utf8')) ?? {}) as Record<string, string>;
@@ -421,7 +425,8 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   for (const r of Object.values(rawItems)) {
     const file = fileOf(itemRows, r.key);
     if (ships[r.key] || modules[r.key]) throw new ConfigError(file, r.key, '与舰船或模块 key 重复');
-    if (!['ore', 'mineral', 'material'].includes(r.category)) throw new ConfigError(file, r.key, `itemType 只能是 ore / mineral / material，不能是 ${r.category}`);
+    // planetary：行星原料与产品（M5 任务 3，config/itemType/planetary.yaml；等级由 tools/src/config/colony.ts 写入）
+    if (!['ore', 'mineral', 'material', 'planetary'].includes(r.category)) throw new ConfigError(file, r.key, `itemType 只能是 ore / mineral / material / planetary，不能是 ${r.category}`);
     if (!isPosNum(r.volume)) throw new ConfigError(file, r.key, '体积必须是正数');
     if (!isPosNum(r.basePrice)) throw new ConfigError(file, r.key, '基准价必须是正数');
     if (r.category === 'ore' && !r.refine) throw new ConfigError(file, r.key, '矿石必须有精炼表 refine');
@@ -529,6 +534,8 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   const { skills, skillBooks, training } = readSkillConfig(configDir, { ships, items, itemFile, names });
   // ⑥ 舰船与装备补齐的 M4 字段、标准装配的改装件和舱位、专属物品、植入体（M4 任务 4，tools/src/config/ships.ts）
   applyM4Equipment(configDir, { ships, modules, fittings, items, itemFile, productFile, fittingFile: (k) => fileOf(fittingRows, k), names, skills });
+  // ⑦ 建筑类型与常数、建筑套件、套件配方和套件蓝图（M5 任务 4，tools/src/config/structures.ts）
+  const { structureTypes, structure } = readStructureConfig(configDir, { items, itemFile, recipes, names, skills, assetDir: opts.assetDir });
 
   // —— NPC 商人表（工程决定 15）：经营方向由类别决定（矿石只收购，其余可买可卖；蓝图只挂卖档由任务 7 处理）——
   const npcMarket: Record<string, NpcMarketEntry> = {};
@@ -592,14 +599,9 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     starMap,
   });
   // M5 配置由任务 2（领地、开发、防御、贵族）、任务 3（行星配方、殖民地）、任务 4（建筑类型与常数）换成真实读取和校验
-  const territory = {} as ConfigPack['territory'];
-  const planetDev = {} as ConfigPack['planetDev'];
-  const defenseDev = {} as ConfigPack['defenseDev'];
-  const nobles = {} as ConfigPack['nobles'];
-  const planetaryRecipes: ConfigPack['planetaryRecipes'] = {};
-  const colony = {} as ConfigPack['colony'];
-  const structureTypes: ConfigPack['structureTypes'] = {};
-  const structure = {} as ConfigPack['structure'];
+  const { territory, planetDev, defenseDev, nobles } = readTerritoryContent(configDir, { items, skills, starMap });
+  // 行星加工配方、殖民地常数，给行星产品写 planetaryTier（M5 任务 3，tools/src/config/colony.ts）
+  const { planetaryRecipes, colony } = readColonyConfig(configDir, { items, npcMarket, skills });
   const body = {
     ships,
     modules,

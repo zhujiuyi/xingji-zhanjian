@@ -1,0 +1,103 @@
+# 建筑套件配方（M5 任务 4）。由 `npx tsx tools/src/genKitRecipes.ts` 按《技能与配方全表》2.1、2.2 生成（规则同 M2 工程决定 5）；
+# 生成一次并提交，此后为权威数据，可手工微调；重新生成会覆盖手工改动。key = 套件 key（pack.recipes 里与舰船、模块配方并列）。
+# 配比：建筑预制模块 50%、防御工事组件 20%、能源核心 20%、合金构件 10%；时间按 4.7（小 1 天、中 3 天、大 7 天）；
+# 都要「建筑制造」1 级，大型要船坞（facility: shipyard）。材料不在物品表里时构建跳过该配方（任务 3 并行新增行星高级品）。
+# 每行注释：套件中文名、4.9 造价 → 按配方算出的基准价。
+# 小型空间站套件：造价 15000000 → 基准价 14696000
+- key: kit_station_small
+  product: kit_station_small
+  inputs:
+    prefab_module: 1100
+    fortification_component: 450
+    energy_core: 450
+    alloy_component: 3400
+  outputQuantity: 1
+  timeS: 86400
+  requiredSkills:
+    - skill: structure_construction
+      level: 1
+
+# 中型空间站套件：造价 120000000 → 基准价 119460000
+- key: kit_station_medium
+  product: kit_station_medium
+  inputs:
+    prefab_module: 9100
+    fortification_component: 3600
+    energy_core: 3600
+    alloy_component: 27000
+  outputQuantity: 1
+  timeS: 259200
+  requiredSkills:
+    - skill: structure_construction
+      level: 1
+
+# 大型空间站套件：造价 600000000 → 基准价 596200000
+- key: kit_station_large
+  product: kit_station_large
+  inputs:
+    prefab_module: 45000
+    fortification_component: 18000
+    energy_core: 18000
+    alloy_component: 140000
+  outputQuantity: 1
+  timeS: 604800
+  facility: shipyard
+  requiredSkills:
+    - skill: structure_construction
+      level: 1
+
+# 采矿设施套件：造价 10000000 → 基准价 9988000
+- key: kit_mining_facility
+  product: kit_mining_facility
+  inputs:
+    prefab_module: 760
+    fortification_component: 300
+    energy_core: 300
+    alloy_component: 2300
+  outputQuantity: 1
+  timeS: 86400
+  requiredSkills:
+    - skill: structure_construction
+      level: 1
+
+# 监听站套件：造价 8000000 → 基准价 7986000
+- key: kit_listening_post
+  product: kit_listening_post
+  inputs:
+    prefab_module: 610
+    fortification_component: 240
+    energy_core: 240
+    alloy_component: 1800
+  outputQuantity: 1
+  timeS: 86400
+  requiredSkills:
+    - skill: structure_construction
+      level: 1
+
+# 重型炮台套件：造价 6000000 → 基准价 5962000
+- key: kit_heavy_turret
+  product: kit_heavy_turret
+  inputs:
+    prefab_module: 450
+    fortification_component: 180
+    energy_core: 180
+    alloy_component: 1400
+  outputQuantity: 1
+  timeS: 86400
+  requiredSkills:
+    - skill: structure_construction
+      level: 1
+
+# 防空炮台套件：造价 3000000 → 基准价 3018400
+- key: kit_aa_turret
+  product: kit_aa_turret
+  inputs:
+    prefab_module: 230
+    fortification_component: 91
+    energy_core: 91
+    alloy_component: 680
+  outputQuantity: 1
+  timeS: 86400
+  requiredSkills:
+    - skill: structure_construction
+      level: 1

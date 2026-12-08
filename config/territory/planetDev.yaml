@@ -1,0 +1,71 @@
+# 星球开发（PlanetDevConfig；《经济与产业设计》第 10 章，《宇宙结构与社交设计》3.1，《战略 AI 与开服状态》第 3 章第 4 条，
+# M5 计划工程决定 9、拍板 5）。数值暂定；比例写小数。开发方向键 pop 人口、ind 产业、res 科研、def 防御（与星图 potentials 一致）。
+# 物品 key：殖民补给箱 colony_supplies、建筑预制模块 prefab_module、防御工事组件 fortification_component、
+# 口粮 ration、医疗包 medkit、燃料棒 fuel_rod 由 M5 任务 3（行星产品）提供；其余已有。
+
+# 10.1 每级投入与建设时间（下标 0 = 1 级）。游戏币整币，时间秒（1 天 = 86,400）
+levels:
+  - { level: 1, specialQty: 5, midQty: 50, coins: 250000, buildTimeS: 86400 }
+  - { level: 2, specialQty: 10, midQty: 100, coins: 500000, buildTimeS: 86400 }
+  - { level: 3, specialQty: 20, midQty: 200, coins: 1000000, buildTimeS: 172800 }
+  - { level: 4, specialQty: 40, midQty: 400, coins: 2000000, buildTimeS: 259200 }
+  - { level: 5, specialQty: 70, midQty: 700, coins: 3500000, buildTimeS: 345600 }
+  - { level: 6, specialQty: 110, midQty: 1100, coins: 5500000, buildTimeS: 432000 }
+  - { level: 7, specialQty: 160, midQty: 1600, coins: 8000000, buildTimeS: 604800 }
+  - { level: 8, specialQty: 230, midQty: 2300, coins: 11500000, buildTimeS: 777600 }
+  - { level: 9, specialQty: 320, midQty: 3200, coins: 16000000, buildTimeS: 950400 }
+  - { level: 10, specialQty: 450, midQty: 4500, coins: 22500000, buildTimeS: 1209600 }
+
+# 等级上限 = 潜力星级 × 2，最高 10 级（10.1、3.1）
+capPerStar: 2
+maxLevel: 10
+
+# 方向专用高级品（10.1）
+specialItem:
+  pop: colony_supplies
+  ind: prefab_module
+  res: precision_instrument
+  def: fortification_component
+
+# “中级品（任选）”：1.6 的 9 种行星中级品
+midItems:
+  - ration
+  - medkit
+  - circuit_board
+  - alloy_component
+  - propellant
+  - coolant
+  - superconducting_coil
+  - chemical_feedstock
+  - polymer
+
+# 人口税收（每天，按当前等级取总额，10.2）：1～10 级 4、8、13、19、26、34、44、56、70、86 万
+popTaxPerDay: [40000, 80000, 130000, 190000, 260000, 340000, 440000, 560000, 700000, 860000]
+# 势力兵力上限：每颗星球基础 10 + 人口等级 × 10（10.2；M6 玩家势力用）
+forceBase: 10
+forcePerPopLevel: 10
+
+# 维持物资（每级每天，按等级累加，10.2）
+upkeepPerLevel:
+  pop: { ration: 30, medkit: 12 }
+  ind: { fuel_rod: 10 }
+  res: { fuel_rod: 5 }
+  def: { fuel_rod: 20 }
+
+# 产业加成（每级，10.2；作用范围按拍板 5：本星球殖民地、本星球及卫星上的玩家建筑，NPC 空间站不吃）
+# 殖民地开采 +5%、制造时间 −2%、精炼产率 +0.3%（绝对值，0.003）
+industry: { colonyYield: 0.05, manufactureTime: 0.02, refineYield: 0.003 }
+# 科研加成（每级）：研究 / 发明 / 逆向时间 −3%、发明成功率 +0.5%（绝对值）；每级每天产出通用研究数据 1 点（进领地仓库）
+research: { researchTime: 0.03, inventionChance: 0.005, dataPerLevelPerDay: 1, dataItem: research_data }
+
+# 维持物资连续缺 7 天，该方向降 1 级（10.2）
+shortageDemoteDays: 7
+# 建设时间 ×（1 − 4% × 开工人的“领地治理”等级）（工程决定 9；技能 governance）
+governanceSkill: governance
+governanceTimeReduction: 0.04
+
+# 开服初始等级 = 上限 × 比例，四舍五入（《战略 AI 与开服状态》第 3 章第 4 条）：
+# 核心区（含万象星域、新手星系）60%、封地区 30%、无主区 0
+initialRatio: { core: 0.6, fief: 0.3, wild: 0 }
+# 星球被攻占时每个方向降 20%（向下取整，至少 1 级；M6）
+captureLossRatio: 0.2

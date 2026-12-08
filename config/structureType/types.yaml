@@ -1,0 +1,175 @@
+# 玩家建筑类型（M5 任务 4）。key 必须与 shared/src/structure/types.ts 的 STRUCTURE_TYPE_KEYS 一一对应。
+# 规格：《经济与产业设计》4.9（尺寸、造价、部署时间、燃料棒/小时、安放位置、功能）；《舰船装配与战斗设计》9.6（护盾 / 装甲 / 结构、炮台位、全部抗性 25%）。
+# targetPrice = 4.9 的造价（目标基准价）；有套件配方的建筑，数据包里的 price = 配方推导出的套件基准价（偏差 ≤ 5%）。
+# 拍板 6：M5 不做势力核心、超级船坞、跳跃桥、信标塔——保留 key、标 later: true，不生成套件物品、配方和蓝图（kitItem 只是保留名）。
+# placements 里的 gate（本组织控制星系的星门 50 km 内）M5 不开放（只有星球、卫星设施位），保留给后续。
+# model：素材/场景物体/<model>_<势力中文名>.glb、素材/图标/建筑/<model>_<势力中文名>.png。
+
+- key: stationSmall
+  size: S
+  targetPrice: 15000000
+  deployTimeS: 3600
+  fuelPerHour: 10
+  placements: [planet, moon]
+  hp: { shield: 1000000, armor: 1500000, structure: 2000000 }
+  resist: 0.25
+  turretSlots: { heavy: 2, aa: 0 }
+  functions: [dock, repair, clone, office]
+  officeLimit: 3
+  kitItem: kit_station_small
+  model: 小型空间站
+
+- key: stationMedium
+  size: M
+  targetPrice: 120000000
+  deployTimeS: 21600
+  fuelPerHour: 25
+  placements: [planet]
+  hp: { shield: 3000000, armor: 4000000, structure: 5000000 }
+  resist: 0.25
+  turretSlots: { heavy: 4, aa: 2 }
+  functions: [dock, repair, clone, office, market, engineering, refinery, shipyard]
+  officeLimit: 10
+  kitItem: kit_station_medium
+  model: 中型空间站
+
+# 大型：工程中心时间 −25%、材料 −2%，精炼厂基础产率 70%（数值在 constants.yaml 的 playerStation）；军团办公室不限
+- key: stationLarge
+  size: L
+  targetPrice: 600000000
+  deployTimeS: 86400
+  fuelPerHour: 60
+  placements: [planet]
+  hp: { shield: 8000000, armor: 10000000, structure: 12000000 }
+  resist: 0.25
+  turretSlots: { heavy: 6, aa: 4 }
+  functions: [dock, repair, clone, office, market, engineering, refinery, shipyard]
+  officeLimit: null
+  kitItem: kit_station_large
+  model: 大型空间站
+
+# 采矿设施：每小时 100 m³，矿种部署时按 1.3 区域比例抽，设施仓库 10,000 m³（constants.yaml 的 mining）
+- key: miningFacility
+  size: S
+  targetPrice: 10000000
+  deployTimeS: 7200
+  fuelPerHour: 10
+  placements: [moon]
+  hp: { shield: 300000, armor: 500000, structure: 600000 }
+  resist: 0.25
+  turretSlots: { heavy: 0, aa: 0 }
+  functions: [mining]
+  officeLimit: 0
+  kitItem: kit_mining_facility
+  model: 采矿设施
+
+# 监听站：本军团成员获得所在星系及 3 跳的战略层视野（constants.yaml 的 listening）
+- key: listeningPost
+  size: S
+  targetPrice: 8000000
+  deployTimeS: 3600
+  fuelPerHour: 5
+  placements: [planet, moon, gate]
+  hp: { shield: 200000, armor: 300000, structure: 400000 }
+  resist: 0.25
+  turretSlots: { heavy: 0, aa: 0 }
+  functions: [listening]
+  officeLimit: 0
+  kitItem: kit_listening_post
+  model: 监听站
+
+# 独立炮台：血量和武器同 9.3 的轨道炮台（constants.yaml 的 turrets）
+- key: heavyTurret
+  size: S
+  targetPrice: 6000000
+  deployTimeS: 1800
+  fuelPerHour: 5
+  placements: [planet, moon, gate]
+  hp: { shield: 50000, armor: 100000, structure: 100000 }
+  resist: 0.25
+  turretSlots: { heavy: 0, aa: 0 }
+  functions: [turret]
+  officeLimit: 0
+  kitItem: kit_heavy_turret
+  turret: heavy
+  model: 重型炮台
+
+- key: aaTurret
+  size: S
+  targetPrice: 3000000
+  deployTimeS: 1800
+  fuelPerHour: 5
+  placements: [planet, moon, gate]
+  hp: { shield: 20000, armor: 40000, structure: 40000 }
+  resist: 0.25
+  turretSlots: { heavy: 0, aa: 0 }
+  functions: [turret]
+  officeLimit: 0
+  kitItem: kit_aa_turret
+  turret: aa
+  model: 防空炮台
+
+# —— 以下 M5 不做（拍板 6），保留 key ——
+
+# 势力核心：建国（M6）。安放在已清除守卫的无主星球或本军团封地星球；办公室规格没写，取 0
+- key: factionCore
+  size: M
+  targetPrice: 20000000
+  deployTimeS: 259200
+  fuelPerHour: 30
+  placements: [planet]
+  hp: { shield: 5000000, armor: 6000000, structure: 8000000 }
+  resist: 0.25
+  turretSlots: { heavy: 4, aa: 2 }
+  functions: [dock, repair, clone, market, shipyard, factionCore]
+  officeLimit: 0
+  kitItem: kit_faction_core
+  later: true
+  model: 势力核心
+
+# 超级船坞：势力核心的附加设施（燃料在势力核心上 +30/小时）；尺寸规格没写，按 7 天建造时间取大；血量规格没写，暂按势力核心
+- key: superShipyard
+  size: L
+  targetPrice: 300000000
+  deployTimeS: 604800
+  fuelPerHour: 30
+  placements: []
+  hp: { shield: 5000000, armor: 6000000, structure: 8000000 }
+  resist: 0.25
+  turretSlots: { heavy: 0, aa: 0 }
+  functions: [superShipyard]
+  officeLimit: 0
+  kitItem: kit_super_shipyard
+  later: true
+  model: 超级船坞
+
+# 跳跃桥（每端）：低安或无安、本组织控制的星系，每星系 1 座（要跳跃引擎，M6）
+- key: jumpBridge
+  size: M
+  targetPrice: 200000000
+  deployTimeS: 21600
+  fuelPerHour: 30
+  placements: [planet, moon]
+  hp: { shield: 500000, armor: 800000, structure: 1000000 }
+  resist: 0.25
+  turretSlots: { heavy: 0, aa: 0 }
+  functions: [jumpBridge]
+  officeLimit: 0
+  kitItem: kit_jump_bridge
+  later: true
+  model: 跳跃桥
+
+- key: beaconTower
+  size: S
+  targetPrice: 5000000
+  deployTimeS: 3600
+  fuelPerHour: 5
+  placements: [planet, moon, gate]
+  hp: { shield: 200000, armor: 300000, structure: 400000 }
+  resist: 0.25
+  turretSlots: { heavy: 0, aa: 0 }
+  functions: [beacon]
+  officeLimit: 0
+  kitItem: kit_beacon_tower
+  later: true
+  model: 信标塔

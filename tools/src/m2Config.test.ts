@@ -90,7 +90,8 @@ describe('M2 config', () => {
 
   it('generated recipes within 5% of target', () => {
     const targets = readTargets(configDir);
-    expect(Object.keys(targets).sort()).toEqual(Object.keys(pack.recipes).sort());
+    // 建筑套件配方（M5 任务 4）不在 shipType / moduleType 的目标价里，另由 m5Structures.test.ts 校验
+    expect(Object.keys(targets).sort()).toEqual(Object.keys(pack.recipes).filter((k) => pack.items[k]?.category !== 'structureKit').sort());
     expect(Object.keys(targets)).toEqual(expect.arrayContaining(['shuttle_spear', 'axe_halberd', 'mining_ant', 'deep_plow', 'pack_beast', 'miner_std', 'rapid_gun_s', 'afterburner_m']));
     // 启程（绑定）和 NPC 舰船不生成配方
     for (const k of ['qicheng', 'raider_boat', 'waylayer', 'blade_tooth']) expect(pack.recipes[k]).toBeUndefined();
@@ -119,7 +120,8 @@ describe('M2 config', () => {
       const exclusive = !!(pack.ships[product]?.route ?? pack.modules[product]?.route);
       expect(bp.key).toBe(`${product}_bpo`);
       expect(bp).toMatchObject({ volume: 0.01, stackable: false, tradable: !exclusive, icon: '蓝图原件' });
-      expect(bp.basePrice).toBe(pack.items[product].basePrice * (pack.ships[product] ? 5 : 10));
+      // 建筑套件蓝图同舰船 × 5（M5 任务 4）
+      expect(bp.basePrice).toBe(pack.items[product].basePrice * (pack.ships[product] || pack.items[product].category === 'structureKit' ? 5 : 10));
       if (m2Products.includes(product)) expect(pack.npcMarket[bp.key]).toBeDefined();
     }
     expect(pack.items.long_ji_bpo.basePrice).toBe(4_037_000);

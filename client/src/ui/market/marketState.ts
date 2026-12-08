@@ -335,6 +335,7 @@ export const CATEGORY_ORDER: { key: ItemCategory; label: string }[] = [
   { key: 'ore', label: '矿石' },
   { key: 'mineral', label: '矿物' },
   { key: 'material', label: '材料' },
+  { key: 'planetary', label: '行星产品' },
   { key: 'ship', label: '舰船' },
   { key: 'module', label: '模块' },
   { key: 'blueprint', label: '蓝图' },

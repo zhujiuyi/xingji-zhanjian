@@ -1,0 +1,60 @@
+# M5 任务 3：殖民地常数（《经济与产业设计》1.6、1.9、2.5；《宇宙结构与社交设计》7.1；M5 计划工程决定 11）。
+# 比例一律写小数；费用为整币（建造费、升级费记 S12，工程决定 11）；时间为秒。
+
+# 星球类型 → 可开采原料（1.6；物品 key 见 config/itemType/planetary.yaml）。遗迹星球不能建殖民地（空表）。
+planetResources:
+  terran: [microbial_mat, algae_slurry, raw_water]                # 类地：原生菌毯、海藻浆、原水
+  ocean: [algae_slurry, raw_water, microbial_mat]                 # 海洋：海藻浆、原水、原生菌毯
+  rock: [rock_salt, silica_sand, heavy_metal_sludge]              # 岩石：岩盐、硅砂、重金属淤泥
+  desert: [silica_sand, rare_earth_sand, rock_salt]               # 荒漠：硅砂、稀土砂、岩盐
+  ice: [raw_water, frozen_methane]                                # 冰封：原水、冻结甲烷
+  lava: [lava_sulfur, heavy_metal_sludge, rare_earth_sand]        # 熔岩：熔岩硫、重金属淤泥、稀土砂
+  gas: [helium_hydrogen, frozen_methane]                          # 气态巨行星：氦氢混气、冻结甲烷
+  storm: [ion_wind, helium_hydrogen]                              # 风暴：离子风、氦氢混气
+  relic: []                                                       # 遗迹：不能建殖民地
+
+# 势力特产（1.9）：奥瑟里亚领土（含封地区）的类地、海洋星球另可开采孢质。
+specialResources:
+  - { faction: oseria, planetTypes: [terran, ocean], resource: spore }
+
+# 指挥中心（2.5）：等级 1～5 的槽位；升级费下标 0 = 1 级（免费），下标 i = 升到 i+1 级的费用（20 万 / 60 万 / 150 万 / 400 万，回收）
+command:
+  slotsByLevel: [4, 6, 8, 10, 12]
+  upgradeCost: [0, 200000, 600000, 1500000, 4000000]
+
+# 设施（2.5）：占槽、建造费；仓储 12,000 m³、发射台 10,000 m³
+facilities:
+  extractor: { slots: 1, cost: 50000 }                            # 开采头：开采一种原料
+  basicPlant: { slots: 1, cost: 100000 }                          # 初级加工厂：每 1 小时 原料 600 → 初级品 100
+  advancedPlant: { slots: 1, cost: 300000 }                       # 中级加工厂：每 2 小时 两种初级品各 80 → 中级品 20
+  highTechPlant: { slots: 2, cost: 1000000 }                      # 高级加工厂：每 4 小时 三种中级品各 20 → 高级品 5
+  storage: { slots: 1, cost: 100000, capacityM3: 12000 }          # 仓储
+  launchpad: { slots: 1, cost: 200000, capacityM3: 10000 }        # 发射台：与轨道货站转运
+
+# 开采（2.5、7.1）：产量（单位/小时）= 300 × 浓度 × 程序系数 ×（1 + 产业加成）
+extraction:
+  basePerHour: 300
+  # 程序时长（天）与系数；程序结束需要上线重启
+  programs:
+    - { days: 1, factor: 1.2 }
+    - { days: 3, factor: 1.0 }
+    - { days: 7, factor: 0.85 }
+    - { days: 14, factor: 0.7 }
+  # 每颗星球每种原料一张 12 格的浓度图（同一星球所有殖民者共用，工程决定 11）
+  cells: 12
+  # 开服随机浓度区间（规格只写“开服时随机生成”，暂定 40%～100%）；停采恢复到这一格的初始值为止（7.1）
+  initial: { min: 0.4, max: 1.0 }
+  # 按格按天：持续开采 −2%、停采 +1%（绝对值），下限 30%（7.1，每日维护时结算）
+  depletionPerDay: 0.02
+  recoveryPerDay: 0.01
+  floor: 0.3
+
+# 殖民地上限 = 1 + 「行星开发」技能等级（最高 5 级）
+limit: { base: 1, skill: planetology }
+
+# 发射台 ↔ 轨道货站转运 5 分钟；舰船在星球 50 km 内与轨道货站互转（工程决定 11）
+transferS: 300
+orbitalRangeM: 50000
+
+# NPC 空间站“行星加工”（中级、高级品，速度同殖民地）设施费 2%（3.2，S03）
+stationProcessingFee: 0.02

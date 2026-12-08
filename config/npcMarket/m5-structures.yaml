@@ -1,0 +1,8 @@
+# M5 建筑套件蓝图原件（任务 4；拍板 7 口径：NPC 卖标准蓝图原件，只在核心交易中心挂单，各 3 份、ρ 0.03）
+- { typeKey: kit_station_small_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: kit_station_medium_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: kit_station_large_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: kit_mining_facility_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: kit_listening_post_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: kit_heavy_turret_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: kit_aa_turret_bpo, quantity: 3, rho: 0.03, hubs: core }

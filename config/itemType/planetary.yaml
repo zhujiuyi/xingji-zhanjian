@@ -1,0 +1,52 @@
+# M5 任务 3：行星原料与四级产品、燃料棒（《经济与产业设计》1.6、1.9、4.7）。
+# 1.6 基准价：原料 5、初级品 40、中级品 400、高级品 6,000 币/单位；体积：原料 0.01、初级品 0.25、中级品 1、高级品 5 m³。
+# 产品等级（planetaryTier）不写在这里，由构建工具按殖民地配置推出（星球原料 = 0，加工配方的 tier = 1～3，tools/src/config/colony.ts）。
+# M4 已定义、这里不重复的行星产品（m4-materials.yaml / materials.yaml，category 仍为 material）：
+#   初级品 生物质 biomass；中级品 电路板 circuit_board、合金构件 alloy_component、推进剂 propellant、冷却剂 coolant、
+#   超导线圈 superconducting_coil、化工原料 chemical_feedstock、聚合物 polymer；高级品 精密仪器 precision_instrument、能源核心 energy_core；
+#   势力特产加工品 活性孢质 active_spore（300 币）。
+# 来源：原料只靠殖民地开采（config/colony/constants.yaml 的 planetResources）；初级品只靠殖民地加工；
+# 中级品、高级品另由 NPC 商人经营（config/npcMarket/m5.yaml，M5 拍板 1 照 M4 拍板 7）；燃料棒暂时只有 NPC 商人（拍板 1）。
+
+# —— 原料（11 种，1.6；殖民地开采）——
+- { key: rock_salt, category: planetary, volume: 0.01, basePrice: 5 }            # 岩盐：岩石、荒漠
+- { key: silica_sand, category: planetary, volume: 0.01, basePrice: 5 }          # 硅砂：岩石、荒漠
+- { key: heavy_metal_sludge, category: planetary, volume: 0.01, basePrice: 5 }   # 重金属淤泥：岩石、熔岩
+- { key: lava_sulfur, category: planetary, volume: 0.01, basePrice: 5 }          # 熔岩硫：熔岩
+- { key: rare_earth_sand, category: planetary, volume: 0.01, basePrice: 5 }      # 稀土砂：荒漠、熔岩
+- { key: microbial_mat, category: planetary, volume: 0.01, basePrice: 5 }        # 原生菌毯：类地、海洋
+- { key: algae_slurry, category: planetary, volume: 0.01, basePrice: 5 }         # 海藻浆：类地、海洋
+- { key: raw_water, category: planetary, volume: 0.01, basePrice: 5 }            # 原水：类地、海洋、冰封
+- { key: frozen_methane, category: planetary, volume: 0.01, basePrice: 5 }       # 冻结甲烷：冰封、气态巨行星
+- { key: helium_hydrogen, category: planetary, volume: 0.01, basePrice: 5 }      # 氦氢混气：气态巨行星、风暴
+- { key: ion_wind, category: planetary, volume: 0.01, basePrice: 5 }             # 离子风：风暴
+
+# —— 势力特产原料（1.9）：奥瑟里亚领土的类地、海洋星球另可开采；初级加工得活性孢质（active_spore，300 币）。
+#    基准价规格没写，暂定 40（初级加工 6 单位 → 1 单位活性孢质，按行星加工溢价推导与 300 的偏差 4%）。
+- { key: spore, category: planetary, volume: 0.01, basePrice: 40 }               # 孢质
+
+# —— 初级品（10 种新增 + 已有生物质 biomass；殖民地初级加工厂）——
+- { key: industrial_salt, category: planetary, volume: 0.25, basePrice: 40 }     # 工业盐 ← 岩盐
+- { key: silicon_substrate, category: planetary, volume: 0.25, basePrice: 40 }   # 硅基板 ← 硅砂
+- { key: refined_heavy_metal, category: planetary, volume: 0.25, basePrice: 40 } # 精炼重金属 ← 重金属淤泥
+- { key: sulfide, category: planetary, volume: 0.25, basePrice: 40 }             # 硫化物 ← 熔岩硫
+- { key: rare_earth_element, category: planetary, volume: 0.25, basePrice: 40 }  # 稀土元素 ← 稀土砂
+- { key: nutrient_paste, category: planetary, volume: 0.25, basePrice: 40 }      # 营养浆 ← 海藻浆
+- { key: pure_water, category: planetary, volume: 0.25, basePrice: 40 }          # 纯净水 ← 原水
+- { key: methane_fuel, category: planetary, volume: 0.25, basePrice: 40 }        # 甲烷燃料 ← 冻结甲烷
+- { key: inert_gas, category: planetary, volume: 0.25, basePrice: 40 }           # 惰性气体 ← 氦氢混气
+- { key: plasma, category: planetary, volume: 0.25, basePrice: 40 }              # 等离子体 ← 离子风
+
+# —— 中级品（2 种新增；其余 7 种 M4 已有）——
+- { key: ration, category: planetary, volume: 1, basePrice: 400 }                # 口粮 ← 营养浆 + 纯净水；人口维持、贡赋、NPC 军队补给
+- { key: medkit, category: planetary, volume: 1, basePrice: 400 }                # 医疗包 ← 生物质 + 纯净水；人口维持、战地维修
+
+# —— 高级品（3 种新增；精密仪器、能源核心 M4 已有）——
+- { key: prefab_module, category: planetary, volume: 5, basePrice: 6000 }        # 建筑预制模块 ← 合金构件 + 化工原料 + 电路板；产业开发、玩家建筑
+- { key: colony_supplies, category: planetary, volume: 5, basePrice: 6000 }      # 殖民补给箱 ← 口粮 + 医疗包 + 聚合物；人口开发
+- { key: fortification_component, category: planetary, volume: 5, basePrice: 6000 }    # 防御工事组件 ← 合金构件 + 超导线圈 + 聚合物；防御开发、炮台
+
+# —— 燃料棒（4.7）：建筑燃料、产业 / 科研 / 防御开发维持、封地贡赋。基准价约 240 币/根；体积规格没写，暂定 1 m³（同行星中级品）。
+#    配方（每批 40 根：冰髓液 40、氧晶 120、氘晶 20、推进剂 4、冷却剂 2）见 config/colony/fuelRod.yaml，冰产物随后续版本（拍板 1），
+#    本阶段只由 NPC 商人出售（S07）。
+- { key: fuel_rod, category: material, volume: 1, basePrice: 240 }               # 燃料棒

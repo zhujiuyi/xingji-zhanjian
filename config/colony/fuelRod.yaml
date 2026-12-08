@@ -1,0 +1,19 @@
+# M5 任务 3：燃料棒配方（《经济与产业设计》4.7，暂定）——获取路线随后续版本（M5 拍板 1）。
+# 冰带、采冰、冰产物精炼还没有做，冰产物不是物品，所以这份配方只做构建校验（基准价推导），不进工业配方表（pack.recipes），
+# 也不生成蓝图；本阶段燃料棒只由 NPC 商人出售（config/npcMarket/m5.yaml，S07）。冰产物做出来后把它挪进 config/recipe/fixed.yaml。
+# 每批 40 根，10 分钟（4.7），拷贝最大 500 批，任意工业设施。
+# 校验：材料基准价之和 × 工序溢价 1.10 ÷ 40 = (2,000 + 1,800 + 2,400 + 1,600 + 800) × 1.1 ÷ 40 ≈ 237，与燃料棒基准价 240 偏差 ≤ 5%。
+product: fuel_rod
+outputQuantity: 40
+timeS: 600
+inputs:
+  ice_marrow: 40          # 冰髓液（冰产物，后续版本）
+  oxygen_crystal: 120     # 氧晶（冰产物，后续版本）
+  deuterium_crystal: 20   # 氘晶（冰产物，后续版本）
+  propellant: 4           # 推进剂（行星中级品）
+  coolant: 2              # 冷却剂（行星中级品）
+# 还不是物品的材料：名称与基准价（1.4 冰产物表）
+pendingItems:
+  ice_marrow: { name: 冰髓液, basePrice: 50 }
+  oxygen_crystal: { name: 氧晶, basePrice: 15 }
+  deuterium_crystal: { name: 氘晶, basePrice: 120 }

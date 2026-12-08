@@ -1202,6 +1202,11 @@ export interface StructureTypeDef {
   turret?: 'heavy' | 'aa';
   /** M5 不做（拍板 6），界面灰色“后续版本” */
   later?: boolean;
+  /**
+   * 模型和图标的基础名（任务 4 追加）：按业主军团所属势力取 `素材/场景物体/<model>_<势力中文名>.glb`、
+   * `素材/图标/建筑/<model>_<势力中文名>.png`（势力中文名见 FACTION_NAME）
+   */
+  model?: string;
 }
 
 /** 建筑常数（`config/structureType/constants.yaml`，任务 4；M5 计划工程决定 12、13） */
