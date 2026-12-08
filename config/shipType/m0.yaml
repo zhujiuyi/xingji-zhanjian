@@ -21,11 +21,14 @@
     signature: 40
     cpu: 150
     power: 55
+    cargo: 225
   bonuses:
     - { attr: "weaponDamage:S", op: pct, value: 5, perLevel: true }
     - { attr: maxSpeed, op: pct, value: 5, perLevel: true }
   model: 梭镖_玄穹
   lengthM: 60
+  basePrice: 30000
+  skins: { xuanqiong: 梭镖_玄穹, yaoguang: 梭镖_曜光, nomos: 梭镖_诺摩斯, oseria: 梭镖_奥瑟里亚 }
 
 - key: axe_halberd           # 斧钺
   class: destroyer
@@ -48,11 +51,14 @@
     signature: 75
     cpu: 215
     power: 90
+    cargo: 375
   bonuses:
     - { attr: "weaponDamage:S", op: pct, value: 5, perLevel: true }
     - { attr: "weaponTracking:S", op: pct, value: 5, perLevel: true }
   model: 斧钺_玄穹
   lengthM: 110
+  basePrice: 100000
+  skins: { xuanqiong: 斧钺_玄穹, yaoguang: 斧钺_曜光, nomos: 斧钺_诺摩斯, oseria: 斧钺_奥瑟里亚 }
 
 - key: long_ji               # 长戟
   class: cruiser
@@ -75,11 +81,14 @@
     signature: 135
     cpu: 375
     power: 850
+    cargo: 500
   bonuses:
     - { attr: "weaponDamage:M", op: pct, value: 5, perLevel: true }
     - { attr: hpAll, op: pct, value: 4, perLevel: true }
   model: 长戟_玄穹
   lengthM: 250
+  basePrice: 800000
+  skins: { xuanqiong: 长戟_玄穹, yaoguang: 长戟_曜光, nomos: 长戟_诺摩斯, oseria: 长戟_奥瑟里亚 }
 
 # —— 无旗者（《NPC 与任务清单》1.2），用退役舰船改装，属性略低于同级标准舰 ——
 - key: raider_boat           # 劫掠艇
@@ -103,9 +112,11 @@
     signature: 38
     cpu: 140
     power: 50
+    cargo: 200
   bonuses: []
   model: 劫掠艇
   lengthM: 50
+  basePrice: 30000
 
 - key: waylayer              # 截道者
   class: frigate
@@ -128,9 +139,11 @@
     signature: 35
     cpu: 140
     power: 48
+    cargo: 200
   bonuses: []
   model: 截道者
   lengthM: 45
+  basePrice: 30000
 
 - key: blade_tooth           # 刃齿
   class: destroyer
@@ -153,6 +166,8 @@
     signature: 80
     cpu: 200
     power: 85
+    cargo: 350
   bonuses: []
   model: 刃齿
   lengthM: 100
+  basePrice: 100000

@@ -1,0 +1,4 @@
+# 启程的出厂装配：小型速射炮 ×2、小型推进加力器、小型护盾扩展器、小型装甲板。
+- key: fit_qicheng
+  shipType: qicheng
+  modules: [rapid_gun_s, rapid_gun_s, afterburner_s, shield_extender_s, armor_plate_s]

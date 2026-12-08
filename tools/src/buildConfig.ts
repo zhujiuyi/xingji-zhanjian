@@ -7,7 +7,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const out = join(root, 'shared/generated/configPack.json');
 
 try {
-  const pack = buildConfigPack(join(root, 'config'));
+  const pack = buildConfigPack(join(root, 'config'), { assetDir: join(root, '素材') });
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify(pack, null, 1));
   console.log(

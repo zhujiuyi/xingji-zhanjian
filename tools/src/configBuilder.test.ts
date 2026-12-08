@@ -38,3 +38,32 @@ describe('buildConfigPack', () => {
     expect(() => buildConfigPack(dir)).toThrow(/fitting\/m0\.yaml.*fit_spear_std.*no_such_ship/);
   });
 });
+
+describe('M1 config', () => {
+  const assetDir = resolve(configDir, '../素材');
+
+  it('buildConfig derives item types with spec volumes', () => {
+    const pack = buildConfigPack(configDir);
+    expect(pack.items.rapid_gun_s).toMatchObject({ category: 'module', volume: 5 });
+    expect(pack.items.rapid_gun_m.volume).toBe(10);
+    expect(pack.items.shuttle_spear).toMatchObject({ category: 'ship', volume: 2_500 });
+    expect(pack.items.axe_halberd.volume).toBe(5_000);
+    expect(pack.items.long_ji.volume).toBe(10_000);
+  });
+
+  it('qicheng fitting is valid and bound', () => {
+    const pack = buildConfigPack(configDir, { assetDir });
+    expect(pack.ships.qicheng.bound).toBe(true);
+    expect(pack.ships.qicheng.slots).toMatchObject({ weapon: 2, active: 2, passive: 2 });
+    expect(pack.fittings.fit_qicheng.modules).toHaveLength(5);
+    expect(pack.stations.station_wanxiang_hub.radius).toBe(20_000);
+  });
+
+  it('buildConfig fails on station with unknown model', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cfg-'));
+    copyDir(configDir, dir);
+    const f = join(dir, 'stationType/m1.yaml');
+    writeFileSync(f, readFileSync(f, 'utf8').replace('model: 独立空间站', 'model: 不存在的站'));
+    expect(() => buildConfigPack(dir, { assetDir })).toThrow(/station_independent.*不存在的站/);
+  });
+});

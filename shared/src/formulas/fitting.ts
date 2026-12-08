@@ -1,4 +1,7 @@
-import type { Modifier, ModuleSize, ModuleType, ShipAttributes, ShipType } from '../config/types';
+import type { Modifier, ModuleSize, ModuleType, ShipAttributes, ShipClassKey, ShipType } from '../config/types';
+
+/** 舰级允许的模块尺寸（《舰船装配与战斗设计》2.7：必须与舰体允许的尺寸匹配）。 */
+export const CLASS_MODULE_SIZE: Record<ShipClassKey, ModuleSize> = { frigate: 'S', destroyer: 'S', cruiser: 'M' };
 
 /** 舰船最终属性 + 武器修正倍率（按尺寸）。 */
 export interface FittedShip {

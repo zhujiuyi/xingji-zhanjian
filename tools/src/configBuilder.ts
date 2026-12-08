@@ -1,15 +1,28 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import type {
   ConfigPack,
   Fitting,
+  ItemType,
   ModuleType,
   NpcType,
+  ShipClassKey,
   ShipType,
   SiteTemplate,
+  StationType,
 } from '@xj/shared/config/types';
+import { CLASS_MODULE_SIZE } from '@xj/shared/formulas/fitting';
+
+/** 物品体积（《经济与产业设计》7.1）：小 / 中型模块 5 / 10 m³；打包舰船按舰级。 */
+export const MODULE_VOLUME = { S: 5, M: 10 } as const;
+export const PACKAGED_SHIP_VOLUME: Record<ShipClassKey, number> = { frigate: 2_500, destroyer: 5_000, cruiser: 10_000 };
+
+export interface BuildOptions {
+  /** 素材目录：给出时校验空间站和舰船模型文件存在 */
+  assetDir?: string;
+}
 
 /** 配置校验错误：带出错的文件和 key，方便定位。 */
 export class ConfigError extends Error {
@@ -63,12 +76,13 @@ function fileOf<T extends { key: string }>(rows: Row<T>[], key: string): string 
 }
 
 /** 读取并校验 config 目录，生成配置数据包（《数据与协议规格》3.1）。 */
-export function buildConfigPack(configDir: string): ConfigPack {
+export function buildConfigPack(configDir: string, opts: BuildOptions = {}): ConfigPack {
   const shipRows = readTable<ShipType>(configDir, 'shipType');
   const moduleRows = readTable<ModuleType>(configDir, 'moduleType');
   const fittingRows = readTable<Fitting>(configDir, 'fitting');
   const npcRows = readTable<NpcType>(configDir, 'npcType');
   const siteRows = readTable<SiteTemplate>(configDir, 'siteTemplate');
+  const stationRows = readTable<StationType>(configDir, 'stationType');
   const names = (parse(readFileSync(join(configDir, 'names.zh.yaml'), 'utf8')) ?? {}) as Record<string, string>;
 
   const ships = index(shipRows);
@@ -76,6 +90,7 @@ export function buildConfigPack(configDir: string): ConfigPack {
   const fittings = index(fittingRows);
   const npcs = index(npcRows);
   const sites = index(siteRows);
+  const stations = index(stationRows);
 
   // 引用校验
   for (const fit of Object.values(fittings)) {
@@ -83,12 +98,17 @@ export function buildConfigPack(configDir: string): ConfigPack {
     const ship = ships[fit.shipType];
     if (!ship) throw new ConfigError(file, fit.key, `引用了不存在的 shipType “${fit.shipType}”`);
     const count: Record<'weapon' | 'active' | 'passive', number> = { weapon: 0, active: 0, passive: 0 };
+    let propulsion = 0;
     let cpu = 0;
     let power = 0;
     for (const m of fit.modules) {
       const mod = modules[m];
       if (!mod) throw new ConfigError(file, fit.key, `引用了不存在的 moduleType “${m}”`);
       count[mod.slotType]++;
+      if (mod.size !== CLASS_MODULE_SIZE[ship.class]) {
+        throw new ConfigError(file, fit.key, `模块 ${m} 的尺寸 ${mod.size} 不适合 ${ship.class}`);
+      }
+      if (mod.limitGroup === 'propulsion' && ++propulsion > 1) throw new ConfigError(file, fit.key, '推进器限装 1 个');
       cpu += mod.cpu;
       power += mod.power;
     }
@@ -114,13 +134,31 @@ export function buildConfigPack(configDir: string): ConfigPack {
       }
     }
   }
+  // 模型文件校验
+  if (opts.assetDir) {
+    for (const st of Object.values(stations)) {
+      if (!existsSync(join(opts.assetDir, '场景物体', `${st.model}.glb`))) {
+        throw new ConfigError(fileOf(stationRows, st.key), st.key, `找不到模型 场景物体/${st.model}.glb`);
+      }
+    }
+  }
+  // 物品类型：从舰船和模块派生
+  const items: Record<string, ItemType> = {};
+  for (const s of Object.values(ships)) {
+    items[s.key] = { key: s.key, category: 'ship', volume: PACKAGED_SHIP_VOLUME[s.class], basePrice: s.basePrice, stackable: true };
+  }
+  for (const m of Object.values(modules)) {
+    items[m.key] = { key: m.key, category: 'module', volume: MODULE_VOLUME[m.size], basePrice: m.basePrice, stackable: true };
+  }
+
   // 显示名校验：每个 key 都要有中文名
-  const allKeys = [ships, modules, fittings, npcs, sites].flatMap((t) => Object.keys(t));
+  const allKeys = [ships, modules, fittings, npcs, sites, stations].flatMap((t) => Object.keys(t));
   for (const k of allKeys) {
     if (!names[k]) throw new ConfigError('names.zh.yaml', k, '缺少中文名称');
   }
 
-  const body = { ships, modules, fittings, npcs, sites, names };
+  const mapVersion = '';
+  const body = { ships, modules, fittings, npcs, sites, items, stations, names, mapVersion };
   const version = createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 8);
   return { version, ...body };
 }

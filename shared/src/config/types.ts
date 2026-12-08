@@ -7,6 +7,15 @@ export type DamageType = 'kin' | 'therm' | 'exp' | 'cor';
 export type DamageVector = Record<DamageType, number>;
 
 export type ShipClassKey = 'frigate' | 'destroyer' | 'cruiser';
+/** 四大势力，按顺时针顺序（《宇宙结构与社交设计》第 0 章）。 */
+export type FactionKey = 'xuanqiong' | 'yaoguang' | 'nomos' | 'oseria';
+export const FACTIONS: FactionKey[] = ['xuanqiong', 'yaoguang', 'nomos', 'oseria'];
+export const FACTION_NAME: Record<FactionKey, string> = {
+  xuanqiong: '玄穹',
+  yaoguang: '曜光',
+  nomos: '诺摩斯',
+  oseria: '奥瑟里亚',
+};
 export type ModuleSize = 'S' | 'M';
 export type SlotType = 'weapon' | 'active' | 'passive';
 
@@ -28,6 +37,8 @@ export interface ShipAttributes {
   signature: number;
   cpu: number;
   power: number;
+  /** 货舱（m³） */
+  cargo: number;
 }
 
 /**
@@ -51,6 +62,12 @@ export interface ShipType {
   bonuses: Modifier[];
   model: string;
   lengthM: number;
+  /** 基准价（M1 暂定；M2 起由配方自动算出，《经济与产业设计》第 0 章） */
+  basePrice: number;
+  /** 绑定角色，不能交易（新手舰「启程」） */
+  bound?: boolean;
+  /** 按制造地势力的外观模型名 */
+  skins?: Partial<Record<FactionKey, string>>;
 }
 
 export interface MissileSpec {
@@ -79,6 +96,29 @@ export interface ModuleType {
   missile?: MissileSpec;
   /** 在线（被动）或激活期间（主动）作用在舰船上的修正器。 */
   modifiers?: Modifier[];
+  basePrice: number;
+  /** 同类限装 1 个（推进器，《舰船与装备清单》3.1） */
+  limitGroup?: 'propulsion';
+}
+
+/** 物品类型：由构建工具从舰船和模块派生（M2 起加入原料等）。 */
+export interface ItemType {
+  key: string;
+  category: 'ship' | 'module';
+  /** 体积（m³）。舰船为打包体积 */
+  volume: number;
+  basePrice: number;
+  stackable: boolean;
+}
+
+export type StationService = 'market' | 'fitting' | 'repair' | 'clone' | 'industry' | 'insurance';
+
+export interface StationType {
+  key: string;
+  owner: 'faction' | 'wanxiang' | 'independent';
+  model: string;
+  radius: number;
+  services: StationService[];
 }
 
 export interface Fitting {
@@ -117,5 +157,9 @@ export interface ConfigPack {
   fittings: Record<string, Fitting>;
   npcs: Record<string, NpcType>;
   sites: Record<string, SiteTemplate>;
+  items: Record<string, ItemType>;
+  stations: Record<string, StationType>;
   names: Record<string, string>;
+  /** 星图版本（星图数据包单独输出，客户端握手时一起比对） */
+  mapVersion: string;
 }

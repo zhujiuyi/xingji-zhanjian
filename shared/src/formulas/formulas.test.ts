@@ -127,10 +127,12 @@ describe('computeShipAttributes', () => {
       signature: 40,
       cpu: 150,
       power: 55,
+      cargo: 200,
     },
     bonuses: [{ attr: 'weaponDamage:S', op: 'pct', value: 5, perLevel: true }],
     model: 'm',
     lengthM: 60,
+    basePrice: 30000,
   };
   const ext: ModuleType = {
     key: 'e',
@@ -139,6 +141,7 @@ describe('computeShipAttributes', () => {
     slotType: 'passive',
     cpu: 1,
     power: 1,
+    basePrice: 1,
     modifiers: [{ attr: 'shieldHp', op: 'add', value: 300 }],
   };
   const ab: ModuleType = {
@@ -148,6 +151,7 @@ describe('computeShipAttributes', () => {
     slotType: 'active',
     cpu: 1,
     power: 1,
+    basePrice: 1,
     modifiers: [{ attr: 'maxSpeed', op: 'pct', value: 120 }],
   };
 

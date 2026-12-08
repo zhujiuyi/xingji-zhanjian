@@ -1,0 +1,30 @@
+# 新手护卫舰「启程」（《舰船与装备清单》1.1）：标准型（绑定），槽位 2/2/2，无舰体加成。
+# 属性取《舰船装配与战斗设计》1.3 表 A、B 护卫舰区间下限。创建角色时发放，不能交易，被毁后补发（《成长、探索与 PvE 设计》6.4）。
+- key: qicheng
+  class: frigate
+  slots: { weapon: 2, active: 2, passive: 2, rig: 2 }
+  attributes:
+    shieldHp: 350
+    shieldRechargeTime: 300
+    armorHp: 350
+    structureHp: 350
+    energyMax: 250
+    energyRegen: 2.5
+    maxSpeed: 300
+    mass: 1000
+    agility: 1
+    alignTime: 3
+    warpSpeed: 6
+    lockRange: 30000
+    lockTimeBase: 1.3
+    maxLocks: 4
+    signature: 30
+    cpu: 120
+    power: 48
+    cargo: 150
+  bonuses: []
+  model: 启程_玄穹
+  lengthM: 45
+  basePrice: 10000
+  bound: true
+  skins: { xuanqiong: 启程_玄穹, yaoguang: 启程_曜光, nomos: 启程_诺摩斯, oseria: 启程_奥瑟里亚 }
