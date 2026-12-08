@@ -18,6 +18,10 @@ import { addBalance } from '../db/repos/walletRepo';
 import { isTradeFrozen, setTradeFrozen } from '../economy/frozen';
 import { GameServer } from '../game';
 import { industryOf } from '../industry/index';
+import { simulateBattles } from '../battle/simulate';
+import { DAY_MS } from '../military/fleetService';
+import { fleetsOf, insertFleet, insertSquadron } from '../military/fleetRepo';
+import { strategicOf } from '../strategic/index';
 import { dayOf } from '../util/scheduler';
 import { initWorld, INVITE_TTL_MS, newInviteCode } from '../world/initWorld';
 import { reservedNames, spawnLocator, stationLocator } from '../world/worldInfo';
@@ -39,6 +43,10 @@ import { reservedNames, spawnLocator, stationLocator } from '../world/worldInfo'
  *   unfreeze <角色名>              解除审计冻结，并把该角色相关的告警标为已处理
  *   job-finish <角色名>            把该角色进行中的生产作业改为现在到期并立即交付
  *   starter-miner <角色名> [--force]  补发出生采矿舰（绑定掘蚁 + 2 个采矿器）；已有掘蚁时要加 --force
+ * M3：
+ *   fleet <角色名> <舰型> [数量]     在角色克隆基地空间站直接发一支 NPC 舰队（不收首日租金，次日起照常收租；舰型写 key 或中文名）
+ *   march-finish <角色名>          让该角色行军中的舰队立即走完全程（逐跳到达，途中的遭遇照常触发）
+ *   battle-sim <舰型> <数量> <舰型> <数量> [局数]  离线跑数值结算（第二方按 NPC 处理，双方死战），打印胜率、存活和时长，用于标定
  *
  * 本地 PGlite 数据库同时只能一个进程打开：GM 命令要在服务器停着时运行。daily、job-finish 会在本进程里
  * 构造一个不启动网络的 GameServer 来调用各模块（连 PostgreSQL 时服务器可以开着，作业交付有行锁不会重复）。
@@ -66,6 +74,14 @@ async function main(): Promise<void> {
       .slice(0, 10)
       .map((k) => `${k}（${pack.names[k] ?? ''}）`);
     throw new Error(`未知物品 ${s}${near.length ? `；相近的有：${near.join('、')}` : ''}`);
+  };
+  /** 舰型写 key 或中文名。 */
+  const shipKeyOf = (s: string | undefined): string => {
+    if (!s) throw new Error('缺少舰型');
+    if (pack.ships[s]) return s;
+    const hit = Object.keys(pack.ships).filter((k) => pack.names[k] === s);
+    if (hit.length === 1) return hit[0];
+    throw new Error(`未知舰型 ${s}；可用：${Object.keys(pack.ships).map((k) => `${k}（${pack.names[k] ?? ''}）`).join('、')}`);
   };
   /** 不开网络、不跑模拟的 GameServer：只为调用各模块的服务（每日维护、作业交付）。 */
   let offline: GameServer | null = null;
@@ -210,9 +226,44 @@ async function main(): Promise<void> {
         console.log(`已补发 ${pack.names[STARTER_MINING_SHIP] ?? STARTER_MINING_SHIP}（绑定）和 ${STARTER_MINER_COUNT} 个 ${pack.names[STARTER_MINER] ?? STARTER_MINER} 到 ${where}`);
         break;
       }
+      case 'fleet': {
+        const c = await byName(args[0]);
+        const typeKey = shipKeyOf(args[1]);
+        const count = Number(args[2] ?? 5);
+        if (!Number.isInteger(count) || count < 1 || count > 200) throw new Error('数量要在 1～200 之间');
+        const station = c.clone_base_station_id;
+        const now = Date.now();
+        const f = await db.tx(async (q) => {
+          const n = (await fleetsOf(q, c.id)).length + 1;
+          const fleet = await insertFleet(q, { ownerId: c.id, name: `第 ${n} 舰队`, systemId: map.stations[station].systemId, stationId: station, at: now, rentPaidUntil: now + DAY_MS });
+          await insertSquadron(q, { fleetId: fleet.id, typeKey, count, at: now });
+          return fleet;
+        });
+        console.log(`已给 ${c.name} 发放舰队 #${f.id}「${f.name}」：${pack.names[typeKey] ?? typeKey} × ${count}，停在 ${map.stations[station].name}`);
+        break;
+      }
+      case 'march-finish': {
+        const c = await byName(args[0]);
+        const svc = strategicOf(offlineGame());
+        let hops = 0;
+        for (let i = 0; i < 200; i++) {
+          const moving = await db.query<{ id: number }>(`select id from fleet where owner_id = $1 and status = 'marching'`, [c.id]);
+          if (!moving.length) break;
+          await db.query(`update fleet set next_arrive_at = $2 where owner_id = $1 and status = 'marching'`, [c.id, Date.now()]);
+          hops += await svc.advance();
+        }
+        console.log(`${c.name}：行军中的舰队已走完，共到达 ${hops} 跳`);
+        break;
+      }
+      case 'battle-sim': {
+        const [ta, na, tb, nb, games] = [shipKeyOf(args[0]), Number(args[1]), shipKeyOf(args[2]), Number(args[3]), Number(args[4] ?? 20)];
+        const r = simulateBattles(pack, [ta, na], [tb, nb], games);
+        console.log(`${pack.names[ta] ?? ta} × ${na} 对 ${pack.names[tb] ?? tb} × ${nb}，${games} 局：第一方胜率 ${(r.winRate * 100).toFixed(0)}%，平均存活 ${r.aliveA.toFixed(1)} / ${r.aliveB.toFixed(1)}，平均 ${r.seconds.toFixed(0)} s`);
+        break;
+      }
       default:
         console.log(
-          '命令：init-world | create-gm | invite | activate | reset-password | grant | isk | dev-account | audit | daily | econ-report | unfreeze | job-finish | starter-miner',
+          '命令：init-world | create-gm | invite | activate | reset-password | grant | isk | dev-account | audit | daily | econ-report | unfreeze | job-finish | starter-miner | fleet | march-finish | battle-sim',
         );
     }
   } finally {
