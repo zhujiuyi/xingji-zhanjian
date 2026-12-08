@@ -190,6 +190,7 @@ export class Overlay {
 
   /** 指挥视角：每个中队一个标记（职能符号 + 舰数 + 血量条）、指令线。 */
   private drawSquadrons(ctx: CanvasRenderingContext2D, scene: SpaceScene, world: World, o: OverlayInput, w: number, h: number): void {
+    const mySide = o.squadrons.find((x) => x.owner != null && x.owner === o.myCharId)?.side ?? 'player';
     for (const sq of o.squadrons) {
       const ships = sq.shipIds.map((id) => world.entities.get(id)).filter((e) => !!e);
       if (!ships.length) continue;
@@ -209,7 +210,7 @@ export class Overlay {
       const p = scene.project(c, w, h);
       if (!p) continue;
       const own = sq.owner != null && sq.owner === o.myCharId;
-      const color = own ? STANDING_COLOR.own : sq.side === 'unflagged' ? STANDING_COLOR.hostile : STANDING_COLOR.player;
+      const color = own ? STANDING_COLOR.own : sq.side !== mySide ? STANDING_COLOR.hostile : STANDING_COLOR.player;
       const sel = o.cmdSelection.includes(sq.id);
       this.squadMarkers.push({ id: sq.id, x: p.x, y: p.y, own, shipType: sq.shipType });
       ctx.fillStyle = sel ? 'rgba(48,164,108,0.35)' : 'rgba(14,17,22,0.75)';

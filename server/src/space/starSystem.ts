@@ -352,7 +352,7 @@ export class StarSystem {
   standingOf(e: Entity, viewer: number | null): Standing {
     if (!isShip(e)) return 'neutral';
     if (viewer != null && e.owner === viewer) return e.isPlayerShip ? 'self' : 'own';
-    if (e.side === 'unflagged') return 'hostile';
+    if (e.side === 'unflagged' || e.side === 'rival') return 'hostile';
     if (e.owner != null && e.isPlayerShip) return 'player';
     return 'neutral';
   }

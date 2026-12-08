@@ -272,7 +272,7 @@ export class BattleService {
   }
 
   /** 撤离完毕的舰队：写回数量和血量，离开战斗，执行撤退。 */
-  private async releaseWithdrawn(b: LiveBattle): Promise<void> {
+  async releaseWithdrawn(b: LiveBattle): Promise<void> {
     for (const side of b.saved.state.sides) {
       for (const f of side.forces) {
         if (!f.gone || f.fleetId == null || f.released) continue;

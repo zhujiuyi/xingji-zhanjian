@@ -267,7 +267,7 @@ export interface SquadronInfo {
   id: number;
   name: string;
   owner: number | null;
-  side: 'player' | 'unflagged';
+  side: 'player' | 'unflagged' | 'rival';
   shipType: string;
   shipIds: number[];
   order: SquadronOrder;

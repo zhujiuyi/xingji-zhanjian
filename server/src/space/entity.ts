@@ -10,7 +10,8 @@ import type {
 } from '@xj/shared/protocol/messages';
 
 /** 阵营：玩家一方（玩家和玩家的 NPC）与无旗者互为敌对。M0 只有这两方。 */
-export type Side = 'player' | 'unflagged';
+/** 阵营：player = 玩家和玩家的 NPC 舰队；unflagged = 无旗者；rival = 实时舰队战里防守方的玩家 NPC 舰队（M3 工程决定 22） */
+export type Side = 'player' | 'unflagged' | 'rival';
 
 export interface BaseEntity {
   id: number;

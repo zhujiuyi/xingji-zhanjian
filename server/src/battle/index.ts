@@ -4,21 +4,30 @@ import { militaryOf, reply } from '../military/index';
 import { strategicOf } from '../strategic/index';
 import { pruneReports } from './battleRepo';
 import { BattleService } from './battleService';
+import { Handoff } from './handoff';
 
 export { BattleService, SYSTEM_SITE, sidePower, type BattleHooks, type LiveBattle } from './battleService';
+export { Handoff, NO_PLAYER_MS } from './handoff';
 
 /** 战斗推进的扫描间隔（数值结算本身每 10 s 一轮）。 */
 export const BATTLE_SCAN_MS = 2_000;
 /** 战报保存 30 天（M3 工程决定 6）。 */
 export const REPORT_KEEP_MS = 30 * 86_400_000;
 
-const mods = new WeakMap<GameServer, BattleService>();
+const mods = new WeakMap<GameServer, { battles: BattleService; handoff: Handoff }>();
 
-/** 取战斗服务（交接、预案模块和测试用）。 */
+/** 取战斗服务（预案模块和测试用）。 */
 export function battlesOf(game: GameServer): BattleService {
   const m = mods.get(game);
   if (!m) throw new Error('战斗模块还没有登记');
-  return m;
+  return m.battles;
+}
+
+/** 取交接服务（测试用）。 */
+export function handoffOf(game: GameServer): Handoff {
+  const m = mods.get(game);
+  if (!m) throw new Error('战斗模块还没有登记');
+  return m.handoff;
 }
 
 /**
@@ -29,7 +38,9 @@ export function battlesOf(game: GameServer): BattleService {
 export function register(game: GameServer): void {
   const strategic = strategicOf(game);
   const svc = new BattleService(game, militaryOf(game).commanders, strategic);
-  mods.set(game, svc);
+  const handoff = new Handoff(game, svc);
+  handoff.install();
+  mods.set(game, { battles: svc, handoff });
   strategic.hooks.battles = () => svc.list();
 
   game.events.on('encounter', async (e) => {

@@ -26,8 +26,11 @@ function sideHp(owner: (s: { owner: number | null; side: string }) => boolean) {
 /** 顶部战况条：双方兵力对比（按总血量）、舰数。 */
 export function BattleBar() {
   useUi((s) => s.tick);
-  const mine = sideHp((s) => s.side === 'player');
-  const foe = sideHp((s) => s.side === 'unflagged');
+  // 我方 = 自己中队所在的阵营（舰队战里防守方是 rival），默认 player
+  const my = useUi.getState();
+  const mySide = my.squadrons.find((s) => s.owner != null && s.owner === my.characterId)?.side ?? 'player';
+  const mine = sideHp((s) => s.side === mySide);
+  const foe = sideHp((s) => s.side !== mySide);
   const total = Math.max(1, mine.hp + foe.hp);
   return (
     <div className="battlebar">
