@@ -1,0 +1,11 @@
+/* 军团窗口（M4 任务 19，960×640） */
+.cp { display: flex; flex-direction: column; height: 100%; font-size: 13px; }
+.cp .tabs { align-items: center; }
+.cp-sum { margin-left: auto; padding: 0 12px; font-size: 12px; color: var(--text2); }
+.cp-body { flex: 1; min-height: 0; overflow: auto; }
+.cp-msg { padding: 24px; color: var(--text2); }
+.cp-pad { padding: 8px 12px; }
+.cp h4 { margin: 10px 0 4px; font-size: 13px; color: var(--text2); font-weight: normal; }
+.cp .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; flex-wrap: wrap; }
+.cp .dim { color: var(--text3); font-size: 12px; }
+.cp .warn { color: var(--warn); }
