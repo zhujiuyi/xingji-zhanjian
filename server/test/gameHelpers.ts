@@ -21,6 +21,23 @@ export async function startGame(o: { tickMs?: number; db?: Db } = {}): Promise<{
   return { game, port, db };
 }
 
+/** 手动推进 n 步（startGame({ tickMs: 0 }) 时用）。每步之间让出事件循环，处理客户端消息。 */
+export async function tickN(game: GameServer, n: number): Promise<void> {
+  for (let i = 0; i < n; i++) {
+    await game.tick();
+    await new Promise((r) => setImmediate(r));
+  }
+}
+
+/** 推进直到条件成立（最多 max 步），返回用了多少步。 */
+export async function tickUntil(game: GameServer, pred: () => boolean, max = 600): Promise<number> {
+  for (let i = 0; i < max; i++) {
+    if (pred()) return i;
+    await tickN(game, 1);
+  }
+  throw new Error(`推进 ${max} 步后条件仍不成立`);
+}
+
 export async function stopGame(g: { game: GameServer; db: Db }): Promise<void> {
   await g.game.shutdown();
   await g.db.close();

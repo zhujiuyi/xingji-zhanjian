@@ -147,7 +147,8 @@ export class GameServer {
     await new Promise<void>((r) => this.http!.listen(this.opts.port, r));
     const addr = this.http.address();
     const port = typeof addr === 'object' && addr ? addr.port : this.opts.port;
-    this.timer = setInterval(() => void this.track(this.tick()), this.opts.tickMs ?? 1000);
+    // tickMs = 0：不开计时器，由调用方逐步调用 tick()（测试用）
+    if (this.opts.tickMs !== 0) this.timer = setInterval(() => void this.track(this.tick()), this.opts.tickMs ?? 1000);
     return port;
   }
 
