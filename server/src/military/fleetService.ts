@@ -127,6 +127,7 @@ export class FleetService {
       supply: f.supply,
       morale: f.morale,
       autoReplenish: f.auto_replenish,
+      ownerOnly: f.owner_only,
       dailyRent: this.totals(mine.map((s) => ({ typeKey: s.type_key, count: s.count }))).rent,
     };
   }
@@ -424,6 +425,7 @@ export class FleetService {
       const fleet = await this.ownFleet(q, charId, p.fleetId);
       const patch: Parameters<typeof updateFleet>[2] = { tactics: { ...fleet.tactics, ...t } };
       if (typeof p.autoReplenish === 'boolean') patch.auto_replenish = p.autoReplenish;
+      if (typeof p.ownerOnly === 'boolean') patch.owner_only = p.ownerOnly;
       await updateFleet(q, fleet.id, patch, now);
       fx.push(charId, 'military');
       this.changed(fx, charId, fleet.id);

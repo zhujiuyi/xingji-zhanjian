@@ -2,6 +2,7 @@ import { MsgType } from '@xj/shared/protocol/messages';
 import type { GameServer } from '../game';
 import { militaryOf, reply } from '../military/index';
 import { strategicOf } from '../strategic/index';
+import { fleetsByIds } from '../military/fleetRepo';
 import { pruneReports } from './battleRepo';
 import { BattleService } from './battleService';
 import { Handoff } from './handoff';
@@ -42,9 +43,23 @@ export function register(game: GameServer): void {
   handoff.install();
   mods.set(game, { battles: svc, handoff });
   strategic.hooks.battles = () => svc.list();
+  // 防御预案（任务 8）：死守的驻军不撤退；开战或有舰队加入时按增援规则调兵
+  const defense = militaryOf(game).defense;
+  svc.hooks.retreatOverride = (q, f) => defense.retreatOverride(q, f);
+  game.events.on('battleStarted', async (e) => {
+    await defense.onBattle(e.battleId, e.systemId, e.fleetIds);
+  });
+  game.events.on('battleEnded', (e) => defense.forgetBattle(e.battleId));
 
   game.events.on('encounter', async (e) => {
     await svc.onEncounter(e);
+  });
+  // 舰队到达有战斗的星系：所有者在战斗里就加入那一方（例如防御预案调来的增援）
+  game.events.on('fleetArrived', async (e) => {
+    const b = svc.battleIn(e.systemId);
+    if (!b) return;
+    const [f] = await fleetsByIds(game.db, [e.fleetId]);
+    if (f && f.system_id === e.systemId && f.status !== 'marching' && f.status !== 'combat') await svc.join(b, [f]);
   });
   game.registerHandler(MsgType.BattleReportList, async (s) => reply({ reports: await svc.reportList(s.characterId) }), { readOnly: true });
   game.registerHandler(

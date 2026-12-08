@@ -33,13 +33,16 @@ const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSaf
 const KINDS: StrategicOrderKind[] = ['move', 'attack', 'siege', 'garrison', 'patrol', 'escort', 'follow', 'retreat', 'scout'];
 /** 到达后作为“常驻指令”留在队首的指令（队列里只剩它时）。 */
 const STANDING: StrategicOrderKind[] = ['garrison', 'patrol', 'follow', 'escort', 'scout'];
+const ORDER_NAME: Record<StrategicOrderKind, string> = { move: '移动', attack: '进攻', siege: '围攻', garrison: '驻守', patrol: '巡逻', escort: '护航', follow: '跟随', retreat: '撤退', scout: '侦察' };
 /** 推进时一支舰队最多连续补算的跳数（停机很久后开服的追赶上限）。 */
 const MAX_CATCHUP_HOPS = 200;
 
 /** 其他模块挂进来的扩展点（任务 6、8 设置）。 */
 export interface StrategicHooks {
-  /** 能否指挥这支舰队（默认只有所有者；任务 8 加授权） */
-  canCommand(charId: number, f: FleetRow): Promise<boolean>;
+  /** 能否对这支舰队下这类指令（默认只有所有者；任务 8 加授权） */
+  canCommand(charId: number, f: FleetRow, kind?: StrategicOrderKind): Promise<boolean>;
+  /** 被授权人下了指令（任务 8：记日志、通知授权人） */
+  delegated(by: number, owner: number, fleetId: number, action: string): Promise<void>;
   /** 共享视野、显示为友方的角色（任务 8：授权双方） */
   friendsOf(charId: number): Promise<number[]>;
   /** 正在进行的战斗（任务 6） */
@@ -63,6 +66,7 @@ export class StrategicService {
   ) {
     this.hooks = {
       canCommand: async (charId, f) => f.owner_id === charId,
+      delegated: async () => {},
       friendsOf: async () => [],
       battles: () => [],
     };
@@ -85,10 +89,10 @@ export class StrategicService {
     }
   }
 
-  private async commandable(q: Queryable, charId: number, fleetId: unknown): Promise<FleetRow> {
+  private async commandable(q: Queryable, charId: number, fleetId: unknown, kind?: StrategicOrderKind): Promise<FleetRow> {
     if (!isInt(fleetId)) bail('INVALID_INPUT', { field: 'fleetIds' });
     const f = await fleetById(q, fleetId as number, true);
-    if (!f || !(await this.hooks.canCommand(charId, f))) bail('NO_PERMISSION', { field: 'fleetIds' });
+    if (!f || !(await this.hooks.canCommand(charId, f, kind))) bail('NO_PERMISSION', { field: 'fleetIds' });
     return f!;
   }
 
@@ -160,7 +164,8 @@ export class StrategicService {
     return this.op(charId, async (q, fx, now) => {
       const order = await this.checkOrder(q, charId, p.order);
       for (const id of p.fleetIds) {
-        const f = await this.commandable(q, charId, id);
+        const f = await this.commandable(q, charId, id, order.kind);
+        if (f.owner_id !== charId) fx.after(() => void this.hooks.delegated(charId, f.owner_id, f.id, `下达${ORDER_NAME[order.kind]}指令`));
         if (order.kind === 'attack' && order.targetFleetId === f.id) bail('INVALID_INPUT', { field: 'targetFleetId' });
         const orders = p.append ? [...f.orders, order] : [order];
         if (!p.append) this.forgetAttack(f.id);
@@ -199,8 +204,8 @@ export class StrategicService {
   async preview(charId: number, fleetId: number, order: StrategicOrder): Promise<Fail | RoutePreviewResult> {
     try {
       const q = this.game.db;
-      const f = await this.commandable(q, charId, fleetId);
       const o = await this.checkOrder(q, charId, order);
+      const f = await this.commandable(q, charId, fleetId, o.kind);
       const target = await this.targetOf(q, f, o);
       if (target == null) bail('INVALID_INPUT', { reason: 'noRoute' });
       const path = strategicRoute(this.game.map, this.fromOf(f), target!.systemId, o.route);
@@ -464,8 +469,9 @@ export class StrategicService {
         memory.set(f.id, { ...v, lastSeenAt: now });
         out.push(v);
       } else {
+        // 视野外：显示最后已知位置，关系按当前的算（授权撤销后不再显示为友方）
         const m = memory.get(f.id);
-        if (m) out.push(m);
+        if (m) out.push({ ...m, relation: rel });
       }
     }
     for (const id of memory.keys()) if (!present.has(id)) memory.delete(id);

@@ -16,6 +16,7 @@ export interface FleetRow {
   supply: number;
   morale: 'normal' | 'low' | 'broken';
   auto_replenish: boolean;
+  owner_only: boolean;
   template_id: number | null;
   rent_paid_until: number;
   created_at: number;
@@ -110,6 +111,7 @@ const FLEET_COLS = [
   'supply',
   'morale',
   'auto_replenish',
+  'owner_only',
   'template_id',
   'rent_paid_until',
 ] as const;

@@ -23,8 +23,14 @@ export function strategicOf(game: GameServer): StrategicService {
  * - fleetChanged：立即给所有者推一次。
  */
 export function register(game: GameServer): void {
-  const svc = new StrategicService(game, militaryOf(game).fleets);
+  const mil = militaryOf(game);
+  const svc = new StrategicService(game, mil.fleets);
   mods.set(game, svc);
+  mil.strategic = svc;
+  // 授权（任务 8）：被授权人可以下防御 / 进攻指令；授权人共享视野；被授权人的指令记日志并通知授权人
+  svc.hooks.canCommand = async (by, f, kind) => mil.delegation.canOrder(by, f, kind);
+  svc.hooks.friendsOf = async (charId) => mil.delegation.visionFrom(charId);
+  svc.hooks.delegated = (by, owner, fleetId, action) => mil.delegation.record(by, owner, fleetId, action);
 
   game.registerHandler(MsgType.StrategicOrderSet, async (s, p) => reply(await svc.setOrders(s.characterId, p as unknown as StrategicOrderSetPayload)));
   game.registerHandler(MsgType.StrategicOrderCancel, async (s, p) => reply(await svc.cancel(s.characterId, (p as unknown as StrategicOrderCancelPayload).fleetIds)));

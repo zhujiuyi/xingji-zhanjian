@@ -38,12 +38,15 @@ export interface M2Events {
  * - fleetArrived：战略层舰队到达一个星系（可能触发遭遇）。
  * - encounter：同一星系出现敌对舰队，由 battle 模块决定实时还是数值结算。
  * - battleEnded：一场战斗结束并生成战报。
+ * - battleStarted：开战或有舰队加入战斗。
  */
 export interface M3Events {
   fleetChanged: { ownerId: number; fleetId: number };
   fleetArrived: { fleetId: number; systemId: number };
   encounter: { systemId: number; fleetIds: number[] };
   battleEnded: { battleId: number; systemId: number; reportId: number; winner: 'a' | 'b' | 'draw' };
+  /** 开战或有舰队加入战斗（fleetIds = 这次进入战斗的玩家舰队），防御预案据此调兵增援 */
+  battleStarted: { battleId: number; systemId: number; fleetIds: number[] };
 }
 
 export type GameEvents = M2Events & M3Events;

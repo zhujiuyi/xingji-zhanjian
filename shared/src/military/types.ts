@@ -95,6 +95,7 @@ export interface FleetInfo {
   supply: number;
   morale: 'normal' | 'low' | 'broken';
   autoReplenish: boolean;
+  ownerOnly: boolean;
   /** 每日租金合计（游戏币） */
   dailyRent: number;
 }
@@ -204,6 +205,7 @@ export interface BattleUpdatePayload {
 /** 防御预案（M3 拍板 4：挂在驻守点；《舰队指挥与战略层设计》7.1） */
 export interface DefensePlan {
   id: number;
+  ownerId: number;
   systemId: number;
   stationId: number | null;
   garrisonFleetIds: number[];
@@ -215,16 +217,33 @@ export interface DefensePlan {
   protectFleetIds: number[];
 }
 
-/** 授权（《宇宙结构与社交设计》第 11 章；M3 只有“指挥舰队”一类） */
-export type DelegationPermission = 'commandFleets';
+/**
+ * 授权的权限项（《宇宙结构与社交设计》11.3 的 M3 子集：补员生产、建筑操作随船坞和建筑在 M5、M6 加入）。
+ * vision 共享视野；viewPlans 查看预案；editPlans 编辑预案；defense 防御指令（驻守、巡逻、撤退、移动）；attack 进攻指令；realtime 实时指挥。
+ */
+export type DelegationPermission = 'vision' | 'viewPlans' | 'editPlans' | 'defense' | 'attack' | 'realtime';
+/** 预设模板（11.3）：观察员、守备官（默认推荐）、全权指挥 */
+export type DelegationPreset = 'observer' | 'guard' | 'full';
+export const DELEGATION_PRESETS: Record<DelegationPreset, DelegationPermission[]> = {
+  observer: ['vision', 'viewPlans'],
+  guard: ['vision', 'viewPlans', 'editPlans', 'defense', 'realtime'],
+  full: ['vision', 'viewPlans', 'editPlans', 'defense', 'realtime', 'attack'],
+};
+/** 截止时间可选：8 小时、24 小时、7 天，或直到撤销（null） */
+export const DELEGATION_DURATIONS_MS = [8 * 3_600_000, 24 * 3_600_000, 7 * 86_400_000] as const;
 
 export interface Delegation {
   id: number;
   grantorId: number;
+  grantorName: string;
   granteeId: number;
   granteeName: string;
+  /** 空 = 授权人的全部舰队 */
   fleetIds: number[];
+  preset: DelegationPreset;
   permissions: DelegationPermission[];
+  /** 仅在授权人离线时生效 */
+  onlyOffline: boolean;
   expiresAt: number | null;
 }
 
@@ -269,6 +288,8 @@ export interface FleetTacticsPayload {
   fleetId: number;
   tactics?: Partial<FleetTactics>;
   autoReplenish?: boolean;
+  /** 仅本人指挥：临时屏蔽所有授权（《宇宙结构与社交设计》11.5） */
+  ownerOnly?: boolean;
 }
 
 // —— 消息负载（M3 任务 4） ——
@@ -311,4 +332,42 @@ export interface RoutePreviewResult {
   hopMs: number;
   /** 预计到达时间（UTC 毫秒） */
   eta: number;
+}
+
+// —— 消息负载（M3 任务 8） ——
+
+/** DefensePlanSave：保存预案（同一星系一份，覆盖）；ownerId 为被授权人替授权人编辑时填授权人。 */
+export interface DefensePlanSavePayload {
+  ownerId?: number;
+  systemId: number;
+  stationId?: number | null;
+  garrisonFleetIds: number[];
+  reinforceFleetIds: number[];
+  retreat: 'holdOut' | 'preserve';
+  protectFleetIds: number[];
+}
+
+export interface DefensePlanDeletePayload {
+  planId: number;
+}
+
+/** DelegationGrant：按模板授权；fleetIds 为空 = 全部舰队；durationMs 取 DELEGATION_DURATIONS_MS 之一或 null（直到撤销）。 */
+export interface DelegationGrantPayload {
+  granteeName: string;
+  preset: DelegationPreset;
+  fleetIds?: number[];
+  onlyOffline?: boolean;
+  durationMs?: number | null;
+}
+
+/** DelegationRevoke：授权人撤销，或被授权人放弃。 */
+export interface DelegationRevokePayload {
+  delegationId: number;
+}
+
+export interface DelegationOverview {
+  given: Delegation[];
+  received: Delegation[];
+  /** 离线期间别人用授权做的事（11.6，最近 50 条） */
+  log: { at: number; granteeName: string; fleetId: number | null; action: string }[];
 }

@@ -48,11 +48,23 @@ export class Handoff {
   ) {}
 
   install(): void {
-    this.battles.hooks = {
-      playerPresent: (systemId) => this.playerPresent(systemId),
-      toRealtime: (b) => this.toRealtime(b),
-      syncRealtime: (b) => this.sync(b),
-    };
+    this.battles.hooks.playerPresent = (systemId) => this.playerPresent(systemId);
+    this.battles.hooks.toRealtime = (b) => this.toRealtime(b);
+    this.battles.hooks.syncRealtime = (b) => this.sync(b);
+    this.battles.hooks.joinRealtime = (b, fleetIds) => this.joinRealtime(b, fleetIds);
+  }
+
+  /** 实时战斗中加入的舰队：在它所在一方的位置落地。 */
+  async joinRealtime(b: LiveBattle, fleetIds: number[]): Promise<void> {
+    const info = this.rt.get(b.id);
+    const sys = this.sys(b.systemId);
+    if (!info || !sys) return;
+    const pvp = b.saved.state.sides[1].forces.some((f) => f.fleetId != null);
+    b.saved.state.sides.forEach((side, si) => {
+      side.squads.forEach((q, k) => {
+        if (q.fleetId != null && fleetIds.includes(q.fleetId) && !info.ships.has(keyOf(si, q))) this.spawn(sys, info, si, side, q, k, pvp, DEFAULT_TACTICS.stance);
+      });
+    });
   }
 
   /** 星系里有在线玩家在太空中（停靠的不算）。 */

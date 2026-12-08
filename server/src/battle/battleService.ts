@@ -45,6 +45,10 @@ export interface BattleHooks {
   toRealtime(b: LiveBattle): Promise<void>;
   /** 实时战斗推进一次：同步存活和血量，返回是否该切回数值结算（任务 7） */
   syncRealtime(b: LiveBattle): Promise<'continue' | 'toNumeric' | 'ended'>;
+  /** 撤退条件覆盖（任务 8：防御预案“死守”返回 1），null = 按舰队自己的 */
+  retreatOverride(q: Queryable, f: FleetRow): Promise<number | null>;
+  /** 实时战斗中有舰队加入：把新舰队落地（任务 7） */
+  joinRealtime?(b: LiveBattle, fleetIds: number[]): Promise<void>;
 }
 
 /** mulberry32，按战斗编号和轮数取种子，结算可复现。 */
@@ -75,7 +79,7 @@ export class BattleService {
     private readonly commanders: CommanderService,
     private readonly strategic: StrategicService,
   ) {
-    this.hooks = { playerPresent: () => false, toRealtime: async () => {}, syncRealtime: async () => 'continue' };
+    this.hooks = { playerPresent: () => false, toRealtime: async () => {}, syncRealtime: async () => 'continue', retreatOverride: async () => null };
   }
 
   list(): { battleId: number; systemId: number; mode: BattleMode }[] {
@@ -98,6 +102,8 @@ export class BattleService {
     const mods = await this.commanders.modsOf(q, f);
     const tactics = { ...DEFAULT_TACTICS, ...f.tactics };
     const stanceAdj = tactics.stance === 'aggressive' ? 0.1 : tactics.stance === 'cautious' ? -0.1 : 0;
+    const override = await this.hooks.retreatOverride(q, f);
+    if (override != null) tactics.retreatAt = override;
     const squads: BSquad[] = [];
     for (const s of await squadronsOf(q, [f.id])) {
       if (s.count <= 0) continue;
@@ -161,7 +167,8 @@ export class BattleService {
    */
   async onEncounter(e: { systemId: number; fleetIds: number[] }): Promise<number | null> {
     const fleets = await fleetsByIds(this.game.db, e.fleetIds);
-    const usable = fleets.filter((f) => f.system_id === e.systemId && f.status !== 'marching');
+    // 保持 encounter 里的顺序：第一个是发起方
+    const usable = fleets.filter((f) => f.system_id === e.systemId && f.status !== 'marching').sort((x, y) => e.fleetIds.indexOf(x.id) - e.fleetIds.indexOf(y.id));
     if (!usable.length) return null;
     const existing = this.battleIn(e.systemId);
     if (existing) {
@@ -200,16 +207,22 @@ export class BattleService {
       if (id != null) {
         const b0 = this.live.get(id)!;
         await this.notifyChanged(b0);
+        await this.game.events.emit('battleStarted', { battleId: id, systemId: b0.systemId, fleetIds: this.fleetIdsOf(b0) });
         if (this.hooks.playerPresent(b0.systemId)) await this.switchTo(b0, 'realtime');
       }
       return id;
     });
   }
 
-  /** 战斗进行中加入新舰队。 */
-  private async join(b: LiveBattle, fleets: FleetRow[]): Promise<void> {
+  fleetIdsOf(b: LiveBattle): number[] {
+    return b.saved.state.sides.flatMap((s) => s.forces.map((f) => f.fleetId)).filter((x): x is number => x != null);
+  }
+
+  /** 战斗进行中加入新舰队（实时战斗中加入的舰队也落地）。 */
+  async join(b: LiveBattle, fleets: FleetRow[]): Promise<void> {
     const st = b.saved.state;
     const now = this.game.now();
+    const joined: number[] = [];
     await this.game.db.tx(async (q) => {
       const inBattle = new Set(st.sides.flatMap((s) => s.forces.map((f) => f.fleetId)));
       const rows = new Map((await fleetsByIds(q, [...inBattle].filter((x): x is number => x != null))).map((f) => [f.id, f]));
@@ -222,10 +235,14 @@ export class BattleService {
         await this.addFleet(q, target, f);
         await updateFleet(q, f.id, { status: 'combat', next_system_id: null, next_arrive_at: null }, now);
         st.events.push({ round: st.round, text: `舰队 #${f.id} 加入${target.label}` });
+        joined.push(f.id);
       }
       await saveBattle(q, b.id, b.mode, b.saved);
     });
+    if (!joined.length) return;
+    if (b.mode === 'realtime') await this.hooks.joinRealtime?.(b, joined);
     await this.notifyChanged(b);
+    await this.game.events.emit('battleStarted', { battleId: b.id, systemId: b.systemId, fleetIds: joined });
   }
 
   // —— 推进 ——

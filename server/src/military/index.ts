@@ -1,4 +1,8 @@
 import type {
+  DefensePlanDeletePayload,
+  DefensePlanSavePayload,
+  DelegationGrantPayload,
+  DelegationRevokePayload,
   CommanderAssignPayload,
   CommanderHirePayload,
   FleetDismissPayload,
@@ -11,10 +15,16 @@ import type {
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { GameServer, Reply } from '../game';
+import { NpcAi } from '../ai/npcAi';
+import type { StrategicService } from '../strategic/strategicService';
 import { CommanderService } from './commanderService';
+import { DefenseService } from './defenseService';
+import { DelegationService } from './delegationService';
 import { FleetService } from './fleetService';
 
 export { CommanderService, statsOf } from './commanderService';
+export { DefenseService } from './defenseService';
+export { DelegationService } from './delegationService';
 export { DAY_MS, FleetService, poolOf, RENT_CODE } from './fleetService';
 
 /** 收租和自动补员的扫描间隔。 */
@@ -23,6 +33,10 @@ export const RENT_SCAN_MS = 60_000;
 export interface MilitaryModule {
   fleets: FleetService;
   commanders: CommanderService;
+  delegation: DelegationService;
+  defense: DefenseService;
+  /** 战略层服务（战略层模块登记时填入） */
+  strategic?: StrategicService;
 }
 
 const mods = new WeakMap<GameServer, MilitaryModule>();
@@ -41,12 +55,21 @@ export const reply = <T>(r: Fail | T): Reply =>
  * 军队模块（M3 任务 3、4、8）：
  * - 消息 MilitaryQuery 360 ～ HireOffersQuery 369：雇佣、解雇、编制、模板、战术风格；
  * - 指挥官：招募池（MilitaryQuery 带回停靠站的招募池）、雇佣、派遣、解雇、日薪；
+ * - 防御预案 DefensePlanSave / Delete / Query，授权 DelegationGrant / Revoke / Query（任务 8）；
  * - 每 60 s 收一次到期的日租和日薪（S10，钱不够整支解雇 / 指挥官离开）并给停在船坞的舰队自动补员。
  */
 export function register(game: GameServer): void {
   const fleets = new FleetService(game);
   const commanders = new CommanderService(game, fleets);
-  mods.set(game, { fleets, commanders });
+  const delegation = new DelegationService(game);
+  const defense = new DefenseService(game, delegation, () => {
+    const s = mods.get(game)?.strategic;
+    if (!s) throw new Error('战略层模块还没有登记');
+    return s;
+  });
+  mods.set(game, { fleets, commanders, delegation, defense });
+  // 实时指挥：所有者，或持有“实时指挥”授权的人（仍需身在该星系，由实时指令本身保证）
+  NpcAi.canCommand = (by, owner) => owner != null && delegation.allowed(by, owner, 'realtime');
 
   game.registerHandler(
     MsgType.MilitaryQuery,
@@ -68,4 +91,13 @@ export function register(game: GameServer): void {
     await commanders.collectWages();
     await fleets.autoReplenish();
   });
+
+  game.registerHandler(MsgType.DefensePlanSave, async (s, p) => reply(await defense.save(s.characterId, p as unknown as DefensePlanSavePayload)));
+  game.registerHandler(MsgType.DefensePlanDelete, async (s, p) => reply(await defense.remove(s.characterId, (p as unknown as DefensePlanDeletePayload).planId)));
+  game.registerHandler(MsgType.DefensePlanQuery, async (s) => reply({ plans: await defense.query(s.characterId) }), { readOnly: true });
+  game.registerHandler(MsgType.DelegationGrant, async (s, p) => reply(await delegation.grant(s.characterId, p as unknown as DelegationGrantPayload)));
+  game.registerHandler(MsgType.DelegationRevoke, async (s, p) => reply(await delegation.revoke(s.characterId, (p as unknown as DelegationRevokePayload).delegationId)));
+  game.registerHandler(MsgType.DelegationQuery, async (s) => reply(await delegation.overview(s.characterId)), { readOnly: true });
+  game.onBoot('delegationLoad', () => delegation.load());
+  game.events.on('daily', () => delegation.load());
 }

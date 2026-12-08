@@ -45,6 +45,8 @@ const CREW_ERROR: Record<string, number> = { recruit: 0.2, regular: 0.1, veteran
  * 中队层按决策间隔选目标；玩家下令立即重新决策。单舰层每步执行：锁定、走位、开火。
  */
 export class NpcAi implements AiHooks {
+  /** 谁能实时指挥谁的中队（默认只有所有者；M3 任务 8 加“实时指挥”授权） */
+  static canCommand: (by: number, owner: number | null) => boolean = (by, owner) => by === owner;
   readonly squadrons = new Map<number, Squadron>();
   private nextId = 1;
   /** 每艘船的环绕距离误差系数（生成时随机一次） */
@@ -107,7 +109,7 @@ export class NpcAi implements AiHooks {
   /** 玩家对自己的中队下令（立即生效）。 */
   order(sys: StarSystem, owner: number, ids: number[], order: SquadronOrder): Fail | null {
     const list = ids.map((i) => this.squadrons.get(i));
-    if (list.length === 0 || list.some((s) => !s || s.owner !== owner)) return { code: 'NO_PERMISSION' };
+    if (list.length === 0 || list.some((s) => !s || !NpcAi.canCommand(owner, s.owner))) return { code: 'NO_PERMISSION' };
     if (order.kind === 'attack' && !sys.ship(order.targetId)) return { code: 'ILLEGAL_TARGET' };
     if (order.kind === 'follow' && !sys.ship(order.shipId)) return { code: 'ILLEGAL_TARGET' };
     for (const s of list as Squadron[]) {
@@ -119,7 +121,7 @@ export class NpcAi implements AiHooks {
 
   setAttitude(owner: number, ids: number[], attitude: Attitude): Fail | null {
     const list = ids.map((i) => this.squadrons.get(i));
-    if (list.length === 0 || list.some((s) => !s || s.owner !== owner)) return { code: 'NO_PERMISSION' };
+    if (list.length === 0 || list.some((s) => !s || !NpcAi.canCommand(owner, s.owner))) return { code: 'NO_PERMISSION' };
     for (const s of list as Squadron[]) s.attitude = attitude;
     return null;
   }

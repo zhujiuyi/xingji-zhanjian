@@ -1,0 +1,152 @@
+import { wanxiangSystems } from '@xj/shared/formulas/strategic';
+import type { DefensePlan, DefensePlanSavePayload } from '@xj/shared/military/types';
+import type { Fail } from '@xj/shared/protocol/errors';
+import type { Queryable } from '../db/db';
+import type { GameServer } from '../game';
+import type { StrategicService } from '../strategic/strategicService';
+import type { DelegationService } from './delegationService';
+import { fleetsByIds, type FleetRow } from './fleetRepo';
+
+interface PlanRow {
+  id: number;
+  owner_id: number;
+  system_id: number;
+  station_id: number | null;
+  garrison_fleet_ids: number[];
+  reinforce_fleet_ids: number[];
+  retreat: 'holdOut' | 'preserve';
+  protect_fleet_ids: number[];
+}
+
+const json = <T>(v: unknown): T => (typeof v === 'string' ? (JSON.parse(v) as T) : (v as T));
+const norm = (r: PlanRow): PlanRow => ({
+  ...r,
+  garrison_fleet_ids: json<number[]>(r.garrison_fleet_ids),
+  reinforce_fleet_ids: json<number[]>(r.reinforce_fleet_ids),
+  protect_fleet_ids: json<number[]>(r.protect_fleet_ids),
+});
+const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
+const intList = (v: unknown): v is number[] => Array.isArray(v) && v.length <= 50 && v.every(isInt);
+
+async function plansOf(q: Queryable, ownerIds: number[]): Promise<PlanRow[]> {
+  if (!ownerIds.length) return [];
+  return (await q.query<PlanRow>(`select * from defense_plan where owner_id = any($1) order by id`, [ownerIds])).map(norm);
+}
+async function plansIn(q: Queryable, systemId: number): Promise<PlanRow[]> {
+  return (await q.query<PlanRow>(`select * from defense_plan where system_id = $1 order by id`, [systemId])).map(norm);
+}
+async function planById(q: Queryable, id: number): Promise<PlanRow | null> {
+  const [r] = await q.query<PlanRow>(`select * from defense_plan where id = $1`, [id]);
+  return r ? norm(r) : null;
+}
+
+/**
+ * 防御预案（M3 任务 8，《舰队指挥与战略层设计》7.1；M3 拍板 4：挂在驻守点）：
+ * 每个角色每个星系一份——驻军（保存时让这些舰队去驻守）、增援规则（这里一开战就调这些舰队过来）、
+ * 撤退条件（死守 = 驻军在本星系交战时不撤退；保存兵力 = 按各舰队自己的撤退条件）、优先保护目标（这些舰队在本星系交战也触发增援）。
+ * 被授权人有“查看预案”能看、有“编辑预案”能改（替授权人保存）。
+ */
+export class DefenseService {
+  /** 已经为某场战斗触发过的预案（战斗编号:预案编号） */
+  private readonly triggered = new Set<string>();
+
+  constructor(
+    private readonly game: GameServer,
+    private readonly delegation: DelegationService,
+    private readonly strategic: () => StrategicService,
+  ) {}
+
+  private view(r: PlanRow): DefensePlan {
+    return {
+      id: r.id,
+      ownerId: r.owner_id,
+      systemId: r.system_id,
+      stationId: r.station_id,
+      garrisonFleetIds: r.garrison_fleet_ids,
+      reinforceFleetIds: r.reinforce_fleet_ids,
+      retreat: r.retreat,
+      protectFleetIds: r.protect_fleet_ids,
+    };
+  }
+
+  async save(charId: number, p: DefensePlanSavePayload): Promise<Fail | DefensePlan> {
+    const owner = p?.ownerId ?? charId;
+    if (!isInt(owner)) return { code: 'INVALID_INPUT', params: { field: 'ownerId' } };
+    if (!this.delegation.allowed(charId, owner, 'editPlans')) return { code: 'NO_PERMISSION', params: { reason: 'editPlans' } };
+    const map = this.game.map;
+    if (!isInt(p.systemId) || !map.systems[p.systemId] || wanxiangSystems(map).has(p.systemId)) return { code: 'INVALID_INPUT', params: { field: 'systemId' } };
+    if (p.stationId != null && (!isInt(p.stationId) || map.stations[p.stationId]?.systemId !== p.systemId)) return { code: 'INVALID_INPUT', params: { field: 'stationId' } };
+    if (!intList(p.garrisonFleetIds) || !intList(p.reinforceFleetIds) || !intList(p.protectFleetIds)) return { code: 'INVALID_INPUT', params: { field: 'fleetIds' } };
+    if (p.retreat !== 'holdOut' && p.retreat !== 'preserve') return { code: 'INVALID_INPUT', params: { field: 'retreat' } };
+    const all = [...new Set([...p.garrisonFleetIds, ...p.reinforceFleetIds, ...p.protectFleetIds])];
+    const fleets = await fleetsByIds(this.game.db, all);
+    if (fleets.length !== all.length || fleets.some((f) => f.owner_id !== owner)) return { code: 'INVALID_INPUT', params: { field: 'fleetIds' } };
+    const [row] = await this.game.db.query<PlanRow>(
+      `insert into defense_plan (owner_id, system_id, station_id, garrison_fleet_ids, reinforce_fleet_ids, retreat, protect_fleet_ids, created_at, updated_at)
+       values ($1, $2, $3, $4::jsonb, $5::jsonb, $6, $7::jsonb, $8, $8)
+       on conflict (owner_id, system_id) do update set station_id = excluded.station_id, garrison_fleet_ids = excluded.garrison_fleet_ids,
+         reinforce_fleet_ids = excluded.reinforce_fleet_ids, retreat = excluded.retreat, protect_fleet_ids = excluded.protect_fleet_ids, updated_at = excluded.updated_at
+       returning *`,
+      [owner, p.systemId, p.stationId ?? null, JSON.stringify(p.garrisonFleetIds), JSON.stringify(p.reinforceFleetIds), p.retreat, JSON.stringify(p.protectFleetIds), this.game.now()],
+    );
+    // 驻军去驻守（以所有者身份下令：编辑预案的权限已经包含调动驻军）
+    const toMove = fleets.filter((f) => p.garrisonFleetIds.includes(f.id) && f.status !== 'combat' && !(f.system_id === p.systemId && f.orders[0]?.kind === 'garrison'));
+    if (toMove.length) {
+      await this.strategic().setOrders(owner, { fleetIds: toMove.map((f) => f.id), order: { kind: 'garrison', systemId: p.systemId, stationId: p.stationId ?? undefined } });
+    }
+    await this.delegation.record(charId, owner, null, `修改了 ${map.systems[p.systemId].name} 的防御预案`);
+    this.game.push(owner, ['military']);
+    return this.view(norm(row));
+  }
+
+  async remove(charId: number, planId: number): Promise<Fail | null> {
+    const r = isInt(planId) ? await planById(this.game.db, planId) : null;
+    if (!r) return { code: 'INVALID_INPUT', params: { field: 'planId' } };
+    if (!this.delegation.allowed(charId, r.owner_id, 'editPlans')) return { code: 'NO_PERMISSION', params: { reason: 'editPlans' } };
+    await this.game.db.query(`delete from defense_plan where id = $1`, [r.id]);
+    await this.delegation.record(charId, r.owner_id, null, `删除了 ${this.game.map.systems[r.system_id]?.name ?? ''} 的防御预案`);
+    this.game.push(r.owner_id, ['military']);
+    return null;
+  }
+
+  /** 自己的预案，加上授权给自己“查看预案”的授权人的预案。 */
+  async query(charId: number): Promise<DefensePlan[]> {
+    const grantors = (await this.delegation.overview(charId)).received.filter((d) => d.permissions.includes('viewPlans')).map((d) => d.grantorId);
+    return (await plansOf(this.game.db, [charId, ...grantors])).filter((r) => this.delegation.allowed(charId, r.owner_id, 'viewPlans')).map((r) => this.view(r));
+  }
+
+  /** 撤退条件覆盖：驻军在预案星系交战、预案为死守时，不撤退（返回 1）；否则 null。 */
+  async retreatOverride(q: Queryable, f: FleetRow): Promise<number | null> {
+    const [r] = await q.query<PlanRow>(`select * from defense_plan where owner_id = $1 and system_id = $2`, [f.owner_id, f.system_id]);
+    if (!r) return null;
+    const p = norm(r);
+    return p.retreat === 'holdOut' && p.garrison_fleet_ids.includes(f.id) ? 1 : null;
+  }
+
+  /**
+   * 开战：本星系有谁的预案、且他的驻军或优先保护目标在这场战斗里，就按增援规则调兵（7.2 自动应急），每场战斗每份预案只触发一次。
+   * 返回调动的舰队数。
+   */
+  async onBattle(battleId: number, systemId: number, fleetIds: number[]): Promise<number> {
+    let moved = 0;
+    for (const plan of await plansIn(this.game.db, systemId)) {
+      const key = `${battleId}:${plan.id}`;
+      if (this.triggered.has(key)) continue;
+      const involved = fleetIds.some((id) => plan.garrison_fleet_ids.includes(id) || plan.protect_fleet_ids.includes(id));
+      if (!involved) continue;
+      this.triggered.add(key);
+      const reinforce = (await fleetsByIds(this.game.db, plan.reinforce_fleet_ids)).filter((f) => f.owner_id === plan.owner_id && f.status !== 'combat' && f.system_id !== systemId);
+      if (!reinforce.length) continue;
+      const r = await this.strategic().setOrders(plan.owner_id, { fleetIds: reinforce.map((f) => f.id), order: { kind: 'garrison', systemId, stationId: plan.station_id ?? undefined } });
+      if (r == null) {
+        moved += reinforce.length;
+        this.game.notify(plan.owner_id, 'urgent', `${this.game.map.systems[systemId]?.name ?? ''}遭到攻击，防御预案已调动 ${reinforce.length} 支舰队增援`);
+      }
+    }
+    return moved;
+  }
+
+  forgetBattle(battleId: number): void {
+    for (const k of [...this.triggered]) if (k.startsWith(`${battleId}:`)) this.triggered.delete(k);
+  }
+}
