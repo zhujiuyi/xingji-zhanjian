@@ -8,6 +8,7 @@ import { lockItems, locKey } from '../db/repos/itemRepo';
 import { addBalance, lockWallets } from '../db/repos/walletRepo';
 import type { GameServer } from '../game';
 import { skillsOf } from '../skills/index';
+import { deliverScience, SCIENCE_ACTIVITIES, scienceJob } from './science';
 import {
   activeJobCount,
   blueprintsOf,
@@ -50,6 +51,9 @@ export const jobView = (j: JobRow): JobView => ({
  */
 export class JobService {
   constructor(private readonly game: GameServer) {}
+
+  /** 发明成功率的随机数（测试可替换） */
+  rng: () => number = Math.random;
 
   private get pack() {
     return this.game.pack;
@@ -101,18 +105,21 @@ export class JobService {
         bail('OUT_OF_RANGE', { reason: 'remote', jumps: Number.isFinite(j) ? j : null, maxJumps: remoteJumps(this.pack.economy, lvRemote) });
       }
 
-      // 批数
+      // 批数（科研作业按各自规则，M4 任务 11）
       const bpRow = await lockBlueprint(q, bp!.id);
+      const activity = p.activity ?? 'manufacture';
+      if (activity !== 'manufacture' && !SCIENCE_ACTIVITIES.includes(activity)) bail('INVALID_INPUT', { field: 'activity' });
+      const sci = activity === 'manufacture' ? null : await scienceJob(this.game, q, charId, activity, product!, recipe!, bpRow, p);
       const cap = maxRunsOf(this.pack, product!);
       const capCopy = bpRow.is_original ? cap : Math.min(cap, bpRow.runs_left ?? 0);
-      if (!Number.isInteger(p.runs) || p.runs < 1 || p.runs > capCopy) bail('INVALID_INPUT', { field: 'runs', max: capCopy });
+      if (!sci && (!Number.isInteger(p.runs) || p.runs < 1 || p.runs > capCopy)) bail('INVALID_INPUT', { field: 'runs', max: capCopy });
 
       // 制造线
       const lines = manufacturingLines(lvMfg, this.pack.economy);
       if ((await activeJobCount(q, charId)) >= lines) bail('INVALID_INPUT', { reason: 'lines', lines });
 
       // 材料
-      const materials = jobMaterials(recipe!, p.runs, bpRow.material_level);
+      const materials = sci ? sci.materials : jobMaterials(recipe!, p.runs, bpRow.material_level);
       const stacks = await lockHangarStacks(q, charId, stationId, Object.keys(materials));
       const missing: Record<string, number> = {};
       for (const [key, need] of Object.entries(materials)) {
@@ -122,14 +129,15 @@ export class JobService {
       if (Object.keys(missing).length) bail('INVALID_INPUT', { reason: 'materials', missing });
 
       // 设施费、时间
-      const fee = facilityFee(this.pack.items[product!]?.basePrice ?? 0, p.runs, this.pack.economy);
-      const endsAt = now + jobTimeS(recipe!, p.runs, bpRow.time_level, lvMfg, this.pack.economy) * 1000;
+      const fee = facilityFee(this.pack.items[product!]?.basePrice ?? 0, sci ? 1 : p.runs, this.pack.economy);
+      const endsAt = now + (sci ? sci.timeS : jobTimeS(recipe!, p.runs, bpRow.time_level, lvMfg, this.pack.economy)) * 1000;
       const job = await insertJob(q, {
+        activity,
         character_id: charId,
         station_id: stationId,
         blueprint_item_id: bp!.id,
-        product: product!,
-        runs: p.runs,
+        product: sci ? sci.out : product!,
+        runs: sci ? sci.runs : p.runs,
         materials,
         fee,
         started_at: now,
@@ -153,7 +161,7 @@ export class JobService {
         }
       }
       await this.game.assets.lockToEscrow(q, bp!, 1, loc, 'JOB');
-      if (!bpRow.is_original) await setRunsLeft(q, bp!.id, (bpRow.runs_left ?? 0) - p.runs);
+      if (!sci && !bpRow.is_original) await setRunsLeft(q, bp!.id, (bpRow.runs_left ?? 0) - p.runs);
       return jobView(job);
     });
   }
@@ -226,6 +234,12 @@ export class JobService {
     for (const it of await lockJobItems(q, jobId)) {
       if (it.id === job.blueprint_item_id) bpItem = it;
       else await this.game.assets.takeFrom(q, it, it.quantity, 'BUILD_IN', null, ref);
+    }
+    // 科研作业（研究、复制、发明）
+    if (job.activity && job.activity !== 'manufacture') {
+      const r = await deliverScience(this.game, q, job, bpItem, now, this.rng);
+      await finishJob(q, jobId, 'delivered', now);
+      return { product: r.product, qty: r.qty };
     }
     const qty = job.runs * (this.pack.recipes[job.product]?.outputQuantity ?? 1);
     const isShip = this.pack.items[job.product]?.category === 'ship';

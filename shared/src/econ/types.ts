@@ -278,6 +278,10 @@ export interface IndustryListView {
 export interface IndustryStartPayload {
   blueprintItemId: number;
   runs: number;
+  /** 作业类型（M4 任务 11）：不填为制造；研究材料效率 / 时间效率、复制、发明 */
+  activity?: 'manufacture' | 'researchME' | 'researchTE' | 'copy' | 'invention';
+  /** 发明时的推演芯片物品 key */
+  decryptor?: string;
 }
 /** IndustryCancel = 342 */
 export interface IndustryCancelPayload {

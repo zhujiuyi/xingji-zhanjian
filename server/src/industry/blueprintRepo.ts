@@ -69,12 +69,12 @@ export async function lockJobItems(q: Queryable, jobId: number): Promise<ItemRow
 
 export async function insertJob(
   q: Queryable,
-  j: Pick<JobRow, 'character_id' | 'station_id' | 'blueprint_item_id' | 'product' | 'runs' | 'materials' | 'fee' | 'started_at' | 'ends_at'>,
+  j: Pick<JobRow, 'character_id' | 'station_id' | 'blueprint_item_id' | 'product' | 'runs' | 'materials' | 'fee' | 'started_at' | 'ends_at'> & { activity?: string },
 ): Promise<JobRow> {
   const [r] = await q.query<JobRow>(
-    `insert into industry_job (character_id, station_id, blueprint_item_id, product, runs, materials, fee, started_at, ends_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning *`,
-    [j.character_id, j.station_id, j.blueprint_item_id, j.product, j.runs, JSON.stringify(j.materials), j.fee, j.started_at, j.ends_at],
+    `insert into industry_job (character_id, station_id, blueprint_item_id, product, runs, materials, fee, started_at, ends_at, activity)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning *`,
+    [j.character_id, j.station_id, j.blueprint_item_id, j.product, j.runs, JSON.stringify(j.materials), j.fee, j.started_at, j.ends_at, j.activity ?? 'manufacture'],
   );
   return r;
 }

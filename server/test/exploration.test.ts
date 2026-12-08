@@ -109,8 +109,9 @@ describe('M4 探索', () => {
     let st = ok<MinigameState>(await E().startMinigame(x.id, site.id, box.id));
     const sol = E().solutionOf(st.sessionId)!;
     if (st.puzzle.kind !== 'circuit') throw new Error('不是回路复原');
-    for (let i = 0; i < st.puzzle.cells.length && st.status === 'playing'; i++) {
-      const cell = () => (st.puzzle as { cells: { rot: number; shape: string; locked: boolean; damaged: boolean }[] }).cells[i];
+    const total = st.puzzle.cells.length;
+    for (let i = 0; i < total && st.status === 'playing'; i++) {
+      const cell = () => (st.puzzle as unknown as { cells: { rot: number; shape: string; locked: boolean; damaged: boolean }[] }).cells[i];
       if (cell().locked || sol[i] < 0) continue;
       if (cell().damaged) st = ok(await E().stepMinigame(x.id, { sessionId: st.sessionId, step: { kind: 'repair', cell: i } }));
       for (let k = 0; k < 4 && st.status === 'playing' && rotateSteps(cell().shape as PipeShape, cell().rot, sol[i]) > 0; k++) st = ok(await E().stepMinigame(x.id, { sessionId: st.sessionId, step: { kind: 'rotate', cell: i } }));
