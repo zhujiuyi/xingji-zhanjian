@@ -1,8 +1,8 @@
 # 新手教程链 22 步（TutorialStepDef；《成长、探索与 PvE 设计》6.2，M4 拍板 5）。
 # 顺序：飞行 → 战斗 → 采矿 → 交易 → 探索。教程训练点不计周上限；贡献合计 1,000 = 公民门槛，毕业升公民。
 # M2 拍板 3 的“新角色送绑定掘蚁 + 2 个采矿器”改为第 12 步奖励。
-# 待任务 4 / 11 补的物品引用（物品还不存在，暂未写进 items）：第 14 步弹药蓝图拷贝、第 18 步探索护卫舰「罗盘」、
-# 第 20 步通用研究数据 20 点、第 21 步残损遗物一件。
+# 第 18 步罗盘（绑定）、第 20 步通用研究数据 20 点、第 21 步残损遗物已接上（任务 4 物品）。
+# 待补：第 14 步“弹药蓝图拷贝”——模拟里还没有弹药、蓝图拷贝在任务 11；任务 14 实现教程时改为可造的小件（例如发一份绑定的小型模块蓝图拷贝）。
 - { step: 1, key: wake, title: 苏醒, text: '熟悉舰船 HUD、主菜单、技能队列', learn: 界面, contribution: 20, trainingPoints: 500 }
 - { step: 2, key: undock, title: 起航, text: '离站，双击飞行，调速度条，接近信标', learn: 指令式飞行, contribution: 20, trainingPoints: 500 }
 - { step: 3, key: orbit, title: 绕行, text: '以 5 公里环绕信标，再对准另一个', learn: '环绕、对准、保持距离', contribution: 20, trainingPoints: 500, params: { orbitM: 5000 } }
@@ -43,10 +43,10 @@
 - { step: 15, key: sell, title: 出售, text: '在市场卖掉多余矿物', learn: '卖单、价格历史', contribution: 50, trainingPoints: 1500 }
 - { step: 16, key: buyOrder, title: 挂单, text: '挂一个买单（NPC 商人会成交）', learn: '买单、挂单费', contribution: 50, trainingPoints: 1500 }
 - { step: 17, key: courier, title: 运输, text: '承接一个运输合同，送到相邻星系', learn: '合同、押金、物流', contribution: 80, trainingPoints: 1500 }
-- { step: 18, key: scan, title: 星痕, text: '领取探索护卫舰，用舰载扫描器找到信号', learn: '全向扫描、定向扫描', contribution: 50, trainingPoints: 2000 }
+- { step: 18, key: scan, title: 星痕, text: '领取探索护卫舰，用舰载扫描器找到信号', learn: '全向扫描、定向扫描', contribution: 50, trainingPoints: 2000, items: [{ typeKey: luopan, quantity: 1, bound: true }] }
 - { step: 19, key: probe, title: 定位, text: '用探针定位一个教程数据站点', learn: '探针、半径、频段', contribution: 60, trainingPoints: 2000 }
-- { step: 20, key: decode, title: 解码, text: '完成频谱解码', learn: 数据站点小游戏, contribution: 70, trainingPoints: 2000 }
-- { step: 21, key: restore, title: 复原, text: '定位并完成一个遗迹站点', learn: 遗迹站点小游戏, contribution: 80, trainingPoints: 2000 }
+- { step: 20, key: decode, title: 解码, text: '完成频谱解码', learn: 数据站点小游戏, contribution: 70, trainingPoints: 2000, items: [{ typeKey: research_data, quantity: 20 }] }
+- { step: 21, key: restore, title: 复原, text: '定位并完成一个遗迹站点', learn: 遗迹站点小游戏, contribution: 80, trainingPoints: 2000, items: [{ typeKey: relic_damaged, quantity: 1 }] }
 - step: 22
   key: oath
   title: 宣誓效忠
