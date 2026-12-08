@@ -79,6 +79,32 @@ export enum MsgType {
   // 钱包与服务（M2，350～359）
   WalletQuery = 350,
   RepairQuote = 351,
+  // 军队（M3，360～369）
+  MilitaryQuery = 360,
+  FleetRecruit = 361,
+  FleetDismiss = 362,
+  FleetOrganize = 363,
+  FleetTemplateSave = 364,
+  FleetTemplateApply = 365,
+  CommanderHire = 366,
+  CommanderAssign = 367,
+  FleetTactics = 368,
+  HireOffersQuery = 369,
+  // 战略（M3，370～379）
+  StrategicOrderSet = 370,
+  StrategicOrderCancel = 371,
+  StrategicQuery = 372,
+  RoutePreview = 373,
+  // 战报（M3，380～389）
+  BattleReportList = 380,
+  BattleReportGet = 381,
+  // 防御预案与授权（M3，390～399）
+  DefensePlanSave = 390,
+  DefensePlanDelete = 391,
+  DefensePlanQuery = 392,
+  DelegationGrant = 393,
+  DelegationRevoke = 394,
+  DelegationQuery = 395,
   // 开发
   DevCommand = 190,
   // 服务器 → 客户端
@@ -96,6 +122,10 @@ export enum MsgType {
   RouteState = 209,
   /** 小行星储量变化（M2，负载 AsteroidUpdatePayload） */
   AsteroidUpdate = 210,
+  /** 战略地图上的舰队与交战（M3，负载 StrategicUpdatePayload） */
+  StrategicUpdate = 220,
+  /** 战斗进行中的双方兵力（M3，负载 BattleUpdatePayload） */
+  BattleUpdate = 221,
 }
 
 /** 飞行状态（《操作与界面设计》1.7 中 M0 用到的部分）。 */

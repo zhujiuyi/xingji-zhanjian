@@ -51,7 +51,7 @@ export interface ContextMenuState {
 }
 
 /** 可开关的窗口（星图单独按 MapMode 管理）。M2 加 市场、工业、合同、钱包。 */
-export type WindowKey = 'inventory' | 'assets' | 'fitting' | 'market' | 'industry' | 'contracts' | 'wallet';
+export type WindowKey = 'inventory' | 'assets' | 'fitting' | 'market' | 'industry' | 'contracts' | 'wallet' | 'military' | 'battleReports';
 export type WindowsState = Record<WindowKey, boolean> & { map: MapMode | null };
 
 /** 打开窗口时带的意图（物品右键“在市场出售”“精炼”等），窗口读取后自行清除。 */
@@ -69,6 +69,8 @@ export const SIDE_MENU_WINDOWS: { key: WindowKey; label: string; hotkey: string 
   { key: 'market', label: '市场', hotkey: 'Alt+R', code: 'KeyR' },
   { key: 'industry', label: '工业', hotkey: 'Alt+J', code: 'KeyJ' },
   { key: 'contracts', label: '合同', hotkey: 'Alt+K', code: 'KeyK' },
+  { key: 'military', label: 'NPC 军队', hotkey: 'Alt+U', code: 'KeyU' },
+  { key: 'battleReports', label: '战报', hotkey: 'Alt+W', code: 'KeyW' },
 ];
 
 /** Alt + 按键 → 窗口（侧边主菜单快捷键）。 */
@@ -189,7 +191,7 @@ export const useUi = create<UiState>((set, get) => ({
   wallet: 0,
   route: { destination: null, systems: [], autopilot: false },
   dataVersion: { inventory: 0, ships: 0, wallet: 0, fittings: 0, route: 0, orders: 0, contracts: 0, industry: 0 },
-  windows: { inventory: false, assets: false, fitting: false, market: false, industry: false, contracts: false, wallet: false, map: null },
+  windows: { inventory: false, assets: false, fitting: false, market: false, industry: false, contracts: false, wallet: false, military: false, battleReports: false, map: null },
   windowIntent: {},
   jumping: false,
   banner: null,

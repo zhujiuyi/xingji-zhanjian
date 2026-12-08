@@ -43,7 +43,7 @@ import { recoverOnBoot } from './universe/recovery';
 import { saveShipState, Snapshotter } from './universe/shipPersistence';
 import { Universe } from './universe/universe';
 import { reservedNames, spawnLocator, stationLocator } from './world/worldInfo';
-import { registerEconomy, type M2Events } from './services';
+import { registerEconomy, registerFleetCommand, type GameEvents } from './services';
 import { EventBus } from './util/eventBus';
 import { Scheduler } from './util/scheduler';
 
@@ -118,7 +118,7 @@ export class GameServer {
   /** M2：开服任务（迁移和恢复之后、开始接受连接之前按登记顺序执行） */
   private readonly bootHooks: { name: string; fn: (info: BootInfo) => Promise<void> }[] = [];
   /** M2：模块之间的事件总线（只在事务提交后 emit） */
-  readonly events: EventBus<M2Events>;
+  readonly events: EventBus<GameEvents>;
   /** M2：定时任务（真实运行时每秒 runDue；tickMs = 0 时由测试手动调用） */
   readonly scheduler: Scheduler;
   private schedTimer: NodeJS.Timeout | null = null;
@@ -143,9 +143,10 @@ export class GameServer {
     this.snapshotter = new Snapshotter(this.db);
     this.autopilot = new Autopilot(this);
     this.universe.onBeforeUnload = (sys) => this.snapshotter.snapshotSystem(sys);
-    this.events = new EventBus<M2Events>((p) => this.track(p), this.log);
+    this.events = new EventBus<GameEvents>((p) => this.track(p), this.log);
     this.scheduler = new Scheduler(() => this.now(), this.log);
     registerEconomy(this);
+    registerFleetCommand(this);
   }
 
   // —— M2 扩展点 ——

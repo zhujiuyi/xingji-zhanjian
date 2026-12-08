@@ -293,6 +293,24 @@ export interface SiteTemplate {
   waves: SiteWaveEntry[][];
 }
 
+/** M3 军队配置（《舰船装配与战斗设计》5.12，M3 拍板 1、2）；数据由任务 2 补齐 */
+export interface MilitaryConfig {
+  /** 规模上限（M4 改为按爵位） */
+  limits: { ships: number; strength: number };
+  /** 日租 = 舰船基准价 × rentRate */
+  rentRate: number;
+  /** 指挥官日薪 = wagePerLevel × 等级 */
+  wagePerLevel: number;
+  /** 可雇佣的舰型 key */
+  hireable: string[];
+  /** 指挥官升到 n+1 级所需累计经验（下标 0 = 升 2 级） */
+  xpToLevel: number[];
+  /** 指挥官特性：key → 中文名和修正器（与舰船修正器同一写法） */
+  traits: Record<string, { name: string; modifiers: { stat: string; op: 'add' | 'mul'; value: number; when?: string }[] }>;
+  /** 舰队战术技能冷却（秒） */
+  tacticCooldown: Record<string, number>;
+}
+
 export interface ConfigPack {
   version: string;
   ships: Record<string, ShipType>;
@@ -308,6 +326,8 @@ export interface ConfigPack {
   economy: EconomyConstants;
   /** NPC 商人表（按物品 key） */
   npcMarket: Record<string, NpcMarketEntry>;
+  /** M3 军队配置（任务 2 起必有） */
+  military?: MilitaryConfig;
   /** 星图版本（星图数据包单独输出，客户端握手时一起比对） */
   mapVersion: string;
 }

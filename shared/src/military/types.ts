@@ -1,0 +1,227 @@
+/**
+ * M3 舰队与指挥的共享类型（《舰队指挥与战略层设计》第 3～8 章，《舰船装配与战斗设计》5.12、第 7 章，
+ * 《数据与协议规格》1.5、2.3、2.4）。消息负载两端共用，字段只追加不改名。
+ */
+
+/** 交战态度（《舰船装配与战斗设计》6.4） */
+export type Stance = 'aggressive' | 'balanced' | 'cautious';
+/** 优先目标（《舰队指挥与战略层设计》第 4 章“战术风格”） */
+export type TargetPriority = 'large' | 'small' | 'logistics';
+/** 阵型（《舰队指挥与战略层设计》5.2） */
+export type Formation = 'line' | 'wedge' | 'sphere' | 'spread';
+/** 舰队战术技能（《舰船装配与战斗设计》5.12，按此顺序解锁） */
+export type TacticSkill = 'volley' | 'shieldPool' | 'ewSuppress' | 'emergencyWarp';
+export const TACTIC_SKILL_ORDER: readonly TacticSkill[] = ['volley', 'shieldPool', 'ewSuppress', 'emergencyWarp'];
+
+/** 战略指令（《舰队指挥与战略层设计》第 4 章；siege 在 M6，M3 返回“后续版本”） */
+export type StrategicOrderKind = 'move' | 'attack' | 'siege' | 'garrison' | 'patrol' | 'escort' | 'follow' | 'retreat' | 'scout';
+/** 寻路偏好 */
+export type RoutePreference = 'fastest' | 'safest';
+/** 舰队状态（《数据与协议规格》1.5 fleet.status，M3 增加 docked） */
+export type FleetStatus = 'docked' | 'garrison' | 'marching' | 'combat' | 'retreating';
+
+/** 战术风格（每支舰队单独设置） */
+export interface FleetTactics {
+  stance: Stance;
+  /** 损失达到这个比例（0～1）时自动撤退；1 = 死战不退 */
+  retreatAt: number;
+  priority: TargetPriority;
+  formation: Formation;
+}
+
+export const DEFAULT_TACTICS: FleetTactics = { stance: 'balanced', retreatAt: 0.4, priority: 'large', formation: 'line' };
+
+/** 一条战略指令（Shift 连续下令时排成队列） */
+export interface StrategicOrder {
+  kind: StrategicOrderKind;
+  /** 目标星系（move / attack / garrison / retreat / scout） */
+  systemId?: number;
+  /** 巡逻经过的星系（patrol） */
+  systemIds?: number[];
+  /** 目标舰队（attack）或被跟随、护航的对象角色（follow / escort） */
+  targetFleetId?: number;
+  targetCharId?: number;
+  /** 驻守的 NPC 空间站（garrison，可选） */
+  stationId?: number;
+  route?: RoutePreference;
+  /** 协同到达：约定到达时间（UTC 毫秒），先到的在前一星系等待 */
+  arriveAt?: number;
+}
+
+/** 中队（同一型号，《舰队指挥与战略层设计》3.1） */
+export interface SquadronInfo {
+  id: number;
+  typeKey: string;
+  count: number;
+  crewGrade: 'recruit' | 'regular' | 'veteran' | 'elite';
+  /** 中队总血量占满血的比例 0～1 */
+  hp: number;
+}
+
+/** NPC 指挥官（《舰船装配与战斗设计》5.12） */
+export interface CommanderInfo {
+  id: number;
+  name: string;
+  level: number;
+  xp: number;
+  attack: number;
+  defense: number;
+  mobility: number;
+  logistics: number;
+  traits: string[];
+  /** 在役 / 休整 / 待招募（招募池里） */
+  status: 'active' | 'idle' | 'pool';
+  fleetId: number | null;
+  /** 日薪（游戏币） */
+  dailyWage: number;
+}
+
+/** 舰队（《数据与协议规格》1.5 fleet） */
+export interface FleetInfo {
+  id: number;
+  ownerId: number;
+  name: string;
+  systemId: number;
+  stationId: number | null;
+  status: FleetStatus;
+  commanderId: number | null;
+  squadrons: SquadronInfo[];
+  orders: StrategicOrder[];
+  tactics: FleetTactics;
+  /** 行军中：下一跳星系和到达时间 */
+  nextSystemId: number | null;
+  nextArriveAt: number | null;
+  /** 补给与士气（M3 恒为 1 / normal，M5、M6 接入） */
+  supply: number;
+  morale: 'normal' | 'low' | 'broken';
+  autoReplenish: boolean;
+  /** 每日租金合计（游戏币） */
+  dailyRent: number;
+}
+
+/** 编制模板（一键招募补齐） */
+export interface FleetTemplate {
+  id: number;
+  name: string;
+  squadrons: { typeKey: string; count: number }[];
+}
+
+/** NPC 军队窗口一次查询的结果 */
+export interface MilitaryOverview {
+  fleets: FleetInfo[];
+  commanders: CommanderInfo[];
+  templates: FleetTemplate[];
+  /** 规模上限（M3 拍板 1：60 艘、兵力点 600） */
+  limits: { ships: number; strength: number };
+  used: { ships: number; strength: number };
+  /** 所有舰船日租 + 指挥官日薪 */
+  dailyCost: number;
+}
+
+/** 船坞可雇佣的舰型和价格 */
+export interface HireOffer {
+  typeKey: string;
+  dailyRent: number;
+  strength: number;
+}
+
+/** 战略地图上一支舰队的可见状态（StrategicUpdate 推送） */
+export interface StrategicFleetView {
+  fleetId: number;
+  ownerId: number;
+  /** 关系：自己 / 友方（授权、盟友）/ 敌对 / 中立 */
+  relation: 'own' | 'friendly' | 'hostile' | 'neutral';
+  systemId: number;
+  nextSystemId: number | null;
+  nextArriveAt: number | null;
+  status: FleetStatus;
+  ships: number;
+  strength: number;
+  /** 视野外显示的最后已知时间（UTC 毫秒）；在视野内为 null */
+  lastSeenAt: number | null;
+}
+
+export interface StrategicUpdatePayload {
+  fleets: StrategicFleetView[];
+  /** 正在交战的星系 */
+  battles: { battleId: number; systemId: number; mode: BattleMode }[];
+}
+
+/** 战斗方式（《舰船装配与战斗设计》7.1） */
+export type BattleMode = 'numeric' | 'realtime' | 'mixed';
+
+/** 战报（《舰船装配与战斗设计》7.5） */
+export interface BattleSideReport {
+  label: string;
+  ownerIds: number[];
+  fleetIds: number[];
+  startShips: number;
+  endShips: number;
+  startStrength: number;
+  endStrength: number;
+  losses: { typeKey: string; count: number }[];
+  commanderXp: { commanderId: number; xp: number }[];
+}
+
+export interface BattleReport {
+  id: number;
+  battleId: number;
+  systemId: number;
+  mode: BattleMode;
+  startedAt: number;
+  endedAt: number;
+  winner: 'a' | 'b' | 'draw';
+  sides: [BattleSideReport, BattleSideReport];
+  events: { at: number; text: string }[];
+  bounty: number;
+  /** 回放帧：每 5 秒一帧，各中队的位置（米，战场平面）和血量比例 */
+  replay: { t: number; squads: { side: 'a' | 'b'; typeKey: string; x: number; y: number; hp: number; count: number }[] }[];
+}
+
+export interface BattleReportSummary {
+  id: number;
+  systemId: number;
+  endedAt: number;
+  mode: BattleMode;
+  winner: 'a' | 'b' | 'draw';
+  /** 从查询者视角：win / loss / draw */
+  outcome: 'win' | 'loss' | 'draw';
+  ourLossShips: number;
+  theirLossShips: number;
+}
+
+/** 战斗进行中推送（BattleUpdate） */
+export interface BattleUpdatePayload {
+  battleId: number;
+  systemId: number;
+  mode: BattleMode;
+  round: number;
+  sides: { label: string; ships: number; strength: number }[];
+}
+
+/** 防御预案（M3 拍板 4：挂在驻守点；《舰队指挥与战略层设计》7.1） */
+export interface DefensePlan {
+  id: number;
+  systemId: number;
+  stationId: number | null;
+  garrisonFleetIds: number[];
+  /** 受到攻击时从哪些舰队调兵增援 */
+  reinforceFleetIds: number[];
+  /** 打不过时：死守 / 保存兵力撤退 */
+  retreat: 'holdOut' | 'preserve';
+  /** 优先保护目标（M3：舰队编号；M5 起可以是星球、建筑） */
+  protectFleetIds: number[];
+}
+
+/** 授权（《宇宙结构与社交设计》第 11 章；M3 只有“指挥舰队”一类） */
+export type DelegationPermission = 'commandFleets';
+
+export interface Delegation {
+  id: number;
+  grantorId: number;
+  granteeId: number;
+  granteeName: string;
+  fleetIds: number[];
+  permissions: DelegationPermission[];
+  expiresAt: number | null;
+}
