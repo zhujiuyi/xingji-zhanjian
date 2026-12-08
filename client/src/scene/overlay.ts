@@ -247,6 +247,13 @@ export class Overlay {
     }
   }
 
+  clear(): void {
+    const ctx = this.canvas.getContext('2d')!;
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.hits = [];
+    this.squadMarkers = [];
+  }
+
   /** 点击拾取：返回 14 px 内最近的对象。 */
   pick(x: number, y: number, radius = 14): number | null {
     let best: number | null = null;

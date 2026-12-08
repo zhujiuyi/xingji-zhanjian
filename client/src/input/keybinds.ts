@@ -106,7 +106,24 @@ export function installKeybinds(camera: CameraController, focusSquadrons: (ids: 
       if (action.kind === 'select' && action.focus) focusSquadrons(r.selection);
       return;
     }
+    // 侧边主菜单快捷键（《操作与界面设计》3.8）
+    if (e.altKey && !e.ctrlKey) {
+      const w = ui.windows;
+      const map: Record<string, () => void> = {
+        KeyH: () => ui.set({ windows: { ...w, inventory: !w.inventory } }),
+        KeyA: () => ui.set({ windows: { ...w, assets: !w.assets } }),
+        KeyG: () => ui.set({ windows: { ...w, fitting: !w.fitting } }),
+        KeyM: () => ui.set({ windows: { ...w, map: w.map === 'nav' ? null : 'nav' } }),
+        KeyB: () => ui.set({ windows: { ...w, map: w.map === 'strategic' ? null : 'strategic' } }),
+      };
+      if (map[code]) {
+        e.preventDefault();
+        map[code]();
+        return;
+      }
+    }
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (ui.windows.map) return; // 地图打开时，飞行快捷键交给地图
     if (PENDING_KEYS[code] && !e.repeat) {
       pendingUsed = false;
       ui.set({ pending: PENDING_KEYS[code] });
@@ -142,6 +159,10 @@ export function installKeybinds(camera: CameraController, focusSquadrons: (ids: 
         trackId = camera.trackWorld ? sel : null;
         break;
       }
+      case 'KeyP':
+        if (ui.route.destination != null) void act.toggleAutopilot(!ui.route.autopilot);
+        else ui.toast('先在星图里设定目的地', 'info');
+        break;
       case 'Escape':
         ui.set({ contextMenu: null, pending: null, cmdSelection: [] });
         break;

@@ -1,0 +1,152 @@
+import { useEffect, useState } from 'react';
+import { loadStarMap } from '@xj/shared/world/starMap';
+import { dist } from '@xj/shared/math/vec3';
+import * as act from '../game/actions';
+import { renderPos } from '../net/prediction';
+import { useUi } from '../state/store';
+import { world } from '../state/world';
+import { BAND_NAME, securityText, systemColor } from './shellLogic';
+
+const map = loadStarMap();
+const isWanxiang = (systemId: number) => map.regions[map.systems[systemId]?.regionId]?.zone === 'wanxiang';
+const OWNER: Record<string, string> = { xuanqiong: '玄穹帝国', yaoguang: '曜光联邦', nomos: '诺摩斯共识体', oseria: '奥瑟里亚群落' };
+export const sovereignty = (systemId: number): string => {
+  const s = map.systems[systemId];
+  if (!s) return '';
+  if (isWanxiang(systemId)) return '万象商会';
+  return s.faction ? OWNER[s.faction] : '无主';
+};
+
+/** 星系信息栏 + 路线栏（《操作与界面设计》3.4，左上）。 */
+export function SystemInfoBar() {
+  useUi((s) => s.tick);
+  const loc = useUi((s) => s.location);
+  const route = useUi((s) => s.route);
+  const fps = useUi((s) => s.fps);
+  const frameMs = useUi((s) => s.frameMs);
+  const [hover, setHover] = useState<string | null>(null);
+  if (!loc) return null;
+  // 最近空间站距离
+  const me = world.me();
+  let nearest = Infinity;
+  if (me) {
+    const p = renderPos(me.pred);
+    for (const e of world.entities.values()) if (e.snap.celestial === 'station') nearest = Math.min(nearest, dist(p, e.snap.motion.pos) - e.snap.radius);
+  }
+  const color = systemColor(loc.band, isWanxiang(loc.systemId));
+  const jumpsLeft = Math.max(0, route.systems.length - 1);
+  const openMap = () => useUi.getState().set({ windows: { ...useUi.getState().windows, map: 'nav' } });
+  return (
+    <div className="sysinfo">
+      <div>
+        <span className="name" style={{ cursor: 'pointer' }} onClick={openMap} title="打开星图">
+          {loc.systemName}
+        </span>{' '}
+        <span className="mono" style={{ color }}>
+          {securityText(loc.security)}
+        </span>{' '}
+        <span style={{ color }}>{isWanxiang(loc.systemId) ? '中立港' : BAND_NAME[loc.band]}</span>
+        <span style={{ color: 'var(--text2)' }}> · {sovereignty(loc.systemId)}</span>
+      </div>
+      <div style={{ color: 'var(--text2)' }}>
+        {loc.regionName}
+        {loc.stationId == null && Number.isFinite(nearest) && <span> · 最近空间站 {nearest > 1.496e10 ? `${(nearest / 1.496e11).toFixed(1)} AU` : `${Math.round(nearest / 1000).toLocaleString()} km`}</span>}
+      </div>
+      {route.destination != null && (
+        <div className="routebar">
+          {route.systems.slice(1).map((id) => {
+            const s = map.systems[id];
+            return (
+              <span
+                key={id}
+                className="hop"
+                style={{ background: systemColor(s.band, isWanxiang(id)) }}
+                onMouseEnter={() => setHover(`${s.name} ${securityText(s.security)}`)}
+                onMouseLeave={() => setHover(null)}
+              />
+            );
+          })}
+          <span style={{ marginLeft: 6 }}>{jumpsLeft} 跳</span>
+          <button className={route.autopilot ? 'active' : ''} style={{ height: 20, marginLeft: 6 }} onClick={() => void act.toggleAutopilot(!route.autopilot)}>
+            自动驾驶 P
+          </button>
+          {hover && <div className="hop-tip">{hover}</div>}
+        </div>
+      )}
+      <div className="mono" style={{ color: 'var(--text3)' }}>
+        {fps} 帧/秒 · 每帧 {frameMs} ms
+      </div>
+    </div>
+  );
+}
+
+/** 跳门过场：全屏穿越特效 + 加载进度（目标 3 s 内完成，超时也继续）。 */
+export function JumpTransition() {
+  const jumping = useUi((s) => s.jumping);
+  const [t0, setT0] = useState(0);
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    if (!jumping) return;
+    setT0(performance.now());
+    const id = setInterval(() => setNow(performance.now()), 50);
+    // 兜底：10 s 后仍未收到新星系就关闭过场
+    const done = setTimeout(() => useUi.getState().set({ jumping: false }), 10_000);
+    return () => {
+      clearInterval(id);
+      clearTimeout(done);
+    };
+  }, [jumping]);
+  if (!jumping) return null;
+  const p = Math.min(0.95, (now - t0) / 3000);
+  return (
+    <div className="jump-fx">
+      <div className="jump-tunnel" />
+      <div className="jump-text">星门穿越中…</div>
+      <div className="jump-bar">
+        <div style={{ width: `${p * 100}%` }} />
+      </div>
+    </div>
+  );
+}
+
+/** 抵达横幅（3 s）：星系名、安全区、主权。 */
+export function ArrivalBanner() {
+  const b = useUi((s) => s.banner);
+  const loc = useUi((s) => s.location);
+  if (!b || !loc) return null;
+  const color = systemColor(b.band, isWanxiang(loc.systemId));
+  return (
+    <div className="arrival">
+      <div style={{ fontSize: 20 }}>{b.name}</div>
+      <div>
+        <span className="mono" style={{ color }}>
+          {securityText(b.security)} {isWanxiang(loc.systemId) ? '中立港' : BAND_NAME[b.band]}
+        </span>
+        <span style={{ color: 'var(--text2)' }}> · {sovereignty(loc.systemId)}</span>
+      </div>
+    </div>
+  );
+}
+
+/** 状态效果栏：抵达 / 离站保护、交战计时倒计时。 */
+export function StatusEffects() {
+  useUi((s) => s.tick);
+  const st = useUi((s) => s.shipState);
+  if (!st) return null;
+  const now = world.serverNow();
+  const items: { text: string; color: string }[] = [];
+  if (st.protection && st.protection.until > now) {
+    items.push({ text: `${st.protection.kind === 'arrival' ? '抵达保护' : '离站保护'} ${Math.ceil(st.protection.until - now)} s`, color: 'var(--info)' });
+  }
+  if (st.combatTimerUntil && st.combatTimerUntil > now) items.push({ text: `交战计时 ${Math.ceil(st.combatTimerUntil - now)} s`, color: 'var(--danger)' });
+  if (!items.length) return null;
+  return (
+    <div className="status-effects">
+      {items.map((i) => (
+        <span key={i.text} style={{ borderColor: i.color, color: i.color }}>
+          {i.text}
+        </span>
+      ))}
+    </div>
+  );
+}

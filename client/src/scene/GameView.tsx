@@ -10,6 +10,7 @@ import { installKeybinds, markPendingUsed, trackId } from '../input/keybinds';
 import { CameraController } from './cameraController';
 import { Overlay } from './overlay';
 import { SpaceScene } from './spaceScene';
+import { hangar } from '../ui/station/hangarScene';
 
 /** 全局可用：其他组件（右键菜单、开发面板）读取帧率、渲染后端等。 */
 export const view: { scene: SpaceScene | null; camera: CameraController; overlay: Overlay | null } = {
@@ -88,9 +89,16 @@ export function GameView() {
         const t = world.entities.get(trackId);
         camera.trackWorld = t ? renderPos(t.pred) : null;
       }
+      const ui = useUi.getState();
+      // 停靠时渲染简化机库（M1 工程决定 22），不画太空和标记层
+      if (world.dockedStationId != null) {
+        hangar.render(scene.renderer, gl.clientWidth, gl.clientHeight, dt);
+        overlay.clear();
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       const pose = camera.pose(lastCenter);
       scene.render(pose.pos, pose.look, pose.up, dt);
-      const ui = useUi.getState();
       overlay.draw(scene, world, {
         selectedId: ui.selectedId,
         locks: ui.shipState?.locks ?? [],

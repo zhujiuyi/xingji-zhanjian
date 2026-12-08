@@ -30,14 +30,8 @@ export class Connection {
     this.handlers.set(type, list);
   }
 
-  async connect(name: string): Promise<void> {
-    const login = await fetch('/api/login', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name }),
-      credentials: 'include',
-    });
-    if (!login.ok) throw new Error('名字不合法（1～16 个字符）');
+  /** 已登录（会话 Cookie 已设置）后连接。 */
+  async connect(): Promise<void> {
     const t = await fetch('/api/ws-ticket', { method: 'POST', credentials: 'include' });
     if (!t.ok) throw new Error('登录失败');
     const { ticket } = (await t.json()) as { ticket: string };
@@ -52,7 +46,15 @@ export class Connection {
     ws.onmessage = (ev) => this.onFrame(new Uint8Array(ev.data as ArrayBuffer));
     ws.onclose = (ev) => {
       if (this.ping) clearInterval(this.ping);
-      this.onClose?.(ev.code === 4000 ? '同名角色在别处登录，本页面已断开' : ev.code === 4001 ? '客户端版本过旧，请刷新页面' : '与服务器的连接已断开');
+      this.onClose?.(
+        ev.code === 4000
+          ? '账号在别处登录，本页面已断开'
+          : ev.code === 4001
+            ? '客户端版本过旧，请刷新页面'
+            : ev.code === 4002
+              ? '还没有角色'
+              : '与服务器的连接已断开',
+      );
     };
     const reply = await this.request(MsgType.Hello, { protocol: PROTOCOL_VERSION, configVersion: loadConfigPack().version });
     if (!reply.ok) throw new Error(reply.code === 'VERSION_MISMATCH' ? '客户端版本过旧，请刷新页面' : '进入游戏失败');

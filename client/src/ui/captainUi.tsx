@@ -10,20 +10,18 @@ import { world } from '../state/world';
 import { iconUrl } from '../scene/assets';
 import { STANDING_COLOR } from '../scene/overlay';
 import { formatDistance, overviewRows, type OverviewTab } from './overviewRows';
+import { flightStateText } from './shellLogic';
+import type { MoveCmd } from '@xj/shared/protocol/messages';
+
+/** 当前移动指令目标的名字。 */
+function cmdTargetName(cmd: MoveCmd): string | null {
+  const id = 'target' in cmd ? cmd.target : cmd.kind === 'jump' ? cmd.gate : cmd.kind === 'dock' ? cmd.station : null;
+  return id == null ? null : (world.entities.get(id)?.snap.name ?? null);
+}
 import { Window } from './Window';
 
 const pack = loadConfigPack();
 const CELESTIAL_NAME: Record<string, string> = { star: '恒星', planet: '行星', stargate: '星门', asteroidBelt: '小行星带', station: '空间站' };
-const STATE_TEXT: Record<string, string> = {
-  idle: '静止',
-  direction: '直航',
-  approach: '接近',
-  orbit: '环绕',
-  keepRange: '保持距离',
-  align: '对准',
-  warpPrep: '跃迁准备',
-  warping: '跃迁中',
-};
 const ORBIT_PRESETS = [500, 1_000, 2_500, 5_000, 10_000, 20_000, 30_000, 50_000];
 const KEEP_PRESETS = [1_000, 2_500, 5_000, 10_000, 20_000, 30_000, 50_000];
 const WARP_PRESETS = [0, 10_000, 20_000, 30_000, 50_000, 70_000, 100_000];
@@ -231,6 +229,7 @@ export function ShipHud() {
   };
   const rows = moduleRows();
   const state = me.pred.motion.state;
+  const autopilot = st.autopilot;
   const now = world.serverNow();
   const modBtn = (slot: number, key: string) => {
     const m = st.modules.find((x) => x.slot === slot);
@@ -271,7 +270,7 @@ export function ShipHud() {
             </text>
           </svg>
         </div>
-        <div className="hud-state">{STATE_TEXT[state] ?? state}</div>
+        <div className="hud-state">{flightStateText(state, me.pred.motion.cmd, cmdTargetName(me.pred.motion.cmd), autopilot)}</div>
       </div>
       <div className="speed">
         <div className="rack">
@@ -430,12 +429,21 @@ export function ContextMenu() {
           {WARP_PRESETS.slice(0, 4).map((v) => item(`跃迁至 ${v === 0 ? '0 km' : km(v)}`, () => void act.warpTo(e.snap.id, v), v === 0 ? 'S' : ''))}
           {e.snap.kind === 'ship' && item('锁定', () => void act.lock(e.snap.id), 'Ctrl+左键')}
           {e.snap.kind === 'ship' && item('解锁', () => void act.unlock(e.snap.id))}
+          {e.snap.celestial === 'station' && item('停靠', () => void act.dock(e.snap.id), 'D')}
+          {e.snap.celestial === 'stargate' && item('跳跃', () => void act.jumpGate(e.snap.id), 'D')}
+          {e.snap.celestial === 'station' && e.snap.staticId != null && item('设为目的地', () => void act.setDestination(e.snap.staticId!))}
+          {e.snap.celestial === 'stargate' && e.snap.gateDest && item(`设为目的地（${e.snap.gateDest.name}）`, () => void act.setDestination(e.snap.gateDest!.systemId))}
           {item('选中', () => useUi.getState().set({ selectedId: e.snap.id }))}
         </>
       ) : (
         <>
           <div className="title">太空</div>
           {item('停船', () => void act.stop(), 'X')}
+          {[...world.entities.values()]
+            .filter((x) => x.snap.celestial === 'station')
+            .map((x) => item(`停靠 ▸ ${x.snap.name}`, () => void act.dock(x.snap.id)))}
+          {useUi.getState().route.destination != null &&
+            item(useUi.getState().route.autopilot ? '自动驾驶 关' : '自动驾驶 开', () => void act.toggleAutopilot(!useUi.getState().route.autopilot), 'P')}
           {item('进入指挥视角', () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab' })), 'Tab')}
         </>
       )}

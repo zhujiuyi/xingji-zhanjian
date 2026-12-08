@@ -297,7 +297,7 @@ export class GameServer {
     return keys;
   }
 
-  private systemEnterPayload(systemId: number, dockedStationId: number | null): SystemEnterPayload {
+  private systemEnterPayload(systemId: number, dockedStationId: number | null, s: PlayerSession): SystemEnterPayload {
     const sysDef = this.map.systems[systemId];
     return {
       systemId,
@@ -306,6 +306,8 @@ export class GameServer {
       security: sysDef.security,
       band: sysDef.band,
       dockedStationId,
+      shipId: s.shipId,
+      wallet: s.wallet,
       skybox: sysDef.skybox,
       time: this.universe.time,
       entities: [],
@@ -316,7 +318,7 @@ export class GameServer {
     s.dockedStationId = stationId;
     s.systemId = this.map.stations[stationId].systemId;
     s.known.clear();
-    s.send(MsgType.SystemEnter, this.systemEnterPayload(s.systemId, stationId));
+    s.send(MsgType.SystemEnter, this.systemEnterPayload(s.systemId, stationId, s));
   }
 
   enterSpace(s: PlayerSession, systemId: number, ship: ShipEntity): void {
@@ -327,7 +329,7 @@ export class GameServer {
     const sys = this.universe.activate(systemId);
     const visible = this.visibleTo(sys, ship);
     for (const e of visible) s.known.add(e.id);
-    const p = this.systemEnterPayload(systemId, null);
+    const p = this.systemEnterPayload(systemId, null, s);
     p.entities = visible.map((e) => sys.snapshot(e, s.characterId));
     s.send(MsgType.SystemEnter, p);
     s.send(MsgType.ShipState, this.shipState(sys, ship, s));

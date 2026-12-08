@@ -239,6 +239,9 @@ export interface SystemEnterPayload {
   band: 'high' | 'low' | 'null';
   /** 停靠中的空间站（停靠时 entities 为空） */
   dockedStationId: number | null;
+  /** 当前座舰（没有为 null） */
+  shipId: number | null;
+  wallet: number;
   skybox: string;
   time: number;
   entities: EntitySnapshot[];

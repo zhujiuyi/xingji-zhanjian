@@ -1,59 +1,25 @@
-import { useState } from 'react';
+import { useEffect } from 'react';
+import { add, scale, sub } from '@xj/shared/math/vec3';
 import { startGame } from './game/actions';
+import * as api from './net/api';
+import { renderPos } from './net/prediction';
 import { useUi } from './state/store';
+import { world } from './state/world';
 import { GameView, view } from './scene/GameView';
 import { loadManifest } from './scene/assets';
-import {
-  ContextMenu,
-  FleetQuickBar,
-  LockedTargets,
-  Notifications,
-  Overview,
-  PendingIndicator,
-  SelectedItem,
-  ShipHud,
-  SystemInfo,
-  Toasts,
-} from './ui/captainUi';
+import { ContextMenu, FleetQuickBar, LockedTargets, Notifications, Overview, PendingIndicator, SelectedItem, ShipHud, Toasts } from './ui/captainUi';
 import { BattleBar, CommandPanel, SquadList } from './ui/commandUi';
 import { DevPanel } from './dev/DevPanel';
 import { KeyTest } from './dev/KeyTest';
-import { add, scale, sub } from '@xj/shared/math/vec3';
-import { renderPos } from './net/prediction';
-import { world } from './state/world';
-
-function Login() {
-  const [name, setName] = useState(() => localStorage.getItem('playerName') ?? '');
-  const [err, setErr] = useState('');
-  const phase = useUi((s) => s.phase);
-  const go = async () => {
-    setErr('');
-    try {
-      localStorage.setItem('playerName', name);
-      await loadManifest();
-      await startGame(name.trim());
-    } catch (e) {
-      setErr((e as Error).message);
-      useUi.getState().set({ phase: 'login' });
-    }
-  };
-  return (
-    <div className="login">
-      <div className="login-box">
-        <h1>星际战舰 · M0 原型</h1>
-        <div style={{ color: 'var(--text2)' }}>输入角色名进入砺锋星系</div>
-        <input autoFocus value={name} maxLength={16} placeholder="角色名（1～16 个字符）" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void go()} />
-        <button disabled={!name.trim() || phase === 'connecting'} onClick={() => void go()}>
-          {phase === 'connecting' ? '连接中…' : '进入'}
-        </button>
-        {err && <div style={{ color: 'var(--danger)' }}>{err}</div>}
-        <div style={{ color: 'var(--text3)', fontSize: 12, lineHeight: '18px' }}>
-          操作：双击太空飞行 · Q/W/E/A/S + 点击对象 · Ctrl+点击锁定 · F1～F8 武器 · G 僚舰集火 · Tab 指挥视角 · F10 开发面板
-        </div>
-      </div>
-    </div>
-  );
-}
+import { AuthPage } from './ui/auth/AuthPage';
+import { CharacterCreate } from './ui/auth/CharacterCreate';
+import { SideMenu } from './ui/SideMenu';
+import { StationView } from './ui/station/StationView';
+import { ArrivalBanner, JumpTransition, StatusEffects, SystemInfoBar } from './ui/travelUi';
+import { InventoryWindow } from './ui/inventory/InventoryWindow';
+import { AssetsWindow } from './ui/inventory/AssetsWindow';
+import { FittingWindow } from './ui/fitting/FittingWindow';
+import { MapView } from './map/MapView';
 
 function focusSquadrons(ids: number[]) {
   const ships = useUi
@@ -74,19 +40,25 @@ function Game() {
   const hide = useUi((s) => s.hideUi);
   const phase = useUi((s) => s.phase);
   const reason = useUi((s) => s.disconnectReason);
+  const docked = useUi((s) => s.location?.stationId != null);
+  const windows = useUi((s) => s.windows);
   return (
     <>
       <GameView />
       {!hide && (
         <div className="ui-root">
-          <SystemInfo />
-          {viewMode === 'captain' ? (
+          <SideMenu />
+          <SystemInfoBar />
+          {docked ? (
+            <StationView />
+          ) : viewMode === 'captain' ? (
             <>
               <LockedTargets />
               <FleetQuickBar />
               <SelectedItem />
               <Overview />
               <ShipHud />
+              <StatusEffects />
             </>
           ) : (
             <>
@@ -95,11 +67,17 @@ function Game() {
               <CommandPanel />
             </>
           )}
+          {windows.inventory && <InventoryWindow />}
+          {windows.assets && <AssetsWindow />}
+          {windows.fitting && <FittingWindow />}
+          <MapView />
           <PendingIndicator />
+          <ArrivalBanner />
           <Toasts />
           <Notifications />
           <ContextMenu />
           <DevPanel />
+          <JumpTransition />
         </div>
       )}
       {phase === 'disconnected' && (
@@ -112,8 +90,27 @@ function Game() {
   );
 }
 
+/** 入口：查询会话 → 登录 / 注册 → 建角色 → 连接游戏。 */
 export function App() {
   const phase = useUi((s) => s.phase);
+  const boot = async () => {
+    await loadManifest();
+    const m = await api.me();
+    if (!m) return useUi.getState().set({ phase: 'login' });
+    if (!m.character) return useUi.getState().set({ phase: 'character' });
+    try {
+      await startGame();
+    } catch (e) {
+      useUi.getState().toast((e as Error).message);
+      useUi.getState().set({ phase: 'login' });
+    }
+  };
+  useEffect(() => {
+    if (!location.search.includes('keytest')) void boot();
+  }, []);
   if (location.search.includes('keytest')) return <KeyTest />;
-  return phase === 'game' || phase === 'disconnected' ? <Game /> : <Login />;
+  if (phase === 'login') return <AuthPage onLoggedIn={() => void boot()} />;
+  if (phase === 'character') return <CharacterCreate onCreated={() => void boot()} />;
+  if (phase === 'connecting') return <div className="login">连接中…</div>;
+  return <Game />;
 }

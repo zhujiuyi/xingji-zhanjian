@@ -3,6 +3,7 @@ import {
   MsgType,
   type Attitude,
   type CombatEventsPayload,
+  type DataChangedPayload,
   type DevCommandPayload,
   type EntitySnapshot,
   type MotionUpdatePayload,
@@ -38,10 +39,26 @@ export function showError(r: Reply): void {
   if (r.code === 'INVALID_INPUT' && p.reason === 'warping') text = '跃迁中，无法执行';
   if (r.code === 'INVALID_INPUT' && p.reason === 'maxLocks') text = `锁定数已达上限（${p.max}）`;
   if (r.code === 'NOT_ENOUGH_ENERGY') text = '能量不足';
+  if (r.code === 'INVALID_INPUT' && p.reason === 'jumping') text = '跳跃中，无法执行';
+  if (r.code === 'INVALID_INPUT' && p.reason === 'docking') text = '停靠中，无法执行';
+  if (r.code === 'ILLEGAL_TARGET' && p.reason === 'protected') text = '目标处于保护期，无法锁定';
+  if (r.code === 'ILLEGAL_TARGET' && p.reason === 'highsecNoPvp') text = '高安星系里不能攻击其他玩家（执法上线前的临时规则）';
+  if (r.code === 'COMBAT_TIMER') text = `交战计时中，${p.remaining ?? ''} 秒内不能跳门或停靠`;
+  if (r.code === 'CARGO_FULL') text = `货舱放不下：需要 ${p.need} m³，剩余 ${Math.floor(Number(p.free ?? 0))} m³`;
+  if (r.code === 'NOT_DOCKED') text = p.reason === 'otherStation' ? '物品不在当前空间站' : '需要停靠在空间站';
+  if (r.code === 'INVALID_INPUT' && p.reason === 'activeShip') text = '不能对当前驾驶的舰船这样做';
+  if (r.code === 'INVALID_INPUT' && p.reason === 'damaged') text = '舰船受损，先修理再打包';
+  if (r.code === 'INVALID_INPUT' && p.reason === 'fitted') text = '舰船还装着模块，先卸下';
+  if (r.code === 'INVALID_INPUT' && p.reason === 'cargoNotEmpty') text = '货舱不是空的';
+  if (r.code === 'INVALID_INPUT' && p.reason === 'slotTaken') text = '这个槽位已经装了模块';
+  if (r.code === 'INVALID_INPUT' && p.reason === 'size') text = '模块尺寸不适合这艘船';
+  if (r.code === 'INVALID_INPUT' && p.reason === 'slotType') text = '槽位类型不对';
+  if (r.code === 'INVALID_INPUT' && p.reason === 'limitGroup') text = '推进器只能装 1 个';
+  if (r.code === 'INVALID_INPUT' && p.field === 'destination') text = '目的地不可达';
   useUi.getState().toast(text);
 }
 
-async function req(type: MsgType, payload?: unknown): Promise<Reply> {
+export async function req(type: MsgType, payload?: unknown): Promise<Reply> {
   const r = await conn.request(type, payload);
   showError(r);
   return r;
@@ -75,6 +92,18 @@ export const commandOrder = (squadronIds: number[], order: SquadronOrder) => req
 export const setStance = (squadronIds: number[], attitude: Attitude) => req(MsgType.SquadronStance, { squadronIds, attitude });
 export const dev = (c: DevCommandPayload) => req(MsgType.DevCommand, c);
 
+// —— 停靠、跳门、目的地（M1）——
+export const dock = (station: number) => req(MsgType.Dock, { station });
+export const undock = () => req(MsgType.Undock);
+export const jumpGate = (gate: number) => req(MsgType.JumpGate, { gate });
+export const setDestination = (
+  destination: number | null,
+  o: { waypoints?: number[]; avoid?: number[]; preference?: 'shortest' | 'safest' | 'avoidLowsec' } = {},
+) => req(MsgType.SetDestination, { destination, ...o });
+export const toggleAutopilot = (on: boolean) => req(MsgType.AutopilotToggle, { on });
+export const repairShip = (shipId: number) => req(MsgType.RepairShip, { shipId });
+export const boardShip = (shipId: number) => req(MsgType.BoardShip, { shipId });
+
 /** 按待命指令（Q/W/E/A/S/D）作用于对象。 */
 export function runPending(kind: NonNullable<ReturnType<typeof useUi.getState>['pending']>, id: number): void {
   switch (kind) {
@@ -93,50 +122,100 @@ export function runPending(kind: NonNullable<ReturnType<typeof useUi.getState>['
     case 'warp':
       void warpTo(id);
       break;
-    case 'dock':
-      useUi.getState().toast('M0 原型暂不支持停靠和跳门', 'info');
+    case 'dock': {
+      const e = world.entities.get(id);
+      if (e?.snap.celestial === 'station') void dock(id);
+      else if (e?.snap.celestial === 'stargate') void jumpGate(id);
+      else useUi.getState().toast('只能对空间站停靠、对星门跳跃', 'info');
       break;
+    }
   }
 }
 
-/** 连接服务器并把推送接到世界状态和界面状态上。 */
-export async function startGame(name: string): Promise<void> {
+let wired = false;
+
+/** 连接服务器并把推送接到世界状态和界面状态上（已登录且已有角色）。 */
+export async function startGame(): Promise<void> {
   const ui = useUi.getState();
   ui.set({ phase: 'connecting' });
-  world.playerName = name;
-  conn.on(MsgType.Welcome, (p) => {
-    const w = p as WelcomePayload;
-    world.myShipId = w.shipId;
-  });
-  conn.on(MsgType.SystemEnter, (p) => world.enterSystem(p as SystemEnterPayload));
-  conn.on(MsgType.EntitySpawn, (p) => {
-    for (const s of (p as { entities: EntitySnapshot[] }).entities) world.spawn(s);
-  });
-  conn.on(MsgType.EntityDespawn, (p) => {
-    const ids = (p as { ids: number[] }).ids;
-    for (const id of ids) world.remove(id);
-    const sel = useUi.getState().selectedId;
-    if (sel != null && ids.includes(sel)) useUi.getState().set({ selectedId: null });
-  });
-  conn.on(MsgType.MotionUpdate, (p) => world.applyMotions(p as MotionUpdatePayload));
-  conn.on(MsgType.CombatEvents, (p) => {
-    const c = p as CombatEventsPayload;
-    world.applyCombat(c.events, c.time);
-    for (const e of c.events) {
-      if (e.kind === 'bounty') useUi.getState().notify('normal', `赏金到账 +${e.amount.toLocaleString()}`);
-    }
-  });
-  conn.on(MsgType.ShipState, (p) => {
-    const s = p as ShipStatePayload;
-    world.myShipId = s.shipId;
-    useUi.getState().set({ shipState: s });
-  });
-  conn.on(MsgType.SquadronState, (p) => useUi.getState().set({ squadrons: (p as { squadrons: SquadronInfo[] }).squadrons }));
-  conn.on(MsgType.Notify, (p) => {
-    const n = p as NotifyPayload;
-    useUi.getState().notify(n.level, n.text);
-  });
-  conn.onClose = (reason) => useUi.getState().set({ phase: 'disconnected', disconnectReason: reason });
-  await conn.connect(name);
+  if (!wired) {
+    wired = true;
+    conn.on(MsgType.Welcome, (p) => {
+      const w = p as WelcomePayload;
+      world.myShipId = w.shipId;
+      world.myCharId = w.characterId;
+      world.playerName = w.characterName;
+      useUi.getState().set({ characterId: w.characterId, characterName: w.characterName, shipId: w.shipId });
+    });
+    conn.on(MsgType.SystemEnter, (p) => {
+      const e = p as SystemEnterPayload;
+      const prev = useUi.getState().location;
+      world.enterSystem(e);
+      const station = e.dockedStationId;
+      useUi.getState().set({
+        location: { systemId: e.systemId, systemName: e.systemName, regionName: e.regionName, band: e.band, security: e.security, stationId: station },
+        shipId: e.shipId,
+        wallet: e.wallet,
+        jumping: false,
+        selectedId: null,
+        pending: null,
+        contextMenu: null,
+        shipState: station != null ? null : useUi.getState().shipState,
+        view: station != null ? 'captain' : useUi.getState().view,
+      });
+      // 跳门抵达：屏幕中上方横幅 3 s（星系名、安全区、主权，《操作与界面设计》1.4）
+      if (station == null && prev && prev.systemId !== e.systemId) {
+        useUi.getState().set({ banner: { name: e.systemName, band: e.band, security: e.security, owner: e.regionName, at: Date.now() } });
+        setTimeout(() => {
+          if (Date.now() - (useUi.getState().banner?.at ?? 0) >= 2_900) useUi.getState().set({ banner: null });
+        }, 3_000);
+      }
+    });
+    conn.on(MsgType.EntitySpawn, (p) => {
+      for (const s of (p as { entities: EntitySnapshot[] }).entities) world.spawn(s);
+    });
+    conn.on(MsgType.EntityDespawn, (p) => {
+      const ids = (p as { ids: number[] }).ids;
+      for (const id of ids) world.remove(id);
+      const sel = useUi.getState().selectedId;
+      if (sel != null && ids.includes(sel)) useUi.getState().set({ selectedId: null });
+    });
+    conn.on(MsgType.MotionUpdate, (p) => {
+      const m = p as MotionUpdatePayload;
+      world.applyMotions(m);
+      const me = m.motions.find((x) => x.id === world.myShipId);
+      if (me && me.state === 'jumping' && !useUi.getState().jumping) useUi.getState().set({ jumping: true });
+    });
+    conn.on(MsgType.CombatEvents, (p) => {
+      const c = p as CombatEventsPayload;
+      world.applyCombat(c.events, c.time);
+      for (const e of c.events) {
+        if (e.kind === 'bounty') useUi.getState().notify('normal', `赏金到账 +${e.amount.toLocaleString()}`);
+      }
+    });
+    conn.on(MsgType.ShipState, (p) => {
+      const s = p as ShipStatePayload | null;
+      if (!s) return;
+      world.myShipId = s.shipId;
+      useUi.getState().set({ shipState: s, wallet: s.wallet });
+    });
+    conn.on(MsgType.SquadronState, (p) => useUi.getState().set({ squadrons: (p as { squadrons: SquadronInfo[] }).squadrons }));
+    conn.on(MsgType.Notify, (p) => {
+      const n = p as NotifyPayload;
+      useUi.getState().notify(n.level, n.text);
+    });
+    conn.on(MsgType.RouteState, (p) => {
+      const r = p as { destination: number | null; systems: number[]; autopilot: boolean };
+      useUi.getState().set({ route: r });
+    });
+    conn.on(MsgType.DataChanged, (p) => {
+      const d = p as DataChangedPayload;
+      const v = { ...useUi.getState().dataVersion };
+      for (const k of d.kinds) v[k] = (v[k] ?? 0) + 1;
+      useUi.getState().set({ dataVersion: v });
+    });
+    conn.onClose = (reason) => useUi.getState().set({ phase: 'disconnected', disconnectReason: reason });
+  }
+  await conn.connect();
   useUi.getState().set({ phase: 'game' });
 }

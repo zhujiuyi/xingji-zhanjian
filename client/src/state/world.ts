@@ -58,10 +58,15 @@ export class World {
     return this.clock.now(this.localSec());
   }
 
+  /** 停靠中的空间站（停靠时没有太空实体） */
+  dockedStationId: number | null = null;
+
   enterSystem(p: SystemEnterPayload): void {
     for (const e of [...this.entities.values()]) this.remove(e.snap.id);
     this.systemName = p.systemName;
     this.skybox = p.skybox;
+    this.dockedStationId = p.dockedStationId;
+    this.myShipId = p.shipId;
     this.clock.observe(p.time, this.localSec());
     for (const s of p.entities) this.spawn(s);
   }

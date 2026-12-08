@@ -1,5 +1,26 @@
 import { create } from 'zustand';
 import type { ShipStatePayload, SquadronInfo } from '@xj/shared/protocol/messages';
+import type { DataKind } from '@xj/shared/asset/types';
+import type { SecurityBand } from '@xj/shared/world/starMap';
+
+export interface LocationState {
+  systemId: number;
+  systemName: string;
+  regionName: string;
+  band: SecurityBand;
+  security: number;
+  /** 停靠中的空间站（太空中为 null） */
+  stationId: number | null;
+}
+
+export interface RouteStateUi {
+  destination: number | null;
+  /** 从当前星系起的星系序列 */
+  systems: number[];
+  autopilot: boolean;
+}
+
+export type MapMode = 'nav' | 'strategic';
 
 /** Q/W/E/A/S/D 待命中的指令（《操作与界面设计》1.1）。 */
 export type PendingCmd = 'approach' | 'orbit' | 'keepRange' | 'align' | 'warp' | 'dock' | null;
@@ -26,7 +47,21 @@ export interface ContextMenuState {
 }
 
 export interface UiState {
-  phase: 'login' | 'connecting' | 'game' | 'disconnected';
+  phase: 'login' | 'character' | 'connecting' | 'game' | 'disconnected';
+  characterId: number | null;
+  characterName: string;
+  location: LocationState | null;
+  /** 当前座舰（停靠或太空中） */
+  shipId: number | null;
+  wallet: number;
+  route: RouteStateUi;
+  /** 数据版本：收到 DataChanged 时对应项 +1，窗口据此重新拉取 */
+  dataVersion: Record<DataKind, number>;
+  windows: { inventory: boolean; assets: boolean; fitting: boolean; map: MapMode | null };
+  /** 跳门过场中 */
+  jumping: boolean;
+  /** 抵达横幅（3 s） */
+  banner: { name: string; band: SecurityBand; security: number; owner: string; at: number } | null;
   disconnectReason: string;
   shipState: ShipStatePayload | null;
   squadrons: SquadronInfo[];
@@ -60,6 +95,16 @@ let toastId = 1;
 
 export const useUi = create<UiState>((set, get) => ({
   phase: 'login',
+  characterId: null,
+  characterName: '',
+  location: null,
+  shipId: null,
+  wallet: 0,
+  route: { destination: null, systems: [], autopilot: false },
+  dataVersion: { inventory: 0, ships: 0, wallet: 0, fittings: 0, route: 0 },
+  windows: { inventory: false, assets: false, fitting: false, map: null },
+  jumping: false,
+  banner: null,
   disconnectReason: '',
   shipState: null,
   squadrons: [],
