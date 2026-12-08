@@ -65,7 +65,7 @@ describe('M4 验收', () => {
     ok(await M.accept(member, d.id));
     const [row] = await db.query<{ params: unknown }>(`select params from task_instance where id = $1`, [d.id]);
     const signalId = Number((typeof row.params === 'string' ? JSON.parse(row.params) : (row.params as Record<string, unknown>)).signalId);
-    await game.events.emit('signalResolved', { charId: member, signalId, systemId: d.location!.systemId });
+    await game.events.emit('signalResolved', { charId: member, signalId, systemId: Number(d.location!.systemId) });
     for (let i = 0; i < 20; i++) await new Promise((x) => setTimeout(x, 10));
     const [st] = await db.query<{ status: string }>(`select status from task_instance where id = $1`, [d.id]);
     expect(st.status).toBe('completed');

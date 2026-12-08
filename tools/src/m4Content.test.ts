@@ -23,7 +23,8 @@ describe('M4 content config', () => {
       expect(t.steps.length).toBeLessThanOrEqual(3);
     }
     // 侦测、取回、勘测依赖探索，M4a 标“后续版本”
-    expect(['detect', 'retrieve', 'survey'].every((k) => pack.missionTemplates[k].later)).toBe(true);
+    // M4b：探索开放后侦测、取回、勘测正式可做
+    expect(['detect', 'retrieve', 'survey'].every((k) => !pack.missionTemplates[k].later)).toBe(true);
     expect(pack.missionTemplates.clear.waves).toEqual({ min: 2, max: 4 });
     expect(pack.missionTemplates.defend.waves).toEqual({ min: 3, max: 5 });
     expect(pack.missionTemplates.supply.deposit?.perTier).toHaveLength(5);
@@ -50,11 +51,8 @@ describe('M4 content config', () => {
       for (const t of ch.tasks) {
         const tpl = pack.missionTemplates[t.template];
         // 探索类任务在 M4a 用“前往并停留”代替，文本带标注；其余模板正式做
-        if (tpl.later) {
-          expect(t.simplified).toBe(true);
-          expect(t.simplifiedGoal).toContain('简化目标');
-          expect(t.simplifiedStayS).toBeGreaterThan(0);
-        } else expect(t.simplified).toBeFalsy();
+        void tpl;
+        expect(t.simplified).toBeFalsy();
       }
       // 第 2～5 章登记为“后续版本”
       for (let n = 2; n <= 5; n++) expect(pack.storylines[`${f}_${n}`]?.later).toBe(true);
@@ -122,15 +120,16 @@ describe('M4 content config', () => {
     }
   });
 
-  it('build check rejects a broken storyline chain, an unsimplified exploration task and a missing item', () => {
+  it('build check rejects a broken storyline chain, a simplified goal on an open template and a missing item', () => {
     const gap = freshRaw();
     gap.storylines.find((r) => r.row.key === 'xuanqiong_1')!.row.tasks.splice(1, 1);
     expect(() => buildM4Content(gap, ctx)).toThrow(ConfigError);
 
-    const notSimplified = freshRaw();
-    const task = notSimplified.storylines.find((r) => r.row.key === 'nomos_1')!.row.tasks[0];
-    delete task.simplified;
-    expect(() => buildM4Content(notSimplified, ctx)).toThrow(/simplified/);
+    // 模板已正式开放时不能再写简化目标
+    const simplified = freshRaw();
+    const task = simplified.storylines.find((r) => r.row.key === 'nomos_1')!.row.tasks[0];
+    task.simplified = true;
+    expect(() => buildM4Content(simplified, ctx)).toThrow(/简化目标/);
 
     const missing = freshRaw();
     missing.shop[0].row.typeKey = 'no_such_item';
