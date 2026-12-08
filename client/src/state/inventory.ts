@@ -13,7 +13,8 @@ export interface SendReply {
 export type Send = (type: MsgType, payload?: unknown) => Promise<SendReply>;
 
 /** 容器的缓存键：`h:空间站` / `c:舰船`。 */
-export const locKey = (l: LocationRef): string => (l.kind === 'hangar' ? `h:${l.stationId}` : `c:${l.shipId}`);
+export const locKey = (l: LocationRef): string =>
+  l.kind === 'hangar' ? `h:${l.stationId}` : l.kind === 'oreHold' ? `o:${l.shipId}` : `c:${l.shipId}`;
 export const sameLoc = (a: LocationRef, b: LocationRef): boolean => locKey(a) === locKey(b);
 
 /** 查询失败时显示在窗口里的中文原因。 */

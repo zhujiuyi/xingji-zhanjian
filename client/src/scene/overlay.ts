@@ -14,6 +14,9 @@ export const STANDING_COLOR: Record<Standing, string> = {
   player: '#70B8FF',
 };
 
+/** 小行星标记颜色（岩石褐）。 */
+const ASTEROID_COLOR = '#B8A58A';
+
 export interface Hit {
   id: number;
   x: number;
@@ -75,7 +78,7 @@ export class Overlay {
         this.hits.push({ id: s.id, x: p.x, y: p.y });
         continue;
       }
-      const color = s.kind === 'ship' ? STANDING_COLOR[s.standing] : '#9AA4B2';
+      const color = s.kind === 'ship' ? STANDING_COLOR[s.standing] : s.kind === 'asteroid' ? ASTEROID_COLOR : '#9AA4B2';
       this.drawMarker(ctx, s.kind, s.celestial, p.x, p.y, color);
       this.hits.push({ id: s.id, x: p.x, y: p.y });
       const isSel = s.id === o.selectedId;
@@ -87,9 +90,10 @@ export class Overlay {
         this.corners(ctx, p.x, p.y, done ? 16 : 16 + (1 - lockP) * 20, s.id === o.activeTarget ? '#F5A524' : '#E5484D');
         ctx.setLineDash([]);
       }
-      // 名字：天体、选中、锁定、近处舰船
+      // 名字：天体、选中、锁定、近处舰船；小行星一条带几十颗，只在选中或锁定时写名字
       const near = myPos ? len(sub(wp, myPos)) < 30_000 : false;
-      if (s.kind !== 'ship' || isSel || lockP != null || near) {
+      const named = s.kind === 'asteroid' ? isSel || lockP != null : s.kind !== 'ship' || isSel || lockP != null || near;
+      if (named) {
         ctx.fillStyle = s.kind === 'ship' ? color : '#9AA4B2';
         ctx.fillText(s.name, p.x + 10, p.y - 8);
       }
@@ -121,6 +125,14 @@ export class Overlay {
       ctx.arc(x, y, 5, 0, Math.PI * 2);
       ctx.moveTo(x - 8, y);
       ctx.lineTo(x + 8, y);
+      ctx.stroke();
+    } else if (kind === 'asteroid') {
+      // 小行星：小菱形
+      ctx.moveTo(x, y - 4);
+      ctx.lineTo(x + 4, y);
+      ctx.lineTo(x, y + 4);
+      ctx.lineTo(x - 4, y);
+      ctx.closePath();
       ctx.stroke();
     } else if (celestial === 'stargate') {
       ctx.rect(x - 5, y - 5, 10, 10);

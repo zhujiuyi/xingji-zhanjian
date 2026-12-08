@@ -45,6 +45,8 @@ export function showError(r: Reply): void {
   if (r.code === 'ILLEGAL_TARGET' && p.reason === 'highsecNoPvp') text = '高安星系里不能攻击其他玩家（执法上线前的临时规则）';
   if (r.code === 'COMBAT_TIMER') text = `交战计时中，${p.remaining ?? ''} 秒内不能跳门或停靠`;
   if (r.code === 'CARGO_FULL') text = `货舱放不下：需要 ${p.need} m³，剩余 ${Math.floor(Number(p.free ?? 0))} m³`;
+  if (r.code === 'CARGO_FULL' && p.need == null) text = p.reason === 'cargo' ? '货舱已满，无法开采' : '矿舱已满，无法开采';
+  if (r.code === 'ILLEGAL_TARGET' && p.reason === 'notAsteroid') text = '采矿器只能对小行星使用';
   if (r.code === 'NOT_DOCKED') text = p.reason === 'otherStation' ? '物品不在当前空间站' : '需要停靠在空间站';
   if (r.code === 'INVALID_INPUT' && p.reason === 'activeShip') text = '不能对当前驾驶的舰船这样做';
   if (r.code === 'INVALID_INPUT' && p.reason === 'damaged') text = '舰船受损，先修理再打包';

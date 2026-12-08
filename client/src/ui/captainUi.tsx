@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
+import { MsgType } from '@xj/shared/protocol/messages';
 import { dist, len } from '@xj/shared/math/vec3';
 import type { LayerHp } from '@xj/shared/formulas/combat';
 import { renderPos } from '../net/prediction';
@@ -11,6 +12,7 @@ import { iconUrl } from '../scene/assets';
 import { STANDING_COLOR } from '../scene/overlay';
 import { formatDistance, overviewRows, type OverviewTab } from './overviewRows';
 import { flightStateText } from './shellLogic';
+import { asteroidMenu, asteroidOre, formatReserve, mineCheck, miningErrorText, oreHoldBar, type AsteroidMenuEntry } from './mining';
 import type { MoveCmd } from '@xj/shared/protocol/messages';
 
 /** 当前移动指令目标的名字。 */
@@ -32,10 +34,40 @@ export function typeName(id: number): string {
   const s = e.snap;
   if (s.kind === 'celestial') return CELESTIAL_NAME[s.celestial ?? ''] ?? '天体';
   if (s.kind === 'beacon') return '异常空间';
+  if (s.kind === 'asteroid') return '小行星';
   return pack.names[s.typeKey] ?? s.typeKey;
 }
 
 const km = (m: number) => (m >= 1000 ? `${m / 1000} km` : `${m} m`);
+
+/** 总览图标：舰船用模型图标，小行星用矿石图标（物品/<icon>）。 */
+function overviewIcon(s: { kind: string; visual: string; ore?: string; typeKey: string }): string | null {
+  if (s.kind === 'ship') return iconUrl(s.visual);
+  if (s.kind === 'asteroid') {
+    const ore = s.ore ?? s.typeKey;
+    return iconUrl(`物品/${pack.items[ore]?.icon ?? ore}`);
+  }
+  return null;
+}
+
+/** 开采（3.7）：把小行星设为当前目标，再一次激活所有空闲采矿器；只提示第一条错误。 */
+export async function mineAsteroid(id: number): Promise<void> {
+  const ui = useUi.getState();
+  const e = world.entities.get(id);
+  if (!e) return;
+  const chk = mineCheck(ui.shipState, e.snap, pack);
+  if (chk.disabled) {
+    ui.toast(chk.disabled);
+    return;
+  }
+  await act.conn.request(MsgType.SetActiveTarget, { target: id });
+  const replies = await Promise.all(chk.slots.map((slot) => act.conn.request(MsgType.ModuleActivate, { slot, target: id })));
+  const bad = replies.find((r) => !r.ok);
+  if (!bad) return;
+  const text = miningErrorText(bad.code, bad.params);
+  if (text) ui.toast(text);
+  else act.showError(bad);
+}
 
 /** 总览（3.2）：页签、按距离排序；单击选中、Ctrl + 单击锁定、双击接近。 */
 export function Overview() {
@@ -52,7 +84,7 @@ export function Overview() {
       pos: e.snap.kind === 'ship' ? renderPos(e.pred) : e.snap.motion.pos,
       vel: e.pred.vel,
       typeName: typeName(e.snap.id),
-      icon: e.snap.kind === 'ship' ? iconUrl(e.snap.visual) : null,
+      icon: overviewIcon(e.snap),
     })),
     world.myShipId,
     myPos,
@@ -81,6 +113,9 @@ export function Overview() {
         <button className={tab === 'combat' ? 'active' : ''} onClick={() => setTab('combat')}>
           战斗
         </button>
+        <button className={tab === 'mining' ? 'active' : ''} onClick={() => setTab('mining')}>
+          采矿
+        </button>
       </div>
       <table className="grid">
         <thead>
@@ -88,8 +123,14 @@ export function Overview() {
             <th style={{ width: 24 }} />
             <th>距离</th>
             <th>名称</th>
-            <th>类型</th>
-            <th>速度</th>
+            {tab === 'mining' ? (
+              <th>储量</th>
+            ) : (
+              <>
+                <th>类型</th>
+                <th>速度</th>
+              </>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -118,8 +159,14 @@ export function Overview() {
                   {locked ? '◎ ' : ''}
                   {r.name}
                 </td>
-                <td>{r.type}</td>
-                <td className="mono">{r.kind === 'ship' ? `${Math.round(r.speed)} m/s` : ''}</td>
+                {tab === 'mining' ? (
+                  <td className="mono">{formatReserve(r.remaining)}</td>
+                ) : (
+                  <>
+                    <td>{r.type}</td>
+                    <td className="mono">{r.kind === 'ship' ? `${Math.round(r.speed)} m/s` : ''}</td>
+                  </>
+                )}
               </tr>
             );
           })}
@@ -152,7 +199,11 @@ export function SelectedItem() {
   const { orbitRange, keepRange, warpLanding, set } = useUi();
   const e = id != null ? world.entities.get(id) : undefined;
   const me = world.me();
-  const d = e && me ? dist(renderPos(me.pred), e.snap.kind === 'ship' ? renderPos(e.pred) : e.snap.motion.pos) - (e.snap.kind === 'celestial' ? e.snap.radius : 0) : 0;
+  const d =
+    e && me
+      ? dist(renderPos(me.pred), e.snap.kind === 'ship' ? renderPos(e.pred) : e.snap.motion.pos) - (e.snap.kind === 'celestial' || e.snap.kind === 'asteroid' ? e.snap.radius : 0)
+      : 0;
+  const ore = e?.snap.kind === 'asteroid' ? asteroidOre(e.snap) : null;
   return (
     <Window id="selected" title="选中项" def={{ x: -12, y: 120, w: 420, h: 170 }}>
       {!e ? (
@@ -167,6 +218,12 @@ export function SelectedItem() {
             </span>
           </div>
           {e.snap.kind === 'ship' && <HpBars hp={e.hp} max={e.hpMax} />}
+          {ore && (
+            <div style={{ color: 'var(--text2)' }}>
+              矿种 {pack.names[ore] ?? ore} · 储量 <span className="mono">{formatReserve(e.snap.remaining)}</span> 单位 · 每单位 {pack.items[ore]?.volume ?? '?'} m³ · 直径{' '}
+              {formatDistance(e.snap.radius * 2)}
+            </div>
+          )}
           <div className="btns">
             <button onClick={() => void act.approach(e.snap.id)}>接近 Q</button>
             <button onClick={() => void act.orbit(e.snap.id)}>环绕 W</button>
@@ -194,7 +251,8 @@ export function SelectedItem() {
                 </option>
               ))}
             </select>
-            {e.snap.kind === 'ship' && <button onClick={() => void act.lock(e.snap.id)}>锁定 R</button>}
+            {(e.snap.kind === 'ship' || e.snap.kind === 'asteroid') && <button onClick={() => void act.lock(e.snap.id)}>锁定 R</button>}
+            {e.snap.kind === 'asteroid' && <button onClick={() => void mineAsteroid(e.snap.id)}>开采</button>}
           </div>
         </div>
       )}
@@ -228,6 +286,7 @@ export function ShipHud() {
     );
   };
   const rows = moduleRows();
+  const oreBar = oreHoldBar(st.holds);
   const state = me.pred.motion.state;
   const autopilot = st.autopilot;
   const now = world.serverNow();
@@ -273,6 +332,17 @@ export function ShipHud() {
         <div className="hud-state">{flightStateText(state, me.pred.motion.cmd, cmdTargetName(me.pred.motion.cmd), autopilot)}</div>
       </div>
       <div className="speed">
+        {oreBar && (
+          <div title="矿舱（只放矿石）" style={{ width: 360, marginBottom: 6 }}>
+            <div className="mono" style={{ fontSize: 11, color: oreBar.warn ? oreBar.color : 'var(--text2)', textAlign: 'left' }}>
+              {oreBar.text}
+              {oreBar.warn ? (oreBar.frac >= 1 ? ' · 已满' : ' · 将满') : ''}
+            </div>
+            <div style={{ height: 6, background: '#2a313b', borderRadius: 2 }}>
+              <div style={{ width: `${oreBar.frac * 100}%`, height: '100%', background: oreBar.color, borderRadius: 2 }} />
+            </div>
+          </div>
+        )}
         <div className="rack">
           {rows.weapon.map((s, i) => modBtn(s, `F${i + 1}`))}
         </div>
@@ -419,7 +489,9 @@ export function ContextMenu() {
   );
   return (
     <div className="ctxmenu" style={{ left: m.x, top: m.y }} onPointerDown={(ev) => ev.stopPropagation()}>
-      {e ? (
+      {e?.snap.kind === 'asteroid' ? (
+        <AsteroidMenu id={e.snap.id} name={e.snap.name} close={close} />
+      ) : e ? (
         <>
           <div className="title">{e.snap.name}</div>
           {item('接近', () => void act.approach(e.snap.id), 'Q')}
@@ -448,6 +520,70 @@ export function ContextMenu() {
         </>
       )}
     </div>
+  );
+}
+
+/** 小行星的右键菜单（3.7）：接近、环绕 ▸、锁定 / 解锁、开采、查看信息。 */
+function AsteroidMenu({ id, name, close }: { id: number; name: string; close: () => void }) {
+  useUi((s) => s.tick);
+  const st = useUi((s) => s.shipState);
+  const [open, setOpen] = useState(false);
+  const e = world.entities.get(id);
+  if (!e) return null;
+  const run = (x: AsteroidMenuEntry, radius?: number) => {
+    switch (x.action) {
+      case 'approach':
+        void act.approach(id);
+        break;
+      case 'orbit':
+        void act.orbit(id, radius);
+        break;
+      case 'lock':
+        void act.lock(id);
+        break;
+      case 'unlock':
+        void act.unlock(id);
+        break;
+      case 'mine':
+        void mineAsteroid(id);
+        break;
+      case 'info':
+        useUi.getState().set({ selectedId: id });
+        break;
+    }
+    close();
+  };
+  return (
+    <>
+      <div className="title">{name}</div>
+      {asteroidMenu(e.snap, st, pack).map((x) =>
+        x.sub ? (
+          <div key={x.label}>
+            <div className="item" onClick={() => setOpen(!open)}>
+              <span>{x.label}</span>
+              <span className="sub">{x.hint}</span>
+            </div>
+            {open &&
+              x.sub.map((r) => (
+                <div key={r} className="item" style={{ paddingLeft: 22 }} onClick={() => run(x, r)}>
+                  <span>环绕 {km(r)}</span>
+                </div>
+              ))}
+          </div>
+        ) : (
+          <div
+            key={x.label}
+            className="item"
+            title={x.disabled ?? undefined}
+            style={x.disabled ? { color: 'var(--text3)', cursor: 'default' } : undefined}
+            onClick={() => !x.disabled && run(x)}
+          >
+            <span>{x.label}</span>
+            <span className="sub">{x.disabled ?? x.hint ?? ''}</span>
+          </div>
+        ),
+      )}
+    </>
   );
 }
 

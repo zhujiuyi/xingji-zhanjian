@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { len, norm, sub, type Vec3 } from '@xj/shared/math/vec3';
 import { renderPos } from '../net/prediction';
 import type { World, WorldEntity } from '../state/world';
+import { AsteroidField } from './asteroids';
 import { instantiate, loadModel, loadTexture } from './assets';
 import { Effects } from './effects';
 
@@ -31,6 +32,8 @@ export class SpaceScene {
   readonly camera = new THREE.PerspectiveCamera(60, 1, NEAR, FAR);
   readonly objects = new Map<number, SceneObj>();
   readonly effects: Effects;
+  /** 小行星（M2）：按模型 + 矿种合批的实例化渲染，不进 objects */
+  readonly asteroids: AsteroidField;
   private readonly sun = new THREE.DirectionalLight(0xfff2dd, 2.6);
   private readonly sphere = new THREE.SphereGeometry(1, 64, 32);
   /** 相机的世界坐标（双精度） */
@@ -47,6 +50,7 @@ export class SpaceScene {
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
     this.effects = new Effects(this.scene, world);
+    this.asteroids = new AsteroidField(this.scene, world);
   }
 
   async init(): Promise<void> {
@@ -72,6 +76,10 @@ export class SpaceScene {
   private add(e: WorldEntity): void {
     if (this.objects.has(e.snap.id)) return;
     const s = e.snap;
+    if (s.kind === 'asteroid') {
+      this.asteroids.add(e);
+      return;
+    }
     const root = new THREE.Group();
     const obj: SceneObj = { root, entity: e, radius: s.radius, isCelestial: false, heading: new THREE.Quaternion() };
     if (s.kind === 'celestial' && (s.celestial === 'star' || s.celestial === 'planet')) {
@@ -109,6 +117,10 @@ export class SpaceScene {
   }
 
   private remove(id: number): void {
+    if (this.asteroids.has(id)) {
+      this.asteroids.remove(id);
+      return;
+    }
     const o = this.objects.get(id);
     if (!o) return;
     this.scene.remove(o.root);
@@ -158,6 +170,7 @@ export class SpaceScene {
       this.sun.position.set(d.x * 1000, d.y * 1000, d.z * 1000);
       this.sun.target.position.set(0, 0, 0);
     }
+    this.asteroids.update(camWorld, performance.now() / 1000);
     this.effects.update(camWorld, frameDt);
     this.renderer.render(this.scene, this.camera);
   }

@@ -1,7 +1,8 @@
 import { dist, len, type Vec3 } from '@xj/shared/math/vec3';
 import type { EntitySnapshot, Standing } from '@xj/shared/protocol/messages';
 
-export type OverviewTab = 'general' | 'combat';
+/** 页签：综合（不含小行星）、战斗（只列舰船）、采矿（小行星；货柜随打捞加入，M2 没有）。 */
+export type OverviewTab = 'general' | 'combat' | 'mining';
 
 export interface OverviewRow {
   id: number;
@@ -12,6 +13,9 @@ export interface OverviewRow {
   standing: Standing;
   kind: EntitySnapshot['kind'];
   icon: string | null;
+  /** 小行星：矿石 key 和剩余储量（单位），其他对象为 null */
+  ore: string | null;
+  remaining: number | null;
 }
 
 export interface OverviewInput {
@@ -22,9 +26,12 @@ export interface OverviewInput {
   icon: string | null;
 }
 
+/** 采矿页签列出的对象（3.2：小行星、货柜；M2 只有小行星）。 */
+const MINING_KINDS: ReadonlySet<EntitySnapshot['kind']> = new Set(['asteroid']);
+
 /**
- * 总览（《操作与界面设计》3.2 的 M0 版本）：页签“综合”列出所有对象，“战斗”只列舰船；按距离从近到远。
- * 距离按表面计（天体减去半径）。不列出自己。
+ * 总览（《操作与界面设计》3.2）：页签“综合”列出除小行星外的所有对象，“战斗”只列舰船，“采矿”只列小行星；按距离从近到远。
+ * 距离按表面计（天体、小行星减去半径）。不列出自己。
  */
 export function overviewRows(items: OverviewInput[], myId: number | null, myPos: Vec3 | null, tab: OverviewTab): OverviewRow[] {
   const rows: OverviewRow[] = [];
@@ -32,7 +39,9 @@ export function overviewRows(items: OverviewInput[], myId: number | null, myPos:
     const s = it.snap;
     if (s.id === myId) continue;
     if (tab === 'combat' && s.kind !== 'ship') continue;
-    const d = myPos ? Math.max(0, dist(myPos, it.pos) - (s.kind === 'celestial' ? s.radius : 0)) : 0;
+    if (tab === 'mining' && !MINING_KINDS.has(s.kind)) continue;
+    if (tab === 'general' && s.kind === 'asteroid') continue;
+    const d = myPos ? Math.max(0, dist(myPos, it.pos) - (s.kind === 'celestial' || s.kind === 'asteroid' ? s.radius : 0)) : 0;
     rows.push({
       id: s.id,
       name: s.name,
@@ -42,6 +51,8 @@ export function overviewRows(items: OverviewInput[], myId: number | null, myPos:
       standing: s.standing,
       kind: s.kind,
       icon: it.icon,
+      ore: s.kind === 'asteroid' ? (s.ore ?? s.typeKey) : null,
+      remaining: s.kind === 'asteroid' ? (s.remaining ?? null) : null,
     });
   }
   rows.sort((a, b) => a.distance - b.distance);

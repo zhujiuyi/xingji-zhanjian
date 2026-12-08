@@ -7,6 +7,7 @@ import { world } from '../state/world';
 import { boxSelect, pickMarker, sameTypeOnScreen, toggle } from '../command/selection';
 import { resolveClick } from '../input/clickAction';
 import { installKeybinds, markPendingUsed, trackId } from '../input/keybinds';
+import { installAsteroidUpdates } from './asteroids';
 import { CameraController } from './cameraController';
 import { Overlay } from './overlay';
 import { SpaceScene } from './spaceScene';
@@ -26,6 +27,7 @@ export function GameView() {
   const uiRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
+    installAsteroidUpdates();
     const gl = glRef.current!;
     const ov = uiRef.current!;
     const scene = new SpaceScene(gl, world);

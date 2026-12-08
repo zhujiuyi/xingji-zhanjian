@@ -4,7 +4,7 @@ import { loadConfigPack } from '@xj/shared/config/pack';
 import { locKey, sameLoc, useInventory } from '../../state/inventory';
 import { useUi } from '../../state/store';
 import { Window } from '../Window';
-import { ContainerTree, type ContainerNode } from './ContainerTree';
+import { ContainerTree, oreCapLookup, withOreHoldNodes, type ContainerNode } from './ContainerTree';
 import { capacityRatio, clickSelect, filterItems, ITEM_FILTERS, selectAll, useDrag, type ItemFilter, type Selection } from './dragDrop';
 import { shipLabel, useContainer, useItemActions } from './ItemActions';
 import { ItemGrid, ShipStrip } from './ItemGrid';
@@ -29,6 +29,7 @@ export function InventoryWindow() {
   const close = () => useUi.getState().set({ windows: { ...useUi.getState().windows, inventory: false } });
   const stationId = useUi((s) => s.location?.stationId ?? null);
   const shipId = useUi((s) => s.shipId);
+  const shipState = useUi((s) => s.shipState);
   const hangarLoc = useMemo<LocationRef | null>(() => (stationId != null ? { kind: 'hangar', stationId } : null), [stationId]);
   const hangar = useContainer(hangarLoc);
   const containers = useInventory((s) => s.containers);
@@ -48,7 +49,7 @@ export function InventoryWindow() {
     if (!v) return undefined;
     return v.capacity != null ? `${vol(v.used)}/${vol(v.capacity)}` : `${v.items.length} 堆`;
   };
-  const nodes: ContainerNode[] = [];
+  let nodes: ContainerNode[] = [];
   if (stationId == null) {
     if (shipId != null) nodes.push({ loc: { kind: 'cargo', shipId }, label: '当前舰船 · 货舱', depth: 0 });
   } else {
@@ -56,6 +57,8 @@ export function InventoryWindow() {
     nodes.push({ loc: hangarLoc, label: '本站机库', depth: 0 });
     for (const s of ships.filter((x) => !x.active)) nodes.push({ loc: { kind: 'cargo', shipId: s.id }, label: `${shipLabel(s)} · 货舱`, depth: 1 });
   }
+  // 有矿舱的船：货舱节点下插入“矿舱”节点（M2 任务 10）
+  nodes = withOreHoldNodes(nodes, oreCapLookup(pack, ships, shipState));
   for (const n of nodes) if (n.loc) n.sub = subOf(n.loc);
   nodes.push({ loc: null, label: '军团仓库', depth: 0, disabled: '后续版本' });
   const usable = nodes.filter((n) => n.loc && !n.disabled).map((n) => n.loc!);
