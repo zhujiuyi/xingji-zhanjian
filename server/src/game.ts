@@ -18,6 +18,8 @@ import {
   type NotifyPayload,
   type ShipStatePayload,
   type SquadronStancePayload,
+  type SquadronFormationPayload,
+  type TacticSkillUsePayload,
   type SystemEnterPayload,
 } from '@xj/shared/protocol/messages';
 import type { StarMap } from '@xj/shared/world/starMap';
@@ -434,7 +436,7 @@ export class GameServer {
     p.entities = visible.map((e) => sys.snapshot(e, s.characterId));
     s.send(MsgType.SystemEnter, p);
     s.send(MsgType.ShipState, this.shipState(sys, ship, s));
-    s.send(MsgType.SquadronState, { squadrons: sys.ai.info() });
+    s.send(MsgType.SquadronState, { squadrons: sys.ai.info(), skills: sys.ai.skillState(sys, s.characterId), time: sys.time });
   }
 
   /** 没有座舰时：克隆基地站内没有任何自有舰船，按冷却补发「启程」（M1 工程决定 12）。 */
@@ -540,6 +542,16 @@ export class GameServer {
       case MsgType.SquadronStance: {
         const c = p as unknown as SquadronStancePayload;
         return ok(inSpace() ?? sys!.ai.setAttitude(charId, c.squadronIds, c.attitude));
+      }
+      case MsgType.TacticSkillUse: {
+        const c = p as unknown as TacticSkillUsePayload;
+        if (!Array.isArray(c.squadronIds)) return ok({ code: 'INVALID_INPUT' });
+        return ok(inSpace() ?? sys!.ai.useSkill(sys!, charId, c.squadronIds, c.skill));
+      }
+      case MsgType.SquadronFormation: {
+        const c = p as unknown as SquadronFormationPayload;
+        if (!Array.isArray(c.squadronIds)) return ok({ code: 'INVALID_INPUT' });
+        return ok(inSpace() ?? sys!.ai.setFormation(charId, c.squadronIds, c.formation));
       }
       // 资产
       case MsgType.InventoryQuery: {
@@ -865,7 +877,7 @@ export class GameServer {
     for (const id of gone) s.known.delete(id);
     s.send(MsgType.MotionUpdate, { time: r.time, motions: r.motions.filter((m) => s.known.has(m.id)) });
     s.send(MsgType.ShipState, this.shipState(sys, ship, s));
-    s.send(MsgType.SquadronState, { squadrons: sys.ai.info() });
+    s.send(MsgType.SquadronState, { squadrons: sys.ai.info(), skills: sys.ai.skillState(sys, s.characterId), time: sys.time });
     for (const e of r.combat) {
       if (e.kind === 'siteCleared') s.send(MsgType.Notify, { level: 'important', text: `异常空间清理完毕，赏金合计 ${e.bountyTotal.toLocaleString()}` });
     }

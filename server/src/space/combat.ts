@@ -13,6 +13,9 @@ import type { StarSystem } from './starSystem';
 import { isLocked } from './targeting';
 import { harvestCycle } from './mining';
 
+/** 超载的武器伤害加成（《舰船装配与战斗设计》5.8），齐射用 */
+export const VOLLEY_DAMAGE = 1.15;
+
 export interface CombatContext {
   missiles: PendingMissile[];
 }
@@ -114,7 +117,8 @@ function runCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, damaged: 
   if (firstCycle && !needsTarget(t)) refreshFitted(ship);
 
   if (!target) return;
-  const mult = ship.fitted.weaponDamageMult[t.size];
+  // 齐射（5.12）：武器进入超载 10 s，伤害 +15%（5.8），不产生热量
+  const mult = ship.fitted.weaponDamageMult[t.size] * (ship.buffs?.damageUntil != null && ship.buffs.damageUntil > sys.time ? VOLLEY_DAMAGE : 1);
   if (t.family === 'turret') {
     const d = dist(ship.pos, target.pos);
     const p = turretHitChance({

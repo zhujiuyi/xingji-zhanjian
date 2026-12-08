@@ -1,9 +1,11 @@
 import { dist, len, sub } from '@xj/shared/math/vec3';
-import type { Attitude, SquadronInfo, SquadronOrder } from '@xj/shared/protocol/messages';
+import type { Attitude, SquadronInfo, SquadronOrder, TacticSkillState } from '@xj/shared/protocol/messages';
+import { PLAYER_TACTICS_SKILL, tacticSlotsOf } from '@xj/shared/formulas/military';
+import { TACTIC_SKILL_ORDER, type Formation, type TacticSkill } from '@xj/shared/military/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import type { ShipEntity, Side } from '../space/entity';
 import type { AiHooks } from '../space/hooks';
-import { maxRangeOf } from '../space/modules';
+import { maxRangeOf, refreshFitted } from '../space/modules';
 import type { StarSystem } from '../space/starSystem';
 import { isLocked, maxLocksOf } from '../space/targeting';
 import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
@@ -29,7 +31,19 @@ export interface Squadron {
   nextDecisionAt: number;
   /** 本中队每艘船分配到的目标 */
   assign: Map<number, number>;
+  /** 阵型（M3）：楔形贴近、球形拉开、散开时成员间距放大 */
+  formation: Formation;
+  /** 所属舰队指挥官等级（M3：决定决策间隔和可用战术技能数），没有为 null */
+  commanderLevel: number | null;
+  /** 护盾聚合生效到（星系时间） */
+  shieldPoolUntil: number;
 }
+
+/** 阵型对交战距离的倍率和成员间距倍率（M3 工程决定 27） */
+const FORMATION_RANGE: Record<Formation, number> = { line: 1, wedge: 0.85, sphere: 1.15, spread: 1 };
+const FORMATION_SPREAD: Record<Formation, number> = { line: 1, wedge: 0.8, sphere: 1, spread: 1.8 };
+/** 战术技能持续时间（秒，5.12） */
+const SKILL_DURATION: Record<TacticSkill, number> = { volley: 10, shieldPool: 15, ewSuppress: 20, emergencyWarp: 20 };
 
 /** 发现敌人并交战的距离（6.3：驻守、巡逻下 100 km 内自动交战）。 */
 export const ENGAGE_RADIUS = 100_000;
@@ -67,6 +81,8 @@ export class NpcAi implements AiHooks {
       crewGrade?: string;
       order?: SquadronOrder;
       attitude?: Attitude;
+      formation?: Formation;
+      commanderLevel?: number | null;
     },
   ): Squadron {
     const id = this.nextId++;
@@ -83,6 +99,9 @@ export class NpcAi implements AiHooks {
       priority: 'big',
       nextDecisionAt: 0,
       assign: new Map(),
+      formation: o.formation ?? 'line',
+      commanderLevel: o.commanderLevel ?? null,
+      shieldPoolUntil: 0,
     };
     const err = CREW_ERROR[o.crewGrade ?? 'regular'] ?? 0.1;
     for (let i = 0; i < o.count; i++) {
@@ -150,7 +169,65 @@ export class NpcAi implements AiHooks {
       attitude: s.attitude,
       owner: s.owner,
       side: s.side,
+      formation: s.formation,
     }));
+  }
+
+  /** 战术技能冷却（所有者:技能 → 可再用的星系时间） */
+  private readonly skillReady = new Map<string, number>();
+  /** 生效中的技能（所有者:技能 → 截止星系时间） */
+  private readonly skillActive = new Map<string, number>();
+
+  /**
+   * 某人能用的战术技能：玩家“战术指挥”按 3 级 = 前 3 个；所指挥中队里指挥官等级更高时取指挥官的（5.12，1～3 级 1 个……10 级 4 个）。
+   */
+  skillState(sys: StarSystem, by: number): TacticSkillState[] {
+    const mine = [...this.squadrons.values()].filter((s) => NpcAi.canCommand(by, s.owner));
+    const best = Math.max(0, ...mine.map((s) => (s.commanderLevel != null ? tacticSlotsOf(s.commanderLevel) : 0)));
+    const slots = mine.length ? Math.max(PLAYER_TACTICS_SKILL, best) : 0;
+    return TACTIC_SKILL_ORDER.map((skill, i) => {
+      const until = this.skillActive.get(`${by}:${skill}`) ?? 0;
+      return { skill, available: i < slots, readyAt: this.skillReady.get(`${by}:${skill}`) ?? 0, activeUntil: until > sys.time ? until : null };
+    });
+  }
+
+  /** 使用舰队战术技能（5.12）：对选中的中队生效，按技能冷却；紧急跃迁撤离同时让这些中队撤退。 */
+  useSkill(sys: StarSystem, by: number, ids: number[], skill: TacticSkill): Fail | null {
+    const list = ids.map((i) => this.squadrons.get(i));
+    if (list.length === 0 || list.some((s) => !s || !NpcAi.canCommand(by, s.owner))) return { code: 'NO_PERMISSION' };
+    const st = this.skillState(sys, by).find((x) => x.skill === skill);
+    if (!st || !st.available) return { code: 'SKILL_REQUIRED', params: { skill } };
+    if (st.readyAt > sys.time) return { code: 'ON_COOLDOWN', params: { remaining: Math.ceil(st.readyAt - sys.time) } };
+    const until = sys.time + SKILL_DURATION[skill];
+    for (const sq of list as Squadron[]) {
+      for (const id of sq.shipIds) {
+        const s = sys.ship(id);
+        if (!s) continue;
+        s.buffs ??= {};
+        if (skill === 'volley') s.buffs.damageUntil = until;
+        if (skill === 'ewSuppress') s.buffs.ewUntil = until;
+        if (skill === 'emergencyWarp') {
+          if (!(s.buffs.alignUntil != null && s.buffs.alignUntil > sys.time)) s.tau *= 0.5;
+          s.buffs.alignUntil = until;
+        }
+      }
+      if (skill === 'shieldPool') sq.shieldPoolUntil = until;
+      if (skill === 'emergencyWarp') {
+        sq.order = { kind: 'retreat' };
+        sq.nextDecisionAt = sys.time;
+      }
+    }
+    this.skillReady.set(`${by}:${skill}`, sys.time + (sys.pack.military?.tacticCooldown[skill] ?? 120));
+    this.skillActive.set(`${by}:${skill}`, until);
+    return null;
+  }
+
+  setFormation(by: number, ids: number[], formation: Formation): Fail | null {
+    if (!(formation in FORMATION_RANGE)) return { code: 'INVALID_INPUT', params: { field: 'formation' } };
+    const list = ids.map((i) => this.squadrons.get(i));
+    if (list.length === 0 || list.some((s) => !s || !NpcAi.canCommand(by, s.owner))) return { code: 'NO_PERMISSION' };
+    for (const s of list as Squadron[]) s.formation = formation;
+    return null;
   }
 
   // —— 每步 ——
@@ -174,9 +251,25 @@ export class NpcAi implements AiHooks {
         this.enemiesNear(sys, sq, ENGAGE_RADIUS).length > 0;
       if (sys.time >= sq.nextDecisionAt || lost || idleWithEnemy) {
         this.decide(sys, sq);
-        sq.nextDecisionAt = sys.time + DECISION_INTERVAL;
+        // 指挥官等级缩短决策间隔（6.1：10 s − 0.6 s × 等级）
+        sq.nextDecisionAt = sys.time + DECISION_INTERVAL - 0.6 * (sq.commanderLevel ?? 0);
       }
-      for (const id of sq.shipIds) this.actShip(sys, sq, sys.ship(id)!);
+      for (const id of sq.shipIds) {
+        const s = sys.ship(id)!;
+        // 紧急跃迁撤离到期：恢复对准时间
+        if (s.buffs?.alignUntil != null && s.buffs.alignUntil <= sys.time) {
+          s.buffs.alignUntil = undefined;
+          refreshFitted(s);
+        }
+        this.actShip(sys, sq, s);
+      }
+      // 护盾聚合：中队成员的护盾平均分摊
+      if (sq.shieldPoolUntil > sys.time && sq.shipIds.length > 1) {
+        const ships = sq.shipIds.map((id) => sys.ship(id)!);
+        const total = ships.reduce((n, s) => n + s.hp.shield, 0);
+        const cap = ships.reduce((n, s) => n + s.hpMax.shield, 0);
+        if (cap > 0) for (const s of ships) s.hp.shield = (total * s.hpMax.shield) / cap;
+      }
     }
   }
 
@@ -236,7 +329,7 @@ export class NpcAi implements AiHooks {
     }
     // 速射炮最佳射程很短，贴身作战时至少保持 1 km
     const base = Math.max(1_000, optimal);
-    const k = this.errorK.get(s.id) ?? 1;
+    const k = (1 + ((this.errorK.get(s.id) ?? 1) - 1) * FORMATION_SPREAD[sq.formation]) * FORMATION_RANGE[sq.formation];
     if (sq.attitude === 'aggressive') return Math.max(800, base * 0.8) * k;
     if (sq.attitude === 'cautious') return (base + 0.5 * falloff) * k;
     return base * k;

@@ -1,5 +1,5 @@
 import { loadConfigPack } from '@xj/shared/config/pack';
-import type { Attitude } from '@xj/shared/protocol/messages';
+import type { Attitude, SquadronInfo, TacticSkillState } from '@xj/shared/protocol/messages';
 import * as act from '../game/actions';
 import { useUi } from '../state/store';
 import { world } from '../state/world';
@@ -7,6 +7,21 @@ import { world } from '../state/world';
 const pack = loadConfigPack();
 const ORDER: Record<string, string> = { idle: '待命', follow: '跟随', attack: '攻击', moveTo: '移动', retreat: '撤退' };
 const ATT: Record<Attitude, string> = { aggressive: '激进', balanced: '均衡', cautious: '保守' };
+const FORMATION: Record<NonNullable<SquadronInfo['formation']>, string> = { line: '线列', wedge: '楔形', sphere: '球形防御', spread: '散开' };
+const SKILL: Record<TacticSkillState['skill'], { name: string; desc: string }> = {
+  volley: { name: '齐射', desc: '10 秒内武器超载，伤害 +15%，不产生热量' },
+  shieldPool: { name: '护盾聚合', desc: '15 秒内中队成员的护盾平均分摊' },
+  ewSuppress: { name: '电子战压制', desc: '20 秒内电子战强度和射程 +40%（舰队里有电子战舰时才有用）' },
+  emergencyWarp: { name: '紧急跃迁撤离', desc: '20 秒内对准时间 −50%，并让选中中队撤退' },
+};
+
+/** 技能按钮上的状态文字：未解锁 / 生效中 N 秒 / 冷却 N 秒 / 可用（纯函数，测试用） */
+export function skillLabel(s: TacticSkillState, now: number): { text: string; usable: boolean } {
+  if (!s.available) return { text: '未解锁', usable: false };
+  if (s.activeUntil != null && s.activeUntil > now) return { text: `生效 ${Math.ceil(s.activeUntil - now)} 秒`, usable: false };
+  if (s.readyAt > now) return { text: `冷却 ${Math.ceil(s.readyAt - now)} 秒`, usable: false };
+  return { text: '可用', usable: true };
+}
 
 function sideHp(owner: (s: { owner: number | null; side: string }) => boolean) {
   let hp = 0;
@@ -35,9 +50,13 @@ export function BattleBar() {
   return (
     <div className="battlebar">
       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-        <span style={{ color: 'var(--ok)' }}>我方 {mine.ships} 艘</span>
+        <span style={{ color: 'var(--ok)' }}>
+          我方 {mine.ships} 艘 · {Math.round((100 * mine.hp) / total)}%
+        </span>
         <span style={{ color: 'var(--text2)' }}>指挥视角 · Tab 返回</span>
-        <span style={{ color: 'var(--danger)' }}>敌方 {foe.ships} 艘</span>
+        <span style={{ color: 'var(--danger)' }}>
+          敌方 {foe.ships} 艘 · {Math.round((100 * foe.hp) / total)}%
+        </span>
       </div>
       <div className="bar">
         <div style={{ width: `${(100 * mine.hp) / total}%`, background: 'var(--ok)' }} />
@@ -120,6 +139,9 @@ export function CommandPanel() {
   const sel = useUi((s) => s.cmdSelection);
   const squads = useUi((s) => s.squadrons);
   const current = squads.find((s) => s.id === sel[0])?.attitude;
+  const formation = squads.find((s) => s.id === sel[0])?.formation ?? 'line';
+  const skills = useUi((s) => s.tacticSkills);
+  const now = useUi((s) => s.skillTime);
   return (
     <div className="cmdpanel">
       <span style={{ color: 'var(--text2)' }}>已选 {sel.length} 个中队</span>
@@ -137,6 +159,22 @@ export function CommandPanel() {
       >
         跟随我
       </button>
+      <span style={{ color: 'var(--text3)' }}>阵型</span>
+      {(Object.keys(FORMATION) as NonNullable<SquadronInfo['formation']>[]).map((f) => (
+        <button key={f} className={formation === f ? 'active' : ''} disabled={!sel.length} onClick={() => void act.setFormation(sel, f)}>
+          {FORMATION[f]}
+        </button>
+      ))}
+      <span style={{ color: 'var(--text3)' }}>战术技能</span>
+      {skills.map((sk) => {
+        const l = skillLabel(sk, now);
+        return (
+          <button key={sk.skill} disabled={!sel.length || !l.usable} title={SKILL[sk.skill].desc} onClick={() => void act.useTacticSkill(sel, sk.skill)}>
+            {SKILL[sk.skill].name}
+            <span style={{ color: 'var(--text3)', marginLeft: 4, fontSize: 11 }}>{l.text}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

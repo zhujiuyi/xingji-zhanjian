@@ -46,3 +46,14 @@ describe('overview', () => {
     expect(formatDistance(1.495978707e11 * 3.2)).toBe('3.2 AU');
   });
 });
+
+import { skillLabel } from './commandUi';
+describe('战术技能按钮', () => {
+  it('skill button label shows lock active cooldown and ready', () => {
+    const base = { skill: 'volley' as const, available: true, readyAt: 0, activeUntil: null };
+    expect(skillLabel({ ...base, available: false }, 10)).toEqual({ text: '未解锁', usable: false });
+    expect(skillLabel({ ...base, activeUntil: 15, readyAt: 130 }, 10)).toEqual({ text: '生效 5 秒', usable: false });
+    expect(skillLabel({ ...base, readyAt: 40 }, 10)).toEqual({ text: '冷却 30 秒', usable: false });
+    expect(skillLabel(base, 10)).toEqual({ text: '可用', usable: true });
+  });
+});

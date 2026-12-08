@@ -34,6 +34,10 @@ export enum MsgType {
   FleetQuickOrder = 140,
   CommandOrder = 141,
   SquadronStance = 142,
+  /** 舰队战术技能（M3，《舰船装配与战斗设计》5.12） */
+  TacticSkillUse = 143,
+  /** 中队阵型（M3，《舰队指挥与战略层设计》5.2） */
+  SquadronFormation = 144,
   // 资产（M1）
   InventoryQuery = 300,
   AssetsQuery = 301,
@@ -272,6 +276,25 @@ export interface SquadronInfo {
   shipIds: number[];
   order: SquadronOrder;
   attitude: Attitude;
+  /** 阵型（M3） */
+  formation?: 'line' | 'wedge' | 'sphere' | 'spread';
+}
+
+/** 舰队战术技能的可用状态（M3）：readyAt 为星系时间（秒），到了才能再用。 */
+export interface TacticSkillState {
+  skill: 'volley' | 'shieldPool' | 'ewSuppress' | 'emergencyWarp';
+  available: boolean;
+  readyAt: number;
+  /** 生效中的截止时间（星系时间），没有生效为 null */
+  activeUntil: number | null;
+}
+
+export interface SquadronStatePayload {
+  squadrons: SquadronInfo[];
+  /** 本人能用的战术技能和冷却（M3） */
+  skills?: TacticSkillState[];
+  /** 星系时间（秒） */
+  time?: number;
 }
 
 // —— 负载类型 ——
@@ -333,6 +356,14 @@ export interface CommandOrderPayload {
 export interface SquadronStancePayload {
   squadronIds: number[];
   attitude: Attitude;
+}
+export interface TacticSkillUsePayload {
+  squadronIds: number[];
+  skill: TacticSkillState['skill'];
+}
+export interface SquadronFormationPayload {
+  squadronIds: number[];
+  formation: NonNullable<SquadronInfo['formation']>;
 }
 export type DevCommandPayload =
   | { kind: 'spawnWingmen' }

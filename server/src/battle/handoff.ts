@@ -103,12 +103,30 @@ export class Handoff {
       ).map((f) => [f.id, f]),
     );
     const pvp = b.saved.state.sides[1].forces.some((f) => f.fleetId != null);
+    const cmdIds = [...fleets.values()].map((f) => f.commander_id).filter((x): x is number => x != null);
+    const levels = new Map(
+      cmdIds.length ? (await this.game.db.query<{ id: number; level: number }>(`select id, level from npc_commander where id = any($1)`, [cmdIds])).map((r) => [Number(r.id), r.level]) : [],
+    );
     b.saved.state.sides.forEach((side, si) => {
-      side.squads.forEach((q, k) => this.spawn(sys, info, si, side, q, k, pvp, fleets.get(q.fleetId ?? -1)?.tactics.stance ?? DEFAULT_TACTICS.stance));
+      side.squads.forEach((q, k) => {
+        const f = fleets.get(q.fleetId ?? -1);
+        this.spawn(sys, info, si, side, q, k, pvp, f?.tactics.stance ?? DEFAULT_TACTICS.stance, f?.tactics.formation, f?.commander_id != null ? (levels.get(f.commander_id) ?? null) : null);
+      });
     });
   }
 
-  private spawn(sys: StarSystem, info: RtBattle, si: number, side: BSide, q: BSquad, k: number, pvp: boolean, stance: 'aggressive' | 'balanced' | 'cautious'): void {
+  private spawn(
+    sys: StarSystem,
+    info: RtBattle,
+    si: number,
+    side: BSide,
+    q: BSquad,
+    k: number,
+    pvp: boolean,
+    stance: 'aggressive' | 'balanced' | 'cautious',
+    formation?: 'line' | 'wedge' | 'sphere' | 'spread',
+    commanderLevel: number | null = null,
+  ): void {
     const n = alive(q);
     const fit = fittingOf(this.game, q);
     const f = this.forceOf(side, q);
@@ -130,6 +148,8 @@ export class Handoff {
       skillLevel: npc ? (npc.crewGrade === 'recruit' ? 2 : 3) : 3,
       crewGrade: npc?.crewGrade,
       attitude: stance,
+      formation,
+      commanderLevel,
       order: f.withdrawing != null ? { kind: 'retreat' } : { kind: 'idle' },
     });
     const ids = [...sq.shipIds];

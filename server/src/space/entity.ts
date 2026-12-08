@@ -104,6 +104,8 @@ export interface ShipEntity extends BaseEntity {
   tau: number;
   hp: LayerHp;
   hpMax: LayerHp;
+  /** 舰队战术技能的临时效果（星系时间，秒；M3）：齐射到 damageUntil 前伤害 +15%；紧急跃迁撤离到 alignUntil 前对准时间 −50% */
+  buffs?: { damageUntil?: number; alignUntil?: number; ewUntil?: number };
   energy: number;
   cmd: MoveCmd;
   state: FlightState;

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ShipStatePayload, SquadronInfo } from '@xj/shared/protocol/messages';
+import type { ShipStatePayload, SquadronInfo, TacticSkillState } from '@xj/shared/protocol/messages';
 import type { DataKind, ItemView } from '@xj/shared/asset/types';
 import type { ConfigPack } from '@xj/shared/config/types';
 import type { SecurityBand } from '@xj/shared/world/starMap';
@@ -154,6 +154,9 @@ export interface UiState {
   disconnectReason: string;
   shipState: ShipStatePayload | null;
   squadrons: SquadronInfo[];
+  /** 本人能用的舰队战术技能和冷却（M3），skillTime = 收到时的星系时间 */
+  tacticSkills: TacticSkillState[];
+  skillTime: number;
   selectedId: number | null;
   pending: PendingCmd;
   view: ViewMode;
@@ -198,6 +201,8 @@ export const useUi = create<UiState>((set, get) => ({
   disconnectReason: '',
   shipState: null,
   squadrons: [],
+  tacticSkills: [],
+  skillTime: 0,
   selectedId: null,
   pending: null,
   view: 'captain',

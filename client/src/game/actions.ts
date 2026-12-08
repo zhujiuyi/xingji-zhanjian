@@ -13,6 +13,8 @@ import {
   type SquadronOrder,
   type SystemEnterPayload,
   type WelcomePayload,
+  type SquadronStatePayload,
+  type TacticSkillState,
 } from '@xj/shared/protocol/messages';
 import type { Vec3 } from '@xj/shared/math/vec3';
 import { Connection, type Reply } from '../net/connection';
@@ -92,6 +94,8 @@ export function toggleModule(slot: number): void {
 export const quickOrder = (kind: 'focusMyTarget' | 'followMe' | 'retreat') => req(MsgType.FleetQuickOrder, { kind });
 export const commandOrder = (squadronIds: number[], order: SquadronOrder) => req(MsgType.CommandOrder, { squadronIds, order });
 export const setStance = (squadronIds: number[], attitude: Attitude) => req(MsgType.SquadronStance, { squadronIds, attitude });
+export const useTacticSkill = (squadronIds: number[], skill: TacticSkillState['skill']) => req(MsgType.TacticSkillUse, { squadronIds, skill });
+export const setFormation = (squadronIds: number[], formation: NonNullable<SquadronInfo['formation']>) => req(MsgType.SquadronFormation, { squadronIds, formation });
 export const dev = (c: DevCommandPayload) => req(MsgType.DevCommand, c);
 
 // —— 停靠、跳门、目的地（M1）——
@@ -209,7 +213,10 @@ export async function startGame(): Promise<void> {
       world.myShipId = s.shipId;
       useUi.getState().set({ shipState: s, wallet: s.wallet });
     });
-    conn.on(MsgType.SquadronState, (p) => useUi.getState().set({ squadrons: (p as { squadrons: SquadronInfo[] }).squadrons }));
+    conn.on(MsgType.SquadronState, (p) => {
+      const s = p as SquadronStatePayload;
+      useUi.getState().set({ squadrons: s.squadrons, tacticSkills: s.skills ?? [], skillTime: s.time ?? 0 });
+    });
     conn.on(MsgType.Notify, (p) => {
       const n = p as NotifyPayload;
       useUi.getState().notify(n.level, n.text);
