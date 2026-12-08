@@ -424,6 +424,7 @@ export class StrategicService {
       systemId: f.system_id,
       nextSystemId: f.next_system_id,
       nextArriveAt: f.next_arrive_at,
+      hopMs: f.status === 'marching' ? this.hopMs(mine) : null,
       status: f.status,
       ships: mine.reduce((n, s) => n + s.count, 0),
       strength: mine.reduce((n, s) => n + strengthOf(this.game.pack.ships[s.type_key]?.class ?? 'frigate') * s.count, 0),

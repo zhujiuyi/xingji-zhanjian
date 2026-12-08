@@ -13,6 +13,8 @@ import { addWaypoint, setDestination, toggleAvoid } from './routeActions';
 import { SystemInfoPanel } from './SystemInfoPanel';
 import { RoutePanel } from './RoutePanel';
 import { LayerPanel, MapLegend } from './LayerPanel';
+import { handlePendingClick, StrategicCommandBar, StrategicCtxItems, StrategicFleetList } from './StrategicPanel';
+import { useStrategic } from './strategicState';
 import './map.css';
 
 const map = loadStarMap();
@@ -96,6 +98,7 @@ function MapShell({ mode }: { mode: MapMode }) {
       if (typing) return;
       if (e.code === 'Escape') {
         if (useMapUi.getState().ctx) useMapUi.getState().set({ ctx: null });
+        else if (useStrategic.getState().pending) useStrategic.getState().set({ pending: null, patrol: [] });
         else setMode(null);
       } else if (e.code === 'Backspace') {
         e.preventDefault();
@@ -157,6 +160,10 @@ function MapShell({ mode }: { mode: MapMode }) {
       const p = local(e);
       const hit = pickAt(p.x, p.y);
       const st = useMapUi.getState();
+      const strategic = useUi.getState().windows.map === 'strategic';
+      // 战略模式有待定指令：点星系就是选目标
+      const targetSys = hit.obj ? st.interiorId : hit.systemId;
+      if (strategic && targetSys != null && (d.button === 0 || d.button === 2) && handlePendingClick(targetSys, e.shiftKey)) return;
       if (d.button === 0) {
         if (hit.obj) st.set({ selected: st.interiorId ?? st.selected });
         else if (hit.systemId != null) st.set({ selected: hit.systemId });
@@ -255,17 +262,14 @@ function MapShell({ mode }: { mode: MapMode }) {
           </>
         ) : (
           <>
+            <StrategicFleetList />
             <SystemInfoPanel />
-            <section className="map-sec">
-              <h3>舰队列表</h3>
-              <div className="map-dim">舰队、行军、补给、战争迷雾和船坞生产队列在 M3 开放。</div>
-            </section>
             <RoutePanel />
           </>
         )}
       </div>
       <MapLegend />
-      {mode === 'strategic' && <CommandBar />}
+      {mode === 'strategic' && <StrategicCommandBar />}
       {ctx && <MapContextMenu />}
     </div>
   );
@@ -392,32 +396,6 @@ function TopRight({ mode }: { mode: MapMode }) {
   );
 }
 
-/** 战略模式底部指令栏（96 px）：M1 只放占位按钮，舰队指令在 M3。 */
-function CommandBar() {
-  const cmds = ['移动', '进攻', '围攻', '驻守', '巡逻', '护航', '跟随', '撤退', '侦察'];
-  return (
-    <div className="map-cmdbar">
-      <div className="map-cmds">
-        {cmds.map((c) => (
-          <button key={c} disabled title="舰队指令在 M3 开放">
-            {c}
-          </button>
-        ))}
-      </div>
-      <div className="map-cmdopts">
-        <div className="map-seg">
-          <button disabled>最快</button>
-          <button disabled>最安全</button>
-        </div>
-        <label className="disabled">
-          <input type="checkbox" disabled /> 协同到达
-        </label>
-        <span className="map-dim">舰队指令在 M3 开放</span>
-      </div>
-    </div>
-  );
-}
-
 function MapContextMenu() {
   const ctx = useMapUi((s) => s.ctx)!;
   const avoid = useMapUi((s) => s.draft.avoid);
@@ -452,6 +430,7 @@ function MapContextMenu() {
       <div className="item" onClick={run(() => useMapUi.getState().set({ selected: sys.id }))}>
         查看信息
       </div>
+      {useUi.getState().windows.map === 'strategic' && <StrategicCtxItems systemId={sys.id} close={close} />}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useUi } from '../state/store';
+import { markerT, RELATION_COLOR, useStrategic } from './strategicState';
 import { securityText } from '../ui/shellLogic';
 import type { MapLevel } from './levels';
 import { BAND_COLORS, bandOf, destinationSystem, OWNER_COLORS, OWNER_LABEL, ownerOf, type MapViewMode } from './mapLogic';
@@ -165,6 +166,9 @@ export class MapLabels {
       if (on(i)) this.badge(ctx, s.sx[i], s.sy[i] - Math.max(10, s.nodePx * 2.6) - 8, String(n + 1), '#3E8ED0', '#E6EAF0');
     });
 
+    // —— 战略模式：舰队标记（行军中画在两星系之间）和交战标记（M3） ——
+    if (mode === 'strategic') this.drawFleets(ctx, s, idx, on);
+
     // —— 星系内部：天体名 ——
     if (kinds.interior) {
       for (const o of s.interiorObjs) {
@@ -241,6 +245,62 @@ export class MapLabels {
         }
       } else lines.push({ t: hv.obj.name, c: '#E6EAF0' });
       if (lines.length) this.tooltip(ctx, this.mouse.x + 14, this.mouse.y + 14, lines, w, h);
+    }
+  }
+
+  private drawFleets(ctx: CanvasRenderingContext2D, s: MapScene, idx: (id: number) => number, on: (i: number) => boolean): void {
+    const st = useStrategic.getState();
+    const now = Date.now();
+    const stack = new Map<string, number>();
+    for (const f of st.fleets) {
+      const i = idx(f.systemId);
+      if (i < 0 || !s.sv[i]) continue;
+      let x = s.sx[i];
+      let y = s.sy[i];
+      if (f.nextSystemId != null) {
+        const j = idx(f.nextSystemId);
+        if (j >= 0 && s.sv[j]) {
+          const t = markerT(f, now);
+          x += (s.sx[j] - x) * t;
+          y += (s.sy[j] - y) * t;
+        }
+      } else if (!on(i)) continue;
+      // 同一位置的多支舰队往右上错开
+      const key = `${Math.round(x)}:${Math.round(y)}`;
+      const n = stack.get(key) ?? 0;
+      stack.set(key, n + 1);
+      x += 9 + n * 9;
+      y -= 9 + n * 4;
+      const color = RELATION_COLOR[f.relation];
+      const r = 5;
+      ctx.beginPath();
+      ctx.moveTo(x, y - r);
+      ctx.lineTo(x + r, y);
+      ctx.lineTo(x, y + r);
+      ctx.lineTo(x - r, y);
+      ctx.closePath();
+      if (f.lastSeenAt != null) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([2, 2]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        ctx.fillStyle = color;
+        ctx.fill();
+      }
+      if (st.selected.includes(f.fleetId)) {
+        ctx.strokeStyle = '#E6EAF0';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(x, y, r + 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      this.text(ctx, f.lastSeenAt != null ? `${f.ships}?` : String(f.ships), x + 12, y + 4, color, 11, true);
+    }
+    for (const b of st.battles) {
+      const i = idx(b.systemId);
+      if (on(i)) this.text(ctx, '⚔', s.sx[i] - 12, s.sy[i] - 10, '#E5484D', 14, true);
     }
   }
 

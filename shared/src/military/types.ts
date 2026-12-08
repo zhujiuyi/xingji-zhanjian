@@ -137,6 +137,8 @@ export interface StrategicFleetView {
   systemId: number;
   nextSystemId: number | null;
   nextArriveAt: number | null;
+  /** 行军中每跳用时（毫秒），画在两星系之间用 */
+  hopMs: number | null;
   status: FleetStatus;
   ships: number;
   strength: number;
