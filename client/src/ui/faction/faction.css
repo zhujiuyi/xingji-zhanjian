@@ -1,0 +1,13 @@
+/* 势力窗口（M4 任务 17，《系统流程补遗》4.4：960×640） */
+.fc { display: flex; flex-direction: column; height: 100%; font-size: 13px; }
+.fc .tabs { align-items: center; }
+.fc-sum { margin-left: auto; padding: 0 12px; font-size: 12px; color: var(--text2); }
+.fc-body { flex: 1; min-height: 0; overflow: auto; }
+.fc-msg { padding: 24px; color: var(--text2); }
+.fc-pad { padding: 8px 12px; }
+.fc h4 { margin: 10px 0 4px; font-size: 13px; color: var(--text2); font-weight: normal; }
+.fc .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; flex-wrap: wrap; }
+.fc .dim { color: var(--text3); font-size: 12px; }
+.fc .warn { color: var(--warn); }
+.fc-bar { height: 6px; background: rgba(230, 234, 240, 0.08); border-radius: 3px; max-width: 480px; }
+.fc-bar > div { height: 100%; background: var(--ok); border-radius: 3px; }

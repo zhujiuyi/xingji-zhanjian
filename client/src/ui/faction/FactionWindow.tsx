@@ -1,11 +1,303 @@
-import { toggleWindowKey } from '../../state/store';
+import { useEffect, useState } from 'react';
+import type { InventoryView } from '@xj/shared/asset/types';
+import { loadConfigPack } from '@xj/shared/config/pack';
+import { FACTION_NAME, FACTIONS, type FactionKey } from '@xj/shared/config/types';
+import { AGENT_DEPT_NAME, AGENT_DEPTS, type ContributionLedgerPage, type FactionDonateResult, type FactionShopView, type FactionView } from '@xj/shared/faction/types';
+import { MsgType } from '@xj/shared/protocol/messages';
+import * as act from '../../game/actions';
+import { toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
+import './faction.css';
 
-/** 势力窗口（M4 任务 17 实现）：960×640，顶部页签（爵位与贡献、商店、捐献、声望、转投 / 退籍），每页表格加右侧详情 320 px（《系统流程补遗》4.4）。任务 1 只是空壳。 */
+const pack = loadConfigPack();
+const fmt = (n: number) => Math.round(n).toLocaleString('zh-CN');
+const STANDING_NAME: Record<string, string> = { ...FACTION_NAME, wanxiang: '万象商会' };
+
+/** 晋升进度（0～1）：从当前爵位门槛到下一级门槛 */
+export function rankProgress(cumulative: number, thresholds: number[], rank: number): number {
+  const from = thresholds[rank] ?? 0;
+  const to = thresholds[rank + 1];
+  if (to == null) return 1;
+  return Math.max(0, Math.min(1, (cumulative - from) / Math.max(1, to - from)));
+}
+
+type Tab = 'rank' | 'shop' | 'donate' | 'standing' | 'loyalty';
+
+/**
+ * 势力窗口（M4 任务 17；Alt + L，960×640）：爵位与贡献（两个账户、晋升进度、解锁、贡献流水）、势力商店、
+ * 物资捐献（本站机库物品，周上限）、部门与势力声望、转投 / 退籍。收到 DataChanged faction 时刷新。
+ */
 export function FactionWindow() {
+  const ver = useUi((s) => s.dataVersion.faction);
+  const [tab, setTab] = useState<Tab>('rank');
+  const [v, setV] = useState<FactionView | null>(null);
+  const load = () => void act.conn.request(MsgType.FactionQuery).then((r) => r.ok && setV(r.payload as FactionView));
+  useEffect(load, [ver]);
+  const tabs: [Tab, string][] = [
+    ['rank', '爵位与贡献'],
+    ['shop', '势力商店'],
+    ['donate', '物资捐献'],
+    ['standing', '声望'],
+    ['loyalty', '转投 / 退籍'],
+  ];
   return (
     <Window id="faction-m4" title="势力" def={{ x: 180, y: 80, w: 960, h: 640 }} extra={<button onClick={() => toggleWindowKey('faction')}>×</button>}>
-      <div style={{ padding: 24, color: 'var(--text2)' }}>建设中</div>
+      <div className="fc">
+        <div className="tabs">
+          {tabs.map(([k, l]) => (
+            <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
+              {l}
+            </button>
+          ))}
+          {v && (
+            <span className="fc-sum mono">
+              {v.loyalty ? FACTION_NAME[v.loyalty] : '自由人'} · {v.rankName} · 可用贡献 {fmt(v.contribution.available)}
+            </span>
+          )}
+        </div>
+        <div className="fc-body">
+          {!v && <div className="fc-msg">读取中…</div>}
+          {v && tab === 'rank' && <RankTab v={v} />}
+          {v && tab === 'shop' && <ShopTab v={v} />}
+          {v && tab === 'donate' && <DonateTab v={v} />}
+          {v && tab === 'standing' && <StandingTab v={v} />}
+          {v && tab === 'loyalty' && <LoyaltyTab v={v} reload={load} />}
+        </div>
+      </div>
     </Window>
+  );
+}
+
+function RankTab({ v }: { v: FactionView }) {
+  const [ledger, setLedger] = useState<ContributionLedgerPage | null>(null);
+  useEffect(() => void act.conn.request(MsgType.ContributionLedgerQuery, {}).then((r) => r.ok && setLedger(r.payload as ContributionLedgerPage)), [v]);
+  const p = rankProgress(v.contribution.cumulative, pack.faction.rankThresholds, v.rank);
+  return (
+    <div className="fc-pad">
+      <h4>爵位</h4>
+      <div className="row">
+        <b>{v.rankName}</b>
+        {v.next ? (
+          <span className="dim">
+            下一级「{v.next.name}」需要累计贡献 {fmt(v.next.threshold)}
+          </span>
+        ) : (
+          <span className="dim">已是最高爵位</span>
+        )}
+      </div>
+      <div className="fc-bar">
+        <div style={{ width: `${p * 100}%` }} />
+      </div>
+      <h4>贡献</h4>
+      <div className="row">
+        累计贡献 <b className="mono">{fmt(v.contribution.cumulative)}</b>（决定爵位，只增不减）· 可用贡献 <b className="mono">{fmt(v.contribution.available)}</b>（商店、雇佣、竞拍、贡赋）
+      </div>
+      <h4>已解锁</h4>
+      <ul>
+        {v.unlocks.map((u, i) => (
+          <li key={i} className={u.later ? 'dim' : ''}>
+            {u.text}
+            {u.later && '（后续版本）'}
+          </li>
+        ))}
+      </ul>
+      {v.frozen.length > 0 && (
+        <>
+          <h4>冻结的爵位</h4>
+          {v.frozen.map((f) => (
+            <div key={f.faction} className="dim">
+              {FACTION_NAME[f.faction]}：爵位 {f.rank}，累计贡献 {fmt(f.cumulative)}
+            </div>
+          ))}
+        </>
+      )}
+      <h4>贡献流水</h4>
+      <table className="grid">
+        <tbody>
+          {(ledger?.entries ?? []).map((e) => (
+            <tr key={e.id}>
+              <td className="mono dim">{new Date(e.at).toLocaleString('zh-CN')}</td>
+              <td>{e.source}</td>
+              <td className="mono">{e.deltaCumulative ? `累计 ${e.deltaCumulative > 0 ? '+' : ''}${fmt(e.deltaCumulative)}` : ''}</td>
+              <td className="mono">{`可用 ${e.deltaAvailable > 0 ? '+' : ''}${fmt(e.deltaAvailable)}`}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ShopTab({ v }: { v: FactionView }) {
+  const [shop, setShop] = useState<FactionShopView | null>(null);
+  const load = () => void act.conn.request(MsgType.FactionShopQuery).then((r) => r.ok && setShop(r.payload as FactionShopView));
+  useEffect(load, [v]);
+  if (!v.loyalty) return <div className="fc-msg">自由人不能使用势力商店。</div>;
+  return (
+    <div className="fc-pad">
+      <div className="dim">兑换扣可用贡献（部分物品另收游戏币），物品放进当前空间站机库（不在空间站时放克隆空间站）。</div>
+      <table className="grid">
+        <thead>
+          <tr>
+            <th>物品</th>
+            <th>贡献</th>
+            <th>游戏币</th>
+            <th>要求</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {(shop?.items ?? []).map((it) => (
+            <tr key={it.key}>
+              <td>
+                {pack.names[it.typeKey] ?? it.typeKey}
+                {it.quantity > 1 && ` × ${it.quantity}`}
+              </td>
+              <td className="mono">{fmt(it.contribution)}</td>
+              <td className="mono">{it.coins ? fmt(it.coins) : '—'}</td>
+              <td className="dim">
+                爵位 {it.minRank}
+                {it.deptStanding && ` · ${AGENT_DEPT_NAME[it.deptStanding.dept]}声望 ${it.deptStanding.level}`}
+              </td>
+              <td>
+                <button
+                  disabled={!!it.blocked}
+                  title={it.blocked ?? ''}
+                  onClick={async () => {
+                    if ((await act.req(MsgType.FactionShopBuy, { key: it.key, count: 1 })).ok) {
+                      useUi.getState().toast(`已兑换 ${pack.names[it.typeKey] ?? it.typeKey}`, 'info');
+                      load();
+                    }
+                  }}
+                >
+                  兑换
+                </button>
+                {it.blocked && <span className="dim"> {it.blocked}</span>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function DonateTab({ v }: { v: FactionView }) {
+  const stationId = useUi((s) => s.location?.stationId ?? null);
+  const inv = useUi((s) => s.dataVersion.inventory);
+  const [items, setItems] = useState<InventoryView['items']>([]);
+  const [pick, setPick] = useState<Record<number, number>>({});
+  const [quote, setQuote] = useState<FactionDonateResult | null>(null);
+  useEffect(() => {
+    if (stationId == null) return;
+    void act.conn.request(MsgType.InventoryQuery, { location: { kind: 'hangar', stationId } }).then((r) => r.ok && setItems((r.payload as InventoryView).items.filter((i) => !i.bound)));
+  }, [stationId, inv]);
+  const payload = { items: Object.entries(pick).filter(([, n]) => n > 0).map(([id, n]) => ({ itemId: Number(id), quantity: n })) };
+  useEffect(() => {
+    if (!payload.items.length) return setQuote(null);
+    void act.conn.request(MsgType.FactionDonateQuote, payload).then((r) => setQuote(r.ok ? (r.payload as FactionDonateResult) : null));
+  }, [JSON.stringify(pick)]);
+  if (!v.loyalty) return <div className="fc-msg">自由人不能捐献。</div>;
+  if (stationId == null) return <div className="fc-msg">停靠在空间站才能捐献机库里的物资。</div>;
+  return (
+    <div className="fc-pad">
+      <div className="dim">
+        每 7,000 币估价折 1 点贡献（估价取参考价与基准价中较低者）；本周已用 {fmt(v.donation.weekUsed)} / {fmt(v.donation.weekCap)}。
+      </div>
+      <table className="grid">
+        <tbody>
+          {items.map((it) => (
+            <tr key={it.id}>
+              <td>{pack.names[it.typeKey] ?? it.typeKey}</td>
+              <td className="mono">{fmt(it.quantity)}</td>
+              <td>
+                <input type="number" min={0} max={it.quantity} value={pick[it.id] ?? 0} onChange={(e) => setPick({ ...pick, [it.id]: Math.max(0, Math.min(it.quantity, Math.floor(Number(e.target.value) || 0))) })} style={{ width: 80 }} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="row">
+        {quote ? `估价 ${fmt(quote.valuation)} 币，可得贡献 ${fmt(quote.points)}` : '选择要捐的物品和数量'}
+        <button
+          className="primary"
+          disabled={!quote || quote.points <= 0}
+          onClick={async () => {
+            if ((await act.req(MsgType.FactionDonate, payload)).ok) {
+              useUi.getState().toast('捐献完成', 'info');
+              setPick({});
+            }
+          }}
+        >
+          捐献
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function StandingTab({ v }: { v: FactionView }) {
+  return (
+    <div className="fc-pad">
+      <h4>部门声望（本势力，0～10；每级让该部门任务游戏币奖励 +2%）</h4>
+      <table className="grid">
+        <tbody>
+          {AGENT_DEPTS.map((d) => (
+            <tr key={d}>
+              <td>{AGENT_DEPT_NAME[d]}</td>
+              <td className="mono">{(v.deptStandings[d] ?? 0).toFixed(2)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h4>势力声望</h4>
+      <table className="grid">
+        <tbody>
+          {Object.entries(v.standings).map(([k, n]) => (
+            <tr key={k}>
+              <td>{STANDING_NAME[k] ?? k}</td>
+              <td className="mono">{n.toFixed(2)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function LoyaltyTab({ v, reload }: { v: FactionView; reload: () => void }) {
+  const cooling = v.rejoinCooldownUntil != null && v.rejoinCooldownUntil > Date.now();
+  return (
+    <div className="fc-pad">
+      <div className="row">当前：{v.loyalty ? `效忠 ${FACTION_NAME[v.loyalty]}` : '自由人'}（出身 {FACTION_NAME[v.origin]}）</div>
+      <div className="dim">转投：原势力爵位冻结，新势力从头开始，30 天冷却；原势力的专属舰船收回、专属蓝图作废。退籍成为自由人：没有爵位、不能接势力任务。回到原势力时冻结的累计贡献恢复。</div>
+      {cooling && <div className="warn">冷却到 {new Date(v.rejoinCooldownUntil!).toLocaleString('zh-CN')}</div>}
+      <div className="row">
+        {FACTIONS.filter((f) => f !== v.loyalty).map((f: FactionKey) => (
+          <button
+            key={f}
+            disabled={cooling}
+            onClick={async () => {
+              if (!confirm(`转投 ${FACTION_NAME[f]}？当前爵位会冻结。`)) return;
+              if ((await act.req(MsgType.FactionJoin, { faction: f })).ok) reload();
+            }}
+          >
+            转投 {FACTION_NAME[f]}
+          </button>
+        ))}
+        {v.loyalty && (
+          <button
+            className="danger"
+            disabled={cooling}
+            onClick={async () => {
+              if (!confirm('退籍成为自由人？')) return;
+              if ((await act.req(MsgType.FactionLeave, {})).ok) reload();
+            }}
+          >
+            退籍
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
