@@ -34,6 +34,11 @@ export interface MatchContext {
   now: number;
   /** 卖方的税务学等级（M4 任务 8） */
   taxLevelOf: (charId: number) => Promise<number>;
+  /**
+   * 卖方税费的挂接点（M5 任务 12）：按交割空间站改交易税（玩家空间站口径）、加收封地交易附加税（T 转给领主军团）。
+   * 缺省 = 交易税全额回收（S01）。
+   */
+  sellerFees?: (stationId: number, sellerId: number, amount: number, baseTax: number) => Promise<{ tax: number; lord: { corpId: number; amount: number } | null }>;
 }
 
 /** 进场订单。left、sellItems 在撮合中就地更新。 */
@@ -62,6 +67,8 @@ export interface Fill {
   price: number;
   amount: number;
   tax: number;
+  /** 领主交易附加税（卖方付，T 转给领主军团；M5 任务 12） */
+  surcharge: number;
   buyerId: number | null;
   sellerId: number | null;
   /** 交割地 = 卖方空间站 */
@@ -121,7 +128,13 @@ async function fillOne(ctx: MatchContext, o: Incoming, c: OrderRow, qty: number)
   const sellStation = o.isBuy ? c.station_id : o.stationId!;
   const restingPlayerBuy = c.is_buy && c.character_id != null;
   const amount = restingPlayerBuy ? coinsOf(p, c.qty_left) - coinsOf(p, c.qty_left - qty) : coinsOf(p, qty);
-  const tax = sellerId != null ? salesTax(amount, await ctx.taxLevelOf(sellerId), pack.economy) : 0;
+  let tax = sellerId != null ? salesTax(amount, await ctx.taxLevelOf(sellerId), pack.economy) : 0;
+  let lordFee: { corpId: number; amount: number } | null = null;
+  if (sellerId != null && ctx.sellerFees) {
+    const f = await ctx.sellerFees(sellStation, sellerId, amount, tax);
+    tax = f.tax;
+    lordFee = f.lord && f.lord.amount > 0 ? f.lord : null;
+  }
   const tradeId = await insertTrade(q, {
     regionId: o.regionId,
     buyOrderId: o.isBuy ? o.orderId : c.id,
@@ -156,6 +169,11 @@ async function fillOne(ctx: MatchContext, o: Incoming, c: OrderRow, qty: number)
   if (sellerId != null && tax > 0 && (await addBalance(q, 'character', sellerId, -tax, 'S01', ref, now)) == null) {
     bail('NOT_ENOUGH_MONEY', { need: tax });
   }
+  if (lordFee) {
+    const fref = { type: 'fiefTax', id: tradeId };
+    if ((await addBalance(q, 'character', sellerId!, -lordFee.amount, 'T', fref, now)) == null) bail('NOT_ENOUGH_MONEY', { need: lordFee.amount });
+    await addBalance(q, 'corp', lordFee.corpId, lordFee.amount, 'T', fref, now, 1);
+  }
 
   // —— 物品 ——
   const rows = o.isBuy ? await escrowItems(q, c.id) : o.sellItems;
@@ -165,5 +183,5 @@ async function fillOne(ctx: MatchContext, o: Incoming, c: OrderRow, qty: number)
   const left = c.qty_left - qty;
   await setOrderLeft(q, c.id, left, left === 0 && c.character_id != null ? 'filled' : undefined);
   c.qty_left = left;
-  return { tradeId, qty, price: p, amount, tax, buyerId, sellerId, stationId: sellStation, counterOrderId: c.id };
+  return { tradeId, qty, price: p, amount, tax, surcharge: lordFee?.amount ?? 0, buyerId, sellerId, stationId: sellStation, counterOrderId: c.id };
 }

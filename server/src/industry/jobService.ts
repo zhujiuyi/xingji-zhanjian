@@ -24,6 +24,20 @@ import {
   type JobRow,
 } from './blueprintRepo';
 import { hasIndustry } from './refineService';
+import { territoryOf } from '../territory/index';
+import { payCorp, productionTaxSplit, stationLordOf } from '../universe/lordTax';
+import { playerStationAt, stationHas } from '../universe/playerStations';
+import type { PlayerStationInfo } from '../structure/structureService';
+import { rateOf } from '@xj/shared/formulas/market';
+import type { RecipeDef } from '@xj/shared/config/types';
+
+/** 工程中心的材料节省（4.6、4.9）：每种 = ⌈配方数 × 批数 ×（1 − ME%）×（1 − 节省%）⌉，且至少 = 批数。整数运算 */
+export function engineeredMaterials(recipe: Pick<RecipeDef, 'inputs'>, runs: number, me: number, reduction: number): Record<string, number> {
+  const red = Math.round(reduction * 100);
+  const out: Record<string, number> = {};
+  for (const [key, per] of Object.entries(recipe.inputs)) out[key] = Math.max(runs, Math.ceil((per * runs * (100 - me) * (100 - red)) / 10_000));
+  return out;
+}
 
 /** 作业列表里保留多久之内结束的作业（毫秒）。 */
 export const FINISHED_JOB_KEEP_MS = 7 * 24 * 3600_000;
@@ -93,6 +107,9 @@ export class JobService {
       if (bp!.location_type !== 'hangar') bail('INVALID_INPUT', { reason: 'notInHangar' });
       const stationId = bp!.location_id;
       if (!hasIndustry(this.game, stationId)) bail('INVALID_INPUT', { reason: 'noIndustry' });
+      // 玩家空间站要运行中的工程中心（M5 任务 12）
+      const ps = playerStationAt(this.game, stationId);
+      if (ps && !stationHas(ps, 'engineering')) bail('INVALID_INPUT', { reason: 'noEngineering' });
 
       // 远程管理（3 级 = 10 跳）
       const pos = await this.position(q, charId);
@@ -110,6 +127,14 @@ export class JobService {
       const activity = p.activity ?? 'manufacture';
       if (activity !== 'manufacture' && !SCIENCE_ACTIVITIES.includes(activity)) bail('INVALID_INPUT', { field: 'activity' });
       const sci = activity === 'manufacture' ? null : await scienceJob(this.game, q, charId, activity, product!, recipe!, bpRow, p);
+      if (!sci) {
+        // 船坞（4.6）：要船坞的配方只能在有船坞的玩家空间站开工；配方要求的技能（建筑制造等）
+        if (recipe!.facility === 'shipyard' && !stationHas(ps, 'shipyard')) bail('INVALID_INPUT', { reason: 'needShipyard' });
+        for (const req of recipe!.requiredSkills ?? []) {
+          const have = await skillsOf(this.game).levelOf(charId, req.skill, q);
+          if (have < req.level) bail('SKILL_REQUIRED', { skill: req.skill, level: req.level, have });
+        }
+      }
       const cap = maxRunsOf(this.pack, product!);
       const capCopy = bpRow.is_original ? cap : Math.min(cap, bpRow.runs_left ?? 0);
       if (!sci && (!Number.isInteger(p.runs) || p.runs < 1 || p.runs > capCopy)) bail('INVALID_INPUT', { field: 'runs', max: capCopy });
@@ -119,7 +144,8 @@ export class JobService {
       if ((await activeJobCount(q, charId)) >= lines) bail('INVALID_INPUT', { reason: 'lines', lines });
 
       // 材料
-      const materials = sci ? sci.materials : jobMaterials(recipe!, p.runs, bpRow.material_level);
+      const eng = ps ? (ps.size === 'L' ? this.pack.structure.playerStation.engineeringLarge : this.pack.structure.playerStation.engineering) : null;
+      const materials = sci ? sci.materials : eng ? engineeredMaterials(recipe!, p.runs, bpRow.material_level, eng.materialReduction) : jobMaterials(recipe!, p.runs, bpRow.material_level);
       const stacks = await lockHangarStacks(q, charId, stationId, Object.keys(materials));
       const missing: Record<string, number> = {};
       for (const [key, need] of Object.entries(materials)) {
@@ -129,8 +155,12 @@ export class JobService {
       if (Object.keys(missing).length) bail('INVALID_INPUT', { reason: 'materials', missing });
 
       // 设施费、时间
-      const fee = facilityFee(this.pack.items[product!]?.basePrice ?? 0, sci ? 1 : p.runs, this.pack.economy);
-      const endsAt = now + (sci ? sci.timeS : jobTimeS(recipe!, p.runs, bpRow.time_level, lvMfg, this.pack.economy)) * 1000;
+      const value = (this.pack.items[product!]?.basePrice ?? 0) * (sci ? 1 : p.runs);
+      const fees = await this.feesAt(q, stationId, ps, value, facilityFee(this.pack.items[product!]?.basePrice ?? 0, sci ? 1 : p.runs, this.pack.economy));
+      const fee = fees.recycle + (fees.to?.amount ?? 0);
+      let timeS = sci ? sci.timeS : jobTimeS(recipe!, p.runs, bpRow.time_level, lvMfg, this.pack.economy);
+      if (ps && eng) timeS = await this.engineeredTime(q, ps, timeS, eng.timeReduction, !!sci);
+      const endsAt = now + timeS * 1000;
       const job = await insertJob(q, {
         activity,
         character_id: charId,
@@ -143,10 +173,11 @@ export class JobService {
         started_at: now,
         ends_at: endsAt,
       });
-      if (fee > 0) {
-        const left = await addBalance(q, 'character', charId, -fee, 'S03', { type: 'job', id: job.id }, now);
+      if (fees.recycle > 0) {
+        const left = await addBalance(q, 'character', charId, -fees.recycle, 'S03', { type: 'job', id: job.id }, now);
         if (left == null) bail('NOT_ENOUGH_MONEY', { need: fee });
       }
+      if (fees.to && !(await payCorp(q, charId, fees.to.corpId, fees.to.amount, { type: fees.to.refType, id: job.id }, now))) bail('NOT_ENOUGH_MONEY', { need: fee });
 
       // 材料、蓝图移到 industry:作业号 托管（编号小的堆先用）
       const loc = { type: 'industry' as const, id: job.id };
@@ -164,6 +195,29 @@ export class JobService {
       if (!sci && !bpRow.is_original) await setRunsLeft(q, bp!.id, (bpRow.runs_left ?? 0) - p.runs);
       return jobView(job);
     });
+  }
+
+  /**
+   * 开工设施费的去向（4.6）：
+   * - NPC 空间站：产品基准价 × 3% 回收（S03）；在封地星系里，其中 1% 和领主加收的 0～5% 改为 T 给领主军团（生产税，工程决定 10）。
+   * - 玩家空间站工程中心：业主费 0～10%（T 给业主军团，ref_type = structureFee）+ 0.5% 系统回收（S03），没有 NPC 的 3%。
+   */
+  private async feesAt(q: Queryable, stationId: number, ps: PlayerStationInfo | null, value: number, npcFee: number): Promise<{ recycle: number; to: { corpId: number; amount: number; refType: string } | null }> {
+    if (ps) {
+      const k = this.pack.structure.playerStation;
+      const owner = rateOf(value, Math.max(0, Math.min(k.ownerFeeMax.engineering, ps.settings.engineeringFee ?? 0)));
+      return { recycle: rateOf(value, k.systemFee), to: owner > 0 ? { corpId: ps.ownerCorpId, amount: owner, refType: 'structureFee' } : null };
+    }
+    const lord = await stationLordOf(this.game, q, stationId);
+    const split = productionTaxSplit(this.game, value, npcFee, lord);
+    return { recycle: split.recycle, to: lord && split.lord > 0 ? { corpId: lord.corpId, amount: split.lord, refType: 'fiefTax' } : null };
+  }
+
+  /** 工程中心的时间（4.6、4.9；拍板 5）：×（1 − 工程中心节省）×（1 − 所在星球产业 / 科研加成），向上取整到秒 */
+  private async engineeredTime(q: Queryable, ps: PlayerStationInfo, timeS: number, reduction: number, science: boolean): Promise<number> {
+    const dev = territoryOf(this.game).planetDev;
+    const planet = science ? ((await dev?.researchBonus(q, ps.planetId))?.researchTime ?? 0) : ((await dev?.industryBonus(q, ps.planetId))?.manufactureTime ?? 0);
+    return Math.max(1, Math.ceil(timeS * (1 - reduction) * (1 - planet) - 1e-6));
   }
 
   /** 取消进行中的作业：材料和蓝图退回开工站机库，设施费不退。 */
@@ -237,7 +291,9 @@ export class JobService {
     }
     // 科研作业（研究、复制、发明）
     if (job.activity && job.activity !== 'manufacture') {
-      const r = await deliverScience(this.game, q, job, bpItem, now, this.rng);
+      const ps = job.activity === 'invention' ? playerStationAt(this.game, job.station_id) : null;
+      const bonus = ps ? ((await territoryOf(this.game).planetDev?.researchBonus(q, ps.planetId))?.inventionChance ?? 0) : 0;
+      const r = await deliverScience(this.game, q, job, bpItem, now, this.rng, bonus);
       await finishJob(q, jobId, 'delivered', now);
       return { product: r.product, qty: r.qty };
     }

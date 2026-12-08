@@ -57,7 +57,7 @@ const isInt = (n: unknown): n is number => typeof n === 'number' && Number.isSaf
 /** 采矿设施仓库的物品位置（迁移 0017 约定；owner_type = corp） */
 export const STRUCTURE_MINING_LOC = 'structureMining' as LocationType;
 /** 建筑实体半径（m，按尺寸；非空间站类取小值） */
-const STATION_RADIUS = { S: 2_000, M: 4_000, L: 8_000 } as const;
+export const STATION_RADIUS = { S: 2_000, M: 4_000, L: 8_000 } as const;
 const SMALL_RADIUS = 800;
 /** 设施位离星球 / 卫星表面的距离（m） */
 const PLANET_SLOT_ALT = 25_000;
@@ -488,6 +488,8 @@ export class StructureService {
       const perms = await structurePermsOf(q, charId);
       if (!perms) bail('INVALID_INPUT', { reason: 'noCorp' });
       if (!perms!.manage) bail('NO_PERMISSION', { permission: 'structure.manage' });
+      // 任务 12：军团解散冷静期内不能部署
+      if ((await corpById(q, perms!.corpId))?.disband_at != null) bail('INVALID_INPUT', { reason: 'corpDisbanding' });
       const holder = await R.planetHolder(q, planet.id, sysDef.id, sysDef.regionId);
       if (!holder || holder.type !== 'corp' || holder.id !== perms!.corpId) bail('NO_PERMISSION', { reason: 'notOwnFief' });
       if (Number(ship.system_id) !== planet.systemId) bail('OUT_OF_RANGE', { reason: 'otherSystem' });
@@ -982,6 +984,14 @@ export class StructureService {
    */
   async canDock(charId: number, stationId: number): Promise<boolean> {
     const s = this.stationInfo(stationId);
+    if (!s) return false;
+    const needLoyalty = s.settings.dockAccess === 'faction' && this.charCorp.get(charId) !== s.ownerCorpId;
+    return this.canDockSync(charId, stationId, needLoyalty ? await factionOf(this.game).loyaltyOf(charId) : null);
+  }
+
+  /** canDock 的同步版（任务 12：实时模拟里的停靠校验）；loyalty = 角色当前效忠势力（只在 faction 权限时用到） */
+  canDockSync(charId: number, stationId: number, loyalty: string | null): boolean {
+    const s = this.stationInfo(stationId);
     if (!s || s.state === 'deploying' || s.state === 'unanchoring') return false;
     const corp = s.ownerCorpId;
     const myCorp = this.charCorp.get(charId);
@@ -991,10 +1001,8 @@ export class StructureService {
         return true;
       case 'corpFriendly':
         return !!this.friendlyChars.get(corp)?.has(charId) || (myCorp != null && !!this.friendlyCorps.get(corp)?.has(myCorp));
-      case 'faction': {
-        const owner = this.cache.get(s.structureId)!;
-        return (await factionOf(this.game).loyaltyOf(charId)) === owner.corp_faction;
-      }
+      case 'faction':
+        return loyalty != null && loyalty === this.cache.get(s.structureId)!.corp_faction;
       default:
         return false;
     }

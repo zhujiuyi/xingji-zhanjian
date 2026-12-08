@@ -4,6 +4,7 @@ import type { FiefReturnRequest, PlanetInfoQueryRequest, TerritoryMapQueryReques
 import type { GameServer, Reply } from '../game';
 import { registerAuction, type AuctionService } from './auction';
 import { FiefService } from './fiefService';
+import { registerNobles, type NobleService } from './nobleService';
 import { registerPlanetDev, type PlanetDevService } from './planetDevService';
 import { registerTribute, type TributeService } from './tributeService';
 
@@ -12,6 +13,8 @@ export type { FiefRow, NobleRow, PlanetStateRow, TerritorySettingsRow } from './
 export { planWorldInit, type WorldInitReport } from './worldInit';
 export { PlanetDevService, PLANET_DEV_DUE_SCAN_MS, PLANET_TAX_SETTLE_MS, type PlanetDevChange } from './planetDevService';
 export { AUCTION_TICK_MS, AuctionService, ESCROW_OWNER, checkAuctionEscrow, type AuctionEscrowAlert } from './auction';
+export { NOBLE_TICK_MS, NobleService, type NobleOrderView, type NoblePlanView, type NoblePromotionReport, type NobleTickReport } from './nobleService';
+export { NOBLE_NPC_TIER } from './nobleRepo';
 export { tributeOf, chainFromIndex, type TributeFlow, type TributeLord, type TributeWeekReport } from './tributeService';
 
 /** 领地模块对外提供的服务（任务 5 建；任务 6、9、10、11 往这里挂自己的服务，只追加字段） */
@@ -26,7 +29,8 @@ export interface TerritoryModule {
   tribute?: TributeService;
   /** 星球开发、维持、人口税收、科研数据、加成与防御查询（任务 10） */
   planetDev?: PlanetDevService;
-  // —— 任务 11：nobles?: NobleService ——
+  /** NPC 贵族经营：开发采购单、升降级、虚拟贡献（任务 11） */
+  nobles?: NobleService;
 }
 
 const mods = new WeakMap<GameServer, TerritoryModule>();
@@ -92,5 +96,6 @@ export function register(game: GameServer): void {
   registerTribute(game, mod);
   // —— 任务 10：PlanetDevQuery 480、PlanetDevelop 481、完工扫描、每小时税收、daily 维持与科研 ——
   mod.planetDev = registerPlanetDev(game, fiefs);
-  // —— 任务 11：registerNobles(game, mod)（贵族开发、采购单、升降级）——
+  // —— 任务 11：贵族开发采购单（每分钟）、fiefChanged 降级、daily 升级、weekly 虚拟贡献 ——
+  mod.nobles = registerNobles(game, mod);
 }

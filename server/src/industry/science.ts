@@ -77,7 +77,16 @@ export async function scienceJob(
 }
 
 /** 交付科研作业：研究升级、复制出拷贝、发明按成功率出改进型拷贝（失败输入全部消耗） */
-export async function deliverScience(game: GameServer, q: Queryable, job: JobRow, bpItem: ItemRow | null, now: number, rng: () => number = Math.random): Promise<{ product: string; qty: number; success: boolean }> {
+export async function deliverScience(
+  game: GameServer,
+  q: Queryable,
+  job: JobRow,
+  bpItem: ItemRow | null,
+  now: number,
+  rng: () => number = Math.random,
+  /** 发明成功率加成（绝对值；玩家空间站所在星球的科研开发，M5 任务 12） */
+  chanceBonus = 0,
+): Promise<{ product: string; qty: number; success: boolean }> {
   const charId = job.character_id;
   const station = job.station_id;
   const bpRow = bpItem ? ((await q.query<BlueprintRow>(`select * from blueprint where item_id = $1 for update`, [bpItem.id]))[0] ?? null) : null;
@@ -108,7 +117,7 @@ export async function deliverScience(game: GameServer, q: Queryable, job: JobRow
   const advanced = (game.pack.modules[job.product]?.grade ?? game.pack.ships[job.product]?.grade) === 'adv';
   const levels = await skillsOf(game).service.levels(charId, q);
   const skillK = 1 + 0.02 * (levels.invention ?? 0) + 0.02 * Math.max(levels.hull_engineering ?? 0, levels.weapon_engineering ?? 0, levels.propulsion_engineering ?? 0, levels.electronics_engineering ?? 0);
-  const chance = Math.min(1, (advanced ? 0.18 : isShip ? 0.25 : 0.35) * skillK * d.chance);
+  const chance = Math.min(1, (advanced ? 0.18 : isShip ? 0.25 : 0.35) * skillK * d.chance + chanceBonus);
   if (rng() >= chance) return { product: job.product, qty: 0, success: false };
   const cls = game.pack.ships[job.product]?.class;
   let runs = isShip ? (cls === 'frigate' || cls === 'destroyer' ? 3 : 1) : 10;

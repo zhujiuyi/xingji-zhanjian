@@ -1,6 +1,7 @@
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { GameServer, Reply } from '../game';
+import { registerPlayerStations } from '../universe/playerStations';
 import { attachHost, StructureService } from './structureService';
 
 export { StructureService, structurePermsOf, defaultRules, defaultSettings, STRUCTURE_MINING_LOC, type StructurePerms, type PlayerStationInfo } from './structureService';
@@ -39,6 +40,8 @@ export function register(game: GameServer): void {
 
   // 开服：读缓存、补算停机期间的燃料与读条、给已激活的星系补摆建筑
   game.onBoot('structureBoot', () => s.boot());
+  // 任务 12：玩家空间站登记进空间站表（停靠、市场、工业、办公室），开服在 structureBoot 之后登记
+  registerPlayerStations(game, s);
   // 每 10 s 结算到期的建筑（部署 / 拆除完成、每 60 s 燃烧、采矿、自毁）
   game.scheduler.every('structureTick', 10_000, () => s.settleDue(game.now()));
   // 星系卸载前把模拟里的血量写库

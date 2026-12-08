@@ -129,13 +129,14 @@ export function manufacturingLines(skillLevel: number, k: Pick<EconomyConstants,
 }
 
 /**
- * 单次作业的批数上限（4.7“拷贝最大次数”）：舰船按舰级，模块统一。产品不可制造时为 0。
+ * 单次作业的批数上限（4.7“拷贝最大次数”）：舰船按舰级，模块统一；建筑套件（M5 任务 12）每次 1 批。产品不可制造时为 0。
  */
-export function maxRunsOf(pack: Pick<ConfigPack, 'ships' | 'modules' | 'economy'>, productKey: string): number {
+export function maxRunsOf(pack: Pick<ConfigPack, 'ships' | 'modules' | 'economy'> & Partial<Pick<ConfigPack, 'items'>>, productKey: string): number {
   const m = pack.economy.industry.maxRuns;
   const ship = pack.ships[productKey];
   if (ship) return m.ship[ship.class] ?? 0;
   if (pack.modules[productKey]) return m.module;
+  if (pack.items?.[productKey]?.category === 'structureKit') return 1;
   return 0;
 }
 

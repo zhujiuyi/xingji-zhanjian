@@ -55,6 +55,15 @@ export class CorpService {
     onDissolve?: (q: Queryable, corpId: number) => Promise<(() => void) | void>;
   } = {};
 
+  /**
+   * 军团办公室的挂接点（M5 任务 12，玩家空间站）：check 开办公室前校验（可 bail）；
+   * rent 付一周租金，返回 null = 不是玩家空间站（按 NPC 站收 S15），false = 付不起。
+   */
+  officeHooks: {
+    check?: (q: Queryable, stationId: number) => Promise<void>;
+    rent?: (q: Queryable, corpId: number, stationId: number, now: number) => Promise<boolean | null>;
+  } = {};
+
   constructor(private readonly game: GameServer) {}
 
   private get k() {
@@ -419,7 +428,8 @@ export class CorpService {
         const st = (await whereIs(q, charId)).docked;
         if (st == null) bail('NOT_DOCKED');
         if (await R.officeAt(q, me.corp.id, st!)) bail('INVALID_INPUT', { reason: 'officeExists' });
-        if (!(await this.payRent(q, me.corp.id, now))) bail('NOT_ENOUGH_MONEY', { need: this.k.officeRentPerWeek });
+        if (this.officeHooks.check) await this.officeHooks.check(q, st!);
+        if (!(await this.payRent(q, me.corp.id, now, st!))) bail('NOT_ENOUGH_MONEY', { need: this.k.officeRentPerWeek });
         await R.insertOffice(q, me.corp.id, st!, now + WEEK_MS, now);
       }
       await R.updateCorp(q, me.corp.id, patch, now);
@@ -429,7 +439,9 @@ export class CorpService {
   }
 
   /** 付一周办公室租金（S15）：建设分部优先，不够用主账户 */
-  private async payRent(q: Queryable, corpId: number, now: number): Promise<boolean> {
+  private async payRent(q: Queryable, corpId: number, now: number, stationId?: number): Promise<boolean> {
+    const custom = stationId != null && this.officeHooks.rent ? await this.officeHooks.rent(q, corpId, stationId, now) : null;
+    if (custom != null) return custom;
     const rent = this.k.officeRentPerWeek;
     for (const d of [3, 1]) if ((await addBalance(q, 'corp', corpId, -rent, 'S15', { type: 'corpOffice', id: corpId }, now, d)) != null) return true;
     return false;
@@ -440,7 +452,7 @@ export class CorpService {
     const now = this.game.now();
     for (const o of await R.officesDue(this.game.db, now)) {
       await this.game.db.tx(async (q) => {
-        if (await this.payRent(q, o.corp_id, now)) await R.setOfficeRent(q, o.id, Math.max(o.rent_paid_until, now) + WEEK_MS, now);
+        if (await this.payRent(q, o.corp_id, now, Number(o.station_id))) await R.setOfficeRent(q, o.id, Math.max(o.rent_paid_until, now) + WEEK_MS, now);
       });
     }
     await this.disbandDue();

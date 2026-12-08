@@ -32,6 +32,11 @@ export interface StructureSimHost {
   onDestroyed(sys: StarSystem, e: StructureEntity, attackers: number[]): void;
   /** 建筑受到伤害（可用于通知；同步调用，不要做重活） */
   onAttacked?(sys: StarSystem, e: StructureEntity, attackerCharId: number | null): void;
+  /**
+   * 能否停靠这座建筑（M5 任务 12：玩家空间站）：不是空间站或没有登记时不填 / 返回 false。
+   * 同步调用（移动指令校验），关系数据由宿主缓存。
+   */
+  canDock?(e: StructureEntity, charId: number): boolean;
 }
 
 /** 建筑的抗性表：四种伤害、三层都一样 */

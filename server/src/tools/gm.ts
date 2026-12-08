@@ -25,6 +25,7 @@ import { strategicOf } from '../strategic/index';
 import { dayOf } from '../util/scheduler';
 import { initWorld, INVITE_TTL_MS, newInviteCode } from '../world/initWorld';
 import { reservedNames, spawnLocator, stationLocator } from '../world/worldInfo';
+import { runTerritoryGm, TERRITORY_GM_USAGE } from './gmTerritory';
 
 /**
  * GM 命令行（M1：网页后台以后做）。用法：npm run gm -- <命令> [参数]
@@ -47,6 +48,13 @@ import { reservedNames, spawnLocator, stationLocator } from '../world/worldInfo'
  *   fleet <角色名> <舰型> [数量]     在角色克隆基地空间站直接发一支 NPC 舰队（不收首日租金，次日起照常收租；舰型写 key 或中文名）
  *   march-finish <角色名>          让该角色行军中的舰队立即走完全程（逐跳到达，途中的遭遇照常触发）
  *   battle-sim <舰型> <数量> <舰型> <数量> [局数]  离线跑数值结算（第二方按 NPC 处理，双方死战），打印胜率、存活和时长，用于标定
+ * M5（实现在 gmTerritory.ts，都在本进程里构造不开网络的 GameServer）：
+ *   rank-set <角色名> <爵位>        设爵位（0～7 或爵位叫法）：累计贡献调到该级门槛（流水来源 gm），爵位记录同步
+ *   pool-add <军团或角色> <点数>    军团贡献池加可用贡献（流水来源 gm）
+ *   auction-finish [拍品编号]       立即结算拍品；不带编号结算全部进行中的
+ *   week-roll                     推进到下一个周一维护之后（每日维护 + weekly；连续执行一次推进一周）
+ *   planet-dev <星球> <方向> <等级>  直接设星球开发等级
+ *   structure-finish <建筑编号>     让建筑的部署 / 拆除读条现在结束
  *
  * 本地 PGlite 数据库同时只能一个进程打开：GM 命令要在服务器停着时运行。daily、job-finish 会在本进程里
  * 构造一个不启动网络的 GameServer 来调用各模块（连 PostgreSQL 时服务器可以开着，作业交付有行锁不会重复）。
@@ -261,10 +269,26 @@ async function main(): Promise<void> {
         console.log(`${pack.names[ta] ?? ta} × ${na} 对 ${pack.names[tb] ?? tb} × ${nb}，${games} 局：第一方胜率 ${(r.winRate * 100).toFixed(0)}%，平均存活 ${r.aliveA.toFixed(1)} / ${r.aliveB.toFixed(1)}，平均 ${r.seconds.toFixed(0)} s`);
         break;
       }
+      case 'rank-set':
+      case 'pool-add':
+      case 'auction-finish':
+      case 'week-roll':
+      case 'planet-dev':
+      case 'structure-finish': {
+        await runTerritoryGm(cmd, args, {
+          db,
+          makeGame: (now) => new GameServer({ port: 0, pack, map, db, tickMs: 0, log: (m) => console.log(m), now }),
+          charIdOf: async (name) => (await byName(name)).id,
+          out: (m) => console.log(m),
+        });
+        break;
+      }
       default:
         console.log(
-          '命令：init-world | create-gm | invite | activate | reset-password | grant | isk | dev-account | audit | daily | econ-report | unfreeze | job-finish | starter-miner | fleet | march-finish | battle-sim',
+          '命令：init-world | create-gm | invite | activate | reset-password | grant | isk | dev-account | audit | daily | econ-report | unfreeze | job-finish | starter-miner | fleet | march-finish | battle-sim' +
+            ' | rank-set | pool-add | auction-finish | week-roll | planet-dev | structure-finish',
         );
+        console.log(['M5：', ...TERRITORY_GM_USAGE].join('\n'));
     }
   } finally {
     await db.close();

@@ -7,7 +7,8 @@ import type {
   TradeResult,
 } from '@xj/shared/econ/types';
 import { coinsOf, PRICE_SCALE } from '@xj/shared/formulas/economy';
-import { brokerFee, isOrderRange, orderLimitOf, rangeFromText, rangeToText, relistFee, systemJumps } from '@xj/shared/formulas/market';
+import { brokerFee, isOrderRange, orderLimitOf, rangeFromText, rangeToText, rateOf, relistFee, systemJumps } from '@xj/shared/formulas/market';
+import { structureIdOfStation } from '@xj/shared/formulas/structure';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { AssetError, bail } from '../asset/assetService';
 import type { Queryable } from '../db/db';
@@ -38,6 +39,11 @@ import {
   type OrderState,
 } from './orderRepo';
 import { hasMarket, marketRegionOf } from './regions';
+import { stationLordOf } from '../universe/lordTax';
+
+/** 玩家空间站的系统回收（《经济与产业设计》5.4）：交易税 1%、挂单费 0.5%（规格常数，配置表还没有对应项） */
+export const PLAYER_STATION_SALES_TAX = 0.01;
+export const PLAYER_STATION_BROKER_FEE = 0.005;
 
 /** 同一角色的成交通知合并窗口（《经济与产业设计》7.1）。 */
 export const TRADE_NOTE_WINDOW_MS = 10_000;
@@ -102,7 +108,33 @@ export class MarketService {
   }
 
   private ctx(q: Queryable, now: number): MatchContext {
-    return { q, pack: this.game.pack, map: this.game.map, assets: this.game.assets, now, taxLevelOf: (c) => skillsOf(this.game).levelOf(c, 'taxation', q) };
+    return {
+      q,
+      pack: this.game.pack,
+      map: this.game.map,
+      assets: this.game.assets,
+      now,
+      taxLevelOf: (c) => skillsOf(this.game).levelOf(c, 'taxation', q),
+      sellerFees: (stationId, _sellerId, amount, baseTax) => this.sellerFees(q, stationId, amount, baseTax),
+    };
+  }
+
+  /**
+   * 卖方税费（M5 任务 12；《经济与产业设计》5.4）：
+   * - 玩家空间站：交易税固定 1% 回收（S01；业主另设的 0～5% 还没有设置项，暂为 0）；
+   * - 封地 NPC 空间站：交易税照常回收，另加收领主交易附加税（T 给星系领主军团主账户，工程决定 10）；
+   * - 其他：交易税全额回收。
+   */
+  private async sellerFees(q: Queryable, stationId: number, amount: number, baseTax: number): Promise<{ tax: number; lord: { corpId: number; amount: number } | null }> {
+    if (structureIdOfStation(stationId) != null) return { tax: rateOf(amount, PLAYER_STATION_SALES_TAX), lord: null };
+    const lord = await stationLordOf(this.game, q, stationId);
+    return { tax: baseTax, lord: lord && lord.marketSurcharge > 0 ? { corpId: lord.corpId, amount: rateOf(amount, lord.marketSurcharge) } : null };
+  }
+
+  /** 挂单费：玩家空间站固定 0.5% 回收（S02，每单至少 100 币；业主的 0～3% 暂为 0），其他按经纪学 */
+  private brokerAt(stationId: number, total: number, lvBroker: number): number {
+    if (structureIdOfStation(stationId) != null) return Math.max(this.k.market.brokerFeeMinCoins, rateOf(total, PLAYER_STATION_BROKER_FEE));
+    return brokerFee(total, lvBroker, this.k);
   }
 
   // —— 挂单 ——
@@ -139,7 +171,7 @@ export class MarketService {
         if (!isBuy) {
           item = await this.lockSellItem(q, charId, p.itemId!, p.stationId, p.typeKey, p.quantity);
         } else {
-          const need = coinsOf(p.price, p.quantity) + brokerFee(coinsOf(p.price, p.quantity), lvBroker, this.k);
+          const need = coinsOf(p.price, p.quantity) + this.brokerAt(p.stationId, coinsOf(p.price, p.quantity), lvBroker);
           if ((await balanceOf(q, 'character', charId)) < need) bail('NOT_ENOUGH_MONEY', { need });
         }
         const o = await insertOrder(q, {
@@ -174,7 +206,7 @@ export class MarketService {
         if (inc.left > 0) {
           // 剩余部分挂在簿上：挂单费按剩余总额（立即成交的部分不收），买单托管 = coinsOf(限价, 剩余)
           const rest = coinsOf(p.price, inc.left);
-          broker = brokerFee(rest, lvBroker, this.k);
+          broker = this.brokerAt(p.stationId, rest, lvBroker);
           if ((await addBalance(q, 'character', charId, -broker, 'S02', { type: 'order', id: o.id }, now)) == null) bail('NOT_ENOUGH_MONEY', { need: broker });
           if (isBuy) {
             if (!(await moveMoney(q, { ownerType: 'character', ownerId: charId }, { ownerType: 'order', ownerId: o.id }, rest, { type: 'order', id: o.id }, now)))
@@ -446,6 +478,6 @@ function fmtPrice(p: number): string {
 function result(fills: Fill[], charId: number, restingOrderId: number | null, broker: number): TradeResult {
   const filled = fills.reduce((s, f) => s + f.qty, 0);
   const value = fills.reduce((s, f) => s + f.qty * f.price, 0);
-  const tax = fills.filter((f) => f.sellerId === charId).reduce((s, f) => s + f.tax, 0);
+  const tax = fills.filter((f) => f.sellerId === charId).reduce((s, f) => s + f.tax + f.surcharge, 0);
   return { filled, avgPrice: filled ? Math.round(value / filled) : 0, restingOrderId, fees: { tax, broker } };
 }
