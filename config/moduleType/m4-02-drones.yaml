@@ -1,0 +1,647 @@
+# M4 任务 4c 由 tools/src/genM4Equipment.ts 生成，此后为权威数据（重新生成会覆盖手工改动）。
+# 无人机、舰载机（舱位物品，5.6）
+# 数值暂定：《舰船装配与战斗设计》3.2、3.5、3.7、5.4～5.12；目标价《技能与配方全表》2.3。
+# mechanics = 模拟里还没实现的机制（任务 4d），界面标“后续版本”。
+# 
+# 轻型无人机：图标按势力有 4 套，默认用玄穹
+- key: drone_light
+  family: drone
+  size: S
+  slotType: bay
+  grade: std
+  targetPrice: 5000
+  cpu: 0
+  power: 0
+  cycleTime: 2
+  damage:
+    kin: 16.8
+    therm: 0
+    exp: 7.2
+    cor: 0
+  optimal: 1500
+  falloff: 0
+  tracking: 0.5
+  weaponSig: 25
+  requiredSkills:
+    - skill: drones
+      level: 1
+  bay: drone
+  volume: 5
+  mechanics:
+    - drones
+  params:
+    bandwidth: 5
+    speed: 1800
+    hp: 300
+  icon: 无人机_轻型_玄穹
+
+# 改进型轻型无人机
+- key: drone_light_imp
+  family: drone
+  size: S
+  slotType: bay
+  grade: imp
+  upgradeOf: drone_light
+  targetPrice: 50000
+  cpu: 0
+  power: 0
+  cycleTime: 2
+  damage:
+    kin: 18.8
+    therm: 0
+    exp: 8.1
+    cor: 0
+  optimal: 1500
+  falloff: 0
+  tracking: 0.5
+  weaponSig: 25
+  requiredSkills:
+    - skill: drones
+      level: 5
+    - skill: drone_specialization
+      level: 1
+  bay: drone
+  volume: 5
+  mechanics:
+    - drones
+  params:
+    bandwidth: 5
+    speed: 1800
+    hp: 336
+  icon: 无人机_轻型_玄穹
+
+# 先进型轻型无人机
+- key: drone_light_adv
+  family: drone
+  size: S
+  slotType: bay
+  grade: adv
+  upgradeOf: drone_light_imp
+  targetPrice: 250000
+  cpu: 0
+  power: 0
+  cycleTime: 2
+  damage:
+    kin: 21
+    therm: 0
+    exp: 9
+    cor: 0
+  optimal: 1500
+  falloff: 0
+  tracking: 0.5
+  weaponSig: 25
+  requiredSkills:
+    - skill: drones
+      level: 5
+    - skill: drone_specialization
+      level: 3
+  bay: drone
+  volume: 5
+  mechanics:
+    - drones
+  params:
+    bandwidth: 5
+    speed: 1800
+    hp: 375
+  icon: 无人机_轻型_玄穹
+
+# 中型无人机：图标按势力有 4 套，默认用玄穹
+- key: drone_medium
+  family: drone
+  size: M
+  slotType: bay
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  cycleTime: 3
+  damage:
+    kin: 46.2
+    therm: 0
+    exp: 19.8
+    cor: 0
+  optimal: 2000
+  falloff: 0
+  tracking: 0.25
+  weaponSig: 50
+  requiredSkills:
+    - skill: drones
+      level: 2
+  bay: drone
+  volume: 10
+  mechanics:
+    - drones
+  params:
+    bandwidth: 10
+    speed: 1200
+    hp: 800
+  icon: 无人机_中型_玄穹
+
+# 改进型中型无人机
+- key: drone_medium_imp
+  family: drone
+  size: M
+  slotType: bay
+  grade: imp
+  upgradeOf: drone_medium
+  targetPrice: 300000
+  cpu: 0
+  power: 0
+  cycleTime: 3
+  damage:
+    kin: 51.7
+    therm: 0
+    exp: 22.2
+    cor: 0
+  optimal: 2000
+  falloff: 0
+  tracking: 0.25
+  weaponSig: 50
+  requiredSkills:
+    - skill: drones
+      level: 5
+    - skill: drone_specialization
+      level: 1
+  bay: drone
+  volume: 10
+  mechanics:
+    - drones
+  params:
+    bandwidth: 10
+    speed: 1200
+    hp: 896
+  icon: 无人机_中型_玄穹
+
+# 先进型中型无人机
+- key: drone_medium_adv
+  family: drone
+  size: M
+  slotType: bay
+  grade: adv
+  upgradeOf: drone_medium_imp
+  targetPrice: 1500000
+  cpu: 0
+  power: 0
+  cycleTime: 3
+  damage:
+    kin: 57.8
+    therm: 0
+    exp: 24.8
+    cor: 0
+  optimal: 2000
+  falloff: 0
+  tracking: 0.25
+  weaponSig: 50
+  requiredSkills:
+    - skill: drones
+      level: 5
+    - skill: drone_specialization
+      level: 3
+  bay: drone
+  volume: 10
+  mechanics:
+    - drones
+  params:
+    bandwidth: 10
+    speed: 1200
+    hp: 1000
+  icon: 无人机_中型_玄穹
+
+# 重型无人机：图标按势力有 4 套，默认用玄穹
+- key: drone_heavy
+  family: drone
+  size: L
+  slotType: bay
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  cycleTime: 4
+  damage:
+    kin: 126
+    therm: 0
+    exp: 54
+    cor: 0
+  optimal: 3000
+  falloff: 0
+  tracking: 0.08
+  weaponSig: 120
+  requiredSkills:
+    - skill: drones
+      level: 3
+  bay: drone
+  volume: 25
+  mechanics:
+    - drones
+  params:
+    bandwidth: 25
+    speed: 600
+    hp: 2500
+  icon: 无人机_重型_玄穹
+
+# 改进型重型无人机
+- key: drone_heavy_imp
+  family: drone
+  size: L
+  slotType: bay
+  grade: imp
+  upgradeOf: drone_heavy
+  targetPrice: 1500000
+  cpu: 0
+  power: 0
+  cycleTime: 4
+  damage:
+    kin: 141.1
+    therm: 0
+    exp: 60.5
+    cor: 0
+  optimal: 3000
+  falloff: 0
+  tracking: 0.08
+  weaponSig: 120
+  requiredSkills:
+    - skill: drones
+      level: 5
+    - skill: drone_specialization
+      level: 1
+  bay: drone
+  volume: 25
+  mechanics:
+    - drones
+  params:
+    bandwidth: 25
+    speed: 600
+    hp: 2800
+  icon: 无人机_重型_玄穹
+
+# 先进型重型无人机
+- key: drone_heavy_adv
+  family: drone
+  size: L
+  slotType: bay
+  grade: adv
+  upgradeOf: drone_heavy_imp
+  targetPrice: 7500000
+  cpu: 0
+  power: 0
+  cycleTime: 4
+  damage:
+    kin: 157.5
+    therm: 0
+    exp: 67.5
+    cor: 0
+  optimal: 3000
+  falloff: 0
+  tracking: 0.08
+  weaponSig: 120
+  requiredSkills:
+    - skill: drones
+      level: 5
+    - skill: drone_specialization
+      level: 3
+  bay: drone
+  volume: 25
+  mechanics:
+    - drones
+  params:
+    bandwidth: 25
+    speed: 600
+    hp: 3125
+  icon: 无人机_重型_玄穹
+
+# 驻停型无人机：图标按势力有 4 套，默认用玄穹
+- key: drone_sentry
+  family: drone
+  size: L
+  slotType: bay
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  cycleTime: 6
+  damage:
+    kin: 168
+    therm: 0
+    exp: 72
+    cor: 0
+  optimal: 40000
+  falloff: 0
+  tracking: 0.03
+  weaponSig: 300
+  requiredSkills:
+    - skill: drones
+      level: 4
+  bay: drone
+  volume: 25
+  mechanics:
+    - drones
+  params:
+    bandwidth: 25
+    speed: 0
+    hp: 2000
+  icon: 无人机_驻停_玄穹
+
+# 改进型驻停型无人机
+- key: drone_sentry_imp
+  family: drone
+  size: L
+  slotType: bay
+  grade: imp
+  upgradeOf: drone_sentry
+  targetPrice: 1500000
+  cpu: 0
+  power: 0
+  cycleTime: 6
+  damage:
+    kin: 188.2
+    therm: 0
+    exp: 80.6
+    cor: 0
+  optimal: 40000
+  falloff: 0
+  tracking: 0.03
+  weaponSig: 300
+  requiredSkills:
+    - skill: drones
+      level: 5
+    - skill: drone_specialization
+      level: 1
+  bay: drone
+  volume: 25
+  mechanics:
+    - drones
+  params:
+    bandwidth: 25
+    speed: 0
+    hp: 2240
+  icon: 无人机_驻停_玄穹
+
+# 先进型驻停型无人机
+- key: drone_sentry_adv
+  family: drone
+  size: L
+  slotType: bay
+  grade: adv
+  upgradeOf: drone_sentry_imp
+  targetPrice: 7500000
+  cpu: 0
+  power: 0
+  cycleTime: 6
+  damage:
+    kin: 210
+    therm: 0
+    exp: 90
+    cor: 0
+  optimal: 40000
+  falloff: 0
+  tracking: 0.03
+  weaponSig: 300
+  requiredSkills:
+    - skill: drones
+      level: 5
+    - skill: drone_specialization
+      level: 3
+  bay: drone
+  volume: 25
+  mechanics:
+    - drones
+  params:
+    bandwidth: 25
+    speed: 0
+    hp: 2500
+  icon: 无人机_驻停_玄穹
+
+# 后勤无人机
+- key: drone_logistics
+  family: drone
+  size: M
+  slotType: bay
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  requiredSkills:
+    - skill: drones
+      level: 3
+  bay: drone
+  volume: 10
+  mechanics:
+    - drones
+    - remoteRepair
+  params:
+    bandwidth: 10
+    speed: 1200
+    hp: 800
+    repair: 150
+    cycleS: 5
+    range: 5000
+  icon: 无人机_后勤_玄穹
+
+# 改进型后勤无人机
+- key: drone_logistics_imp
+  family: drone
+  size: M
+  slotType: bay
+  grade: imp
+  upgradeOf: drone_logistics
+  targetPrice: 300000
+  cpu: 0
+  power: 0
+  requiredSkills:
+    - skill: drones
+      level: 5
+    - skill: drone_specialization
+      level: 1
+  bay: drone
+  volume: 10
+  mechanics:
+    - drones
+    - remoteRepair
+  params:
+    bandwidth: 10
+    speed: 1200
+    hp: 896
+    repair: 168
+    cycleS: 5
+    range: 5000
+  icon: 无人机_后勤_玄穹
+
+# 先进型后勤无人机
+- key: drone_logistics_adv
+  family: drone
+  size: M
+  slotType: bay
+  grade: adv
+  upgradeOf: drone_logistics_imp
+  targetPrice: 1500000
+  cpu: 0
+  power: 0
+  requiredSkills:
+    - skill: drones
+      level: 5
+    - skill: drone_specialization
+      level: 3
+  bay: drone
+  volume: 10
+  mechanics:
+    - drones
+    - remoteRepair
+  params:
+    bandwidth: 10
+    speed: 1200
+    hp: 1000
+    repair: 187.5
+    cycleS: 5
+    range: 5000
+  icon: 无人机_后勤_玄穹
+
+# 电子战无人机
+- key: drone_ewar
+  family: drone
+  size: M
+  slotType: bay
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  requiredSkills:
+    - skill: drones
+      level: 3
+  bay: drone
+  volume: 10
+  mechanics:
+    - drones
+    - ewar
+  params:
+    bandwidth: 10
+    speed: 1200
+    hp: 800
+    jamStrength: 2
+    cycleS: 20
+    range: 10000
+  icon: 无人机_电子战_玄穹
+
+# 改进型电子战无人机
+- key: drone_ewar_imp
+  family: drone
+  size: M
+  slotType: bay
+  grade: imp
+  upgradeOf: drone_ewar
+  targetPrice: 300000
+  cpu: 0
+  power: 0
+  requiredSkills:
+    - skill: drones
+      level: 5
+    - skill: drone_specialization
+      level: 1
+  bay: drone
+  volume: 10
+  mechanics:
+    - drones
+    - ewar
+  params:
+    bandwidth: 10
+    speed: 1200
+    hp: 896
+    jamStrength: 2.24
+    cycleS: 20
+    range: 10000
+  icon: 无人机_电子战_玄穹
+
+# 先进型电子战无人机
+- key: drone_ewar_adv
+  family: drone
+  size: M
+  slotType: bay
+  grade: adv
+  upgradeOf: drone_ewar_imp
+  targetPrice: 1500000
+  cpu: 0
+  power: 0
+  requiredSkills:
+    - skill: drones
+      level: 5
+    - skill: drone_specialization
+      level: 3
+  bay: drone
+  volume: 10
+  mechanics:
+    - drones
+    - ewar
+  params:
+    bandwidth: 10
+    speed: 1200
+    hp: 1000
+    jamStrength: 2.5
+    cycleS: 20
+    range: 10000
+  icon: 无人机_电子战_玄穹
+
+# 舰载机：图标按势力有 4 套，默认用玄穹；价格按 1 架
+- key: fighter
+  family: fighter
+  size: XL
+  slotType: bay
+  grade: std
+  targetPrice: 1000000
+  cpu: 0
+  power: 0
+  cycleTime: 3
+  damage:
+    kin: 525
+    therm: 0
+    exp: 225
+    cor: 0
+  optimal: 5000
+  falloff: 0
+  tracking: 0.1
+  weaponSig: 300
+  requiredSkills:
+    - skill: fighters
+      level: 1
+  bay: hangar
+  volume: 500
+  mechanics:
+    - fighters
+  params:
+    speed: 3000
+    hp: 6000
+    squadronMin: 3
+    squadronMax: 6
+  icon: 舰载机_玄穹
+
+# 改进型舰载机
+- key: fighter_imp
+  family: fighter
+  size: XL
+  slotType: bay
+  grade: imp
+  upgradeOf: fighter
+  targetPrice: 10000000
+  cpu: 0
+  power: 0
+  cycleTime: 3
+  damage:
+    kin: 588
+    therm: 0
+    exp: 252
+    cor: 0
+  optimal: 5000
+  falloff: 0
+  tracking: 0.1
+  weaponSig: 300
+  requiredSkills:
+    - skill: fighters
+      level: 4
+  bay: hangar
+  volume: 500
+  mechanics:
+    - fighters
+  params:
+    speed: 3000
+    hp: 6720
+    squadronMin: 3
+    squadronMax: 6
+  icon: 舰载机_玄穹

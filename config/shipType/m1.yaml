@@ -2,6 +2,8 @@
 # 属性取《舰船装配与战斗设计》1.3 表 A、B 护卫舰区间下限。创建角色时发放，不能交易，被毁后补发（《成长、探索与 PvE 设计》6.4）。
 - key: qicheng
   class: frigate
+  grade: std
+  requiredSkills: [{ skill: frigate_piloting, level: 1 }]
   slots: { weapon: 2, active: 2, passive: 2, rig: 2 }
   attributes:
     shieldHp: 350
@@ -22,6 +24,9 @@
     cpu: 120
     power: 48
     cargo: 150
+    scanStrength: 10
+    warpStability: 0
+    rigCapacity: 200
   bonuses: []
   model: 启程_玄穹
   lengthM: 45

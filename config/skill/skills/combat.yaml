@@ -1,0 +1,156 @@
+# ① 战斗（武器、无人机、电子战）。《成长、探索与 PvE 设计》1.3 ① + 《技能与配方全表》第 1 章（数值暂定）。
+# 本目录每个文件是一个大类（文件名 = 分类 key），行里不写 category。
+# effects 是每级效果（实际效果 = value × 等级）；stat 的合法写法见 tools/src/config/skills.ts 的 SKILL_EFFECT_KEYS。
+# 武器尺寸：S 小型、M 中型、L 大型、XL 旗舰级（L、XL 与任务 4 的模块尺寸写法对齐）。
+- key: small_weapons
+  name: 小型武器操作
+  difficulty: 1
+  prerequisites: []
+  effects:
+    - { stat: "weaponDamage:S", op: pct, value: 3 }
+  unlocks:
+    - { level: 1, text: 解锁小型武器 }
+
+- key: medium_weapons
+  name: 中型武器操作
+  difficulty: 3
+  prerequisites: [{ skill: small_weapons, level: 3 }]
+  effects:
+    - { stat: "weaponDamage:M", op: pct, value: 3 }
+  unlocks:
+    - { level: 1, text: 解锁中型武器 }
+
+- key: large_weapons
+  name: 大型武器操作
+  difficulty: 5
+  prerequisites: [{ skill: medium_weapons, level: 3 }]
+  effects:
+    - { stat: "weaponDamage:L", op: pct, value: 3 }
+  unlocks:
+    - { level: 1, text: 解锁大型武器 }
+
+- key: capital_weapons
+  name: 旗舰武器操作
+  difficulty: 10
+  prerequisites: [{ skill: large_weapons, level: 5 }, { skill: capital_piloting, level: 1 }]
+  effects:
+    - { stat: "weaponDamage:XL", op: pct, value: 3 }
+  unlocks:
+    - { level: 1, text: 解锁旗舰级武器 }
+
+- key: kinetic_weapons
+  name: 动能炮专精
+  difficulty: 4
+  prerequisites: [{ skill: medium_weapons, level: 3 }]
+  effects:
+    - { stat: weapon.damage, op: pct, value: 2, when: kinetic }
+  unlocks:
+    - { level: 4, text: 解锁改进型动能炮 }
+
+- key: energy_weapons
+  name: 能量武器专精
+  difficulty: 4
+  prerequisites: [{ skill: medium_weapons, level: 3 }]
+  effects:
+    - { stat: weapon.damage, op: pct, value: 2, when: energy }
+  unlocks:
+    - { level: 4, text: 解锁改进型能量武器 }
+
+- key: missile_weapons
+  name: 导弹专精
+  difficulty: 4
+  prerequisites: [{ skill: medium_weapons, level: 3 }]
+  effects:
+    - { stat: weapon.damage, op: pct, value: 2, when: missile }
+  unlocks:
+    - { level: 4, text: 解锁改进型导弹 }
+
+- key: corrosive_weapons
+  name: 腐蚀武器专精
+  difficulty: 4
+  prerequisites: [{ skill: medium_weapons, level: 3 }]
+  effects:
+    - { stat: weapon.damage, op: pct, value: 2, when: corrosive }
+  unlocks:
+    - { level: 4, text: 解锁改进型腐蚀武器 }
+
+- key: gunnery
+  name: 射击学
+  difficulty: 2
+  prerequisites: [{ skill: small_weapons, level: 2 }]
+  effects:
+    - { stat: weapon.rateOfFire, op: pct, value: 2 }
+
+- key: ballistics
+  name: 弹道计算
+  difficulty: 3
+  prerequisites: [{ skill: gunnery, level: 3 }]
+  effects:
+    - { stat: weapon.tracking, op: pct, value: 4 }
+
+- key: overheating
+  name: 超载学
+  difficulty: 3
+  prerequisites: [{ skill: gunnery, level: 3 }]
+  effects:
+    - { stat: weapon.heat, op: pct, value: -5 }
+
+- key: drones
+  name: 无人机操控
+  difficulty: 2
+  prerequisites: []
+  effects:
+    - { stat: drone.control, op: add, value: 1 }
+
+- key: drone_specialization
+  name: 无人机专精
+  difficulty: 5
+  prerequisites: [{ skill: drones, level: 5 }]
+  effects:
+    - { stat: drone.damage, op: pct, value: 5 }
+    - { stat: drone.hp, op: pct, value: 5 }
+
+- key: electronic_warfare
+  name: 电子战理论
+  difficulty: 3
+  prerequisites: [{ skill: electronics, level: 2 }]
+  effects:
+    - { stat: ewar.strength, op: pct, value: 5 }
+  unlocks:
+    - { level: 1, text: 解锁干扰、减速、能量抽取模块 }
+
+- key: interdiction
+  name: 拦截技术
+  difficulty: 2
+  prerequisites: [{ skill: electronics, level: 1 }]
+  effects:
+    - { stat: ewar.disruptRange, op: pct, value: 5 }
+  unlocks:
+    - { level: 1, text: 解锁阻止跃迁模块 }
+
+- key: fighters
+  name: 舰载机操控
+  difficulty: 8
+  prerequisites: [{ skill: capital_piloting, level: 1 }]
+  effects:
+    - { stat: fighter.damage, op: pct, value: 5 }
+  unlocks:
+    - { level: 1, text: 解锁舰载机 }
+
+- key: siege_operations
+  name: 攻城作业
+  difficulty: 10
+  prerequisites: [{ skill: capital_piloting, level: 1 }, { skill: capital_weapons, level: 1 }]
+  effects:
+    - { stat: weapon.damage, op: pct, value: 5, when: siege }
+  unlocks:
+    - { level: 1, text: 解锁攻城主炮和炮击姿态 }
+
+- key: superweapon_operations
+  name: 超级主炮操作
+  difficulty: 16
+  prerequisites: [{ skill: supercapital_piloting, level: 1 }]
+  effects:
+    - { stat: superweapon.cooldown, op: pct, value: -3 }
+  unlocks:
+    - { level: 1, text: 解锁超级主炮 }

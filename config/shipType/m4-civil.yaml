@@ -1,0 +1,636 @@
+# M4 任务 4a / 4b 由 tools/src/genM4Equipment.ts 生成，此后为权威数据（重新生成会覆盖手工改动）。
+# 民用舰（1.2）与逃生舱：采气、打捞、重型采矿、采冰、运输、货舰、跳跃货舰、矿业母舰
+# 属性取《舰船装配与战斗设计》1.3 表 A、B 区间（暂定）；舰体加成 perLevel = 对应舰级驾驶技能每级；不带 perLevel 的是固有加成。
+# 专属舰：faction / route / rankRequired（发放蓝图的爵位级，势力 2.3）；同级战力约 +15%（三层血量 ×1.15、CPU 和能源 ×1.1，再叠路线修正）。
+# mechanics = 模拟里还没实现的机制（任务 4d），界面标“后续版本”；params 为机制参数。
+# 
+# 拾雾：采气护卫舰：固有循环 −25%，气舱 8,000 m³
+- key: shiwu
+  class: frigate
+  grade: imp
+  upgradeOf: mining_ant
+  slots:
+    weapon: 3
+    active: 2
+    passive: 2
+    rig: 2
+  attributes:
+    shieldHp: 450
+    shieldRechargeTime: 300
+    armorHp: 400
+    structureHp: 400
+    energyMax: 160
+    energyRegen: 1.6
+    maxSpeed: 320
+    mass: 1100
+    agility: 1
+    alignTime: 3.2
+    warpSpeed: 6
+    lockRange: 30000
+    lockTimeBase: 4
+    maxLocks: 3
+    signature: 35
+    cpu: 80
+    power: 30
+    cargo: 200
+    scanStrength: 8
+    warpStability: 0
+    rigCapacity: 200
+    droneBay: 25
+    droneBandwidth: 25
+  bonuses:
+    - attr: harvestCycle
+      op: pct
+      value: -3
+      perLevel: true
+    - attr: harvestCycle
+      op: pct
+      value: -25
+  model: 拾雾_玄穹
+  lengthM: 60
+  targetPrice: 2000000
+  skins:
+    xuanqiong: 拾雾_玄穹
+    yaoguang: 拾雾_曜光
+    nomos: 拾雾_诺摩斯
+    oseria: 拾雾_奥瑟里亚
+  holds:
+    gas: 8000
+  harvestOnly: true
+  requiredSkills:
+    - skill: industrial_piloting
+      level: 4
+    - skill: gas_harvesting
+      level: 1
+  mechanics:
+    - harvestKind
+    - harvestCycle
+
+# 拾荒：打捞驱逐舰：武器槽只装打捞器、牵引光束；自带牵引光束（20 km）
+- key: shihuang
+  class: destroyer
+  grade: std
+  slots:
+    weapon: 4
+    active: 2
+    passive: 3
+    rig: 2
+  attributes:
+    shieldHp: 900
+    shieldRechargeTime: 400
+    armorHp: 900
+    structureHp: 900
+    energyMax: 250
+    energyRegen: 2.5
+    maxSpeed: 230
+    mass: 2000
+    agility: 1
+    alignTime: 4.5
+    warpSpeed: 6
+    lockRange: 40000
+    lockTimeBase: 4
+    maxLocks: 4
+    signature: 75
+    cpu: 110
+    power: 45
+    cargo: 1500
+    scanStrength: 9
+    warpStability: 0
+    rigCapacity: 200
+    droneBay: 50
+    droneBandwidth: 25
+  bonuses:
+    - attr: salvageChance
+      op: add
+      value: 2
+      perLevel: true
+  model: 拾荒_玄穹
+  lengthM: 110
+  targetPrice: 300000
+  skins:
+    xuanqiong: 拾荒_玄穹
+    yaoguang: 拾荒_曜光
+    nomos: 拾荒_诺摩斯
+    oseria: 拾荒_奥瑟里亚
+  harvestOnly: true
+  requiredSkills:
+    - skill: industrial_piloting
+      level: 1
+    - skill: salvaging
+      level: 1
+  mechanics:
+    - salvage
+    - tractor
+  params:
+    tractorRangeM: 20000
+
+# 岩犀：重型采矿舰：固有产量 +200%，矿舱 30,000 m³
+- key: yanxi
+  class: mining
+  grade: imp
+  upgradeOf: deep_plow
+  slots:
+    weapon: 3
+    active: 3
+    passive: 4
+    rig: 3
+  attributes:
+    shieldHp: 2700
+    shieldRechargeTime: 400
+    armorHp: 1800
+    structureHp: 3500
+    energyMax: 600
+    energyRegen: 5
+    maxSpeed: 80
+    mass: 50000
+    agility: 1
+    alignTime: 12
+    warpSpeed: 3
+    lockRange: 30000
+    lockTimeBase: 4
+    maxLocks: 3
+    signature: 200
+    cpu: 180
+    power: 420
+    cargo: 450
+    scanStrength: 8
+    warpStability: 0
+    rigCapacity: 350
+  bonuses:
+    - attr: harvestYield
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: resistAll
+      op: pct
+      value: 3
+      perLevel: true
+    - attr: harvestYield
+      op: pct
+      value: 200
+  model: 岩犀_玄穹
+  lengthM: 250
+  targetPrice: 30000000
+  skins:
+    xuanqiong: 岩犀_玄穹
+    yaoguang: 岩犀_曜光
+    nomos: 岩犀_诺摩斯
+    oseria: 岩犀_奥瑟里亚
+  holds:
+    ore: 30000
+  harvestOnly: true
+  requiredSkills:
+    - skill: industrial_piloting
+      level: 4
+    - skill: mining
+      level: 4
+  mechanics:
+    - resist
+
+# 凿冰：采冰驳船：固有采冰循环 −25%，冰舱 20,000 m³
+- key: zaobing
+  class: mining
+  grade: std
+  slots:
+    weapon: 1
+    active: 3
+    passive: 3
+    rig: 3
+  attributes:
+    shieldHp: 1500
+    shieldRechargeTime: 400
+    armorHp: 1000
+    structureHp: 2500
+    energyMax: 600
+    energyRegen: 5
+    maxSpeed: 80
+    mass: 40000
+    agility: 1
+    alignTime: 12
+    warpSpeed: 3
+    lockRange: 30000
+    lockTimeBase: 4
+    maxLocks: 3
+    signature: 200
+    cpu: 150
+    power: 350
+    cargo: 450
+    scanStrength: 8
+    warpStability: 0
+    rigCapacity: 350
+  bonuses:
+    - attr: harvestCycle
+      op: pct
+      value: -3
+      perLevel: true
+    - attr: harvestCycle
+      op: pct
+      value: -25
+  model: 凿冰_玄穹
+  lengthM: 250
+  targetPrice: 3000000
+  skins:
+    xuanqiong: 凿冰_玄穹
+    yaoguang: 凿冰_曜光
+    nomos: 凿冰_诺摩斯
+    oseria: 凿冰_奥瑟里亚
+  holds:
+    ice: 20000
+  harvestOnly: true
+  requiredSkills:
+    - skill: industrial_piloting
+      level: 1
+    - skill: ice_harvesting
+      level: 1
+  mechanics:
+    - harvestKind
+    - harvestCycle
+
+# 冰犀：改进型采冰舰：冰舱规格没写，取 25,000 m³
+- key: bingxi
+  class: mining
+  grade: imp
+  upgradeOf: zaobing
+  slots:
+    weapon: 2
+    active: 3
+    passive: 4
+    rig: 3
+  attributes:
+    shieldHp: 2700
+    shieldRechargeTime: 400
+    armorHp: 1800
+    structureHp: 3500
+    energyMax: 600
+    energyRegen: 5
+    maxSpeed: 80
+    mass: 50000
+    agility: 1
+    alignTime: 12
+    warpSpeed: 3
+    lockRange: 30000
+    lockTimeBase: 4
+    maxLocks: 3
+    signature: 200
+    cpu: 180
+    power: 420
+    cargo: 450
+    scanStrength: 8
+    warpStability: 0
+    rigCapacity: 350
+  bonuses:
+    - attr: harvestCycle
+      op: pct
+      value: -3
+      perLevel: true
+    - attr: resistAll
+      op: pct
+      value: 3
+      perLevel: true
+    - attr: harvestCycle
+      op: pct
+      value: -25
+  model: 冰犀_玄穹
+  lengthM: 250
+  targetPrice: 35000000
+  skins:
+    xuanqiong: 冰犀_玄穹
+    yaoguang: 冰犀_曜光
+    nomos: 冰犀_诺摩斯
+    oseria: 冰犀_奥瑟里亚
+  holds:
+    ice: 25000
+  harvestOnly: true
+  requiredSkills:
+    - skill: industrial_piloting
+      level: 4
+    - skill: ice_harvesting
+      level: 3
+  mechanics:
+    - harvestKind
+    - harvestCycle
+    - resist
+
+# 夜渡：隐身运输舰：可在隐身状态下跃迁，货舱 2,500 m³
+- key: yedu
+  class: transport
+  grade: imp
+  upgradeOf: pack_beast
+  slots:
+    weapon: 0
+    active: 3
+    passive: 4
+    rig: 3
+  attributes:
+    shieldHp: 2000
+    shieldRechargeTime: 500
+    armorHp: 3000
+    structureHp: 3000
+    energyMax: 800
+    energyRegen: 6.3
+    maxSpeed: 200
+    mass: 20000
+    agility: 1
+    alignTime: 6
+    warpSpeed: 4.5
+    lockRange: 45000
+    lockTimeBase: 4
+    maxLocks: 3
+    signature: 120
+    cpu: 190
+    power: 425
+    cargo: 2500
+    scanStrength: 11
+    warpStability: 0
+    rigCapacity: 350
+  bonuses:
+    - attr: alignTime
+      op: pct
+      value: -5
+      perLevel: true
+  model: 夜渡_玄穹
+  lengthM: 220
+  targetPrice: 15000000
+  skins:
+    xuanqiong: 夜渡_玄穹
+    yaoguang: 夜渡_曜光
+    nomos: 夜渡_诺摩斯
+    oseria: 夜渡_奥瑟里亚
+  requiredSkills:
+    - skill: transport_piloting
+      level: 1
+    - skill: cloaking
+      level: 1
+  roles:
+    - stealth
+    - transport
+  mechanics:
+    - cloak
+    - cloakWarp
+  params:
+    cloakWarp: 1
+
+# 铁驮：重装运输舰：固有跃迁稳定度 +2（抗拦截），货舱 40,000 m³
+- key: tieduo
+  class: transport
+  grade: imp
+  upgradeOf: pack_beast
+  slots:
+    weapon: 0
+    active: 3
+    passive: 5
+    rig: 3
+  attributes:
+    shieldHp: 4000
+    shieldRechargeTime: 500
+    armorHp: 5000
+    structureHp: 5000
+    energyMax: 800
+    energyRegen: 6.3
+    maxSpeed: 150
+    mass: 30000
+    agility: 1
+    alignTime: 9
+    warpSpeed: 4.5
+    lockRange: 45000
+    lockTimeBase: 4
+    maxLocks: 3
+    signature: 180
+    cpu: 190
+    power: 425
+    cargo: 40000
+    scanStrength: 11
+    warpStability: 2
+    rigCapacity: 350
+  bonuses:
+    - attr: hpAll
+      op: pct
+      value: 5
+      perLevel: true
+  model: 铁驮_玄穹
+  lengthM: 220
+  targetPrice: 25000000
+  skins:
+    xuanqiong: 铁驮_玄穹
+    yaoguang: 铁驮_曜光
+    nomos: 铁驮_诺摩斯
+    oseria: 铁驮_奥瑟里亚
+  requiredSkills:
+    - skill: transport_piloting
+      level: 1
+  roles:
+    - transport
+  mechanics:
+    - warpDisrupt
+
+# 巨舶：货舱 600,000 m³；不能装武器，只能走星门
+- key: jubo
+  class: freighter
+  grade: std
+  slots:
+    weapon: 0
+    active: 0
+    passive: 4
+    rig: 3
+  attributes:
+    shieldHp: 40000
+    shieldRechargeTime: 1200
+    armorHp: 55000
+    structureHp: 100000
+    energyMax: 3000
+    energyRegen: 17.5
+    maxSpeed: 70
+    mass: 800000
+    agility: 1
+    alignTime: 47
+    warpSpeed: 1.5
+    lockRange: 45000
+    lockTimeBase: 4
+    maxLocks: 3
+    signature: 2500
+    cpu: 325
+    power: 6750
+    cargo: 600000
+    scanStrength: 11
+    warpStability: 0
+    rigCapacity: 400
+  bonuses:
+    - attr: cargo
+      op: pct
+      value: 5
+      perLevel: true
+  model: 巨舶_玄穹
+  lengthM: 1500
+  targetPrice: 120000000
+  skins:
+    xuanqiong: 巨舶_玄穹
+    yaoguang: 巨舶_曜光
+    nomos: 巨舶_诺摩斯
+    oseria: 巨舶_奥瑟里亚
+  requiredSkills:
+    - skill: freighter_piloting
+      level: 1
+
+# 远渡：跳跃货舰：跳跃引擎是舰体固有，不占槽位；货舱 300,000 m³
+- key: yuandu
+  class: freighter
+  grade: adv
+  upgradeOf: jubo
+  slots:
+    weapon: 0
+    active: 0
+    passive: 4
+    rig: 3
+  attributes:
+    shieldHp: 50000
+    shieldRechargeTime: 1200
+    armorHp: 65000
+    structureHp: 100000
+    energyMax: 3000
+    energyRegen: 17.5
+    maxSpeed: 70
+    mass: 800000
+    agility: 1
+    alignTime: 47
+    warpSpeed: 1.5
+    lockRange: 45000
+    lockTimeBase: 4
+    maxLocks: 3
+    signature: 2500
+    cpu: 325
+    power: 6750
+    cargo: 300000
+    scanStrength: 11
+    warpStability: 0
+    rigCapacity: 400
+  bonuses:
+    - attr: jumpFuel
+      op: pct
+      value: -5
+      perLevel: true
+  model: 远渡_玄穹
+  lengthM: 1500
+  targetPrice: 800000000
+  skins:
+    xuanqiong: 远渡_玄穹
+    yaoguang: 远渡_曜光
+    nomos: 远渡_诺摩斯
+    oseria: 远渡_奥瑟里亚
+  holds:
+    fuel: 20000
+  requiredSkills:
+    - skill: freighter_piloting
+      level: 1
+    - skill: jump_navigation
+      level: 1
+  roles:
+    - jump
+  mechanics:
+    - jumpDrive
+  params:
+    jumpRangeLy: 6
+    jumpFuelPerLy: 800
+    jumpMassFactor: 3
+
+# 矿城：矿业母舰：同星系编队成员采集产量 +20%；中转舱 150,000 m³
+- key: kuangcheng
+  class: miningCapital
+  grade: std
+  slots:
+    weapon: 0
+    active: 5
+    passive: 6
+    rig: 3
+  attributes:
+    shieldHp: 150000
+    shieldRechargeTime: 1800
+    armorHp: 200000
+    structureHp: 200000
+    energyMax: 25000
+    energyRegen: 100
+    maxSpeed: 60
+    mass: 800000
+    agility: 1
+    alignTime: 40
+    warpSpeed: 1.5
+    lockRange: 60000
+    lockTimeBase: 4
+    maxLocks: 3
+    signature: 2500
+    cpu: 450
+    power: 280000
+    cargo: 5000
+    scanStrength: 14
+    warpStability: 0
+    rigCapacity: 400
+  bonuses:
+    - attr: fleetHarvestBonus
+      op: add
+      value: 2
+      perLevel: true
+    - attr: fleetHarvestBonus
+      op: add
+      value: 20
+  model: 矿城_玄穹
+  lengthM: 2000
+  targetPrice: 150000000
+  skins:
+    xuanqiong: 矿城_玄穹
+    yaoguang: 矿城_曜光
+    nomos: 矿城_诺摩斯
+    oseria: 矿城_奥瑟里亚
+  holds:
+    transfer: 150000
+    fuel: 10000
+  requiredSkills:
+    - skill: industrial_capital_piloting
+      level: 1
+  roles:
+    - capital
+  mechanics:
+    - fleetHarvestBonus
+    - jumpDrive
+
+# 逃生舱：舰船被毁后自动弹出（《舰船装配与战斗设计》8.2）；不能制造、不能交易
+- key: escape_pod
+  class: capsule
+  grade: std
+  slots:
+    weapon: 0
+    active: 0
+    passive: 0
+    rig: 0
+  attributes:
+    shieldHp: 100
+    shieldRechargeTime: 60
+    armorHp: 100
+    structureHp: 300
+    energyMax: 10
+    energyRegen: 1
+    maxSpeed: 200
+    mass: 32
+    agility: 1
+    alignTime: 1
+    warpSpeed: 8
+    lockRange: 1000
+    lockTimeBase: 1
+    maxLocks: 1
+    signature: 5
+    cpu: 0
+    power: 0
+    cargo: 0
+    scanStrength: 5
+    warpStability: 0
+    rigCapacity: 0
+  model: 逃生舱_玄穹
+  lengthM: 5
+  basePrice: 1000
+  bound: true
+  skins:
+    xuanqiong: 逃生舱_玄穹
+    yaoguang: 逃生舱_曜光
+    nomos: 逃生舱_诺摩斯
+    oseria: 逃生舱_奥瑟里亚
+  mechanics:
+    - escapePod
+  bonuses: []

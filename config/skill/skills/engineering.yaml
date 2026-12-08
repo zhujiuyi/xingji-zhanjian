@@ -1,0 +1,83 @@
+# ③ 舰船工程（装配与生存）。《成长、探索与 PvE 设计》1.3 ③ + 《技能与配方全表》第 1 章（数值暂定）。
+# “能源输出”= 装配用能源 power（与 CPU 并列的装配资源）。
+- key: energy_management
+  name: 能源管理
+  difficulty: 2
+  prerequisites: []
+  effects:
+    - { stat: power, op: pct, value: 5 }
+
+- key: cpu_optimization
+  name: 处理器优化
+  difficulty: 2
+  prerequisites: []
+  effects:
+    - { stat: cpu, op: pct, value: 5 }
+
+- key: electronics
+  name: 舰船电子学
+  difficulty: 2
+  prerequisites: [{ skill: cpu_optimization, level: 2 }]
+  effects:
+    - { stat: lockRange, op: pct, value: 5 }
+
+- key: shield_engineering
+  name: 护盾工程
+  difficulty: 2
+  prerequisites: [{ skill: energy_management, level: 2 }]
+  effects:
+    - { stat: shieldHp, op: pct, value: 5 }
+
+- key: armor_engineering
+  name: 装甲工程
+  difficulty: 2
+  prerequisites: []
+  effects:
+    - { stat: armorHp, op: pct, value: 5 }
+
+- key: hull_reinforcement
+  name: 结构加固
+  difficulty: 1
+  prerequisites: []
+  effects:
+    - { stat: structureHp, op: pct, value: 5 }
+
+- key: rigging
+  name: 改装学
+  difficulty: 4
+  prerequisites: [{ skill: cpu_optimization, level: 4 }]
+  effects:
+    - { stat: rig.drawback, op: pct, value: -10 }
+  unlocks:
+    - { level: 1, text: 解锁改装件 }
+
+# 锁定数的技能上限：基础 2，两项练满 12；实际取舰船上限与技能上限中较小的（《操作与界面设计》2.1）
+- key: target_locking
+  name: 目标锁定
+  difficulty: 2
+  prerequisites: []
+  effects:
+    - { stat: targeting.locks, op: add, value: 1 }
+
+- key: advanced_target_locking
+  name: 高级目标锁定
+  difficulty: 6
+  prerequisites: [{ skill: target_locking, level: 5 }]
+  effects:
+    - { stat: targeting.locks, op: add, value: 1 }
+
+- key: remote_repair
+  name: 远程维修操作
+  difficulty: 3
+  prerequisites: [{ skill: energy_management, level: 2 }]
+  effects:
+    - { stat: repair.remote, op: pct, value: 5 }
+  unlocks:
+    - { level: 1, text: 解锁远程维修器和远程能量传输器 }
+
+- key: damage_control
+  name: 损管学
+  difficulty: 2
+  prerequisites: [{ skill: hull_reinforcement, level: 2 }]
+  effects:
+    - { stat: repair.damageControl, op: pct, value: 5 }

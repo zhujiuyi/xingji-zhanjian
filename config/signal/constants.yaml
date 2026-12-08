@@ -1,0 +1,59 @@
+# 信号刷新与扫描常数（SignalConstants；《成长、探索与 PvE 设计》3.1、3.2、3.4、3.5，《宇宙结构与社交设计》7.2）。数值暂定。
+# 隐匿度 H：一～四级站点 5 / 10 / 20 / 40；裂隙入口、漂移出口 30；裂隙内部 +10（3.2）
+hiddennessByTier: [5, 10, 20, 40]
+riftHiddenness: 30
+riftInnerBonus: 10
+# 每星系同时存在的隐藏信号数和站点等级（3.1）；星域总量 = 区间中值 × 星系数（7.2）
+perSystem:
+  newbie: { min: 1, max: 2, tiers: [1] }
+  core: { min: 2, max: 3, tiers: [1, 2] }
+  fief: { min: 3, max: 5, tiers: [2, 3] }
+  nearWild: { min: 5, max: 8, tiers: [3, 4] }
+  deepWild: { min: 6, max: 10, tiers: [4] }
+# 未处理的信号 48～72 小时后消失；站点完成后 20 分钟消失；同星域 1～4 小时后补一个（3.1）
+lifetimeH: { min: 48, max: 72 }
+completedLingerS: 1200
+respawnDelayH: { min: 1, max: 4 }
+scan:
+  # 舰载全向：每次 5 秒，冷却 10 秒，初始强度 0%～10%（3.2）
+  systemDurationS: 5
+  systemCooldownS: 10
+  systemMaxStrength: 10
+  # 探针：每次扫描 8 秒，寿命 2 小时，最多 8 个，半径 0.5～16 AU
+  probeScanS: 8
+  probeLifetimeS: 7200
+  maxProbes: 8
+  radiiAu: [0.5, 1, 2, 4, 8, 16]
+  # 探测强度 P = 20 × 技能 × 发射器（标准 1.0 / 改进 1.1 / 先进 1.2）× 舰船 × 植入体
+  baseStrength: 20
+  launcherMult: { standard: 1.0, improved: 1.1, advanced: 1.2 }
+  # 单个探针贡献 c = 25 × (P ÷ H) × (1 ÷ R) × (1 − 0.5 × (d ÷ R)²) × 频段系数（宽频 1.0、窄频选对 1.5、选错 0.6）
+  probeFactor: 25
+  bandMult: { wide: 1.0, right: 1.5, wrong: 0.6 }
+  # 覆盖探针数 1 / 2 / 3 / ≥4 时的强度上限（%）
+  capsByProbes: [25, 50, 75, 100]
+  # 定向扫描：锥形 5°～360°，距离 0.1～16 AU；冷却文档未给，暂定 5 秒
+  directional: { minAngleDeg: 5, maxAngleDeg: 360, minRangeAu: 0.1, maxRangeAu: 16, cooldownS: 5 }
+minigames:
+  # 频谱解码（3.4）：一～四级 N×M = 4×6、5×6、5×7、6×8；基础 8 次；120 秒；失败锁 10 分钟；同一容器失败 2 次自毁
+  spectrum:
+    byTier:
+      - { length: 4, symbols: 6 }
+      - { length: 5, symbols: 6 }
+      - { length: 5, symbols: 7 }
+      - { length: 6, symbols: 8 }
+    baseAttempts: 8
+    timeS: 120
+    lockS: 600
+    destroyAfterFailures: 2
+  # 回路复原（3.5）：一～四级 R / K / 锁死 / 损坏 = 4/2/0/0、5/3/1/1、6/4/2/2、7/5/3/3；步数 = 最少步数 × 1.5 + 遗迹复原等级；每次激活 3 次充能
+  circuit:
+    byTier:
+      - { size: 4, terminals: 2, locked: 0, damaged: 0 }
+      - { size: 5, terminals: 3, locked: 1, damaged: 1 }
+      - { size: 6, terminals: 4, locked: 2, damaged: 2 }
+      - { size: 7, terminals: 5, locked: 3, damaged: 3 }
+    stepMult: 1.5
+    chargesPerActivation: 3
+  # 容器操作距离 2.5 km（3.3）
+  containerRangeM: 2500

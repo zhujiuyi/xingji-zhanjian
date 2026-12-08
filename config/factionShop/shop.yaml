@@ -1,0 +1,18 @@
+# 势力商店（FactionShopEntry；《经济与产业设计》9.3、9.8，《成长、探索与 PvE 设计》5.1 部门商店）。价格暂定。
+# faction: all = 四个势力都有。contribution = 可用贡献价；coins = 游戏币部分（S07），舰船不写时按 rules.yaml 自动算。
+# dept + deptLevel = 部门商店，要求该部门声望。
+#
+# 自动生成、不在这里写的条目（构建工具 tools/src/config/content.ts）：
+# - 专属舰：ShipType 带 faction 的舰船（任务 4b）按 rules.yaml 的舰级价进本势力商店，key = ship_<舰船 key>；
+# - 技能书：skillBooks 里 sale = factionShop / factionShopOrWanxiang 的（任务 2），key = book_<技能书 key>。
+# 精制植入体（任务 4c）、推演芯片物品补齐后在这里手写条目（植入体贡献价 500～1,500）。
+#
+# 【临时条目】部门商店先用现有模块和蓝图原件占位，改进型模块、植入体补齐后替换。
+
+# —— 部门商店（部门声望解锁，5.1）——
+- { key: dept_military_gun_m, faction: all, typeKey: rapid_gun_m, quantity: 2, contribution: 150, coins: 20000, minRank: 1, dept: military, deptLevel: 2 }
+- { key: dept_military_missile_m, faction: all, typeKey: missile_standard, quantity: 2, contribution: 150, coins: 20000, minRank: 1, dept: military, deptLevel: 2 }
+- { key: dept_logistics_ab_m, faction: all, typeKey: afterburner_m, quantity: 2, contribution: 150, coins: 20000, minRank: 1, dept: logistics, deptLevel: 2 }
+- { key: dept_works_miner, faction: all, typeKey: miner_std, quantity: 2, contribution: 100, coins: 15000, minRank: 1, dept: works, deptLevel: 1 }
+- { key: dept_research_gun_bpo, faction: all, typeKey: rapid_gun_s_bpo, quantity: 1, contribution: 300, coins: 0, minRank: 2, dept: research, deptLevel: 3 }
+- { key: dept_intel_armor_m, faction: all, typeKey: armor_plate_m, quantity: 2, contribution: 150, coins: 20000, minRank: 1, dept: intel, deptLevel: 2 }

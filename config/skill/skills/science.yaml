@@ -1,0 +1,90 @@
+# ⑥ 科研。《成长、探索与 PvE 设计》1.3 ⑥ + 《技能与配方全表》第 1 章（数值暂定）。
+# invention.chance 是按比例（乘在基础成功率上，《经济与产业设计》4.4）；relic.reverseChance 是绝对值（百分点，3.7）。
+- key: research
+  name: 研究学
+  difficulty: 1
+  prerequisites: []
+  effects:
+    - { stat: research.time, op: pct, value: -5 }
+    - { stat: research.lines, op: add, value: 1 }
+
+- key: material_research
+  name: 材料效率研究
+  difficulty: 3
+  prerequisites: [{ skill: research, level: 3 }]
+  effects:
+    - { stat: research.meSpeed, op: pct, value: 5 }
+
+- key: invention
+  name: 发明学
+  difficulty: 5
+  prerequisites: [{ skill: research, level: 4 }]
+  effects:
+    - { stat: invention.chance, op: pct, value: 2 }
+  unlocks:
+    - { level: 1, text: 解锁发明 }
+
+- key: hull_engineering
+  name: 舰体工程
+  difficulty: 4
+  prerequisites: [{ skill: research, level: 3 }]
+  effects:
+    - { stat: invention.chance, op: pct, value: 2, when: hull }
+    - { stat: relic.reverseChance, op: add, value: 2, when: hull }
+  unlocks:
+    - { level: 1, text: 舰体类仿制研发的立项前提 }
+
+- key: weapon_engineering
+  name: 武器工程
+  difficulty: 4
+  prerequisites: [{ skill: research, level: 3 }]
+  effects:
+    - { stat: invention.chance, op: pct, value: 2, when: weapon }
+    - { stat: relic.reverseChance, op: add, value: 2, when: weapon }
+  unlocks:
+    - { level: 1, text: 武器类仿制研发的立项前提 }
+
+- key: propulsion_engineering
+  name: 推进工程
+  difficulty: 4
+  prerequisites: [{ skill: research, level: 3 }]
+  effects:
+    - { stat: invention.chance, op: pct, value: 2, when: propulsion }
+    - { stat: relic.reverseChance, op: add, value: 2, when: propulsion }
+  unlocks:
+    - { level: 1, text: 推进类仿制研发的立项前提 }
+
+- key: electronics_engineering
+  name: 电子工程
+  difficulty: 4
+  prerequisites: [{ skill: research, level: 3 }]
+  effects:
+    - { stat: invention.chance, op: pct, value: 2, when: electronics }
+    - { stat: relic.reverseChance, op: add, value: 2, when: electronics }
+  unlocks:
+    - { level: 1, text: 电子类仿制研发的立项前提 }
+
+- key: archaeology
+  name: 远古学
+  difficulty: 6
+  prerequisites: [{ skill: research, level: 3 }, { skill: data_hacking, level: 3 }]
+  effects:
+    - { stat: relic.identifyTime, op: pct, value: -10 }
+  unlocks:
+    - { level: 1, text: 可鉴定远古遗物 }
+
+- key: reverse_engineering
+  name: 遗物逆向学
+  difficulty: 8
+  prerequisites: [{ skill: archaeology, level: 3 }, { skill: invention, level: 3 }]
+  effects:
+    - { stat: relic.reverseChance, op: add, value: 3 }
+  unlocks:
+    - { level: 1, text: 解锁遗物逆向 }
+
+- key: copying
+  name: 复制学
+  difficulty: 2
+  prerequisites: [{ skill: research, level: 2 }]
+  effects:
+    - { stat: research.copyTime, op: pct, value: -5 }

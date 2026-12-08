@@ -1,0 +1,994 @@
+# M4 任务 4a / 4b 由 tools/src/genM4Equipment.ts 生成，此后为权威数据（重新生成会覆盖手工改动）。
+# 奥瑟里亚专属舰：活体 huoti、虫群 chongqun（2.3、2.5 索薇娜）
+# 属性取《舰船装配与战斗设计》1.3 表 A、B 区间（暂定）；舰体加成 perLevel = 对应舰级驾驶技能每级；不带 perLevel 的是固有加成。
+# 专属舰：faction / route / rankRequired（发放蓝图的爵位级，势力 2.3）；同级战力约 +15%（三层血量 ×1.15、CPU 和能源 ×1.1，再叠路线修正）。
+# mechanics = 模拟里还没实现的机制（任务 4d），界面标“后续版本”；params 为机制参数。
+# 
+# 芙蕾：活体路线 · 贴身腐蚀
+- key: fulei
+  class: frigate
+  grade: std
+  slots:
+    weapon: 3
+    active: 3
+    passive: 3
+    rig: 2
+  attributes:
+    shieldHp: 311
+    shieldRechargeTime: 300
+    armorHp: 690
+    structureHp: 580
+    energyMax: 320
+    energyRegen: 3.2
+    maxSpeed: 380
+    mass: 1250
+    agility: 1
+    alignTime: 3.5
+    warpSpeed: 6
+    lockRange: 38000
+    lockTimeBase: 1.3
+    maxLocks: 4
+    signature: 40
+    cpu: 176
+    power: 66
+    cargo: 225
+    scanStrength: 12
+    warpStability: 0
+    rigCapacity: 200
+    droneBay: 25
+    droneBandwidth: 25
+  bonuses:
+    - attr: weaponDamageType:cor
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: regenRate
+      op: pct
+      value: 5
+      perLevel: true
+  model: 芙蕾
+  lengthM: 63
+  targetPrice: 45000
+  requiredSkills:
+    - skill: frigate_piloting
+      level: 1
+    - skill: symbiotic_hull
+      level: 1
+  faction: oseria
+  route: huoti
+  rankRequired: 1
+  mechanics:
+    - regen
+    - traumaSuppression
+    - xenoTissue
+  params:
+    regenArmorPctPerS: 0.4
+    regenHullPctPerS: 0.2
+    traumaThresholdPct: 8
+    traumaPauseS: 6
+    intrusionTimeMult: 2
+
+# 珂洛：活体路线 · 反小船
+- key: keluo
+  class: destroyer
+  grade: std
+  slots:
+    weapon: 6
+    active: 2
+    passive: 3
+    rig: 2
+  attributes:
+    shieldHp: 658
+    shieldRechargeTime: 400
+    armorHp: 1580
+    structureHp: 1380
+    energyMax: 500
+    energyRegen: 5
+    maxSpeed: 260
+    mass: 2000
+    agility: 1
+    alignTime: 4.5
+    warpSpeed: 6
+    lockRange: 48000
+    lockTimeBase: 2
+    maxLocks: 5
+    signature: 75
+    cpu: 253
+    power: 110
+    cargo: 375
+    scanStrength: 14
+    warpStability: 0
+    rigCapacity: 200
+    droneBay: 50
+    droneBandwidth: 25
+  bonuses:
+    - attr: weaponDamageType:cor
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: regenRate
+      op: pct
+      value: 5
+      perLevel: true
+  model: 珂洛
+  lengthM: 116
+  targetPrice: 150000
+  requiredSkills:
+    - skill: destroyer_piloting
+      level: 1
+    - skill: symbiotic_hull
+      level: 1
+  faction: oseria
+  route: huoti
+  rankRequired: 1
+  mechanics:
+    - regen
+    - traumaSuppression
+    - xenoTissue
+  params:
+    regenArmorPctPerS: 0.4
+    regenHullPctPerS: 0.2
+    traumaThresholdPct: 8
+    traumaPauseS: 6
+    intrusionTimeMult: 2
+
+# 黛薇娜：活体路线 · 再生主力
+- key: daiweina
+  class: cruiser
+  grade: std
+  slots:
+    weapon: 4
+    active: 4
+    passive: 5
+    rig: 3
+  attributes:
+    shieldHp: 2090
+    shieldRechargeTime: 500
+    armorHp: 5030
+    structureHp: 4140
+    energyMax: 1600
+    energyRegen: 12.5
+    maxSpeed: 195
+    mass: 12000
+    agility: 1
+    alignTime: 7
+    warpSpeed: 4
+    lockRange: 65000
+    lockTimeBase: 3.5
+    maxLocks: 6
+    signature: 135
+    cpu: 440
+    power: 1050
+    cargo: 500
+    scanStrength: 19
+    warpStability: 0
+    rigCapacity: 350
+    droneBay: 100
+    droneBandwidth: 50
+  bonuses:
+    - attr: weaponDamageType:cor
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: regenRate
+      op: pct
+      value: 5
+      perLevel: true
+  model: 黛薇娜
+  lengthM: 263
+  targetPrice: 1200000
+  requiredSkills:
+    - skill: cruiser_piloting
+      level: 1
+    - skill: symbiotic_hull
+      level: 3
+  faction: oseria
+  route: huoti
+  rankRequired: 3
+  mechanics:
+    - regen
+    - traumaSuppression
+    - xenoTissue
+  params:
+    regenArmorPctPerS: 0.4
+    regenHullPctPerS: 0.2
+    traumaThresholdPct: 8
+    traumaPauseS: 6
+    intrusionTimeMult: 2
+
+# 琳恩塔：活体路线 · 消耗战
+- key: linenta
+  class: battlecruiser
+  grade: std
+  slots:
+    weapon: 6
+    active: 4
+    passive: 5
+    rig: 3
+  attributes:
+    shieldHp: 3890
+    shieldRechargeTime: 700
+    armorHp: 9340
+    structureHp: 8280
+    energyMax: 3000
+    energyRegen: 21
+    maxSpeed: 150
+    mass: 16000
+    agility: 1
+    alignTime: 9
+    warpSpeed: 4
+    lockRange: 80000
+    lockTimeBase: 5
+    maxLocks: 7
+    signature: 285
+    cpu: 572
+    power: 1820
+    cargo: 750
+    scanStrength: 23
+    warpStability: 0
+    rigCapacity: 350
+    droneBay: 75
+    droneBandwidth: 50
+  bonuses:
+    - attr: weaponDamageType:cor
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: regenRate
+      op: pct
+      value: 5
+      perLevel: true
+  model: 琳恩塔
+  lengthM: 420
+  targetPrice: 6000000
+  requiredSkills:
+    - skill: battlecruiser_piloting
+      level: 1
+    - skill: symbiotic_hull
+      level: 3
+  faction: oseria
+  route: huoti
+  rankRequired: 4
+  mechanics:
+    - regen
+    - traumaSuppression
+    - xenoTissue
+  params:
+    regenArmorPctPerS: 0.4
+    regenHullPctPerS: 0.2
+    traumaThresholdPct: 8
+    traumaPauseS: 6
+    intrusionTimeMult: 2
+
+# 葳拉希：活体路线 · 主力
+- key: weilaxi
+  class: battleship
+  grade: std
+  slots:
+    weapon: 7
+    active: 5
+    passive: 7
+    rig: 3
+  attributes:
+    shieldHp: 6580
+    shieldRechargeTime: 900
+    armorHp: 15800
+    structureHp: 13100
+    energyMax: 6000
+    energyRegen: 35
+    maxSpeed: 110
+    mass: 100000
+    agility: 1
+    alignTime: 12.5
+    warpSpeed: 3
+    lockRange: 97000
+    lockTimeBase: 6
+    maxLocks: 8
+    signature: 400
+    cpu: 792
+    power: 16500
+    cargo: 850
+    scanStrength: 28
+    warpStability: 0
+    rigCapacity: 400
+    droneBay: 125
+    droneBandwidth: 75
+  bonuses:
+    - attr: weaponDamageType:cor
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: regenRate
+      op: pct
+      value: 5
+      perLevel: true
+  model: 葳拉希
+  lengthM: 788
+  targetPrice: 18000000
+  requiredSkills:
+    - skill: battleship_piloting
+      level: 1
+    - skill: symbiotic_hull
+      level: 3
+  faction: oseria
+  route: huoti
+  rankRequired: 4
+  mechanics:
+    - regen
+    - traumaSuppression
+    - xenoTissue
+  params:
+    regenArmorPctPerS: 0.4
+    regenHullPctPerS: 0.2
+    traumaThresholdPct: 8
+    traumaPauseS: 6
+    intrusionTimeMult: 2
+
+# 索尔莫：活体路线 · 无畏舰；攻城主炮改为巨型棘刺炮，腐蚀伤害
+- key: suoermo
+  class: dreadnought
+  grade: std
+  slots:
+    weapon: 4
+    active: 5
+    passive: 7
+    rig: 3
+  attributes:
+    shieldHp: 132000
+    shieldRechargeTime: 1800
+    armorHp: 431000
+    structureHp: 345000
+    energyMax: 50000
+    energyRegen: 200
+    maxSpeed: 75
+    mass: 1000000
+    agility: 1
+    alignTime: 35
+    warpSpeed: 1.5
+    lockRange: 175000
+    lockTimeBase: 12
+    maxLocks: 10
+    signature: 3200
+    cpu: 990
+    power: 660000
+    cargo: 3500
+    scanStrength: 50
+    warpStability: 0
+    rigCapacity: 400
+  bonuses:
+    - attr: weaponDamageType:cor
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: regenRate
+      op: pct
+      value: 5
+      perLevel: true
+  model: 索尔莫
+  lengthM: 2310
+  targetPrice: 225000000
+  holds:
+    fuel: 10000
+  requiredSkills:
+    - skill: capital_piloting
+      level: 1
+    - skill: symbiotic_hull
+      level: 5
+  faction: oseria
+  route: huoti
+  rankRequired: 6
+  roles:
+    - capital
+    - siege
+  weaponDamageType: cor
+  mechanics:
+    - regen
+    - traumaSuppression
+    - xenoTissue
+    - jumpDrive
+    - siege
+  params:
+    regenArmorPctPerS: 0.4
+    regenHullPctPerS: 0.2
+    traumaThresholdPct: 8
+    traumaPauseS: 6
+    intrusionTimeMult: 2
+    siegeToggleS: 30
+
+# 雅丝蒂娜：活体路线 · 超级无畏
+- key: yasitina
+  class: titan
+  grade: std
+  slots:
+    weapon: 6
+    active: 6
+    passive: 8
+    rig: 3
+  attributes:
+    shieldHp: 1080000
+    shieldRechargeTime: 3600
+    armorHp: 3160000
+    structureHp: 2760000
+    energyMax: 160000
+    energyRegen: 500
+    maxSpeed: 50
+    mass: 20000000
+    agility: 1
+    alignTime: 75
+    warpSpeed: 1.2
+    lockRange: 225000
+    lockTimeBase: 20
+    maxLocks: 12
+    signature: 16000
+    cpu: 1490
+    power: 2200000
+    cargo: 12000
+    scanStrength: 75
+    warpStability: 0
+    rigCapacity: 400
+  bonuses:
+    - attr: weaponDamageType:cor
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: regenRate
+      op: pct
+      value: 5
+      perLevel: true
+  model: 雅丝蒂娜
+  lengthM: 9450
+  targetPrice: 2250000000
+  holds:
+    fuel: 30000
+  requiredSkills:
+    - skill: supercapital_piloting
+      level: 1
+    - skill: symbiotic_hull
+      level: 5
+  faction: oseria
+  route: huoti
+  rankRequired: 7
+  roles:
+    - capital
+    - supercapital
+    - titan
+  moduleSizes:
+    - XXL
+  weaponDamageType: cor
+  mechanics:
+    - regen
+    - traumaSuppression
+    - xenoTissue
+    - jumpDrive
+    - superweapon
+    - supercapitalOwnership
+  params:
+    regenArmorPctPerS: 0.4
+    regenHullPctPerS: 0.2
+    traumaThresholdPct: 8
+    traumaPauseS: 6
+    intrusionTimeMult: 2
+
+# 妮拉：虫群路线 · 小型母舰
+- key: nila
+  class: frigate
+  grade: std
+  slots:
+    weapon: 2
+    active: 3
+    passive: 2
+    rig: 2
+  attributes:
+    shieldHp: 628
+    shieldRechargeTime: 300
+    armorHp: 580
+    structureHp: 483
+    energyMax: 320
+    energyRegen: 3.2
+    maxSpeed: 380
+    mass: 1250
+    agility: 1
+    alignTime: 3.5
+    warpSpeed: 6
+    lockRange: 38000
+    lockTimeBase: 1.3
+    maxLocks: 4
+    signature: 40
+    cpu: 176
+    power: 66
+    cargo: 225
+    scanStrength: 12
+    warpStability: 0
+    rigCapacity: 200
+    droneBay: 25
+    droneBandwidth: 25
+    hatchBay: 2
+  bonuses:
+    - attr: subcraftDamage
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: hatchInterval
+      op: pct
+      value: -5
+      perLevel: true
+  model: 妮拉
+  lengthM: 63
+  targetPrice: 45000
+  holds:
+    biomass: 400
+  requiredSkills:
+    - skill: frigate_piloting
+      level: 1
+    - skill: brood_theory
+      level: 1
+  faction: oseria
+  route: chongqun
+  rankRequired: 1
+  mechanics:
+    - subcraft
+  params:
+    subcraftBiomass: 20
+    subcraftLinkRangeKm: 60
+    hatchIntervalS: 10
+
+# 蒂希：虫群路线 · 骚扰母舰
+- key: dixi
+  class: destroyer
+  grade: std
+  slots:
+    weapon: 5
+    active: 3
+    passive: 2
+    rig: 2
+  attributes:
+    shieldHp: 1330
+    shieldRechargeTime: 400
+    armorHp: 1330
+    structureHp: 1150
+    energyMax: 500
+    energyRegen: 5
+    maxSpeed: 260
+    mass: 2000
+    agility: 1
+    alignTime: 4.5
+    warpSpeed: 6
+    lockRange: 48000
+    lockTimeBase: 2
+    maxLocks: 5
+    signature: 75
+    cpu: 253
+    power: 110
+    cargo: 375
+    scanStrength: 14
+    warpStability: 0
+    rigCapacity: 200
+    droneBay: 50
+    droneBandwidth: 25
+    hatchBay: 4
+  bonuses:
+    - attr: subcraftDamage
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: hatchInterval
+      op: pct
+      value: -5
+      perLevel: true
+  model: 蒂希
+  lengthM: 116
+  targetPrice: 150000
+  holds:
+    biomass: 400
+  requiredSkills:
+    - skill: destroyer_piloting
+      level: 1
+    - skill: brood_theory
+      level: 1
+  faction: oseria
+  route: chongqun
+  rankRequired: 1
+  mechanics:
+    - subcraft
+  params:
+    subcraftBiomass: 20
+    subcraftLinkRangeKm: 60
+    hatchIntervalS: 10
+
+# 茜莉亚：虫群路线 · 主力母舰
+- key: qianliya
+  class: cruiser
+  grade: std
+  slots:
+    weapon: 3
+    active: 4
+    passive: 4
+    rig: 3
+  attributes:
+    shieldHp: 4230
+    shieldRechargeTime: 500
+    armorHp: 4230
+    structureHp: 3450
+    energyMax: 1600
+    energyRegen: 12.5
+    maxSpeed: 195
+    mass: 12000
+    agility: 1
+    alignTime: 7
+    warpSpeed: 4
+    lockRange: 65000
+    lockTimeBase: 3.5
+    maxLocks: 6
+    signature: 135
+    cpu: 440
+    power: 1050
+    cargo: 500
+    scanStrength: 19
+    warpStability: 0
+    rigCapacity: 350
+    droneBay: 100
+    droneBandwidth: 50
+    hatchBay: 8
+  bonuses:
+    - attr: subcraftDamage
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: hatchInterval
+      op: pct
+      value: -5
+      perLevel: true
+  model: 茜莉亚
+  lengthM: 263
+  targetPrice: 1200000
+  holds:
+    biomass: 800
+  requiredSkills:
+    - skill: cruiser_piloting
+      level: 1
+    - skill: brood_theory
+      level: 3
+  faction: oseria
+  route: chongqun
+  rankRequired: 3
+  mechanics:
+    - subcraft
+  params:
+    subcraftBiomass: 20
+    subcraftLinkRangeKm: 60
+    hatchIntervalS: 6
+
+# 瑞洛恩：虫群路线 · 重型母舰
+- key: ruiluoen
+  class: battlecruiser
+  grade: std
+  slots:
+    weapon: 5
+    active: 4
+    passive: 4
+    rig: 3
+  attributes:
+    shieldHp: 7850
+    shieldRechargeTime: 700
+    armorHp: 7850
+    structureHp: 6900
+    energyMax: 3000
+    energyRegen: 21
+    maxSpeed: 150
+    mass: 16000
+    agility: 1
+    alignTime: 9
+    warpSpeed: 4
+    lockRange: 80000
+    lockTimeBase: 5
+    maxLocks: 7
+    signature: 285
+    cpu: 572
+    power: 1820
+    cargo: 750
+    scanStrength: 23
+    warpStability: 0
+    rigCapacity: 350
+    droneBay: 75
+    droneBandwidth: 50
+    hatchBay: 12
+  bonuses:
+    - attr: subcraftDamage
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: hatchInterval
+      op: pct
+      value: -5
+      perLevel: true
+  model: 瑞洛恩
+  lengthM: 420
+  targetPrice: 6000000
+  holds:
+    biomass: 1200
+  requiredSkills:
+    - skill: battlecruiser_piloting
+      level: 1
+    - skill: brood_theory
+      level: 3
+  faction: oseria
+  route: chongqun
+  rankRequired: 4
+  mechanics:
+    - subcraft
+  params:
+    subcraftBiomass: 20
+    subcraftLinkRangeKm: 60
+    hatchIntervalS: 5
+
+# 珂莫娜：虫群路线 · 巢舰
+- key: kemona
+  class: battleship
+  grade: std
+  slots:
+    weapon: 6
+    active: 5
+    passive: 6
+    rig: 3
+  attributes:
+    shieldHp: 13300
+    shieldRechargeTime: 900
+    armorHp: 13300
+    structureHp: 10900
+    energyMax: 6000
+    energyRegen: 35
+    maxSpeed: 110
+    mass: 100000
+    agility: 1
+    alignTime: 12.5
+    warpSpeed: 3
+    lockRange: 97000
+    lockTimeBase: 6
+    maxLocks: 8
+    signature: 400
+    cpu: 792
+    power: 16500
+    cargo: 850
+    scanStrength: 28
+    warpStability: 0
+    rigCapacity: 400
+    droneBay: 125
+    droneBandwidth: 75
+    hatchBay: 20
+  bonuses:
+    - attr: subcraftDamage
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: hatchInterval
+      op: pct
+      value: -5
+      perLevel: true
+  model: 珂莫娜
+  lengthM: 788
+  targetPrice: 18000000
+  holds:
+    biomass: 2000
+  requiredSkills:
+    - skill: battleship_piloting
+      level: 1
+    - skill: brood_theory
+      level: 3
+  faction: oseria
+  route: chongqun
+  rankRequired: 4
+  mechanics:
+    - subcraft
+  params:
+    subcraftBiomass: 20
+    subcraftLinkRangeKm: 60
+    hatchIntervalS: 4
+
+# 黛希亚：虫群路线 · 航母（母巢舰）；没有舰载机机库，用子舰代替
+- key: daixiya
+  class: carrier
+  grade: std
+  slots:
+    weapon: 3
+    active: 6
+    passive: 6
+    rig: 3
+  attributes:
+    shieldHp: 266000
+    shieldRechargeTime: 1800
+    armorHp: 362000
+    structureHp: 288000
+    energyMax: 50000
+    energyRegen: 200
+    maxSpeed: 75
+    mass: 1000000
+    agility: 1
+    alignTime: 35
+    warpSpeed: 1.5
+    lockRange: 175000
+    lockTimeBase: 12
+    maxLocks: 10
+    signature: 3200
+    cpu: 990
+    power: 572000
+    cargo: 3500
+    scanStrength: 50
+    warpStability: 0
+    rigCapacity: 400
+    hatchBay: 60
+  bonuses:
+    - attr: subcraftDamage
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: hatchInterval
+      op: pct
+      value: -5
+      perLevel: true
+  model: 黛希亚
+  lengthM: 2310
+  targetPrice: 225000000
+  holds:
+    fuel: 10000
+    biomass: 6000
+  requiredSkills:
+    - skill: capital_piloting
+      level: 1
+    - skill: brood_theory
+      level: 5
+  faction: oseria
+  route: chongqun
+  rankRequired: 6
+  roles:
+    - capital
+    - carrier
+  mechanics:
+    - subcraft
+    - jumpDrive
+  params:
+    subcraftBiomass: 20
+    subcraftLinkRangeKm: 60
+    hatchIntervalS: 2
+
+# 芙缇娅：虫群路线 · 超级航母
+- key: futiya
+  class: supercarrier
+  grade: std
+  slots:
+    weapon: 4
+    active: 7
+    passive: 7
+    rig: 3
+  attributes:
+    shieldHp: 2170000
+    shieldRechargeTime: 3600
+    armorHp: 2660000
+    structureHp: 2300000
+    energyMax: 160000
+    energyRegen: 500
+    maxSpeed: 50
+    mass: 20000000
+    agility: 1
+    alignTime: 75
+    warpSpeed: 1.2
+    lockRange: 225000
+    lockTimeBase: 20
+    maxLocks: 12
+    signature: 16000
+    cpu: 1490
+    power: 2200000
+    cargo: 12000
+    scanStrength: 75
+    warpStability: 0
+    rigCapacity: 400
+    hatchBay: 150
+  bonuses:
+    - attr: subcraftDamage
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: hatchInterval
+      op: pct
+      value: -5
+      perLevel: true
+  model: 芙缇娅
+  lengthM: 8400
+  targetPrice: 2250000000
+  holds:
+    fuel: 30000
+    biomass: 15000
+  requiredSkills:
+    - skill: supercapital_piloting
+      level: 1
+    - skill: brood_theory
+      level: 5
+  faction: oseria
+  route: chongqun
+  rankRequired: 7
+  roles:
+    - capital
+    - supercapital
+    - carrier
+  moduleSizes:
+    - XXL
+  mechanics:
+    - subcraft
+    - jumpDrive
+    - supercapitalOwnership
+  params:
+    subcraftBiomass: 20
+    subcraftLinkRangeKm: 60
+    hatchIntervalS: 1
+
+# 索薇娜：活体路线先进型 · 战列舰后勤：远程装甲修复量 +10%/级；对目标附带 10 s 再生（每秒 0.2% 装甲）
+- key: suoweina
+  class: battleship
+  grade: adv
+  upgradeOf: weilaxi
+  slots:
+    weapon: 6
+    active: 5
+    passive: 7
+    rig: 3
+  attributes:
+    shieldHp: 6580
+    shieldRechargeTime: 900
+    armorHp: 15800
+    structureHp: 13100
+    energyMax: 7800
+    energyRegen: 49
+    maxSpeed: 110
+    mass: 100000
+    agility: 1
+    alignTime: 12.5
+    warpSpeed: 3
+    lockRange: 97000
+    lockTimeBase: 6
+    maxLocks: 8
+    signature: 400
+    cpu: 871
+    power: 16500
+    cargo: 850
+    scanStrength: 28
+    warpStability: 0
+    rigCapacity: 400
+    droneBay: 125
+    droneBandwidth: 75
+  bonuses:
+    - attr: weaponDamageType:cor
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: remoteArmorAmount
+      op: pct
+      value: 10
+      perLevel: true
+  model: 索薇娜
+  lengthM: 800
+  targetPrice: 270000000
+  requiredSkills:
+    - skill: battleship_piloting
+      level: 4
+    - skill: symbiotic_hull
+      level: 3
+    - skill: remote_repair
+      level: 3
+  faction: oseria
+  route: huoti
+  rankRequired: 4
+  roles:
+    - logistics
+  mechanics:
+    - regen
+    - traumaSuppression
+    - xenoTissue
+    - remoteRepair
+    - regenTransfer
+  params:
+    regenArmorPctPerS: 0.4
+    regenHullPctPerS: 0.2
+    traumaThresholdPct: 8
+    traumaPauseS: 6
+    intrusionTimeMult: 2
+    regenTransferS: 10
+    regenTransferPctPerS: 0.2

@@ -1,0 +1,1376 @@
+# M4 任务 4c 由 tools/src/genM4Equipment.ts 生成，此后为权威数据（重新生成会覆盖手工改动）。
+# 电子战、电子支援（5.9）
+# 数值暂定：《舰船装配与战斗设计》3.2、3.5、3.7、5.4～5.12；目标价《技能与配方全表》2.3。
+# mechanics = 模拟里还没实现的机制（任务 4d），界面标“后续版本”。
+# 
+# 小型锁定干扰器：成功率 p = J / (J + 目标扫描强度)
+- key: ecm_s
+  family: ecm
+  size: S
+  slotType: active
+  grade: std
+  targetPrice: 5000
+  cpu: 30
+  power: 1
+  cycleTime: 20
+  energyCost: 10
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 1
+  mechanics:
+    - ewar
+  params:
+    optimal: 20000
+    falloff: 10000
+    jamStrength: 3
+  icon: 锁定干扰器_小型
+
+# 改进型小型锁定干扰器
+- key: ecm_s_imp
+  family: ecm
+  size: S
+  slotType: active
+  grade: imp
+  upgradeOf: ecm_s
+  targetPrice: 50000
+  cpu: 32
+  power: 1
+  cycleTime: 20
+  energyCost: 10
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 3
+  mechanics:
+    - ewar
+  params:
+    optimal: 20000
+    falloff: 10000
+    jamStrength: 3.36
+  icon: 锁定干扰器_小型
+
+# 先进型小型锁定干扰器
+- key: ecm_s_adv
+  family: ecm
+  size: S
+  slotType: active
+  grade: adv
+  upgradeOf: ecm_s_imp
+  targetPrice: 250000
+  cpu: 36
+  power: 1
+  cycleTime: 20
+  energyCost: 10
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 5
+  mechanics:
+    - ewar
+  params:
+    optimal: 20000
+    falloff: 10000
+    jamStrength: 3.75
+  icon: 锁定干扰器_小型
+
+# 小型能量瓦解器
+- key: energy_neutralizer_s
+  family: energyNeutralizer
+  size: S
+  slotType: active
+  grade: std
+  targetPrice: 5000
+  cpu: 30
+  power: 1
+  cycleTime: 12
+  energyCost: 24
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 1
+  mechanics:
+    - ewar
+  params:
+    range: 5000
+    drain: 40
+  icon: 能量瓦解器_小型
+
+# 改进型小型能量瓦解器
+- key: energy_neutralizer_s_imp
+  family: energyNeutralizer
+  size: S
+  slotType: active
+  grade: imp
+  upgradeOf: energy_neutralizer_s
+  targetPrice: 50000
+  cpu: 32
+  power: 1
+  cycleTime: 12
+  energyCost: 24
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 3
+  mechanics:
+    - ewar
+  params:
+    range: 5000
+    drain: 44.8
+  icon: 能量瓦解器_小型
+
+# 先进型小型能量瓦解器
+- key: energy_neutralizer_s_adv
+  family: energyNeutralizer
+  size: S
+  slotType: active
+  grade: adv
+  upgradeOf: energy_neutralizer_s_imp
+  targetPrice: 250000
+  cpu: 36
+  power: 1
+  cycleTime: 12
+  energyCost: 24
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 5
+  mechanics:
+    - ewar
+  params:
+    range: 5000
+    drain: 50
+  icon: 能量瓦解器_小型
+
+# 小型能量吸取器
+- key: energy_vampire_s
+  family: energyVampire
+  size: S
+  slotType: active
+  grade: std
+  targetPrice: 5000
+  cpu: 30
+  power: 1
+  cycleTime: 6
+  energyCost: 0
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 1
+  mechanics:
+    - ewar
+  params:
+    range: 5000
+    transfer: 15
+  icon: 能量吸取器_小型
+
+# 改进型小型能量吸取器
+- key: energy_vampire_s_imp
+  family: energyVampire
+  size: S
+  slotType: active
+  grade: imp
+  upgradeOf: energy_vampire_s
+  targetPrice: 50000
+  cpu: 32
+  power: 1
+  cycleTime: 6
+  energyCost: 0
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 3
+  mechanics:
+    - ewar
+  params:
+    range: 5000
+    transfer: 16.8
+  icon: 能量吸取器_小型
+
+# 先进型小型能量吸取器
+- key: energy_vampire_s_adv
+  family: energyVampire
+  size: S
+  slotType: active
+  grade: adv
+  upgradeOf: energy_vampire_s_imp
+  targetPrice: 250000
+  cpu: 36
+  power: 1
+  cycleTime: 6
+  energyCost: 0
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 5
+  mechanics:
+    - ewar
+  params:
+    range: 5000
+    transfer: 18.75
+  icon: 能量吸取器_小型
+
+# 中型锁定干扰器：成功率 p = J / (J + 目标扫描强度)
+- key: ecm_m
+  family: ecm
+  size: M
+  slotType: active
+  grade: std
+  targetPrice: 30000
+  cpu: 35
+  power: 3
+  cycleTime: 20
+  energyCost: 30
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 1
+  mechanics:
+    - ewar
+  params:
+    optimal: 30000
+    falloff: 15000
+    jamStrength: 4
+  icon: 锁定干扰器_中型
+
+# 改进型中型锁定干扰器
+- key: ecm_m_imp
+  family: ecm
+  size: M
+  slotType: active
+  grade: imp
+  upgradeOf: ecm_m
+  targetPrice: 300000
+  cpu: 37
+  power: 3
+  cycleTime: 20
+  energyCost: 30
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 3
+  mechanics:
+    - ewar
+  params:
+    optimal: 30000
+    falloff: 15000
+    jamStrength: 4.48
+  icon: 锁定干扰器_中型
+
+# 先进型中型锁定干扰器
+- key: ecm_m_adv
+  family: ecm
+  size: M
+  slotType: active
+  grade: adv
+  upgradeOf: ecm_m_imp
+  targetPrice: 1500000
+  cpu: 42
+  power: 3
+  cycleTime: 20
+  energyCost: 30
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 5
+  mechanics:
+    - ewar
+  params:
+    optimal: 30000
+    falloff: 15000
+    jamStrength: 5
+  icon: 锁定干扰器_中型
+
+# 中型能量瓦解器
+- key: energy_neutralizer_m
+  family: energyNeutralizer
+  size: M
+  slotType: active
+  grade: std
+  targetPrice: 30000
+  cpu: 35
+  power: 3
+  cycleTime: 12
+  energyCost: 120
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 1
+  mechanics:
+    - ewar
+  params:
+    range: 12000
+    drain: 200
+  icon: 能量瓦解器_中型
+
+# 改进型中型能量瓦解器
+- key: energy_neutralizer_m_imp
+  family: energyNeutralizer
+  size: M
+  slotType: active
+  grade: imp
+  upgradeOf: energy_neutralizer_m
+  targetPrice: 300000
+  cpu: 37
+  power: 3
+  cycleTime: 12
+  energyCost: 120
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 3
+  mechanics:
+    - ewar
+  params:
+    range: 12000
+    drain: 224
+  icon: 能量瓦解器_中型
+
+# 先进型中型能量瓦解器
+- key: energy_neutralizer_m_adv
+  family: energyNeutralizer
+  size: M
+  slotType: active
+  grade: adv
+  upgradeOf: energy_neutralizer_m_imp
+  targetPrice: 1500000
+  cpu: 42
+  power: 3
+  cycleTime: 12
+  energyCost: 120
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 5
+  mechanics:
+    - ewar
+  params:
+    range: 12000
+    drain: 250
+  icon: 能量瓦解器_中型
+
+# 中型能量吸取器
+- key: energy_vampire_m
+  family: energyVampire
+  size: M
+  slotType: active
+  grade: std
+  targetPrice: 30000
+  cpu: 35
+  power: 3
+  cycleTime: 6
+  energyCost: 0
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 1
+  mechanics:
+    - ewar
+  params:
+    range: 12000
+    transfer: 60
+  icon: 能量吸取器_中型
+
+# 改进型中型能量吸取器
+- key: energy_vampire_m_imp
+  family: energyVampire
+  size: M
+  slotType: active
+  grade: imp
+  upgradeOf: energy_vampire_m
+  targetPrice: 300000
+  cpu: 37
+  power: 3
+  cycleTime: 6
+  energyCost: 0
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 3
+  mechanics:
+    - ewar
+  params:
+    range: 12000
+    transfer: 67.2
+  icon: 能量吸取器_中型
+
+# 先进型中型能量吸取器
+- key: energy_vampire_m_adv
+  family: energyVampire
+  size: M
+  slotType: active
+  grade: adv
+  upgradeOf: energy_vampire_m_imp
+  targetPrice: 1500000
+  cpu: 42
+  power: 3
+  cycleTime: 6
+  energyCost: 0
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 5
+  mechanics:
+    - ewar
+  params:
+    range: 12000
+    transfer: 75
+  icon: 能量吸取器_中型
+
+# 大型锁定干扰器：成功率 p = J / (J + 目标扫描强度)
+- key: ecm_l
+  family: ecm
+  size: L
+  slotType: active
+  grade: std
+  targetPrice: 150000
+  cpu: 40
+  power: 5
+  cycleTime: 20
+  energyCost: 80
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 1
+  mechanics:
+    - ewar
+  params:
+    optimal: 40000
+    falloff: 20000
+    jamStrength: 5
+  icon: 锁定干扰器_大型
+
+# 改进型大型锁定干扰器
+- key: ecm_l_imp
+  family: ecm
+  size: L
+  slotType: active
+  grade: imp
+  upgradeOf: ecm_l
+  targetPrice: 1500000
+  cpu: 42
+  power: 5
+  cycleTime: 20
+  energyCost: 80
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 3
+  mechanics:
+    - ewar
+  params:
+    optimal: 40000
+    falloff: 20000
+    jamStrength: 5.6
+  icon: 锁定干扰器_大型
+
+# 先进型大型锁定干扰器
+- key: ecm_l_adv
+  family: ecm
+  size: L
+  slotType: active
+  grade: adv
+  upgradeOf: ecm_l_imp
+  targetPrice: 7500000
+  cpu: 48
+  power: 5
+  cycleTime: 20
+  energyCost: 80
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 5
+  mechanics:
+    - ewar
+  params:
+    optimal: 40000
+    falloff: 20000
+    jamStrength: 6.25
+  icon: 锁定干扰器_大型
+
+# 大型能量瓦解器
+- key: energy_neutralizer_l
+  family: energyNeutralizer
+  size: L
+  slotType: active
+  grade: std
+  targetPrice: 150000
+  cpu: 40
+  power: 5
+  cycleTime: 12
+  energyCost: 480
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 1
+  mechanics:
+    - ewar
+  params:
+    range: 25000
+    drain: 800
+  icon: 能量瓦解器_大型
+
+# 改进型大型能量瓦解器
+- key: energy_neutralizer_l_imp
+  family: energyNeutralizer
+  size: L
+  slotType: active
+  grade: imp
+  upgradeOf: energy_neutralizer_l
+  targetPrice: 1500000
+  cpu: 42
+  power: 5
+  cycleTime: 12
+  energyCost: 480
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 3
+  mechanics:
+    - ewar
+  params:
+    range: 25000
+    drain: 896
+  icon: 能量瓦解器_大型
+
+# 先进型大型能量瓦解器
+- key: energy_neutralizer_l_adv
+  family: energyNeutralizer
+  size: L
+  slotType: active
+  grade: adv
+  upgradeOf: energy_neutralizer_l_imp
+  targetPrice: 7500000
+  cpu: 48
+  power: 5
+  cycleTime: 12
+  energyCost: 480
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 5
+  mechanics:
+    - ewar
+  params:
+    range: 25000
+    drain: 1000
+  icon: 能量瓦解器_大型
+
+# 大型能量吸取器
+- key: energy_vampire_l
+  family: energyVampire
+  size: L
+  slotType: active
+  grade: std
+  targetPrice: 150000
+  cpu: 40
+  power: 5
+  cycleTime: 6
+  energyCost: 0
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 1
+  mechanics:
+    - ewar
+  params:
+    range: 25000
+    transfer: 250
+  icon: 能量吸取器_大型
+
+# 改进型大型能量吸取器
+- key: energy_vampire_l_imp
+  family: energyVampire
+  size: L
+  slotType: active
+  grade: imp
+  upgradeOf: energy_vampire_l
+  targetPrice: 1500000
+  cpu: 42
+  power: 5
+  cycleTime: 6
+  energyCost: 0
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 3
+  mechanics:
+    - ewar
+  params:
+    range: 25000
+    transfer: 280
+  icon: 能量吸取器_大型
+
+# 先进型大型能量吸取器
+- key: energy_vampire_l_adv
+  family: energyVampire
+  size: L
+  slotType: active
+  grade: adv
+  upgradeOf: energy_vampire_l_imp
+  targetPrice: 7500000
+  cpu: 48
+  power: 5
+  cycleTime: 6
+  energyCost: 0
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 5
+  mechanics:
+    - ewar
+  params:
+    range: 25000
+    transfer: 312.5
+  icon: 能量吸取器_大型
+
+# 传感器抑制器
+- key: sensor_dampener
+  family: sensorDampener
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 32
+  power: 2
+  cycleTime: 5
+  energyCost: 8
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 1
+  mechanics:
+    - ewar
+  params:
+    range: 30000
+    lockRange: -30
+    lockTime: 30
+  icon: 传感器抑制器
+
+# 改进型传感器抑制器
+- key: sensor_dampener_imp
+  family: sensorDampener
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: sensor_dampener
+  targetPrice: 200000
+  cpu: 34
+  power: 2
+  cycleTime: 5
+  energyCost: 8
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 3
+  mechanics:
+    - ewar
+  params:
+    range: 30000
+    lockRange: -33.6
+    lockTime: 33.6
+  icon: 传感器抑制器
+
+# 先进型传感器抑制器
+- key: sensor_dampener_adv
+  family: sensorDampener
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: sensor_dampener_imp
+  targetPrice: 1000000
+  cpu: 38
+  power: 2
+  cycleTime: 5
+  energyCost: 8
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 5
+  mechanics:
+    - ewar
+  params:
+    range: 30000
+    lockRange: -37.5
+    lockTime: 37.5
+  icon: 传感器抑制器
+
+# 火控干扰器
+- key: tracking_disruptor
+  family: trackingDisruptor
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 32
+  power: 2
+  cycleTime: 5
+  energyCost: 8
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 1
+  mechanics:
+    - ewar
+  params:
+    range: 30000
+    tracking: -30
+    weaponRange: -30
+  icon: 火控干扰器
+
+# 改进型火控干扰器
+- key: tracking_disruptor_imp
+  family: trackingDisruptor
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: tracking_disruptor
+  targetPrice: 200000
+  cpu: 34
+  power: 2
+  cycleTime: 5
+  energyCost: 8
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 3
+  mechanics:
+    - ewar
+  params:
+    range: 30000
+    tracking: -33.6
+    weaponRange: -33.6
+  icon: 火控干扰器
+
+# 先进型火控干扰器
+- key: tracking_disruptor_adv
+  family: trackingDisruptor
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: tracking_disruptor_imp
+  targetPrice: 1000000
+  cpu: 38
+  power: 2
+  cycleTime: 5
+  energyCost: 8
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 5
+  mechanics:
+    - ewar
+  params:
+    range: 30000
+    tracking: -37.5
+    weaponRange: -37.5
+  icon: 火控干扰器
+
+# 目标标记器
+- key: target_painter
+  family: targetPainter
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 30
+  power: 2
+  cycleTime: 5
+  energyCost: 8
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 1
+  mechanics:
+    - ewar
+  params:
+    range: 40000
+    signature: 30
+  icon: 目标标记器
+
+# 改进型目标标记器
+- key: target_painter_imp
+  family: targetPainter
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: target_painter
+  targetPrice: 200000
+  cpu: 32
+  power: 2
+  cycleTime: 5
+  energyCost: 8
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 3
+  mechanics:
+    - ewar
+  params:
+    range: 40000
+    signature: 33.6
+  icon: 目标标记器
+
+# 先进型目标标记器
+- key: target_painter_adv
+  family: targetPainter
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: target_painter_imp
+  targetPrice: 1000000
+  cpu: 36
+  power: 2
+  cycleTime: 5
+  energyCost: 8
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 5
+  mechanics:
+    - ewar
+  params:
+    range: 40000
+    signature: 37.5
+  icon: 目标标记器
+
+# 减速力场
+- key: webifier
+  family: webifier
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 30
+  power: 2
+  cycleTime: 5
+  energyCost: 10
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 1
+  mechanics:
+    - ewar
+  params:
+    range: 10000
+    maxSpeed: -50
+  icon: 减速力场
+
+# 改进型减速力场
+- key: webifier_imp
+  family: webifier
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: webifier
+  targetPrice: 200000
+  cpu: 32
+  power: 2
+  cycleTime: 5
+  energyCost: 10
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 3
+  mechanics:
+    - ewar
+  params:
+    range: 10000
+    maxSpeed: -56
+  icon: 减速力场
+
+# 先进型减速力场
+- key: webifier_adv
+  family: webifier
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: webifier_imp
+  targetPrice: 1000000
+  cpu: 36
+  power: 2
+  cycleTime: 5
+  energyCost: 10
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 5
+  mechanics:
+    - ewar
+  params:
+    range: 10000
+    maxSpeed: -62.5
+  icon: 减速力场
+
+# 短程跃迁抑制器
+- key: warp_scrambler
+  family: warpScrambler
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 30
+  power: 1
+  cycleTime: 5
+  energyCost: 5
+  requiredSkills:
+    - skill: interdiction
+      level: 1
+  mechanics:
+    - warpDisrupt
+  params:
+    range: 9000
+    strength: 2
+  icon: 短程跃迁抑制器
+
+# 改进型短程跃迁抑制器
+- key: warp_scrambler_imp
+  family: warpScrambler
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: warp_scrambler
+  targetPrice: 200000
+  cpu: 32
+  power: 1
+  cycleTime: 5
+  energyCost: 5
+  requiredSkills:
+    - skill: interdiction
+      level: 3
+  mechanics:
+    - warpDisrupt
+  params:
+    range: 10080
+    strength: 2
+  icon: 短程跃迁抑制器
+
+# 先进型短程跃迁抑制器
+- key: warp_scrambler_adv
+  family: warpScrambler
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: warp_scrambler_imp
+  targetPrice: 1000000
+  cpu: 36
+  power: 1
+  cycleTime: 5
+  energyCost: 5
+  requiredSkills:
+    - skill: interdiction
+      level: 5
+  mechanics:
+    - warpDisrupt
+  params:
+    range: 11250
+    strength: 2
+  icon: 短程跃迁抑制器
+
+# 远程跃迁抑制器
+- key: warp_disruptor
+  family: warpDisruptor
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 32
+  power: 2
+  cycleTime: 5
+  energyCost: 8
+  requiredSkills:
+    - skill: interdiction
+      level: 1
+  mechanics:
+    - warpDisrupt
+  params:
+    range: 24000
+    strength: 1
+  icon: 远程跃迁抑制器
+
+# 改进型远程跃迁抑制器
+- key: warp_disruptor_imp
+  family: warpDisruptor
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: warp_disruptor
+  targetPrice: 200000
+  cpu: 34
+  power: 2
+  cycleTime: 5
+  energyCost: 8
+  requiredSkills:
+    - skill: interdiction
+      level: 3
+  mechanics:
+    - warpDisrupt
+  params:
+    range: 26880
+    strength: 1
+  icon: 远程跃迁抑制器
+
+# 先进型远程跃迁抑制器
+- key: warp_disruptor_adv
+  family: warpDisruptor
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: warp_disruptor_imp
+  targetPrice: 1000000
+  cpu: 38
+  power: 2
+  cycleTime: 5
+  energyCost: 8
+  requiredSkills:
+    - skill: interdiction
+      level: 5
+  mechanics:
+    - warpDisrupt
+  params:
+    range: 30000
+    strength: 1
+  icon: 远程跃迁抑制器
+
+# 抑制场发射器：只有拦截驱逐、重型拦截能装；高安禁用
+- key: interdiction_field
+  family: interdictionField
+  size: U
+  slotType: weapon
+  grade: std
+  targetPrice: 20000
+  cpu: 40
+  power: 5
+  cycleTime: 120
+  energyCost: 50
+  limitGroup: interdictionField
+  requiredSkills:
+    - skill: interdiction
+      level: 1
+  requiresRole:
+    - interdictor
+  mechanics:
+    - warpDisrupt
+  params:
+    radius: 20000
+    durationS: 120
+    cooldownS: 120
+  icon: 抑制场发射器
+
+# 改进型抑制场发射器
+- key: interdiction_field_imp
+  family: interdictionField
+  size: U
+  slotType: weapon
+  grade: imp
+  upgradeOf: interdiction_field
+  targetPrice: 200000
+  cpu: 42
+  power: 5
+  cycleTime: 120
+  energyCost: 50
+  limitGroup: interdictionField
+  requiredSkills:
+    - skill: interdiction
+      level: 3
+  requiresRole:
+    - interdictor
+  mechanics:
+    - warpDisrupt
+  params:
+    radius: 22400
+    durationS: 120
+    cooldownS: 120
+  icon: 抑制场发射器
+
+# 先进型抑制场发射器
+- key: interdiction_field_adv
+  family: interdictionField
+  size: U
+  slotType: weapon
+  grade: adv
+  upgradeOf: interdiction_field_imp
+  targetPrice: 1000000
+  cpu: 48
+  power: 5
+  cycleTime: 120
+  energyCost: 50
+  limitGroup: interdictionField
+  requiredSkills:
+    - skill: interdiction
+      level: 5
+  requiresRole:
+    - interdictor
+  mechanics:
+    - warpDisrupt
+  params:
+    radius: 25000
+    durationS: 120
+    cooldownS: 120
+  icon: 抑制场发射器
+
+# 传感器增幅器
+- key: sensor_booster
+  family: sensorBooster
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 25
+  power: 1
+  cycleTime: 10
+  energyCost: 8
+  modifiers:
+    - attr: lockRange
+      op: pct
+      value: 25
+    - attr: lockTimeBase
+      op: pct
+      value: -20
+  requiredSkills:
+    - skill: electronics
+      level: 1
+  icon: 传感器增幅器
+
+# 改进型传感器增幅器
+- key: sensor_booster_imp
+  family: sensorBooster
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: sensor_booster
+  targetPrice: 200000
+  cpu: 26
+  power: 1
+  cycleTime: 10
+  energyCost: 8
+  modifiers:
+    - attr: lockRange
+      op: pct
+      value: 28
+    - attr: lockTimeBase
+      op: pct
+      value: -22.4
+  requiredSkills:
+    - skill: electronics
+      level: 3
+  icon: 传感器增幅器
+
+# 先进型传感器增幅器
+- key: sensor_booster_adv
+  family: sensorBooster
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: sensor_booster_imp
+  targetPrice: 1000000
+  cpu: 30
+  power: 1
+  cycleTime: 10
+  energyCost: 8
+  modifiers:
+    - attr: lockRange
+      op: pct
+      value: 31.3
+    - attr: lockTimeBase
+      op: pct
+      value: -25
+  requiredSkills:
+    - skill: electronics
+      level: 5
+  icon: 传感器增幅器
+
+# 火控计算机
+- key: tracking_computer
+  family: trackingComputer
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 25
+  power: 2
+  cycleTime: 10
+  energyCost: 8
+  modifiers:
+    - attr: weaponTracking:S
+      op: pct
+      value: 15
+    - attr: weaponTracking:M
+      op: pct
+      value: 15
+    - attr: weaponTracking:L
+      op: pct
+      value: 15
+    - attr: weaponTracking:XL
+      op: pct
+      value: 15
+  requiredSkills:
+    - skill: electronics
+      level: 1
+  mechanics:
+    - weaponRange
+  params:
+    weaponRange: 15
+  icon: 火控计算机
+
+# 改进型火控计算机
+- key: tracking_computer_imp
+  family: trackingComputer
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: tracking_computer
+  targetPrice: 200000
+  cpu: 26
+  power: 2
+  cycleTime: 10
+  energyCost: 8
+  modifiers:
+    - attr: weaponTracking:S
+      op: pct
+      value: 16.8
+    - attr: weaponTracking:M
+      op: pct
+      value: 16.8
+    - attr: weaponTracking:L
+      op: pct
+      value: 16.8
+    - attr: weaponTracking:XL
+      op: pct
+      value: 16.8
+  requiredSkills:
+    - skill: electronics
+      level: 3
+  mechanics:
+    - weaponRange
+  params:
+    weaponRange: 16.8
+  icon: 火控计算机
+
+# 先进型火控计算机
+- key: tracking_computer_adv
+  family: trackingComputer
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: tracking_computer_imp
+  targetPrice: 1000000
+  cpu: 30
+  power: 2
+  cycleTime: 10
+  energyCost: 8
+  modifiers:
+    - attr: weaponTracking:S
+      op: pct
+      value: 18.8
+    - attr: weaponTracking:M
+      op: pct
+      value: 18.8
+    - attr: weaponTracking:L
+      op: pct
+      value: 18.8
+    - attr: weaponTracking:XL
+      op: pct
+      value: 18.8
+  requiredSkills:
+    - skill: electronics
+      level: 5
+  mechanics:
+    - weaponRange
+  params:
+    weaponRange: 18.75
+  icon: 火控计算机
+
+# 抗干扰模块
+- key: eccm
+  family: eccm
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 25
+  power: 2
+  cycleTime: 10
+  energyCost: 8
+  modifiers:
+    - attr: scanStrength
+      op: pct
+      value: 30
+  requiredSkills:
+    - skill: electronics
+      level: 1
+  icon: 抗干扰模块
+
+# 改进型抗干扰模块
+- key: eccm_imp
+  family: eccm
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: eccm
+  targetPrice: 200000
+  cpu: 26
+  power: 2
+  cycleTime: 10
+  energyCost: 8
+  modifiers:
+    - attr: scanStrength
+      op: pct
+      value: 33.6
+  requiredSkills:
+    - skill: electronics
+      level: 3
+  icon: 抗干扰模块
+
+# 先进型抗干扰模块
+- key: eccm_adv
+  family: eccm
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: eccm_imp
+  targetPrice: 1000000
+  cpu: 30
+  power: 2
+  cycleTime: 10
+  energyCost: 8
+  modifiers:
+    - attr: scanStrength
+      op: pct
+      value: 37.5
+  requiredSkills:
+    - skill: electronics
+      level: 5
+  icon: 抗干扰模块
+
+# 跃迁稳定器：改进型、先进型的稳定度仍为 +1（取整），副作用不变
+- key: warp_stabilizer
+  family: warpStabilizer
+  size: U
+  slotType: passive
+  grade: std
+  targetPrice: 20000
+  cpu: 10
+  power: 1
+  modifiers:
+    - attr: warpStability
+      op: add
+      value: 1
+    - attr: lockRange
+      op: pct
+      value: -30
+  requiredSkills:
+    - skill: electronics
+      level: 1
+  mechanics:
+    - warpDisrupt
+  icon: 跃迁稳定器
+
+# 改进型跃迁稳定器
+- key: warp_stabilizer_imp
+  family: warpStabilizer
+  size: U
+  slotType: passive
+  grade: imp
+  upgradeOf: warp_stabilizer
+  targetPrice: 200000
+  cpu: 11
+  power: 1
+  modifiers:
+    - attr: warpStability
+      op: add
+      value: 1
+    - attr: lockRange
+      op: pct
+      value: -30
+  requiredSkills:
+    - skill: electronics
+      level: 3
+  mechanics:
+    - warpDisrupt
+  icon: 跃迁稳定器
+
+# 先进型跃迁稳定器
+- key: warp_stabilizer_adv
+  family: warpStabilizer
+  size: U
+  slotType: passive
+  grade: adv
+  upgradeOf: warp_stabilizer_imp
+  targetPrice: 1000000
+  cpu: 12
+  power: 1
+  modifiers:
+    - attr: warpStability
+      op: add
+      value: 1
+    - attr: lockRange
+      op: pct
+      value: -30
+  requiredSkills:
+    - skill: electronics
+      level: 5
+  mechanics:
+    - warpDisrupt
+  icon: 跃迁稳定器

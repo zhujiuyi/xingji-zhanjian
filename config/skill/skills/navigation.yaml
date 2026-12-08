@@ -1,0 +1,143 @@
+# ② 舰船操控（舰级驾驶与航行）。《成长、探索与 PvE 设计》1.3 ② + 《技能与配方全表》第 1 章（数值暂定）。
+# ship.pilot（when = 舰级）：该舰级的驾驶等级。1 级可驾驶标准型和改进型，4 级起可驾驶先进型；
+# 舰体加成（ShipType.bonuses 里 perLevel 的项）按这个等级计算（1.3 ② 末尾说明）。
+- key: basic_navigation
+  name: 基础航行
+  difficulty: 1
+  prerequisites: []
+  effects:
+    - { stat: maxSpeed, op: pct, value: 5 }
+
+- key: frigate_piloting
+  name: 护卫舰驾驶
+  difficulty: 2
+  prerequisites: [{ skill: basic_navigation, level: 2 }]
+  effects:
+    - { stat: ship.pilot, op: add, value: 1, when: frigate }
+    # 灵活度 +5% = 对准时间 −5%
+    - { stat: alignTime, op: pct, value: -5, when: frigate }
+  unlocks:
+    - { level: 1, text: 解锁护卫舰 }
+    - { level: 4, text: 可驾驶先进型护卫舰 }
+
+- key: destroyer_piloting
+  name: 驱逐舰驾驶
+  difficulty: 3
+  prerequisites: [{ skill: frigate_piloting, level: 3 }]
+  effects:
+    - { stat: ship.pilot, op: add, value: 1, when: destroyer }
+  unlocks:
+    - { level: 1, text: 解锁驱逐舰 }
+    - { level: 4, text: 可驾驶先进型驱逐舰 }
+
+- key: cruiser_piloting
+  name: 巡洋舰驾驶
+  difficulty: 5
+  prerequisites: [{ skill: destroyer_piloting, level: 3 }]
+  effects:
+    - { stat: ship.pilot, op: add, value: 1, when: cruiser }
+  unlocks:
+    - { level: 1, text: 解锁巡洋舰 }
+    - { level: 4, text: 可驾驶先进型巡洋舰 }
+
+- key: battlecruiser_piloting
+  name: 战列巡洋舰驾驶
+  difficulty: 6
+  prerequisites: [{ skill: cruiser_piloting, level: 3 }]
+  effects:
+    - { stat: ship.pilot, op: add, value: 1, when: battlecruiser }
+  unlocks:
+    - { level: 1, text: 解锁战列巡洋舰 }
+    - { level: 4, text: 可驾驶先进型战列巡洋舰 }
+
+- key: battleship_piloting
+  name: 战列舰驾驶
+  difficulty: 8
+  prerequisites: [{ skill: battlecruiser_piloting, level: 3 }]
+  effects:
+    - { stat: ship.pilot, op: add, value: 1, when: battleship }
+  unlocks:
+    - { level: 1, text: 解锁战列舰 }
+    - { level: 4, text: 可驾驶先进型战列舰 }
+
+- key: capital_piloting
+  name: 旗舰驾驶
+  difficulty: 14
+  prerequisites: [{ skill: battleship_piloting, level: 5 }, { skill: jump_navigation, level: 4 }]
+  effects:
+    - { stat: ship.pilot, op: add, value: 1, when: capital }
+  unlocks:
+    - { level: 1, text: 解锁航母、无畏舰 }
+
+- key: supercapital_piloting
+  name: 超级旗舰驾驶
+  difficulty: 16
+  prerequisites: [{ skill: capital_piloting, level: 5 }]
+  effects:
+    - { stat: ship.pilot, op: add, value: 1, when: supercapital }
+  unlocks:
+    - { level: 1, text: 解锁超级旗舰 }
+
+- key: industrial_piloting
+  name: 工业舰驾驶
+  difficulty: 3
+  prerequisites: [{ skill: basic_navigation, level: 2 }]
+  effects:
+    - { stat: ship.pilot, op: add, value: 1, when: industrial }
+    - { stat: ship.pilot, op: add, value: 1, when: mining }
+    - { stat: cargo, op: pct, value: 5, when: industrial }
+    - { stat: cargo, op: pct, value: 5, when: mining }
+  unlocks:
+    - { level: 1, text: 解锁工业舰、采矿舰、采集船、打捞船 }
+    - { level: 4, text: 可驾驶改进型工业舰、采矿舰 }
+
+- key: freighter_piloting
+  name: 货舰驾驶
+  difficulty: 10
+  prerequisites: [{ skill: industrial_piloting, level: 5 }]
+  effects:
+    - { stat: ship.pilot, op: add, value: 1, when: freighter }
+  unlocks:
+    - { level: 1, text: 解锁货舰（跳跃货舰另要跳跃航行 1） }
+
+- key: warp_tuning
+  name: 跃迁调校
+  difficulty: 2
+  prerequisites: [{ skill: basic_navigation, level: 3 }]
+  effects:
+    - { stat: warpSpeed, op: pct, value: 10 }
+
+- key: jump_navigation
+  name: 跳跃航行
+  difficulty: 8
+  prerequisites: [{ skill: battleship_piloting, level: 3 }]
+  effects:
+    - { stat: jump.range, op: pct, value: 10 }
+    - { stat: jump.fuel, op: pct, value: -10 }
+  unlocks:
+    - { level: 1, text: 解锁跳跃引擎 }
+
+- key: propulsion_operation
+  name: 推进器操作
+  difficulty: 2
+  prerequisites: [{ skill: basic_navigation, level: 2 }]
+  effects:
+    - { stat: propulsion.bonus, op: pct, value: 5 }
+
+- key: transport_piloting
+  name: 运输舰驾驶
+  difficulty: 6
+  prerequisites: [{ skill: industrial_piloting, level: 4 }]
+  effects:
+    - { stat: ship.pilot, op: add, value: 1, when: transport }
+  unlocks:
+    - { level: 1, text: 解锁运输舰（隐身型、重装型） }
+
+- key: industrial_capital_piloting
+  name: 工业旗舰驾驶
+  difficulty: 12
+  prerequisites: [{ skill: freighter_piloting, level: 3 }, { skill: jump_navigation, level: 1 }]
+  effects:
+    - { stat: ship.pilot, op: add, value: 1, when: miningCapital }
+  unlocks:
+    - { level: 1, text: 解锁矿业母舰 }

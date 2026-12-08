@@ -36,7 +36,8 @@ industry:
   remoteJumpsByLevel: [0, 0, 5, 10, 20, -1]
   # 4.7 拷贝最大次数，作为单次作业批数上限
   maxRuns:
-    ship: { frigate: 20, destroyer: 20, cruiser: 10, industrial: 10, mining: 10 }
+    # M4 任务 4 追加战巡、战列、运输、货舰、旗舰级、超级旗舰、矿业母舰（4.7）；逃生舱不能制造，占位 1
+    ship: { frigate: 20, destroyer: 20, cruiser: 10, industrial: 10, mining: 10, battlecruiser: 5, battleship: 3, transport: 10, freighter: 1, carrier: 1, dreadnought: 1, supercarrier: 1, titan: 1, miningCapital: 1, capsule: 1 }
     module: 100
 
 refine:

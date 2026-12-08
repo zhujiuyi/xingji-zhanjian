@@ -1,0 +1,141 @@
+# ⑨ 神经科学与势力路线。《成长、探索与 PvE 设计》1.3 ⑨（数值暂定）。
+# 势力路线技能：只有效忠该势力时能注入和训练（faction），注入要公民（minRank 1）；
+# 驾驶本路线专属舰要 route.pilot ≥ 1（护卫、驱逐）／3（巡洋到战列）／5（旗舰级以上），《技能与配方全表》驾驶要求对照。
+# 路线 key：玄穹 tiebi 铁壁 / yinglei 营垒；曜光 huidun 辉盾 / xiangwei 相位；
+#           奥瑟里亚 huoti 活体 / chongqun 虫群；诺摩斯 qianwang 潜网 / zhixie 智械（《舰船与装备清单》第 2 章）。
+- key: neural_adaptation
+  name: 神经适配
+  difficulty: 3
+  prerequisites: []
+  effects:
+    - { stat: implant.gradeLevel, op: add, value: 1 }
+  unlocks:
+    - { level: 1, text: 可安装基础植入体 }
+    - { level: 3, text: 可安装精制植入体 }
+    - { level: 5, text: 可安装卓越植入体 }
+
+- key: booster_tolerance
+  name: 强化耐受
+  difficulty: 2
+  prerequisites: [{ skill: neural_adaptation, level: 1 }]
+  effects:
+    - { stat: booster.sideEffect, op: pct, value: -10 }
+
+- key: cloning
+  name: 克隆学
+  difficulty: 3
+  prerequisites: [{ skill: neural_adaptation, level: 1 }]
+  effects:
+    - { stat: clone.jumpClones, op: add, value: 1 }
+
+- key: heavy_gun_hull
+  name: 重炮舰体学
+  difficulty: 4
+  faction: xuanqiong
+  minRank: 1
+  prerequisites: [{ skill: destroyer_piloting, level: 2 }]
+  effects:
+    - { stat: route.pilot, op: add, value: 1, when: tiebi }
+    - { stat: route.bonus, op: pct, value: 3, when: tiebi }
+  unlocks:
+    - { level: 1, text: 可驾驶铁壁路线护卫舰、驱逐舰 }
+    - { level: 3, text: 可驾驶铁壁路线巡洋舰至战列舰 }
+    - { level: 5, text: 可驾驶铁壁路线旗舰级以上 }
+
+- key: fortress_engineering
+  name: 要塞工程学
+  difficulty: 5
+  faction: xuanqiong
+  minRank: 1
+  prerequisites: [{ skill: destroyer_piloting, level: 2 }]
+  effects:
+    - { stat: route.pilot, op: add, value: 1, when: yinglei }
+    - { stat: route.bonus, op: pct, value: 3, when: yinglei }
+  unlocks:
+    - { level: 1, text: 可驾驶营垒路线护卫舰、驱逐舰 }
+    - { level: 3, text: 可驾驶营垒路线巡洋舰至战列舰 }
+    - { level: 5, text: 可驾驶营垒路线旗舰级以上 }
+
+- key: photonic_hull
+  name: 光能舰体学
+  difficulty: 4
+  faction: yaoguang
+  minRank: 1
+  prerequisites: [{ skill: destroyer_piloting, level: 2 }]
+  effects:
+    - { stat: route.pilot, op: add, value: 1, when: huidun }
+    - { stat: route.bonus, op: pct, value: 3, when: huidun }
+  unlocks:
+    - { level: 1, text: 可驾驶辉盾路线护卫舰、驱逐舰 }
+    - { level: 3, text: 可驾驶辉盾路线巡洋舰至战列舰 }
+    - { level: 5, text: 可驾驶辉盾路线旗舰级以上 }
+
+- key: phase_theory
+  name: 相位学
+  difficulty: 5
+  faction: yaoguang
+  minRank: 1
+  prerequisites: [{ skill: destroyer_piloting, level: 2 }]
+  effects:
+    - { stat: route.pilot, op: add, value: 1, when: xiangwei }
+    - { stat: route.bonus, op: pct, value: 3, when: xiangwei }
+  unlocks:
+    - { level: 1, text: 可驾驶相位路线护卫舰、驱逐舰 }
+    - { level: 3, text: 可驾驶相位路线巡洋舰至战列舰 }
+    - { level: 5, text: 可驾驶相位路线旗舰级以上 }
+
+- key: symbiotic_hull
+  name: 共生舰体学
+  difficulty: 4
+  faction: oseria
+  minRank: 1
+  prerequisites: [{ skill: destroyer_piloting, level: 2 }]
+  effects:
+    - { stat: route.pilot, op: add, value: 1, when: huoti }
+    - { stat: route.bonus, op: pct, value: 3, when: huoti }
+  unlocks:
+    - { level: 1, text: 可驾驶活体路线护卫舰、驱逐舰 }
+    - { level: 3, text: 可驾驶活体路线巡洋舰至战列舰 }
+    - { level: 5, text: 可驾驶活体路线旗舰级以上 }
+
+- key: brood_theory
+  name: 群孵学
+  difficulty: 5
+  faction: oseria
+  minRank: 1
+  prerequisites: [{ skill: destroyer_piloting, level: 2 }]
+  effects:
+    - { stat: route.pilot, op: add, value: 1, when: chongqun }
+    - { stat: route.bonus, op: pct, value: 3, when: chongqun }
+  unlocks:
+    - { level: 1, text: 可驾驶虫群路线护卫舰、驱逐舰 }
+    - { level: 3, text: 可驾驶虫群路线巡洋舰至战列舰 }
+    - { level: 5, text: 可驾驶虫群路线旗舰级以上 }
+
+- key: stealth_systems
+  name: 隐匿系统学
+  difficulty: 4
+  faction: nomos
+  minRank: 1
+  prerequisites: [{ skill: destroyer_piloting, level: 2 }]
+  effects:
+    - { stat: route.pilot, op: add, value: 1, when: qianwang }
+    - { stat: route.bonus, op: pct, value: 3, when: qianwang }
+  unlocks:
+    - { level: 1, text: 可驾驶潜网路线护卫舰、驱逐舰 }
+    - { level: 3, text: 可驾驶潜网路线巡洋舰至战列舰 }
+    - { level: 5, text: 可驾驶潜网路线旗舰级以上 }
+
+- key: machine_protocol
+  name: 智械协议学
+  difficulty: 5
+  faction: nomos
+  minRank: 1
+  prerequisites: [{ skill: destroyer_piloting, level: 2 }]
+  effects:
+    - { stat: route.pilot, op: add, value: 1, when: zhixie }
+    - { stat: route.bonus, op: pct, value: 3, when: zhixie }
+  unlocks:
+    - { level: 1, text: 可驾驶智械路线护卫舰、驱逐舰 }
+    - { level: 3, text: 可驾驶智械路线巡洋舰至战列舰 }
+    - { level: 5, text: 可驾驶智械路线旗舰级以上 }

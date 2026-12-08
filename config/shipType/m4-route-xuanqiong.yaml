@@ -1,0 +1,934 @@
+# M4 任务 4a / 4b 由 tools/src/genM4Equipment.ts 生成，此后为权威数据（重新生成会覆盖手工改动）。
+# 玄穹专属舰：铁壁 tiebi、营垒 yinglei（2.1）
+# 属性取《舰船装配与战斗设计》1.3 表 A、B 区间（暂定）；舰体加成 perLevel = 对应舰级驾驶技能每级；不带 perLevel 的是固有加成。
+# 专属舰：faction / route / rankRequired（发放蓝图的爵位级，势力 2.3）；同级战力约 +15%（三层血量 ×1.15、CPU 和能源 ×1.1，再叠路线修正）。
+# mechanics = 模拟里还没实现的机制（任务 4d），界面标“后续版本”；params 为机制参数。
+# 
+# 戍卒：铁壁路线 · 前线小船
+- key: shuzu
+  class: frigate
+  grade: std
+  slots:
+    weapon: 3
+    active: 3
+    passive: 3
+    rig: 2
+  attributes:
+    shieldHp: 568
+    shieldRechargeTime: 300
+    armorHp: 690
+    structureHp: 483
+    energyMax: 320
+    energyRegen: 3.2
+    maxSpeed: 323
+    mass: 1250
+    agility: 1
+    alignTime: 4.2
+    warpSpeed: 6
+    lockRange: 38000
+    lockTimeBase: 1.3
+    maxLocks: 4
+    signature: 40
+    cpu: 176
+    power: 66
+    cargo: 225
+    scanStrength: 12
+    warpStability: 0
+    rigCapacity: 200
+    droneBay: 25
+    droneBandwidth: 25
+  bonuses:
+    - attr: weaponDamageType:kin
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: armorHp
+      op: pct
+      value: 4
+      perLevel: true
+  model: 戍卒
+  lengthM: 63
+  targetPrice: 45000
+  requiredSkills:
+    - skill: frigate_piloting
+      level: 1
+    - skill: heavy_gun_hull
+      level: 1
+  faction: xuanqiong
+  route: tiebi
+  rankRequired: 1
+  mechanics:
+    - compoundArmor
+  params:
+    armorResistExp: 15
+    armorResistCor: 15
+
+# 破阵：铁壁路线 · 反小船火力平台
+- key: pozhen
+  class: destroyer
+  grade: std
+  slots:
+    weapon: 6
+    active: 2
+    passive: 3
+    rig: 2
+  attributes:
+    shieldHp: 1200
+    shieldRechargeTime: 400
+    armorHp: 1580
+    structureHp: 1150
+    energyMax: 500
+    energyRegen: 5
+    maxSpeed: 221
+    mass: 2000
+    agility: 1
+    alignTime: 5.4
+    warpSpeed: 6
+    lockRange: 48000
+    lockTimeBase: 2
+    maxLocks: 5
+    signature: 75
+    cpu: 253
+    power: 110
+    cargo: 375
+    scanStrength: 14
+    warpStability: 0
+    rigCapacity: 200
+    droneBay: 50
+    droneBandwidth: 25
+  bonuses:
+    - attr: weaponDamageType:kin
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: weaponTracking:S
+      op: pct
+      value: 5
+      perLevel: true
+  model: 破阵
+  lengthM: 116
+  targetPrice: 150000
+  requiredSkills:
+    - skill: destroyer_piloting
+      level: 1
+    - skill: heavy_gun_hull
+      level: 1
+  faction: xuanqiong
+  route: tiebi
+  rankRequired: 1
+  mechanics:
+    - compoundArmor
+  params:
+    armorResistExp: 15
+    armorResistCor: 15
+
+# 镇岳：铁壁路线 · 重装主力
+- key: zhenyue
+  class: cruiser
+  grade: std
+  slots:
+    weapon: 4
+    active: 4
+    passive: 5
+    rig: 3
+  attributes:
+    shieldHp: 3820
+    shieldRechargeTime: 500
+    armorHp: 5030
+    structureHp: 3450
+    energyMax: 1600
+    energyRegen: 12.5
+    maxSpeed: 165.8
+    mass: 12000
+    agility: 1
+    alignTime: 8.4
+    warpSpeed: 4
+    lockRange: 65000
+    lockTimeBase: 3.5
+    maxLocks: 6
+    signature: 135
+    cpu: 440
+    power: 1050
+    cargo: 500
+    scanStrength: 19
+    warpStability: 0
+    rigCapacity: 350
+    droneBay: 100
+    droneBandwidth: 50
+  bonuses:
+    - attr: weaponDamageType:kin
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: armorHp
+      op: pct
+      value: 4
+      perLevel: true
+  model: 镇岳
+  lengthM: 263
+  targetPrice: 1200000
+  requiredSkills:
+    - skill: cruiser_piloting
+      level: 1
+    - skill: heavy_gun_hull
+      level: 3
+  faction: xuanqiong
+  route: tiebi
+  rankRequired: 3
+  mechanics:
+    - compoundArmor
+  params:
+    armorResistExp: 15
+    armorResistCor: 15
+
+# 霆钧：铁壁路线 · 突击炮舰
+- key: tingjun
+  class: battlecruiser
+  grade: std
+  slots:
+    weapon: 6
+    active: 4
+    passive: 5
+    rig: 3
+  attributes:
+    shieldHp: 7100
+    shieldRechargeTime: 700
+    armorHp: 9340
+    structureHp: 6900
+    energyMax: 3000
+    energyRegen: 21
+    maxSpeed: 127.5
+    mass: 16000
+    agility: 1
+    alignTime: 10.8
+    warpSpeed: 4
+    lockRange: 80000
+    lockTimeBase: 5
+    maxLocks: 7
+    signature: 285
+    cpu: 572
+    power: 1820
+    cargo: 750
+    scanStrength: 23
+    warpStability: 0
+    rigCapacity: 350
+    droneBay: 75
+    droneBandwidth: 50
+  bonuses:
+    - attr: weaponDamageType:kin
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: armorHp
+      op: pct
+      value: 4
+      perLevel: true
+  model: 霆钧
+  lengthM: 420
+  targetPrice: 6000000
+  requiredSkills:
+    - skill: battlecruiser_piloting
+      level: 1
+    - skill: heavy_gun_hull
+      level: 3
+  faction: xuanqiong
+  route: tiebi
+  rankRequired: 4
+  mechanics:
+    - compoundArmor
+  params:
+    armorResistExp: 15
+    armorResistCor: 15
+
+# 玄甲：铁壁路线 · 阵地主力
+- key: xuanjia
+  class: battleship
+  grade: std
+  slots:
+    weapon: 8
+    active: 4
+    passive: 7
+    rig: 3
+  attributes:
+    shieldHp: 12000
+    shieldRechargeTime: 900
+    armorHp: 15800
+    structureHp: 10900
+    energyMax: 6000
+    energyRegen: 35
+    maxSpeed: 93.5
+    mass: 100000
+    agility: 1
+    alignTime: 15
+    warpSpeed: 3
+    lockRange: 97000
+    lockTimeBase: 6
+    maxLocks: 8
+    signature: 400
+    cpu: 792
+    power: 16500
+    cargo: 850
+    scanStrength: 28
+    warpStability: 0
+    rigCapacity: 400
+    droneBay: 125
+    droneBandwidth: 75
+  bonuses:
+    - attr: weaponDamageType:kin
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: armorHp
+      op: pct
+      value: 4
+      perLevel: true
+  model: 玄甲
+  lengthM: 788
+  targetPrice: 18000000
+  requiredSkills:
+    - skill: battleship_piloting
+      level: 1
+    - skill: heavy_gun_hull
+      level: 3
+  faction: xuanqiong
+  route: tiebi
+  rankRequired: 4
+  mechanics:
+    - compoundArmor
+    - anchor
+  params:
+    armorResistExp: 15
+    armorResistCor: 15
+    anchorToggleSPerLevel: -1
+
+# 镇国：铁壁路线 · 无畏舰
+- key: zhenguo
+  class: dreadnought
+  grade: std
+  slots:
+    weapon: 4
+    active: 5
+    passive: 7
+    rig: 3
+  attributes:
+    shieldHp: 240000
+    shieldRechargeTime: 1800
+    armorHp: 431000
+    structureHp: 288000
+    energyMax: 50000
+    energyRegen: 200
+    maxSpeed: 63.8
+    mass: 1000000
+    agility: 1
+    alignTime: 42
+    warpSpeed: 1.5
+    lockRange: 175000
+    lockTimeBase: 12
+    maxLocks: 10
+    signature: 3200
+    cpu: 990
+    power: 660000
+    cargo: 3500
+    scanStrength: 50
+    warpStability: 0
+    rigCapacity: 400
+  bonuses:
+    - attr: weaponDamageType:kin
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: armorHp
+      op: pct
+      value: 4
+      perLevel: true
+  model: 镇国
+  lengthM: 2310
+  targetPrice: 225000000
+  holds:
+    fuel: 10000
+  requiredSkills:
+    - skill: capital_piloting
+      level: 1
+    - skill: heavy_gun_hull
+      level: 5
+  faction: xuanqiong
+  route: tiebi
+  rankRequired: 6
+  roles:
+    - capital
+    - siege
+  weaponDamageType: kin
+  mechanics:
+    - compoundArmor
+    - jumpDrive
+    - siege
+  params:
+    armorResistExp: 15
+    armorResistCor: 15
+    siegeArmorResist: 10
+    siegeToggleS: 30
+
+# 擎天：铁壁路线 · 超级无畏
+- key: qingtian
+  class: titan
+  grade: std
+  slots:
+    weapon: 6
+    active: 6
+    passive: 8
+    rig: 3
+  attributes:
+    shieldHp: 1970000
+    shieldRechargeTime: 3600
+    armorHp: 3160000
+    structureHp: 2300000
+    energyMax: 160000
+    energyRegen: 500
+    maxSpeed: 42.5
+    mass: 20000000
+    agility: 1
+    alignTime: 90
+    warpSpeed: 1.2
+    lockRange: 225000
+    lockTimeBase: 20
+    maxLocks: 12
+    signature: 16000
+    cpu: 1490
+    power: 2200000
+    cargo: 12000
+    scanStrength: 75
+    warpStability: 0
+    rigCapacity: 400
+  bonuses:
+    - attr: weaponDamageType:kin
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: armorHp
+      op: pct
+      value: 4
+      perLevel: true
+  model: 擎天
+  lengthM: 9450
+  targetPrice: 2250000000
+  holds:
+    fuel: 30000
+  requiredSkills:
+    - skill: supercapital_piloting
+      level: 1
+    - skill: heavy_gun_hull
+      level: 5
+  faction: xuanqiong
+  route: tiebi
+  rankRequired: 7
+  roles:
+    - capital
+    - supercapital
+    - titan
+  moduleSizes:
+    - XXL
+  weaponDamageType: kin
+  mechanics:
+    - compoundArmor
+    - jumpDrive
+    - superweapon
+    - supercapitalOwnership
+  params:
+    armorResistExp: 15
+    armorResistCor: 15
+
+# 斥垒：营垒路线 · 工程侦察；没有部署舱
+- key: chilei
+  class: frigate
+  grade: std
+  slots:
+    weapon: 2
+    active: 4
+    passive: 2
+    rig: 2
+  attributes:
+    shieldHp: 658
+    shieldRechargeTime: 300
+    armorHp: 607
+    structureHp: 483
+    energyMax: 320
+    energyRegen: 3.2
+    maxSpeed: 380
+    mass: 1250
+    agility: 1
+    alignTime: 3.5
+    warpSpeed: 6
+    lockRange: 38000
+    lockTimeBase: 1.3
+    maxLocks: 4
+    signature: 40
+    cpu: 176
+    power: 66
+    cargo: 225
+    scanStrength: 12
+    warpStability: 0
+    rigCapacity: 200
+    droneBay: 25
+    droneBandwidth: 25
+  bonuses:
+    - attr: remoteArmorAmount
+      op: pct
+      value: 10
+      perLevel: true
+    - attr: alignTime
+      op: pct
+      value: -5
+      perLevel: true
+  model: 斥垒
+  lengthM: 63
+  targetPrice: 45000
+  requiredSkills:
+    - skill: frigate_piloting
+      level: 1
+    - skill: fortress_engineering
+      level: 1
+  faction: xuanqiong
+  route: yinglei
+  rankRequired: 1
+  mechanics:
+    - deploy
+    - remoteRepair
+
+# 营门：营垒路线 · 轻型筑垒
+- key: yingmen
+  class: destroyer
+  grade: std
+  slots:
+    weapon: 5
+    active: 3
+    passive: 2
+    rig: 2
+  attributes:
+    shieldHp: 1390
+    shieldRechargeTime: 400
+    armorHp: 1390
+    structureHp: 1150
+    energyMax: 500
+    energyRegen: 5
+    maxSpeed: 260
+    mass: 2000
+    agility: 1
+    alignTime: 4.5
+    warpSpeed: 6
+    lockRange: 48000
+    lockTimeBase: 2
+    maxLocks: 5
+    signature: 75
+    cpu: 253
+    power: 110
+    cargo: 375
+    scanStrength: 14
+    warpStability: 0
+    rigCapacity: 200
+    droneBay: 50
+    droneBandwidth: 25
+    deployBay: 2000
+  bonuses:
+    - attr: deployTime
+      op: pct
+      value: -8
+      perLevel: true
+    - attr: deployHp
+      op: pct
+      value: 5
+      perLevel: true
+  model: 营门
+  lengthM: 116
+  targetPrice: 150000
+  requiredSkills:
+    - skill: destroyer_piloting
+      level: 1
+    - skill: fortress_engineering
+      level: 1
+  faction: xuanqiong
+  route: yinglei
+  rankRequired: 1
+  mechanics:
+    - deploy
+  params:
+    deployMax: 1
+
+# 坚壁：营垒路线 · 主力筑垒
+- key: jianbi
+  class: cruiser
+  grade: std
+  slots:
+    weapon: 3
+    active: 5
+    passive: 4
+    rig: 3
+  attributes:
+    shieldHp: 4430
+    shieldRechargeTime: 500
+    armorHp: 4430
+    structureHp: 3450
+    energyMax: 1600
+    energyRegen: 12.5
+    maxSpeed: 195
+    mass: 12000
+    agility: 1
+    alignTime: 7
+    warpSpeed: 4
+    lockRange: 65000
+    lockTimeBase: 3.5
+    maxLocks: 6
+    signature: 135
+    cpu: 440
+    power: 1050
+    cargo: 500
+    scanStrength: 19
+    warpStability: 0
+    rigCapacity: 350
+    droneBay: 100
+    droneBandwidth: 50
+    deployBay: 5000
+  bonuses:
+    - attr: deployTime
+      op: pct
+      value: -8
+      perLevel: true
+    - attr: deployHp
+      op: pct
+      value: 5
+      perLevel: true
+  model: 坚壁
+  lengthM: 263
+  targetPrice: 1200000
+  requiredSkills:
+    - skill: cruiser_piloting
+      level: 1
+    - skill: fortress_engineering
+      level: 3
+  faction: xuanqiong
+  route: yinglei
+  rankRequired: 3
+  mechanics:
+    - deploy
+  params:
+    deployMax: 2
+
+# 烽台：营垒路线 · 前线炮兵
+- key: fengtai
+  class: battlecruiser
+  grade: std
+  slots:
+    weapon: 5
+    active: 4
+    passive: 5
+    rig: 3
+  attributes:
+    shieldHp: 8220
+    shieldRechargeTime: 700
+    armorHp: 8220
+    structureHp: 6900
+    energyMax: 3000
+    energyRegen: 21
+    maxSpeed: 150
+    mass: 16000
+    agility: 1
+    alignTime: 9
+    warpSpeed: 4
+    lockRange: 80000
+    lockTimeBase: 5
+    maxLocks: 7
+    signature: 285
+    cpu: 572
+    power: 1820
+    cargo: 750
+    scanStrength: 23
+    warpStability: 0
+    rigCapacity: 350
+    droneBay: 75
+    droneBandwidth: 50
+    deployBay: 8000
+  bonuses:
+    - attr: deployTime
+      op: pct
+      value: -8
+      perLevel: true
+    - attr: deployHp
+      op: pct
+      value: 5
+      perLevel: true
+  model: 烽台
+  lengthM: 420
+  targetPrice: 6000000
+  requiredSkills:
+    - skill: battlecruiser_piloting
+      level: 1
+    - skill: fortress_engineering
+      level: 3
+  faction: xuanqiong
+  route: yinglei
+  rankRequired: 4
+  mechanics:
+    - deploy
+  params:
+    deployMax: 3
+
+# 金汤：营垒路线 · 移动要塞
+- key: jintang
+  class: battleship
+  grade: std
+  slots:
+    weapon: 6
+    active: 6
+    passive: 6
+    rig: 3
+  attributes:
+    shieldHp: 13900
+    shieldRechargeTime: 900
+    armorHp: 13900
+    structureHp: 10900
+    energyMax: 6000
+    energyRegen: 35
+    maxSpeed: 110
+    mass: 100000
+    agility: 1
+    alignTime: 12.5
+    warpSpeed: 3
+    lockRange: 97000
+    lockTimeBase: 6
+    maxLocks: 8
+    signature: 400
+    cpu: 792
+    power: 16500
+    cargo: 850
+    scanStrength: 28
+    warpStability: 0
+    rigCapacity: 400
+    droneBay: 125
+    droneBandwidth: 75
+    deployBay: 15000
+  bonuses:
+    - attr: deployTime
+      op: pct
+      value: -8
+      perLevel: true
+    - attr: deployHp
+      op: pct
+      value: 5
+      perLevel: true
+  model: 金汤
+  lengthM: 788
+  targetPrice: 18000000
+  requiredSkills:
+    - skill: battleship_piloting
+      level: 1
+    - skill: fortress_engineering
+      level: 3
+  faction: xuanqiong
+  route: yinglei
+  rankRequired: 4
+  mechanics:
+    - deploy
+  params:
+    deployMax: 4
+
+# 行营：营垒路线 · 航母（船坞舰）；可展开前线船坞；机库 4 个中队
+- key: xingying
+  class: carrier
+  grade: std
+  slots:
+    weapon: 3
+    active: 6
+    passive: 6
+    rig: 3
+  attributes:
+    shieldHp: 278000
+    shieldRechargeTime: 1800
+    armorHp: 379000
+    structureHp: 288000
+    energyMax: 50000
+    energyRegen: 200
+    maxSpeed: 75
+    mass: 1000000
+    agility: 1
+    alignTime: 35
+    warpSpeed: 1.5
+    lockRange: 175000
+    lockTimeBase: 12
+    maxLocks: 10
+    signature: 3200
+    cpu: 990
+    power: 572000
+    cargo: 3500
+    scanStrength: 50
+    warpStability: 0
+    rigCapacity: 400
+    deployBay: 60000
+    hangarSlots: 4
+  bonuses:
+    - attr: deployTime
+      op: pct
+      value: -8
+      perLevel: true
+    - attr: deployHp
+      op: pct
+      value: 5
+      perLevel: true
+  model: 行营
+  lengthM: 2310
+  targetPrice: 225000000
+  holds:
+    fuel: 10000
+  requiredSkills:
+    - skill: capital_piloting
+      level: 1
+    - skill: fortress_engineering
+      level: 5
+  faction: xuanqiong
+  route: yinglei
+  rankRequired: 6
+  roles:
+    - capital
+    - carrier
+    - dock
+  mechanics:
+    - deploy
+    - fighters
+    - forwardDock
+    - jumpDrive
+  params:
+    deployMax: 8
+
+# 帝阙：营垒路线 · 超级航母；【补充】部署舱 120,000 m³，同时 12 个部署件；机库 8 个中队
+- key: dique
+  class: supercarrier
+  grade: std
+  slots:
+    weapon: 4
+    active: 7
+    passive: 7
+    rig: 3
+  attributes:
+    shieldHp: 2280000
+    shieldRechargeTime: 3600
+    armorHp: 2780000
+    structureHp: 2300000
+    energyMax: 160000
+    energyRegen: 500
+    maxSpeed: 50
+    mass: 20000000
+    agility: 1
+    alignTime: 75
+    warpSpeed: 1.2
+    lockRange: 225000
+    lockTimeBase: 20
+    maxLocks: 12
+    signature: 16000
+    cpu: 1490
+    power: 2200000
+    cargo: 12000
+    scanStrength: 75
+    warpStability: 0
+    rigCapacity: 400
+    deployBay: 120000
+    hangarSlots: 8
+  bonuses:
+    - attr: deployTime
+      op: pct
+      value: -8
+      perLevel: true
+    - attr: deployHp
+      op: pct
+      value: 5
+      perLevel: true
+  model: 帝阙
+  lengthM: 8400
+  targetPrice: 2250000000
+  holds:
+    fuel: 30000
+  requiredSkills:
+    - skill: supercapital_piloting
+      level: 1
+    - skill: fortress_engineering
+      level: 5
+  faction: xuanqiong
+  route: yinglei
+  rankRequired: 7
+  roles:
+    - capital
+    - supercapital
+    - carrier
+    - dock
+  moduleSizes:
+    - XXL
+  mechanics:
+    - deploy
+    - fighters
+    - forwardDock
+    - jumpDrive
+    - supercapitalOwnership
+  params:
+    deployMax: 12
+
+# 固本：营垒路线先进型 · 战列舰后勤：远程装甲修复量 +10%/级；部署舱 8,000 m³
+- key: guben
+  class: battleship
+  grade: adv
+  upgradeOf: jintang
+  slots:
+    weapon: 5
+    active: 6
+    passive: 6
+    rig: 3
+  attributes:
+    shieldHp: 13900
+    shieldRechargeTime: 900
+    armorHp: 13900
+    structureHp: 10900
+    energyMax: 7800
+    energyRegen: 49
+    maxSpeed: 110
+    mass: 100000
+    agility: 1
+    alignTime: 12.5
+    warpSpeed: 3
+    lockRange: 97000
+    lockTimeBase: 6
+    maxLocks: 8
+    signature: 400
+    cpu: 871
+    power: 16500
+    cargo: 850
+    scanStrength: 28
+    warpStability: 0
+    rigCapacity: 400
+    droneBay: 125
+    droneBandwidth: 75
+    deployBay: 8000
+  bonuses:
+    - attr: deployTime
+      op: pct
+      value: -8
+      perLevel: true
+    - attr: remoteArmorAmount
+      op: pct
+      value: 10
+      perLevel: true
+  model: 固本
+  lengthM: 800
+  targetPrice: 270000000
+  requiredSkills:
+    - skill: battleship_piloting
+      level: 4
+    - skill: fortress_engineering
+      level: 3
+    - skill: remote_repair
+      level: 3
+  faction: xuanqiong
+  route: yinglei
+  rankRequired: 4
+  roles:
+    - logistics
+  mechanics:
+    - deploy
+    - remoteRepair
+  params:
+    deployMax: 2

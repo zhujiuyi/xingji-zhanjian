@@ -1,0 +1,59 @@
+# 训练点常数（《成长、探索与 PvE 设计》1.2、1.6～1.10，数值暂定）。字段与 shared/src/config/types.ts 的 TrainingConstants 一一对应
+# （starterSkills、starterQueue 在 starter.yaml）。训练点一律整数。
+
+# 1.2 第 L 级所需 = levelBase × D × levelMult^(L−1)
+levelBase: 1000
+levelMult: 3
+# 1.2 现实时间训练速度（点/小时），每周 168,000
+realtimePerHour: 1000
+# 1.10 新手加速期：创建后 30 天内，D ≤ 5 且目标等级 ≤ 4 的技能 ×2
+newbieBoost: { days: 30, mult: 2, maxDifficulty: 5, maxLevel: 4 }
+# 1.6 空队列时闲置时间点最多存 24 小时的量；队列最多 50 项
+idleCapHours: 24
+queueMax: 50
+# 1.7 储备池上限 160,000（两周的量）、游玩积累周上限 80,000
+reserveCap: 160000
+weeklyEarnCap: 80000
+# 1.8 游戏币速训（S06）：每周最多 50,000 点；本周已购到 upTo 为止按 price 计（25 / 50 / 100 币每点，合计 275 万）
+purchase:
+  weeklyCap: 50000
+  tiers:
+    - { upTo: 20000, price: 25 }
+    - { upTo: 35000, price: 50 }
+    - { upTo: 50000, price: 100 }
+# 1.10 后来者起步点：开服天数 × 12,000，封顶 1,500,000；只能注入 D ≤ 8 且目标等级 ≤ 4 的技能
+starter: { perServerDay: 12000, cap: 1500000, maxDifficulty: 8, maxLevel: 4 }
+# 1.10 低于全服活跃中位数 60%：本周游玩上限 ×1.5、速训单价 ×0.5
+catchup: { medianRatio: 0.6, earnCapMult: 1.5, priceMult: 0.5 }
+
+# 1.7 游玩积累来源（key = shared/src/skills/types.ts 的 TrainingSource）
+#   amount 固定点数；perTier 按阶（下标 0 = 一阶）；per + amount 按量（每 per 单位给 amount 点）；range 范围；dailyCap 单项每日上限
+sources:
+  # 势力任务：一阶 600 / 二阶 1,200 / 三阶 2,500 / 四阶 4,000 / 五阶 10,000
+  mission: { perTier: [600, 1200, 2500, 4000, 10000] }
+  # 每日委托 3 个全完成，每日 1 次
+  daily: { amount: 3000, dailyCap: 3000 }
+  # 每周军令，每周 1 次
+  weekly: { amount: 5000 }
+  # 异常空间清理完毕：一级～五级
+  anomaly: { perTier: [300, 700, 1500, 3000, 5000] }
+  # 探索站点完成：一级～四级（裂隙内 ×1.5，由探索模块乘）
+  site: { perTier: [500, 1000, 2000, 3500] }
+  # 扫描定位信号每个 100，每日上限 3,000
+  scan: { amount: 100, dailyCap: 3000 }
+  # 采矿每 1,000 m³ 给 50，每日上限 3,000
+  mining: { per: 1000, amount: 50, dailyCap: 3000 }
+  # 制造、研究：每完成 1 小时工时 30（只算玩家本人开工的项目），每日上限 3,000
+  industry: { per: 1, amount: 30, dailyCap: 3000 }
+  # 交易：卖出成交额每 15 万游戏币 20，每日上限 2,000
+  trade: { per: 150000, amount: 20, dailyCap: 2000 }
+  # 运输合同：每单 300～1,500，按距离和沿途安全等级
+  courier: { range: { min: 300, max: 1500 } }
+  # PvP 击毁：对方损失价值每 15 万游戏币 50；同一受害者每天只计一次；每日上限 5,000
+  pvp: { per: 150000, amount: 50, dailyCap: 5000 }
+  # 世界事件：参与 / 主力 / 首功
+  worldEvent: { perTier: [2000, 5000, 8000] }
+  # 边境战争战役：每场 1,500～6,000，按战役评分
+  war: { range: { min: 1500, max: 6000 } }
+  # 第一次完成某种任务模板（《NPC 与任务清单》4.2），不计周上限
+  firstTemplate: { amount: 1000 }

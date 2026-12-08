@@ -1,0 +1,1113 @@
+# M4 任务 4a / 4b 由 tools/src/genM4Equipment.ts 生成，此后为权威数据（重新生成会覆盖手工改动）。
+# 通用战舰（《舰船与装备清单》1.1）：先进型职能变体、战巡、战列、旗舰级、超级旗舰；4 套势力外观（skins）
+# 属性取《舰船装配与战斗设计》1.3 表 A、B 区间（暂定）；舰体加成 perLevel = 对应舰级驾驶技能每级；不带 perLevel 的是固有加成。
+# 专属舰：faction / route / rankRequired（发放蓝图的爵位级，势力 2.3）；同级战力约 +15%（三层血量 ×1.15、CPU 和能源 ×1.1，再叠路线修正）。
+# mechanics = 模拟里还没实现的机制（任务 4d），界面标“后续版本”；params 为机制参数。
+# 
+# 钩索
+- key: gousuo
+  class: frigate
+  grade: adv
+  upgradeOf: shuttle_spear
+  slots:
+    weapon: 3
+    active: 4
+    passive: 2
+    rig: 2
+  attributes:
+    shieldHp: 572
+    shieldRechargeTime: 300
+    armorHp: 528
+    structureHp: 462
+    energyMax: 320
+    energyRegen: 3.2
+    maxSpeed: 437
+    mass: 1250
+    agility: 1
+    alignTime: 3
+    warpSpeed: 6
+    lockRange: 38000
+    lockTimeBase: 1.3
+    maxLocks: 4
+    signature: 34
+    cpu: 176
+    power: 69
+    cargo: 225
+    scanStrength: 12
+    warpStability: 0
+    rigCapacity: 200
+    droneBay: 25
+    droneBandwidth: 25
+  bonuses:
+    - attr: warpDisruptRange
+      op: pct
+      value: 10
+      perLevel: true
+    - attr: alignTime
+      op: pct
+      value: -5
+      perLevel: true
+  model: 钩索_玄穹
+  lengthM: 60
+  targetPrice: 600000
+  skins:
+    xuanqiong: 钩索_玄穹
+    yaoguang: 钩索_曜光
+    nomos: 钩索_诺摩斯
+    oseria: 钩索_奥瑟里亚
+  requiredSkills:
+    - skill: frigate_piloting
+      level: 4
+    - skill: interdiction
+      level: 3
+  roles:
+    - tackle
+  mechanics:
+    - warpDisrupt
+
+# 迷针
+- key: mizhen
+  class: frigate
+  grade: adv
+  upgradeOf: shuttle_spear
+  slots:
+    weapon: 2
+    active: 4
+    passive: 3
+    rig: 2
+  attributes:
+    shieldHp: 546
+    shieldRechargeTime: 300
+    armorHp: 504
+    structureHp: 420
+    energyMax: 416
+    energyRegen: 4.2
+    maxSpeed: 380
+    mass: 1250
+    agility: 1
+    alignTime: 3.5
+    warpSpeed: 6
+    lockRange: 38000
+    lockTimeBase: 1.3
+    maxLocks: 4
+    signature: 40
+    cpu: 200
+    power: 60
+    cargo: 225
+    scanStrength: 16
+    warpStability: 0
+    rigCapacity: 200
+    droneBay: 25
+    droneBandwidth: 25
+  bonuses:
+    - attr: ewarStrength
+      op: pct
+      value: 10
+      perLevel: true
+    - attr: ewarRange
+      op: pct
+      value: 5
+      perLevel: true
+  model: 迷针_玄穹
+  lengthM: 60
+  targetPrice: 600000
+  skins:
+    xuanqiong: 迷针_玄穹
+    yaoguang: 迷针_曜光
+    nomos: 迷针_诺摩斯
+    oseria: 迷针_奥瑟里亚
+  requiredSkills:
+    - skill: frigate_piloting
+      level: 4
+    - skill: electronic_warfare
+      level: 3
+  roles:
+    - ewar
+  mechanics:
+    - ewar
+
+# 暗烛
+- key: anzhu
+  class: frigate
+  grade: adv
+  upgradeOf: shuttle_spear
+  slots:
+    weapon: 2
+    active: 4
+    passive: 2
+    rig: 2
+  attributes:
+    shieldHp: 520
+    shieldRechargeTime: 300
+    armorHp: 480
+    structureHp: 420
+    energyMax: 320
+    energyRegen: 3.2
+    maxSpeed: 380
+    mass: 1250
+    agility: 1
+    alignTime: 3.5
+    warpSpeed: 6
+    lockRange: 45600
+    lockTimeBase: 1.3
+    maxLocks: 4
+    signature: 32
+    cpu: 176
+    power: 60
+    cargo: 225
+    scanStrength: 18
+    warpStability: 0
+    rigCapacity: 200
+    droneBay: 25
+    droneBandwidth: 25
+  bonuses:
+    - attr: cloakSpeedPenalty
+      op: pct
+      value: -10
+      perLevel: true
+    - attr: scanStrength
+      op: pct
+      value: 10
+      perLevel: true
+  model: 暗烛_玄穹
+  lengthM: 60
+  targetPrice: 600000
+  skins:
+    xuanqiong: 暗烛_玄穹
+    yaoguang: 暗烛_曜光
+    nomos: 暗烛_诺摩斯
+    oseria: 暗烛_奥瑟里亚
+  requiredSkills:
+    - skill: frigate_piloting
+      level: 4
+    - skill: cloaking
+      level: 3
+  roles:
+    - stealth
+  mechanics:
+    - cloak
+
+# 罗盘：满级探测强度 +37.5%（《成长、探索与 PvE 设计》3.2 探索舰范围内）
+- key: luopan
+  class: frigate
+  grade: adv
+  upgradeOf: shuttle_spear
+  slots:
+    weapon: 2
+    active: 4
+    passive: 3
+    rig: 2
+  attributes:
+    shieldHp: 520
+    shieldRechargeTime: 300
+    armorHp: 480
+    structureHp: 420
+    energyMax: 320
+    energyRegen: 3.2
+    maxSpeed: 380
+    mass: 1250
+    agility: 1
+    alignTime: 3.5
+    warpSpeed: 6
+    lockRange: 38000
+    lockTimeBase: 1.3
+    maxLocks: 4
+    signature: 40
+    cpu: 184
+    power: 60
+    cargo: 338
+    scanStrength: 16
+    warpStability: 0
+    rigCapacity: 200
+    droneBay: 25
+    droneBandwidth: 25
+  bonuses:
+    - attr: probeStrength
+      op: pct
+      value: 7.5
+      perLevel: true
+    - attr: probeScanTime
+      op: pct
+      value: -5
+      perLevel: true
+  model: 罗盘_玄穹
+  lengthM: 60
+  targetPrice: 600000
+  skins:
+    xuanqiong: 罗盘_玄穹
+    yaoguang: 罗盘_曜光
+    nomos: 罗盘_诺摩斯
+    oseria: 罗盘_奥瑟里亚
+  requiredSkills:
+    - skill: frigate_piloting
+      level: 4
+    - skill: astrometrics
+      level: 3
+  roles:
+    - explorer
+  mechanics:
+    - probes
+
+# 罗网：可装抑制场发射器
+- key: luowang
+  class: destroyer
+  grade: adv
+  upgradeOf: axe_halberd
+  slots:
+    weapon: 5
+    active: 3
+    passive: 2
+    rig: 2
+  attributes:
+    shieldHp: 1210
+    shieldRechargeTime: 400
+    armorHp: 1210
+    structureHp: 1100
+    energyMax: 500
+    energyRegen: 5
+    maxSpeed: 286
+    mass: 2000
+    agility: 1
+    alignTime: 4.5
+    warpSpeed: 6
+    lockRange: 48000
+    lockTimeBase: 2
+    maxLocks: 5
+    signature: 75
+    cpu: 253
+    power: 110
+    cargo: 375
+    scanStrength: 14
+    warpStability: 0
+    rigCapacity: 200
+    droneBay: 50
+    droneBandwidth: 25
+  bonuses:
+    - attr: bubbleRadius
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: maxSpeed
+      op: pct
+      value: 5
+      perLevel: true
+  model: 罗网_玄穹
+  lengthM: 110
+  targetPrice: 2000000
+  skins:
+    xuanqiong: 罗网_玄穹
+    yaoguang: 罗网_曜光
+    nomos: 罗网_诺摩斯
+    oseria: 罗网_奥瑟里亚
+  requiredSkills:
+    - skill: destroyer_piloting
+      level: 4
+    - skill: interdiction
+      level: 3
+  roles:
+    - interdictor
+    - tackle
+  mechanics:
+    - warpDisrupt
+
+# 号角：小型指挥舰
+- key: haojiao
+  class: destroyer
+  grade: adv
+  upgradeOf: axe_halberd
+  slots:
+    weapon: 5
+    active: 3
+    passive: 3
+    rig: 2
+  attributes:
+    shieldHp: 1270
+    shieldRechargeTime: 400
+    armorHp: 1270
+    structureHp: 1100
+    energyMax: 600
+    energyRegen: 5
+    maxSpeed: 260
+    mass: 2000
+    agility: 1
+    alignTime: 4.5
+    warpSpeed: 6
+    lockRange: 48000
+    lockTimeBase: 2
+    maxLocks: 5
+    signature: 75
+    cpu: 276
+    power: 115
+    cargo: 375
+    scanStrength: 14
+    warpStability: 0
+    rigCapacity: 200
+    droneBay: 50
+    droneBandwidth: 25
+  bonuses:
+    - attr: commandLinkEffect
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: commandLinkCost
+      op: pct
+      value: -10
+      perLevel: true
+  model: 号角_玄穹
+  lengthM: 110
+  targetPrice: 2000000
+  skins:
+    xuanqiong: 号角_玄穹
+    yaoguang: 号角_曜光
+    nomos: 号角_诺摩斯
+    oseria: 号角_奥瑟里亚
+  requiredSkills:
+    - skill: destroyer_piloting
+      level: 4
+    - skill: fleet_coordination
+      level: 3
+  roles:
+    - command
+  mechanics:
+    - commandLink
+
+# 回春
+- key: huichun
+  class: cruiser
+  grade: adv
+  upgradeOf: long_ji
+  slots:
+    weapon: 4
+    active: 4
+    passive: 4
+    rig: 3
+  attributes:
+    shieldHp: 3850
+    shieldRechargeTime: 500
+    armorHp: 3850
+    structureHp: 3000
+    energyMax: 2240
+    energyRegen: 18.8
+    maxSpeed: 195
+    mass: 12000
+    agility: 1
+    alignTime: 7
+    warpSpeed: 4
+    lockRange: 65000
+    lockTimeBase: 3.5
+    maxLocks: 6
+    signature: 135
+    cpu: 440
+    power: 1090
+    cargo: 500
+    scanStrength: 19
+    warpStability: 0
+    rigCapacity: 350
+    droneBay: 100
+    droneBandwidth: 50
+  bonuses:
+    - attr: remoteRepairAmount
+      op: pct
+      value: 10
+      perLevel: true
+    - attr: remoteRepairCost
+      op: pct
+      value: -10
+      perLevel: true
+  model: 回春_玄穹
+  lengthM: 250
+  targetPrice: 16000000
+  skins:
+    xuanqiong: 回春_玄穹
+    yaoguang: 回春_曜光
+    nomos: 回春_诺摩斯
+    oseria: 回春_奥瑟里亚
+  requiredSkills:
+    - skill: cruiser_piloting
+      level: 4
+    - skill: remote_repair
+      level: 3
+  roles:
+    - logistics
+  mechanics:
+    - remoteRepair
+
+# 蔽日
+- key: biri
+  class: cruiser
+  grade: adv
+  upgradeOf: long_ji
+  slots:
+    weapon: 4
+    active: 5
+    passive: 3
+    rig: 3
+  attributes:
+    shieldHp: 3500
+    shieldRechargeTime: 500
+    armorHp: 3500
+    structureHp: 3000
+    energyMax: 2080
+    energyRegen: 16.3
+    maxSpeed: 195
+    mass: 12000
+    agility: 1
+    alignTime: 7
+    warpSpeed: 4
+    lockRange: 65000
+    lockTimeBase: 3.5
+    maxLocks: 6
+    signature: 135
+    cpu: 500
+    power: 950
+    cargo: 500
+    scanStrength: 25
+    warpStability: 0
+    rigCapacity: 350
+    droneBay: 100
+    droneBandwidth: 50
+  bonuses:
+    - attr: ewarStrength
+      op: pct
+      value: 10
+      perLevel: true
+    - attr: ewarRange
+      op: pct
+      value: 10
+      perLevel: true
+  model: 蔽日_玄穹
+  lengthM: 250
+  targetPrice: 16000000
+  skins:
+    xuanqiong: 蔽日_玄穹
+    yaoguang: 蔽日_曜光
+    nomos: 蔽日_诺摩斯
+    oseria: 蔽日_奥瑟里亚
+  requiredSkills:
+    - skill: cruiser_piloting
+      level: 4
+    - skill: electronic_warfare
+      level: 3
+  roles:
+    - ewar
+  mechanics:
+    - ewar
+
+# 锁链：可装抑制场发射器
+- key: suolian
+  class: cruiser
+  grade: adv
+  upgradeOf: long_ji
+  slots:
+    weapon: 4
+    active: 5
+    passive: 3
+    rig: 3
+  attributes:
+    shieldHp: 4020
+    shieldRechargeTime: 500
+    armorHp: 4020
+    structureHp: 3300
+    energyMax: 1600
+    energyRegen: 12.5
+    maxSpeed: 195
+    mass: 12000
+    agility: 1
+    alignTime: 7
+    warpSpeed: 4
+    lockRange: 65000
+    lockTimeBase: 3.5
+    maxLocks: 6
+    signature: 135
+    cpu: 440
+    power: 1050
+    cargo: 500
+    scanStrength: 19
+    warpStability: 0
+    rigCapacity: 350
+    droneBay: 100
+    droneBandwidth: 50
+  bonuses:
+    - attr: warpDisruptRange
+      op: pct
+      value: 10
+      perLevel: true
+    - attr: hpAll
+      op: pct
+      value: 4
+      perLevel: true
+  model: 锁链_玄穹
+  lengthM: 250
+  targetPrice: 16000000
+  skins:
+    xuanqiong: 锁链_玄穹
+    yaoguang: 锁链_曜光
+    nomos: 锁链_诺摩斯
+    oseria: 锁链_奥瑟里亚
+  requiredSkills:
+    - skill: cruiser_piloting
+      level: 4
+    - skill: interdiction
+      level: 3
+  roles:
+    - interdictor
+    - tackle
+  mechanics:
+    - warpDisrupt
+
+# 无影
+- key: wuying
+  class: cruiser
+  grade: adv
+  upgradeOf: long_ji
+  slots:
+    weapon: 3
+    active: 5
+    passive: 3
+    rig: 3
+  attributes:
+    shieldHp: 3500
+    shieldRechargeTime: 500
+    armorHp: 3500
+    structureHp: 3000
+    energyMax: 1600
+    energyRegen: 12.5
+    maxSpeed: 195
+    mass: 12000
+    agility: 1
+    alignTime: 7
+    warpSpeed: 4
+    lockRange: 74800
+    lockTimeBase: 3.5
+    maxLocks: 6
+    signature: 108
+    cpu: 440
+    power: 950
+    cargo: 500
+    scanStrength: 26
+    warpStability: 0
+    rigCapacity: 350
+    droneBay: 100
+    droneBandwidth: 50
+  bonuses:
+    - attr: cloakSpeedPenalty
+      op: pct
+      value: -10
+      perLevel: true
+    - attr: probeStrength
+      op: pct
+      value: 5
+      perLevel: true
+  model: 无影_玄穹
+  lengthM: 250
+  targetPrice: 16000000
+  skins:
+    xuanqiong: 无影_玄穹
+    yaoguang: 无影_曜光
+    nomos: 无影_诺摩斯
+    oseria: 无影_奥瑟里亚
+  requiredSkills:
+    - skill: cruiser_piloting
+      level: 4
+    - skill: cloaking
+      level: 3
+  roles:
+    - stealth
+    - explorer
+  mechanics:
+    - cloak
+    - probes
+
+# 冲车
+- key: chongche
+  class: cruiser
+  grade: adv
+  upgradeOf: long_ji
+  slots:
+    weapon: 5
+    active: 4
+    passive: 4
+    rig: 3
+  attributes:
+    shieldHp: 4200
+    shieldRechargeTime: 500
+    armorHp: 4200
+    structureHp: 3450
+    energyMax: 1600
+    energyRegen: 12.5
+    maxSpeed: 195
+    mass: 12000
+    agility: 1
+    alignTime: 7
+    warpSpeed: 4
+    lockRange: 65000
+    lockTimeBase: 3.5
+    maxLocks: 6
+    signature: 122
+    cpu: 440
+    power: 1190
+    cargo: 500
+    scanStrength: 19
+    warpStability: 0
+    rigCapacity: 350
+    droneBay: 100
+    droneBandwidth: 50
+  bonuses:
+    - attr: weaponDamage:M
+      op: pct
+      value: 7.5
+      perLevel: true
+    - attr: resistAll
+      op: pct
+      value: 3
+      perLevel: true
+  model: 冲车_玄穹
+  lengthM: 250
+  targetPrice: 16000000
+  skins:
+    xuanqiong: 冲车_玄穹
+    yaoguang: 冲车_曜光
+    nomos: 冲车_诺摩斯
+    oseria: 冲车_奥瑟里亚
+  requiredSkills:
+    - skill: cruiser_piloting
+      level: 4
+    - skill: medium_weapons
+      level: 4
+  mechanics:
+    - resist
+
+# 巨弩：可装大型武器（用战列级火力换装甲）；能源按大型武器配到 11,500（超出战巡区间，为装得下 6 门大型武器）
+- key: junu
+  class: battlecruiser
+  grade: std
+  slots:
+    weapon: 6
+    active: 4
+    passive: 4
+    rig: 3
+  attributes:
+    shieldHp: 6500
+    shieldRechargeTime: 700
+    armorHp: 6500
+    structureHp: 6000
+    energyMax: 3000
+    energyRegen: 21
+    maxSpeed: 150
+    mass: 16000
+    agility: 1
+    alignTime: 9
+    warpSpeed: 4
+    lockRange: 80000
+    lockTimeBase: 5
+    maxLocks: 7
+    signature: 285
+    cpu: 520
+    power: 11500
+    cargo: 750
+    scanStrength: 23
+    warpStability: 0
+    rigCapacity: 350
+    droneBay: 75
+    droneBandwidth: 50
+  bonuses:
+    - attr: weaponDamage:L
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: shieldHp
+      op: pct
+      value: 3
+      perLevel: true
+    - attr: armorHp
+      op: pct
+      value: 3
+      perLevel: true
+  model: 巨弩_玄穹
+  lengthM: 400
+  targetPrice: 4000000
+  skins:
+    xuanqiong: 巨弩_玄穹
+    yaoguang: 巨弩_曜光
+    nomos: 巨弩_诺摩斯
+    oseria: 巨弩_奥瑟里亚
+  requiredSkills:
+    - skill: battlecruiser_piloting
+      level: 1
+    - skill: large_weapons
+      level: 1
+  moduleSizes:
+    - L
+
+# 帅旗：指挥链路效果满级 +50%
+- key: shuaiqi
+  class: battlecruiser
+  grade: adv
+  upgradeOf: junu
+  slots:
+    weapon: 5
+    active: 5
+    passive: 4
+    rig: 3
+  attributes:
+    shieldHp: 7470
+    shieldRechargeTime: 700
+    armorHp: 7470
+    structureHp: 6600
+    energyMax: 3600
+    energyRegen: 25.2
+    maxSpeed: 150
+    mass: 16000
+    agility: 1
+    alignTime: 9
+    warpSpeed: 4
+    lockRange: 80000
+    lockTimeBase: 5
+    maxLocks: 7
+    signature: 285
+    cpu: 598
+    power: 1820
+    cargo: 750
+    scanStrength: 23
+    warpStability: 0
+    rigCapacity: 350
+    droneBay: 75
+    droneBandwidth: 50
+  bonuses:
+    - attr: commandLinkEffect
+      op: pct
+      value: 10
+      perLevel: true
+  model: 帅旗_玄穹
+  lengthM: 400
+  targetPrice: 80000000
+  skins:
+    xuanqiong: 帅旗_玄穹
+    yaoguang: 帅旗_曜光
+    nomos: 帅旗_诺摩斯
+    oseria: 帅旗_奥瑟里亚
+  requiredSkills:
+    - skill: battlecruiser_piloting
+      level: 4
+    - skill: fleet_coordination
+      level: 3
+  roles:
+    - command
+  mechanics:
+    - commandLink
+
+# 砥柱
+- key: dizhu
+  class: battleship
+  grade: std
+  slots:
+    weapon: 7
+    active: 5
+    passive: 6
+    rig: 3
+  attributes:
+    shieldHp: 11000
+    shieldRechargeTime: 900
+    armorHp: 11000
+    structureHp: 9500
+    energyMax: 6000
+    energyRegen: 35
+    maxSpeed: 110
+    mass: 100000
+    agility: 1
+    alignTime: 12.5
+    warpSpeed: 3
+    lockRange: 97000
+    lockTimeBase: 6
+    maxLocks: 8
+    signature: 400
+    cpu: 720
+    power: 15000
+    cargo: 850
+    scanStrength: 28
+    warpStability: 0
+    rigCapacity: 400
+    droneBay: 125
+    droneBandwidth: 75
+  bonuses:
+    - attr: weaponDamage:L
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: hpAll
+      op: pct
+      value: 4
+      perLevel: true
+  model: 砥柱_玄穹
+  lengthM: 750
+  targetPrice: 12000000
+  skins:
+    xuanqiong: 砥柱_玄穹
+    yaoguang: 砥柱_曜光
+    nomos: 砥柱_诺摩斯
+    oseria: 砥柱_奥瑟里亚
+  requiredSkills:
+    - skill: battleship_piloting
+      level: 1
+
+# 楼船：机库 6 个中队；不能过星门，靠跳跃引擎
+- key: louchuan
+  class: carrier
+  grade: std
+  slots:
+    weapon: 4
+    active: 6
+    passive: 6
+    rig: 3
+  attributes:
+    shieldHp: 220000
+    shieldRechargeTime: 1800
+    armorHp: 300000
+    structureHp: 250000
+    energyMax: 50000
+    energyRegen: 200
+    maxSpeed: 75
+    mass: 1000000
+    agility: 1
+    alignTime: 35
+    warpSpeed: 1.5
+    lockRange: 175000
+    lockTimeBase: 12
+    maxLocks: 10
+    signature: 3200
+    cpu: 900
+    power: 520000
+    cargo: 3500
+    scanStrength: 50
+    warpStability: 0
+    rigCapacity: 400
+    hangarSlots: 6
+  bonuses:
+    - attr: fighterDamage
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: fighterHp
+      op: pct
+      value: 5
+      perLevel: true
+  model: 楼船_玄穹
+  lengthM: 2200
+  targetPrice: 150000000
+  skins:
+    xuanqiong: 楼船_玄穹
+    yaoguang: 楼船_曜光
+    nomos: 楼船_诺摩斯
+    oseria: 楼船_奥瑟里亚
+  holds:
+    fuel: 10000
+  requiredSkills:
+    - skill: capital_piloting
+      level: 1
+    - skill: fighters
+      level: 1
+  roles:
+    - capital
+    - carrier
+  mechanics:
+    - fighters
+    - jumpDrive
+
+# 霹雳：攻城主炮；炮击姿态展开、收起各 30 s（《舰船与装备清单》3.4）
+- key: pili
+  class: dreadnought
+  grade: std
+  slots:
+    weapon: 4
+    active: 5
+    passive: 7
+    rig: 3
+  attributes:
+    shieldHp: 220000
+    shieldRechargeTime: 1800
+    armorHp: 300000
+    structureHp: 250000
+    energyMax: 50000
+    energyRegen: 200
+    maxSpeed: 75
+    mass: 1000000
+    agility: 1
+    alignTime: 35
+    warpSpeed: 1.5
+    lockRange: 175000
+    lockTimeBase: 12
+    maxLocks: 10
+    signature: 3200
+    cpu: 900
+    power: 600000
+    cargo: 3500
+    scanStrength: 50
+    warpStability: 0
+    rigCapacity: 400
+  bonuses:
+    - attr: siegeDamage
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: siegeToggleTime
+      op: add
+      value: -2
+      perLevel: true
+  model: 霹雳_玄穹
+  lengthM: 2200
+  targetPrice: 150000000
+  skins:
+    xuanqiong: 霹雳_玄穹
+    yaoguang: 霹雳_曜光
+    nomos: 霹雳_诺摩斯
+    oseria: 霹雳_奥瑟里亚
+  holds:
+    fuel: 10000
+  requiredSkills:
+    - skill: capital_piloting
+      level: 1
+    - skill: siege_operations
+      level: 1
+  roles:
+    - capital
+    - siege
+  weaponDamageType: kin
+  mechanics:
+    - siege
+    - jumpDrive
+  params:
+    siegeToggleS: 30
+
+# 巨鲲：机库 12 个中队；建造和持有需公爵（4.1.1）
+- key: jukun
+  class: supercarrier
+  grade: std
+  slots:
+    weapon: 5
+    active: 7
+    passive: 7
+    rig: 3
+  attributes:
+    shieldHp: 1800000
+    shieldRechargeTime: 3600
+    armorHp: 2200000
+    structureHp: 2000000
+    energyMax: 160000
+    energyRegen: 500
+    maxSpeed: 50
+    mass: 20000000
+    agility: 1
+    alignTime: 75
+    warpSpeed: 1.2
+    lockRange: 225000
+    lockTimeBase: 20
+    maxLocks: 12
+    signature: 16000
+    cpu: 1350
+    power: 2000000
+    cargo: 12000
+    scanStrength: 75
+    warpStability: 0
+    rigCapacity: 400
+    hangarSlots: 12
+  bonuses:
+    - attr: fighterDamage
+      op: pct
+      value: 5
+      perLevel: true
+    - attr: hpAll
+      op: pct
+      value: 4
+      perLevel: true
+  model: 巨鲲_玄穹
+  lengthM: 8000
+  targetPrice: 1500000000
+  skins:
+    xuanqiong: 巨鲲_玄穹
+    yaoguang: 巨鲲_曜光
+    nomos: 巨鲲_诺摩斯
+    oseria: 巨鲲_奥瑟里亚
+  holds:
+    fuel: 30000
+  requiredSkills:
+    - skill: supercapital_piloting
+      level: 1
+    - skill: fighters
+      level: 4
+  roles:
+    - capital
+    - supercapital
+    - carrier
+  moduleSizes:
+    - XXL
+  mechanics:
+    - fighters
+    - jumpDrive
+    - supercapitalOwnership
+
+# 开天：超级主炮；建造和持有需公爵（4.1.1）
+- key: kaitian
+  class: titan
+  grade: std
+  slots:
+    weapon: 6
+    active: 6
+    passive: 8
+    rig: 3
+  attributes:
+    shieldHp: 1800000
+    shieldRechargeTime: 3600
+    armorHp: 2200000
+    structureHp: 2000000
+    energyMax: 160000
+    energyRegen: 500
+    maxSpeed: 50
+    mass: 20000000
+    agility: 1
+    alignTime: 75
+    warpSpeed: 1.2
+    lockRange: 225000
+    lockTimeBase: 20
+    maxLocks: 12
+    signature: 16000
+    cpu: 1350
+    power: 2000000
+    cargo: 12000
+    scanStrength: 75
+    warpStability: 0
+    rigCapacity: 400
+  bonuses:
+    - attr: superweaponCooldown
+      op: pct
+      value: -4
+      perLevel: true
+    - attr: hpAll
+      op: pct
+      value: 4
+      perLevel: true
+  model: 开天_玄穹
+  lengthM: 9000
+  targetPrice: 1500000000
+  skins:
+    xuanqiong: 开天_玄穹
+    yaoguang: 开天_曜光
+    nomos: 开天_诺摩斯
+    oseria: 开天_奥瑟里亚
+  holds:
+    fuel: 30000
+  requiredSkills:
+    - skill: supercapital_piloting
+      level: 1
+    - skill: superweapon_operations
+      level: 1
+  roles:
+    - capital
+    - supercapital
+    - titan
+  moduleSizes:
+    - XXL
+  weaponDamageType: kin
+  mechanics:
+    - superweapon
+    - jumpDrive
+    - supercapitalOwnership

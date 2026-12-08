@@ -3,8 +3,47 @@ import type { ErrorCode } from '../protocol/errors';
 import { BASE_RESISTS, effectiveHp } from './combat';
 import type { Modifier, ModuleSize, ModuleType, ShipAttributes, ShipClassKey, ShipType } from '../config/types';
 
-/** 舰级允许的模块尺寸（《舰船装配与战斗设计》2.7：必须与舰体允许的尺寸匹配）。 */
-export const CLASS_MODULE_SIZE: Record<ShipClassKey, ModuleSize> = { frigate: 'S', destroyer: 'S', cruiser: 'M', industrial: 'M', mining: 'M' };
+/**
+ * 舰级允许的模块尺寸（《舰船装配与战斗设计》2.7：必须与舰体允许的尺寸匹配）。
+ * M4 任务 4：战巡用中型（巨弩另可装大型武器，见 ShipType.moduleSizes）；战列、运输舰以外的大船见下表；超级旗舰用旗舰尺寸，另可装超级尺寸。
+ */
+export const CLASS_MODULE_SIZE: Record<ShipClassKey, ModuleSize> = {
+  frigate: 'S',
+  destroyer: 'S',
+  cruiser: 'M',
+  industrial: 'M',
+  mining: 'M',
+  battlecruiser: 'M',
+  battleship: 'L',
+  carrier: 'XL',
+  dreadnought: 'XL',
+  supercarrier: 'XL',
+  titan: 'XL',
+  transport: 'M',
+  freighter: 'L',
+  miningCapital: 'XL',
+  capsule: 'S',
+};
+
+/** 改装件尺寸（《舰船与装备清单》3.2：小、中、大）：护卫、驱逐小型；巡洋、战巡、工业、采矿、运输中型；战列及以上大型。 */
+export const CLASS_RIG_SIZE: Record<ShipClassKey, ModuleSize> = {
+  ...CLASS_MODULE_SIZE,
+  carrier: 'L',
+  dreadnought: 'L',
+  supercarrier: 'L',
+  titan: 'L',
+  miningCapital: 'L',
+};
+
+/** 采集船、打捞船（harvestOnly）武器槽能装的模块族（《舰船与装备清单》1.2：采集器、打捞器；打捞船自带牵引，另可装牵引光束）。 */
+export const HARVEST_ONLY_FAMILIES: readonly ModuleType['family'][] = ['miner', 'salvager', 'tractorBeam'];
+
+/** 模块尺寸是否适合舰体：通用（U）都行；改装件按 CLASS_RIG_SIZE；其余按舰级尺寸或舰体额外允许的尺寸（M4 任务 4）。 */
+export function moduleSizeAllowed(ship: Pick<ShipType, 'class' | 'moduleSizes'>, m: Pick<ModuleType, 'size' | 'slotType'>): boolean {
+  if (m.size === 'U') return true;
+  if (m.slotType === 'rig') return m.size === CLASS_RIG_SIZE[ship.class];
+  return m.size === CLASS_MODULE_SIZE[ship.class] || !!ship.moduleSizes?.includes(m.size);
+}
 
 /** 舰船最终属性 + 武器修正倍率（按尺寸）。 */
 export interface FittedShip {
@@ -27,8 +66,8 @@ export function computeShipAttributes(
   activeModules: ModuleType[] = [],
 ): FittedShip {
   const attrs: ShipAttributes = { ...ship.attributes };
-  const dmg: Record<ModuleSize, number> = { S: 1, M: 1, U: 1 };
-  const trk: Record<ModuleSize, number> = { S: 1, M: 1, U: 1 };
+  const dmg: Record<ModuleSize, number> = { S: 1, M: 1, U: 1, L: 1, XL: 1, XXL: 1 };
+  const trk: Record<ModuleSize, number> = { S: 1, M: 1, U: 1, L: 1, XL: 1, XXL: 1 };
 
   const mods: Modifier[] = [];
   for (const b of ship.bonuses) mods.push(b.perLevel ? { ...b, value: b.value * skillLevel } : b);
@@ -96,7 +135,8 @@ export function slotsFromModules(ship: ShipType, keys: string[], pack: ConfigPac
   const next: Record<SlotKind, number> = { weapon: 0, active: 0, passive: 0, rig: 0 };
   for (const k of keys) {
     const m = pack.modules[k];
-    if (!m) continue;
+    // 舱位物品（无人机、舰载机、部署件，M4）不占槽位
+    if (!m || m.slotType === 'bay') continue;
     s[m.slotType][next[m.slotType]++] = k;
   }
   return s;
@@ -114,7 +154,6 @@ export function validateFitting(ship: ShipType, slots: FittedSlots, pack: Config
   let cpu = 0;
   let power = 0;
   let propulsion = 0;
-  const size = CLASS_MODULE_SIZE[ship.class];
   for (const kind of SLOT_KINDS) {
     const list = slots[kind] ?? [];
     if (list.length > ship.slots[kind]) {
@@ -126,9 +165,9 @@ export function validateFitting(ship: ShipType, slots: FittedSlots, pack: Config
       const slot = { kind, index };
       if (!m) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'unknown' });
       if (m.slotType !== kind) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'slotType' });
-      // 采集船的武器槽只能装采集器（M2，《舰船与装备清单》1.2）
-      if (kind === 'weapon' && ship.harvestOnly && m.family !== 'miner') return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'harvestOnly' });
-      if (m.size !== 'U' && m.size !== size) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'size' });
+      // 采集船的武器槽只能装采集器（M2，《舰船与装备清单》1.2）；M4 打捞船另可装打捞器、牵引光束
+      if (kind === 'weapon' && ship.harvestOnly && !HARVEST_ONLY_FAMILIES.includes(m.family)) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'harvestOnly' });
+      if (!moduleSizeAllowed(ship, m)) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'size' });
       if (m.limitGroup === 'propulsion' && ++propulsion > 1) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'limitGroup' });
       cpu += m.cpu;
       power += m.power;

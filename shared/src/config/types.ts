@@ -11,8 +11,39 @@ import type { CorpPermission } from '../corp/types';
 export type DamageType = 'kin' | 'therm' | 'exp' | 'cor';
 export type DamageVector = Record<DamageType, number>;
 
-/** 舰级。M2 新增 industrial（工业舰）、mining（采矿舰），可装中型模块（M2 工程决定 6）。 */
-export type ShipClassKey = 'frigate' | 'destroyer' | 'cruiser' | 'industrial' | 'mining';
+/**
+ * 舰级。M2 新增 industrial（工业舰）、mining（采矿舰），可装中型模块（M2 工程决定 6）。
+ * M4 任务 4 追加：战列巡洋、战列、航母、无畏、超级航母、超级无畏、运输舰、货舰、工业旗舰（矿业母舰）、逃生舱
+ * （《舰船装配与战斗设计》1.1；名字与 formulas/military、battle 里已用的写法一致）。
+ */
+export type ShipClassKey =
+  | 'frigate'
+  | 'destroyer'
+  | 'cruiser'
+  | 'industrial'
+  | 'mining'
+  | 'battlecruiser'
+  | 'battleship'
+  | 'carrier'
+  | 'dreadnought'
+  | 'supercarrier'
+  | 'titan'
+  | 'transport'
+  | 'freighter'
+  | 'miningCapital'
+  | 'capsule';
+/**
+ * 势力技术路线（M4 任务 4，《舰船装配与战斗设计》4.2），写法与技能表 `route.pilot` 的 when 一致（tools/src/config/skills.ts 的 SKILL_ROUTES）：
+ * 玄穹 tiebi 铁壁、yinglei 营垒；曜光 huidun 辉盾、xiangwei 相位；奥瑟里亚 huoti 活体、chongqun 虫群；诺摩斯 qianwang 潜网、zhixie 智械。
+ */
+export type RouteKey = 'tiebi' | 'yinglei' | 'huidun' | 'xiangwei' | 'huoti' | 'chongqun' | 'qianwang' | 'zhixie';
+/** 科技等级（M4 任务 4，《舰船装配与战斗设计》3.7）：标准型、改进型、先进型、远古科技型；faction = 派系装备变体。 */
+export type TechGrade = 'std' | 'imp' | 'adv' | 'anc' | 'faction';
+/** 技能需求（技能 key + 等级，《技能与配方全表》第 1 章“驾驶要求对照”）。 */
+export interface SkillRequirement {
+  skill: string;
+  level: number;
+}
 /** 四大势力，按顺时针顺序（《宇宙结构与社交设计》第 0 章）。 */
 export type FactionKey = 'xuanqiong' | 'yaoguang' | 'nomos' | 'oseria';
 export const FACTIONS: FactionKey[] = ['xuanqiong', 'yaoguang', 'nomos', 'oseria'];
@@ -22,9 +53,15 @@ export const FACTION_NAME: Record<FactionKey, string> = {
   nomos: '诺摩斯',
   oseria: '奥瑟里亚',
 };
-/** 模块尺寸。U = 通用，任何舰级都能装（M2 工程决定 6）。 */
-export type ModuleSize = 'S' | 'M' | 'U';
-export type SlotType = 'weapon' | 'active' | 'passive';
+/**
+ * 模块尺寸。U = 通用，任何舰级都能装（M2 工程决定 6）。
+ * M4 任务 4 追加 L 大型、XL 旗舰、XXL 超级（《舰船与装备清单》3.1；XL 与技能表 `weaponDamage:XL` 对齐）。
+ */
+export type ModuleSize = 'S' | 'M' | 'U' | 'L' | 'XL' | 'XXL';
+/**
+ * 槽位类型。M4 任务 4 追加 rig（改装件，装在改装件槽）、bay（舱位物品：无人机、舰载机、部署件，放在对应舱位，不占槽位）。
+ */
+export type SlotType = 'weapon' | 'active' | 'passive' | 'rig' | 'bay';
 
 export interface ShipAttributes {
   shieldHp: number;
@@ -46,6 +83,24 @@ export interface ShipAttributes {
   power: number;
   /** 货舱（m³） */
   cargo: number;
+  // —— M4 任务 4 追加（《舰船装配与战斗设计》2.4、2.5；没写的按 0）——
+  /** 扫描强度（抗锁定干扰和入侵、探测隐身） */
+  scanStrength?: number;
+  /** 跃迁稳定度（默认 0） */
+  warpStability?: number;
+  /** 改装容量（改装件占用点数上限，3.3） */
+  rigCapacity?: number;
+  /** 无人机舱（m³）与控制带宽（3.4） */
+  droneBay?: number;
+  droneBandwidth?: number;
+  /** 机库：舰载机中队数（旗舰级以上） */
+  hangarSlots?: number;
+  /** 部署舱（m³，营垒）、孵化舱子舰上限（虫群）、无人舰同时放出上限（智械）——路线专属舱位，第 4 章 */
+  deployBay?: number;
+  hatchBay?: number;
+  uavBay?: number;
+  /** 入侵强度（潜网，4.2.7） */
+  intrusionStrength?: number;
 }
 
 /**
@@ -75,10 +130,33 @@ export interface ShipType {
   bound?: boolean;
   /** 按制造地势力的外观模型名 */
   skins?: Partial<Record<FactionKey, string>>;
-  /** 专用舱（m³，M2）：ore = 矿舱，只能放矿石 */
-  holds?: { ore?: number };
+  /** 专用舱（m³，M2）：ore = 矿舱，只能放矿石；M4 追加 ice 冰舱、gas 气舱、fuel 燃料舱、biomass 生物质舱、transfer 中转舱（矿业母舰） */
+  holds?: { ore?: number; ice?: number; gas?: number; fuel?: number; biomass?: number; transfer?: number };
   /** 采集船：武器槽只能装采集器（family = miner，《舰船与装备清单》1.2） */
   harvestOnly?: boolean;
+  // —— M4 任务 4 追加 ——
+  /** 科技等级（标准型 / 改进型 / 先进型职能变体） */
+  grade?: TechGrade;
+  /** 驾驶需要的技能（《技能与配方全表》“驾驶要求对照”；任务 8 接入校验） */
+  requiredSkills?: SkillRequirement[];
+  /** 势力专属舰：所属势力、路线、发放蓝图需要的爵位级（《势力爵位与领地系统》2.3、3.4：公民 1 护卫驱逐、男爵 3 巡洋、子爵 4 战巡战列、侯爵 6 旗舰级、公爵 7 超级旗舰） */
+  faction?: FactionKey;
+  route?: RouteKey;
+  rankRequired?: number;
+  /** 职能标签：模块的 requiresRole 按它校验（interdictor 拦截、ewar 电子战、stealth 隐身、explorer 探索、command 指挥、logistics 后勤、siege 无畏、carrier 航母、jump 跳跃引擎…） */
+  roles?: string[];
+  /** 除舰级默认尺寸外还能装的模块尺寸（巨弩装大型武器、超级旗舰装超级尺寸） */
+  moduleSizes?: ModuleSize[];
+  /** 不能被玩家驾驶（智械无人舰 NA-U1、NA-U2，4.2.8） */
+  npcOnly?: boolean;
+  /** 用到的、模拟里还没实现的机制（界面标“后续版本”，任务 4d 补齐） */
+  mechanics?: string[];
+  /** 机制参数（路线固有机制、子舰、无人舰、部署件上限、跳跃距离等，单位见各配置注释） */
+  params?: Record<string, number>;
+  /** 改进型、先进型的配方要消耗的低一级成品 key（《技能与配方全表》2.2） */
+  upgradeOf?: string;
+  /** 攻城主炮、超级主炮的伤害类型跟舰体（《舰船与装备清单》3.2；通用型为动能） */
+  weaponDamageType?: DamageType;
 }
 
 export interface MissileSpec {
@@ -88,7 +166,78 @@ export interface MissileSpec {
   explosionVelocity: number;
 }
 
-export type ModuleFamily = 'turret' | 'missile' | 'shieldExtender' | 'armorPlate' | 'afterburner' | 'miner';
+/**
+ * 模块族。M4 任务 4 追加的族（《舰船与装备清单》3.2、3.3；《舰船装配与战斗设计》3.5）里，现有模拟只认识
+ * turret、missile、miner（按 harvest 产量）和“被动在线 / 主动激活期间生效的修正器”；其余族的专门规则在任务 4d 实现，
+ * 配置里用 ModuleType.mechanics 标出。
+ */
+export type ModuleFamily =
+  | 'turret'
+  | 'missile'
+  | 'shieldExtender'
+  | 'armorPlate'
+  | 'afterburner'
+  | 'miner'
+  // 防御、推进
+  | 'hullReinforcer'
+  | 'resistCoating'
+  | 'shieldBooster'
+  | 'armorRepairer'
+  | 'adaptiveHardener'
+  | 'damageControl'
+  | 'microwarpdrive'
+  | 'inertialStabilizer'
+  // 电子战、电子支援
+  | 'ecm'
+  | 'energyNeutralizer'
+  | 'energyVampire'
+  | 'sensorDampener'
+  | 'trackingDisruptor'
+  | 'targetPainter'
+  | 'webifier'
+  | 'warpScrambler'
+  | 'warpDisruptor'
+  | 'interdictionField'
+  | 'sensorBooster'
+  | 'trackingComputer'
+  | 'eccm'
+  | 'warpStabilizer'
+  // 工程、伤害增幅、采集、扫描
+  | 'remoteShield'
+  | 'remoteArmor'
+  | 'remoteHull'
+  | 'remoteEnergy'
+  | 'capBooster'
+  | 'commandLink'
+  | 'cloak'
+  | 'scanPulse'
+  | 'tractorBeam'
+  | 'salvager'
+  | 'jumpDrive'
+  | 'jumpBeacon'
+  | 'damageAmp'
+  | 'miningUpgrade'
+  | 'probeLauncher'
+  | 'onboardScanner'
+  | 'cargoScanner'
+  | 'shipScanner'
+  | 'hackingModule'
+  | 'relicAnalyzer'
+  // 改装件、舱位物品
+  | 'rig'
+  | 'drone'
+  | 'fighter'
+  | 'deployable'
+  // 旗舰级武器、路线专属
+  | 'superweapon'
+  | 'anchorBrace'
+  | 'shieldOvercharger'
+  | 'phaseBlink'
+  | 'phaseEvade'
+  | 'devourer'
+  | 'resonanceGland'
+  | 'coherentCloak'
+  | 'intrusionLink';
 
 export interface ModuleType {
   key: string;
@@ -108,10 +257,47 @@ export interface ModuleType {
   /** 在线（被动）或激活期间（主动）作用在舰船上的修正器。 */
   modifiers?: Modifier[];
   basePrice: number;
-  /** 同类限装 1 个（推进器，《舰船与装备清单》3.1） */
-  limitGroup?: 'propulsion';
-  /** 采集器（M2）：每循环基础产量 m³、射程 m */
-  harvest?: { m3: number; range: number };
+  /**
+   * 同类限装 1 个（推进器，《舰船与装备清单》3.1）。M4 追加：隐身装置、损管单元、抑制场发射器、跳跃引擎（3.1 同类限装）。
+   * 现有装配校验只认 propulsion，其余由构建校验和任务 4d / 8 接入。
+   */
+  limitGroup?: 'propulsion' | 'cloak' | 'damageControl' | 'interdictionField' | 'jumpDrive';
+  /** 采集器（M2）：每循环基础产量 m³、射程 m；M4 追加 kind（ore 采矿、deep 深层采矿只采稀有矿、ice 采冰、gas 采气，缺省 ore） */
+  harvest?: { m3: number; range: number; kind?: 'ore' | 'deep' | 'ice' | 'gas' };
+  // —— M4 任务 4 追加 ——
+  /** 科技等级 */
+  grade?: TechGrade;
+  /** 改进型、先进型、远古科技型的配方要消耗的低一级成品 key；派系变体对应的标准型 key */
+  upgradeOf?: string;
+  /** 装备需要的技能（任务 8 接入装配校验） */
+  requiredSkills?: SkillRequirement[];
+  /**
+   * 装在这些舰型上时不检查 requiredSkills（用户拍板：新手舰「启程」标准装配的小型速射炮免技能，三个背景都能直接开火；
+   * 换装其他小型武器、或把小型速射炮装到别的船上仍按 requiredSkills 校验）。任务 8 按它实现。
+   */
+  skillFreeOn?: string[];
+  /** 路线专属装备 / 派系装备变体：限本势力效忠者；rankRequired = 随哪一级专属舰蓝图发放（势力 2.3） */
+  faction?: FactionKey;
+  route?: RouteKey;
+  rankRequired?: number;
+  /** 派系装备变体的派系名（《舰船与装备清单》3.5） */
+  sect?: string;
+  /** 只有带其中某个职能标签（ShipType.roles）的舰体能装：抑制场发射器、隐身装置、指挥链路、攻城主炮等 */
+  requiresRole?: string[];
+  /** 不能装在这些职能标签的舰体上（锚定支架、相位瞬移器不能装旗舰级：capital） */
+  forbidRole?: string[];
+  /** 用到的、模拟里还没实现的机制（界面标“后续版本”，任务 4d 补齐） */
+  mechanics?: string[];
+  /** 机制参数（射程、强度、修复量、持续时间等；单位 m、s、点，见各配置注释） */
+  params?: Record<string, number>;
+  /** 图标文件名（`素材/图标/装备/`），缺省按中文名推导（configBuilder 的 moduleIconName） */
+  icon?: string;
+  /** 物品体积（m³），缺省按尺寸（部署件等按 4.2.2 单独写） */
+  volume?: number;
+  /** 舱位物品（slotType = bay）放在哪个舱：drone 无人机舱、hangar 机库、deploy 部署舱 */
+  bay?: 'drone' | 'hangar' | 'deploy';
+  /** 改装件占用的改装容量点数（slotType = rig） */
+  rigCost?: number;
 }
 
 /** M4 追加 skillbook（技能书，任务 2）、implant（植入体，任务 4c）。 */
@@ -136,6 +322,33 @@ export interface ItemType {
   npcTrade: 'buySell' | 'buyOnly' | 'none';
   /** 能否上市场和合同（绑定物品、密封货箱为 false） */
   tradable: boolean;
+  /** 植入体（category = implant，M4 任务 4c） */
+  implant?: ImplantSpec;
+  /** 只限该势力效忠者持有（专属舰、路线专属装备、派系变体、势力套装植入体，M4 任务 4） */
+  faction?: FactionKey;
+}
+
+/**
+ * 植入体（《成长、探索与 PvE 设计》2.1～2.3、《舰船与装备清单》第 4 章；M4 只做学识类效果和死亡丢失规则需要的字段，
+ * 其余槽位的效果照实写在 effects 里，等后续接入）。
+ */
+export interface ImplantSpec {
+  /** 槽位 1～6：学识、战斗、操控、专业、指挥、套装核心 */
+  slot: number;
+  /** 档位：基础 / 精制 / 卓越（套装部件按精制计） */
+  grade: 'basic' | 'refined' | 'superior';
+  /** 安装需要「神经适配」等级（基础 1、精制 3、卓越 5） */
+  neuralLevel: number;
+  /** 效果：stat、when 写法同技能效果（学识类 `training.speed`，百分比） */
+  effects: { stat: string; value: number; when?: string }[];
+  /** 套装 key（2～6 号槽的套装部件） */
+  set?: string;
+  /** 套装核心：凑齐 setPieces 件（含核心）触发的套装效果 */
+  setBonus?: { pieces: number; effects: { stat: string; value: number; when?: string }[] };
+  /** 逃生舱在低安及以外被毁时是否销毁（新手套件 false，2.3） */
+  lostOnDeath: boolean;
+  /** 销毁时完整掉进逃生舱残骸的概率（2.3：20%） */
+  dropChance: number;
 }
 
 /** 制造配方（《技能与配方全表》2.1、2.2；《经济与产业设计》4.1）。 */
@@ -274,6 +487,10 @@ export interface Fitting {
   key: string;
   shipType: string;
   modules: string[];
+  /** 改装件（M4 任务 4；改装件槽，modules 里只放武器、主动、被动） */
+  rigs?: string[];
+  /** 舱位物品（M4 任务 4）：无人机、舰载机中队、部署件 key → 数量 */
+  bays?: Record<string, number>;
 }
 
 export type CrewGrade = 'recruit' | 'regular' | 'veteran' | 'elite';
@@ -441,6 +658,8 @@ export interface FactionConstants {
   /** 按爵位的雇佣档；平民、公民按“护卫”档 × commonerRatio（M4 工程决定 3） */
   hireTiers: HireTier[];
   commonerHireRatio: number;
+  /** 各爵位的主要解锁（3.4、5.4，势力窗口列出；later = “后续版本”；任务 3 追加） */
+  rankUnlocks?: { rank: number; text: string; later?: boolean }[];
 }
 
 /** 首次指引卡的一步（《NPC 与任务清单》4.2、4.3 最后一列） */
@@ -476,6 +695,10 @@ export interface MissionTemplateDef {
   params?: Record<string, unknown>;
   /** M4a 还不能正式做（依赖探索，任务 12 说明）：界面标“后续版本”，故事线里用“前往并停留”代替 */
   later?: boolean;
+  /** 任务名“动作：对象”里的对象名候选（任务 3 追加） */
+  targets?: string[];
+  /** 开场白第 2、3 句的候选（交代目标、注意事项，4.5；占位见 tools/src/config/content.ts 的 MISSION_PLACEHOLDERS，任务 3 追加） */
+  briefing?: { goal: string[]; caution: string[] };
 }
 
 /** 任务通用常数（任务 3；《成长、探索与 PvE 设计》5.1～5.3，《NPC 与任务清单》4.1、4.2） */
@@ -563,6 +786,9 @@ export interface StoryTaskDef {
   branch?: { key: string; text: string; title?: string }[];
   /** M4a 用“前往并停留”代替的探索类目标（任务 12 说明） */
   simplified?: boolean;
+  /** simplified 时 M4a 显示的目标文本（带“简化目标”标注）和停留秒数（任务 3 追加） */
+  simplifiedGoal?: string;
+  simplifiedStayS?: number;
 }
 
 /** 故事线的一章（`config/storyline/`，任务 3；key = `${faction}_${chapter}`） */
@@ -578,6 +804,10 @@ export interface StoryChapterDef {
   /** 章节称号 */
   titleReward: string;
   tasks: StoryTaskDef[];
+  /** 代理人所在地点类型（同 StoryTaskDef.location，第 1 章都在新手星系；任务 3 追加） */
+  agentLocation?: string;
+  /** 本阶段不开放（第 2～5 章，界面显示“后续版本”；任务 3 追加） */
+  later?: boolean;
 }
 
 /** 掉落条目（《技能与配方全表》第 3 章的写法） */
@@ -603,6 +833,8 @@ export interface ExplorationSiteTemplate {
   resources?: { typeKey: string; units: number }[];
   /** 首领掉落、追踪线索概率（战斗点） */
   boss?: { npc: string; loot: LootEntry[]; clueChance: number };
+  /** 站点显示名候选（定位后显示，如“废弃数据中继”；任务 3 追加） */
+  names?: string[];
 }
 
 /** 信号刷新与扫描常数（任务 3；《成长、探索与 PvE 设计》3.1、3.2、3.4、3.5，《宇宙结构与社交设计》7.2） */
@@ -678,6 +910,38 @@ export interface CorpConfig {
   roles: CorpRolePreset[];
 }
 
+/** 教程链的一步（`config/mission/tutorial.yaml`，任务 3 追加；《成长、探索与 PvE 设计》6.2，M4 拍板 5） */
+export interface TutorialStepDef {
+  /** 1～22 */
+  step: number;
+  /** 步骤键（完成条件由任务 14 按 key 判定，如 `wake`、`undock`、`mine`） */
+  key: string;
+  title: string;
+  /** 要做什么 */
+  text: string;
+  /** 学到什么 */
+  learn: string;
+  contribution: number;
+  trainingPoints: number;
+  /** 游戏币奖励（F02） */
+  coins?: number;
+  /** 物品奖励（bound = 绑定，不能交易） */
+  items?: { typeKey: string; quantity: number; bound?: boolean }[];
+  /** 完成后升到的爵位级（第 22 步升公民 1） */
+  rankUp?: number;
+  /** 完成条件的参数（采集 1,000 m³、击毁 3 个靶机等） */
+  params?: Record<string, unknown>;
+}
+
+/** NPC 模板消息（`config/agent/messages.yaml`，任务 3 追加；《故事线任务脚本》第 5 章）。占位用中文 `{势力名}{星球名}{玩家名}{星系名}{据点名}{编号}` */
+export interface NpcMessageDef {
+  event: string;
+  /** 频道：local / faction / private */
+  channels: string[];
+  /** 按说话方：四个势力，或 unflagged（无旗者） */
+  lines: Partial<Record<FactionKey | 'unflagged', string[]>>;
+}
+
 export interface ConfigPack {
   version: string;
   ships: Record<string, ShipType>;
@@ -720,6 +984,10 @@ export interface ConfigPack {
   signals: SignalConstants;
   /** 军团常数与预设职位 */
   corp: CorpConfig;
+  /** 教程链 22 步（任务 3 追加，任务 14 用） */
+  tutorial?: TutorialStepDef[];
+  /** NPC 模板消息库（任务 3 追加） */
+  npcMessages?: NpcMessageDef[];
   /** 星图版本（星图数据包单独输出，客户端握手时一起比对） */
   mapVersion: string;
 }

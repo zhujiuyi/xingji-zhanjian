@@ -1,0 +1,1595 @@
+# M4 任务 4c 植入体（物品分类 implant；《舰船与装备清单》第 4 章、《成长、探索与 PvE 设计》2.1～2.3），由 tools/src/genM4Equipment.ts 生成。
+# 本阶段只实现学识类效果（training.speed）和死亡丢失规则（lostOnDeath、dropChance、bound）；其余效果照实写，后续接入。
+# neuralLevel = 需要「神经适配」等级（基础 1、精制 3、卓越 5）；faction = 只限该势力效忠者安装；不在 itemType 根目录，构建工具单独读取。
+# 
+# 基础明识
+- key: implant_mingshi_basic
+  icon: 植入体_学识_人类
+  basePrice: 300000
+  slot: 1
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: training.speed
+      value: 3
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制明识
+- key: implant_mingshi_refined
+  icon: 植入体_学识_人类
+  basePrice: 3000000
+  slot: 1
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: training.speed
+      value: 6
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越明识
+- key: implant_mingshi_superior
+  icon: 植入体_学识_人类
+  basePrice: 9000000
+  slot: 1
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: training.speed
+      value: 10
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础明识（新手）：新手套件：绑定，不会丢失
+- key: implant_mingshi_starter
+  icon: 植入体_学识_人类
+  basePrice: 300000
+  slot: 1
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: training.speed
+      value: 3
+  lostOnDeath: false
+  dropChance: 0
+  bound: true
+
+# 基础动能准星
+- key: implant_zhunxing_kin_basic
+  icon: 植入体_战斗_人类
+  basePrice: 150000
+  slot: 2
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: implant.weaponTracking
+      value: 2
+      when: kinetic
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制动能准星
+- key: implant_zhunxing_kin_refined
+  icon: 植入体_战斗_人类
+  basePrice: 2500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponTracking
+      value: 4
+      when: kinetic
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越动能准星
+- key: implant_zhunxing_kin_superior
+  icon: 植入体_战斗_人类
+  basePrice: 7500000
+  slot: 2
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: implant.weaponTracking
+      value: 6
+      when: kinetic
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础能量准星
+- key: implant_zhunxing_energy_basic
+  icon: 植入体_战斗_人类
+  basePrice: 150000
+  slot: 2
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: implant.weaponTracking
+      value: 2
+      when: energy
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制能量准星
+- key: implant_zhunxing_energy_refined
+  icon: 植入体_战斗_人类
+  basePrice: 2500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponTracking
+      value: 4
+      when: energy
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越能量准星
+- key: implant_zhunxing_energy_superior
+  icon: 植入体_战斗_人类
+  basePrice: 7500000
+  slot: 2
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: implant.weaponTracking
+      value: 6
+      when: energy
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础导弹准星
+- key: implant_zhunxing_missile_basic
+  icon: 植入体_战斗_人类
+  basePrice: 150000
+  slot: 2
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: implant.weaponTracking
+      value: 2
+      when: missile
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制导弹准星
+- key: implant_zhunxing_missile_refined
+  icon: 植入体_战斗_人类
+  basePrice: 2500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponTracking
+      value: 4
+      when: missile
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越导弹准星
+- key: implant_zhunxing_missile_superior
+  icon: 植入体_战斗_人类
+  basePrice: 7500000
+  slot: 2
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: implant.weaponTracking
+      value: 6
+      when: missile
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础腐蚀准星
+- key: implant_zhunxing_cor_basic
+  icon: 植入体_战斗_人类
+  basePrice: 150000
+  slot: 2
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: implant.weaponTracking
+      value: 2
+      when: corrosive
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制腐蚀准星
+- key: implant_zhunxing_cor_refined
+  icon: 植入体_战斗_人类
+  basePrice: 2500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponTracking
+      value: 4
+      when: corrosive
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越腐蚀准星
+- key: implant_zhunxing_cor_superior
+  icon: 植入体_战斗_人类
+  basePrice: 7500000
+  slot: 2
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: implant.weaponTracking
+      value: 6
+      when: corrosive
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础无人机准星
+- key: implant_zhunxing_drone_basic
+  icon: 植入体_战斗_人类
+  basePrice: 150000
+  slot: 2
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: implant.weaponTracking
+      value: 2
+      when: drone
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制无人机准星
+- key: implant_zhunxing_drone_refined
+  icon: 植入体_战斗_人类
+  basePrice: 2500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponTracking
+      value: 4
+      when: drone
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越无人机准星
+- key: implant_zhunxing_drone_superior
+  icon: 植入体_战斗_人类
+  basePrice: 7500000
+  slot: 2
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: implant.weaponTracking
+      value: 6
+      when: drone
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础动能疾火
+- key: implant_jihuo_kin_basic
+  icon: 植入体_战斗_人类
+  basePrice: 150000
+  slot: 2
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: implant.weaponRateOfFire
+      value: 2
+      when: kinetic
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制动能疾火
+- key: implant_jihuo_kin_refined
+  icon: 植入体_战斗_人类
+  basePrice: 2500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponRateOfFire
+      value: 4
+      when: kinetic
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越动能疾火
+- key: implant_jihuo_kin_superior
+  icon: 植入体_战斗_人类
+  basePrice: 7500000
+  slot: 2
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: implant.weaponRateOfFire
+      value: 6
+      when: kinetic
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础能量疾火
+- key: implant_jihuo_energy_basic
+  icon: 植入体_战斗_人类
+  basePrice: 150000
+  slot: 2
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: implant.weaponRateOfFire
+      value: 2
+      when: energy
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制能量疾火
+- key: implant_jihuo_energy_refined
+  icon: 植入体_战斗_人类
+  basePrice: 2500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponRateOfFire
+      value: 4
+      when: energy
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越能量疾火
+- key: implant_jihuo_energy_superior
+  icon: 植入体_战斗_人类
+  basePrice: 7500000
+  slot: 2
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: implant.weaponRateOfFire
+      value: 6
+      when: energy
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础导弹疾火
+- key: implant_jihuo_missile_basic
+  icon: 植入体_战斗_人类
+  basePrice: 150000
+  slot: 2
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: implant.weaponRateOfFire
+      value: 2
+      when: missile
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制导弹疾火
+- key: implant_jihuo_missile_refined
+  icon: 植入体_战斗_人类
+  basePrice: 2500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponRateOfFire
+      value: 4
+      when: missile
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越导弹疾火
+- key: implant_jihuo_missile_superior
+  icon: 植入体_战斗_人类
+  basePrice: 7500000
+  slot: 2
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: implant.weaponRateOfFire
+      value: 6
+      when: missile
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础腐蚀疾火
+- key: implant_jihuo_cor_basic
+  icon: 植入体_战斗_人类
+  basePrice: 150000
+  slot: 2
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: implant.weaponRateOfFire
+      value: 2
+      when: corrosive
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制腐蚀疾火
+- key: implant_jihuo_cor_refined
+  icon: 植入体_战斗_人类
+  basePrice: 2500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponRateOfFire
+      value: 4
+      when: corrosive
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越腐蚀疾火
+- key: implant_jihuo_cor_superior
+  icon: 植入体_战斗_人类
+  basePrice: 7500000
+  slot: 2
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: implant.weaponRateOfFire
+      value: 6
+      when: corrosive
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础无人机疾火
+- key: implant_jihuo_drone_basic
+  icon: 植入体_战斗_人类
+  basePrice: 150000
+  slot: 2
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: implant.weaponRateOfFire
+      value: 2
+      when: drone
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制无人机疾火
+- key: implant_jihuo_drone_refined
+  icon: 植入体_战斗_人类
+  basePrice: 2500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponRateOfFire
+      value: 4
+      when: drone
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越无人机疾火
+- key: implant_jihuo_drone_superior
+  icon: 植入体_战斗_人类
+  basePrice: 7500000
+  slot: 2
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: implant.weaponRateOfFire
+      value: 6
+      when: drone
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础动能破甲
+- key: implant_pojia_kin_basic
+  icon: 植入体_战斗_人类
+  basePrice: 150000
+  slot: 2
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: implant.weaponDamage
+      value: 2
+      when: kinetic
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制动能破甲
+- key: implant_pojia_kin_refined
+  icon: 植入体_战斗_人类
+  basePrice: 2500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponDamage
+      value: 4
+      when: kinetic
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越动能破甲
+- key: implant_pojia_kin_superior
+  icon: 植入体_战斗_人类
+  basePrice: 7500000
+  slot: 2
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: implant.weaponDamage
+      value: 6
+      when: kinetic
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础能量破甲
+- key: implant_pojia_energy_basic
+  icon: 植入体_战斗_人类
+  basePrice: 150000
+  slot: 2
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: implant.weaponDamage
+      value: 2
+      when: energy
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制能量破甲
+- key: implant_pojia_energy_refined
+  icon: 植入体_战斗_人类
+  basePrice: 2500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponDamage
+      value: 4
+      when: energy
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越能量破甲
+- key: implant_pojia_energy_superior
+  icon: 植入体_战斗_人类
+  basePrice: 7500000
+  slot: 2
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: implant.weaponDamage
+      value: 6
+      when: energy
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础导弹破甲
+- key: implant_pojia_missile_basic
+  icon: 植入体_战斗_人类
+  basePrice: 150000
+  slot: 2
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: implant.weaponDamage
+      value: 2
+      when: missile
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制导弹破甲
+- key: implant_pojia_missile_refined
+  icon: 植入体_战斗_人类
+  basePrice: 2500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponDamage
+      value: 4
+      when: missile
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越导弹破甲
+- key: implant_pojia_missile_superior
+  icon: 植入体_战斗_人类
+  basePrice: 7500000
+  slot: 2
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: implant.weaponDamage
+      value: 6
+      when: missile
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础腐蚀破甲
+- key: implant_pojia_cor_basic
+  icon: 植入体_战斗_人类
+  basePrice: 150000
+  slot: 2
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: implant.weaponDamage
+      value: 2
+      when: corrosive
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制腐蚀破甲
+- key: implant_pojia_cor_refined
+  icon: 植入体_战斗_人类
+  basePrice: 2500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponDamage
+      value: 4
+      when: corrosive
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越腐蚀破甲
+- key: implant_pojia_cor_superior
+  icon: 植入体_战斗_人类
+  basePrice: 7500000
+  slot: 2
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: implant.weaponDamage
+      value: 6
+      when: corrosive
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础无人机破甲
+- key: implant_pojia_drone_basic
+  icon: 植入体_战斗_人类
+  basePrice: 150000
+  slot: 2
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: implant.weaponDamage
+      value: 2
+      when: drone
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制无人机破甲
+- key: implant_pojia_drone_refined
+  icon: 植入体_战斗_人类
+  basePrice: 2500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponDamage
+      value: 4
+      when: drone
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越无人机破甲
+- key: implant_pojia_drone_superior
+  icon: 植入体_战斗_人类
+  basePrice: 7500000
+  slot: 2
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: implant.weaponDamage
+      value: 6
+      when: drone
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础轻舟
+- key: implant_qingzhou_basic
+  icon: 植入体_操控_人类
+  basePrice: 150000
+  slot: 3
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: maxSpeed
+      value: 2
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制轻舟
+- key: implant_qingzhou_refined
+  icon: 植入体_操控_人类
+  basePrice: 2500000
+  slot: 3
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: maxSpeed
+      value: 4
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越轻舟
+- key: implant_qingzhou_superior
+  icon: 植入体_操控_人类
+  basePrice: 7500000
+  slot: 3
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: maxSpeed
+      value: 6
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础游鱼
+- key: implant_youyu_basic
+  icon: 植入体_操控_人类
+  basePrice: 150000
+  slot: 3
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: agility
+      value: -2
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制游鱼
+- key: implant_youyu_refined
+  icon: 植入体_操控_人类
+  basePrice: 2500000
+  slot: 3
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: agility
+      value: -4
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越游鱼
+- key: implant_youyu_superior
+  icon: 植入体_操控_人类
+  basePrice: 7500000
+  slot: 3
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: agility
+      value: -6
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础坚壁
+- key: implant_jianbi_basic
+  icon: 植入体_操控_人类
+  basePrice: 150000
+  slot: 3
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: armorHp
+      value: 2
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制坚壁
+- key: implant_jianbi_refined
+  icon: 植入体_操控_人类
+  basePrice: 2500000
+  slot: 3
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: armorHp
+      value: 4
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越坚壁
+- key: implant_jianbi_superior
+  icon: 植入体_操控_人类
+  basePrice: 7500000
+  slot: 3
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: armorHp
+      value: 6
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础澄壁
+- key: implant_chengbi_basic
+  icon: 植入体_操控_人类
+  basePrice: 150000
+  slot: 3
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: shieldHp
+      value: 2
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制澄壁
+- key: implant_chengbi_refined
+  icon: 植入体_操控_人类
+  basePrice: 2500000
+  slot: 3
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: shieldHp
+      value: 4
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越澄壁
+- key: implant_chengbi_superior
+  icon: 植入体_操控_人类
+  basePrice: 7500000
+  slot: 3
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: shieldHp
+      value: 6
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础矿眼
+- key: implant_kuangyan_basic
+  icon: 植入体_专业_人类
+  basePrice: 150000
+  slot: 4
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: mining.yield
+      value: 2
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制矿眼
+- key: implant_kuangyan_refined
+  icon: 植入体_专业_人类
+  basePrice: 2500000
+  slot: 4
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: mining.yield
+      value: 4
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越矿眼
+- key: implant_kuangyan_superior
+  icon: 植入体_专业_人类
+  basePrice: 7500000
+  slot: 4
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: mining.yield
+      value: 6
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础巧手
+- key: implant_qiaoshou_basic
+  icon: 植入体_专业_人类
+  basePrice: 150000
+  slot: 4
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: industry.time
+      value: -2
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制巧手
+- key: implant_qiaoshou_refined
+  icon: 植入体_专业_人类
+  basePrice: 2500000
+  slot: 4
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: industry.time
+      value: -4
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越巧手
+- key: implant_qiaoshou_superior
+  icon: 植入体_专业_人类
+  basePrice: 7500000
+  slot: 4
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: industry.time
+      value: -6
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础灵犀
+- key: implant_lingxi_basic
+  icon: 植入体_专业_人类
+  basePrice: 150000
+  slot: 4
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: scan.strength
+      value: 2
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制灵犀
+- key: implant_lingxi_refined
+  icon: 植入体_专业_人类
+  basePrice: 2500000
+  slot: 4
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: scan.strength
+      value: 4
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越灵犀
+- key: implant_lingxi_superior
+  icon: 植入体_专业_人类
+  basePrice: 7500000
+  slot: 4
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: scan.strength
+      value: 6
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础解语
+- key: implant_jieyu_basic
+  icon: 植入体_专业_人类
+  basePrice: 150000
+  slot: 4
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: hacking.timeLimit
+      value: 2
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制解语
+- key: implant_jieyu_refined
+  icon: 植入体_专业_人类
+  basePrice: 2500000
+  slot: 4
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: hacking.timeLimit
+      value: 4
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越解语
+- key: implant_jieyu_superior
+  icon: 植入体_专业_人类
+  basePrice: 7500000
+  slot: 4
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: hacking.timeLimit
+      value: 6
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础精算
+- key: implant_jingsuan_basic
+  icon: 植入体_专业_人类
+  basePrice: 150000
+  slot: 4
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: market.salesTax
+      value: -2
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制精算
+- key: implant_jingsuan_refined
+  icon: 植入体_专业_人类
+  basePrice: 2500000
+  slot: 4
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: market.salesTax
+      value: -4
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越精算
+- key: implant_jingsuan_superior
+  icon: 植入体_专业_人类
+  basePrice: 7500000
+  slot: 4
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: market.salesTax
+      value: -6
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础将令
+- key: implant_jiangling_basic
+  icon: 植入体_指挥_人类
+  basePrice: 150000
+  slot: 5
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: command.linkBonus
+      value: 1
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制将令
+- key: implant_jiangling_refined
+  icon: 植入体_指挥_人类
+  basePrice: 2500000
+  slot: 5
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: command.linkBonus
+      value: 2
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越将令
+- key: implant_jiangling_superior
+  icon: 植入体_指挥_人类
+  basePrice: 7500000
+  slot: 5
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: command.linkBonus
+      value: 3
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 基础谋略
+- key: implant_moulue_basic
+  icon: 植入体_指挥_人类
+  basePrice: 150000
+  slot: 5
+  grade: basic
+  neuralLevel: 1
+  effects:
+    - stat: command.attack
+      value: 1
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 精制谋略
+- key: implant_moulue_refined
+  icon: 植入体_指挥_人类
+  basePrice: 2500000
+  slot: 5
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: command.attack
+      value: 1
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 卓越谋略
+- key: implant_moulue_superior
+  icon: 植入体_指挥_人类
+  basePrice: 7500000
+  slot: 5
+  grade: superior
+  neuralLevel: 5
+  effects:
+    - stat: command.attack
+      value: 2
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 铁幕·破甲：玄穹势力商店；限玄穹效忠者
+- key: implant_set_tiemu_2
+  icon: 植入体_战斗_人类
+  basePrice: 7500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponDamage
+      value: 2
+      when: kinetic
+  set: tiemu
+  faction: xuanqiong
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 铁幕·坚壁：玄穹势力商店；限玄穹效忠者
+- key: implant_set_tiemu_3
+  icon: 植入体_操控_人类
+  basePrice: 7500000
+  slot: 3
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: armorHp
+      value: 2
+  set: tiemu
+  faction: xuanqiong
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 铁幕·巧手：玄穹势力商店；限玄穹效忠者
+- key: implant_set_tiemu_4
+  icon: 植入体_专业_人类
+  basePrice: 7500000
+  slot: 4
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: industry.time
+      value: -2
+  set: tiemu
+  faction: xuanqiong
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 铁幕·将令：玄穹势力商店；限玄穹效忠者
+- key: implant_set_tiemu_5
+  icon: 植入体_指挥_人类
+  basePrice: 7500000
+  slot: 5
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: command.linkBonus
+      value: 1
+  set: tiemu
+  faction: xuanqiong
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 铁幕·核心：玄穹势力商店；限玄穹效忠者；单件效果较弱，凑齐 3 件（含核心）触发套装效果
+- key: implant_set_tiemu_core
+  icon: 植入体_套装核心_人类
+  basePrice: 10000000
+  slot: 6
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: armorResist
+      value: 2
+  set: tiemu
+  setBonus:
+    pieces: 3
+    effects:
+      - stat: armorResist
+        value: 6
+  faction: xuanqiong
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 辉环·疾火：曜光势力商店；限曜光效忠者
+- key: implant_set_huihuan_2
+  icon: 植入体_战斗_人类
+  basePrice: 7500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponRateOfFire
+      value: 2
+      when: energy
+  set: huihuan
+  faction: yaoguang
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 辉环·澄壁：曜光势力商店；限曜光效忠者
+- key: implant_set_huihuan_3
+  icon: 植入体_操控_人类
+  basePrice: 7500000
+  slot: 3
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: shieldHp
+      value: 2
+  set: huihuan
+  faction: yaoguang
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 辉环·灵犀：曜光势力商店；限曜光效忠者
+- key: implant_set_huihuan_4
+  icon: 植入体_专业_人类
+  basePrice: 7500000
+  slot: 4
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: scan.strength
+      value: 2
+  set: huihuan
+  faction: yaoguang
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 辉环·将令：曜光势力商店；限曜光效忠者
+- key: implant_set_huihuan_5
+  icon: 植入体_指挥_人类
+  basePrice: 7500000
+  slot: 5
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: command.linkBonus
+      value: 1
+  set: huihuan
+  faction: yaoguang
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 辉环·核心：曜光势力商店；限曜光效忠者；单件效果较弱，凑齐 3 件（含核心）触发套装效果
+- key: implant_set_huihuan_core
+  icon: 植入体_套装核心_人类
+  basePrice: 10000000
+  slot: 6
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: shieldHp
+      value: 2
+  set: huihuan
+  setBonus:
+    pieces: 3
+    effects:
+      - stat: shieldHp
+        value: 6
+  faction: yaoguang
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 共生·破甲：奥瑟里亚势力商店；限奥瑟里亚效忠者
+- key: implant_set_gongsheng_2
+  icon: 植入体_战斗_附生者
+  basePrice: 7500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponDamage
+      value: 2
+      when: corrosive
+  set: gongsheng
+  faction: oseria
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 共生·坚壁：奥瑟里亚势力商店；限奥瑟里亚效忠者
+- key: implant_set_gongsheng_3
+  icon: 植入体_操控_附生者
+  basePrice: 7500000
+  slot: 3
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: armorHp
+      value: 2
+  set: gongsheng
+  faction: oseria
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 共生·矿眼：奥瑟里亚势力商店；限奥瑟里亚效忠者
+- key: implant_set_gongsheng_4
+  icon: 植入体_专业_附生者
+  basePrice: 7500000
+  slot: 4
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: mining.yield
+      value: 2
+  set: gongsheng
+  faction: oseria
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 共生·谋略：奥瑟里亚势力商店；限奥瑟里亚效忠者
+- key: implant_set_gongsheng_5
+  icon: 植入体_指挥_附生者
+  basePrice: 7500000
+  slot: 5
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: command.logistics
+      value: 1
+  set: gongsheng
+  faction: oseria
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 共生·核心：奥瑟里亚势力商店；限奥瑟里亚效忠者；单件效果较弱，凑齐 3 件（含核心）触发套装效果
+- key: implant_set_gongsheng_core
+  icon: 植入体_套装核心_附生者
+  basePrice: 10000000
+  slot: 6
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: armorRepair
+      value: 2.6666666666666665
+    - stat: regenRate
+      value: 2.6666666666666665
+  set: gongsheng
+  setBonus:
+    pieces: 3
+    effects:
+      - stat: armorRepair
+        value: 8
+      - stat: regenRate
+        value: 8
+  faction: oseria
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 同频·准星：诺摩斯势力商店；限诺摩斯效忠者
+- key: implant_set_tongpin_2
+  icon: 植入体_战斗_接入者
+  basePrice: 7500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponTracking
+      value: 2
+      when: missile
+  set: tongpin
+  faction: nomos
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 同频·游鱼：诺摩斯势力商店；限诺摩斯效忠者
+- key: implant_set_tongpin_3
+  icon: 植入体_操控_接入者
+  basePrice: 7500000
+  slot: 3
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: agility
+      value: -2
+  set: tongpin
+  faction: nomos
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 同频·解语：诺摩斯势力商店；限诺摩斯效忠者
+- key: implant_set_tongpin_4
+  icon: 植入体_专业_接入者
+  basePrice: 7500000
+  slot: 4
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: hacking.timeLimit
+      value: 2
+  set: tongpin
+  faction: nomos
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 同频·谋略：诺摩斯势力商店；限诺摩斯效忠者
+- key: implant_set_tongpin_5
+  icon: 植入体_指挥_接入者
+  basePrice: 7500000
+  slot: 5
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: command.attack
+      value: 1
+  set: tongpin
+  faction: nomos
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 同频·核心：诺摩斯势力商店；限诺摩斯效忠者；单件效果较弱，凑齐 3 件（含核心）触发套装效果
+- key: implant_set_tongpin_core
+  icon: 植入体_套装核心_接入者
+  basePrice: 10000000
+  slot: 6
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: lockTimeBase
+      value: -3.3333333333333335
+  set: tongpin
+  setBonus:
+    pieces: 3
+    effects:
+      - stat: lockTimeBase
+        value: -10
+  faction: nomos
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 织纹·准星：遗迹站点、深层裂隙掉落
+- key: implant_set_zhiwen_2
+  icon: 植入体_战斗_人类
+  basePrice: 7500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponTracking
+      value: 2
+      when: kinetic
+  set: zhiwen
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 织纹·轻舟：遗迹站点、深层裂隙掉落
+- key: implant_set_zhiwen_3
+  icon: 植入体_操控_人类
+  basePrice: 7500000
+  slot: 3
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: maxSpeed
+      value: 2
+  set: zhiwen
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 织纹·灵犀：遗迹站点、深层裂隙掉落
+- key: implant_set_zhiwen_4
+  icon: 植入体_专业_人类
+  basePrice: 7500000
+  slot: 4
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: scan.strength
+      value: 2
+  set: zhiwen
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 织纹·将令：遗迹站点、深层裂隙掉落
+- key: implant_set_zhiwen_5
+  icon: 植入体_指挥_人类
+  basePrice: 7500000
+  slot: 5
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: command.linkBonus
+      value: 1
+  set: zhiwen
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 织纹·核心：遗迹站点、深层裂隙掉落；单件效果较弱，凑齐 3 件（含核心）触发套装效果
+- key: implant_set_zhiwen_core
+  icon: 植入体_套装核心_人类
+  basePrice: 10000000
+  slot: 6
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: scan.strength
+      value: 3.3333333333333335
+  set: zhiwen
+  setBonus:
+    pieces: 3
+    effects:
+      - stat: scan.strength
+        value: 10
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 守望·疾火：团队空间掉落
+- key: implant_set_shouwang_2
+  icon: 植入体_战斗_人类
+  basePrice: 7500000
+  slot: 2
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: implant.weaponRateOfFire
+      value: 2
+      when: missile
+  set: shouwang
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 守望·游鱼：团队空间掉落
+- key: implant_set_shouwang_3
+  icon: 植入体_操控_人类
+  basePrice: 7500000
+  slot: 3
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: agility
+      value: -2
+  set: shouwang
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 守望·精算：团队空间掉落
+- key: implant_set_shouwang_4
+  icon: 植入体_专业_人类
+  basePrice: 7500000
+  slot: 4
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: market.salesTax
+      value: -2
+  set: shouwang
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 守望·谋略：团队空间掉落
+- key: implant_set_shouwang_5
+  icon: 植入体_指挥_人类
+  basePrice: 7500000
+  slot: 5
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: command.mobility
+      value: 1
+  set: shouwang
+  lostOnDeath: true
+  dropChance: 0.2
+
+# 守望·核心：团队空间掉落；单件效果较弱，凑齐 3 件（含核心）触发套装效果
+- key: implant_set_shouwang_core
+  icon: 植入体_套装核心_人类
+  basePrice: 10000000
+  slot: 6
+  grade: refined
+  neuralLevel: 3
+  effects:
+    - stat: alignTime
+      value: -2.6666666666666665
+  set: shouwang
+  setBonus:
+    pieces: 3
+    effects:
+      - stat: alignTime
+        value: -8
+  lostOnDeath: true
+  dropChance: 0.2

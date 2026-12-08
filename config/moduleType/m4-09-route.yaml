@@ -1,0 +1,1176 @@
+# M4 任务 4c 由 tools/src/genM4Equipment.ts 生成，此后为权威数据（重新生成会覆盖手工改动）。
+# 路线专属装备（《舰船与装备清单》3.3）：只限本势力效忠者；rankRequired = 随哪一级专属舰蓝图发放
+# 数值暂定：《舰船装配与战斗设计》3.2、3.5、3.7、5.4～5.12；目标价《技能与配方全表》2.3。
+# mechanics = 模拟里还没实现的机制（任务 4d），界面标“后续版本”。
+# 
+# 中型巨炮
+- key: mega_gun_m
+  family: turret
+  size: M
+  slotType: weapon
+  grade: std
+  targetPrice: 45000
+  cpu: 32
+  power: 139
+  cycleTime: 13
+  energyCost: 0
+  damage:
+    kin: 352.8
+    therm: 0
+    exp: 151.2
+    cor: 0
+  optimal: 28800
+  falloff: 14400
+  tracking: 0.0396
+  weaponSig: 125
+  requiredSkills:
+    - skill: medium_weapons
+      level: 1
+    - skill: heavy_gun_hull
+      level: 3
+  faction: xuanqiong
+  route: tiebi
+  rankRequired: 3
+  icon: 巨炮_中型
+
+# 中型锚定支架：展开 15 s：速度 0、不能跃迁；动能射程 +30%、伤害 +20%、装甲抗性 +10%，免疫减速和牵引；旗舰级不能装
+- key: anchor_brace_m
+  family: anchorBrace
+  size: M
+  slotType: active
+  grade: std
+  targetPrice: 45000
+  cpu: 30
+  power: 50
+  cycleTime: 15
+  energyCost: 0
+  requiredSkills:
+    - skill: heavy_gun_hull
+      level: 3
+  faction: xuanqiong
+  route: tiebi
+  rankRequired: 3
+  forbidRole:
+    - capital
+  mechanics:
+    - anchor
+  params:
+    deployS: 15
+    kinRange: 30
+    kinDamage: 20
+    armorResist: 10
+  icon: 锚定支架_中型
+
+# 大型巨炮
+- key: mega_gun_l
+  family: turret
+  size: L
+  slotType: weapon
+  grade: std
+  targetPrice: 225000
+  cpu: 52
+  power: 1392
+  cycleTime: 19
+  energyCost: 0
+  damage:
+    kin: 1176
+    therm: 0
+    exp: 504
+    cor: 0
+  optimal: 57600
+  falloff: 28800
+  tracking: 0.012
+  weaponSig: 400
+  requiredSkills:
+    - skill: large_weapons
+      level: 1
+    - skill: heavy_gun_hull
+      level: 3
+  faction: xuanqiong
+  route: tiebi
+  rankRequired: 4
+  icon: 巨炮_大型
+
+# 大型锚定支架：展开 15 s：速度 0、不能跃迁；动能射程 +30%、伤害 +20%、装甲抗性 +10%，免疫减速和牵引；旗舰级不能装
+- key: anchor_brace_l
+  family: anchorBrace
+  size: L
+  slotType: active
+  grade: std
+  targetPrice: 225000
+  cpu: 50
+  power: 400
+  cycleTime: 15
+  energyCost: 0
+  requiredSkills:
+    - skill: heavy_gun_hull
+      level: 3
+  faction: xuanqiong
+  route: tiebi
+  rankRequired: 4
+  forbidRole:
+    - capital
+  mechanics:
+    - anchor
+  params:
+    deployS: 15
+    kinRange: 30
+    kinDamage: 20
+    armorResist: 10
+  icon: 锚定支架_大型
+
+# 轻型炮台部署件：展开时舰船速度 < 20 m/s、离落点 5 km 内；主人离开星系 2 h 后自毁
+- key: deploy_light_turret
+  family: deployable
+  size: U
+  slotType: bay
+  grade: std
+  targetPrice: 300000
+  cpu: 0
+  power: 0
+  requiredSkills:
+    - skill: deployment_engineering
+      level: 1
+    - skill: fortress_engineering
+      level: 1
+  faction: xuanqiong
+  route: yinglei
+  rankRequired: 1
+  bay: deploy
+  volume: 500
+  mechanics:
+    - deploy
+  params:
+    deployS: 30
+    shield: 2000
+    armor: 4000
+    structure: 4000
+    dps: 80
+    optimal: 20000
+    tracking: 0.1
+    weaponSig: 125
+  icon: 营垒部署件_轻型炮台
+
+# 重型炮台部署件：展开时舰船速度 < 20 m/s、离落点 5 km 内；主人离开星系 2 h 后自毁
+- key: deploy_heavy_turret
+  family: deployable
+  size: U
+  slotType: bay
+  grade: std
+  targetPrice: 1500000
+  cpu: 0
+  power: 0
+  requiredSkills:
+    - skill: deployment_engineering
+      level: 1
+    - skill: fortress_engineering
+      level: 1
+  faction: xuanqiong
+  route: yinglei
+  rankRequired: 3
+  bay: deploy
+  volume: 2000
+  mechanics:
+    - deploy
+  params:
+    deployS: 60
+    shield: 8000
+    armor: 16000
+    structure: 16000
+    dps: 300
+    optimal: 60000
+    tracking: 0.03
+    weaponSig: 400
+  icon: 营垒部署件_重型炮台
+
+# 点防御塔部署件：展开时舰船速度 < 20 m/s、离落点 5 km 内；主人离开星系 2 h 后自毁
+- key: deploy_point_defense
+  family: deployable
+  size: U
+  slotType: bay
+  grade: std
+  targetPrice: 500000
+  cpu: 0
+  power: 0
+  requiredSkills:
+    - skill: deployment_engineering
+      level: 1
+    - skill: fortress_engineering
+      level: 1
+  faction: xuanqiong
+  route: yinglei
+  rankRequired: 1
+  bay: deploy
+  volume: 800
+  mechanics:
+    - deploy
+  params:
+    deployS: 30
+    shield: 3000
+    armor: 6000
+    structure: 6000
+    range: 15000
+    missilesPerCycle: 4
+    aoeDamage: 60
+    maxSignature: 60
+    cycleS: 2
+  icon: 营垒部署件_点防御塔
+
+# 维修平台部署件：展开时舰船速度 < 20 m/s、离落点 5 km 内；主人离开星系 2 h 后自毁
+- key: deploy_repair_platform
+  family: deployable
+  size: U
+  slotType: bay
+  grade: std
+  targetPrice: 1000000
+  cpu: 0
+  power: 0
+  requiredSkills:
+    - skill: deployment_engineering
+      level: 1
+    - skill: fortress_engineering
+      level: 1
+  faction: xuanqiong
+  route: yinglei
+  rankRequired: 3
+  bay: deploy
+  volume: 1500
+  mechanics:
+    - deploy
+  params:
+    deployS: 60
+    shield: 5000
+    armor: 10000
+    structure: 10000
+    range: 40000
+    targets: 5
+    armorRepair: 300
+    cycleS: 6
+  icon: 营垒部署件_维修平台
+
+# 相位锚定塔部署件：展开时舰船速度 < 20 m/s、离落点 5 km 内；主人离开星系 2 h 后自毁
+- key: deploy_phase_anchor
+  family: deployable
+  size: U
+  slotType: bay
+  grade: std
+  targetPrice: 800000
+  cpu: 0
+  power: 0
+  requiredSkills:
+    - skill: deployment_engineering
+      level: 1
+    - skill: fortress_engineering
+      level: 1
+  faction: xuanqiong
+  route: yinglei
+  rankRequired: 4
+  bay: deploy
+  volume: 1000
+  mechanics:
+    - deploy
+  params:
+    deployS: 45
+    shield: 4000
+    armor: 8000
+    structure: 8000
+    range: 30000
+  icon: 营垒部署件_相位锚定塔
+
+# 前线船坞部署件：展开时舰船速度 < 20 m/s、离落点 5 km 内；主人离开星系 2 h 后自毁
+- key: deploy_forward_dock
+  family: deployable
+  size: U
+  slotType: bay
+  grade: std
+  targetPrice: 30000000
+  cpu: 0
+  power: 0
+  requiredSkills:
+    - skill: deployment_engineering
+      level: 1
+    - skill: fortress_engineering
+      level: 1
+  faction: xuanqiong
+  route: yinglei
+  rankRequired: 6
+  requiresRole:
+    - dock
+  bay: deploy
+  volume: 20000
+  mechanics:
+    - deploy
+  params:
+    deployS: 300
+    shield: 100000
+    armor: 200000
+    structure: 200000
+    regenPctPerMin: 2
+    range: 50000
+  icon: 营垒部署件_前线船坞
+
+# 中型高能光束
+- key: lance_beam_m
+  family: turret
+  size: M
+  slotType: weapon
+  grade: std
+  targetPrice: 45000
+  cpu: 33
+  power: 138
+  cycleTime: 8
+  energyCost: 60
+  damage:
+    kin: 0
+    therm: 288
+    exp: 0
+    cor: 0
+  optimal: 37500
+  falloff: 10000
+  tracking: 0.033
+  weaponSig: 125
+  requiredSkills:
+    - skill: medium_weapons
+      level: 1
+    - skill: photonic_hull
+      level: 3
+  faction: yaoguang
+  route: huidun
+  rankRequired: 3
+  icon: 高能光束_中型
+
+# 大型高能光束
+- key: lance_beam_l
+  family: turret
+  size: L
+  slotType: weapon
+  grade: std
+  targetPrice: 225000
+  cpu: 53
+  power: 1375
+  cycleTime: 12
+  energyCost: 300
+  damage:
+    kin: 0
+    therm: 960
+    exp: 0
+    cor: 0
+  optimal: 75000
+  falloff: 20000
+  tracking: 0.01
+  weaponSig: 400
+  requiredSkills:
+    - skill: large_weapons
+      level: 1
+    - skill: photonic_hull
+      level: 3
+  faction: yaoguang
+  route: huidun
+  rankRequired: 4
+  icon: 高能光束_大型
+
+# 小型护盾超充器：消耗能量池 25%，获得护盾最大值 30% 的超充护盾（最先承伤，每秒衰减 3%）
+- key: shield_overcharger_s
+  family: shieldOvercharger
+  size: S
+  slotType: active
+  grade: std
+  targetPrice: 7500
+  cpu: 20
+  power: 10
+  cycleTime: 30
+  energyCost: 0
+  requiredSkills:
+    - skill: photonic_hull
+      level: 1
+  faction: yaoguang
+  route: huidun
+  rankRequired: 1
+  mechanics:
+    - overcharge
+  params:
+    capPct: 25
+    shieldPct: 30
+    decayPctPerS: 3
+    cooldownS: 30
+  icon: 护盾超充器_小型
+
+# 中型护盾超充器：消耗能量池 25%，获得护盾最大值 30% 的超充护盾（最先承伤，每秒衰减 3%）
+- key: shield_overcharger_m
+  family: shieldOvercharger
+  size: M
+  slotType: active
+  grade: std
+  targetPrice: 45000
+  cpu: 35
+  power: 80
+  cycleTime: 30
+  energyCost: 0
+  requiredSkills:
+    - skill: photonic_hull
+      level: 3
+  faction: yaoguang
+  route: huidun
+  rankRequired: 3
+  mechanics:
+    - overcharge
+  params:
+    capPct: 25
+    shieldPct: 30
+    decayPctPerS: 3
+    cooldownS: 30
+  icon: 护盾超充器_中型
+
+# 大型护盾超充器：消耗能量池 25%，获得护盾最大值 30% 的超充护盾（最先承伤，每秒衰减 3%）
+- key: shield_overcharger_l
+  family: shieldOvercharger
+  size: L
+  slotType: active
+  grade: std
+  targetPrice: 225000
+  cpu: 55
+  power: 500
+  cycleTime: 30
+  energyCost: 0
+  requiredSkills:
+    - skill: photonic_hull
+      level: 3
+  faction: yaoguang
+  route: huidun
+  rankRequired: 4
+  mechanics:
+    - overcharge
+  params:
+    capPct: 25
+    shieldPct: 30
+    decayPctPerS: 3
+    cooldownS: 30
+  icon: 护盾超充器_大型
+
+# 旗舰护盾超充器：消耗能量池 25%，获得护盾最大值 30% 的超充护盾（最先承伤，每秒衰减 3%）
+- key: shield_overcharger_xl
+  family: shieldOvercharger
+  size: XL
+  slotType: active
+  grade: std
+  targetPrice: 4500000
+  cpu: 80
+  power: 35000
+  cycleTime: 30
+  energyCost: 0
+  requiredSkills:
+    - skill: photonic_hull
+      level: 5
+  faction: yaoguang
+  route: huidun
+  rankRequired: 6
+  mechanics:
+    - overcharge
+  params:
+    capPct: 25
+    shieldPct: 30
+    decayPctPerS: 3
+    cooldownS: 30
+  icon: 护盾超充器_旗舰
+
+# 小型相位瞬移器：瞬移距离 护卫 / 驱逐 15 km、巡洋 / 战巡 20 km、战列 25 km；受短程抑制或在相位锚定塔范围内不能用
+- key: phase_blink_s
+  family: phaseBlink
+  size: S
+  slotType: active
+  grade: std
+  targetPrice: 7500
+  cpu: 25
+  power: 10
+  cycleTime: 1
+  energyCost: 0
+  requiredSkills:
+    - skill: phase_theory
+      level: 1
+  faction: yaoguang
+  route: xiangwei
+  rankRequired: 1
+  forbidRole:
+    - capital
+  mechanics:
+    - phaseShift
+  params:
+    rangeKm: 15
+    capPct: 20
+    cooldownS: 30
+    noFireS: 2
+  icon: 相位瞬移器_小型
+
+# 小型相位规避器
+- key: phase_evade_s
+  family: phaseEvade
+  size: S
+  slotType: active
+  grade: std
+  targetPrice: 7500
+  cpu: 20
+  power: 10
+  cycleTime: 5
+  energyCost: 0
+  requiredSkills:
+    - skill: phase_theory
+      level: 1
+  faction: yaoguang
+  route: xiangwei
+  rankRequired: 1
+  mechanics:
+    - phaseShift
+  params:
+    durationS: 5
+    damageMult: 0.4
+    capPct: 15
+    cooldownS: 40
+  icon: 相位规避器_小型
+
+# 中型相位瞬移器：瞬移距离 护卫 / 驱逐 15 km、巡洋 / 战巡 20 km、战列 25 km；受短程抑制或在相位锚定塔范围内不能用
+- key: phase_blink_m
+  family: phaseBlink
+  size: M
+  slotType: active
+  grade: std
+  targetPrice: 45000
+  cpu: 40
+  power: 100
+  cycleTime: 1
+  energyCost: 0
+  requiredSkills:
+    - skill: phase_theory
+      level: 3
+  faction: yaoguang
+  route: xiangwei
+  rankRequired: 3
+  forbidRole:
+    - capital
+  mechanics:
+    - phaseShift
+  params:
+    rangeKm: 20
+    capPct: 20
+    cooldownS: 45
+    noFireS: 2
+  icon: 相位瞬移器_中型
+
+# 中型相位规避器
+- key: phase_evade_m
+  family: phaseEvade
+  size: M
+  slotType: active
+  grade: std
+  targetPrice: 45000
+  cpu: 35
+  power: 100
+  cycleTime: 5
+  energyCost: 0
+  requiredSkills:
+    - skill: phase_theory
+      level: 3
+  faction: yaoguang
+  route: xiangwei
+  rankRequired: 3
+  mechanics:
+    - phaseShift
+  params:
+    durationS: 5
+    damageMult: 0.4
+    capPct: 15
+    cooldownS: 40
+  icon: 相位规避器_中型
+
+# 大型相位瞬移器：瞬移距离 护卫 / 驱逐 15 km、巡洋 / 战巡 20 km、战列 25 km；受短程抑制或在相位锚定塔范围内不能用
+- key: phase_blink_l
+  family: phaseBlink
+  size: L
+  slotType: active
+  grade: std
+  targetPrice: 225000
+  cpu: 55
+  power: 600
+  cycleTime: 1
+  energyCost: 0
+  requiredSkills:
+    - skill: phase_theory
+      level: 3
+  faction: yaoguang
+  route: xiangwei
+  rankRequired: 4
+  forbidRole:
+    - capital
+  mechanics:
+    - phaseShift
+  params:
+    rangeKm: 25
+    capPct: 20
+    cooldownS: 60
+    noFireS: 2
+  icon: 相位瞬移器_大型
+
+# 大型相位规避器
+- key: phase_evade_l
+  family: phaseEvade
+  size: L
+  slotType: active
+  grade: std
+  targetPrice: 225000
+  cpu: 50
+  power: 600
+  cycleTime: 5
+  energyCost: 0
+  requiredSkills:
+    - skill: phase_theory
+      level: 3
+  faction: yaoguang
+  route: xiangwei
+  rankRequired: 4
+  mechanics:
+    - phaseShift
+  params:
+    durationS: 5
+    damageMult: 0.4
+    capPct: 15
+    cooldownS: 40
+  icon: 相位规避器_大型
+
+# 小型孢酸喷射器：腐蚀：命中 60% 立即结算，40% 在 8 s 内分 8 跳；护盾为 0 时叠蚀损（5.4）
+- key: spore_sprayer_s
+  family: turret
+  size: S
+  slotType: weapon
+  grade: std
+  targetPrice: 7500
+  cpu: 10
+  power: 8
+  cycleTime: 3
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 0
+    cor: 44
+  optimal: 1000
+  falloff: 3000
+  tracking: 0.4
+  weaponSig: 40
+  requiredSkills:
+    - skill: small_weapons
+      level: 1
+    - skill: symbiotic_hull
+      level: 1
+  faction: oseria
+  route: huoti
+  rankRequired: 1
+  mechanics:
+    - corrosion
+  params:
+    biomassPerShot: 1
+  icon: 孢酸喷射器_小型
+
+# 小型棘刺发射器
+- key: spine_launcher_s
+  family: turret
+  size: S
+  slotType: weapon
+  grade: std
+  targetPrice: 7500
+  cpu: 12
+  power: 9
+  cycleTime: 6
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 0
+    cor: 72
+  optimal: 10000
+  falloff: 5000
+  tracking: 0.12
+  weaponSig: 40
+  requiredSkills:
+    - skill: small_weapons
+      level: 1
+    - skill: symbiotic_hull
+      level: 1
+  faction: oseria
+  route: huoti
+  rankRequired: 1
+  mechanics:
+    - corrosion
+  params:
+    biomassPerShot: 1
+  icon: 棘刺发射器_小型
+
+# 中型孢酸喷射器：腐蚀：命中 60% 立即结算，40% 在 8 s 内分 8 跳；护盾为 0 时叠蚀损（5.4）
+- key: spore_sprayer_m
+  family: turret
+  size: M
+  slotType: weapon
+  grade: std
+  targetPrice: 45000
+  cpu: 25
+  power: 110
+  cycleTime: 4
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 0
+    cor: 198
+  optimal: 2000
+  falloff: 6000
+  tracking: 0.132
+  weaponSig: 125
+  requiredSkills:
+    - skill: medium_weapons
+      level: 1
+    - skill: symbiotic_hull
+      level: 3
+  faction: oseria
+  route: huoti
+  rankRequired: 3
+  mechanics:
+    - corrosion
+  params:
+    biomassPerShot: 1
+  icon: 孢酸喷射器_中型
+
+# 中型棘刺发射器
+- key: spine_launcher_m
+  family: turret
+  size: M
+  slotType: weapon
+  grade: std
+  targetPrice: 45000
+  cpu: 27
+  power: 126
+  cycleTime: 8
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 0
+    cor: 324
+  optimal: 20000
+  falloff: 10000
+  tracking: 0.0396
+  weaponSig: 125
+  requiredSkills:
+    - skill: medium_weapons
+      level: 1
+    - skill: symbiotic_hull
+      level: 3
+  faction: oseria
+  route: huoti
+  rankRequired: 3
+  mechanics:
+    - corrosion
+  params:
+    biomassPerShot: 1
+  icon: 棘刺发射器_中型
+
+# 大型孢酸喷射器：腐蚀：命中 60% 立即结算，40% 在 8 s 内分 8 跳；护盾为 0 时叠蚀损（5.4）
+- key: spore_sprayer_l
+  family: turret
+  size: L
+  slotType: weapon
+  grade: std
+  targetPrice: 225000
+  cpu: 45
+  power: 1100
+  cycleTime: 6
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 0
+    cor: 660
+  optimal: 4000
+  falloff: 12000
+  tracking: 0.04
+  weaponSig: 400
+  requiredSkills:
+    - skill: large_weapons
+      level: 1
+    - skill: symbiotic_hull
+      level: 3
+  faction: oseria
+  route: huoti
+  rankRequired: 4
+  mechanics:
+    - corrosion
+  params:
+    biomassPerShot: 1
+  icon: 孢酸喷射器_大型
+
+# 大型棘刺发射器
+- key: spine_launcher_l
+  family: turret
+  size: L
+  slotType: weapon
+  grade: std
+  targetPrice: 225000
+  cpu: 47
+  power: 1265
+  cycleTime: 12
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 0
+    cor: 1080
+  optimal: 40000
+  falloff: 20000
+  tracking: 0.012
+  weaponSig: 400
+  requiredSkills:
+    - skill: large_weapons
+      level: 1
+    - skill: symbiotic_hull
+      level: 3
+  faction: oseria
+  route: huoti
+  rankRequired: 4
+  mechanics:
+    - corrosion
+  params:
+    biomassPerShot: 1
+  icon: 棘刺发射器_大型
+
+# 中型吞噬器：对 5 km 内残骸使用，20 s 吞噬一个：恢复装甲最大值 15%，获得生物质；残骸物品销毁
+- key: devourer_m
+  family: devourer
+  size: M
+  slotType: active
+  grade: std
+  targetPrice: 45000
+  cpu: 30
+  power: 60
+  cycleTime: 20
+  energyCost: 40
+  requiredSkills:
+    - skill: symbiotic_hull
+      level: 3
+  faction: oseria
+  route: huoti
+  rankRequired: 3
+  mechanics:
+    - devour
+  params:
+    range: 5000
+    armorPct: 15
+  icon: 吞噬器_中型
+
+# 中型共鸣腺
+- key: resonance_gland_m
+  family: resonanceGland
+  size: M
+  slotType: active
+  grade: std
+  targetPrice: 45000
+  cpu: 30
+  power: 50
+  cycleTime: 30
+  energyCost: 30
+  requiredSkills:
+    - skill: brood_theory
+      level: 3
+  faction: oseria
+  route: chongqun
+  rankRequired: 3
+  mechanics:
+    - subcraft
+  params:
+    subcraftDamage: 20
+    durationS: 30
+    cooldownS: 60
+  icon: 共鸣腺_中型
+
+# 大型吞噬器：对 5 km 内残骸使用，20 s 吞噬一个：恢复装甲最大值 15%，获得生物质；残骸物品销毁
+- key: devourer_l
+  family: devourer
+  size: L
+  slotType: active
+  grade: std
+  targetPrice: 225000
+  cpu: 45
+  power: 400
+  cycleTime: 20
+  energyCost: 150
+  requiredSkills:
+    - skill: symbiotic_hull
+      level: 3
+  faction: oseria
+  route: huoti
+  rankRequired: 4
+  mechanics:
+    - devour
+  params:
+    range: 5000
+    armorPct: 15
+  icon: 吞噬器_大型
+
+# 大型共鸣腺
+- key: resonance_gland_l
+  family: resonanceGland
+  size: L
+  slotType: active
+  grade: std
+  targetPrice: 225000
+  cpu: 45
+  power: 300
+  cycleTime: 30
+  energyCost: 120
+  requiredSkills:
+    - skill: brood_theory
+      level: 3
+  faction: oseria
+  route: chongqun
+  rankRequired: 4
+  mechanics:
+    - subcraft
+  params:
+    subcraftDamage: 20
+    durationS: 30
+    cooldownS: 60
+  icon: 共鸣腺_大型
+
+# 小型相干隐身装置
+- key: coherent_cloak_s
+  family: coherentCloak
+  size: S
+  slotType: active
+  grade: std
+  targetPrice: 7500
+  cpu: 30
+  power: 5
+  cycleTime: 5
+  energyCost: 0
+  limitGroup: cloak
+  requiredSkills:
+    - skill: cloaking
+      level: 1
+    - skill: stealth_systems
+      level: 1
+  faction: nomos
+  route: qianwang
+  rankRequired: 1
+  mechanics:
+    - cloak
+  params:
+    cloakStrength: 30
+    speedPenalty: 0
+    revealLockDelayS: 2
+    canWarp: 1
+  icon: 相干隐身装置_小型
+
+# 小型入侵链路：入侵时长 = 20 s × 目标扫描强度 / 自身入侵强度，取 [8, 40] s；效果：瘫痪 / 链路切断 / 能量锁
+- key: intrusion_link_s
+  family: intrusionLink
+  size: S
+  slotType: weapon
+  grade: std
+  targetPrice: 7500
+  cpu: 25
+  power: 5
+  cycleTime: 20
+  energyCost: 20
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 1
+    - skill: stealth_systems
+      level: 1
+  faction: nomos
+  route: qianwang
+  rankRequired: 1
+  mechanics:
+    - intrusion
+  params:
+    range: 25000
+    baseS: 20
+    minS: 8
+    maxS: 40
+    cooldownS: 30
+  icon: 入侵链路_小型
+
+# 中型相干隐身装置
+- key: coherent_cloak_m
+  family: coherentCloak
+  size: M
+  slotType: active
+  grade: std
+  targetPrice: 45000
+  cpu: 40
+  power: 50
+  cycleTime: 5
+  energyCost: 0
+  limitGroup: cloak
+  requiredSkills:
+    - skill: cloaking
+      level: 1
+    - skill: stealth_systems
+      level: 3
+  faction: nomos
+  route: qianwang
+  rankRequired: 3
+  mechanics:
+    - cloak
+  params:
+    cloakStrength: 30
+    speedPenalty: 0
+    revealLockDelayS: 2
+    canWarp: 1
+  icon: 相干隐身装置_中型
+
+# 中型入侵链路：入侵时长 = 20 s × 目标扫描强度 / 自身入侵强度，取 [8, 40] s；效果：瘫痪 / 链路切断 / 能量锁
+- key: intrusion_link_m
+  family: intrusionLink
+  size: M
+  slotType: weapon
+  grade: std
+  targetPrice: 45000
+  cpu: 40
+  power: 60
+  cycleTime: 20
+  energyCost: 60
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 1
+    - skill: stealth_systems
+      level: 3
+  faction: nomos
+  route: qianwang
+  rankRequired: 3
+  mechanics:
+    - intrusion
+  params:
+    range: 25000
+    baseS: 20
+    minS: 8
+    maxS: 40
+    cooldownS: 30
+  icon: 入侵链路_中型
+
+# 大型相干隐身装置
+- key: coherent_cloak_l
+  family: coherentCloak
+  size: L
+  slotType: active
+  grade: std
+  targetPrice: 225000
+  cpu: 55
+  power: 300
+  cycleTime: 5
+  energyCost: 0
+  limitGroup: cloak
+  requiredSkills:
+    - skill: cloaking
+      level: 1
+    - skill: stealth_systems
+      level: 3
+  faction: nomos
+  route: qianwang
+  rankRequired: 4
+  mechanics:
+    - cloak
+  params:
+    cloakStrength: 30
+    speedPenalty: 0
+    revealLockDelayS: 2
+    canWarp: 1
+  icon: 相干隐身装置_大型
+
+# 大型入侵链路：入侵时长 = 20 s × 目标扫描强度 / 自身入侵强度，取 [8, 40] s；效果：瘫痪 / 链路切断 / 能量锁
+- key: intrusion_link_l
+  family: intrusionLink
+  size: L
+  slotType: weapon
+  grade: std
+  targetPrice: 225000
+  cpu: 55
+  power: 400
+  cycleTime: 20
+  energyCost: 200
+  requiredSkills:
+    - skill: electronic_warfare
+      level: 1
+    - skill: stealth_systems
+      level: 3
+  faction: nomos
+  route: qianwang
+  rankRequired: 4
+  mechanics:
+    - intrusion
+  params:
+    range: 25000
+    baseS: 20
+    minS: 8
+    maxS: 40
+    cooldownS: 30
+  icon: 入侵链路_大型
+
+# 大型长程巡航导弹发射器
+- key: long_cruise_l
+  family: missile
+  size: L
+  slotType: weapon
+  grade: std
+  targetPrice: 225000
+  cpu: 65
+  power: 1100
+  cycleTime: 10
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 360
+    cor: 0
+  missile:
+    speed: 3000
+    flightTime: 50
+    explosionRadius: 300
+    explosionVelocity: 80
+  requiredSkills:
+    - skill: large_weapons
+      level: 1
+    - skill: machine_protocol
+      level: 3
+  faction: nomos
+  route: zhixie
+  rankRequired: 4
+  icon: 长程巡航导弹发射器_大型
+
+# 旗舰长程巡航导弹发射器
+- key: long_cruise_xl
+  family: missile
+  size: XL
+  slotType: weapon
+  grade: std
+  targetPrice: 4500000
+  cpu: 110
+  power: 100000
+  cycleTime: 20
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 9600
+    cor: 0
+  missile:
+    speed: 3000
+    flightTime: 50
+    explosionRadius: 2000
+    explosionVelocity: 30
+  requiredSkills:
+    - skill: capital_weapons
+      level: 1
+    - skill: machine_protocol
+      level: 5
+  faction: nomos
+  route: zhixie
+  rankRequired: 6
+  requiresRole:
+    - capital
+  icon: 长程巡航导弹发射器_旗舰

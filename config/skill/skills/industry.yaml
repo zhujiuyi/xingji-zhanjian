@@ -1,0 +1,140 @@
+# ④ 工业。《成长、探索与 PvE 设计》1.3 ④ + 《技能与配方全表》第 1 章（数值暂定）。
+# 精炼学、制造学、远程管理的数值与 config/economy/constants.yaml 一致（refine.skillPerLevel 0.03、industry.timeSkillPerLevel 0.04、
+# industry.linesBase 1 + 等级、industry.remoteJumpsByLevel 按等级查表）。
+- key: mining
+  name: 采矿学
+  difficulty: 1
+  prerequisites: []
+  effects:
+    - { stat: mining.yield, op: pct, value: 5 }
+
+- key: deep_mining
+  name: 深层采矿
+  difficulty: 4
+  prerequisites: [{ skill: mining, level: 4 }]
+  effects:
+    - { stat: mining.yield, op: pct, value: 4, when: rare }
+  unlocks:
+    - { level: 1, text: 可采稀有矿 }
+
+- key: ice_harvesting
+  name: 冰矿采集
+  difficulty: 3
+  prerequisites: [{ skill: mining, level: 3 }]
+  effects:
+    - { stat: mining.yield, op: pct, value: 5, when: ice }
+  unlocks:
+    - { level: 1, text: 解锁冰矿采集器 }
+
+- key: gas_harvesting
+  name: 气云采集
+  difficulty: 3
+  prerequisites: [{ skill: mining, level: 3 }]
+  effects:
+    - { stat: mining.yield, op: pct, value: 5, when: gas }
+  unlocks:
+    - { level: 1, text: 解锁气云采集器 }
+
+- key: refining
+  name: 精炼学
+  difficulty: 2
+  prerequisites: []
+  effects:
+    - { stat: refine.yield, op: pct, value: 3 }
+
+- key: refining_specialization
+  name: 精炼专精
+  difficulty: 4
+  prerequisites: [{ skill: refining, level: 4 }]
+  effects:
+    - { stat: refine.yield, op: pct, value: 2, when: rare }
+
+- key: manufacturing
+  name: 制造学
+  difficulty: 2
+  prerequisites: []
+  effects:
+    - { stat: industry.time, op: pct, value: -4 }
+    - { stat: industry.lines, op: add, value: 1 }
+
+- key: advanced_manufacturing
+  name: 高级制造
+  difficulty: 5
+  prerequisites: [{ skill: manufacturing, level: 4 }]
+  effects: []
+  unlocks:
+    - { level: 1, text: 可制造改进型、先进型、远古科技型产品 }
+
+- key: remote_management
+  name: 远程管理
+  difficulty: 4
+  prerequisites: [{ skill: manufacturing, level: 3 }]
+  effects:
+    - { stat: industry.remoteLevel, op: add, value: 1 }
+  unlocks:
+    - { level: 1, text: 可在本星系别处开工 }
+    - { level: 2, text: 开工范围 5 跳 }
+    - { level: 3, text: 开工范围 10 跳 }
+    - { level: 4, text: 开工范围 20 跳 }
+    - { level: 5, text: 开工范围全星域 }
+
+- key: reactions
+  name: 化学反应
+  difficulty: 5
+  prerequisites: [{ skill: refining, level: 4 }]
+  effects: []
+  unlocks:
+    - { level: 1, text: 解锁材料合成反应 }
+
+- key: complex_reactions
+  name: 复合反应
+  difficulty: 6
+  prerequisites: [{ skill: reactions, level: 4 }]
+  effects: []
+  unlocks:
+    - { level: 1, text: 解锁复合反应 }
+
+- key: planetology
+  name: 行星开发
+  difficulty: 3
+  prerequisites: []
+  effects:
+    - { stat: planet.colonies, op: add, value: 1 }
+
+- key: salvaging
+  name: 打捞
+  difficulty: 2
+  prerequisites: []
+  effects:
+    - { stat: salvage.chance, op: pct, value: 5 }
+
+- key: capital_construction
+  name: 旗舰制造
+  difficulty: 10
+  prerequisites: [{ skill: advanced_manufacturing, level: 4 }]
+  effects: []
+  unlocks:
+    - { level: 1, text: 可制造旗舰级、货舰、矿业母舰 }
+
+- key: supercapital_construction
+  name: 超级旗舰制造
+  difficulty: 14
+  prerequisites: [{ skill: capital_construction, level: 4 }]
+  effects: []
+  unlocks:
+    - { level: 1, text: 可制造超级旗舰 }
+
+- key: structure_construction
+  name: 建筑制造
+  difficulty: 6
+  prerequisites: [{ skill: manufacturing, level: 4 }]
+  effects: []
+  unlocks:
+    - { level: 1, text: 可制造建筑套件 }
+
+- key: deployment_engineering
+  name: 部署工程
+  difficulty: 4
+  prerequisites: [{ skill: structure_construction, level: 1 }]
+  effects:
+    - { stat: structure.deployTime, op: pct, value: -5 }

@@ -1,0 +1,114 @@
+# 奥瑟里亚群落故事线（StoryChapterDef；《故事线任务脚本》第 3 章）。地点类型和字段说明见 xuanqiong.yaml 文件头。
+# 第 1 章第 1 个任务的“生物质”还没有物品 key，M4a 暂用灰岩代替（文本已标注，待物品补齐后换 typeKey）。
+
+- key: oseria_1
+  faction: oseria
+  chapter: 1
+  title: 苗圃
+  unlockRank: 1
+  agent: 欧鲁母巢的引导者 缇洛希
+  agentLocation: newbie
+  titleReward: 新生附生者
+  tasks:
+    - index: 1
+      template: harvest
+      goal: 采集一批生物质交给苗圃（生物质物品待补，暂以灰岩代替）
+      location: newbie
+      line: '“我们先喂饱苗圃，再谈其他。”'
+      params: { typeKey: ore_greyrock, quantityM3: 500 }
+    - index: 2
+      template: clear
+      goal: 清掉苗圃边缘的荒巢幼体
+      location: newbieAdjacent
+      line: '“它们是我们的影子，但不再听我们说话。”'
+      params: { waves: 2, enemy: swarm, targetName: 荒巢幼体 }
+    - index: 3
+      template: detect
+      goal: 找到荒巢幼体的源头巢穴
+      location: newbieAdjacent
+      line: '“找到它们出生的地方。”'
+      params: { signalTier: 1, band: red }
+      simplified: true
+      simplifiedGoal: 循着幼体的踪迹前往巢穴附近并停留 60 秒（简化目标：正式的探针定位在后续版本开放）
+      simplifiedStayS: 60
+    - index: 4
+      template: eliminate
+      goal: 摧毁 1 级巢穴
+      location: newbieAdjacent
+      line: '“这不是杀戮，是修剪。”'
+      params: { targetName: 1 级荒巢巢穴, targetKind: structure, enemy: swarm }
+    - index: 5
+      template: supply
+      goal: 把孢核样本送回原巢
+      location: capital
+      line: '“你的孢核，现在也是我们的一部分了。”'
+      params: { cargoName: 孢核样本, from: newbie }
+
+- key: oseria_2
+  faction: oseria
+  chapter: 2
+  title: 伤口
+  unlockRank: 2
+  agent: 瑟娜赫母巢的使者
+  agentLocation: borderFief
+  titleReward: 伤口的见证者
+  later: true
+  tasks:
+    - { index: 1, template: survey, goal: 扫描对诺摩斯的国境 2 个星系, location: borderFief, line: '“这里是伤口最深的地方。”' }
+    - { index: 2, template: detect, goal: 定位“伤口之战”的遗迹, location: borderFief, line: '“我们记得，即使我们不愿记得。”' }
+    - { index: 3, template: clear, goal: 清掉遗迹里游荡的守墓者, location: borderFief, line: '“织网者的爪牙还在守着它。”' }
+    - { index: 4, template: defend, goal: 守住遗迹，让母巢使者完成仪式, location: borderFief, line: '“让它们看着我们哀悼。”' }
+
+- key: oseria_3
+  faction: oseria
+  chapter: 3
+  title: 祖先之梦
+  unlockRank: 3
+  agent: 古冠 赫茵·卡莫斯
+  agentLocation: capital
+  titleReward: 梦的拾取者
+  later: true
+  tasks:
+    - { index: 1, template: retrieve, goal: 从古老巢穴的残骸里取回记忆孢核, location: fief, line: '“梦被埋在死去的巢里。”' }
+    - { index: 2, template: detect, goal: 定位第二块记忆碎片, location: nearWild, line: '“碎片在呼唤彼此。”' }
+    - { index: 3, template: retrieve, goal: 取回第二块碎片, location: nearWild, line: '“小心，荒巢也听得见它。”' }
+    - { index: 4, template: clear, goal: 清掉被碎片吸引的荒巢, location: nearWild, line: '“它们想要回自己的梦。”' }
+    - { index: 5, template: supply, goal: 把碎片带回原巢拼合, location: capital, line: '“我们看见了一个画面，但看不懂它。”' }
+
+- key: oseria_4
+  faction: oseria
+  chapter: 4
+  title: 三巢之议
+  unlockRank: 4
+  agent: 三大母巢各一名使者
+  agentLocation: capital
+  titleReward: 巢间之声
+  later: true
+  tasks:
+    - { index: 1, template: escort, goal: 护送欧鲁母巢接来的人类移民, location: core, line: '“欧鲁说，人类是我们的新枝。”' }
+    - { index: 2, template: eliminate, goal: 击毁袭击移民船队的卡莫斯激进派, location: core, line: '“卡莫斯说，地方不够了。”' }
+    - index: 3
+      template: supply
+      goal: 选择把议事孢核送到瑟娜赫、欧鲁或卡莫斯
+      location: capital
+      line: '“你的选择会被三巢一起记住。”'
+      branch:
+        - { key: senah, text: 送到瑟娜赫母巢 }
+        - { key: oulu, text: 送到欧鲁母巢 }
+        - { key: kamos, text: 送到卡莫斯母巢 }
+    - { index: 4, template: defend, goal: 守住你选择的母巢使者 4 波, location: capital, line: '“不是每个母巢都愿意听结果。”' }
+
+- key: oseria_5
+  faction: oseria
+  chapter: 5
+  title: 愈合
+  unlockRank: 5
+  agent: 瑟娜赫母巢的战争枝
+  agentLocation: capital
+  titleReward: 愈合之手
+  later: true
+  tasks:
+    - { index: 1, template: detect, goal: 定位被荒巢占据的废弃星门, location: nearWild, line: '“那扇门已经长满了我们的影子。”' }
+    - { index: 2, template: clear, goal: 清掉星门外围的荒巢, location: nearWild, line: '“先把它们赶回门里。”' }
+    - { index: 3, template: eliminate, goal: 摧毁星门上的 3 级巢穴, location: nearWild, line: '“巢穴的根扎进了伤口。”' }
+    - { index: 4, template: defend, goal: 守住星门 5 波，等母巢封住伤口, location: nearWild, line: '“这一次，伤口由我们来缝。”' }

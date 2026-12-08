@@ -325,3 +325,34 @@ export interface MissionUpdatePayload {
   /** 刚结束的任务（客户端弹结算卡） */
   ended?: { missionId: number; title: string; result: 'completed' | 'failed' | 'abandoned' | 'expired'; rewards: MissionRewards | null }[];
 }
+
+// —— 任务配置的共用常量（M4 任务 3 定义，构建工具与服务器共用）——
+
+/** 任务文本（步骤、任务名、开场白、briefing）里允许的占位 */
+export const MISSION_PLACEHOLDERS = ['target', 'system', 'station', 'jumps', 'waves', 'count', 'item', 'quantity', 'time', 'agent'] as const;
+/** NPC 模板消息里允许的占位（《故事线任务脚本》第 5 章用中文占位） */
+export const MESSAGE_PLACEHOLDERS = ['势力名', '编号', '星球名', '玩家名', '星系名', '据点名'] as const;
+/** 任务失败条件键 */
+export const FAIL_RULES = ['timeout', 'targetEscaped', 'convoyLost', 'beaconLost', 'leftArea', 'cargoLost', 'kitLost', 'containerDestroyed'] as const;
+/** 故事线任务的地点类型（生成时按玩家势力的星图挑具体星系，任务 12） */
+export const STORY_LOCATIONS = [
+  'newbie',
+  'newbieAdjacent',
+  'core',
+  'coreEdge',
+  'capital',
+  'fief',
+  'borderFief',
+  'borderGate',
+  'borderOutpost',
+  'nearWild',
+  'deepWild',
+  'wanxiang',
+  'wanxiangNear',
+] as const;
+/** 任务里的敌人类别（荒巢、守墓者的 NPC 类型待补，任务 12 暂用无旗者代替） */
+export const ENEMY_GROUPS = ['unflagged', 'swarm', 'keeper'] as const;
+/** NPC 模板消息的频道 */
+export const MESSAGE_CHANNELS = ['local', 'faction', 'private'] as const;
+/** 爵位级 n 解锁故事线第 n 章（公民 1 … 伯爵 5，5.1） */
+export const STORY_CHAPTER_RANK = [0, 1, 2, 3, 4, 5] as const;

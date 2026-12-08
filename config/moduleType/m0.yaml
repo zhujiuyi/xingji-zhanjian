@@ -3,6 +3,10 @@
 # targetPrice 为目标基准价（《技能与配方全表》2.3：小型 5,000、中型 3 万），最终基准价由配方算出（M2 工程决定 5）。
 - key: rapid_gun_s           # 小型速射炮
   family: turret
+  grade: std
+  requiredSkills: [{ skill: small_weapons, level: 1 }]
+  # 用户拍板：新手舰「启程」标准装配的小型速射炮免技能需求（装在启程上不检查 requiredSkills）
+  skillFreeOn: [qicheng]
   size: S
   targetPrice: 5000
   slotType: weapon
@@ -18,6 +22,8 @@
 
 - key: rapid_gun_m           # 中型速射炮
   family: turret
+  grade: std
+  requiredSkills: [{ skill: medium_weapons, level: 1 }]
   size: M
   targetPrice: 30000
   slotType: weapon
@@ -33,6 +39,8 @@
 
 - key: missile_light         # 轻型导弹发射器
   family: missile
+  grade: std
+  requiredSkills: [{ skill: small_weapons, level: 1 }]
   size: S
   targetPrice: 5000
   slotType: weapon
@@ -45,6 +53,8 @@
 
 - key: missile_standard      # 标准导弹发射器
   family: missile
+  grade: std
+  requiredSkills: [{ skill: medium_weapons, level: 1 }]
   size: M
   targetPrice: 30000
   slotType: weapon
@@ -57,6 +67,7 @@
 
 - key: shield_extender_s     # 小型护盾扩展器
   family: shieldExtender
+  grade: std
   size: S
   targetPrice: 5000
   slotType: passive
@@ -68,6 +79,7 @@
 
 - key: shield_extender_m     # 中型护盾扩展器
   family: shieldExtender
+  grade: std
   size: M
   targetPrice: 30000
   slotType: passive
@@ -79,6 +91,7 @@
 
 - key: armor_plate_s         # 小型装甲板
   family: armorPlate
+  grade: std
   size: S
   targetPrice: 5000
   slotType: passive
@@ -90,6 +103,7 @@
 
 - key: armor_plate_m         # 中型装甲板
   family: armorPlate
+  grade: std
   size: M
   targetPrice: 30000
   slotType: passive
@@ -101,6 +115,7 @@
 
 - key: afterburner_s         # 小型推进加力器（速度 +120%，《舰船装配与战斗设计》3.5）
   family: afterburner
+  grade: std
   size: S
   targetPrice: 5000
   limitGroup: propulsion
@@ -114,6 +129,7 @@
 
 - key: afterburner_m         # 中型推进加力器
   family: afterburner
+  grade: std
   size: M
   targetPrice: 30000
   limitGroup: propulsion

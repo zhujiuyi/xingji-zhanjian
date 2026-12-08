@@ -1,0 +1,40 @@
+# 新角色起步技能（《成长、探索与 PvE 设计》6.1）。M4 拍板 4：已有角色也按这张表重置。
+# 背景 key 与 server/src/character/characterService.ts 的 BackgroundKey 一致。
+starterSkills:
+  # 所有背景共有
+  common:
+    - { skill: basic_navigation, level: 2 }
+    - { skill: frigate_piloting, level: 1 }
+    - { skill: energy_management, level: 1 }
+    - { skill: cpu_optimization, level: 1 }
+  byBackground:
+    # 军旅
+    military:
+      - { skill: small_weapons, level: 2 }
+      - { skill: gunnery, level: 1 }
+    # 工匠
+    artisan:
+      - { skill: mining, level: 2 }
+      - { skill: manufacturing, level: 1 }
+    # 行者
+    wanderer:
+      - { skill: astrometrics, level: 2 }
+      - { skill: trade, level: 1 }
+
+# 预填的推荐队列（6.1“技能队列预填一组推荐技能，可修改”）。按教程链需要排：先能装小型武器、开驱逐舰（第 10 步奖励）、
+# 采矿舰（第 12 步）、探索（第 18 步），最后巡洋舰 1（第 22 步奖励，约第 3～4 天可驾驶）。
+# 每项是目标等级，同一技能逐级排；发放时跳过起步技能已经达到的项。
+starterQueue:
+  - { skill: small_weapons, level: 1 }
+  - { skill: small_weapons, level: 2 }
+  - { skill: frigate_piloting, level: 2 }
+  - { skill: frigate_piloting, level: 3 }
+  - { skill: destroyer_piloting, level: 1 }
+  - { skill: industrial_piloting, level: 1 }
+  - { skill: mining, level: 1 }
+  - { skill: astrometrics, level: 1 }
+  - { skill: destroyer_piloting, level: 2 }
+  - { skill: destroyer_piloting, level: 3 }
+  - { skill: cruiser_piloting, level: 1 }
+  - { skill: small_weapons, level: 3 }
+  - { skill: medium_weapons, level: 1 }

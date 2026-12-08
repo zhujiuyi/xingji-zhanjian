@@ -3,6 +3,8 @@
 # 目标价 2 万（《技能与配方全表》2.3 通用标准型）。改进型、深层采矿器要 4 级以上技能，M2 不进配置（工程决定 1）。
 - key: miner_std             # 采矿器
   family: miner
+  grade: std
+  requiredSkills: [{ skill: mining, level: 1 }]
   size: U
   targetPrice: 20000
   slotType: weapon

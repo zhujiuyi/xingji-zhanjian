@@ -1,0 +1,42 @@
+# 效忠、贡献、爵位、声望常数（FactionConstants；《势力爵位与领地系统》3.1～3.5、第 5 章，
+# 《成长、探索与 PvE 设计》5.1、5.5、5.6、5.9，《经济与产业设计》9.3、9.8）。数值暂定。
+# 8 级爵位的累计贡献门槛（下标 = 爵位级，5.6 / 9.8）
+rankThresholds: [0, 1000, 5000, 20000, 60000, 150000, 400000, 1000000]
+# 各势力叫法（《世界观设定》第 3 章）
+rankNames:
+  xuanqiong: [平民, 公民, 勋士, 男爵, 子爵, 伯爵, 侯爵, 公爵]
+  yaoguang: [平民, 公民, 辉士, 曜士, 星使, 光卿, 大光卿, 执政官]
+  oseria: [游孢, 附生者, 萌芽者, 根领, 枝领, 冠领, 古冠, 巢主]
+  nomos: [访客, 接入者, 执行单元, 协调单元, 中继节点, 枢纽节点, 核心节点, 主节点]
+# 转投 / 重新效忠冷却 30 天（3.1）；被剥夺后回归恢复冻结累计贡献的 50%（3.5）
+rejoinCooldownDays: 30
+strippedRestoreRatio: 0.5
+# 捐献（9.3、5.5）：每 7,000 币估价折 1 点；周上限 500 × (爵位级 + 1)，公爵最多 4,000
+donation: { coinsPerPoint: 7000, weeklyCapPerRank: 500, weeklyCapMax: 4000 }
+# 部门声望 0～10，每级该部门任务奖励 +2%（5.1）；完成任务按阶加（文档未给，暂定一阶 0.05 … 五阶 0.3）；失败 −0.1（《NPC 与任务清单》4.1）
+deptStanding: { max: 10, rewardPerLevel: 0.02, gainByTier: [0.05, 0.1, 0.15, 0.2, 0.3], failPenalty: 0.1 }
+# 势力声望（5.9）：初始对出身势力 +2；完成任务一阶 +0.02，每高一阶翻倍；转投时对原势力 −3；范围 −10～+10；低于 0 时每天回升 0.02
+factionStanding: { originInitial: 2, gainByTier: [0.02, 0.04, 0.08, 0.16, 0.32], leavePenalty: 3, min: -10, max: 10, dailyRecover: 0.02 }
+# 按爵位的 NPC 雇佣档（9.8 NPC 雇佣，每天）：护卫 勋士、中队 子爵、舰队 伯爵、大型舰队 公爵
+hireTiers:
+  - { key: escort, minRank: 2, strengthCap: 6, contributionPerDay: 100, coinsPerDay: 150000 }
+  - { key: squadron, minRank: 4, strengthCap: 40, contributionPerDay: 500, coinsPerDay: 1000000 }
+  - { key: fleet, minRank: 5, strengthCap: 200, contributionPerDay: 2000, coinsPerDay: 4000000 }
+  - { key: grandFleet, minRank: 7, strengthCap: 600, contributionPerDay: 6000, coinsPerDay: 16000000 }
+# 平民、公民按“护卫”档的一半（M4 工程决定 3，暂定）
+commonerHireRatio: 0.5
+# 各爵位的主要解锁（3.4、5.4）；later = 本阶段不开放，界面灰色“后续版本”（M4 工程决定 2）
+rankUnlocks:
+  - { rank: 0, text: '基础任务（一阶代理人）；通用舰船；教程链' }
+  - { rank: 1, text: '势力商店；专属小型舰蓝图（护卫、驱逐级）' }
+  - { rank: 1, text: '每日委托；故事线第 1 章；一～二阶代理人' }
+  - { rank: 2, text: '创建军团；雇佣 NPC 护卫' }
+  - { rank: 2, text: '投靠派系', later: true }
+  - { rank: 3, text: '专属巡洋级蓝图；三～四阶代理人' }
+  - { rank: 3, text: '竞拍星球封地', later: true }
+  - { rank: 4, text: '雇佣 NPC 中队；专属战巡、战列级蓝图' }
+  - { rank: 5, text: '雇佣 NPC 舰队；四～五阶代理人' }
+  - { rank: 5, text: '竞拍星系封地', later: true }
+  - { rank: 6, text: '专属旗舰级蓝图' }
+  - { rank: 7, text: '雇佣 NPC 大型舰队；专属超级旗舰蓝图' }
+  - { rank: 7, text: '竞拍星域封地；势力议会席位', later: true }

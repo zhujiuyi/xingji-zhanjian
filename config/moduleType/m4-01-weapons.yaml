@@ -1,0 +1,1362 @@
+# M4 任务 4c 由 tools/src/genM4Equipment.ts 生成，此后为权威数据（重新生成会覆盖手工改动）。
+# 武器：炮塔、导弹、旗舰鱼雷、攻城主炮、超级主炮（5.4、5.5）
+# 数值暂定：《舰船装配与战斗设计》3.2、3.5、3.7、5.4～5.12；目标价《技能与配方全表》2.3。
+# mechanics = 模拟里还没实现的机制（任务 4d），界面标“后续版本”。
+# 
+# 改进型小型速射炮
+- key: rapid_gun_s_imp
+  family: turret
+  size: S
+  slotType: weapon
+  grade: imp
+  upgradeOf: rapid_gun_s
+  targetPrice: 50000
+  cpu: 11
+  power: 8
+  cycleTime: 3
+  energyCost: 0
+  damage:
+    kin: 31.4
+    therm: 0
+    exp: 13.4
+    cor: 0
+  optimal: 1500
+  falloff: 6000
+  tracking: 0.4
+  weaponSig: 40
+  requiredSkills:
+    - skill: small_weapons
+      level: 3
+    - skill: kinetic_weapons
+      level: 4
+  icon: 速射炮_小型
+
+# 先进型小型速射炮
+- key: rapid_gun_s_adv
+  family: turret
+  size: S
+  slotType: weapon
+  grade: adv
+  upgradeOf: rapid_gun_s_imp
+  targetPrice: 250000
+  cpu: 12
+  power: 8
+  cycleTime: 3
+  energyCost: 0
+  damage:
+    kin: 35
+    therm: 0
+    exp: 15
+    cor: 0
+  optimal: 1500
+  falloff: 6000
+  tracking: 0.4
+  weaponSig: 40
+  requiredSkills:
+    - skill: small_weapons
+      level: 5
+    - skill: kinetic_weapons
+      level: 5
+  icon: 速射炮_小型
+
+# 改进型中型速射炮
+- key: rapid_gun_m_imp
+  family: turret
+  size: M
+  slotType: weapon
+  grade: imp
+  upgradeOf: rapid_gun_m
+  targetPrice: 300000
+  cpu: 26
+  power: 116
+  cycleTime: 4
+  energyCost: 0
+  damage:
+    kin: 141.1
+    therm: 0
+    exp: 60.5
+    cor: 0
+  optimal: 3000
+  falloff: 12000
+  tracking: 0.132
+  weaponSig: 125
+  requiredSkills:
+    - skill: medium_weapons
+      level: 3
+    - skill: kinetic_weapons
+      level: 4
+  icon: 速射炮_中型
+
+# 先进型中型速射炮
+- key: rapid_gun_m_adv
+  family: turret
+  size: M
+  slotType: weapon
+  grade: adv
+  upgradeOf: rapid_gun_m_imp
+  targetPrice: 1500000
+  cpu: 30
+  power: 132
+  cycleTime: 4
+  energyCost: 0
+  damage:
+    kin: 157.5
+    therm: 0
+    exp: 67.5
+    cor: 0
+  optimal: 3000
+  falloff: 12000
+  tracking: 0.132
+  weaponSig: 125
+  requiredSkills:
+    - skill: medium_weapons
+      level: 5
+    - skill: kinetic_weapons
+      level: 5
+  icon: 速射炮_中型
+
+# 大型速射炮
+- key: rapid_gun_l
+  family: turret
+  size: L
+  slotType: weapon
+  grade: std
+  targetPrice: 150000
+  cpu: 45
+  power: 1100
+  cycleTime: 6
+  energyCost: 0
+  damage:
+    kin: 420
+    therm: 0
+    exp: 180
+    cor: 0
+  optimal: 6000
+  falloff: 24000
+  tracking: 0.04
+  weaponSig: 400
+  requiredSkills:
+    - skill: large_weapons
+      level: 1
+  icon: 速射炮_大型
+
+# 改进型大型速射炮
+- key: rapid_gun_l_imp
+  family: turret
+  size: L
+  slotType: weapon
+  grade: imp
+  upgradeOf: rapid_gun_l
+  targetPrice: 1500000
+  cpu: 47
+  power: 1155
+  cycleTime: 6
+  energyCost: 0
+  damage:
+    kin: 470.4
+    therm: 0
+    exp: 201.6
+    cor: 0
+  optimal: 6000
+  falloff: 24000
+  tracking: 0.04
+  weaponSig: 400
+  requiredSkills:
+    - skill: large_weapons
+      level: 3
+    - skill: kinetic_weapons
+      level: 4
+  icon: 速射炮_大型
+
+# 先进型大型速射炮
+- key: rapid_gun_l_adv
+  family: turret
+  size: L
+  slotType: weapon
+  grade: adv
+  upgradeOf: rapid_gun_l_imp
+  targetPrice: 7500000
+  cpu: 54
+  power: 1320
+  cycleTime: 6
+  energyCost: 0
+  damage:
+    kin: 525
+    therm: 0
+    exp: 225
+    cor: 0
+  optimal: 6000
+  falloff: 24000
+  tracking: 0.04
+  weaponSig: 400
+  requiredSkills:
+    - skill: large_weapons
+      level: 5
+    - skill: kinetic_weapons
+      level: 5
+  icon: 速射炮_大型
+
+# 小型长管炮
+- key: long_gun_s
+  family: turret
+  size: S
+  slotType: weapon
+  grade: std
+  targetPrice: 5000
+  cpu: 12
+  power: 9
+  cycleTime: 6
+  energyCost: 0
+  damage:
+    kin: 49
+    therm: 0
+    exp: 21
+    cor: 0
+  optimal: 12000
+  falloff: 6000
+  tracking: 0.12
+  weaponSig: 40
+  requiredSkills:
+    - skill: small_weapons
+      level: 1
+  icon: 长管炮_小型
+
+# 改进型小型长管炮
+- key: long_gun_s_imp
+  family: turret
+  size: S
+  slotType: weapon
+  grade: imp
+  upgradeOf: long_gun_s
+  targetPrice: 50000
+  cpu: 13
+  power: 9
+  cycleTime: 6
+  energyCost: 0
+  damage:
+    kin: 54.9
+    therm: 0
+    exp: 23.5
+    cor: 0
+  optimal: 12000
+  falloff: 6000
+  tracking: 0.12
+  weaponSig: 40
+  requiredSkills:
+    - skill: small_weapons
+      level: 3
+    - skill: kinetic_weapons
+      level: 4
+  icon: 长管炮_小型
+
+# 先进型小型长管炮
+- key: long_gun_s_adv
+  family: turret
+  size: S
+  slotType: weapon
+  grade: adv
+  upgradeOf: long_gun_s_imp
+  targetPrice: 250000
+  cpu: 14
+  power: 9
+  cycleTime: 6
+  energyCost: 0
+  damage:
+    kin: 61.3
+    therm: 0
+    exp: 26.3
+    cor: 0
+  optimal: 12000
+  falloff: 6000
+  tracking: 0.12
+  weaponSig: 40
+  requiredSkills:
+    - skill: small_weapons
+      level: 5
+    - skill: kinetic_weapons
+      level: 5
+  icon: 长管炮_小型
+
+# 中型长管炮
+- key: long_gun_m
+  family: turret
+  size: M
+  slotType: weapon
+  grade: std
+  targetPrice: 30000
+  cpu: 27
+  power: 126
+  cycleTime: 8
+  energyCost: 0
+  damage:
+    kin: 220.5
+    therm: 0
+    exp: 94.5
+    cor: 0
+  optimal: 24000
+  falloff: 12000
+  tracking: 0.0396
+  weaponSig: 125
+  requiredSkills:
+    - skill: medium_weapons
+      level: 1
+  icon: 长管炮_中型
+
+# 改进型中型长管炮
+- key: long_gun_m_imp
+  family: turret
+  size: M
+  slotType: weapon
+  grade: imp
+  upgradeOf: long_gun_m
+  targetPrice: 300000
+  cpu: 28
+  power: 132
+  cycleTime: 8
+  energyCost: 0
+  damage:
+    kin: 247
+    therm: 0
+    exp: 105.8
+    cor: 0
+  optimal: 24000
+  falloff: 12000
+  tracking: 0.0396
+  weaponSig: 125
+  requiredSkills:
+    - skill: medium_weapons
+      level: 3
+    - skill: kinetic_weapons
+      level: 4
+  icon: 长管炮_中型
+
+# 先进型中型长管炮
+- key: long_gun_m_adv
+  family: turret
+  size: M
+  slotType: weapon
+  grade: adv
+  upgradeOf: long_gun_m_imp
+  targetPrice: 1500000
+  cpu: 32
+  power: 151
+  cycleTime: 8
+  energyCost: 0
+  damage:
+    kin: 275.6
+    therm: 0
+    exp: 118.1
+    cor: 0
+  optimal: 24000
+  falloff: 12000
+  tracking: 0.0396
+  weaponSig: 125
+  requiredSkills:
+    - skill: medium_weapons
+      level: 5
+    - skill: kinetic_weapons
+      level: 5
+  icon: 长管炮_中型
+
+# 大型长管炮
+- key: long_gun_l
+  family: turret
+  size: L
+  slotType: weapon
+  grade: std
+  targetPrice: 150000
+  cpu: 47
+  power: 1265
+  cycleTime: 12
+  energyCost: 0
+  damage:
+    kin: 735
+    therm: 0
+    exp: 315
+    cor: 0
+  optimal: 48000
+  falloff: 24000
+  tracking: 0.012
+  weaponSig: 400
+  requiredSkills:
+    - skill: large_weapons
+      level: 1
+  icon: 长管炮_大型
+
+# 改进型大型长管炮
+- key: long_gun_l_imp
+  family: turret
+  size: L
+  slotType: weapon
+  grade: imp
+  upgradeOf: long_gun_l
+  targetPrice: 1500000
+  cpu: 49
+  power: 1328
+  cycleTime: 12
+  energyCost: 0
+  damage:
+    kin: 823.2
+    therm: 0
+    exp: 352.8
+    cor: 0
+  optimal: 48000
+  falloff: 24000
+  tracking: 0.012
+  weaponSig: 400
+  requiredSkills:
+    - skill: large_weapons
+      level: 3
+    - skill: kinetic_weapons
+      level: 4
+  icon: 长管炮_大型
+
+# 先进型大型长管炮
+- key: long_gun_l_adv
+  family: turret
+  size: L
+  slotType: weapon
+  grade: adv
+  upgradeOf: long_gun_l_imp
+  targetPrice: 7500000
+  cpu: 56
+  power: 1518
+  cycleTime: 12
+  energyCost: 0
+  damage:
+    kin: 918.8
+    therm: 0
+    exp: 393.8
+    cor: 0
+  optimal: 48000
+  falloff: 24000
+  tracking: 0.012
+  weaponSig: 400
+  requiredSkills:
+    - skill: large_weapons
+      level: 5
+    - skill: kinetic_weapons
+      level: 5
+  icon: 长管炮_大型
+
+# 小型脉冲光炮
+- key: pulse_laser_s
+  family: turret
+  size: S
+  slotType: weapon
+  grade: std
+  targetPrice: 5000
+  cpu: 11
+  power: 8
+  cycleTime: 3
+  energyCost: 3
+  damage:
+    kin: 0
+    therm: 36
+    exp: 0
+    cor: 0
+  optimal: 4000
+  falloff: 2000
+  tracking: 0.3
+  weaponSig: 40
+  requiredSkills:
+    - skill: small_weapons
+      level: 1
+  icon: 脉冲光炮_小型
+
+# 改进型小型脉冲光炮
+- key: pulse_laser_s_imp
+  family: turret
+  size: S
+  slotType: weapon
+  grade: imp
+  upgradeOf: pulse_laser_s
+  targetPrice: 50000
+  cpu: 12
+  power: 8
+  cycleTime: 3
+  energyCost: 3
+  damage:
+    kin: 0
+    therm: 40.3
+    exp: 0
+    cor: 0
+  optimal: 4000
+  falloff: 2000
+  tracking: 0.3
+  weaponSig: 40
+  requiredSkills:
+    - skill: small_weapons
+      level: 3
+    - skill: energy_weapons
+      level: 4
+  icon: 脉冲光炮_小型
+
+# 先进型小型脉冲光炮
+- key: pulse_laser_s_adv
+  family: turret
+  size: S
+  slotType: weapon
+  grade: adv
+  upgradeOf: pulse_laser_s_imp
+  targetPrice: 250000
+  cpu: 13
+  power: 8
+  cycleTime: 3
+  energyCost: 3
+  damage:
+    kin: 0
+    therm: 45
+    exp: 0
+    cor: 0
+  optimal: 4000
+  falloff: 2000
+  tracking: 0.3
+  weaponSig: 40
+  requiredSkills:
+    - skill: small_weapons
+      level: 5
+    - skill: energy_weapons
+      level: 5
+  icon: 脉冲光炮_小型
+
+# 中型脉冲光炮
+- key: pulse_laser_m
+  family: turret
+  size: M
+  slotType: weapon
+  grade: std
+  targetPrice: 30000
+  cpu: 26
+  power: 116
+  cycleTime: 4
+  energyCost: 15
+  damage:
+    kin: 0
+    therm: 162
+    exp: 0
+    cor: 0
+  optimal: 8000
+  falloff: 4000
+  tracking: 0.099
+  weaponSig: 125
+  requiredSkills:
+    - skill: medium_weapons
+      level: 1
+  icon: 脉冲光炮_中型
+
+# 改进型中型脉冲光炮
+- key: pulse_laser_m_imp
+  family: turret
+  size: M
+  slotType: weapon
+  grade: imp
+  upgradeOf: pulse_laser_m
+  targetPrice: 300000
+  cpu: 27
+  power: 122
+  cycleTime: 4
+  energyCost: 15
+  damage:
+    kin: 0
+    therm: 181.4
+    exp: 0
+    cor: 0
+  optimal: 8000
+  falloff: 4000
+  tracking: 0.099
+  weaponSig: 125
+  requiredSkills:
+    - skill: medium_weapons
+      level: 3
+    - skill: energy_weapons
+      level: 4
+  icon: 脉冲光炮_中型
+
+# 先进型中型脉冲光炮
+- key: pulse_laser_m_adv
+  family: turret
+  size: M
+  slotType: weapon
+  grade: adv
+  upgradeOf: pulse_laser_m_imp
+  targetPrice: 1500000
+  cpu: 31
+  power: 139
+  cycleTime: 4
+  energyCost: 15
+  damage:
+    kin: 0
+    therm: 202.5
+    exp: 0
+    cor: 0
+  optimal: 8000
+  falloff: 4000
+  tracking: 0.099
+  weaponSig: 125
+  requiredSkills:
+    - skill: medium_weapons
+      level: 5
+    - skill: energy_weapons
+      level: 5
+  icon: 脉冲光炮_中型
+
+# 大型脉冲光炮
+- key: pulse_laser_l
+  family: turret
+  size: L
+  slotType: weapon
+  grade: std
+  targetPrice: 150000
+  cpu: 46
+  power: 1155
+  cycleTime: 6
+  energyCost: 75
+  damage:
+    kin: 0
+    therm: 540
+    exp: 0
+    cor: 0
+  optimal: 16000
+  falloff: 8000
+  tracking: 0.03
+  weaponSig: 400
+  requiredSkills:
+    - skill: large_weapons
+      level: 1
+  icon: 脉冲光炮_大型
+
+# 改进型大型脉冲光炮
+- key: pulse_laser_l_imp
+  family: turret
+  size: L
+  slotType: weapon
+  grade: imp
+  upgradeOf: pulse_laser_l
+  targetPrice: 1500000
+  cpu: 48
+  power: 1213
+  cycleTime: 6
+  energyCost: 75
+  damage:
+    kin: 0
+    therm: 604.8
+    exp: 0
+    cor: 0
+  optimal: 16000
+  falloff: 8000
+  tracking: 0.03
+  weaponSig: 400
+  requiredSkills:
+    - skill: large_weapons
+      level: 3
+    - skill: energy_weapons
+      level: 4
+  icon: 脉冲光炮_大型
+
+# 先进型大型脉冲光炮
+- key: pulse_laser_l_adv
+  family: turret
+  size: L
+  slotType: weapon
+  grade: adv
+  upgradeOf: pulse_laser_l_imp
+  targetPrice: 7500000
+  cpu: 55
+  power: 1386
+  cycleTime: 6
+  energyCost: 75
+  damage:
+    kin: 0
+    therm: 675
+    exp: 0
+    cor: 0
+  optimal: 16000
+  falloff: 8000
+  tracking: 0.03
+  weaponSig: 400
+  requiredSkills:
+    - skill: large_weapons
+      level: 5
+    - skill: energy_weapons
+      level: 5
+  icon: 脉冲光炮_大型
+
+# 小型射线光炮
+- key: beam_laser_s
+  family: turret
+  size: S
+  slotType: weapon
+  grade: std
+  targetPrice: 5000
+  cpu: 13
+  power: 10
+  cycleTime: 6
+  energyCost: 8
+  damage:
+    kin: 0
+    therm: 64
+    exp: 0
+    cor: 0
+  optimal: 15000
+  falloff: 4000
+  tracking: 0.1
+  weaponSig: 40
+  requiredSkills:
+    - skill: small_weapons
+      level: 1
+  icon: 射线光炮_小型
+
+# 改进型小型射线光炮
+- key: beam_laser_s_imp
+  family: turret
+  size: S
+  slotType: weapon
+  grade: imp
+  upgradeOf: beam_laser_s
+  targetPrice: 50000
+  cpu: 14
+  power: 11
+  cycleTime: 6
+  energyCost: 8
+  damage:
+    kin: 0
+    therm: 71.7
+    exp: 0
+    cor: 0
+  optimal: 15000
+  falloff: 4000
+  tracking: 0.1
+  weaponSig: 40
+  requiredSkills:
+    - skill: small_weapons
+      level: 3
+    - skill: energy_weapons
+      level: 4
+  icon: 射线光炮_小型
+
+# 先进型小型射线光炮
+- key: beam_laser_s_adv
+  family: turret
+  size: S
+  slotType: weapon
+  grade: adv
+  upgradeOf: beam_laser_s_imp
+  targetPrice: 250000
+  cpu: 16
+  power: 12
+  cycleTime: 6
+  energyCost: 8
+  damage:
+    kin: 0
+    therm: 80
+    exp: 0
+    cor: 0
+  optimal: 15000
+  falloff: 4000
+  tracking: 0.1
+  weaponSig: 40
+  requiredSkills:
+    - skill: small_weapons
+      level: 5
+    - skill: energy_weapons
+      level: 5
+  icon: 射线光炮_小型
+
+# 中型射线光炮
+- key: beam_laser_m
+  family: turret
+  size: M
+  slotType: weapon
+  grade: std
+  targetPrice: 30000
+  cpu: 28
+  power: 138
+  cycleTime: 8
+  energyCost: 40
+  damage:
+    kin: 0
+    therm: 288
+    exp: 0
+    cor: 0
+  optimal: 30000
+  falloff: 8000
+  tracking: 0.033
+  weaponSig: 125
+  requiredSkills:
+    - skill: medium_weapons
+      level: 1
+  icon: 射线光炮_中型
+
+# 改进型中型射线光炮
+- key: beam_laser_m_imp
+  family: turret
+  size: M
+  slotType: weapon
+  grade: imp
+  upgradeOf: beam_laser_m
+  targetPrice: 300000
+  cpu: 29
+  power: 145
+  cycleTime: 8
+  energyCost: 40
+  damage:
+    kin: 0
+    therm: 322.6
+    exp: 0
+    cor: 0
+  optimal: 30000
+  falloff: 8000
+  tracking: 0.033
+  weaponSig: 125
+  requiredSkills:
+    - skill: medium_weapons
+      level: 3
+    - skill: energy_weapons
+      level: 4
+  icon: 射线光炮_中型
+
+# 先进型中型射线光炮
+- key: beam_laser_m_adv
+  family: turret
+  size: M
+  slotType: weapon
+  grade: adv
+  upgradeOf: beam_laser_m_imp
+  targetPrice: 1500000
+  cpu: 34
+  power: 166
+  cycleTime: 8
+  energyCost: 40
+  damage:
+    kin: 0
+    therm: 360
+    exp: 0
+    cor: 0
+  optimal: 30000
+  falloff: 8000
+  tracking: 0.033
+  weaponSig: 125
+  requiredSkills:
+    - skill: medium_weapons
+      level: 5
+    - skill: energy_weapons
+      level: 5
+  icon: 射线光炮_中型
+
+# 大型射线光炮
+- key: beam_laser_l
+  family: turret
+  size: L
+  slotType: weapon
+  grade: std
+  targetPrice: 150000
+  cpu: 48
+  power: 1375
+  cycleTime: 12
+  energyCost: 200
+  damage:
+    kin: 0
+    therm: 960
+    exp: 0
+    cor: 0
+  optimal: 60000
+  falloff: 16000
+  tracking: 0.01
+  weaponSig: 400
+  requiredSkills:
+    - skill: large_weapons
+      level: 1
+  icon: 射线光炮_大型
+
+# 改进型大型射线光炮
+- key: beam_laser_l_imp
+  family: turret
+  size: L
+  slotType: weapon
+  grade: imp
+  upgradeOf: beam_laser_l
+  targetPrice: 1500000
+  cpu: 50
+  power: 1444
+  cycleTime: 12
+  energyCost: 200
+  damage:
+    kin: 0
+    therm: 1075.2
+    exp: 0
+    cor: 0
+  optimal: 60000
+  falloff: 16000
+  tracking: 0.01
+  weaponSig: 400
+  requiredSkills:
+    - skill: large_weapons
+      level: 3
+    - skill: energy_weapons
+      level: 4
+  icon: 射线光炮_大型
+
+# 先进型大型射线光炮
+- key: beam_laser_l_adv
+  family: turret
+  size: L
+  slotType: weapon
+  grade: adv
+  upgradeOf: beam_laser_l_imp
+  targetPrice: 7500000
+  cpu: 58
+  power: 1650
+  cycleTime: 12
+  energyCost: 200
+  damage:
+    kin: 0
+    therm: 1200
+    exp: 0
+    cor: 0
+  optimal: 60000
+  falloff: 16000
+  tracking: 0.01
+  weaponSig: 400
+  requiredSkills:
+    - skill: large_weapons
+      level: 5
+    - skill: energy_weapons
+      level: 5
+  icon: 射线光炮_大型
+
+# 改进型轻型导弹发射器
+- key: missile_light_imp
+  family: missile
+  size: S
+  slotType: weapon
+  grade: imp
+  upgradeOf: missile_light
+  targetPrice: 50000
+  cpu: 21
+  power: 6
+  cycleTime: 5
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 56
+    cor: 0
+  missile:
+    speed: 3000
+    flightTime: 6
+    explosionRadius: 40
+    explosionVelocity: 200
+  requiredSkills:
+    - skill: small_weapons
+      level: 3
+    - skill: missile_weapons
+      level: 4
+  icon: 导弹发射器_轻型
+
+# 先进型轻型导弹发射器
+- key: missile_light_adv
+  family: missile
+  size: S
+  slotType: weapon
+  grade: adv
+  upgradeOf: missile_light_imp
+  targetPrice: 250000
+  cpu: 24
+  power: 6
+  cycleTime: 5
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 62.5
+    cor: 0
+  missile:
+    speed: 3000
+    flightTime: 6
+    explosionRadius: 40
+    explosionVelocity: 200
+  requiredSkills:
+    - skill: small_weapons
+      level: 5
+    - skill: missile_weapons
+      level: 5
+  icon: 导弹发射器_轻型
+
+# 改进型标准导弹发射器
+- key: missile_standard_imp
+  family: missile
+  size: M
+  slotType: weapon
+  grade: imp
+  upgradeOf: missile_standard
+  targetPrice: 300000
+  cpu: 42
+  power: 95
+  cycleTime: 6
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 201.6
+    cor: 0
+  missile:
+    speed: 3500
+    flightTime: 10
+    explosionRadius: 130
+    explosionVelocity: 120
+  requiredSkills:
+    - skill: medium_weapons
+      level: 3
+    - skill: missile_weapons
+      level: 4
+  icon: 导弹发射器_标准
+
+# 先进型标准导弹发射器
+- key: missile_standard_adv
+  family: missile
+  size: M
+  slotType: weapon
+  grade: adv
+  upgradeOf: missile_standard_imp
+  targetPrice: 1500000
+  cpu: 48
+  power: 108
+  cycleTime: 6
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 225
+    cor: 0
+  missile:
+    speed: 3500
+    flightTime: 10
+    explosionRadius: 130
+    explosionVelocity: 120
+  requiredSkills:
+    - skill: medium_weapons
+      level: 5
+    - skill: missile_weapons
+      level: 5
+  icon: 导弹发射器_标准
+
+# 巡航导弹发射器
+- key: missile_cruise
+  family: missile
+  size: L
+  slotType: weapon
+  grade: std
+  targetPrice: 150000
+  cpu: 60
+  power: 1000
+  cycleTime: 10
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 450
+    cor: 0
+  missile:
+    speed: 4000
+    flightTime: 25
+    explosionRadius: 300
+    explosionVelocity: 80
+  requiredSkills:
+    - skill: large_weapons
+      level: 1
+  icon: 导弹发射器_巡航
+
+# 改进型巡航导弹发射器
+- key: missile_cruise_imp
+  family: missile
+  size: L
+  slotType: weapon
+  grade: imp
+  upgradeOf: missile_cruise
+  targetPrice: 1500000
+  cpu: 63
+  power: 1050
+  cycleTime: 10
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 504
+    cor: 0
+  missile:
+    speed: 4000
+    flightTime: 25
+    explosionRadius: 300
+    explosionVelocity: 80
+  requiredSkills:
+    - skill: large_weapons
+      level: 3
+    - skill: missile_weapons
+      level: 4
+  icon: 导弹发射器_巡航
+
+# 先进型巡航导弹发射器
+- key: missile_cruise_adv
+  family: missile
+  size: L
+  slotType: weapon
+  grade: adv
+  upgradeOf: missile_cruise_imp
+  targetPrice: 7500000
+  cpu: 72
+  power: 1200
+  cycleTime: 10
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 562.5
+    cor: 0
+  missile:
+    speed: 4000
+    flightTime: 25
+    explosionRadius: 300
+    explosionVelocity: 80
+  requiredSkills:
+    - skill: large_weapons
+      level: 5
+    - skill: missile_weapons
+      level: 5
+  icon: 导弹发射器_巡航
+
+# 重型鱼雷发射器
+- key: missile_torpedo
+  family: missile
+  size: L
+  slotType: weapon
+  grade: std
+  targetPrice: 150000
+  cpu: 60
+  power: 1150
+  cycleTime: 10
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 700
+    cor: 0
+  missile:
+    speed: 1500
+    flightTime: 10
+    explosionRadius: 450
+    explosionVelocity: 60
+  requiredSkills:
+    - skill: large_weapons
+      level: 1
+  icon: 导弹发射器_重型鱼雷
+
+# 改进型重型鱼雷发射器
+- key: missile_torpedo_imp
+  family: missile
+  size: L
+  slotType: weapon
+  grade: imp
+  upgradeOf: missile_torpedo
+  targetPrice: 1500000
+  cpu: 63
+  power: 1208
+  cycleTime: 10
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 784
+    cor: 0
+  missile:
+    speed: 1500
+    flightTime: 10
+    explosionRadius: 450
+    explosionVelocity: 60
+  requiredSkills:
+    - skill: large_weapons
+      level: 3
+    - skill: missile_weapons
+      level: 4
+  icon: 导弹发射器_重型鱼雷
+
+# 先进型重型鱼雷发射器
+- key: missile_torpedo_adv
+  family: missile
+  size: L
+  slotType: weapon
+  grade: adv
+  upgradeOf: missile_torpedo_imp
+  targetPrice: 7500000
+  cpu: 72
+  power: 1380
+  cycleTime: 10
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 875
+    cor: 0
+  missile:
+    speed: 1500
+    flightTime: 10
+    explosionRadius: 450
+    explosionVelocity: 60
+  requiredSkills:
+    - skill: large_weapons
+      level: 5
+    - skill: missile_weapons
+      level: 5
+  icon: 导弹发射器_重型鱼雷
+
+# 旗舰鱼雷发射器
+- key: missile_capital
+  family: missile
+  size: XL
+  slotType: weapon
+  grade: std
+  targetPrice: 3000000
+  cpu: 100
+  power: 100000
+  cycleTime: 20
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 12000
+    cor: 0
+  missile:
+    speed: 2500
+    flightTime: 30
+    explosionRadius: 2000
+    explosionVelocity: 30
+  requiredSkills:
+    - skill: capital_weapons
+      level: 1
+  requiresRole:
+    - capital
+  icon: 旗舰鱼雷发射器
+
+# 改进型旗舰鱼雷发射器
+- key: missile_capital_imp
+  family: missile
+  size: XL
+  slotType: weapon
+  grade: imp
+  upgradeOf: missile_capital
+  targetPrice: 30000000
+  cpu: 105
+  power: 105000
+  cycleTime: 20
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 13440
+    cor: 0
+  missile:
+    speed: 2500
+    flightTime: 30
+    explosionRadius: 2000
+    explosionVelocity: 30
+  requiredSkills:
+    - skill: capital_weapons
+      level: 3
+    - skill: missile_weapons
+      level: 4
+  requiresRole:
+    - capital
+  icon: 旗舰鱼雷发射器
+
+# 攻城主炮：伤害类型跟舰体（ShipType.weaponDamageType），通用型为动能；只能在炮击姿态下开火（4d）
+- key: siege_cannon
+  family: turret
+  size: XL
+  slotType: weapon
+  grade: std
+  targetPrice: 3000000
+  cpu: 100
+  power: 100000
+  cycleTime: 20
+  energyCost: 0
+  damage:
+    kin: 24500
+    therm: 0
+    exp: 10500
+    cor: 0
+  optimal: 72000
+  falloff: 36000
+  tracking: 0.0024
+  weaponSig: 2000
+  requiredSkills:
+    - skill: capital_weapons
+      level: 1
+    - skill: siege_operations
+      level: 1
+  requiresRole:
+    - siege
+  mechanics:
+    - siege
+    - hullDamageType
+  params:
+    siegeOnly: 1
+  icon: 攻城主炮
+
+# 改进型攻城主炮
+- key: siege_cannon_imp
+  family: turret
+  size: XL
+  slotType: weapon
+  grade: imp
+  upgradeOf: siege_cannon
+  targetPrice: 30000000
+  cpu: 105
+  power: 105000
+  cycleTime: 20
+  energyCost: 0
+  damage:
+    kin: 27440
+    therm: 0
+    exp: 11760
+    cor: 0
+  optimal: 72000
+  falloff: 36000
+  tracking: 0.0024
+  weaponSig: 2000
+  requiredSkills:
+    - skill: capital_weapons
+      level: 3
+    - skill: siege_operations
+      level: 4
+  requiresRole:
+    - siege
+  mechanics:
+    - siege
+    - hullDamageType
+  params:
+    siegeOnly: 1
+  icon: 攻城主炮
+
+# 超级主炮：只能打旗舰级及以上和建筑；充能 30 s、冷却 15 min、高安禁用；伤害类型跟舰体
+- key: superweapon
+  family: superweapon
+  size: XXL
+  slotType: weapon
+  grade: std
+  targetPrice: 150000000
+  cpu: 200
+  power: 800000
+  requiredSkills:
+    - skill: superweapon_operations
+      level: 1
+  requiresRole:
+    - titan
+  mechanics:
+    - superweapon
+    - hullDamageType
+  params:
+    alpha: 800000
+    chargeS: 30
+    cooldownS: 900
+    minTargetClass: 6
+  icon: 超级主炮

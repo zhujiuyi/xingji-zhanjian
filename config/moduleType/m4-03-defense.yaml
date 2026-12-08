@@ -1,0 +1,1343 @@
+# M4 任务 4c 由 tools/src/genM4Equipment.ts 生成，此后为权威数据（重新生成会覆盖手工改动）。
+# 防御：护盾扩展器、装甲板、结构加固、抗性涂层、护盾回充器、装甲修复器、自适应抗性增幅器、损管单元
+# 数值暂定：《舰船装配与战斗设计》3.2、3.5、3.7、5.4～5.12；目标价《技能与配方全表》2.3。
+# mechanics = 模拟里还没实现的机制（任务 4d），界面标“后续版本”。
+# 
+# 改进型小型护盾扩展器
+- key: shield_extender_s_imp
+  family: shieldExtender
+  size: S
+  slotType: passive
+  grade: imp
+  upgradeOf: shield_extender_s
+  targetPrice: 50000
+  cpu: 16
+  power: 11
+  modifiers:
+    - attr: shieldHp
+      op: add
+      value: 336
+    - attr: signature
+      op: add
+      value: 5
+  requiredSkills:
+    - skill: shield_engineering
+      level: 3
+  icon: 护盾扩展器_小型
+
+# 先进型小型护盾扩展器
+- key: shield_extender_s_adv
+  family: shieldExtender
+  size: S
+  slotType: passive
+  grade: adv
+  upgradeOf: shield_extender_s_imp
+  targetPrice: 250000
+  cpu: 18
+  power: 12
+  modifiers:
+    - attr: shieldHp
+      op: add
+      value: 375
+    - attr: signature
+      op: add
+      value: 5
+  requiredSkills:
+    - skill: shield_engineering
+      level: 5
+  icon: 护盾扩展器_小型
+
+# 改进型小型装甲板
+- key: armor_plate_s_imp
+  family: armorPlate
+  size: S
+  slotType: passive
+  grade: imp
+  upgradeOf: armor_plate_s
+  targetPrice: 50000
+  cpu: 11
+  power: 11
+  modifiers:
+    - attr: armorHp
+      op: add
+      value: 336
+    - attr: mass
+      op: add
+      value: 150
+  requiredSkills:
+    - skill: armor_engineering
+      level: 3
+  icon: 装甲板_小型
+
+# 先进型小型装甲板
+- key: armor_plate_s_adv
+  family: armorPlate
+  size: S
+  slotType: passive
+  grade: adv
+  upgradeOf: armor_plate_s_imp
+  targetPrice: 250000
+  cpu: 12
+  power: 12
+  modifiers:
+    - attr: armorHp
+      op: add
+      value: 375
+    - attr: mass
+      op: add
+      value: 150
+  requiredSkills:
+    - skill: armor_engineering
+      level: 5
+  icon: 装甲板_小型
+
+# 小型结构加固
+- key: hull_reinforcer_s
+  family: hullReinforcer
+  size: S
+  slotType: passive
+  grade: std
+  targetPrice: 5000
+  cpu: 8
+  power: 1
+  modifiers:
+    - attr: structureHp
+      op: add
+      value: 200
+  icon: 结构加固_小型
+
+# 改进型小型结构加固
+- key: hull_reinforcer_s_imp
+  family: hullReinforcer
+  size: S
+  slotType: passive
+  grade: imp
+  upgradeOf: hull_reinforcer_s
+  targetPrice: 50000
+  cpu: 8
+  power: 1
+  modifiers:
+    - attr: structureHp
+      op: add
+      value: 224
+  requiredSkills:
+    - skill: hull_reinforcement
+      level: 3
+  icon: 结构加固_小型
+
+# 先进型小型结构加固
+- key: hull_reinforcer_s_adv
+  family: hullReinforcer
+  size: S
+  slotType: passive
+  grade: adv
+  upgradeOf: hull_reinforcer_s_imp
+  targetPrice: 250000
+  cpu: 10
+  power: 1
+  modifiers:
+    - attr: structureHp
+      op: add
+      value: 250
+  requiredSkills:
+    - skill: hull_reinforcement
+      level: 5
+  icon: 结构加固_小型
+
+# 改进型中型护盾扩展器
+- key: shield_extender_m_imp
+  family: shieldExtender
+  size: M
+  slotType: passive
+  grade: imp
+  upgradeOf: shield_extender_m
+  targetPrice: 300000
+  cpu: 32
+  power: 84
+  modifiers:
+    - attr: shieldHp
+      op: add
+      value: 1120
+    - attr: signature
+      op: add
+      value: 10
+  requiredSkills:
+    - skill: shield_engineering
+      level: 3
+  icon: 护盾扩展器_中型
+
+# 先进型中型护盾扩展器
+- key: shield_extender_m_adv
+  family: shieldExtender
+  size: M
+  slotType: passive
+  grade: adv
+  upgradeOf: shield_extender_m_imp
+  targetPrice: 1500000
+  cpu: 36
+  power: 96
+  modifiers:
+    - attr: shieldHp
+      op: add
+      value: 1250
+    - attr: signature
+      op: add
+      value: 10
+  requiredSkills:
+    - skill: shield_engineering
+      level: 5
+  icon: 护盾扩展器_中型
+
+# 改进型中型装甲板
+- key: armor_plate_m_imp
+  family: armorPlate
+  size: M
+  slotType: passive
+  grade: imp
+  upgradeOf: armor_plate_m
+  targetPrice: 300000
+  cpu: 21
+  power: 105
+  modifiers:
+    - attr: armorHp
+      op: add
+      value: 1120
+    - attr: mass
+      op: add
+      value: 1200
+  requiredSkills:
+    - skill: armor_engineering
+      level: 3
+  icon: 装甲板_中型
+
+# 先进型中型装甲板
+- key: armor_plate_m_adv
+  family: armorPlate
+  size: M
+  slotType: passive
+  grade: adv
+  upgradeOf: armor_plate_m_imp
+  targetPrice: 1500000
+  cpu: 24
+  power: 120
+  modifiers:
+    - attr: armorHp
+      op: add
+      value: 1250
+    - attr: mass
+      op: add
+      value: 1200
+  requiredSkills:
+    - skill: armor_engineering
+      level: 5
+  icon: 装甲板_中型
+
+# 中型结构加固
+- key: hull_reinforcer_m
+  family: hullReinforcer
+  size: M
+  slotType: passive
+  grade: std
+  targetPrice: 30000
+  cpu: 18
+  power: 5
+  modifiers:
+    - attr: structureHp
+      op: add
+      value: 700
+  icon: 结构加固_中型
+
+# 改进型中型结构加固
+- key: hull_reinforcer_m_imp
+  family: hullReinforcer
+  size: M
+  slotType: passive
+  grade: imp
+  upgradeOf: hull_reinforcer_m
+  targetPrice: 300000
+  cpu: 19
+  power: 5
+  modifiers:
+    - attr: structureHp
+      op: add
+      value: 784
+  requiredSkills:
+    - skill: hull_reinforcement
+      level: 3
+  icon: 结构加固_中型
+
+# 先进型中型结构加固
+- key: hull_reinforcer_m_adv
+  family: hullReinforcer
+  size: M
+  slotType: passive
+  grade: adv
+  upgradeOf: hull_reinforcer_m_imp
+  targetPrice: 1500000
+  cpu: 22
+  power: 5
+  modifiers:
+    - attr: structureHp
+      op: add
+      value: 875
+  requiredSkills:
+    - skill: hull_reinforcement
+      level: 5
+  icon: 结构加固_中型
+
+# 大型护盾扩展器
+- key: shield_extender_l
+  family: shieldExtender
+  size: L
+  slotType: passive
+  grade: std
+  targetPrice: 150000
+  cpu: 50
+  power: 450
+  modifiers:
+    - attr: shieldHp
+      op: add
+      value: 2600
+    - attr: signature
+      op: add
+      value: 20
+  icon: 护盾扩展器_大型
+
+# 改进型大型护盾扩展器
+- key: shield_extender_l_imp
+  family: shieldExtender
+  size: L
+  slotType: passive
+  grade: imp
+  upgradeOf: shield_extender_l
+  targetPrice: 1500000
+  cpu: 53
+  power: 473
+  modifiers:
+    - attr: shieldHp
+      op: add
+      value: 2912
+    - attr: signature
+      op: add
+      value: 20
+  requiredSkills:
+    - skill: shield_engineering
+      level: 3
+  icon: 护盾扩展器_大型
+
+# 先进型大型护盾扩展器
+- key: shield_extender_l_adv
+  family: shieldExtender
+  size: L
+  slotType: passive
+  grade: adv
+  upgradeOf: shield_extender_l_imp
+  targetPrice: 7500000
+  cpu: 60
+  power: 540
+  modifiers:
+    - attr: shieldHp
+      op: add
+      value: 3250
+    - attr: signature
+      op: add
+      value: 20
+  requiredSkills:
+    - skill: shield_engineering
+      level: 5
+  icon: 护盾扩展器_大型
+
+# 大型装甲板
+- key: armor_plate_l
+  family: armorPlate
+  size: L
+  slotType: passive
+  grade: std
+  targetPrice: 150000
+  cpu: 35
+  power: 500
+  modifiers:
+    - attr: armorHp
+      op: add
+      value: 2600
+    - attr: mass
+      op: add
+      value: 10000
+  icon: 装甲板_大型
+
+# 改进型大型装甲板
+- key: armor_plate_l_imp
+  family: armorPlate
+  size: L
+  slotType: passive
+  grade: imp
+  upgradeOf: armor_plate_l
+  targetPrice: 1500000
+  cpu: 37
+  power: 525
+  modifiers:
+    - attr: armorHp
+      op: add
+      value: 2912
+    - attr: mass
+      op: add
+      value: 10000
+  requiredSkills:
+    - skill: armor_engineering
+      level: 3
+  icon: 装甲板_大型
+
+# 先进型大型装甲板
+- key: armor_plate_l_adv
+  family: armorPlate
+  size: L
+  slotType: passive
+  grade: adv
+  upgradeOf: armor_plate_l_imp
+  targetPrice: 7500000
+  cpu: 42
+  power: 600
+  modifiers:
+    - attr: armorHp
+      op: add
+      value: 3250
+    - attr: mass
+      op: add
+      value: 10000
+  requiredSkills:
+    - skill: armor_engineering
+      level: 5
+  icon: 装甲板_大型
+
+# 大型结构加固
+- key: hull_reinforcer_l
+  family: hullReinforcer
+  size: L
+  slotType: passive
+  grade: std
+  targetPrice: 150000
+  cpu: 30
+  power: 50
+  modifiers:
+    - attr: structureHp
+      op: add
+      value: 1800
+  icon: 结构加固_大型
+
+# 改进型大型结构加固
+- key: hull_reinforcer_l_imp
+  family: hullReinforcer
+  size: L
+  slotType: passive
+  grade: imp
+  upgradeOf: hull_reinforcer_l
+  targetPrice: 1500000
+  cpu: 32
+  power: 53
+  modifiers:
+    - attr: structureHp
+      op: add
+      value: 2016
+  requiredSkills:
+    - skill: hull_reinforcement
+      level: 3
+  icon: 结构加固_大型
+
+# 先进型大型结构加固
+- key: hull_reinforcer_l_adv
+  family: hullReinforcer
+  size: L
+  slotType: passive
+  grade: adv
+  upgradeOf: hull_reinforcer_l_imp
+  targetPrice: 7500000
+  cpu: 36
+  power: 60
+  modifiers:
+    - attr: structureHp
+      op: add
+      value: 2250
+  requiredSkills:
+    - skill: hull_reinforcement
+      level: 5
+  icon: 结构加固_大型
+
+# 旗舰护盾扩展器
+- key: shield_extender_xl
+  family: shieldExtender
+  size: XL
+  slotType: passive
+  grade: std
+  targetPrice: 3000000
+  cpu: 60
+  power: 40000
+  modifiers:
+    - attr: shieldHp
+      op: add
+      value: 60000
+    - attr: signature
+      op: add
+      value: 200
+  icon: 护盾扩展器_旗舰
+
+# 改进型旗舰护盾扩展器
+- key: shield_extender_xl_imp
+  family: shieldExtender
+  size: XL
+  slotType: passive
+  grade: imp
+  upgradeOf: shield_extender_xl
+  targetPrice: 30000000
+  cpu: 63
+  power: 42000
+  modifiers:
+    - attr: shieldHp
+      op: add
+      value: 67200
+    - attr: signature
+      op: add
+      value: 200
+  requiredSkills:
+    - skill: shield_engineering
+      level: 3
+  icon: 护盾扩展器_旗舰
+
+# 旗舰装甲板
+- key: armor_plate_xl
+  family: armorPlate
+  size: XL
+  slotType: passive
+  grade: std
+  targetPrice: 3000000
+  cpu: 50
+  power: 45000
+  modifiers:
+    - attr: armorHp
+      op: add
+      value: 65000
+    - attr: mass
+      op: add
+      value: 100000
+  icon: 装甲板_旗舰
+
+# 改进型旗舰装甲板
+- key: armor_plate_xl_imp
+  family: armorPlate
+  size: XL
+  slotType: passive
+  grade: imp
+  upgradeOf: armor_plate_xl
+  targetPrice: 30000000
+  cpu: 53
+  power: 47250
+  modifiers:
+    - attr: armorHp
+      op: add
+      value: 72800
+    - attr: mass
+      op: add
+      value: 100000
+  requiredSkills:
+    - skill: armor_engineering
+      level: 3
+  icon: 装甲板_旗舰
+
+# 旗舰结构加固
+- key: hull_reinforcer_xl
+  family: hullReinforcer
+  size: XL
+  slotType: passive
+  grade: std
+  targetPrice: 3000000
+  cpu: 40
+  power: 2000
+  modifiers:
+    - attr: structureHp
+      op: add
+      value: 45000
+  icon: 结构加固_旗舰
+
+# 改进型旗舰结构加固
+- key: hull_reinforcer_xl_imp
+  family: hullReinforcer
+  size: XL
+  slotType: passive
+  grade: imp
+  upgradeOf: hull_reinforcer_xl
+  targetPrice: 30000000
+  cpu: 42
+  power: 2100
+  modifiers:
+    - attr: structureHp
+      op: add
+      value: 50400
+  requiredSkills:
+    - skill: hull_reinforcement
+      level: 3
+  icon: 结构加固_旗舰
+
+# 动能抗性涂层：三层同时加该类型抗性（%）
+- key: resist_coating_kin
+  family: resistCoating
+  size: U
+  slotType: passive
+  grade: std
+  targetPrice: 20000
+  cpu: 10
+  power: 1
+  mechanics:
+    - resist
+  params:
+    resist_kin: 25
+  icon: 抗性涂层_动能
+
+# 改进型动能抗性涂层
+- key: resist_coating_kin_imp
+  family: resistCoating
+  size: U
+  slotType: passive
+  grade: imp
+  upgradeOf: resist_coating_kin
+  targetPrice: 200000
+  cpu: 11
+  power: 1
+  requiredSkills:
+    - skill: hull_reinforcement
+      level: 3
+  mechanics:
+    - resist
+  params:
+    resist_kin: 28
+  icon: 抗性涂层_动能
+
+# 先进型动能抗性涂层
+- key: resist_coating_kin_adv
+  family: resistCoating
+  size: U
+  slotType: passive
+  grade: adv
+  upgradeOf: resist_coating_kin_imp
+  targetPrice: 1000000
+  cpu: 12
+  power: 1
+  requiredSkills:
+    - skill: hull_reinforcement
+      level: 5
+  mechanics:
+    - resist
+  params:
+    resist_kin: 31.25
+  icon: 抗性涂层_动能
+
+# 热能抗性涂层：三层同时加该类型抗性（%）
+- key: resist_coating_therm
+  family: resistCoating
+  size: U
+  slotType: passive
+  grade: std
+  targetPrice: 20000
+  cpu: 10
+  power: 1
+  mechanics:
+    - resist
+  params:
+    resist_therm: 25
+  icon: 抗性涂层_热能
+
+# 改进型热能抗性涂层
+- key: resist_coating_therm_imp
+  family: resistCoating
+  size: U
+  slotType: passive
+  grade: imp
+  upgradeOf: resist_coating_therm
+  targetPrice: 200000
+  cpu: 11
+  power: 1
+  requiredSkills:
+    - skill: hull_reinforcement
+      level: 3
+  mechanics:
+    - resist
+  params:
+    resist_therm: 28
+  icon: 抗性涂层_热能
+
+# 先进型热能抗性涂层
+- key: resist_coating_therm_adv
+  family: resistCoating
+  size: U
+  slotType: passive
+  grade: adv
+  upgradeOf: resist_coating_therm_imp
+  targetPrice: 1000000
+  cpu: 12
+  power: 1
+  requiredSkills:
+    - skill: hull_reinforcement
+      level: 5
+  mechanics:
+    - resist
+  params:
+    resist_therm: 31.25
+  icon: 抗性涂层_热能
+
+# 爆破抗性涂层：三层同时加该类型抗性（%）
+- key: resist_coating_exp
+  family: resistCoating
+  size: U
+  slotType: passive
+  grade: std
+  targetPrice: 20000
+  cpu: 10
+  power: 1
+  mechanics:
+    - resist
+  params:
+    resist_exp: 25
+  icon: 抗性涂层_爆破
+
+# 改进型爆破抗性涂层
+- key: resist_coating_exp_imp
+  family: resistCoating
+  size: U
+  slotType: passive
+  grade: imp
+  upgradeOf: resist_coating_exp
+  targetPrice: 200000
+  cpu: 11
+  power: 1
+  requiredSkills:
+    - skill: hull_reinforcement
+      level: 3
+  mechanics:
+    - resist
+  params:
+    resist_exp: 28
+  icon: 抗性涂层_爆破
+
+# 先进型爆破抗性涂层
+- key: resist_coating_exp_adv
+  family: resistCoating
+  size: U
+  slotType: passive
+  grade: adv
+  upgradeOf: resist_coating_exp_imp
+  targetPrice: 1000000
+  cpu: 12
+  power: 1
+  requiredSkills:
+    - skill: hull_reinforcement
+      level: 5
+  mechanics:
+    - resist
+  params:
+    resist_exp: 31.25
+  icon: 抗性涂层_爆破
+
+# 腐蚀抗性涂层：三层同时加该类型抗性（%）
+- key: resist_coating_cor
+  family: resistCoating
+  size: U
+  slotType: passive
+  grade: std
+  targetPrice: 20000
+  cpu: 10
+  power: 1
+  mechanics:
+    - resist
+  params:
+    resist_cor: 25
+  icon: 抗性涂层_腐蚀
+
+# 改进型腐蚀抗性涂层
+- key: resist_coating_cor_imp
+  family: resistCoating
+  size: U
+  slotType: passive
+  grade: imp
+  upgradeOf: resist_coating_cor
+  targetPrice: 200000
+  cpu: 11
+  power: 1
+  requiredSkills:
+    - skill: hull_reinforcement
+      level: 3
+  mechanics:
+    - resist
+  params:
+    resist_cor: 28
+  icon: 抗性涂层_腐蚀
+
+# 先进型腐蚀抗性涂层
+- key: resist_coating_cor_adv
+  family: resistCoating
+  size: U
+  slotType: passive
+  grade: adv
+  upgradeOf: resist_coating_cor_imp
+  targetPrice: 1000000
+  cpu: 12
+  power: 1
+  requiredSkills:
+    - skill: hull_reinforcement
+      level: 5
+  mechanics:
+    - resist
+  params:
+    resist_cor: 31.25
+  icon: 抗性涂层_腐蚀
+
+# 小型护盾回充器
+- key: shield_booster_s
+  family: shieldBooster
+  size: S
+  slotType: active
+  grade: std
+  targetPrice: 5000
+  cpu: 20
+  power: 8
+  cycleTime: 3
+  energyCost: 20
+  mechanics:
+    - selfRepair
+  params:
+    shieldRepair: 40
+  icon: 护盾回充器_小型
+
+# 改进型小型护盾回充器
+- key: shield_booster_s_imp
+  family: shieldBooster
+  size: S
+  slotType: active
+  grade: imp
+  upgradeOf: shield_booster_s
+  targetPrice: 50000
+  cpu: 21
+  power: 8
+  cycleTime: 3
+  energyCost: 20
+  requiredSkills:
+    - skill: shield_engineering
+      level: 3
+  mechanics:
+    - selfRepair
+  params:
+    shieldRepair: 44.8
+  icon: 护盾回充器_小型
+
+# 先进型小型护盾回充器
+- key: shield_booster_s_adv
+  family: shieldBooster
+  size: S
+  slotType: active
+  grade: adv
+  upgradeOf: shield_booster_s_imp
+  targetPrice: 250000
+  cpu: 24
+  power: 8
+  cycleTime: 3
+  energyCost: 20
+  requiredSkills:
+    - skill: shield_engineering
+      level: 5
+  mechanics:
+    - selfRepair
+  params:
+    shieldRepair: 50
+  icon: 护盾回充器_小型
+
+# 小型装甲修复器
+- key: armor_repairer_s
+  family: armorRepairer
+  size: S
+  slotType: active
+  grade: std
+  targetPrice: 5000
+  cpu: 15
+  power: 8
+  cycleTime: 6
+  energyCost: 30
+  mechanics:
+    - selfRepair
+  params:
+    armorRepair: 80
+  icon: 装甲修复器_小型
+
+# 改进型小型装甲修复器
+- key: armor_repairer_s_imp
+  family: armorRepairer
+  size: S
+  slotType: active
+  grade: imp
+  upgradeOf: armor_repairer_s
+  targetPrice: 50000
+  cpu: 16
+  power: 8
+  cycleTime: 6
+  energyCost: 30
+  requiredSkills:
+    - skill: armor_engineering
+      level: 3
+  mechanics:
+    - selfRepair
+  params:
+    armorRepair: 89.6
+  icon: 装甲修复器_小型
+
+# 先进型小型装甲修复器
+- key: armor_repairer_s_adv
+  family: armorRepairer
+  size: S
+  slotType: active
+  grade: adv
+  upgradeOf: armor_repairer_s_imp
+  targetPrice: 250000
+  cpu: 18
+  power: 8
+  cycleTime: 6
+  energyCost: 30
+  requiredSkills:
+    - skill: armor_engineering
+      level: 5
+  mechanics:
+    - selfRepair
+  params:
+    armorRepair: 100
+  icon: 装甲修复器_小型
+
+# 中型护盾回充器
+- key: shield_booster_m
+  family: shieldBooster
+  size: M
+  slotType: active
+  grade: std
+  targetPrice: 30000
+  cpu: 35
+  power: 60
+  cycleTime: 4
+  energyCost: 80
+  mechanics:
+    - selfRepair
+  params:
+    shieldRepair: 160
+  icon: 护盾回充器_中型
+
+# 改进型中型护盾回充器
+- key: shield_booster_m_imp
+  family: shieldBooster
+  size: M
+  slotType: active
+  grade: imp
+  upgradeOf: shield_booster_m
+  targetPrice: 300000
+  cpu: 37
+  power: 63
+  cycleTime: 4
+  energyCost: 80
+  requiredSkills:
+    - skill: shield_engineering
+      level: 3
+  mechanics:
+    - selfRepair
+  params:
+    shieldRepair: 179.2
+  icon: 护盾回充器_中型
+
+# 先进型中型护盾回充器
+- key: shield_booster_m_adv
+  family: shieldBooster
+  size: M
+  slotType: active
+  grade: adv
+  upgradeOf: shield_booster_m_imp
+  targetPrice: 1500000
+  cpu: 42
+  power: 72
+  cycleTime: 4
+  energyCost: 80
+  requiredSkills:
+    - skill: shield_engineering
+      level: 5
+  mechanics:
+    - selfRepair
+  params:
+    shieldRepair: 200
+  icon: 护盾回充器_中型
+
+# 中型装甲修复器
+- key: armor_repairer_m
+  family: armorRepairer
+  size: M
+  slotType: active
+  grade: std
+  targetPrice: 30000
+  cpu: 30
+  power: 90
+  cycleTime: 10
+  energyCost: 120
+  mechanics:
+    - selfRepair
+  params:
+    armorRepair: 350
+  icon: 装甲修复器_中型
+
+# 改进型中型装甲修复器
+- key: armor_repairer_m_imp
+  family: armorRepairer
+  size: M
+  slotType: active
+  grade: imp
+  upgradeOf: armor_repairer_m
+  targetPrice: 300000
+  cpu: 32
+  power: 95
+  cycleTime: 10
+  energyCost: 120
+  requiredSkills:
+    - skill: armor_engineering
+      level: 3
+  mechanics:
+    - selfRepair
+  params:
+    armorRepair: 392
+  icon: 装甲修复器_中型
+
+# 先进型中型装甲修复器
+- key: armor_repairer_m_adv
+  family: armorRepairer
+  size: M
+  slotType: active
+  grade: adv
+  upgradeOf: armor_repairer_m_imp
+  targetPrice: 1500000
+  cpu: 36
+  power: 108
+  cycleTime: 10
+  energyCost: 120
+  requiredSkills:
+    - skill: armor_engineering
+      level: 5
+  mechanics:
+    - selfRepair
+  params:
+    armorRepair: 437.5
+  icon: 装甲修复器_中型
+
+# 大型护盾回充器
+- key: shield_booster_l
+  family: shieldBooster
+  size: L
+  slotType: active
+  grade: std
+  targetPrice: 150000
+  cpu: 55
+  power: 500
+  cycleTime: 5
+  energyCost: 280
+  mechanics:
+    - selfRepair
+  params:
+    shieldRepair: 480
+  icon: 护盾回充器_大型
+
+# 改进型大型护盾回充器
+- key: shield_booster_l_imp
+  family: shieldBooster
+  size: L
+  slotType: active
+  grade: imp
+  upgradeOf: shield_booster_l
+  targetPrice: 1500000
+  cpu: 58
+  power: 525
+  cycleTime: 5
+  energyCost: 280
+  requiredSkills:
+    - skill: shield_engineering
+      level: 3
+  mechanics:
+    - selfRepair
+  params:
+    shieldRepair: 537.6
+  icon: 护盾回充器_大型
+
+# 先进型大型护盾回充器
+- key: shield_booster_l_adv
+  family: shieldBooster
+  size: L
+  slotType: active
+  grade: adv
+  upgradeOf: shield_booster_l_imp
+  targetPrice: 7500000
+  cpu: 66
+  power: 600
+  cycleTime: 5
+  energyCost: 280
+  requiredSkills:
+    - skill: shield_engineering
+      level: 5
+  mechanics:
+    - selfRepair
+  params:
+    shieldRepair: 600
+  icon: 护盾回充器_大型
+
+# 大型装甲修复器
+- key: armor_repairer_l
+  family: armorRepairer
+  size: L
+  slotType: active
+  grade: std
+  targetPrice: 150000
+  cpu: 50
+  power: 600
+  cycleTime: 12
+  energyCost: 400
+  mechanics:
+    - selfRepair
+  params:
+    armorRepair: 1000
+  icon: 装甲修复器_大型
+
+# 改进型大型装甲修复器
+- key: armor_repairer_l_imp
+  family: armorRepairer
+  size: L
+  slotType: active
+  grade: imp
+  upgradeOf: armor_repairer_l
+  targetPrice: 1500000
+  cpu: 53
+  power: 630
+  cycleTime: 12
+  energyCost: 400
+  requiredSkills:
+    - skill: armor_engineering
+      level: 3
+  mechanics:
+    - selfRepair
+  params:
+    armorRepair: 1120
+  icon: 装甲修复器_大型
+
+# 先进型大型装甲修复器
+- key: armor_repairer_l_adv
+  family: armorRepairer
+  size: L
+  slotType: active
+  grade: adv
+  upgradeOf: armor_repairer_l_imp
+  targetPrice: 7500000
+  cpu: 60
+  power: 720
+  cycleTime: 12
+  energyCost: 400
+  requiredSkills:
+    - skill: armor_engineering
+      level: 5
+  mechanics:
+    - selfRepair
+  params:
+    armorRepair: 1250
+  icon: 装甲修复器_大型
+
+# 旗舰护盾回充器
+- key: shield_booster_xl
+  family: shieldBooster
+  size: XL
+  slotType: active
+  grade: std
+  targetPrice: 3000000
+  cpu: 80
+  power: 30000
+  cycleTime: 10
+  energyCost: 4000
+  mechanics:
+    - selfRepair
+  params:
+    shieldRepair: 12000
+  icon: 护盾回充器_旗舰
+
+# 改进型旗舰护盾回充器
+- key: shield_booster_xl_imp
+  family: shieldBooster
+  size: XL
+  slotType: active
+  grade: imp
+  upgradeOf: shield_booster_xl
+  targetPrice: 30000000
+  cpu: 84
+  power: 31500
+  cycleTime: 10
+  energyCost: 4000
+  requiredSkills:
+    - skill: shield_engineering
+      level: 3
+  mechanics:
+    - selfRepair
+  params:
+    shieldRepair: 13440
+  icon: 护盾回充器_旗舰
+
+# 旗舰装甲修复器
+- key: armor_repairer_xl
+  family: armorRepairer
+  size: XL
+  slotType: active
+  grade: std
+  targetPrice: 3000000
+  cpu: 75
+  power: 32000
+  cycleTime: 15
+  energyCost: 5000
+  mechanics:
+    - selfRepair
+  params:
+    armorRepair: 25000
+  icon: 装甲修复器_旗舰
+
+# 改进型旗舰装甲修复器
+- key: armor_repairer_xl_imp
+  family: armorRepairer
+  size: XL
+  slotType: active
+  grade: imp
+  upgradeOf: armor_repairer_xl
+  targetPrice: 30000000
+  cpu: 79
+  power: 33600
+  cycleTime: 15
+  energyCost: 5000
+  requiredSkills:
+    - skill: armor_engineering
+      level: 3
+  mechanics:
+    - selfRepair
+  params:
+    armorRepair: 28000
+  icon: 装甲修复器_旗舰
+
+# 自适应抗性增幅器
+- key: adaptive_hardener
+  family: adaptiveHardener
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 30
+  power: 1
+  cycleTime: 10
+  energyCost: 10
+  mechanics:
+    - resist
+  params:
+    resistAll: 15
+  icon: 自适应抗性增幅器
+
+# 改进型自适应抗性增幅器
+- key: adaptive_hardener_imp
+  family: adaptiveHardener
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: adaptive_hardener
+  targetPrice: 200000
+  cpu: 32
+  power: 1
+  cycleTime: 10
+  energyCost: 10
+  requiredSkills:
+    - skill: damage_control
+      level: 3
+  mechanics:
+    - resist
+  params:
+    resistAll: 16.8
+  icon: 自适应抗性增幅器
+
+# 先进型自适应抗性增幅器
+- key: adaptive_hardener_adv
+  family: adaptiveHardener
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: adaptive_hardener_imp
+  targetPrice: 1000000
+  cpu: 36
+  power: 1
+  cycleTime: 10
+  energyCost: 10
+  requiredSkills:
+    - skill: damage_control
+      level: 5
+  mechanics:
+    - resist
+  params:
+    resistAll: 18.75
+  icon: 自适应抗性增幅器
+
+# 损管单元
+- key: damage_control
+  family: damageControl
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 25
+  power: 1
+  cycleTime: 10
+  energyCost: 0
+  limitGroup: damageControl
+  requiredSkills:
+    - skill: damage_control
+      level: 1
+  mechanics:
+    - resist
+  params:
+    resistAllLayers: 10
+  icon: 损管单元
+
+# 改进型损管单元
+- key: damage_control_imp
+  family: damageControl
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: damage_control
+  targetPrice: 200000
+  cpu: 26
+  power: 1
+  cycleTime: 10
+  energyCost: 0
+  limitGroup: damageControl
+  requiredSkills:
+    - skill: damage_control
+      level: 3
+  mechanics:
+    - resist
+  params:
+    resistAllLayers: 11.2
+  icon: 损管单元
+
+# 先进型损管单元
+- key: damage_control_adv
+  family: damageControl
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: damage_control_imp
+  targetPrice: 1000000
+  cpu: 30
+  power: 1
+  cycleTime: 10
+  energyCost: 0
+  limitGroup: damageControl
+  requiredSkills:
+    - skill: damage_control
+      level: 5
+  mechanics:
+    - resist
+  params:
+    resistAllLayers: 12.5
+  icon: 损管单元

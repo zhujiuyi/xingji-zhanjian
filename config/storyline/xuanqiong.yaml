@@ -1,0 +1,128 @@
+# 玄穹帝国故事线（StoryChapterDef；《故事线任务脚本》第 1 章，大纲见《NPC 与任务清单》第 5 章）。
+# 阶按解锁爵位（公民章一阶）；奖励按《成长、探索与 PvE 设计》5.3，最后一个任务另给章节称号。
+# location 是地点类型，生成时按玩家势力的星图挑具体星系（任务 12）：
+#   newbie 新手星系 / newbieAdjacent 新手星系相邻 / core 核心星域 / coreEdge 核心星域边缘 / capital 首都星系 /
+#   fief 封地区 / borderFief 邻境封地 / borderGate 国境门附近 / borderOutpost 边境据点 / nearWild 近荒 / deepWild 深荒 /
+#   wanxiang 万象星域 / wanxiangNear 万象星域附近
+# 第 1 章本阶段开放（M4a）；第 2～5 章 later = true（“后续版本”），参数到时再补，构建只校验结构。
+# params.enemy：unflagged 无旗者 / swarm 荒巢 / keeper 守墓者（荒巢、守墓者 NPC 类型待补，任务 12 暂用无旗者代替）
+
+- key: xuanqiong_1
+  faction: xuanqiong
+  chapter: 1
+  title: 砺锋之誓
+  unlockRank: 1
+  agent: 砺锋军校教官 沈砚
+  agentLocation: newbie
+  titleReward: 砺锋学员
+  tasks:
+    - index: 1
+      template: clear
+      goal: 清掉新手星系外的无旗者哨船
+      location: newbieAdjacent
+      line: '“帝国的军人，先学会让边境安静。”'
+      params: { waves: 2, enemy: unflagged, targetName: 无旗者哨船 }
+    - index: 2
+      template: supply
+      goal: 把弹药送到边境哨所
+      location: coreEdge
+      line: '“哨所的炮管等不起。”'
+      params: { cargoName: 弹药补给, from: newbie }
+    - index: 3
+      template: escort
+      goal: 护送补给船队回砺锋
+      location: coreEdge
+      line: '“船队慢，你得更有耐心。”'
+      params: { convoy: 2, ambushes: 1, destination: newbie }
+    - index: 4
+      template: eliminate
+      goal: 击毁无旗者小头目“老钉子”
+      location: coreEdge
+      line: '“他偷了军校的训练靶船。”'
+      params: { targetName: 老钉子, targetKind: ship, npc: npc_blade_tooth, enemy: unflagged, escorts: [{ npc: npc_raider, count: 2 }] }
+    - index: 5
+      template: defend
+      goal: 守住结业试炼的信标 3 波
+      location: newbie
+      line: '“最后一课：守住，别退。”'
+      params: { waves: 3, enemy: unflagged, targetName: 结业试炼信标 }
+
+- key: xuanqiong_2
+  faction: xuanqiong
+  chapter: 2
+  title: 边关烽火
+  unlockRank: 2
+  agent: 顺邻境守将 拓跋烈
+  agentLocation: borderFief
+  titleReward: 边关哨兵
+  later: true
+  tasks:
+    - { index: 1, template: survey, goal: 扫描国境门两侧 2 个星系, location: borderFief, line: '“曜光的侦察船这周来了三次。”' }
+    - { index: 2, template: detect, goal: 定位一个隐藏的侦察信标, location: borderGate, line: '“他们留下了东西。”' }
+    - { index: 3, template: retrieve, goal: 破解信标里的数据, location: borderGate, line: '“看看是谁派来的。”' }
+    - { index: 4, template: eliminate, goal: 击毁伪装成无旗者的侦察舰, location: borderGate, line: '“旗子可以摘，船型改不了。”' }
+    - { index: 5, template: defend, goal: 守住边境据点 4 波, location: borderOutpost, line: '“他们会回来报复。”' }
+    - { index: 6, template: supply, goal: 把战报送回首都, location: capital, line: '“这份战报要直接交到军务大臣手里。”' }
+
+- key: xuanqiong_3
+  faction: xuanqiong
+  chapter: 3
+  title: 昭明遗恨
+  unlockRank: 3
+  agent: 档案官 拓跋月
+  agentLocation: capital
+  titleReward: 旧档追寻者
+  later: true
+  tasks:
+    - { index: 1, template: retrieve, goal: 从废弃军站里取回昭明之围的旧军档, location: fief, line: '“有一支舰队在围城第三年失踪了。”' }
+    - { index: 2, template: survey, goal: 按军档里的航线扫描 3 个星系, location: borderFief, line: '“沿着他们最后的航线走。”' }
+    - { index: 3, template: detect, goal: 定位残骸群的信号, location: nearWild, line: '“残骸不会自己说话。”' }
+    - { index: 4, template: clear, goal: 清掉盘踞残骸群的断锚团伙, location: nearWild, line: '“拾荒的人比我们先到。”' }
+    - { index: 5, template: retrieve, goal: 从旗舰残骸里取回舰长日志, location: nearWild, line: '“日志里有答案，也许不是我们想听的。”' }
+    - { index: 6, template: supply, goal: 把日志带回首都, location: capital, line: '“这件事到此为止，日志直接上交。”' }
+
+- key: xuanqiong_4
+  faction: xuanqiong
+  chapter: 4
+  title: 禁库
+  unlockRank: 4
+  agent: 工部侍郎 沈墨衡的属官
+  agentLocation: capital
+  titleReward: 禁库守秘人 / 禁库揭发者
+  later: true
+  tasks:
+    - { index: 1, template: detect, goal: 追查一批来路不明的遗物交易, location: wanxiang, line: '“帝国不碰遗产，可有人在碰。”' }
+    - { index: 2, template: pursue, goal: 找到运送遗物的走私船, location: fief, line: '“那艘船挂的是商会旗。”' }
+    - { index: 3, template: retrieve, goal: 从走私船残骸里取回货单, location: fief, line: '“货单上盖着皇族的私印。”' }
+    - index: 4
+      template: supply
+      goal: 选择：把货单送给铁冠派（揭发），或送给溯源派（掩护）
+      location: capital
+      line: '“你手里握着一位公主的秘密。”'
+      branch:
+        - { key: ironCrown, text: 送给铁冠派（揭发）, title: 禁库揭发者 }
+        - { key: origin, text: 送给溯源派（掩护）, title: 禁库守秘人 }
+    - { index: 5, template: defend, goal: 守住选择那一方的秘密会面点, location: core, line: '“另一方不会善罢甘休。”' }
+
+- key: xuanqiong_5
+  faction: xuanqiong
+  chapter: 5
+  title: 铁冠与守成
+  unlockRank: 5
+  agent: 军务大臣 拓跋渊 / 工部尚书 沈墨衡
+  agentLocation: capital
+  titleReward: 帝国柱石
+  later: true
+  tasks:
+    - { index: 1, template: deliverGoods, goal: 为前线交付一批战列舰弹药, location: borderFief, line: '“两派都在拉人，你先证明你能办事。”' }
+    - { index: 2, template: eliminate, goal: 击毁曜光的前线指挥舰, location: borderGate, line: '“铁冠派要一场胜利。”' }
+    - { index: 3, template: deploy, goal: 在边境部署一座监听站, location: borderFief, line: '“守成派要的是看得见的安稳。”' }
+    - index: 4
+      template: defend
+      goal: 选择支持铁冠派的进攻或守成派的防御，守住对应据点 5 波
+      location: borderOutpost
+      line: '“朝堂之争，最后要在边境分出结果。”'
+      branch:
+        - { key: ironCrown, text: 支持铁冠派的进攻 }
+        - { key: steady, text: 支持守成派的防御 }
+    - { index: 5, template: escort, goal: 护送胜出一方的使者回首都, location: capital, line: '“这一次，议会会听到你的名字。”' }

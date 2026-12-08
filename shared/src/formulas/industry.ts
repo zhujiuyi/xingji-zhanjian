@@ -16,7 +16,27 @@ export const DEFAULT_INDUSTRY: EconomyConstants['industry'] = {
   teStep: 0.02,
   linesBase: 1,
   remoteJumpsByLevel: [0, 0, 5, 10, 20, -1],
-  maxRuns: { ship: { frigate: 20, destroyer: 20, cruiser: 10, industrial: 10, mining: 10 }, module: 100 },
+  maxRuns: {
+    ship: {
+      frigate: 20,
+      destroyer: 20,
+      cruiser: 10,
+      industrial: 10,
+      mining: 10,
+      // M4 任务 4（4.7 拷贝最大次数）
+      battlecruiser: 5,
+      battleship: 3,
+      transport: 10,
+      freighter: 1,
+      carrier: 1,
+      dreadnought: 1,
+      supercarrier: 1,
+      titan: 1,
+      miningCapital: 1,
+      capsule: 1,
+    },
+    module: 100,
+  },
 };
 
 // —— 精炼 ——

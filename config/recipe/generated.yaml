@@ -1,6 +1,82 @@
 # 由 `npm run gen:recipes` 按《技能与配方全表》2.1、2.2 生成（M2 工程决定 5）。生成一次并提交，此后为权威数据，可手工微调；
 # 重新生成会覆盖手工改动。config/recipe/fixed.yaml 里同 key 的配方优先。
 # 每行注释：产品中文名、目标价 → 按配方算出的基准价。
+# 自适应抗性增幅器：目标 20000 → 基准价 20086
+- key: adaptive_hardener
+  product: adaptive_hardener
+  inputs:
+    grey_iron: 3200
+    cobalt_silver: 76
+    iridium_tungsten: 23
+    ceramic_matrix: 45
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型自适应抗性增幅器：目标 1000000 → 基准价 992189
+- key: adaptive_hardener_adv
+  product: adaptive_hardener_adv
+  inputs:
+    adaptive_hardener_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型自适应抗性增幅器：目标 200000 → 基准价 195290
+- key: adaptive_hardener_imp
+  product: adaptive_hardener_imp
+  inputs:
+    adaptive_hardener: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型推进加力器：目标 150000 → 基准价 150700
+- key: afterburner_l
+  product: afterburner_l
+  inputs:
+    cobalt_silver: 680
+    red_copper: 5700
+    propellant: 85
+    magnetic_fluid: 140
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型大型推进加力器：目标 7500000 → 基准价 7529544
+- key: afterburner_l_adv
+  product: afterburner_l_adv
+  inputs:
+    afterburner_l_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型大型推进加力器：目标 1500000 → 基准价 1500840
+- key: afterburner_l_imp
+  product: afterburner_l_imp
+  inputs:
+    afterburner_l: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
 # 中型推进加力器：目标 30000 → 基准价 29920
 - key: afterburner_m
   product: afterburner_m
@@ -11,6 +87,33 @@
     magnetic_fluid: 27
   outputQuantity: 1
   timeS: 3600
+
+# 先进型中型推进加力器：目标 1500000 → 基准价 1500633
+- key: afterburner_m_adv
+  product: afterburner_m_adv
+  inputs:
+    afterburner_m_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 改进型中型推进加力器：目标 300000 → 基准价 299112
+- key: afterburner_m_imp
+  product: afterburner_m_imp
+  inputs:
+    afterburner_m: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
 
 # 小型推进加力器：目标 5000 → 基准价 5192
 - key: afterburner_s
@@ -23,6 +126,111 @@
   outputQuantity: 1
   timeS: 1200
 
+# 先进型小型推进加力器：目标 250000 → 基准价 250232
+- key: afterburner_s_adv
+  product: afterburner_s_adv
+  inputs:
+    afterburner_s_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型小型推进加力器：目标 50000 → 基准价 50234
+- key: afterburner_s_imp
+  product: afterburner_s_imp
+  inputs:
+    afterburner_s: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
+# 大型锚定支架：目标 225000 → 基准价 223542
+- key: anchor_brace_l
+  product: anchor_brace_l
+  inputs:
+    grey_iron: 18000
+    cobalt_silver: 550
+    iridium_tungsten: 180
+    ceramic_matrix: 330
+    xuantie_ingot: 200
+    huineng_grain: 41
+    dense_tungsten: 36
+  outputQuantity: 1
+  timeS: 7200
+
+# 中型锚定支架：目标 45000 → 基准价 45089
+- key: anchor_brace_m
+  product: anchor_brace_m
+  inputs:
+    grey_iron: 3600
+    cobalt_silver: 110
+    iridium_tungsten: 37
+    ceramic_matrix: 65
+    xuantie_ingot: 41
+    huineng_grain: 8
+    dense_tungsten: 7
+  outputQuantity: 1
+  timeS: 3600
+
+# 暗烛：目标 600000 → 基准价 596743
+- key: anzhu
+  product: anzhu
+  inputs:
+    shuttle_spear: 1
+    phase_lattice: 320
+    superconducting_matrix: 91
+    selfheal_armor: 130
+    precision_instrument: 26
+  outputQuantity: 1
+  timeS: 10800
+
+# 大型装甲板：目标 150000 → 基准价 150260
+- key: armor_plate_l
+  product: armor_plate_l
+  inputs:
+    grey_iron: 24000
+    cobalt_silver: 570
+    iridium_tungsten: 170
+    ceramic_matrix: 340
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型大型装甲板：目标 7500000 → 基准价 7529012
+- key: armor_plate_l_adv
+  product: armor_plate_l_adv
+  inputs:
+    armor_plate_l_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型大型装甲板：目标 1500000 → 基准价 1500356
+- key: armor_plate_l_imp
+  product: armor_plate_l_imp
+  inputs:
+    armor_plate_l: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
 # 中型装甲板：目标 30000 → 基准价 29788
 - key: armor_plate_m
   product: armor_plate_m
@@ -34,6 +242,33 @@
   outputQuantity: 1
   timeS: 3600
 
+# 先进型中型装甲板：目标 1500000 → 基准价 1500474
+- key: armor_plate_m_adv
+  product: armor_plate_m_adv
+  inputs:
+    armor_plate_m_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 改进型中型装甲板：目标 300000 → 基准价 298967
+- key: armor_plate_m_imp
+  product: armor_plate_m_imp
+  inputs:
+    armor_plate_m: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
 # 小型装甲板：目标 5000 → 基准价 5060
 - key: armor_plate_s
   product: armor_plate_s
@@ -44,6 +279,212 @@
     ceramic_matrix: 11
   outputQuantity: 1
   timeS: 1200
+
+# 先进型小型装甲板：目标 250000 → 基准价 250073
+- key: armor_plate_s_adv
+  product: armor_plate_s_adv
+  inputs:
+    armor_plate_s_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型小型装甲板：目标 50000 → 基准价 50089
+- key: armor_plate_s_imp
+  product: armor_plate_s_imp
+  inputs:
+    armor_plate_s: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
+# 旗舰装甲板：目标 3000000 → 基准价 2978800
+- key: armor_plate_xl
+  product: armor_plate_xl
+  inputs:
+    grey_iron: 480000
+    cobalt_silver: 11000
+    iridium_tungsten: 3400
+    ceramic_matrix: 6800
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型旗舰装甲板：目标 30000000 → 基准价 29907680
+- key: armor_plate_xl_imp
+  product: armor_plate_xl_imp
+  inputs:
+    armor_plate_xl: 1
+    carbon_fiber: 29000
+    ceramic_matrix: 65000
+    conductive_gel: 52000
+    dense_tungsten: 17000
+    precision_instrument: 810
+    glow_titanium: 3600
+    shade_palladium: 780
+  outputQuantity: 1
+  timeS: 43200
+
+# 大型装甲修复器：目标 150000 → 基准价 150260
+- key: armor_repairer_l
+  product: armor_repairer_l
+  inputs:
+    grey_iron: 24000
+    cobalt_silver: 570
+    iridium_tungsten: 170
+    ceramic_matrix: 340
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型大型装甲修复器：目标 7500000 → 基准价 7529012
+- key: armor_repairer_l_adv
+  product: armor_repairer_l_adv
+  inputs:
+    armor_repairer_l_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型大型装甲修复器：目标 1500000 → 基准价 1500356
+- key: armor_repairer_l_imp
+  product: armor_repairer_l_imp
+  inputs:
+    armor_repairer_l: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
+# 中型装甲修复器：目标 30000 → 基准价 29788
+- key: armor_repairer_m
+  product: armor_repairer_m
+  inputs:
+    grey_iron: 4800
+    cobalt_silver: 110
+    iridium_tungsten: 34
+    ceramic_matrix: 68
+  outputQuantity: 1
+  timeS: 3600
+
+# 先进型中型装甲修复器：目标 1500000 → 基准价 1500474
+- key: armor_repairer_m_adv
+  product: armor_repairer_m_adv
+  inputs:
+    armor_repairer_m_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 远古科技型中型装甲修复器：目标 3000000 → 基准价 2992330
+- key: armor_repairer_m_anc
+  product: armor_repairer_m_anc
+  inputs:
+    phase_lattice: 850
+    superconducting_matrix: 360
+    selfheal_armor: 350
+    void_resonator: 190
+    weaver_alloy_shard: 68
+    relic_parts: 55
+  outputQuantity: 1
+  timeS: 14400
+
+# 改进型中型装甲修复器：目标 300000 → 基准价 298967
+- key: armor_repairer_m_imp
+  product: armor_repairer_m_imp
+  inputs:
+    armor_repairer_m: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
+# 小型装甲修复器：目标 5000 → 基准价 5060
+- key: armor_repairer_s
+  product: armor_repairer_s
+  inputs:
+    grey_iron: 800
+    cobalt_silver: 19
+    iridium_tungsten: 6
+    ceramic_matrix: 11
+  outputQuantity: 1
+  timeS: 1200
+
+# 先进型小型装甲修复器：目标 250000 → 基准价 250073
+- key: armor_repairer_s_adv
+  product: armor_repairer_s_adv
+  inputs:
+    armor_repairer_s_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型小型装甲修复器：目标 50000 → 基准价 50089
+- key: armor_repairer_s_imp
+  product: armor_repairer_s_imp
+  inputs:
+    armor_repairer_s: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
+# 旗舰装甲修复器：目标 3000000 → 基准价 2978800
+- key: armor_repairer_xl
+  product: armor_repairer_xl
+  inputs:
+    grey_iron: 480000
+    cobalt_silver: 11000
+    iridium_tungsten: 3400
+    ceramic_matrix: 6800
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型旗舰装甲修复器：目标 30000000 → 基准价 29907680
+- key: armor_repairer_xl_imp
+  product: armor_repairer_xl_imp
+  inputs:
+    armor_repairer_xl: 1
+    carbon_fiber: 29000
+    ceramic_matrix: 65000
+    conductive_gel: 52000
+    dense_tungsten: 17000
+    precision_instrument: 810
+    glow_titanium: 3600
+    shade_palladium: 780
+  outputQuantity: 1
+  timeS: 43200
 
 # 斧钺：目标 100000 → 基准价 99000
 - key: axe_halberd
@@ -58,6 +499,759 @@
   outputQuantity: 1
   timeS: 7200
 
+# 大型射线光炮：目标 150000 → 基准价 150150
+- key: beam_laser_l
+  product: beam_laser_l
+  inputs:
+    red_copper: 5700
+    silicon_crystal: 1900
+    cobalt_silver: 450
+    shade_palladium: 11
+    circuit_board: 34
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型大型射线光炮：目标 7500000 → 基准价 7528879
+- key: beam_laser_l_adv
+  product: beam_laser_l_adv
+  inputs:
+    beam_laser_l_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型大型射线光炮：目标 1500000 → 基准价 1500235
+- key: beam_laser_l_imp
+  product: beam_laser_l_imp
+  inputs:
+    beam_laser_l: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
+# 中型射线光炮：目标 30000 → 基准价 29370
+- key: beam_laser_m
+  product: beam_laser_m
+  inputs:
+    red_copper: 1100
+    silicon_crystal: 380
+    cobalt_silver: 91
+    shade_palladium: 2
+    circuit_board: 7
+  outputQuantity: 1
+  timeS: 3600
+
+# 先进型中型射线光炮：目标 1500000 → 基准价 1499968
+- key: beam_laser_m_adv
+  product: beam_laser_m_adv
+  inputs:
+    beam_laser_m_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 改进型中型射线光炮：目标 300000 → 基准价 298507
+- key: beam_laser_m_imp
+  product: beam_laser_m_imp
+  inputs:
+    beam_laser_m: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
+# 小型射线光炮：目标 5000 → 基准价 4842
+- key: beam_laser_s
+  product: beam_laser_s
+  inputs:
+    red_copper: 240
+    silicon_crystal: 79
+    cobalt_silver: 19
+    circuit_board: 1
+  outputQuantity: 1
+  timeS: 1200
+
+# 先进型小型射线光炮：目标 250000 → 基准价 249809
+- key: beam_laser_s_adv
+  product: beam_laser_s_adv
+  inputs:
+    beam_laser_s_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型小型射线光炮：目标 50000 → 基准价 49849
+- key: beam_laser_s_imp
+  product: beam_laser_s_imp
+  inputs:
+    beam_laser_s: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
+# 冰犀：目标 35000000 → 基准价 34968780
+- key: bingxi
+  product: bingxi
+  inputs:
+    zaobing: 1
+    carbon_fiber: 35000
+    ceramic_matrix: 77000
+    conductive_gel: 62000
+    dense_tungsten: 20000
+    precision_instrument: 960
+    glow_titanium: 4300
+    shade_palladium: 920
+  outputQuantity: 1
+  timeS: 57600
+
+# 蔽日：目标 16000000 → 基准价 16015340
+- key: biri
+  product: biri
+  inputs:
+    long_ji: 1
+    phase_lattice: 8600
+    superconducting_matrix: 2400
+    selfheal_armor: 3600
+    precision_instrument: 690
+  outputQuantity: 1
+  timeS: 54000
+
+# 大型能量注入器：目标 150000 → 基准价 152240
+- key: cap_booster_l
+  product: cap_booster_l
+  inputs:
+    cobalt_silver: 570
+    silicon_crystal: 1900
+    superconducting_coil: 85
+    precision_instrument: 6
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型大型能量注入器：目标 7500000 → 基准价 7531407
+- key: cap_booster_l_adv
+  product: cap_booster_l_adv
+  inputs:
+    cap_booster_l_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型大型能量注入器：目标 1500000 → 基准价 1502534
+- key: cap_booster_l_imp
+  product: cap_booster_l_imp
+  inputs:
+    cap_booster_l: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
+# 中型能量注入器：目标 30000 → 基准价 28864
+- key: cap_booster_m
+  product: cap_booster_m
+  inputs:
+    cobalt_silver: 110
+    silicon_crystal: 380
+    superconducting_coil: 17
+    precision_instrument: 1
+  outputQuantity: 1
+  timeS: 3600
+
+# 先进型中型能量注入器：目标 1500000 → 基准价 1499355
+- key: cap_booster_m_adv
+  product: cap_booster_m_adv
+  inputs:
+    cap_booster_m_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 改进型中型能量注入器：目标 300000 → 基准价 297950
+- key: cap_booster_m_imp
+  product: cap_booster_m_imp
+  inputs:
+    cap_booster_m: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
+# 小型能量注入器：目标 5000 → 基准价 5073
+- key: cap_booster_s
+  product: cap_booster_s
+  inputs:
+    cobalt_silver: 25
+    silicon_crystal: 84
+    superconducting_coil: 4
+  outputQuantity: 1
+  timeS: 1200
+
+# 先进型小型能量注入器：目标 250000 → 基准价 250088
+- key: cap_booster_s_adv
+  product: cap_booster_s_adv
+  inputs:
+    cap_booster_s_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型小型能量注入器：目标 50000 → 基准价 50103
+- key: cap_booster_s_imp
+  product: cap_booster_s_imp
+  inputs:
+    cap_booster_s: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
+# 货舱扫描器：目标 20000 → 基准价 19536
+- key: cargo_scanner
+  product: cargo_scanner
+  inputs:
+    silicon_crystal: 400
+    red_copper: 610
+    circuit_board: 11
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型货舱扫描器：目标 1000000 → 基准价 991524
+- key: cargo_scanner_adv
+  product: cargo_scanner_adv
+  inputs:
+    cargo_scanner_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型货舱扫描器：目标 200000 → 基准价 194685
+- key: cargo_scanner_imp
+  product: cargo_scanner_imp
+  inputs:
+    cargo_scanner: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 澄心：目标 1200000 → 基准价 1204940
+- key: chengxin
+  product: chengxin
+  inputs:
+    grey_iron: 67000
+    red_copper: 23000
+    silicon_crystal: 8400
+    cobalt_silver: 1900
+    iridium_tungsten: 380
+    glow_titanium: 52
+    huineng_grain: 1100
+    woven_silicon_wafer: 220
+    shade_palladium: 9
+    conductive_gel: 340
+  outputQuantity: 1
+  timeS: 18000
+
+# 晨辉：目标 6000000 → 基准价 6030750
+- key: chenhui
+  product: chenhui
+  inputs:
+    grey_iron: 330000
+    red_copper: 120000
+    silicon_crystal: 42000
+    cobalt_silver: 9300
+    iridium_tungsten: 1900
+    glow_titanium: 260
+    huineng_grain: 5500
+    woven_silicon_wafer: 1100
+    shade_palladium: 44
+    conductive_gel: 1700
+  outputQuantity: 1
+  timeS: 36000
+
+# 斥垒：目标 45000 → 基准价 44803
+- key: chilei
+  product: chilei
+  inputs:
+    grey_iron: 2500
+    red_copper: 870
+    silicon_crystal: 290
+    cobalt_silver: 70
+    iridium_tungsten: 18
+    glow_titanium: 2
+    xuantie_ingot: 41
+    huineng_grain: 8
+    dense_tungsten: 7
+  outputQuantity: 1
+  timeS: 3600
+
+# 冲车：目标 16000000 → 基准价 16015340
+- key: chongche
+  product: chongche
+  inputs:
+    long_ji: 1
+    phase_lattice: 8600
+    superconducting_matrix: 2400
+    selfheal_armor: 3600
+    precision_instrument: 690
+  outputQuantity: 1
+  timeS: 54000
+
+# 慈光：目标 270000000 → 基准价 265790800
+- key: ciguang
+  product: ciguang
+  inputs:
+    yaori: 1
+    phase_lattice: 140000
+    superconducting_matrix: 40000
+    selfheal_armor: 59000
+    precision_instrument: 11000
+  outputQuantity: 1
+  timeS: 216000
+
+# 隐身装置：目标 20000 → 基准价 19536
+- key: cloak
+  product: cloak
+  inputs:
+    silicon_crystal: 400
+    red_copper: 610
+    circuit_board: 11
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型隐身装置：目标 1000000 → 基准价 991524
+- key: cloak_adv
+  product: cloak_adv
+  inputs:
+    cloak_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型隐身装置：目标 200000 → 基准价 194685
+- key: cloak_imp
+  product: cloak_imp
+  inputs:
+    cloak: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型相干隐身装置：目标 225000 → 基准价 223630
+- key: coherent_cloak_l
+  product: coherent_cloak_l
+  inputs:
+    silicon_crystal: 2300
+    red_copper: 4400
+    circuit_board: 92
+    shade_palladium: 8
+    woven_silicon_wafer: 200
+    active_spore: 41
+    glow_titanium: 3
+    magnetic_fluid: 20
+  outputQuantity: 1
+  timeS: 7200
+
+# 中型相干隐身装置：目标 45000 → 基准价 46398
+- key: coherent_cloak_m
+  product: coherent_cloak_m
+  inputs:
+    silicon_crystal: 470
+    red_copper: 870
+    circuit_board: 18
+    shade_palladium: 2
+    woven_silicon_wafer: 41
+    active_spore: 8
+    glow_titanium: 1
+    magnetic_fluid: 4
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型相干隐身装置：目标 7500 → 基准价 7619
+- key: coherent_cloak_s
+  product: coherent_cloak_s
+  inputs:
+    silicon_crystal: 87
+    red_copper: 160
+    circuit_board: 3
+    woven_silicon_wafer: 8
+    active_spore: 2
+    magnetic_fluid: 1
+  outputQuantity: 1
+  timeS: 1200
+
+# 装甲协同指挥链路：目标 20000 → 基准价 20000
+- key: command_link_armor
+  product: command_link_armor
+  inputs:
+    cobalt_silver: 76
+    silicon_crystal: 179
+    superconducting_coil: 11
+    precision_instrument: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型装甲协同指挥链路：目标 1000000 → 基准价 992085
+- key: command_link_armor_adv
+  product: command_link_armor_adv
+  inputs:
+    command_link_armor_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型装甲协同指挥链路：目标 200000 → 基准价 195195
+- key: command_link_armor_imp
+  product: command_link_armor_imp
+  inputs:
+    command_link_armor: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 机动协同指挥链路：目标 20000 → 基准价 20000
+- key: command_link_mobility
+  product: command_link_mobility
+  inputs:
+    cobalt_silver: 76
+    silicon_crystal: 179
+    superconducting_coil: 11
+    precision_instrument: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型机动协同指挥链路：目标 1000000 → 基准价 992085
+- key: command_link_mobility_adv
+  product: command_link_mobility_adv
+  inputs:
+    command_link_mobility_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型机动协同指挥链路：目标 200000 → 基准价 195195
+- key: command_link_mobility_imp
+  product: command_link_mobility_imp
+  inputs:
+    command_link_mobility: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 进攻协同指挥链路：目标 20000 → 基准价 20000
+- key: command_link_offense
+  product: command_link_offense
+  inputs:
+    cobalt_silver: 76
+    silicon_crystal: 179
+    superconducting_coil: 11
+    precision_instrument: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型进攻协同指挥链路：目标 1000000 → 基准价 992085
+- key: command_link_offense_adv
+  product: command_link_offense_adv
+  inputs:
+    command_link_offense_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型进攻协同指挥链路：目标 200000 → 基准价 195195
+- key: command_link_offense_imp
+  product: command_link_offense_imp
+  inputs:
+    command_link_offense: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 传感协同指挥链路：目标 20000 → 基准价 20000
+- key: command_link_sensor
+  product: command_link_sensor
+  inputs:
+    cobalt_silver: 76
+    silicon_crystal: 179
+    superconducting_coil: 11
+    precision_instrument: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型传感协同指挥链路：目标 1000000 → 基准价 992085
+- key: command_link_sensor_adv
+  product: command_link_sensor_adv
+  inputs:
+    command_link_sensor_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型传感协同指挥链路：目标 200000 → 基准价 195195
+- key: command_link_sensor_imp
+  product: command_link_sensor_imp
+  inputs:
+    command_link_sensor: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 护盾协同指挥链路：目标 20000 → 基准价 20000
+- key: command_link_shield
+  product: command_link_shield
+  inputs:
+    cobalt_silver: 76
+    silicon_crystal: 179
+    superconducting_coil: 11
+    precision_instrument: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型护盾协同指挥链路：目标 1000000 → 基准价 992085
+- key: command_link_shield_adv
+  product: command_link_shield_adv
+  inputs:
+    command_link_shield_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型护盾协同指挥链路：目标 200000 → 基准价 195195
+- key: command_link_shield_imp
+  product: command_link_shield_imp
+  inputs:
+    command_link_shield: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 黛薇娜：目标 1200000 → 基准价 1204280
+- key: daiweina
+  product: daiweina
+  inputs:
+    grey_iron: 67000
+    red_copper: 23000
+    silicon_crystal: 7800
+    cobalt_silver: 1900
+    iridium_tungsten: 380
+    glow_titanium: 52
+    active_spore: 1100
+    xuantie_ingot: 220
+    biomass: 270
+    polymer: 55
+    bio_medium: 220
+  outputQuantity: 1
+  timeS: 18000
+
+# 黛希亚：目标 225000000 → 基准价 222464000
+- key: daixiya
+  product: daixiya
+  inputs:
+    grey_iron: 6400000
+    red_copper: 3100000
+    silicon_crystal: 1000000
+    cobalt_silver: 280000
+    iridium_tungsten: 73000
+    glow_titanium: 16000
+    energy_core: 2200
+    superconducting_coil: 16000
+    precision_instrument: 1100
+    active_spore: 200000
+    xuantie_ingot: 41000
+    biomass: 51000
+    polymer: 10000
+    bio_medium: 41000
+  outputQuantity: 1
+  timeS: 604800
+
+# 损管单元：目标 20000 → 基准价 20086
+- key: damage_control
+  product: damage_control
+  inputs:
+    grey_iron: 3200
+    cobalt_silver: 76
+    iridium_tungsten: 23
+    ceramic_matrix: 45
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型损管单元：目标 1000000 → 基准价 992189
+- key: damage_control_adv
+  product: damage_control_adv
+  inputs:
+    damage_control_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型损管单元：目标 200000 → 基准价 195290
+- key: damage_control_imp
+  product: damage_control_imp
+  inputs:
+    damage_control: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 深层采矿器：目标 20000 → 基准价 19866
+- key: deep_miner
+  product: deep_miner
+  inputs:
+    grey_iron: 3600
+    cobalt_silver: 91
+    silicon_crystal: 300
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型深层采矿器：目标 1000000 → 基准价 991923
+- key: deep_miner_adv
+  product: deep_miner_adv
+  inputs:
+    deep_miner_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型深层采矿器：目标 200000 → 基准价 195048
+- key: deep_miner_imp
+  product: deep_miner_imp
+  inputs:
+    deep_miner: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
 # 深犁：目标 2500000 → 基准价 2492600
 - key: deep_plow
   product: deep_plow
@@ -69,6 +1263,2148 @@
     alloy_component: 280
   outputQuantity: 1
   timeS: 28800
+
+# 前线船坞部署件：目标 30000000 → 基准价 29926600
+- key: deploy_forward_dock
+  product: deploy_forward_dock
+  inputs:
+    cobalt_silver: 50000
+    silicon_crystal: 240000
+    superconducting_coil: 11000
+    precision_instrument: 730
+    xuantie_ingot: 27000
+    huineng_grain: 5500
+    iridium_tungsten: 2700
+    dense_tungsten: 4800
+  outputQuantity: 1
+  timeS: 1800
+
+# 重型炮台部署件：目标 1500000 → 基准价 1508980
+- key: deploy_heavy_turret
+  product: deploy_heavy_turret
+  inputs:
+    cobalt_silver: 2500
+    silicon_crystal: 12000
+    superconducting_coil: 550
+    precision_instrument: 36
+    xuantie_ingot: 1400
+    huineng_grain: 270
+    iridium_tungsten: 140
+    dense_tungsten: 240
+  outputQuantity: 1
+  timeS: 1800
+
+# 轻型炮台部署件：目标 300000 → 基准价 297286
+- key: deploy_light_turret
+  product: deploy_light_turret
+  inputs:
+    cobalt_silver: 500
+    silicon_crystal: 2400
+    superconducting_coil: 110
+    precision_instrument: 7
+    xuantie_ingot: 270
+    huineng_grain: 55
+    iridium_tungsten: 27
+    dense_tungsten: 48
+  outputQuantity: 1
+  timeS: 1800
+
+# 相位锚定塔部署件：目标 800000 → 基准价 798270
+- key: deploy_phase_anchor
+  product: deploy_phase_anchor
+  inputs:
+    cobalt_silver: 1300
+    silicon_crystal: 6500
+    superconducting_coil: 290
+    precision_instrument: 19
+    xuantie_ingot: 730
+    huineng_grain: 150
+    iridium_tungsten: 73
+    dense_tungsten: 130
+  outputQuantity: 1
+  timeS: 1800
+
+# 点防御塔部署件：目标 500000 → 基准价 495770
+- key: deploy_point_defense
+  product: deploy_point_defense
+  inputs:
+    cobalt_silver: 830
+    silicon_crystal: 4000
+    superconducting_coil: 180
+    precision_instrument: 12
+    xuantie_ingot: 450
+    huineng_grain: 91
+    iridium_tungsten: 45
+    dense_tungsten: 80
+  outputQuantity: 1
+  timeS: 1800
+
+# 维修平台部署件：目标 1000000 → 基准价 999020
+- key: deploy_repair_platform
+  product: deploy_repair_platform
+  inputs:
+    cobalt_silver: 1700
+    silicon_crystal: 8100
+    superconducting_coil: 360
+    precision_instrument: 24
+    xuantie_ingot: 910
+    huineng_grain: 180
+    iridium_tungsten: 91
+    dense_tungsten: 160
+  outputQuantity: 1
+  timeS: 1800
+
+# 大型吞噬器：目标 225000 → 基准价 226424
+- key: devourer_l
+  product: devourer_l
+  inputs:
+    cobalt_silver: 370
+    silicon_crystal: 1800
+    superconducting_coil: 82
+    precision_instrument: 6
+    active_spore: 200
+    xuantie_ingot: 41
+    biomass: 51
+    polymer: 10
+    bio_medium: 41
+  outputQuantity: 1
+  timeS: 7200
+
+# 中型吞噬器：目标 45000 → 基准价 44088
+- key: devourer_m
+  product: devourer_m
+  inputs:
+    cobalt_silver: 75
+    silicon_crystal: 360
+    superconducting_coil: 16
+    precision_instrument: 1
+    active_spore: 41
+    xuantie_ingot: 8
+    biomass: 10
+    polymer: 2
+    bio_medium: 8
+  outputQuantity: 1
+  timeS: 3600
+
+# 帝阙：目标 2250000000 → 基准价 2223320000
+- key: dique
+  product: dique
+  inputs:
+    grey_iron: 50000000
+    red_copper: 31000000
+    silicon_crystal: 10000000
+    cobalt_silver: 2800000
+    iridium_tungsten: 940000
+    glow_titanium: 110000
+    energy_core: 22000
+    superconducting_coil: 160000
+    precision_instrument: 11000
+    shade_palladium: 26000
+    xuantie_ingot: 2000000
+    huineng_grain: 410000
+    dense_tungsten: 360000
+  outputQuantity: 1
+  timeS: 1814400
+
+# 蒂希：目标 150000 → 基准价 151382
+- key: dixi
+  product: dixi
+  inputs:
+    grey_iron: 8400
+    red_copper: 2900
+    silicon_crystal: 970
+    cobalt_silver: 230
+    iridium_tungsten: 48
+    glow_titanium: 7
+    active_spore: 140
+    xuantie_ingot: 27
+    biomass: 34
+    polymer: 7
+    bio_medium: 27
+  outputQuantity: 1
+  timeS: 7200
+
+# 砥柱：目标 12000000 → 基准价 11990000
+- key: dizhu
+  product: dizhu
+  inputs:
+    grey_iron: 1200000
+    red_copper: 330000
+    silicon_crystal: 110000
+    cobalt_silver: 29000
+    iridium_tungsten: 7600
+    glow_titanium: 1600
+  outputQuantity: 1
+  timeS: 72000
+
+# 无人机增幅器：目标 20000 → 基准价 20152
+- key: drone_amplifier
+  product: drone_amplifier
+  inputs:
+    red_copper: 760
+    silicon_crystal: 250
+    cobalt_silver: 61
+    iridium_tungsten: 18
+    circuit_board: 5
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型无人机增幅器：目标 1000000 → 基准价 992268
+- key: drone_amplifier_adv
+  product: drone_amplifier_adv
+  inputs:
+    drone_amplifier_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型无人机增幅器：目标 200000 → 基准价 195362
+- key: drone_amplifier_imp
+  product: drone_amplifier_imp
+  inputs:
+    drone_amplifier: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 电子战无人机：目标 30000 → 基准价 29216
+- key: drone_ewar
+  product: drone_ewar
+  inputs:
+    silicon_crystal: 560
+    red_copper: 950
+    circuit_board: 15
+    shade_palladium: 1
+    cobalt_silver: 18
+    iridium_tungsten: 6
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型电子战无人机：目标 1500000 → 基准价 1499782
+- key: drone_ewar_adv
+  product: drone_ewar_adv
+  inputs:
+    drone_ewar_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型电子战无人机：目标 300000 → 基准价 298338
+- key: drone_ewar_imp
+  product: drone_ewar_imp
+  inputs:
+    drone_ewar: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 3600
+
+# 重型无人机：目标 150000 → 基准价 151316
+- key: drone_heavy
+  product: drone_heavy
+  inputs:
+    silicon_crystal: 2800
+    red_copper: 4800
+    circuit_board: 75
+    shade_palladium: 7
+    cobalt_silver: 91
+    iridium_tungsten: 27
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型重型无人机：目标 7500000 → 基准价 7530290
+- key: drone_heavy_adv
+  product: drone_heavy_adv
+  inputs:
+    drone_heavy_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型重型无人机：目标 1500000 → 基准价 1501518
+- key: drone_heavy_imp
+  product: drone_heavy_imp
+  inputs:
+    drone_heavy: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 3600
+
+# 轻型无人机：目标 5000 → 基准价 5104
+- key: drone_light
+  product: drone_light
+  inputs:
+    silicon_crystal: 110
+    red_copper: 180
+    circuit_board: 3
+    cobalt_silver: 3
+    iridium_tungsten: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型轻型无人机：目标 250000 → 基准价 250126
+- key: drone_light_adv
+  product: drone_light_adv
+  inputs:
+    drone_light_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型轻型无人机：目标 50000 → 基准价 50137
+- key: drone_light_imp
+  product: drone_light_imp
+  inputs:
+    drone_light: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 3600
+
+# 后勤无人机：目标 30000 → 基准价 29216
+- key: drone_logistics
+  product: drone_logistics
+  inputs:
+    silicon_crystal: 560
+    red_copper: 950
+    circuit_board: 15
+    shade_palladium: 1
+    cobalt_silver: 18
+    iridium_tungsten: 6
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型后勤无人机：目标 1500000 → 基准价 1499782
+- key: drone_logistics_adv
+  product: drone_logistics_adv
+  inputs:
+    drone_logistics_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型后勤无人机：目标 300000 → 基准价 298338
+- key: drone_logistics_imp
+  product: drone_logistics_imp
+  inputs:
+    drone_logistics: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 3600
+
+# 中型无人机：目标 30000 → 基准价 29216
+- key: drone_medium
+  product: drone_medium
+  inputs:
+    silicon_crystal: 560
+    red_copper: 950
+    circuit_board: 15
+    shade_palladium: 1
+    cobalt_silver: 18
+    iridium_tungsten: 6
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型中型无人机：目标 1500000 → 基准价 1499782
+- key: drone_medium_adv
+  product: drone_medium_adv
+  inputs:
+    drone_medium_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型中型无人机：目标 300000 → 基准价 298338
+- key: drone_medium_imp
+  product: drone_medium_imp
+  inputs:
+    drone_medium: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 3600
+
+# 驻停型无人机：目标 150000 → 基准价 151316
+- key: drone_sentry
+  product: drone_sentry
+  inputs:
+    silicon_crystal: 2800
+    red_copper: 4800
+    circuit_board: 75
+    shade_palladium: 7
+    cobalt_silver: 91
+    iridium_tungsten: 27
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型驻停型无人机：目标 7500000 → 基准价 7530290
+- key: drone_sentry_adv
+  product: drone_sentry_adv
+  inputs:
+    drone_sentry_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型驻停型无人机：目标 1500000 → 基准价 1501518
+- key: drone_sentry_imp
+  product: drone_sentry_imp
+  inputs:
+    drone_sentry: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 3600
+
+# 抗干扰模块：目标 20000 → 基准价 19536
+- key: eccm
+  product: eccm
+  inputs:
+    silicon_crystal: 400
+    red_copper: 610
+    circuit_board: 11
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型抗干扰模块：目标 1000000 → 基准价 991524
+- key: eccm_adv
+  product: eccm_adv
+  inputs:
+    eccm_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型抗干扰模块：目标 200000 → 基准价 194685
+- key: eccm_imp
+  product: eccm_imp
+  inputs:
+    eccm: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型锁定干扰器：目标 150000 → 基准价 148500
+- key: ecm_l
+  product: ecm_l
+  inputs:
+    silicon_crystal: 3000
+    red_copper: 4500
+    circuit_board: 85
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型大型锁定干扰器：目标 7500000 → 基准价 7526882
+- key: ecm_l_adv
+  product: ecm_l_adv
+  inputs:
+    ecm_l_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型大型锁定干扰器：目标 1500000 → 基准价 1498420
+- key: ecm_l_imp
+  product: ecm_l_imp
+  inputs:
+    ecm_l: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
+# 中型锁定干扰器：目标 30000 → 基准价 31064
+- key: ecm_m
+  product: ecm_m
+  inputs:
+    silicon_crystal: 610
+    red_copper: 910
+    circuit_board: 17
+    shade_palladium: 2
+  outputQuantity: 1
+  timeS: 3600
+
+# 先进型中型锁定干扰器：目标 1500000 → 基准价 1502017
+- key: ecm_m_adv
+  product: ecm_m_adv
+  inputs:
+    ecm_m_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 改进型中型锁定干扰器：目标 300000 → 基准价 300370
+- key: ecm_m_imp
+  product: ecm_m_imp
+  inputs:
+    ecm_m: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
+# 小型锁定干扰器：目标 5000 → 基准价 4884
+- key: ecm_s
+  product: ecm_s
+  inputs:
+    silicon_crystal: 120
+    red_copper: 180
+    circuit_board: 3
+  outputQuantity: 1
+  timeS: 1200
+
+# 先进型小型锁定干扰器：目标 250000 → 基准价 249860
+- key: ecm_s_adv
+  product: ecm_s_adv
+  inputs:
+    ecm_s_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型小型锁定干扰器：目标 50000 → 基准价 49895
+- key: ecm_s_imp
+  product: ecm_s_imp
+  inputs:
+    ecm_s: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
+# 能量聚焦器：目标 20000 → 基准价 20152
+- key: energy_focuser
+  product: energy_focuser
+  inputs:
+    red_copper: 760
+    silicon_crystal: 250
+    cobalt_silver: 61
+    iridium_tungsten: 18
+    circuit_board: 5
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型能量聚焦器：目标 1000000 → 基准价 992268
+- key: energy_focuser_adv
+  product: energy_focuser_adv
+  inputs:
+    energy_focuser_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型能量聚焦器：目标 200000 → 基准价 195362
+- key: energy_focuser_imp
+  product: energy_focuser_imp
+  inputs:
+    energy_focuser: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型能量瓦解器：目标 150000 → 基准价 148500
+- key: energy_neutralizer_l
+  product: energy_neutralizer_l
+  inputs:
+    silicon_crystal: 3000
+    red_copper: 4500
+    circuit_board: 85
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型大型能量瓦解器：目标 7500000 → 基准价 7526882
+- key: energy_neutralizer_l_adv
+  product: energy_neutralizer_l_adv
+  inputs:
+    energy_neutralizer_l_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型大型能量瓦解器：目标 1500000 → 基准价 1498420
+- key: energy_neutralizer_l_imp
+  product: energy_neutralizer_l_imp
+  inputs:
+    energy_neutralizer_l: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
+# 中型能量瓦解器：目标 30000 → 基准价 31064
+- key: energy_neutralizer_m
+  product: energy_neutralizer_m
+  inputs:
+    silicon_crystal: 610
+    red_copper: 910
+    circuit_board: 17
+    shade_palladium: 2
+  outputQuantity: 1
+  timeS: 3600
+
+# 先进型中型能量瓦解器：目标 1500000 → 基准价 1502017
+- key: energy_neutralizer_m_adv
+  product: energy_neutralizer_m_adv
+  inputs:
+    energy_neutralizer_m_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 改进型中型能量瓦解器：目标 300000 → 基准价 300370
+- key: energy_neutralizer_m_imp
+  product: energy_neutralizer_m_imp
+  inputs:
+    energy_neutralizer_m: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
+# 小型能量瓦解器：目标 5000 → 基准价 4884
+- key: energy_neutralizer_s
+  product: energy_neutralizer_s
+  inputs:
+    silicon_crystal: 120
+    red_copper: 180
+    circuit_board: 3
+  outputQuantity: 1
+  timeS: 1200
+
+# 先进型小型能量瓦解器：目标 250000 → 基准价 249860
+- key: energy_neutralizer_s_adv
+  product: energy_neutralizer_s_adv
+  inputs:
+    energy_neutralizer_s_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型小型能量瓦解器：目标 50000 → 基准价 49895
+- key: energy_neutralizer_s_imp
+  product: energy_neutralizer_s_imp
+  inputs:
+    energy_neutralizer_s: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
+# 大型能量吸取器：目标 150000 → 基准价 148500
+- key: energy_vampire_l
+  product: energy_vampire_l
+  inputs:
+    silicon_crystal: 3000
+    red_copper: 4500
+    circuit_board: 85
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型大型能量吸取器：目标 7500000 → 基准价 7526882
+- key: energy_vampire_l_adv
+  product: energy_vampire_l_adv
+  inputs:
+    energy_vampire_l_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型大型能量吸取器：目标 1500000 → 基准价 1498420
+- key: energy_vampire_l_imp
+  product: energy_vampire_l_imp
+  inputs:
+    energy_vampire_l: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
+# 中型能量吸取器：目标 30000 → 基准价 31064
+- key: energy_vampire_m
+  product: energy_vampire_m
+  inputs:
+    silicon_crystal: 610
+    red_copper: 910
+    circuit_board: 17
+    shade_palladium: 2
+  outputQuantity: 1
+  timeS: 3600
+
+# 先进型中型能量吸取器：目标 1500000 → 基准价 1502017
+- key: energy_vampire_m_adv
+  product: energy_vampire_m_adv
+  inputs:
+    energy_vampire_m_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 改进型中型能量吸取器：目标 300000 → 基准价 300370
+- key: energy_vampire_m_imp
+  product: energy_vampire_m_imp
+  inputs:
+    energy_vampire_m: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
+# 小型能量吸取器：目标 5000 → 基准价 4884
+- key: energy_vampire_s
+  product: energy_vampire_s
+  inputs:
+    silicon_crystal: 120
+    red_copper: 180
+    circuit_board: 3
+  outputQuantity: 1
+  timeS: 1200
+
+# 先进型小型能量吸取器：目标 250000 → 基准价 249860
+- key: energy_vampire_s_adv
+  product: energy_vampire_s_adv
+  inputs:
+    energy_vampire_s_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型小型能量吸取器：目标 50000 → 基准价 49895
+- key: energy_vampire_s_imp
+  product: energy_vampire_s_imp
+  inputs:
+    energy_vampire_s: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
+# 烽台：目标 6000000 → 基准价 6040320
+- key: fengtai
+  product: fengtai
+  inputs:
+    grey_iron: 330000
+    red_copper: 120000
+    silicon_crystal: 39000
+    cobalt_silver: 9300
+    iridium_tungsten: 2500
+    glow_titanium: 260
+    xuantie_ingot: 5500
+    huineng_grain: 1100
+    dense_tungsten: 960
+  outputQuantity: 1
+  timeS: 36000
+
+# 舰载机：目标 1000000 → 基准价 1008260
+- key: fighter
+  product: fighter
+  inputs:
+    silicon_crystal: 19000
+    red_copper: 32000
+    circuit_board: 500
+    shade_palladium: 44
+    cobalt_silver: 610
+    iridium_tungsten: 180
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型舰载机：目标 10000000 → 基准价 9995986
+- key: fighter_imp
+  product: fighter_imp
+  inputs:
+    fighter: 1
+    carbon_fiber: 9700
+    ceramic_matrix: 22000
+    conductive_gel: 17000
+    dense_tungsten: 5700
+    precision_instrument: 270
+    glow_titanium: 1200
+    shade_palladium: 260
+  outputQuantity: 1
+  timeS: 43200
+
+# 芙蕾：目标 45000 → 基准价 44814
+- key: fulei
+  product: fulei
+  inputs:
+    grey_iron: 2500
+    red_copper: 870
+    silicon_crystal: 290
+    cobalt_silver: 70
+    iridium_tungsten: 14
+    glow_titanium: 2
+    active_spore: 41
+    xuantie_ingot: 8
+    biomass: 10
+    polymer: 2
+    bio_medium: 8
+  outputQuantity: 1
+  timeS: 3600
+
+# 芙缇娅：目标 2250000000 → 基准价 2221340000
+- key: futiya
+  product: futiya
+  inputs:
+    grey_iron: 50000000
+    red_copper: 31000000
+    silicon_crystal: 10000000
+    cobalt_silver: 2800000
+    iridium_tungsten: 730000
+    glow_titanium: 110000
+    energy_core: 22000
+    superconducting_coil: 160000
+    precision_instrument: 11000
+    shade_palladium: 26000
+    active_spore: 2000000
+    xuantie_ingot: 410000
+    biomass: 510000
+    polymer: 100000
+    bio_medium: 410000
+  outputQuantity: 1
+  timeS: 1814400
+
+# 采气器：目标 20000 → 基准价 19866
+- key: gas_harvester
+  product: gas_harvester
+  inputs:
+    grey_iron: 3600
+    cobalt_silver: 91
+    silicon_crystal: 300
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型采气器：目标 1000000 → 基准价 991923
+- key: gas_harvester_adv
+  product: gas_harvester_adv
+  inputs:
+    gas_harvester_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型采气器：目标 200000 → 基准价 195048
+- key: gas_harvester_imp
+  product: gas_harvester_imp
+  inputs:
+    gas_harvester: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 钩索：目标 600000 → 基准价 596743
+- key: gousuo
+  product: gousuo
+  inputs:
+    shuttle_spear: 1
+    phase_lattice: 320
+    superconducting_matrix: 91
+    selfheal_armor: 130
+    precision_instrument: 26
+  outputQuantity: 1
+  timeS: 10800
+
+# 固本：目标 270000000 → 基准价 265794430
+- key: guben
+  product: guben
+  inputs:
+    jintang: 1
+    phase_lattice: 140000
+    superconducting_matrix: 40000
+    selfheal_armor: 59000
+    precision_instrument: 11000
+  outputQuantity: 1
+  timeS: 216000
+
+# 破译模块：目标 20000 → 基准价 19536
+- key: hacking_module
+  product: hacking_module
+  inputs:
+    silicon_crystal: 400
+    red_copper: 610
+    circuit_board: 11
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型破译模块：目标 1000000 → 基准价 991524
+- key: hacking_module_adv
+  product: hacking_module_adv
+  inputs:
+    hacking_module_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型破译模块：目标 200000 → 基准价 194685
+- key: hacking_module_imp
+  product: hacking_module_imp
+  inputs:
+    hacking_module: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 号角：目标 2000000 → 基准价 2011350
+- key: haojiao
+  product: haojiao
+  inputs:
+    axe_halberd: 1
+    phase_lattice: 1100
+    superconducting_matrix: 300
+    selfheal_armor: 450
+    precision_instrument: 86
+  outputQuantity: 1
+  timeS: 21600
+
+# 皓空：目标 2250000000 → 基准价 2241195000
+- key: haokong
+  product: haokong
+  inputs:
+    grey_iron: 50000000
+    red_copper: 31000000
+    silicon_crystal: 12000000
+    cobalt_silver: 2800000
+    iridium_tungsten: 730000
+    glow_titanium: 110000
+    energy_core: 22000
+    superconducting_coil: 160000
+    precision_instrument: 11000
+    shade_palladium: 43000
+    huineng_grain: 2000000
+    woven_silicon_wafer: 410000
+    conductive_gel: 630000
+  outputQuantity: 1
+  timeS: 1814400
+
+# 回春：目标 16000000 → 基准价 16015340
+- key: huichun
+  product: huichun
+  inputs:
+    long_ji: 1
+    phase_lattice: 8600
+    superconducting_matrix: 2400
+    selfheal_armor: 3600
+    precision_instrument: 690
+  outputQuantity: 1
+  timeS: 54000
+
+# 大型结构加固：目标 150000 → 基准价 150260
+- key: hull_reinforcer_l
+  product: hull_reinforcer_l
+  inputs:
+    grey_iron: 24000
+    cobalt_silver: 570
+    iridium_tungsten: 170
+    ceramic_matrix: 340
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型大型结构加固：目标 7500000 → 基准价 7529012
+- key: hull_reinforcer_l_adv
+  product: hull_reinforcer_l_adv
+  inputs:
+    hull_reinforcer_l_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型大型结构加固：目标 1500000 → 基准价 1500356
+- key: hull_reinforcer_l_imp
+  product: hull_reinforcer_l_imp
+  inputs:
+    hull_reinforcer_l: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
+# 中型结构加固：目标 30000 → 基准价 29788
+- key: hull_reinforcer_m
+  product: hull_reinforcer_m
+  inputs:
+    grey_iron: 4800
+    cobalt_silver: 110
+    iridium_tungsten: 34
+    ceramic_matrix: 68
+  outputQuantity: 1
+  timeS: 3600
+
+# 先进型中型结构加固：目标 1500000 → 基准价 1500474
+- key: hull_reinforcer_m_adv
+  product: hull_reinforcer_m_adv
+  inputs:
+    hull_reinforcer_m_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 改进型中型结构加固：目标 300000 → 基准价 298967
+- key: hull_reinforcer_m_imp
+  product: hull_reinforcer_m_imp
+  inputs:
+    hull_reinforcer_m: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
+# 小型结构加固：目标 5000 → 基准价 5060
+- key: hull_reinforcer_s
+  product: hull_reinforcer_s
+  inputs:
+    grey_iron: 800
+    cobalt_silver: 19
+    iridium_tungsten: 6
+    ceramic_matrix: 11
+  outputQuantity: 1
+  timeS: 1200
+
+# 先进型小型结构加固：目标 250000 → 基准价 250073
+- key: hull_reinforcer_s_adv
+  product: hull_reinforcer_s_adv
+  inputs:
+    hull_reinforcer_s_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型小型结构加固：目标 50000 → 基准价 50089
+- key: hull_reinforcer_s_imp
+  product: hull_reinforcer_s_imp
+  inputs:
+    hull_reinforcer_s: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
+# 旗舰结构加固：目标 3000000 → 基准价 2978800
+- key: hull_reinforcer_xl
+  product: hull_reinforcer_xl
+  inputs:
+    grey_iron: 480000
+    cobalt_silver: 11000
+    iridium_tungsten: 3400
+    ceramic_matrix: 6800
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型旗舰结构加固：目标 30000000 → 基准价 29907680
+- key: hull_reinforcer_xl_imp
+  product: hull_reinforcer_xl_imp
+  inputs:
+    hull_reinforcer_xl: 1
+    carbon_fiber: 29000
+    ceramic_matrix: 65000
+    conductive_gel: 52000
+    dense_tungsten: 17000
+    precision_instrument: 810
+    glow_titanium: 3600
+    shade_palladium: 780
+  outputQuantity: 1
+  timeS: 43200
+
+# 采冰器：目标 20000 → 基准价 19866
+- key: ice_harvester
+  product: ice_harvester
+  inputs:
+    grey_iron: 3600
+    cobalt_silver: 91
+    silicon_crystal: 300
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型采冰器：目标 1000000 → 基准价 991923
+- key: ice_harvester_adv
+  product: ice_harvester_adv
+  inputs:
+    ice_harvester_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型采冰器：目标 200000 → 基准价 195048
+- key: ice_harvester_imp
+  product: ice_harvester_imp
+  inputs:
+    ice_harvester: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 惯性稳定器：目标 20000 → 基准价 19822
+- key: inertial_stabilizer
+  product: inertial_stabilizer
+  inputs:
+    cobalt_silver: 91
+    red_copper: 760
+    propellant: 11
+    magnetic_fluid: 18
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型惯性稳定器：目标 1000000 → 基准价 991869
+- key: inertial_stabilizer_adv
+  product: inertial_stabilizer_adv
+  inputs:
+    inertial_stabilizer_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型惯性稳定器：目标 200000 → 基准价 194999
+- key: inertial_stabilizer_imp
+  product: inertial_stabilizer_imp
+  inputs:
+    inertial_stabilizer: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 抑制场发射器：目标 20000 → 基准价 19536
+- key: interdiction_field
+  product: interdiction_field
+  inputs:
+    silicon_crystal: 400
+    red_copper: 610
+    circuit_board: 11
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型抑制场发射器：目标 1000000 → 基准价 991524
+- key: interdiction_field_adv
+  product: interdiction_field_adv
+  inputs:
+    interdiction_field_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型抑制场发射器：目标 200000 → 基准价 194685
+- key: interdiction_field_imp
+  product: interdiction_field_imp
+  inputs:
+    interdiction_field: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型入侵链路：目标 225000 → 基准价 223630
+- key: intrusion_link_l
+  product: intrusion_link_l
+  inputs:
+    silicon_crystal: 2300
+    red_copper: 4400
+    circuit_board: 92
+    shade_palladium: 8
+    woven_silicon_wafer: 200
+    active_spore: 41
+    glow_titanium: 3
+    magnetic_fluid: 20
+  outputQuantity: 1
+  timeS: 7200
+
+# 中型入侵链路：目标 45000 → 基准价 46398
+- key: intrusion_link_m
+  product: intrusion_link_m
+  inputs:
+    silicon_crystal: 470
+    red_copper: 870
+    circuit_board: 18
+    shade_palladium: 2
+    woven_silicon_wafer: 41
+    active_spore: 8
+    glow_titanium: 1
+    magnetic_fluid: 4
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型入侵链路：目标 7500 → 基准价 7619
+- key: intrusion_link_s
+  product: intrusion_link_s
+  inputs:
+    silicon_crystal: 87
+    red_copper: 160
+    circuit_board: 3
+    woven_silicon_wafer: 8
+    active_spore: 2
+    magnetic_fluid: 1
+  outputQuantity: 1
+  timeS: 1200
+
+# 坚壁：目标 1200000 → 基准价 1203730
+- key: jianbi
+  product: jianbi
+  inputs:
+    grey_iron: 67000
+    red_copper: 23000
+    silicon_crystal: 7800
+    cobalt_silver: 1900
+    iridium_tungsten: 490
+    glow_titanium: 52
+    xuantie_ingot: 1100
+    huineng_grain: 220
+    dense_tungsten: 190
+  outputQuantity: 1
+  timeS: 18000
+
+# 镜湖：目标 18000000 → 基准价 17798000
+- key: jinghu
+  product: jinghu
+  inputs:
+    grey_iron: 740000
+    red_copper: 310000
+    silicon_crystal: 110000
+    cobalt_silver: 28000
+    iridium_tungsten: 7300
+    glow_titanium: 1600
+    huineng_grain: 16000
+    woven_silicon_wafer: 3300
+    shade_palladium: 130
+    conductive_gel: 5000
+  outputQuantity: 1
+  timeS: 72000
+
+# 金汤：目标 18000000 → 基准价 17801300
+- key: jintang
+  product: jintang
+  inputs:
+    grey_iron: 740000
+    red_copper: 310000
+    silicon_crystal: 100000
+    cobalt_silver: 28000
+    iridium_tungsten: 9000
+    glow_titanium: 1600
+    xuantie_ingot: 16000
+    huineng_grain: 3300
+    dense_tungsten: 2900
+  outputQuantity: 1
+  timeS: 72000
+
+# 霁影：目标 45000 → 基准价 45106
+- key: jiying
+  product: jiying
+  inputs:
+    grey_iron: 2600
+    red_copper: 890
+    silicon_crystal: 320
+    cobalt_silver: 71
+    iridium_tungsten: 15
+    glow_titanium: 2
+    huineng_grain: 42
+    woven_silicon_wafer: 8
+    conductive_gel: 13
+  outputQuantity: 1
+  timeS: 3600
+
+# 霁月：目标 225000000 → 基准价 224174500
+- key: jiyue
+  product: jiyue
+  inputs:
+    grey_iron: 6400000
+    red_copper: 3100000
+    silicon_crystal: 1200000
+    cobalt_silver: 280000
+    iridium_tungsten: 73000
+    glow_titanium: 16000
+    energy_core: 2200
+    superconducting_coil: 16000
+    precision_instrument: 1100
+    huineng_grain: 200000
+    woven_silicon_wafer: 41000
+    shade_palladium: 1600
+    conductive_gel: 63000
+  outputQuantity: 1
+  timeS: 604800
+
+# 巨舶：目标 120000000 → 基准价 120098000
+- key: jubo
+  product: jubo
+  inputs:
+    grey_iron: 22000000
+    red_copper: 4500000
+    silicon_crystal: 910000
+    cobalt_silver: 270000
+    alloy_component: 14000
+  outputQuantity: 1
+  timeS: 259200
+
+# 巨鲲：目标 1500000000 → 基准价 1502050000
+- key: jukun
+  product: jukun
+  inputs:
+    grey_iron: 52000000
+    red_copper: 33000000
+    silicon_crystal: 11000000
+    cobalt_silver: 2900000
+    iridium_tungsten: 760000
+    glow_titanium: 250000
+    energy_core: 23000
+    superconducting_coil: 170000
+    precision_instrument: 11000
+    shade_palladium: 27000
+  outputQuantity: 1
+  timeS: 1814400
+
+# 跳跃信标：目标 20000 → 基准价 20000
+- key: jump_beacon
+  product: jump_beacon
+  inputs:
+    cobalt_silver: 76
+    silicon_crystal: 179
+    superconducting_coil: 11
+    precision_instrument: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型跳跃信标：目标 1000000 → 基准价 992085
+- key: jump_beacon_adv
+  product: jump_beacon_adv
+  inputs:
+    jump_beacon_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型跳跃信标：目标 200000 → 基准价 195195
+- key: jump_beacon_imp
+  product: jump_beacon_imp
+  inputs:
+    jump_beacon: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 旗舰跳跃引擎：目标 3000000 → 基准价 2952400
+- key: jump_drive_xl
+  product: jump_drive_xl
+  inputs:
+    cobalt_silver: 11000
+    silicon_crystal: 38000
+    superconducting_coil: 1700
+    precision_instrument: 110
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型旗舰跳跃引擎：目标 30000000 → 基准价 29878640
+- key: jump_drive_xl_imp
+  product: jump_drive_xl_imp
+  inputs:
+    jump_drive_xl: 1
+    carbon_fiber: 29000
+    ceramic_matrix: 65000
+    conductive_gel: 52000
+    dense_tungsten: 17000
+    precision_instrument: 810
+    glow_titanium: 3600
+    shade_palladium: 780
+  outputQuantity: 1
+  timeS: 43200
+
+# 超级跳跃引擎：目标 30000000 → 基准价 29524000
+- key: jump_drive_xxl
+  product: jump_drive_xxl
+  inputs:
+    cobalt_silver: 110000
+    silicon_crystal: 380000
+    superconducting_coil: 17000
+    precision_instrument: 1100
+  outputQuantity: 1
+  timeS: 86400
+
+# 巨弩：目标 4000000 → 基准价 3979800
+- key: junu
+  product: junu
+  inputs:
+    grey_iron: 490000
+    red_copper: 120000
+    silicon_crystal: 40000
+    cobalt_silver: 9700
+    iridium_tungsten: 2000
+    glow_titanium: 270
+  outputQuantity: 1
+  timeS: 36000
+
+# 开天：目标 1500000000 → 基准价 1502050000
+- key: kaitian
+  product: kaitian
+  inputs:
+    grey_iron: 52000000
+    red_copper: 33000000
+    silicon_crystal: 11000000
+    cobalt_silver: 2900000
+    iridium_tungsten: 760000
+    glow_titanium: 250000
+    energy_core: 23000
+    superconducting_coil: 170000
+    precision_instrument: 11000
+    shade_palladium: 27000
+  outputQuantity: 1
+  timeS: 1814400
+
+# 珂洛：目标 150000 → 基准价 151382
+- key: keluo
+  product: keluo
+  inputs:
+    grey_iron: 8400
+    red_copper: 2900
+    silicon_crystal: 970
+    cobalt_silver: 230
+    iridium_tungsten: 48
+    glow_titanium: 7
+    active_spore: 140
+    xuantie_ingot: 27
+    biomass: 34
+    polymer: 7
+    bio_medium: 27
+  outputQuantity: 1
+  timeS: 7200
+
+# 珂莫娜：目标 18000000 → 基准价 17789200
+- key: kemona
+  product: kemona
+  inputs:
+    grey_iron: 740000
+    red_copper: 310000
+    silicon_crystal: 100000
+    cobalt_silver: 28000
+    iridium_tungsten: 7300
+    glow_titanium: 1600
+    active_spore: 16000
+    xuantie_ingot: 3300
+    biomass: 4100
+    polymer: 820
+    bio_medium: 3300
+  outputQuantity: 1
+  timeS: 72000
+
+# 动能装填器：目标 20000 → 基准价 20152
+- key: kinetic_loader
+  product: kinetic_loader
+  inputs:
+    red_copper: 760
+    silicon_crystal: 250
+    cobalt_silver: 61
+    iridium_tungsten: 18
+    circuit_board: 5
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型动能装填器：目标 1000000 → 基准价 992268
+- key: kinetic_loader_adv
+  product: kinetic_loader_adv
+  inputs:
+    kinetic_loader_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型动能装填器：目标 200000 → 基准价 195362
+- key: kinetic_loader_imp
+  product: kinetic_loader_imp
+  inputs:
+    kinetic_loader: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 矿城：目标 150000000 → 基准价 149820000
+- key: kuangcheng
+  product: kuangcheng
+  inputs:
+    grey_iron: 12000000
+    red_copper: 3300000
+    silicon_crystal: 1100000
+    cobalt_silver: 290000
+    iridium_tungsten: 76000
+    glow_titanium: 16000
+    energy_core: 2300
+    superconducting_coil: 17000
+    precision_instrument: 1100
+  outputQuantity: 1
+  timeS: 604800
+
+# 大型高能光束：目标 225000 → 基准价 222635
+- key: lance_beam_l
+  product: lance_beam_l
+  inputs:
+    red_copper: 3700
+    silicon_crystal: 1900
+    cobalt_silver: 440
+    shade_palladium: 12
+    circuit_board: 33
+    huineng_grain: 200
+    woven_silicon_wafer: 41
+    conductive_gel: 63
+  outputQuantity: 1
+  timeS: 7200
+
+# 中型高能光束：目标 45000 → 基准价 44094
+- key: lance_beam_m
+  product: lance_beam_m
+  inputs:
+    red_copper: 750
+    silicon_crystal: 390
+    cobalt_silver: 87
+    shade_palladium: 2
+    circuit_board: 7
+    huineng_grain: 41
+    woven_silicon_wafer: 8
+    conductive_gel: 13
+  outputQuantity: 1
+  timeS: 3600
+
+# 琳恩塔：目标 6000000 → 基准价 6030200
+- key: linenta
+  product: linenta
+  inputs:
+    grey_iron: 330000
+    red_copper: 120000
+    silicon_crystal: 39000
+    cobalt_silver: 9300
+    iridium_tungsten: 1900
+    glow_titanium: 260
+    active_spore: 5500
+    xuantie_ingot: 1100
+    biomass: 1400
+    polymer: 270
+    bio_medium: 1100
+  outputQuantity: 1
+  timeS: 36000
+
+# 流萤：目标 150000 → 基准价 150183
+- key: liuying
+  product: liuying
+  inputs:
+    grey_iron: 8400
+    red_copper: 2900
+    silicon_crystal: 1000
+    cobalt_silver: 230
+    iridium_tungsten: 48
+    glow_titanium: 7
+    huineng_grain: 140
+    woven_silicon_wafer: 27
+    shade_palladium: 1
+    conductive_gel: 42
+  outputQuantity: 1
+  timeS: 7200
+
+# 大型长程巡航导弹发射器：目标 225000 → 基准价 223850
+- key: long_cruise_l
+  product: long_cruise_l
+  inputs:
+    red_copper: 3800
+    silicon_crystal: 1800
+    cobalt_silver: 440
+    iridium_tungsten: 130
+    circuit_board: 43
+    woven_silicon_wafer: 200
+    active_spore: 41
+    glow_titanium: 3
+    magnetic_fluid: 20
+  outputQuantity: 1
+  timeS: 7200
+
+# 旗舰长程巡航导弹发射器：目标 4500000 → 基准价 4491080
+- key: long_cruise_xl
+  product: long_cruise_xl
+  inputs:
+    red_copper: 75000
+    silicon_crystal: 36000
+    cobalt_silver: 8700
+    iridium_tungsten: 2600
+    circuit_board: 860
+    woven_silicon_wafer: 4100
+    active_spore: 820
+    glow_titanium: 51
+    magnetic_fluid: 410
+  outputQuantity: 1
+  timeS: 21600
+
+# 大型长管炮：目标 150000 → 基准价 150700
+- key: long_gun_l
+  product: long_gun_l
+  inputs:
+    red_copper: 5700
+    silicon_crystal: 1900
+    cobalt_silver: 450
+    iridium_tungsten: 140
+    circuit_board: 34
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型大型长管炮：目标 7500000 → 基准价 7529544
+- key: long_gun_l_adv
+  product: long_gun_l_adv
+  inputs:
+    long_gun_l_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型大型长管炮：目标 1500000 → 基准价 1500840
+- key: long_gun_l_imp
+  product: long_gun_l_imp
+  inputs:
+    long_gun_l: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
+# 中型长管炮：目标 30000 → 基准价 29810
+- key: long_gun_m
+  product: long_gun_m
+  inputs:
+    red_copper: 1100
+    silicon_crystal: 380
+    cobalt_silver: 91
+    iridium_tungsten: 27
+    circuit_board: 7
+  outputQuantity: 1
+  timeS: 3600
+
+# 先进型中型长管炮：目标 1500000 → 基准价 1500500
+- key: long_gun_m_adv
+  product: long_gun_m_adv
+  inputs:
+    long_gun_m_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 改进型中型长管炮：目标 300000 → 基准价 298991
+- key: long_gun_m_imp
+  product: long_gun_m_imp
+  inputs:
+    long_gun_m: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
+# 小型长管炮：目标 5000 → 基准价 5031
+- key: long_gun_s
+  product: long_gun_s
+  inputs:
+    red_copper: 190
+    silicon_crystal: 63
+    cobalt_silver: 15
+    iridium_tungsten: 5
+    circuit_board: 1
+  outputQuantity: 1
+  timeS: 1200
+
+# 先进型小型长管炮：目标 250000 → 基准价 250038
+- key: long_gun_s_adv
+  product: long_gun_s_adv
+  inputs:
+    long_gun_s_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型小型长管炮：目标 50000 → 基准价 50057
+- key: long_gun_s_imp
+  product: long_gun_s_imp
+  inputs:
+    long_gun_s: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
+# 楼船：目标 150000000 → 基准价 149820000
+- key: louchuan
+  product: louchuan
+  inputs:
+    grey_iron: 12000000
+    red_copper: 3300000
+    silicon_crystal: 1100000
+    cobalt_silver: 290000
+    iridium_tungsten: 76000
+    glow_titanium: 16000
+    energy_core: 2300
+    superconducting_coil: 17000
+    precision_instrument: 1100
+  outputQuantity: 1
+  timeS: 604800
+
+# 掠虹：目标 150000 → 基准价 150183
+- key: luehong
+  product: luehong
+  inputs:
+    grey_iron: 8400
+    red_copper: 2900
+    silicon_crystal: 1000
+    cobalt_silver: 230
+    iridium_tungsten: 48
+    glow_titanium: 7
+    huineng_grain: 140
+    woven_silicon_wafer: 27
+    shade_palladium: 1
+    conductive_gel: 42
+  outputQuantity: 1
+  timeS: 7200
+
+# 罗盘：目标 600000 → 基准价 596743
+- key: luopan
+  product: luopan
+  inputs:
+    shuttle_spear: 1
+    phase_lattice: 320
+    superconducting_matrix: 91
+    selfheal_armor: 130
+    precision_instrument: 26
+  outputQuantity: 1
+  timeS: 10800
+
+# 罗网：目标 2000000 → 基准价 2011350
+- key: luowang
+  product: luowang
+  inputs:
+    axe_halberd: 1
+    phase_lattice: 1100
+    superconducting_matrix: 300
+    selfheal_armor: 450
+    precision_instrument: 86
+  outputQuantity: 1
+  timeS: 21600
+
+# 大型巨炮：目标 225000 → 基准价 222882
+- key: mega_gun_l
+  product: mega_gun_l
+  inputs:
+    red_copper: 3700
+    silicon_crystal: 1800
+    cobalt_silver: 440
+    iridium_tungsten: 150
+    circuit_board: 33
+    xuantie_ingot: 200
+    huineng_grain: 41
+    dense_tungsten: 36
+  outputQuantity: 1
+  timeS: 7200
+
+# 中型巨炮：目标 45000 → 基准价 44979
+- key: mega_gun_m
+  product: mega_gun_m
+  inputs:
+    red_copper: 750
+    silicon_crystal: 360
+    cobalt_silver: 87
+    iridium_tungsten: 30
+    circuit_board: 7
+    xuantie_ingot: 41
+    huineng_grain: 8
+    dense_tungsten: 7
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型高能冲刺器：目标 150000 → 基准价 150700
+- key: microwarp_l
+  product: microwarp_l
+  inputs:
+    cobalt_silver: 680
+    red_copper: 5700
+    propellant: 85
+    magnetic_fluid: 140
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型大型高能冲刺器：目标 7500000 → 基准价 7529544
+- key: microwarp_l_adv
+  product: microwarp_l_adv
+  inputs:
+    microwarp_l_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型大型高能冲刺器：目标 1500000 → 基准价 1500840
+- key: microwarp_l_imp
+  product: microwarp_l_imp
+  inputs:
+    microwarp_l: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
+# 中型高能冲刺器：目标 30000 → 基准价 29920
+- key: microwarp_m
+  product: microwarp_m
+  inputs:
+    cobalt_silver: 140
+    red_copper: 1100
+    propellant: 17
+    magnetic_fluid: 27
+  outputQuantity: 1
+  timeS: 3600
+
+# 先进型中型高能冲刺器：目标 1500000 → 基准价 1500633
+- key: microwarp_m_adv
+  product: microwarp_m_adv
+  inputs:
+    microwarp_m_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 改进型中型高能冲刺器：目标 300000 → 基准价 299112
+- key: microwarp_m_imp
+  product: microwarp_m_imp
+  inputs:
+    microwarp_m: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
+# 小型高能冲刺器：目标 5000 → 基准价 5192
+- key: microwarp_s
+  product: microwarp_s
+  inputs:
+    cobalt_silver: 23
+    red_copper: 190
+    propellant: 3
+    magnetic_fluid: 5
+  outputQuantity: 1
+  timeS: 1200
+
+# 先进型小型高能冲刺器：目标 250000 → 基准价 250232
+- key: microwarp_s_adv
+  product: microwarp_s_adv
+  inputs:
+    microwarp_s_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型小型高能冲刺器：目标 50000 → 基准价 50234
+- key: microwarp_s_imp
+  product: microwarp_s_imp
+  inputs:
+    microwarp_s: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
+# 先进型采矿器：目标 1000000 → 基准价 991923
+- key: miner_adv
+  product: miner_adv
+  inputs:
+    miner_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型采矿器：目标 200000 → 基准价 195048
+- key: miner_imp
+  product: miner_imp
+  inputs:
+    miner_std: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
 
 # 采矿器：目标 20000 → 基准价 19866
 - key: miner_std
@@ -92,6 +3428,148 @@
   outputQuantity: 1
   timeS: 3600
 
+# 采矿强化器：目标 20000 → 基准价 19866
+- key: mining_upgrade
+  product: mining_upgrade
+  inputs:
+    grey_iron: 3600
+    cobalt_silver: 91
+    silicon_crystal: 300
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型采矿强化器：目标 1000000 → 基准价 991923
+- key: mining_upgrade_adv
+  product: mining_upgrade_adv
+  inputs:
+    mining_upgrade_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型采矿强化器：目标 200000 → 基准价 195048
+- key: mining_upgrade_imp
+  product: mining_upgrade_imp
+  inputs:
+    mining_upgrade: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 旗舰鱼雷发射器：目标 3000000 → 基准价 2972200
+- key: missile_capital
+  product: missile_capital
+  inputs:
+    red_copper: 110000
+    silicon_crystal: 38000
+    cobalt_silver: 9100
+    iridium_tungsten: 2700
+    circuit_board: 680
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型旗舰鱼雷发射器：目标 30000000 → 基准价 29900420
+- key: missile_capital_imp
+  product: missile_capital_imp
+  inputs:
+    missile_capital: 1
+    carbon_fiber: 29000
+    ceramic_matrix: 65000
+    conductive_gel: 52000
+    dense_tungsten: 17000
+    precision_instrument: 810
+    glow_titanium: 3600
+    shade_palladium: 780
+  outputQuantity: 1
+  timeS: 43200
+
+# 巡航导弹发射器：目标 150000 → 基准价 150700
+- key: missile_cruise
+  product: missile_cruise
+  inputs:
+    red_copper: 5700
+    silicon_crystal: 1900
+    cobalt_silver: 450
+    iridium_tungsten: 140
+    circuit_board: 34
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型巡航导弹发射器：目标 7500000 → 基准价 7529544
+- key: missile_cruise_adv
+  product: missile_cruise_adv
+  inputs:
+    missile_cruise_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型巡航导弹发射器：目标 1500000 → 基准价 1500840
+- key: missile_cruise_imp
+  product: missile_cruise_imp
+  inputs:
+    missile_cruise: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
+# 导弹制导计算机：目标 20000 → 基准价 20152
+- key: missile_guidance
+  product: missile_guidance
+  inputs:
+    red_copper: 760
+    silicon_crystal: 250
+    cobalt_silver: 61
+    iridium_tungsten: 18
+    circuit_board: 5
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型导弹制导计算机：目标 1000000 → 基准价 992268
+- key: missile_guidance_adv
+  product: missile_guidance_adv
+  inputs:
+    missile_guidance_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型导弹制导计算机：目标 200000 → 基准价 195362
+- key: missile_guidance_imp
+  product: missile_guidance_imp
+  inputs:
+    missile_guidance: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
 # 轻型导弹发射器：目标 5000 → 基准价 5031
 - key: missile_light
   product: missile_light
@@ -104,6 +3582,33 @@
   outputQuantity: 1
   timeS: 1200
 
+# 先进型轻型导弹发射器：目标 250000 → 基准价 250038
+- key: missile_light_adv
+  product: missile_light_adv
+  inputs:
+    missile_light_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型轻型导弹发射器：目标 50000 → 基准价 50057
+- key: missile_light_imp
+  product: missile_light_imp
+  inputs:
+    missile_light: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
 # 标准导弹发射器：目标 30000 → 基准价 29810
 - key: missile_standard
   product: missile_standard
@@ -113,6 +3618,438 @@
     cobalt_silver: 91
     iridium_tungsten: 27
     circuit_board: 7
+  outputQuantity: 1
+  timeS: 3600
+
+# 先进型标准导弹发射器：目标 1500000 → 基准价 1500500
+- key: missile_standard_adv
+  product: missile_standard_adv
+  inputs:
+    missile_standard_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 改进型标准导弹发射器：目标 300000 → 基准价 298991
+- key: missile_standard_imp
+  product: missile_standard_imp
+  inputs:
+    missile_standard: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
+# 重型鱼雷发射器：目标 150000 → 基准价 150700
+- key: missile_torpedo
+  product: missile_torpedo
+  inputs:
+    red_copper: 5700
+    silicon_crystal: 1900
+    cobalt_silver: 450
+    iridium_tungsten: 140
+    circuit_board: 34
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型重型鱼雷发射器：目标 7500000 → 基准价 7529544
+- key: missile_torpedo_adv
+  product: missile_torpedo_adv
+  inputs:
+    missile_torpedo_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型重型鱼雷发射器：目标 1500000 → 基准价 1500840
+- key: missile_torpedo_imp
+  product: missile_torpedo_imp
+  inputs:
+    missile_torpedo: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
+# 迷针：目标 600000 → 基准价 596743
+- key: mizhen
+  product: mizhen
+  inputs:
+    shuttle_spear: 1
+    phase_lattice: 320
+    superconducting_matrix: 91
+    selfheal_armor: 130
+    precision_instrument: 26
+  outputQuantity: 1
+  timeS: 10800
+
+# NA-01「游弋」：目标 45000 → 基准价 45254
+- key: na_01
+  product: na_01
+  inputs:
+    grey_iron: 2500
+    red_copper: 870
+    silicon_crystal: 290
+    cobalt_silver: 70
+    iridium_tungsten: 14
+    glow_titanium: 3
+    woven_silicon_wafer: 41
+    active_spore: 8
+    circuit_board: 2
+    magnetic_fluid: 4
+  outputQuantity: 1
+  timeS: 3600
+
+# NA-02「蜂鸣」：目标 150000 → 基准价 150876
+- key: na_02
+  product: na_02
+  inputs:
+    grey_iron: 8400
+    red_copper: 2900
+    silicon_crystal: 970
+    cobalt_silver: 230
+    iridium_tungsten: 48
+    glow_titanium: 8
+    woven_silicon_wafer: 140
+    active_spore: 27
+    circuit_board: 7
+    magnetic_fluid: 14
+  outputQuantity: 1
+  timeS: 7200
+
+# NA-03「阵列」：目标 1200000 → 基准价 1204720
+- key: na_03
+  product: na_03
+  inputs:
+    grey_iron: 67000
+    red_copper: 23000
+    silicon_crystal: 7800
+    cobalt_silver: 1900
+    iridium_tungsten: 380
+    glow_titanium: 66
+    woven_silicon_wafer: 1100
+    active_spore: 220
+    circuit_board: 55
+    magnetic_fluid: 110
+  outputQuantity: 1
+  timeS: 18000
+
+# NA-05「回响」：目标 6000000 → 基准价 6030200
+- key: na_05
+  product: na_05
+  inputs:
+    grey_iron: 330000
+    red_copper: 120000
+    silicon_crystal: 39000
+    cobalt_silver: 9300
+    iridium_tungsten: 1900
+    glow_titanium: 330
+    woven_silicon_wafer: 5500
+    active_spore: 1100
+    circuit_board: 270
+    magnetic_fluid: 550
+  outputQuantity: 1
+  timeS: 36000
+
+# NA-07「穹棱」：目标 18000000 → 基准价 17773800
+- key: na_07
+  product: na_07
+  inputs:
+    grey_iron: 740000
+    red_copper: 310000
+    silicon_crystal: 100000
+    cobalt_silver: 28000
+    iridium_tungsten: 7300
+    glow_titanium: 1800
+    woven_silicon_wafer: 16000
+    active_spore: 3300
+    circuit_board: 820
+    magnetic_fluid: 1600
+  outputQuantity: 1
+  timeS: 72000
+
+# NA-10「母机」：目标 225000000 → 基准价 221870000
+- key: na_10
+  product: na_10
+  inputs:
+    grey_iron: 6400000
+    red_copper: 3100000
+    silicon_crystal: 1000000
+    cobalt_silver: 280000
+    iridium_tungsten: 73000
+    glow_titanium: 18000
+    energy_core: 2200
+    superconducting_coil: 16000
+    precision_instrument: 1100
+    woven_silicon_wafer: 200000
+    active_spore: 41000
+    circuit_board: 10000
+    magnetic_fluid: 20000
+  outputQuantity: 1
+  timeS: 604800
+
+# NA-20「天阵」：目标 2250000000 → 基准价 2224200000
+- key: na_20
+  product: na_20
+  inputs:
+    grey_iron: 50000000
+    red_copper: 31000000
+    silicon_crystal: 10000000
+    cobalt_silver: 2800000
+    iridium_tungsten: 730000
+    glow_titanium: 140000
+    energy_core: 22000
+    superconducting_coil: 160000
+    precision_instrument: 11000
+    shade_palladium: 26000
+    woven_silicon_wafer: 2000000
+    active_spore: 410000
+    circuit_board: 100000
+    magnetic_fluid: 200000
+  outputQuantity: 1
+  timeS: 1814400
+
+# NA-U1「工蜂」：目标 45000 → 基准价 45254
+- key: na_u1
+  product: na_u1
+  inputs:
+    grey_iron: 2500
+    red_copper: 870
+    silicon_crystal: 290
+    cobalt_silver: 70
+    iridium_tungsten: 14
+    glow_titanium: 3
+    woven_silicon_wafer: 41
+    active_spore: 8
+    circuit_board: 2
+    magnetic_fluid: 4
+  outputQuantity: 1
+  timeS: 3600
+
+# NA-U2「尖兵」：目标 150000 → 基准价 150876
+- key: na_u2
+  product: na_u2
+  inputs:
+    grey_iron: 8400
+    red_copper: 2900
+    silicon_crystal: 970
+    cobalt_silver: 230
+    iridium_tungsten: 48
+    glow_titanium: 8
+    woven_silicon_wafer: 140
+    active_spore: 27
+    circuit_board: 7
+    magnetic_fluid: 14
+  outputQuantity: 1
+  timeS: 7200
+
+# 妮拉：目标 45000 → 基准价 44814
+- key: nila
+  product: nila
+  inputs:
+    grey_iron: 2500
+    red_copper: 870
+    silicon_crystal: 290
+    cobalt_silver: 70
+    iridium_tungsten: 14
+    glow_titanium: 2
+    active_spore: 41
+    xuantie_ingot: 8
+    biomass: 10
+    polymer: 2
+    bio_medium: 8
+  outputQuantity: 1
+  timeS: 3600
+
+# NS-01「静针」：目标 45000 → 基准价 45254
+- key: ns_01
+  product: ns_01
+  inputs:
+    grey_iron: 2500
+    red_copper: 870
+    silicon_crystal: 290
+    cobalt_silver: 70
+    iridium_tungsten: 14
+    glow_titanium: 3
+    woven_silicon_wafer: 41
+    active_spore: 8
+    circuit_board: 2
+    magnetic_fluid: 4
+  outputQuantity: 1
+  timeS: 3600
+
+# NS-02「蛛丝」：目标 150000 → 基准价 150876
+- key: ns_02
+  product: ns_02
+  inputs:
+    grey_iron: 8400
+    red_copper: 2900
+    silicon_crystal: 970
+    cobalt_silver: 230
+    iridium_tungsten: 48
+    glow_titanium: 8
+    woven_silicon_wafer: 140
+    active_spore: 27
+    circuit_board: 7
+    magnetic_fluid: 14
+  outputQuantity: 1
+  timeS: 7200
+
+# NS-03「暗格」：目标 1200000 → 基准价 1204720
+- key: ns_03
+  product: ns_03
+  inputs:
+    grey_iron: 67000
+    red_copper: 23000
+    silicon_crystal: 7800
+    cobalt_silver: 1900
+    iridium_tungsten: 380
+    glow_titanium: 66
+    woven_silicon_wafer: 1100
+    active_spore: 220
+    circuit_board: 55
+    magnetic_fluid: 110
+  outputQuantity: 1
+  timeS: 18000
+
+# NS-05「蔽星」：目标 6000000 → 基准价 6030200
+- key: ns_05
+  product: ns_05
+  inputs:
+    grey_iron: 330000
+    red_copper: 120000
+    silicon_crystal: 39000
+    cobalt_silver: 9300
+    iridium_tungsten: 1900
+    glow_titanium: 330
+    woven_silicon_wafer: 5500
+    active_spore: 1100
+    circuit_board: 270
+    magnetic_fluid: 550
+  outputQuantity: 1
+  timeS: 36000
+
+# NS-07「冥网」：目标 18000000 → 基准价 17773800
+- key: ns_07
+  product: ns_07
+  inputs:
+    grey_iron: 740000
+    red_copper: 310000
+    silicon_crystal: 100000
+    cobalt_silver: 28000
+    iridium_tungsten: 7300
+    glow_titanium: 1800
+    woven_silicon_wafer: 16000
+    active_spore: 3300
+    circuit_board: 820
+    magnetic_fluid: 1600
+  outputQuantity: 1
+  timeS: 72000
+
+# NS-07X「夜幕」：目标 270000000 → 基准价 265764180
+- key: ns_07x
+  product: ns_07x
+  inputs:
+    ns_07: 1
+    phase_lattice: 140000
+    superconducting_matrix: 40000
+    selfheal_armor: 59000
+    precision_instrument: 11000
+  outputQuantity: 1
+  timeS: 216000
+
+# NS-10「蚀界」：目标 225000000 → 基准价 221870000
+- key: ns_10
+  product: ns_10
+  inputs:
+    grey_iron: 6400000
+    red_copper: 3100000
+    silicon_crystal: 1000000
+    cobalt_silver: 280000
+    iridium_tungsten: 73000
+    glow_titanium: 18000
+    energy_core: 2200
+    superconducting_coil: 16000
+    precision_instrument: 1100
+    woven_silicon_wafer: 200000
+    active_spore: 41000
+    circuit_board: 10000
+    magnetic_fluid: 20000
+  outputQuantity: 1
+  timeS: 604800
+
+# NS-20「归寂」：目标 2250000000 → 基准价 2224200000
+- key: ns_20
+  product: ns_20
+  inputs:
+    grey_iron: 50000000
+    red_copper: 31000000
+    silicon_crystal: 10000000
+    cobalt_silver: 2800000
+    iridium_tungsten: 730000
+    glow_titanium: 140000
+    energy_core: 22000
+    superconducting_coil: 160000
+    precision_instrument: 11000
+    shade_palladium: 26000
+    woven_silicon_wafer: 2000000
+    active_spore: 410000
+    circuit_board: 100000
+    magnetic_fluid: 200000
+  outputQuantity: 1
+  timeS: 1814400
+
+# 舰载扫描器：目标 20000 → 基准价 19536
+- key: onboard_scanner
+  product: onboard_scanner
+  inputs:
+    silicon_crystal: 400
+    red_copper: 610
+    circuit_board: 11
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型舰载扫描器：目标 1000000 → 基准价 991524
+- key: onboard_scanner_adv
+  product: onboard_scanner_adv
+  inputs:
+    onboard_scanner_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型舰载扫描器：目标 200000 → 基准价 194685
+- key: onboard_scanner_imp
+  product: onboard_scanner_imp
+  inputs:
+    onboard_scanner: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
   outputQuantity: 1
   timeS: 3600
 
@@ -128,6 +4065,374 @@
   outputQuantity: 1
   timeS: 14400
 
+# 大型相位瞬移器：目标 225000 → 基准价 224373
+- key: phase_blink_l
+  product: phase_blink_l
+  inputs:
+    cobalt_silver: 480
+    red_copper: 5500
+    propellant: 82
+    magnetic_fluid: 130
+    huineng_grain: 200
+    woven_silicon_wafer: 41
+    silicon_crystal: 110
+    shade_palladium: 2
+    conductive_gel: 63
+  outputQuantity: 1
+  timeS: 7200
+
+# 中型相位瞬移器：目标 45000 → 基准价 45099
+- key: phase_blink_m
+  product: phase_blink_m
+  inputs:
+    cobalt_silver: 99
+    red_copper: 1100
+    propellant: 17
+    magnetic_fluid: 27
+    huineng_grain: 42
+    woven_silicon_wafer: 8
+    silicon_crystal: 23
+    conductive_gel: 13
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型相位瞬移器：目标 7500 → 基准价 7592
+- key: phase_blink_s
+  product: phase_blink_s
+  inputs:
+    cobalt_silver: 16
+    red_copper: 190
+    propellant: 3
+    magnetic_fluid: 5
+    huineng_grain: 7
+    woven_silicon_wafer: 1
+    silicon_crystal: 4
+    conductive_gel: 2
+  outputQuantity: 1
+  timeS: 1200
+
+# 大型相位规避器：目标 225000 → 基准价 224373
+- key: phase_evade_l
+  product: phase_evade_l
+  inputs:
+    cobalt_silver: 480
+    red_copper: 5500
+    propellant: 82
+    magnetic_fluid: 130
+    huineng_grain: 200
+    woven_silicon_wafer: 41
+    silicon_crystal: 110
+    shade_palladium: 2
+    conductive_gel: 63
+  outputQuantity: 1
+  timeS: 7200
+
+# 中型相位规避器：目标 45000 → 基准价 45099
+- key: phase_evade_m
+  product: phase_evade_m
+  inputs:
+    cobalt_silver: 99
+    red_copper: 1100
+    propellant: 17
+    magnetic_fluid: 27
+    huineng_grain: 42
+    woven_silicon_wafer: 8
+    silicon_crystal: 23
+    conductive_gel: 13
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型相位规避器：目标 7500 → 基准价 7592
+- key: phase_evade_s
+  product: phase_evade_s
+  inputs:
+    cobalt_silver: 16
+    red_copper: 190
+    propellant: 3
+    magnetic_fluid: 5
+    huineng_grain: 7
+    woven_silicon_wafer: 1
+    silicon_crystal: 4
+    conductive_gel: 2
+  outputQuantity: 1
+  timeS: 1200
+
+# 霹雳：目标 150000000 → 基准价 149820000
+- key: pili
+  product: pili
+  inputs:
+    grey_iron: 12000000
+    red_copper: 3300000
+    silicon_crystal: 1100000
+    cobalt_silver: 290000
+    iridium_tungsten: 76000
+    glow_titanium: 16000
+    energy_core: 2300
+    superconducting_coil: 17000
+    precision_instrument: 1100
+  outputQuantity: 1
+  timeS: 604800
+
+# 破阵：目标 150000 → 基准价 151404
+- key: pozhen
+  product: pozhen
+  inputs:
+    grey_iron: 8400
+    red_copper: 2900
+    silicon_crystal: 970
+    cobalt_silver: 230
+    iridium_tungsten: 62
+    glow_titanium: 7
+    xuantie_ingot: 140
+    huineng_grain: 27
+    dense_tungsten: 24
+  outputQuantity: 1
+  timeS: 7200
+
+# 探针发射器：目标 20000 → 基准价 19536
+- key: probe_launcher
+  product: probe_launcher
+  inputs:
+    silicon_crystal: 400
+    red_copper: 610
+    circuit_board: 11
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型探针发射器：目标 1000000 → 基准价 991524
+- key: probe_launcher_adv
+  product: probe_launcher_adv
+  inputs:
+    probe_launcher_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型探针发射器：目标 200000 → 基准价 194685
+- key: probe_launcher_imp
+  product: probe_launcher_imp
+  inputs:
+    probe_launcher: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型脉冲光炮：目标 150000 → 基准价 150150
+- key: pulse_laser_l
+  product: pulse_laser_l
+  inputs:
+    red_copper: 5700
+    silicon_crystal: 1900
+    cobalt_silver: 450
+    shade_palladium: 11
+    circuit_board: 34
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型大型脉冲光炮：目标 7500000 → 基准价 7528879
+- key: pulse_laser_l_adv
+  product: pulse_laser_l_adv
+  inputs:
+    pulse_laser_l_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型大型脉冲光炮：目标 1500000 → 基准价 1500235
+- key: pulse_laser_l_imp
+  product: pulse_laser_l_imp
+  inputs:
+    pulse_laser_l: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
+# 中型脉冲光炮：目标 30000 → 基准价 29370
+- key: pulse_laser_m
+  product: pulse_laser_m
+  inputs:
+    red_copper: 1100
+    silicon_crystal: 380
+    cobalt_silver: 91
+    shade_palladium: 2
+    circuit_board: 7
+  outputQuantity: 1
+  timeS: 3600
+
+# 先进型中型脉冲光炮：目标 1500000 → 基准价 1499968
+- key: pulse_laser_m_adv
+  product: pulse_laser_m_adv
+  inputs:
+    pulse_laser_m_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 远古科技型中型脉冲光炮：目标 3000000 → 基准价 2992330
+- key: pulse_laser_m_anc
+  product: pulse_laser_m_anc
+  inputs:
+    phase_lattice: 850
+    superconducting_matrix: 360
+    selfheal_armor: 350
+    void_resonator: 190
+    weaver_alloy_shard: 68
+    relic_parts: 55
+  outputQuantity: 1
+  timeS: 14400
+
+# 改进型中型脉冲光炮：目标 300000 → 基准价 298507
+- key: pulse_laser_m_imp
+  product: pulse_laser_m_imp
+  inputs:
+    pulse_laser_m: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
+# 小型脉冲光炮：目标 5000 → 基准价 4842
+- key: pulse_laser_s
+  product: pulse_laser_s
+  inputs:
+    red_copper: 240
+    silicon_crystal: 79
+    cobalt_silver: 19
+    circuit_board: 1
+  outputQuantity: 1
+  timeS: 1200
+
+# 先进型小型脉冲光炮：目标 250000 → 基准价 249809
+- key: pulse_laser_s_adv
+  product: pulse_laser_s_adv
+  inputs:
+    pulse_laser_s_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型小型脉冲光炮：目标 50000 → 基准价 49849
+- key: pulse_laser_s_imp
+  product: pulse_laser_s_imp
+  inputs:
+    pulse_laser_s: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
+# 茜莉亚：目标 1200000 → 基准价 1204280
+- key: qianliya
+  product: qianliya
+  inputs:
+    grey_iron: 67000
+    red_copper: 23000
+    silicon_crystal: 7800
+    cobalt_silver: 1900
+    iridium_tungsten: 380
+    glow_titanium: 52
+    active_spore: 1100
+    xuantie_ingot: 220
+    biomass: 270
+    polymer: 55
+    bio_medium: 220
+  outputQuantity: 1
+  timeS: 18000
+
+# 擎天：目标 2250000000 → 基准价 2223320000
+- key: qingtian
+  product: qingtian
+  inputs:
+    grey_iron: 50000000
+    red_copper: 31000000
+    silicon_crystal: 10000000
+    cobalt_silver: 2800000
+    iridium_tungsten: 940000
+    glow_titanium: 110000
+    energy_core: 22000
+    superconducting_coil: 160000
+    precision_instrument: 11000
+    shade_palladium: 26000
+    xuantie_ingot: 2000000
+    huineng_grain: 410000
+    dense_tungsten: 360000
+  outputQuantity: 1
+  timeS: 1814400
+
+# 大型速射炮：目标 150000 → 基准价 150700
+- key: rapid_gun_l
+  product: rapid_gun_l
+  inputs:
+    red_copper: 5700
+    silicon_crystal: 1900
+    cobalt_silver: 450
+    iridium_tungsten: 140
+    circuit_board: 34
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型大型速射炮：目标 7500000 → 基准价 7529544
+- key: rapid_gun_l_adv
+  product: rapid_gun_l_adv
+  inputs:
+    rapid_gun_l_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型大型速射炮：目标 1500000 → 基准价 1500840
+- key: rapid_gun_l_imp
+  product: rapid_gun_l_imp
+  inputs:
+    rapid_gun_l: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
 # 中型速射炮：目标 30000 → 基准价 29810
 - key: rapid_gun_m
   product: rapid_gun_m
@@ -139,6 +4444,46 @@
     circuit_board: 7
   outputQuantity: 1
   timeS: 3600
+
+# 先进型中型速射炮：目标 1500000 → 基准价 1500500
+- key: rapid_gun_m_adv
+  product: rapid_gun_m_adv
+  inputs:
+    rapid_gun_m_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 远古科技型中型速射炮：目标 3000000 → 基准价 2992330
+- key: rapid_gun_m_anc
+  product: rapid_gun_m_anc
+  inputs:
+    phase_lattice: 850
+    superconducting_matrix: 360
+    selfheal_armor: 350
+    void_resonator: 190
+    weaver_alloy_shard: 68
+    relic_parts: 55
+  outputQuantity: 1
+  timeS: 14400
+
+# 改进型中型速射炮：目标 300000 → 基准价 298991
+- key: rapid_gun_m_imp
+  product: rapid_gun_m_imp
+  inputs:
+    rapid_gun_m: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
 
 # 小型速射炮：目标 5000 → 基准价 5031
 - key: rapid_gun_s
@@ -152,6 +4497,1712 @@
   outputQuantity: 1
   timeS: 1200
 
+# 先进型小型速射炮：目标 250000 → 基准价 250038
+- key: rapid_gun_s_adv
+  product: rapid_gun_s_adv
+  inputs:
+    rapid_gun_s_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型小型速射炮：目标 50000 → 基准价 50057
+- key: rapid_gun_s_imp
+  product: rapid_gun_s_imp
+  inputs:
+    rapid_gun_s: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
+# 遗迹勘测模块：目标 20000 → 基准价 19536
+- key: relic_analyzer
+  product: relic_analyzer
+  inputs:
+    silicon_crystal: 400
+    red_copper: 610
+    circuit_board: 11
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型遗迹勘测模块：目标 1000000 → 基准价 991524
+- key: relic_analyzer_adv
+  product: relic_analyzer_adv
+  inputs:
+    relic_analyzer_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型遗迹勘测模块：目标 200000 → 基准价 194685
+- key: relic_analyzer_imp
+  product: relic_analyzer_imp
+  inputs:
+    relic_analyzer: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型远程装甲修复器：目标 150000 → 基准价 152240
+- key: remote_armor_l
+  product: remote_armor_l
+  inputs:
+    cobalt_silver: 570
+    silicon_crystal: 1900
+    superconducting_coil: 85
+    precision_instrument: 6
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型大型远程装甲修复器：目标 7500000 → 基准价 7531407
+- key: remote_armor_l_adv
+  product: remote_armor_l_adv
+  inputs:
+    remote_armor_l_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型大型远程装甲修复器：目标 1500000 → 基准价 1502534
+- key: remote_armor_l_imp
+  product: remote_armor_l_imp
+  inputs:
+    remote_armor_l: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
+# 中型远程装甲修复器：目标 30000 → 基准价 28864
+- key: remote_armor_m
+  product: remote_armor_m
+  inputs:
+    cobalt_silver: 110
+    silicon_crystal: 380
+    superconducting_coil: 17
+    precision_instrument: 1
+  outputQuantity: 1
+  timeS: 3600
+
+# 先进型中型远程装甲修复器：目标 1500000 → 基准价 1499355
+- key: remote_armor_m_adv
+  product: remote_armor_m_adv
+  inputs:
+    remote_armor_m_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 改进型中型远程装甲修复器：目标 300000 → 基准价 297950
+- key: remote_armor_m_imp
+  product: remote_armor_m_imp
+  inputs:
+    remote_armor_m: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
+# 小型远程装甲修复器：目标 5000 → 基准价 5073
+- key: remote_armor_s
+  product: remote_armor_s
+  inputs:
+    cobalt_silver: 25
+    silicon_crystal: 84
+    superconducting_coil: 4
+  outputQuantity: 1
+  timeS: 1200
+
+# 先进型小型远程装甲修复器：目标 250000 → 基准价 250088
+- key: remote_armor_s_adv
+  product: remote_armor_s_adv
+  inputs:
+    remote_armor_s_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型小型远程装甲修复器：目标 50000 → 基准价 50103
+- key: remote_armor_s_imp
+  product: remote_armor_s_imp
+  inputs:
+    remote_armor_s: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
+# 旗舰远程装甲修复器：目标 3000000 → 基准价 2952400
+- key: remote_armor_xl
+  product: remote_armor_xl
+  inputs:
+    cobalt_silver: 11000
+    silicon_crystal: 38000
+    superconducting_coil: 1700
+    precision_instrument: 110
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型旗舰远程装甲修复器：目标 30000000 → 基准价 29878640
+- key: remote_armor_xl_imp
+  product: remote_armor_xl_imp
+  inputs:
+    remote_armor_xl: 1
+    carbon_fiber: 29000
+    ceramic_matrix: 65000
+    conductive_gel: 52000
+    dense_tungsten: 17000
+    precision_instrument: 810
+    glow_titanium: 3600
+    shade_palladium: 780
+  outputQuantity: 1
+  timeS: 43200
+
+# 大型远程能量传输器：目标 150000 → 基准价 152240
+- key: remote_energy_l
+  product: remote_energy_l
+  inputs:
+    cobalt_silver: 570
+    silicon_crystal: 1900
+    superconducting_coil: 85
+    precision_instrument: 6
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型大型远程能量传输器：目标 7500000 → 基准价 7531407
+- key: remote_energy_l_adv
+  product: remote_energy_l_adv
+  inputs:
+    remote_energy_l_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型大型远程能量传输器：目标 1500000 → 基准价 1502534
+- key: remote_energy_l_imp
+  product: remote_energy_l_imp
+  inputs:
+    remote_energy_l: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
+# 中型远程能量传输器：目标 30000 → 基准价 28864
+- key: remote_energy_m
+  product: remote_energy_m
+  inputs:
+    cobalt_silver: 110
+    silicon_crystal: 380
+    superconducting_coil: 17
+    precision_instrument: 1
+  outputQuantity: 1
+  timeS: 3600
+
+# 先进型中型远程能量传输器：目标 1500000 → 基准价 1499355
+- key: remote_energy_m_adv
+  product: remote_energy_m_adv
+  inputs:
+    remote_energy_m_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 改进型中型远程能量传输器：目标 300000 → 基准价 297950
+- key: remote_energy_m_imp
+  product: remote_energy_m_imp
+  inputs:
+    remote_energy_m: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
+# 小型远程能量传输器：目标 5000 → 基准价 5073
+- key: remote_energy_s
+  product: remote_energy_s
+  inputs:
+    cobalt_silver: 25
+    silicon_crystal: 84
+    superconducting_coil: 4
+  outputQuantity: 1
+  timeS: 1200
+
+# 先进型小型远程能量传输器：目标 250000 → 基准价 250088
+- key: remote_energy_s_adv
+  product: remote_energy_s_adv
+  inputs:
+    remote_energy_s_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型小型远程能量传输器：目标 50000 → 基准价 50103
+- key: remote_energy_s_imp
+  product: remote_energy_s_imp
+  inputs:
+    remote_energy_s: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
+# 旗舰远程能量传输器：目标 3000000 → 基准价 2952400
+- key: remote_energy_xl
+  product: remote_energy_xl
+  inputs:
+    cobalt_silver: 11000
+    silicon_crystal: 38000
+    superconducting_coil: 1700
+    precision_instrument: 110
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型旗舰远程能量传输器：目标 30000000 → 基准价 29878640
+- key: remote_energy_xl_imp
+  product: remote_energy_xl_imp
+  inputs:
+    remote_energy_xl: 1
+    carbon_fiber: 29000
+    ceramic_matrix: 65000
+    conductive_gel: 52000
+    dense_tungsten: 17000
+    precision_instrument: 810
+    glow_titanium: 3600
+    shade_palladium: 780
+  outputQuantity: 1
+  timeS: 43200
+
+# 大型远程结构修复器：目标 150000 → 基准价 152240
+- key: remote_hull_l
+  product: remote_hull_l
+  inputs:
+    cobalt_silver: 570
+    silicon_crystal: 1900
+    superconducting_coil: 85
+    precision_instrument: 6
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型大型远程结构修复器：目标 7500000 → 基准价 7531407
+- key: remote_hull_l_adv
+  product: remote_hull_l_adv
+  inputs:
+    remote_hull_l_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型大型远程结构修复器：目标 1500000 → 基准价 1502534
+- key: remote_hull_l_imp
+  product: remote_hull_l_imp
+  inputs:
+    remote_hull_l: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
+# 中型远程结构修复器：目标 30000 → 基准价 28864
+- key: remote_hull_m
+  product: remote_hull_m
+  inputs:
+    cobalt_silver: 110
+    silicon_crystal: 380
+    superconducting_coil: 17
+    precision_instrument: 1
+  outputQuantity: 1
+  timeS: 3600
+
+# 先进型中型远程结构修复器：目标 1500000 → 基准价 1499355
+- key: remote_hull_m_adv
+  product: remote_hull_m_adv
+  inputs:
+    remote_hull_m_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 改进型中型远程结构修复器：目标 300000 → 基准价 297950
+- key: remote_hull_m_imp
+  product: remote_hull_m_imp
+  inputs:
+    remote_hull_m: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
+# 小型远程结构修复器：目标 5000 → 基准价 5073
+- key: remote_hull_s
+  product: remote_hull_s
+  inputs:
+    cobalt_silver: 25
+    silicon_crystal: 84
+    superconducting_coil: 4
+  outputQuantity: 1
+  timeS: 1200
+
+# 先进型小型远程结构修复器：目标 250000 → 基准价 250088
+- key: remote_hull_s_adv
+  product: remote_hull_s_adv
+  inputs:
+    remote_hull_s_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型小型远程结构修复器：目标 50000 → 基准价 50103
+- key: remote_hull_s_imp
+  product: remote_hull_s_imp
+  inputs:
+    remote_hull_s: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
+# 旗舰远程结构修复器：目标 3000000 → 基准价 2952400
+- key: remote_hull_xl
+  product: remote_hull_xl
+  inputs:
+    cobalt_silver: 11000
+    silicon_crystal: 38000
+    superconducting_coil: 1700
+    precision_instrument: 110
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型旗舰远程结构修复器：目标 30000000 → 基准价 29878640
+- key: remote_hull_xl_imp
+  product: remote_hull_xl_imp
+  inputs:
+    remote_hull_xl: 1
+    carbon_fiber: 29000
+    ceramic_matrix: 65000
+    conductive_gel: 52000
+    dense_tungsten: 17000
+    precision_instrument: 810
+    glow_titanium: 3600
+    shade_palladium: 780
+  outputQuantity: 1
+  timeS: 43200
+
+# 大型远程护盾传输器：目标 150000 → 基准价 152240
+- key: remote_shield_l
+  product: remote_shield_l
+  inputs:
+    cobalt_silver: 570
+    silicon_crystal: 1900
+    superconducting_coil: 85
+    precision_instrument: 6
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型大型远程护盾传输器：目标 7500000 → 基准价 7531407
+- key: remote_shield_l_adv
+  product: remote_shield_l_adv
+  inputs:
+    remote_shield_l_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型大型远程护盾传输器：目标 1500000 → 基准价 1502534
+- key: remote_shield_l_imp
+  product: remote_shield_l_imp
+  inputs:
+    remote_shield_l: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
+# 中型远程护盾传输器：目标 30000 → 基准价 28864
+- key: remote_shield_m
+  product: remote_shield_m
+  inputs:
+    cobalt_silver: 110
+    silicon_crystal: 380
+    superconducting_coil: 17
+    precision_instrument: 1
+  outputQuantity: 1
+  timeS: 3600
+
+# 先进型中型远程护盾传输器：目标 1500000 → 基准价 1499355
+- key: remote_shield_m_adv
+  product: remote_shield_m_adv
+  inputs:
+    remote_shield_m_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 改进型中型远程护盾传输器：目标 300000 → 基准价 297950
+- key: remote_shield_m_imp
+  product: remote_shield_m_imp
+  inputs:
+    remote_shield_m: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
+# 小型远程护盾传输器：目标 5000 → 基准价 5073
+- key: remote_shield_s
+  product: remote_shield_s
+  inputs:
+    cobalt_silver: 25
+    silicon_crystal: 84
+    superconducting_coil: 4
+  outputQuantity: 1
+  timeS: 1200
+
+# 先进型小型远程护盾传输器：目标 250000 → 基准价 250088
+- key: remote_shield_s_adv
+  product: remote_shield_s_adv
+  inputs:
+    remote_shield_s_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型小型远程护盾传输器：目标 50000 → 基准价 50103
+- key: remote_shield_s_imp
+  product: remote_shield_s_imp
+  inputs:
+    remote_shield_s: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
+# 旗舰远程护盾传输器：目标 3000000 → 基准价 2952400
+- key: remote_shield_xl
+  product: remote_shield_xl
+  inputs:
+    cobalt_silver: 11000
+    silicon_crystal: 38000
+    superconducting_coil: 1700
+    precision_instrument: 110
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型旗舰远程护盾传输器：目标 30000000 → 基准价 29878640
+- key: remote_shield_xl_imp
+  product: remote_shield_xl_imp
+  inputs:
+    remote_shield_xl: 1
+    carbon_fiber: 29000
+    ceramic_matrix: 65000
+    conductive_gel: 52000
+    dense_tungsten: 17000
+    precision_instrument: 810
+    glow_titanium: 3600
+    shade_palladium: 780
+  outputQuantity: 1
+  timeS: 43200
+
+# 腐蚀抗性涂层：目标 20000 → 基准价 20086
+- key: resist_coating_cor
+  product: resist_coating_cor
+  inputs:
+    grey_iron: 3200
+    cobalt_silver: 76
+    iridium_tungsten: 23
+    ceramic_matrix: 45
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型腐蚀抗性涂层：目标 1000000 → 基准价 992189
+- key: resist_coating_cor_adv
+  product: resist_coating_cor_adv
+  inputs:
+    resist_coating_cor_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型腐蚀抗性涂层：目标 200000 → 基准价 195290
+- key: resist_coating_cor_imp
+  product: resist_coating_cor_imp
+  inputs:
+    resist_coating_cor: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 爆破抗性涂层：目标 20000 → 基准价 20086
+- key: resist_coating_exp
+  product: resist_coating_exp
+  inputs:
+    grey_iron: 3200
+    cobalt_silver: 76
+    iridium_tungsten: 23
+    ceramic_matrix: 45
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型爆破抗性涂层：目标 1000000 → 基准价 992189
+- key: resist_coating_exp_adv
+  product: resist_coating_exp_adv
+  inputs:
+    resist_coating_exp_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型爆破抗性涂层：目标 200000 → 基准价 195290
+- key: resist_coating_exp_imp
+  product: resist_coating_exp_imp
+  inputs:
+    resist_coating_exp: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 动能抗性涂层：目标 20000 → 基准价 20086
+- key: resist_coating_kin
+  product: resist_coating_kin
+  inputs:
+    grey_iron: 3200
+    cobalt_silver: 76
+    iridium_tungsten: 23
+    ceramic_matrix: 45
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型动能抗性涂层：目标 1000000 → 基准价 992189
+- key: resist_coating_kin_adv
+  product: resist_coating_kin_adv
+  inputs:
+    resist_coating_kin_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型动能抗性涂层：目标 200000 → 基准价 195290
+- key: resist_coating_kin_imp
+  product: resist_coating_kin_imp
+  inputs:
+    resist_coating_kin: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 热能抗性涂层：目标 20000 → 基准价 20086
+- key: resist_coating_therm
+  product: resist_coating_therm
+  inputs:
+    grey_iron: 3200
+    cobalt_silver: 76
+    iridium_tungsten: 23
+    ceramic_matrix: 45
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型热能抗性涂层：目标 1000000 → 基准价 992189
+- key: resist_coating_therm_adv
+  product: resist_coating_therm_adv
+  inputs:
+    resist_coating_therm_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型热能抗性涂层：目标 200000 → 基准价 195290
+- key: resist_coating_therm_imp
+  product: resist_coating_therm_imp
+  inputs:
+    resist_coating_therm: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型共鸣腺：目标 225000 → 基准价 226424
+- key: resonance_gland_l
+  product: resonance_gland_l
+  inputs:
+    cobalt_silver: 370
+    silicon_crystal: 1800
+    superconducting_coil: 82
+    precision_instrument: 6
+    active_spore: 200
+    xuantie_ingot: 41
+    biomass: 51
+    polymer: 10
+    bio_medium: 41
+  outputQuantity: 1
+  timeS: 7200
+
+# 中型共鸣腺：目标 45000 → 基准价 44088
+- key: resonance_gland_m
+  product: resonance_gland_m
+  inputs:
+    cobalt_silver: 75
+    silicon_crystal: 360
+    superconducting_coil: 16
+    precision_instrument: 1
+    active_spore: 41
+    xuantie_ingot: 8
+    biomass: 10
+    polymer: 2
+    bio_medium: 8
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型装甲层叠件：目标 600000 → 基准价 602580
+- key: rig_armor_armor_layering_l
+  product: rig_armor_armor_layering_l
+  inputs:
+    salvage_armor_shard: 1100
+    silicon_crystal: 6100
+    cobalt_silver: 1800
+  outputQuantity: 1
+  timeS: 3600
+
+# 中型装甲层叠件：目标 150000 → 基准价 148500
+- key: rig_armor_armor_layering_m
+  product: rig_armor_armor_layering_m
+  inputs:
+    salvage_armor_shard: 270
+    silicon_crystal: 1500
+    cobalt_silver: 450
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型装甲层叠件：目标 30000 → 基准价 30096
+- key: rig_armor_armor_layering_s
+  product: rig_armor_armor_layering_s
+  inputs:
+    salvage_armor_shard: 55
+    silicon_crystal: 300
+    cobalt_silver: 91
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型抗冲击衬层：目标 600000 → 基准价 602580
+- key: rig_armor_impact_lining_l
+  product: rig_armor_impact_lining_l
+  inputs:
+    salvage_armor_shard: 1100
+    silicon_crystal: 6100
+    cobalt_silver: 1800
+  outputQuantity: 1
+  timeS: 3600
+
+# 中型抗冲击衬层：目标 150000 → 基准价 148500
+- key: rig_armor_impact_lining_m
+  product: rig_armor_impact_lining_m
+  inputs:
+    salvage_armor_shard: 270
+    silicon_crystal: 1500
+    cobalt_silver: 450
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型抗冲击衬层：目标 30000 → 基准价 30096
+- key: rig_armor_impact_lining_s
+  product: rig_armor_impact_lining_s
+  inputs:
+    salvage_armor_shard: 55
+    silicon_crystal: 300
+    cobalt_silver: 91
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型抗热衬层：目标 600000 → 基准价 602580
+- key: rig_armor_thermal_lining_l
+  product: rig_armor_thermal_lining_l
+  inputs:
+    salvage_armor_shard: 1100
+    silicon_crystal: 6100
+    cobalt_silver: 1800
+  outputQuantity: 1
+  timeS: 3600
+
+# 中型抗热衬层：目标 150000 → 基准价 148500
+- key: rig_armor_thermal_lining_m
+  product: rig_armor_thermal_lining_m
+  inputs:
+    salvage_armor_shard: 270
+    silicon_crystal: 1500
+    cobalt_silver: 450
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型抗热衬层：目标 30000 → 基准价 30096
+- key: rig_armor_thermal_lining_s
+  product: rig_armor_thermal_lining_s
+  inputs:
+    salvage_armor_shard: 55
+    silicon_crystal: 300
+    cobalt_silver: 91
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型锁定增程件：目标 600000 → 基准价 597080
+- key: rig_electronic_lock_extender_l
+  product: rig_electronic_lock_extender_l
+  inputs:
+    salvage_fused_circuit: 650
+    silicon_crystal: 6100
+    cobalt_silver: 1800
+  outputQuantity: 1
+  timeS: 3600
+
+# 中型锁定增程件：目标 150000 → 基准价 147400
+- key: rig_electronic_lock_extender_m
+  product: rig_electronic_lock_extender_m
+  inputs:
+    salvage_fused_circuit: 160
+    silicon_crystal: 1500
+    cobalt_silver: 450
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型锁定增程件：目标 30000 → 基准价 30096
+- key: rig_electronic_lock_extender_s
+  product: rig_electronic_lock_extender_s
+  inputs:
+    salvage_fused_circuit: 33
+    silicon_crystal: 300
+    cobalt_silver: 91
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型扫描增幅件：目标 600000 → 基准价 597080
+- key: rig_electronic_scan_amplifier_l
+  product: rig_electronic_scan_amplifier_l
+  inputs:
+    salvage_fused_circuit: 650
+    silicon_crystal: 6100
+    cobalt_silver: 1800
+  outputQuantity: 1
+  timeS: 3600
+
+# 中型扫描增幅件：目标 150000 → 基准价 147400
+- key: rig_electronic_scan_amplifier_m
+  product: rig_electronic_scan_amplifier_m
+  inputs:
+    salvage_fused_circuit: 160
+    silicon_crystal: 1500
+    cobalt_silver: 450
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型扫描增幅件：目标 30000 → 基准价 30096
+- key: rig_electronic_scan_amplifier_s
+  product: rig_electronic_scan_amplifier_s
+  inputs:
+    salvage_fused_circuit: 33
+    silicon_crystal: 300
+    cobalt_silver: 91
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型信号压缩件：目标 600000 → 基准价 597080
+- key: rig_electronic_signal_compressor_l
+  product: rig_electronic_signal_compressor_l
+  inputs:
+    salvage_fused_circuit: 650
+    silicon_crystal: 6100
+    cobalt_silver: 1800
+  outputQuantity: 1
+  timeS: 3600
+
+# 中型信号压缩件：目标 150000 → 基准价 147400
+- key: rig_electronic_signal_compressor_m
+  product: rig_electronic_signal_compressor_m
+  inputs:
+    salvage_fused_circuit: 160
+    silicon_crystal: 1500
+    cobalt_silver: 450
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型信号压缩件：目标 30000 → 基准价 30096
+- key: rig_electronic_signal_compressor_s
+  product: rig_electronic_signal_compressor_s
+  inputs:
+    salvage_fused_circuit: 33
+    silicon_crystal: 300
+    cobalt_silver: 91
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型货舱扩展件：目标 600000 → 基准价 600380
+- key: rig_engineering_cargo_expansion_l
+  product: rig_engineering_cargo_expansion_l
+  inputs:
+    salvage_ablated_cable: 410
+    silicon_crystal: 6100
+    cobalt_silver: 1800
+  outputQuantity: 1
+  timeS: 3600
+
+# 中型货舱扩展件：目标 150000 → 基准价 147400
+- key: rig_engineering_cargo_expansion_m
+  product: rig_engineering_cargo_expansion_m
+  inputs:
+    salvage_ablated_cable: 100
+    silicon_crystal: 1500
+    cobalt_silver: 450
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型货舱扩展件：目标 30000 → 基准价 29546
+- key: rig_engineering_cargo_expansion_s
+  product: rig_engineering_cargo_expansion_s
+  inputs:
+    salvage_ablated_cable: 20
+    silicon_crystal: 300
+    cobalt_silver: 91
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型处理器扩容件：目标 600000 → 基准价 600380
+- key: rig_engineering_cpu_expansion_l
+  product: rig_engineering_cpu_expansion_l
+  inputs:
+    salvage_ablated_cable: 410
+    silicon_crystal: 6100
+    cobalt_silver: 1800
+  outputQuantity: 1
+  timeS: 3600
+
+# 中型处理器扩容件：目标 150000 → 基准价 147400
+- key: rig_engineering_cpu_expansion_m
+  product: rig_engineering_cpu_expansion_m
+  inputs:
+    salvage_ablated_cable: 100
+    silicon_crystal: 1500
+    cobalt_silver: 450
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型处理器扩容件：目标 30000 → 基准价 29546
+- key: rig_engineering_cpu_expansion_s
+  product: rig_engineering_cpu_expansion_s
+  inputs:
+    salvage_ablated_cable: 20
+    silicon_crystal: 300
+    cobalt_silver: 91
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型能量回路改装件：目标 600000 → 基准价 600380
+- key: rig_engineering_energy_circuit_l
+  product: rig_engineering_energy_circuit_l
+  inputs:
+    salvage_ablated_cable: 410
+    silicon_crystal: 6100
+    cobalt_silver: 1800
+  outputQuantity: 1
+  timeS: 3600
+
+# 中型能量回路改装件：目标 150000 → 基准价 147400
+- key: rig_engineering_energy_circuit_m
+  product: rig_engineering_energy_circuit_m
+  inputs:
+    salvage_ablated_cable: 100
+    silicon_crystal: 1500
+    cobalt_silver: 450
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型能量回路改装件：目标 30000 → 基准价 29546
+- key: rig_engineering_energy_circuit_s
+  product: rig_engineering_energy_circuit_s
+  inputs:
+    salvage_ablated_cable: 20
+    silicon_crystal: 300
+    cobalt_silver: 91
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型惯性缓冲件：目标 600000 → 基准价 602580
+- key: rig_mobility_inertia_buffer_l
+  product: rig_mobility_inertia_buffer_l
+  inputs:
+    salvage_thruster_remnant: 550
+    silicon_crystal: 6100
+    cobalt_silver: 1800
+  outputQuantity: 1
+  timeS: 3600
+
+# 中型惯性缓冲件：目标 150000 → 基准价 151800
+- key: rig_mobility_inertia_buffer_m
+  product: rig_mobility_inertia_buffer_m
+  inputs:
+    salvage_thruster_remnant: 140
+    silicon_crystal: 1500
+    cobalt_silver: 450
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型惯性缓冲件：目标 30000 → 基准价 29766
+- key: rig_mobility_inertia_buffer_s
+  product: rig_mobility_inertia_buffer_s
+  inputs:
+    salvage_thruster_remnant: 27
+    silicon_crystal: 300
+    cobalt_silver: 91
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型轻量化骨架：目标 600000 → 基准价 602580
+- key: rig_mobility_light_frame_l
+  product: rig_mobility_light_frame_l
+  inputs:
+    salvage_thruster_remnant: 550
+    silicon_crystal: 6100
+    cobalt_silver: 1800
+  outputQuantity: 1
+  timeS: 3600
+
+# 中型轻量化骨架：目标 150000 → 基准价 151800
+- key: rig_mobility_light_frame_m
+  product: rig_mobility_light_frame_m
+  inputs:
+    salvage_thruster_remnant: 140
+    silicon_crystal: 1500
+    cobalt_silver: 450
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型轻量化骨架：目标 30000 → 基准价 29766
+- key: rig_mobility_light_frame_s
+  product: rig_mobility_light_frame_s
+  inputs:
+    salvage_thruster_remnant: 27
+    silicon_crystal: 300
+    cobalt_silver: 91
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型推进喷口改装件：目标 600000 → 基准价 602580
+- key: rig_mobility_thruster_nozzle_l
+  product: rig_mobility_thruster_nozzle_l
+  inputs:
+    salvage_thruster_remnant: 550
+    silicon_crystal: 6100
+    cobalt_silver: 1800
+  outputQuantity: 1
+  timeS: 3600
+
+# 中型推进喷口改装件：目标 150000 → 基准价 151800
+- key: rig_mobility_thruster_nozzle_m
+  product: rig_mobility_thruster_nozzle_m
+  inputs:
+    salvage_thruster_remnant: 140
+    silicon_crystal: 1500
+    cobalt_silver: 450
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型推进喷口改装件：目标 30000 → 基准价 29766
+- key: rig_mobility_thruster_nozzle_s
+  product: rig_mobility_thruster_nozzle_s
+  inputs:
+    salvage_thruster_remnant: 27
+    silicon_crystal: 300
+    cobalt_silver: 91
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型护盾扩容件：目标 600000 → 基准价 600380
+- key: rig_shield_shield_capacity_l
+  product: rig_shield_shield_capacity_l
+  inputs:
+    salvage_shield_emitter: 410
+    silicon_crystal: 6100
+    cobalt_silver: 1800
+  outputQuantity: 1
+  timeS: 3600
+
+# 中型护盾扩容件：目标 150000 → 基准价 147400
+- key: rig_shield_shield_capacity_m
+  product: rig_shield_shield_capacity_m
+  inputs:
+    salvage_shield_emitter: 100
+    silicon_crystal: 1500
+    cobalt_silver: 450
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型护盾扩容件：目标 30000 → 基准价 29546
+- key: rig_shield_shield_capacity_s
+  product: rig_shield_shield_capacity_s
+  inputs:
+    salvage_shield_emitter: 20
+    silicon_crystal: 300
+    cobalt_silver: 91
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型护盾回充调谐件：目标 600000 → 基准价 600380
+- key: rig_shield_shield_recharge_l
+  product: rig_shield_shield_recharge_l
+  inputs:
+    salvage_shield_emitter: 410
+    silicon_crystal: 6100
+    cobalt_silver: 1800
+  outputQuantity: 1
+  timeS: 3600
+
+# 中型护盾回充调谐件：目标 150000 → 基准价 147400
+- key: rig_shield_shield_recharge_m
+  product: rig_shield_shield_recharge_m
+  inputs:
+    salvage_shield_emitter: 100
+    silicon_crystal: 1500
+    cobalt_silver: 450
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型护盾回充调谐件：目标 30000 → 基准价 29546
+- key: rig_shield_shield_recharge_s
+  product: rig_shield_shield_recharge_s
+  inputs:
+    salvage_shield_emitter: 20
+    silicon_crystal: 300
+    cobalt_silver: 91
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型抗性场调谐件：目标 600000 → 基准价 600380
+- key: rig_shield_shield_resist_l
+  product: rig_shield_shield_resist_l
+  inputs:
+    salvage_shield_emitter: 410
+    silicon_crystal: 6100
+    cobalt_silver: 1800
+  outputQuantity: 1
+  timeS: 3600
+
+# 中型抗性场调谐件：目标 150000 → 基准价 147400
+- key: rig_shield_shield_resist_m
+  product: rig_shield_shield_resist_m
+  inputs:
+    salvage_shield_emitter: 100
+    silicon_crystal: 1500
+    cobalt_silver: 450
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型抗性场调谐件：目标 30000 → 基准价 29546
+- key: rig_shield_shield_resist_s
+  product: rig_shield_shield_resist_s
+  inputs:
+    salvage_shield_emitter: 20
+    silicon_crystal: 300
+    cobalt_silver: 91
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型炮管校准件：目标 600000 → 基准价 597080
+- key: rig_weapon_barrel_calibration_l
+  product: rig_weapon_barrel_calibration_l
+  inputs:
+    salvage_fire_control: 130
+    silicon_crystal: 6100
+    cobalt_silver: 1800
+  outputQuantity: 1
+  timeS: 3600
+
+# 中型炮管校准件：目标 150000 → 基准价 150150
+- key: rig_weapon_barrel_calibration_m
+  product: rig_weapon_barrel_calibration_m
+  inputs:
+    salvage_fire_control: 33
+    silicon_crystal: 1500
+    cobalt_silver: 450
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型炮管校准件：目标 30000 → 基准价 31196
+- key: rig_weapon_barrel_calibration_s
+  product: rig_weapon_barrel_calibration_s
+  inputs:
+    salvage_fire_control: 7
+    silicon_crystal: 300
+    cobalt_silver: 91
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型射程延伸件：目标 600000 → 基准价 597080
+- key: rig_weapon_range_extension_l
+  product: rig_weapon_range_extension_l
+  inputs:
+    salvage_fire_control: 130
+    silicon_crystal: 6100
+    cobalt_silver: 1800
+  outputQuantity: 1
+  timeS: 3600
+
+# 中型射程延伸件：目标 150000 → 基准价 150150
+- key: rig_weapon_range_extension_m
+  product: rig_weapon_range_extension_m
+  inputs:
+    salvage_fire_control: 33
+    silicon_crystal: 1500
+    cobalt_silver: 450
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型射程延伸件：目标 30000 → 基准价 31196
+- key: rig_weapon_range_extension_s
+  product: rig_weapon_range_extension_s
+  inputs:
+    salvage_fire_control: 7
+    silicon_crystal: 300
+    cobalt_silver: 91
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型追踪调谐件：目标 600000 → 基准价 597080
+- key: rig_weapon_tracking_tuning_l
+  product: rig_weapon_tracking_tuning_l
+  inputs:
+    salvage_fire_control: 130
+    silicon_crystal: 6100
+    cobalt_silver: 1800
+  outputQuantity: 1
+  timeS: 3600
+
+# 中型追踪调谐件：目标 150000 → 基准价 150150
+- key: rig_weapon_tracking_tuning_m
+  product: rig_weapon_tracking_tuning_m
+  inputs:
+    salvage_fire_control: 33
+    silicon_crystal: 1500
+    cobalt_silver: 450
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型追踪调谐件：目标 30000 → 基准价 31196
+- key: rig_weapon_tracking_tuning_s
+  product: rig_weapon_tracking_tuning_s
+  inputs:
+    salvage_fire_control: 7
+    silicon_crystal: 300
+    cobalt_silver: 91
+  outputQuantity: 1
+  timeS: 3600
+
+# 瑞洛恩：目标 6000000 → 基准价 6030200
+- key: ruiluoen
+  product: ruiluoen
+  inputs:
+    grey_iron: 330000
+    red_copper: 120000
+    silicon_crystal: 39000
+    cobalt_silver: 9300
+    iridium_tungsten: 1900
+    glow_titanium: 260
+    active_spore: 5500
+    xuantie_ingot: 1100
+    biomass: 1400
+    polymer: 270
+    bio_medium: 1100
+  outputQuantity: 1
+  timeS: 36000
+
+# 打捞器：目标 20000 → 基准价 20000
+- key: salvager
+  product: salvager
+  inputs:
+    cobalt_silver: 76
+    silicon_crystal: 179
+    superconducting_coil: 11
+    precision_instrument: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型打捞器：目标 1000000 → 基准价 992085
+- key: salvager_adv
+  product: salvager_adv
+  inputs:
+    salvager_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型打捞器：目标 200000 → 基准价 195195
+- key: salvager_imp
+  product: salvager_imp
+  inputs:
+    salvager: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 广域探测脉冲：目标 20000 → 基准价 19536
+- key: scan_pulse
+  product: scan_pulse
+  inputs:
+    silicon_crystal: 400
+    red_copper: 610
+    circuit_board: 11
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型广域探测脉冲：目标 1000000 → 基准价 991524
+- key: scan_pulse_adv
+  product: scan_pulse_adv
+  inputs:
+    scan_pulse_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型广域探测脉冲：目标 200000 → 基准价 194685
+- key: scan_pulse_imp
+  product: scan_pulse_imp
+  inputs:
+    scan_pulse: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 传感器增幅器：目标 20000 → 基准价 19536
+- key: sensor_booster
+  product: sensor_booster
+  inputs:
+    silicon_crystal: 400
+    red_copper: 610
+    circuit_board: 11
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型传感器增幅器：目标 1000000 → 基准价 991524
+- key: sensor_booster_adv
+  product: sensor_booster_adv
+  inputs:
+    sensor_booster_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型传感器增幅器：目标 200000 → 基准价 194685
+- key: sensor_booster_imp
+  product: sensor_booster_imp
+  inputs:
+    sensor_booster: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 传感器抑制器：目标 20000 → 基准价 19536
+- key: sensor_dampener
+  product: sensor_dampener
+  inputs:
+    silicon_crystal: 400
+    red_copper: 610
+    circuit_board: 11
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型传感器抑制器：目标 1000000 → 基准价 991524
+- key: sensor_dampener_adv
+  product: sensor_dampener_adv
+  inputs:
+    sensor_dampener_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型传感器抑制器：目标 200000 → 基准价 194685
+- key: sensor_dampener_imp
+  product: sensor_dampener_imp
+  inputs:
+    sensor_dampener: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 大型护盾回充器：目标 150000 → 基准价 150260
+- key: shield_booster_l
+  product: shield_booster_l
+  inputs:
+    grey_iron: 24000
+    cobalt_silver: 570
+    iridium_tungsten: 170
+    ceramic_matrix: 340
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型大型护盾回充器：目标 7500000 → 基准价 7529012
+- key: shield_booster_l_adv
+  product: shield_booster_l_adv
+  inputs:
+    shield_booster_l_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型大型护盾回充器：目标 1500000 → 基准价 1500356
+- key: shield_booster_l_imp
+  product: shield_booster_l_imp
+  inputs:
+    shield_booster_l: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
+# 中型护盾回充器：目标 30000 → 基准价 29788
+- key: shield_booster_m
+  product: shield_booster_m
+  inputs:
+    grey_iron: 4800
+    cobalt_silver: 110
+    iridium_tungsten: 34
+    ceramic_matrix: 68
+  outputQuantity: 1
+  timeS: 3600
+
+# 先进型中型护盾回充器：目标 1500000 → 基准价 1500474
+- key: shield_booster_m_adv
+  product: shield_booster_m_adv
+  inputs:
+    shield_booster_m_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 远古科技型中型护盾回充器：目标 3000000 → 基准价 2992330
+- key: shield_booster_m_anc
+  product: shield_booster_m_anc
+  inputs:
+    phase_lattice: 850
+    superconducting_matrix: 360
+    selfheal_armor: 350
+    void_resonator: 190
+    weaver_alloy_shard: 68
+    relic_parts: 55
+  outputQuantity: 1
+  timeS: 14400
+
+# 改进型中型护盾回充器：目标 300000 → 基准价 298967
+- key: shield_booster_m_imp
+  product: shield_booster_m_imp
+  inputs:
+    shield_booster_m: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
+# 小型护盾回充器：目标 5000 → 基准价 5060
+- key: shield_booster_s
+  product: shield_booster_s
+  inputs:
+    grey_iron: 800
+    cobalt_silver: 19
+    iridium_tungsten: 6
+    ceramic_matrix: 11
+  outputQuantity: 1
+  timeS: 1200
+
+# 先进型小型护盾回充器：目标 250000 → 基准价 250073
+- key: shield_booster_s_adv
+  product: shield_booster_s_adv
+  inputs:
+    shield_booster_s_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型小型护盾回充器：目标 50000 → 基准价 50089
+- key: shield_booster_s_imp
+  product: shield_booster_s_imp
+  inputs:
+    shield_booster_s: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
+# 旗舰护盾回充器：目标 3000000 → 基准价 2978800
+- key: shield_booster_xl
+  product: shield_booster_xl
+  inputs:
+    grey_iron: 480000
+    cobalt_silver: 11000
+    iridium_tungsten: 3400
+    ceramic_matrix: 6800
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型旗舰护盾回充器：目标 30000000 → 基准价 29907680
+- key: shield_booster_xl_imp
+  product: shield_booster_xl_imp
+  inputs:
+    shield_booster_xl: 1
+    carbon_fiber: 29000
+    ceramic_matrix: 65000
+    conductive_gel: 52000
+    dense_tungsten: 17000
+    precision_instrument: 810
+    glow_titanium: 3600
+    shade_palladium: 780
+  outputQuantity: 1
+  timeS: 43200
+
+# 大型护盾扩展器：目标 150000 → 基准价 150260
+- key: shield_extender_l
+  product: shield_extender_l
+  inputs:
+    grey_iron: 24000
+    cobalt_silver: 570
+    iridium_tungsten: 170
+    ceramic_matrix: 340
+  outputQuantity: 1
+  timeS: 7200
+
+# 先进型大型护盾扩展器：目标 7500000 → 基准价 7529012
+- key: shield_extender_l_adv
+  product: shield_extender_l_adv
+  inputs:
+    shield_extender_l_imp: 1
+    phase_lattice: 3300
+    superconducting_matrix: 940
+    selfheal_armor: 1400
+    precision_instrument: 270
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型大型护盾扩展器：目标 1500000 → 基准价 1500356
+- key: shield_extender_l_imp
+  product: shield_extender_l_imp
+  inputs:
+    shield_extender_l: 1
+    carbon_fiber: 1500
+    ceramic_matrix: 3200
+    conductive_gel: 2600
+    dense_tungsten: 860
+    precision_instrument: 40
+    glow_titanium: 180
+    shade_palladium: 39
+  outputQuantity: 1
+  timeS: 14400
+
 # 中型护盾扩展器：目标 30000 → 基准价 29788
 - key: shield_extender_m
   product: shield_extender_m
@@ -163,6 +6214,33 @@
   outputQuantity: 1
   timeS: 3600
 
+# 先进型中型护盾扩展器：目标 1500000 → 基准价 1500474
+- key: shield_extender_m_adv
+  product: shield_extender_m_adv
+  inputs:
+    shield_extender_m_imp: 1
+    phase_lattice: 660
+    superconducting_matrix: 190
+    selfheal_armor: 280
+    precision_instrument: 53
+  outputQuantity: 1
+  timeS: 10800
+
+# 改进型中型护盾扩展器：目标 300000 → 基准价 298967
+- key: shield_extender_m_imp
+  product: shield_extender_m_imp
+  inputs:
+    shield_extender_m: 1
+    carbon_fiber: 290
+    ceramic_matrix: 650
+    conductive_gel: 520
+    dense_tungsten: 170
+    precision_instrument: 8
+    glow_titanium: 36
+    shade_palladium: 8
+  outputQuantity: 1
+  timeS: 7200
+
 # 小型护盾扩展器：目标 5000 → 基准价 5060
 - key: shield_extender_s
   product: shield_extender_s
@@ -173,6 +6251,198 @@
     ceramic_matrix: 11
   outputQuantity: 1
   timeS: 1200
+
+# 先进型小型护盾扩展器：目标 250000 → 基准价 250073
+- key: shield_extender_s_adv
+  product: shield_extender_s_adv
+  inputs:
+    shield_extender_s_imp: 1
+    phase_lattice: 110
+    superconducting_matrix: 31
+    selfheal_armor: 46
+    precision_instrument: 9
+  outputQuantity: 1
+  timeS: 3600
+
+# 改进型小型护盾扩展器：目标 50000 → 基准价 50089
+- key: shield_extender_s_imp
+  product: shield_extender_s_imp
+  inputs:
+    shield_extender_s: 1
+    carbon_fiber: 49
+    ceramic_matrix: 154
+    conductive_gel: 87
+    dense_tungsten: 29
+    precision_instrument: 1
+    glow_titanium: 6
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 2400
+
+# 旗舰护盾扩展器：目标 3000000 → 基准价 2978800
+- key: shield_extender_xl
+  product: shield_extender_xl
+  inputs:
+    grey_iron: 480000
+    cobalt_silver: 11000
+    iridium_tungsten: 3400
+    ceramic_matrix: 6800
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型旗舰护盾扩展器：目标 30000000 → 基准价 29907680
+- key: shield_extender_xl_imp
+  product: shield_extender_xl_imp
+  inputs:
+    shield_extender_xl: 1
+    carbon_fiber: 29000
+    ceramic_matrix: 65000
+    conductive_gel: 52000
+    dense_tungsten: 17000
+    precision_instrument: 810
+    glow_titanium: 3600
+    shade_palladium: 780
+  outputQuantity: 1
+  timeS: 43200
+
+# 大型护盾超充器：目标 225000 → 基准价 224593
+- key: shield_overcharger_l
+  product: shield_overcharger_l
+  inputs:
+    grey_iron: 18000
+    cobalt_silver: 550
+    iridium_tungsten: 160
+    ceramic_matrix: 330
+    huineng_grain: 200
+    woven_silicon_wafer: 41
+    silicon_crystal: 110
+    shade_palladium: 2
+    conductive_gel: 63
+  outputQuantity: 1
+  timeS: 7200
+
+# 中型护盾超充器：目标 45000 → 基准价 44747
+- key: shield_overcharger_m
+  product: shield_overcharger_m
+  inputs:
+    grey_iron: 3600
+    cobalt_silver: 110
+    iridium_tungsten: 33
+    ceramic_matrix: 67
+    huineng_grain: 42
+    woven_silicon_wafer: 8
+    silicon_crystal: 23
+    conductive_gel: 13
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型护盾超充器：目标 7500 → 基准价 7504
+- key: shield_overcharger_s
+  product: shield_overcharger_s
+  inputs:
+    grey_iron: 610
+    cobalt_silver: 19
+    iridium_tungsten: 6
+    ceramic_matrix: 11
+    huineng_grain: 7
+    woven_silicon_wafer: 1
+    silicon_crystal: 4
+    conductive_gel: 2
+  outputQuantity: 1
+  timeS: 1200
+
+# 旗舰护盾超充器：目标 4500000 → 基准价 4525840
+- key: shield_overcharger_xl
+  product: shield_overcharger_xl
+  inputs:
+    grey_iron: 360000
+    cobalt_silver: 11000
+    iridium_tungsten: 3300
+    ceramic_matrix: 6500
+    huineng_grain: 4100
+    woven_silicon_wafer: 820
+    silicon_crystal: 2300
+    shade_palladium: 33
+    conductive_gel: 1300
+  outputQuantity: 1
+  timeS: 21600
+
+# 拾荒：目标 300000 → 基准价 298980
+- key: shihuang
+  product: shihuang
+  inputs:
+    grey_iron: 55000
+    red_copper: 11000
+    silicon_crystal: 2300
+    cobalt_silver: 680
+    alloy_component: 34
+  outputQuantity: 1
+  timeS: 7200
+
+# 舰船扫描器：目标 20000 → 基准价 19536
+- key: ship_scanner
+  product: ship_scanner
+  inputs:
+    silicon_crystal: 400
+    red_copper: 610
+    circuit_board: 11
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型舰船扫描器：目标 1000000 → 基准价 991524
+- key: ship_scanner_adv
+  product: ship_scanner_adv
+  inputs:
+    ship_scanner_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型舰船扫描器：目标 200000 → 基准价 194685
+- key: ship_scanner_imp
+  product: ship_scanner_imp
+  inputs:
+    ship_scanner: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 拾雾：目标 2000000 → 基准价 1991532
+- key: shiwu
+  product: shiwu
+  inputs:
+    mining_ant: 1
+    carbon_fiber: 2100
+    ceramic_matrix: 4700
+    conductive_gel: 3800
+    dense_tungsten: 1200
+    precision_instrument: 59
+    glow_titanium: 270
+    shade_palladium: 57
+  outputQuantity: 1
+  timeS: 7200
+
+# 帅旗：目标 80000000 → 基准价 79683780
+- key: shuaiqi
+  product: shuaiqi
+  inputs:
+    junu: 1
+    phase_lattice: 43000
+    superconducting_matrix: 12000
+    selfheal_armor: 18000
+    precision_instrument: 3400
+  outputQuantity: 1
+  timeS: 108000
 
 # 梭镖：目标 30000 → 基准价 29964
 - key: shuttle_spear
@@ -186,3 +6456,837 @@
     glow_titanium: 2
   outputQuantity: 1
   timeS: 3600
+
+# 戍卒：目标 45000 → 基准价 44803
+- key: shuzu
+  product: shuzu
+  inputs:
+    grey_iron: 2500
+    red_copper: 870
+    silicon_crystal: 290
+    cobalt_silver: 70
+    iridium_tungsten: 18
+    glow_titanium: 2
+    xuantie_ingot: 41
+    huineng_grain: 8
+    dense_tungsten: 7
+  outputQuantity: 1
+  timeS: 3600
+
+# 攻城主炮：目标 3000000 → 基准价 2972200
+- key: siege_cannon
+  product: siege_cannon
+  inputs:
+    red_copper: 110000
+    silicon_crystal: 38000
+    cobalt_silver: 9100
+    iridium_tungsten: 2700
+    circuit_board: 680
+  outputQuantity: 1
+  timeS: 21600
+
+# 改进型攻城主炮：目标 30000000 → 基准价 29900420
+- key: siege_cannon_imp
+  product: siege_cannon_imp
+  inputs:
+    siege_cannon: 1
+    carbon_fiber: 29000
+    ceramic_matrix: 65000
+    conductive_gel: 52000
+    dense_tungsten: 17000
+    precision_instrument: 810
+    glow_titanium: 3600
+    shade_palladium: 780
+  outputQuantity: 1
+  timeS: 43200
+
+# 大型棘刺发射器：目标 225000 → 基准价 222904
+- key: spine_launcher_l
+  product: spine_launcher_l
+  inputs:
+    red_copper: 3700
+    silicon_crystal: 1800
+    cobalt_silver: 440
+    iridium_tungsten: 130
+    circuit_board: 33
+    active_spore: 200
+    xuantie_ingot: 41
+    biomass: 51
+    polymer: 10
+    bio_medium: 41
+  outputQuantity: 1
+  timeS: 7200
+
+# 中型棘刺发射器：目标 45000 → 基准价 44990
+- key: spine_launcher_m
+  product: spine_launcher_m
+  inputs:
+    red_copper: 750
+    silicon_crystal: 360
+    cobalt_silver: 87
+    iridium_tungsten: 26
+    circuit_board: 7
+    active_spore: 41
+    xuantie_ingot: 8
+    biomass: 10
+    polymer: 2
+    bio_medium: 8
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型棘刺发射器：目标 7500 → 基准价 7454
+- key: spine_launcher_s
+  product: spine_launcher_s
+  inputs:
+    red_copper: 130
+    silicon_crystal: 62
+    cobalt_silver: 15
+    iridium_tungsten: 5
+    circuit_board: 1
+    active_spore: 7
+    xuantie_ingot: 1
+    biomass: 2
+    bio_medium: 1
+  outputQuantity: 1
+  timeS: 1200
+
+# 大型孢酸喷射器：目标 225000 → 基准价 222904
+- key: spore_sprayer_l
+  product: spore_sprayer_l
+  inputs:
+    red_copper: 3700
+    silicon_crystal: 1800
+    cobalt_silver: 440
+    iridium_tungsten: 130
+    circuit_board: 33
+    active_spore: 200
+    xuantie_ingot: 41
+    biomass: 51
+    polymer: 10
+    bio_medium: 41
+  outputQuantity: 1
+  timeS: 7200
+
+# 中型孢酸喷射器：目标 45000 → 基准价 44990
+- key: spore_sprayer_m
+  product: spore_sprayer_m
+  inputs:
+    red_copper: 750
+    silicon_crystal: 360
+    cobalt_silver: 87
+    iridium_tungsten: 26
+    circuit_board: 7
+    active_spore: 41
+    xuantie_ingot: 8
+    biomass: 10
+    polymer: 2
+    bio_medium: 8
+  outputQuantity: 1
+  timeS: 3600
+
+# 小型孢酸喷射器：目标 7500 → 基准价 7454
+- key: spore_sprayer_s
+  product: spore_sprayer_s
+  inputs:
+    red_copper: 130
+    silicon_crystal: 62
+    cobalt_silver: 15
+    iridium_tungsten: 5
+    circuit_board: 1
+    active_spore: 7
+    xuantie_ingot: 1
+    biomass: 2
+    bio_medium: 1
+  outputQuantity: 1
+  timeS: 1200
+
+# 索尔莫：目标 225000000 → 基准价 222464000
+- key: suoermo
+  product: suoermo
+  inputs:
+    grey_iron: 6400000
+    red_copper: 3100000
+    silicon_crystal: 1000000
+    cobalt_silver: 280000
+    iridium_tungsten: 73000
+    glow_titanium: 16000
+    energy_core: 2200
+    superconducting_coil: 16000
+    precision_instrument: 1100
+    active_spore: 200000
+    xuantie_ingot: 41000
+    biomass: 51000
+    polymer: 10000
+    bio_medium: 41000
+  outputQuantity: 1
+  timeS: 604800
+
+# 锁链：目标 16000000 → 基准价 16015340
+- key: suolian
+  product: suolian
+  inputs:
+    long_ji: 1
+    phase_lattice: 8600
+    superconducting_matrix: 2400
+    selfheal_armor: 3600
+    precision_instrument: 690
+  outputQuantity: 1
+  timeS: 54000
+
+# 索薇娜：目标 270000000 → 基准价 265781120
+- key: suoweina
+  product: suoweina
+  inputs:
+    weilaxi: 1
+    phase_lattice: 140000
+    superconducting_matrix: 40000
+    selfheal_armor: 59000
+    precision_instrument: 11000
+  outputQuantity: 1
+  timeS: 216000
+
+# 超级主炮：目标 150000000 → 基准价 150700000
+- key: superweapon
+  product: superweapon
+  inputs:
+    red_copper: 5700000
+    silicon_crystal: 1900000
+    cobalt_silver: 450000
+    iridium_tungsten: 140000
+    circuit_board: 34000
+  outputQuantity: 1
+  timeS: 86400
+
+# 目标标记器：目标 20000 → 基准价 19536
+- key: target_painter
+  product: target_painter
+  inputs:
+    silicon_crystal: 400
+    red_copper: 610
+    circuit_board: 11
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型目标标记器：目标 1000000 → 基准价 991524
+- key: target_painter_adv
+  product: target_painter_adv
+  inputs:
+    target_painter_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型目标标记器：目标 200000 → 基准价 194685
+- key: target_painter_imp
+  product: target_painter_imp
+  inputs:
+    target_painter: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 天光：目标 225000000 → 基准价 224174500
+- key: tianguang
+  product: tianguang
+  inputs:
+    grey_iron: 6400000
+    red_copper: 3100000
+    silicon_crystal: 1200000
+    cobalt_silver: 280000
+    iridium_tungsten: 73000
+    glow_titanium: 16000
+    energy_core: 2200
+    superconducting_coil: 16000
+    precision_instrument: 1100
+    huineng_grain: 200000
+    woven_silicon_wafer: 41000
+    shade_palladium: 1600
+    conductive_gel: 63000
+  outputQuantity: 1
+  timeS: 604800
+
+# 铁驮：目标 25000000 → 基准价 25018246
+- key: tieduo
+  product: tieduo
+  inputs:
+    pack_beast: 1
+    carbon_fiber: 27000
+    ceramic_matrix: 60000
+    conductive_gel: 48000
+    dense_tungsten: 16000
+    precision_instrument: 740
+    glow_titanium: 3300
+    shade_palladium: 710
+  outputQuantity: 1
+  timeS: 86400
+
+# 霆钧：目标 6000000 → 基准价 6040320
+- key: tingjun
+  product: tingjun
+  inputs:
+    grey_iron: 330000
+    red_copper: 120000
+    silicon_crystal: 39000
+    cobalt_silver: 9300
+    iridium_tungsten: 2500
+    glow_titanium: 260
+    xuantie_ingot: 5500
+    huineng_grain: 1100
+    dense_tungsten: 960
+  outputQuantity: 1
+  timeS: 36000
+
+# 火控计算机：目标 20000 → 基准价 19536
+- key: tracking_computer
+  product: tracking_computer
+  inputs:
+    silicon_crystal: 400
+    red_copper: 610
+    circuit_board: 11
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型火控计算机：目标 1000000 → 基准价 991524
+- key: tracking_computer_adv
+  product: tracking_computer_adv
+  inputs:
+    tracking_computer_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型火控计算机：目标 200000 → 基准价 194685
+- key: tracking_computer_imp
+  product: tracking_computer_imp
+  inputs:
+    tracking_computer: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 火控干扰器：目标 20000 → 基准价 19536
+- key: tracking_disruptor
+  product: tracking_disruptor
+  inputs:
+    silicon_crystal: 400
+    red_copper: 610
+    circuit_board: 11
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型火控干扰器：目标 1000000 → 基准价 991524
+- key: tracking_disruptor_adv
+  product: tracking_disruptor_adv
+  inputs:
+    tracking_disruptor_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型火控干扰器：目标 200000 → 基准价 194685
+- key: tracking_disruptor_imp
+  product: tracking_disruptor_imp
+  inputs:
+    tracking_disruptor: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 牵引光束：目标 20000 → 基准价 20000
+- key: tractor_beam
+  product: tractor_beam
+  inputs:
+    cobalt_silver: 76
+    silicon_crystal: 179
+    superconducting_coil: 11
+    precision_instrument: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型牵引光束：目标 1000000 → 基准价 992085
+- key: tractor_beam_adv
+  product: tractor_beam_adv
+  inputs:
+    tractor_beam_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型牵引光束：目标 200000 → 基准价 195195
+- key: tractor_beam_imp
+  product: tractor_beam_imp
+  inputs:
+    tractor_beam: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 远程跃迁抑制器：目标 20000 → 基准价 19536
+- key: warp_disruptor
+  product: warp_disruptor
+  inputs:
+    silicon_crystal: 400
+    red_copper: 610
+    circuit_board: 11
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型远程跃迁抑制器：目标 1000000 → 基准价 991524
+- key: warp_disruptor_adv
+  product: warp_disruptor_adv
+  inputs:
+    warp_disruptor_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型远程跃迁抑制器：目标 200000 → 基准价 194685
+- key: warp_disruptor_imp
+  product: warp_disruptor_imp
+  inputs:
+    warp_disruptor: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 短程跃迁抑制器：目标 20000 → 基准价 19536
+- key: warp_scrambler
+  product: warp_scrambler
+  inputs:
+    silicon_crystal: 400
+    red_copper: 610
+    circuit_board: 11
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型短程跃迁抑制器：目标 1000000 → 基准价 991524
+- key: warp_scrambler_adv
+  product: warp_scrambler_adv
+  inputs:
+    warp_scrambler_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型短程跃迁抑制器：目标 200000 → 基准价 194685
+- key: warp_scrambler_imp
+  product: warp_scrambler_imp
+  inputs:
+    warp_scrambler: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 跃迁稳定器：目标 20000 → 基准价 19536
+- key: warp_stabilizer
+  product: warp_stabilizer
+  inputs:
+    silicon_crystal: 400
+    red_copper: 610
+    circuit_board: 11
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型跃迁稳定器：目标 1000000 → 基准价 991524
+- key: warp_stabilizer_adv
+  product: warp_stabilizer_adv
+  inputs:
+    warp_stabilizer_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型跃迁稳定器：目标 200000 → 基准价 194685
+- key: warp_stabilizer_imp
+  product: warp_stabilizer_imp
+  inputs:
+    warp_stabilizer: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 减速力场：目标 20000 → 基准价 19536
+- key: webifier
+  product: webifier
+  inputs:
+    silicon_crystal: 400
+    red_copper: 610
+    circuit_board: 11
+    shade_palladium: 1
+  outputQuantity: 1
+  timeS: 1800
+
+# 先进型减速力场：目标 1000000 → 基准价 991524
+- key: webifier_adv
+  product: webifier_adv
+  inputs:
+    webifier_imp: 1
+    phase_lattice: 440
+    superconducting_matrix: 130
+    selfheal_armor: 180
+    precision_instrument: 35
+  outputQuantity: 1
+  timeS: 5400
+
+# 改进型减速力场：目标 200000 → 基准价 194685
+- key: webifier_imp
+  product: webifier_imp
+  inputs:
+    webifier: 1
+    carbon_fiber: 190
+    ceramic_matrix: 430
+    conductive_gel: 350
+    dense_tungsten: 110
+    precision_instrument: 5
+    glow_titanium: 24
+    shade_palladium: 5
+  outputQuantity: 1
+  timeS: 3600
+
+# 微光：目标 45000 → 基准价 45106
+- key: weiguang
+  product: weiguang
+  inputs:
+    grey_iron: 2600
+    red_copper: 890
+    silicon_crystal: 320
+    cobalt_silver: 71
+    iridium_tungsten: 15
+    glow_titanium: 2
+    huineng_grain: 42
+    woven_silicon_wafer: 8
+    conductive_gel: 13
+  outputQuantity: 1
+  timeS: 3600
+
+# 葳拉希：目标 18000000 → 基准价 17789200
+- key: weilaxi
+  product: weilaxi
+  inputs:
+    grey_iron: 740000
+    red_copper: 310000
+    silicon_crystal: 100000
+    cobalt_silver: 28000
+    iridium_tungsten: 7300
+    glow_titanium: 1600
+    active_spore: 16000
+    xuantie_ingot: 3300
+    biomass: 4100
+    polymer: 820
+    bio_medium: 3300
+  outputQuantity: 1
+  timeS: 72000
+
+# 无影：目标 16000000 → 基准价 16015340
+- key: wuying
+  product: wuying
+  inputs:
+    long_ji: 1
+    phase_lattice: 8600
+    superconducting_matrix: 2400
+    selfheal_armor: 3600
+    precision_instrument: 690
+  outputQuantity: 1
+  timeS: 54000
+
+# 行营：目标 225000000 → 基准价 222662000
+- key: xingying
+  product: xingying
+  inputs:
+    grey_iron: 6400000
+    red_copper: 3100000
+    silicon_crystal: 1000000
+    cobalt_silver: 280000
+    iridium_tungsten: 94000
+    glow_titanium: 16000
+    energy_core: 2200
+    superconducting_coil: 16000
+    precision_instrument: 1100
+    xuantie_ingot: 200000
+    huineng_grain: 41000
+    dense_tungsten: 36000
+  outputQuantity: 1
+  timeS: 604800
+
+# 玄甲：目标 18000000 → 基准价 17801300
+- key: xuanjia
+  product: xuanjia
+  inputs:
+    grey_iron: 740000
+    red_copper: 310000
+    silicon_crystal: 100000
+    cobalt_silver: 28000
+    iridium_tungsten: 9000
+    glow_titanium: 1600
+    xuantie_ingot: 16000
+    huineng_grain: 3300
+    dense_tungsten: 2900
+  outputQuantity: 1
+  timeS: 72000
+
+# 岩犀：目标 30000000 → 基准价 29922860
+- key: yanxi
+  product: yanxi
+  inputs:
+    deep_plow: 1
+    carbon_fiber: 30000
+    ceramic_matrix: 66000
+    conductive_gel: 53000
+    dense_tungsten: 17000
+    precision_instrument: 830
+    glow_titanium: 3700
+    shade_palladium: 790
+  outputQuantity: 1
+  timeS: 57600
+
+# 曜日：目标 18000000 → 基准价 17798000
+- key: yaori
+  product: yaori
+  inputs:
+    grey_iron: 740000
+    red_copper: 310000
+    silicon_crystal: 110000
+    cobalt_silver: 28000
+    iridium_tungsten: 7300
+    glow_titanium: 1600
+    huineng_grain: 16000
+    woven_silicon_wafer: 3300
+    shade_palladium: 130
+    conductive_gel: 5000
+  outputQuantity: 1
+  timeS: 72000
+
+# 雅丝蒂娜：目标 2250000000 → 基准价 2221340000
+- key: yasitina
+  product: yasitina
+  inputs:
+    grey_iron: 50000000
+    red_copper: 31000000
+    silicon_crystal: 10000000
+    cobalt_silver: 2800000
+    iridium_tungsten: 730000
+    glow_titanium: 110000
+    energy_core: 22000
+    superconducting_coil: 160000
+    precision_instrument: 11000
+    shade_palladium: 26000
+    active_spore: 2000000
+    xuantie_ingot: 410000
+    biomass: 510000
+    polymer: 100000
+    bio_medium: 410000
+  outputQuantity: 1
+  timeS: 1814400
+
+# 夜渡：目标 15000000 → 基准价 15020346
+- key: yedu
+  product: yedu
+  inputs:
+    pack_beast: 1
+    carbon_fiber: 16000
+    ceramic_matrix: 35000
+    conductive_gel: 29000
+    dense_tungsten: 9300
+    precision_instrument: 440
+    glow_titanium: 2000
+    shade_palladium: 420
+  outputQuantity: 1
+  timeS: 86400
+
+# 营门：目标 150000 → 基准价 151404
+- key: yingmen
+  product: yingmen
+  inputs:
+    grey_iron: 8400
+    red_copper: 2900
+    silicon_crystal: 970
+    cobalt_silver: 230
+    iridium_tungsten: 62
+    glow_titanium: 7
+    xuantie_ingot: 140
+    huineng_grain: 27
+    dense_tungsten: 24
+  outputQuantity: 1
+  timeS: 7200
+
+# 永昼：目标 2250000000 → 基准价 2241195000
+- key: yongzhou
+  product: yongzhou
+  inputs:
+    grey_iron: 50000000
+    red_copper: 31000000
+    silicon_crystal: 12000000
+    cobalt_silver: 2800000
+    iridium_tungsten: 730000
+    glow_titanium: 110000
+    energy_core: 22000
+    superconducting_coil: 160000
+    precision_instrument: 11000
+    shade_palladium: 43000
+    huineng_grain: 2000000
+    woven_silicon_wafer: 410000
+    conductive_gel: 630000
+  outputQuantity: 1
+  timeS: 1814400
+
+# 远渡：目标 800000000 → 基准价 802997800
+- key: yuandu
+  product: yuandu
+  inputs:
+    jubo: 1
+    phase_lattice: 380000
+    superconducting_matrix: 110000
+    selfheal_armor: 160000
+    precision_instrument: 30000
+  outputQuantity: 1
+  timeS: 777600
+
+# 凿冰：目标 3000000 → 基准价 2989800
+- key: zaobing
+  product: zaobing
+  inputs:
+    grey_iron: 550000
+    red_copper: 110000
+    silicon_crystal: 23000
+    cobalt_silver: 6800
+    alloy_component: 340
+  outputQuantity: 1
+  timeS: 28800
+
+# 照壁：目标 1200000 → 基准价 1204940
+- key: zhaobi
+  product: zhaobi
+  inputs:
+    grey_iron: 67000
+    red_copper: 23000
+    silicon_crystal: 8400
+    cobalt_silver: 1900
+    iridium_tungsten: 380
+    glow_titanium: 52
+    huineng_grain: 1100
+    woven_silicon_wafer: 220
+    shade_palladium: 9
+    conductive_gel: 340
+  outputQuantity: 1
+  timeS: 18000
+
+# 镇国：目标 225000000 → 基准价 222662000
+- key: zhenguo
+  product: zhenguo
+  inputs:
+    grey_iron: 6400000
+    red_copper: 3100000
+    silicon_crystal: 1000000
+    cobalt_silver: 280000
+    iridium_tungsten: 94000
+    glow_titanium: 16000
+    energy_core: 2200
+    superconducting_coil: 16000
+    precision_instrument: 1100
+    xuantie_ingot: 200000
+    huineng_grain: 41000
+    dense_tungsten: 36000
+  outputQuantity: 1
+  timeS: 604800
+
+# 镇岳：目标 1200000 → 基准价 1203730
+- key: zhenyue
+  product: zhenyue
+  inputs:
+    grey_iron: 67000
+    red_copper: 23000
+    silicon_crystal: 7800
+    cobalt_silver: 1900
+    iridium_tungsten: 490
+    glow_titanium: 52
+    xuantie_ingot: 1100
+    huineng_grain: 220
+    dense_tungsten: 190
+  outputQuantity: 1
+  timeS: 18000
+
+# 逐光：目标 6000000 → 基准价 6030750
+- key: zhuguang
+  product: zhuguang
+  inputs:
+    grey_iron: 330000
+    red_copper: 120000
+    silicon_crystal: 42000
+    cobalt_silver: 9300
+    iridium_tungsten: 1900
+    glow_titanium: 260
+    huineng_grain: 5500
+    woven_silicon_wafer: 1100
+    shade_palladium: 44
+    conductive_gel: 1700
+  outputQuantity: 1
+  timeS: 36000

@@ -1,0 +1,1448 @@
+# M4 任务 4 标准装配（专属舰、无人舰），由 tools/src/genM4Equipment.ts 生成。规则同 m4-generic.yaml。
+# 
+# 戍卒·标准
+- key: fit_shuzu_std
+  shipType: shuzu
+  modules:
+    - long_gun_s
+    - long_gun_s
+    - long_gun_s
+    - afterburner_s
+    - armor_repairer_s
+    - adaptive_hardener
+    - armor_plate_s
+    - kinetic_loader
+  rigs:
+    - rig_armor_armor_layering_s
+    - rig_armor_armor_layering_s
+
+# 破阵·标准
+- key: fit_pozhen_std
+  shipType: pozhen
+  modules:
+    - long_gun_s
+    - long_gun_s
+    - long_gun_s
+    - long_gun_s
+    - long_gun_s
+    - long_gun_s
+    - afterburner_s
+    - armor_repairer_s
+    - armor_plate_s
+    - kinetic_loader
+    - armor_plate_s
+  rigs:
+    - rig_armor_armor_layering_s
+    - rig_armor_armor_layering_s
+
+# 镇岳·标准
+- key: fit_zhenyue_std
+  shipType: zhenyue
+  modules:
+    - mega_gun_m
+    - mega_gun_m
+    - mega_gun_m
+    - mega_gun_m
+    - afterburner_m
+    - armor_repairer_m
+    - anchor_brace_m
+    - adaptive_hardener
+    - armor_plate_m
+    - kinetic_loader
+    - armor_plate_m
+    - hull_reinforcer_m
+    - kinetic_loader
+  rigs:
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+
+# 霆钧·标准
+- key: fit_tingjun_std
+  shipType: tingjun
+  modules:
+    - mega_gun_m
+    - mega_gun_m
+    - mega_gun_m
+    - mega_gun_m
+    - mega_gun_m
+    - mega_gun_m
+    - afterburner_m
+    - armor_repairer_m
+    - anchor_brace_m
+    - adaptive_hardener
+    - armor_plate_m
+    - kinetic_loader
+    - armor_plate_m
+    - hull_reinforcer_m
+    - kinetic_loader
+  rigs:
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+
+# 玄甲·标准
+- key: fit_xuanjia_std
+  shipType: xuanjia
+  modules:
+    - mega_gun_l
+    - mega_gun_l
+    - mega_gun_l
+    - mega_gun_l
+    - mega_gun_l
+    - mega_gun_l
+    - mega_gun_l
+    - mega_gun_l
+    - afterburner_l
+    - armor_repairer_l
+    - anchor_brace_l
+    - adaptive_hardener
+    - armor_plate_l
+    - kinetic_loader
+    - armor_plate_l
+    - hull_reinforcer_l
+    - kinetic_loader
+    - inertial_stabilizer
+    - armor_plate_l
+  rigs:
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+
+# 镇国·标准
+- key: fit_zhenguo_std
+  shipType: zhenguo
+  modules:
+    - siege_cannon
+    - siege_cannon
+    - siege_cannon
+    - siege_cannon
+    - jump_drive_xl
+    - armor_repairer_xl
+    - damage_control
+    - adaptive_hardener
+    - command_link_offense
+    - armor_plate_xl
+    - armor_plate_xl
+    - armor_plate_xl
+    - hull_reinforcer_xl
+    - resist_coating_kin
+    - resist_coating_therm
+    - resist_coating_exp
+  rigs:
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+
+# 擎天·标准
+- key: fit_qingtian_std
+  shipType: qingtian
+  modules:
+    - superweapon
+    - missile_capital
+    - missile_capital
+    - missile_capital
+    - remote_armor_xl
+    - remote_armor_xl
+    - jump_drive_xxl
+    - armor_repairer_xl
+    - damage_control
+    - adaptive_hardener
+    - command_link_offense
+    - sensor_booster
+    - armor_plate_xl
+    - armor_plate_xl
+    - armor_plate_xl
+    - hull_reinforcer_xl
+    - resist_coating_kin
+    - resist_coating_therm
+    - resist_coating_exp
+    - resist_coating_cor
+  rigs:
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+
+# 斥垒·标准
+- key: fit_chilei_std
+  shipType: chilei
+  modules:
+    - remote_armor_s
+    - remote_armor_s
+    - afterburner_s
+    - armor_repairer_s
+    - adaptive_hardener
+    - damage_control
+    - armor_plate_s
+    - kinetic_loader
+  rigs:
+    - rig_armor_armor_layering_s
+    - rig_armor_armor_layering_s
+
+# 营门·标准
+- key: fit_yingmen_std
+  shipType: yingmen
+  modules:
+    - rapid_gun_s
+    - rapid_gun_s
+    - rapid_gun_s
+    - rapid_gun_s
+    - rapid_gun_s
+    - afterburner_s
+    - armor_repairer_s
+    - adaptive_hardener
+    - armor_plate_s
+    - kinetic_loader
+  rigs:
+    - rig_armor_armor_layering_s
+    - rig_armor_armor_layering_s
+  bays:
+    deploy_light_turret: 2
+    deploy_point_defense: 1
+
+# 坚壁·标准
+- key: fit_jianbi_std
+  shipType: jianbi
+  modules:
+    - rapid_gun_m
+    - rapid_gun_m
+    - rapid_gun_m
+    - afterburner_m
+    - armor_repairer_m
+    - adaptive_hardener
+    - damage_control
+    - tracking_computer
+    - armor_plate_m
+    - kinetic_loader
+    - armor_plate_m
+    - hull_reinforcer_m
+  rigs:
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+  bays:
+    deploy_heavy_turret: 1
+    deploy_light_turret: 2
+    deploy_point_defense: 1
+
+# 烽台·标准
+- key: fit_fengtai_std
+  shipType: fengtai
+  modules:
+    - rapid_gun_m
+    - rapid_gun_m
+    - rapid_gun_m
+    - rapid_gun_m
+    - rapid_gun_m
+    - afterburner_m
+    - armor_repairer_m
+    - adaptive_hardener
+    - damage_control
+    - armor_plate_m
+    - kinetic_loader
+    - armor_plate_m
+    - hull_reinforcer_m
+    - kinetic_loader
+  rigs:
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+  bays:
+    deploy_heavy_turret: 2
+    deploy_light_turret: 2
+    deploy_point_defense: 1
+
+# 金汤·标准
+- key: fit_jintang_std
+  shipType: jintang
+  modules:
+    - rapid_gun_l
+    - rapid_gun_l
+    - rapid_gun_l
+    - rapid_gun_l
+    - rapid_gun_l
+    - rapid_gun_l
+    - afterburner_l
+    - armor_repairer_l
+    - adaptive_hardener
+    - damage_control
+    - tracking_computer
+    - sensor_booster
+    - armor_plate_l
+    - kinetic_loader
+    - armor_plate_l
+    - hull_reinforcer_l
+    - kinetic_loader
+    - inertial_stabilizer
+  rigs:
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+  bays:
+    deploy_heavy_turret: 3
+    deploy_repair_platform: 2
+    deploy_point_defense: 2
+    deploy_phase_anchor: 1
+
+# 行营·标准
+- key: fit_xingying_std
+  shipType: xingying
+  modules:
+    - remote_armor_xl
+    - remote_armor_xl
+    - missile_capital
+    - jump_drive_xl
+    - armor_repairer_xl
+    - damage_control
+    - adaptive_hardener
+    - command_link_offense
+    - sensor_booster
+    - armor_plate_xl
+    - armor_plate_xl
+    - armor_plate_xl
+    - hull_reinforcer_xl
+    - resist_coating_kin
+    - resist_coating_therm
+  rigs:
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+  bays:
+    fighter: 20
+    deploy_forward_dock: 1
+    deploy_heavy_turret: 4
+    deploy_repair_platform: 4
+    deploy_point_defense: 4
+
+# 帝阙·标准
+- key: fit_dique_std
+  shipType: dique
+  modules:
+    - remote_armor_xl
+    - remote_armor_xl
+    - missile_capital
+    - missile_capital
+    - jump_drive_xxl
+    - armor_repairer_xl
+    - damage_control
+    - adaptive_hardener
+    - command_link_offense
+    - sensor_booster
+    - tracking_computer
+    - armor_plate_xl
+    - armor_plate_xl
+    - armor_plate_xl
+    - hull_reinforcer_xl
+    - resist_coating_kin
+    - resist_coating_therm
+    - resist_coating_exp
+  rigs:
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+  bays:
+    fighter: 40
+    deploy_forward_dock: 1
+    deploy_heavy_turret: 8
+    deploy_repair_platform: 6
+    deploy_point_defense: 6
+    deploy_phase_anchor: 4
+
+# 微光·标准
+- key: fit_weiguang_std
+  shipType: weiguang
+  modules:
+    - pulse_laser_s
+    - pulse_laser_s
+    - pulse_laser_s
+    - afterburner_s
+    - shield_booster_s
+    - shield_overcharger_s
+    - shield_extender_s
+    - energy_focuser
+  rigs:
+    - rig_shield_shield_capacity_s
+    - rig_shield_shield_capacity_s
+
+# 流萤·标准
+- key: fit_liuying_std
+  shipType: liuying
+  modules:
+    - pulse_laser_s
+    - pulse_laser_s
+    - pulse_laser_s
+    - pulse_laser_s
+    - pulse_laser_s
+    - pulse_laser_s
+    - afterburner_s
+    - shield_booster_s
+    - shield_overcharger_s
+    - shield_extender_s
+    - energy_focuser
+  rigs:
+    - rig_shield_shield_capacity_s
+    - rig_shield_shield_capacity_s
+
+# 照壁·标准
+- key: fit_zhaobi_std
+  shipType: zhaobi
+  modules:
+    - lance_beam_m
+    - lance_beam_m
+    - lance_beam_m
+    - lance_beam_m
+    - afterburner_m
+    - shield_booster_m
+    - shield_overcharger_m
+    - adaptive_hardener
+    - damage_control
+    - shield_extender_m
+    - energy_focuser
+    - shield_extender_m
+  rigs:
+    - rig_shield_shield_capacity_m
+    - rig_shield_shield_capacity_m
+    - rig_shield_shield_capacity_m
+
+# 晨辉·标准
+- key: fit_chenhui_std
+  shipType: chenhui
+  modules:
+    - lance_beam_m
+    - lance_beam_m
+    - lance_beam_m
+    - lance_beam_m
+    - lance_beam_m
+    - lance_beam_m
+    - afterburner_m
+    - shield_booster_m
+    - shield_overcharger_m
+    - adaptive_hardener
+    - damage_control
+    - shield_extender_m
+    - energy_focuser
+    - shield_extender_m
+    - hull_reinforcer_m
+  rigs:
+    - rig_shield_shield_capacity_m
+    - rig_shield_shield_capacity_m
+    - rig_shield_shield_capacity_m
+
+# 曜日·标准
+- key: fit_yaori_std
+  shipType: yaori
+  modules:
+    - lance_beam_l
+    - lance_beam_l
+    - lance_beam_l
+    - lance_beam_l
+    - lance_beam_l
+    - lance_beam_l
+    - lance_beam_l
+    - afterburner_l
+    - shield_booster_l
+    - shield_overcharger_l
+    - adaptive_hardener
+    - damage_control
+    - tracking_computer
+    - shield_extender_l
+    - energy_focuser
+    - shield_extender_l
+    - hull_reinforcer_l
+    - energy_focuser
+  rigs:
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+
+# 天光·标准
+- key: fit_tianguang_std
+  shipType: tianguang
+  modules:
+    - siege_cannon
+    - siege_cannon
+    - siege_cannon
+    - siege_cannon
+    - jump_drive_xl
+    - shield_booster_xl
+    - damage_control
+    - adaptive_hardener
+    - shield_overcharger_xl
+    - command_link_offense
+    - shield_extender_xl
+    - shield_extender_xl
+    - shield_extender_xl
+    - hull_reinforcer_xl
+    - resist_coating_kin
+    - resist_coating_therm
+  rigs:
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+
+# 永昼·标准
+- key: fit_yongzhou_std
+  shipType: yongzhou
+  modules:
+    - superweapon
+    - missile_capital
+    - missile_capital
+    - missile_capital
+    - remote_armor_xl
+    - jump_drive_xxl
+    - shield_booster_xl
+    - damage_control
+    - adaptive_hardener
+    - shield_overcharger_xl
+    - command_link_offense
+    - sensor_booster
+    - shield_extender_xl
+    - shield_extender_xl
+    - shield_extender_xl
+    - hull_reinforcer_xl
+    - resist_coating_kin
+    - resist_coating_therm
+    - resist_coating_exp
+  rigs:
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+
+# 霁影·标准
+- key: fit_jiying_std
+  shipType: jiying
+  modules:
+    - pulse_laser_s
+    - pulse_laser_s
+    - pulse_laser_s
+    - phase_blink_s
+    - phase_evade_s
+    - afterburner_s
+    - armor_plate_s
+  rigs:
+    - rig_armor_armor_layering_s
+    - rig_armor_armor_layering_s
+
+# 掠虹·标准
+- key: fit_luehong_std
+  shipType: luehong
+  modules:
+    - pulse_laser_s
+    - pulse_laser_s
+    - pulse_laser_s
+    - pulse_laser_s
+    - pulse_laser_s
+    - phase_blink_s
+    - phase_evade_s
+    - afterburner_s
+    - armor_plate_s
+    - energy_focuser
+  rigs:
+    - rig_armor_armor_layering_s
+    - rig_armor_armor_layering_s
+
+# 澄心·标准
+- key: fit_chengxin_std
+  shipType: chengxin
+  modules:
+    - pulse_laser_m
+    - pulse_laser_m
+    - pulse_laser_m
+    - pulse_laser_m
+    - phase_blink_m
+    - phase_evade_m
+    - afterburner_m
+    - armor_repairer_m
+    - adaptive_hardener
+    - armor_plate_m
+    - energy_focuser
+    - armor_plate_m
+  rigs:
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+
+# 逐光·标准
+- key: fit_zhuguang_std
+  shipType: zhuguang
+  modules:
+    - pulse_laser_m
+    - pulse_laser_m
+    - pulse_laser_m
+    - pulse_laser_m
+    - pulse_laser_m
+    - pulse_laser_m
+    - phase_blink_m
+    - phase_evade_m
+    - afterburner_m
+    - armor_repairer_m
+    - adaptive_hardener
+    - armor_plate_m
+    - energy_focuser
+    - armor_plate_m
+    - hull_reinforcer_m
+  rigs:
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+
+# 镜湖·标准
+- key: fit_jinghu_std
+  shipType: jinghu
+  modules:
+    - pulse_laser_l
+    - pulse_laser_l
+    - pulse_laser_l
+    - pulse_laser_l
+    - pulse_laser_l
+    - pulse_laser_l
+    - pulse_laser_l
+    - phase_blink_l
+    - phase_evade_l
+    - afterburner_l
+    - armor_repairer_l
+    - adaptive_hardener
+    - damage_control
+    - armor_plate_l
+    - energy_focuser
+    - armor_plate_l
+    - hull_reinforcer_l
+    - energy_focuser
+  rigs:
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+
+# 霁月·标准
+- key: fit_jiyue_std
+  shipType: jiyue
+  modules:
+    - remote_armor_xl
+    - remote_armor_xl
+    - missile_capital
+    - missile_capital
+    - jump_drive_xl
+    - armor_repairer_xl
+    - damage_control
+    - adaptive_hardener
+    - command_link_offense
+    - sensor_booster
+    - armor_plate_xl
+    - armor_plate_xl
+    - armor_plate_xl
+    - hull_reinforcer_xl
+    - resist_coating_kin
+    - resist_coating_therm
+  rigs:
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+  bays:
+    fighter: 30
+
+# 皓空·标准
+- key: fit_haokong_std
+  shipType: haokong
+  modules:
+    - remote_armor_xl
+    - remote_armor_xl
+    - missile_capital
+    - missile_capital
+    - missile_capital
+    - jump_drive_xxl
+    - armor_repairer_xl
+    - damage_control
+    - adaptive_hardener
+    - command_link_offense
+    - sensor_booster
+    - tracking_computer
+    - armor_plate_xl
+    - armor_plate_xl
+    - armor_plate_xl
+    - hull_reinforcer_xl
+    - resist_coating_kin
+    - resist_coating_therm
+    - resist_coating_exp
+  rigs:
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+  bays:
+    fighter: 60
+
+# 芙蕾·标准
+- key: fit_fulei_std
+  shipType: fulei
+  modules:
+    - spore_sprayer_s
+    - spore_sprayer_s
+    - spore_sprayer_s
+    - afterburner_s
+    - armor_repairer_s
+    - adaptive_hardener
+    - armor_plate_s
+    - hull_reinforcer_s
+    - armor_plate_s
+  rigs:
+    - rig_armor_armor_layering_s
+    - rig_armor_armor_layering_s
+
+# 珂洛·标准
+- key: fit_keluo_std
+  shipType: keluo
+  modules:
+    - spore_sprayer_s
+    - spore_sprayer_s
+    - spore_sprayer_s
+    - spore_sprayer_s
+    - spore_sprayer_s
+    - spore_sprayer_s
+    - afterburner_s
+    - armor_repairer_s
+    - armor_plate_s
+    - hull_reinforcer_s
+    - armor_plate_s
+  rigs:
+    - rig_armor_armor_layering_s
+    - rig_armor_armor_layering_s
+
+# 黛薇娜·标准
+- key: fit_daiweina_std
+  shipType: daiweina
+  modules:
+    - spore_sprayer_m
+    - spore_sprayer_m
+    - spore_sprayer_m
+    - spore_sprayer_m
+    - afterburner_m
+    - armor_repairer_m
+    - devourer_m
+    - adaptive_hardener
+    - armor_plate_m
+    - hull_reinforcer_m
+    - armor_plate_m
+    - hull_reinforcer_m
+    - hull_reinforcer_m
+  rigs:
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+
+# 琳恩塔·标准
+- key: fit_linenta_std
+  shipType: linenta
+  modules:
+    - spore_sprayer_m
+    - spore_sprayer_m
+    - spore_sprayer_m
+    - spore_sprayer_m
+    - spore_sprayer_m
+    - spore_sprayer_m
+    - afterburner_m
+    - armor_repairer_m
+    - devourer_m
+    - adaptive_hardener
+    - armor_plate_m
+    - hull_reinforcer_m
+    - armor_plate_m
+    - hull_reinforcer_m
+    - hull_reinforcer_m
+  rigs:
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+
+# 葳拉希·标准
+- key: fit_weilaxi_std
+  shipType: weilaxi
+  modules:
+    - spine_launcher_l
+    - spine_launcher_l
+    - spine_launcher_l
+    - spine_launcher_l
+    - spine_launcher_l
+    - spine_launcher_l
+    - spine_launcher_l
+    - afterburner_l
+    - armor_repairer_l
+    - devourer_l
+    - adaptive_hardener
+    - damage_control
+    - armor_plate_l
+    - hull_reinforcer_l
+    - armor_plate_l
+    - hull_reinforcer_l
+    - hull_reinforcer_l
+    - inertial_stabilizer
+    - armor_plate_l
+  rigs:
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+
+# 索尔莫·标准
+- key: fit_suoermo_std
+  shipType: suoermo
+  modules:
+    - siege_cannon
+    - siege_cannon
+    - siege_cannon
+    - siege_cannon
+    - jump_drive_xl
+    - armor_repairer_xl
+    - damage_control
+    - adaptive_hardener
+    - command_link_offense
+    - armor_plate_xl
+    - armor_plate_xl
+    - armor_plate_xl
+    - hull_reinforcer_xl
+    - resist_coating_kin
+    - resist_coating_therm
+    - resist_coating_exp
+  rigs:
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+
+# 雅丝蒂娜·标准
+- key: fit_yasitina_std
+  shipType: yasitina
+  modules:
+    - superweapon
+    - missile_capital
+    - missile_capital
+    - missile_capital
+    - remote_armor_xl
+    - remote_armor_xl
+    - jump_drive_xxl
+    - armor_repairer_xl
+    - damage_control
+    - adaptive_hardener
+    - command_link_offense
+    - sensor_booster
+    - armor_plate_xl
+    - armor_plate_xl
+    - armor_plate_xl
+    - hull_reinforcer_xl
+    - resist_coating_kin
+    - resist_coating_therm
+    - resist_coating_exp
+    - resist_coating_cor
+  rigs:
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+
+# 妮拉·标准
+- key: fit_nila_std
+  shipType: nila
+  modules:
+    - missile_light
+    - missile_light
+    - afterburner_s
+    - armor_repairer_s
+    - adaptive_hardener
+    - armor_plate_s
+    - hull_reinforcer_s
+  rigs:
+    - rig_armor_armor_layering_s
+    - rig_armor_armor_layering_s
+
+# 蒂希·标准
+- key: fit_dixi_std
+  shipType: dixi
+  modules:
+    - missile_light
+    - missile_light
+    - missile_light
+    - missile_light
+    - missile_light
+    - afterburner_s
+    - armor_repairer_s
+    - adaptive_hardener
+    - armor_plate_s
+    - hull_reinforcer_s
+  rigs:
+    - rig_armor_armor_layering_s
+    - rig_armor_armor_layering_s
+
+# 茜莉亚·标准
+- key: fit_qianliya_std
+  shipType: qianliya
+  modules:
+    - missile_standard
+    - missile_standard
+    - missile_standard
+    - afterburner_m
+    - armor_repairer_m
+    - resonance_gland_m
+    - adaptive_hardener
+    - armor_plate_m
+    - hull_reinforcer_m
+    - armor_plate_m
+    - hull_reinforcer_m
+  rigs:
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+
+# 瑞洛恩·标准
+- key: fit_ruiluoen_std
+  shipType: ruiluoen
+  modules:
+    - missile_standard
+    - missile_standard
+    - missile_standard
+    - missile_standard
+    - missile_standard
+    - afterburner_m
+    - armor_repairer_m
+    - resonance_gland_m
+    - adaptive_hardener
+    - armor_plate_m
+    - hull_reinforcer_m
+    - armor_plate_m
+    - hull_reinforcer_m
+  rigs:
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+    - rig_armor_armor_layering_m
+
+# 珂莫娜·标准
+- key: fit_kemona_std
+  shipType: kemona
+  modules:
+    - missile_cruise
+    - missile_cruise
+    - missile_cruise
+    - missile_cruise
+    - missile_cruise
+    - missile_cruise
+    - afterburner_l
+    - armor_repairer_l
+    - resonance_gland_l
+    - adaptive_hardener
+    - damage_control
+    - armor_plate_l
+    - hull_reinforcer_l
+    - armor_plate_l
+    - hull_reinforcer_l
+    - hull_reinforcer_l
+    - inertial_stabilizer
+  rigs:
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+
+# 黛希亚·标准
+- key: fit_daixiya_std
+  shipType: daixiya
+  modules:
+    - remote_armor_xl
+    - remote_armor_xl
+    - missile_capital
+    - jump_drive_xl
+    - armor_repairer_xl
+    - damage_control
+    - adaptive_hardener
+    - command_link_offense
+    - sensor_booster
+    - armor_plate_xl
+    - armor_plate_xl
+    - armor_plate_xl
+    - hull_reinforcer_xl
+    - resist_coating_kin
+    - resist_coating_therm
+  rigs:
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+
+# 芙缇娅·标准
+- key: fit_futiya_std
+  shipType: futiya
+  modules:
+    - remote_armor_xl
+    - remote_armor_xl
+    - missile_capital
+    - missile_capital
+    - jump_drive_xxl
+    - armor_repairer_xl
+    - damage_control
+    - adaptive_hardener
+    - command_link_offense
+    - sensor_booster
+    - tracking_computer
+    - armor_plate_xl
+    - armor_plate_xl
+    - armor_plate_xl
+    - hull_reinforcer_xl
+    - resist_coating_kin
+    - resist_coating_therm
+    - resist_coating_exp
+  rigs:
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+
+# NS-01「静针」·标准
+- key: fit_ns_01_std
+  shipType: ns_01
+  modules:
+    - intrusion_link_s
+    - missile_light
+    - afterburner_s
+    - shield_booster_s
+    - coherent_cloak_s
+    - ecm_s
+    - shield_extender_s
+    - missile_guidance
+  rigs:
+    - rig_shield_shield_capacity_s
+    - rig_shield_shield_capacity_s
+
+# NS-02「蛛丝」·标准
+- key: fit_ns_02_std
+  shipType: ns_02
+  modules:
+    - intrusion_link_s
+    - missile_light
+    - missile_light
+    - missile_light
+    - missile_light
+    - afterburner_s
+    - shield_booster_s
+    - coherent_cloak_s
+    - shield_extender_s
+    - missile_guidance
+  rigs:
+    - rig_shield_shield_capacity_s
+    - rig_shield_shield_capacity_s
+
+# NS-03「暗格」·标准
+- key: fit_ns_03_std
+  shipType: ns_03
+  modules:
+    - intrusion_link_m
+    - missile_standard
+    - missile_standard
+    - afterburner_m
+    - shield_booster_m
+    - coherent_cloak_m
+    - ecm_m
+    - sensor_dampener
+    - shield_extender_m
+    - missile_guidance
+    - shield_extender_m
+  rigs:
+    - rig_shield_shield_capacity_m
+    - rig_shield_shield_capacity_m
+    - rig_shield_shield_capacity_m
+
+# NS-05「蔽星」·标准
+- key: fit_ns_05_std
+  shipType: ns_05
+  modules:
+    - intrusion_link_m
+    - missile_standard
+    - missile_standard
+    - missile_standard
+    - missile_standard
+    - afterburner_m
+    - shield_booster_m
+    - coherent_cloak_m
+    - ecm_m
+    - sensor_dampener
+    - shield_extender_m
+    - missile_guidance
+    - shield_extender_m
+    - hull_reinforcer_m
+  rigs:
+    - rig_shield_shield_capacity_m
+    - rig_shield_shield_capacity_m
+    - rig_shield_shield_capacity_m
+
+# NS-07「冥网」·标准
+- key: fit_ns_07_std
+  shipType: ns_07
+  modules:
+    - intrusion_link_l
+    - missile_cruise
+    - missile_cruise
+    - missile_cruise
+    - missile_cruise
+    - missile_cruise
+    - afterburner_l
+    - shield_booster_l
+    - coherent_cloak_l
+    - ecm_l
+    - sensor_dampener
+    - adaptive_hardener
+    - shield_extender_l
+    - missile_guidance
+    - shield_extender_l
+    - hull_reinforcer_l
+    - missile_guidance
+  rigs:
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+
+# NS-10「蚀界」·标准
+- key: fit_ns_10_std
+  shipType: ns_10
+  modules:
+    - siege_cannon
+    - siege_cannon
+    - siege_cannon
+    - siege_cannon
+    - jump_drive_xl
+    - shield_booster_xl
+    - damage_control
+    - adaptive_hardener
+    - command_link_offense
+    - sensor_booster
+    - shield_extender_xl
+    - shield_extender_xl
+    - shield_extender_xl
+    - hull_reinforcer_xl
+    - resist_coating_kin
+    - resist_coating_therm
+  rigs:
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+
+# NS-20「归寂」·标准
+- key: fit_ns_20_std
+  shipType: ns_20
+  modules:
+    - superweapon
+    - missile_capital
+    - missile_capital
+    - missile_capital
+    - remote_armor_xl
+    - jump_drive_xxl
+    - shield_booster_xl
+    - damage_control
+    - adaptive_hardener
+    - command_link_offense
+    - sensor_booster
+    - tracking_computer
+    - shield_extender_xl
+    - shield_extender_xl
+    - shield_extender_xl
+    - hull_reinforcer_xl
+    - resist_coating_kin
+    - resist_coating_therm
+    - resist_coating_exp
+  rigs:
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+
+# NA-01「游弋」·标准
+- key: fit_na_01_std
+  shipType: na_01
+  modules:
+    - missile_light
+    - missile_light
+    - missile_light
+    - afterburner_s
+    - shield_booster_s
+    - adaptive_hardener
+    - shield_extender_s
+    - missile_guidance
+  rigs:
+    - rig_shield_shield_capacity_s
+    - rig_shield_shield_capacity_s
+
+# NA-02「蜂鸣」·标准
+- key: fit_na_02_std
+  shipType: na_02
+  modules:
+    - missile_light
+    - missile_light
+    - missile_light
+    - missile_light
+    - missile_light
+    - missile_light
+    - afterburner_s
+    - shield_booster_s
+    - shield_extender_s
+    - missile_guidance
+  rigs:
+    - rig_shield_shield_capacity_s
+    - rig_shield_shield_capacity_s
+
+# NA-03「阵列」·标准
+- key: fit_na_03_std
+  shipType: na_03
+  modules:
+    - missile_standard
+    - missile_standard
+    - missile_standard
+    - missile_standard
+    - afterburner_m
+    - shield_booster_m
+    - adaptive_hardener
+    - damage_control
+    - shield_extender_m
+    - missile_guidance
+    - shield_extender_m
+  rigs:
+    - rig_shield_shield_capacity_m
+    - rig_shield_shield_capacity_m
+    - rig_shield_shield_capacity_m
+  bays:
+    na_u1: 1
+    na_u2: 1
+
+# NA-05「回响」·标准
+- key: fit_na_05_std
+  shipType: na_05
+  modules:
+    - missile_standard
+    - missile_standard
+    - missile_standard
+    - missile_standard
+    - missile_standard
+    - missile_standard
+    - afterburner_m
+    - shield_booster_m
+    - adaptive_hardener
+    - damage_control
+    - shield_extender_m
+    - missile_guidance
+    - shield_extender_m
+    - hull_reinforcer_m
+  rigs:
+    - rig_shield_shield_capacity_m
+    - rig_shield_shield_capacity_m
+    - rig_shield_shield_capacity_m
+  bays:
+    na_u1: 2
+    na_u2: 1
+
+# NA-07「穹棱」·标准
+- key: fit_na_07_std
+  shipType: na_07
+  modules:
+    - long_cruise_l
+    - long_cruise_l
+    - long_cruise_l
+    - long_cruise_l
+    - long_cruise_l
+    - long_cruise_l
+    - long_cruise_l
+    - afterburner_l
+    - shield_booster_l
+    - adaptive_hardener
+    - damage_control
+    - tracking_computer
+    - shield_extender_l
+    - missile_guidance
+    - shield_extender_l
+    - hull_reinforcer_l
+  rigs:
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+  bays:
+    na_u1: 2
+    na_u2: 2
+
+# NA-10「母机」·标准
+- key: fit_na_10_std
+  shipType: na_10
+  modules:
+    - remote_shield_xl
+    - remote_shield_xl
+    - long_cruise_xl
+    - long_cruise_xl
+    - jump_drive_xl
+    - shield_booster_xl
+    - damage_control
+    - adaptive_hardener
+    - command_link_offense
+    - sensor_booster
+    - shield_extender_xl
+    - shield_extender_xl
+    - shield_extender_xl
+    - hull_reinforcer_xl
+    - resist_coating_kin
+    - resist_coating_therm
+  rigs:
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+  bays:
+    fighter: 30
+    na_u1: 5
+    na_u2: 5
+
+# NA-20「天阵」·标准
+- key: fit_na_20_std
+  shipType: na_20
+  modules:
+    - remote_shield_xl
+    - remote_shield_xl
+    - long_cruise_xl
+    - long_cruise_xl
+    - long_cruise_xl
+    - jump_drive_xxl
+    - shield_booster_xl
+    - damage_control
+    - adaptive_hardener
+    - command_link_offense
+    - sensor_booster
+    - tracking_computer
+    - shield_extender_xl
+    - shield_extender_xl
+    - shield_extender_xl
+    - hull_reinforcer_xl
+    - resist_coating_kin
+    - resist_coating_therm
+    - resist_coating_exp
+  rigs:
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+  bays:
+    fighter: 60
+    na_u1: 10
+    na_u2: 10
+
+# 慈光·标准
+- key: fit_ciguang_std
+  shipType: ciguang
+  modules:
+    - remote_shield_l
+    - remote_shield_l
+    - remote_shield_l
+    - remote_shield_l
+    - lance_beam_l
+    - lance_beam_l
+    - afterburner_l
+    - shield_booster_l
+    - shield_overcharger_l
+    - adaptive_hardener
+    - damage_control
+    - tracking_computer
+    - shield_extender_l
+    - energy_focuser
+    - shield_extender_l
+    - hull_reinforcer_l
+    - energy_focuser
+  rigs:
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+
+# 固本·标准
+- key: fit_guben_std
+  shipType: guben
+  modules:
+    - remote_armor_l
+    - remote_armor_l
+    - remote_armor_l
+    - remote_armor_l
+    - rapid_gun_l
+    - afterburner_l
+    - armor_repairer_l
+    - adaptive_hardener
+    - damage_control
+    - tracking_computer
+    - sensor_booster
+    - armor_plate_l
+    - kinetic_loader
+    - armor_plate_l
+    - hull_reinforcer_l
+    - kinetic_loader
+    - inertial_stabilizer
+  rigs:
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+  bays:
+    deploy_repair_platform: 3
+    deploy_point_defense: 2
+
+# 索薇娜·标准
+- key: fit_suoweina_std
+  shipType: suoweina
+  modules:
+    - remote_armor_l
+    - remote_armor_l
+    - remote_armor_l
+    - remote_armor_l
+    - spine_launcher_l
+    - spine_launcher_l
+    - afterburner_l
+    - armor_repairer_l
+    - devourer_l
+    - adaptive_hardener
+    - damage_control
+    - armor_plate_l
+    - hull_reinforcer_l
+    - armor_plate_l
+    - hull_reinforcer_l
+    - hull_reinforcer_l
+    - inertial_stabilizer
+    - armor_plate_l
+  rigs:
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+    - rig_armor_armor_layering_l
+
+# NS-07X「夜幕」·标准
+- key: fit_ns_07x_std
+  shipType: ns_07x
+  modules:
+    - intrusion_link_l
+    - missile_torpedo
+    - missile_torpedo
+    - missile_torpedo
+    - missile_torpedo
+    - missile_torpedo
+    - afterburner_l
+    - shield_booster_l
+    - coherent_cloak_l
+    - ecm_l
+    - adaptive_hardener
+    - damage_control
+    - shield_extender_l
+    - missile_guidance
+    - shield_extender_l
+    - hull_reinforcer_l
+    - missile_guidance
+  rigs:
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+    - rig_shield_shield_capacity_l
+
+# NA-U1「工蜂」·标准
+- key: fit_na_u1_std
+  shipType: na_u1
+  modules:
+    - missile_light
+    - missile_light
+    - missile_light
+    - afterburner_s
+    - damage_control
+    - shield_extender_s
+    - shield_extender_s
+
+# NA-U2「尖兵」·标准
+- key: fit_na_u2_std
+  shipType: na_u2
+  modules:
+    - missile_light
+    - missile_light
+    - missile_light
+    - microwarp_s
+    - warp_scrambler
+    - webifier
+    - shield_extender_s
+    - inertial_stabilizer

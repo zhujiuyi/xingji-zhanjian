@@ -17,7 +17,7 @@ import type { Send } from '../../state/inventory';
 
 // —— 装配窗口的计算部分（M1 计划任务 14）。校验和属性一律调用 shared 的 validateFitting / fittingStats，与服务端裁决同一份代码 ——
 
-export const SLOT_NAME: Record<SlotKind, string> = { weapon: '武器槽', active: '主动槽', passive: '被动槽', rig: '改装件槽' };
+export const SLOT_NAME: Record<SlotKind | 'bay', string> = { weapon: '武器槽', active: '主动槽', passive: '被动槽', rig: '改装件槽', bay: '舱位' };
 const CLASS_NAME: Record<string, string> = { frigate: '护卫舰', destroyer: '驱逐舰', cruiser: '巡洋舰' };
 
 export const slotKey = (s: SlotRef): string => `${s.kind}:${s.index}`;
@@ -107,6 +107,8 @@ export function slotReasons(ship: ShipType, slots: FittedSlots, moduleKey: strin
 export function firstFreeSlot(ship: ShipType, slots: FittedSlots, moduleKey: string, pack: ConfigPack): { slot: SlotRef } | { reason: string } {
   const m = pack.modules[moduleKey];
   if (!m) return { reason: '这不是可以装配的模块' };
+  // 无人机、舰载机、部署件放在舱位里，不占槽位（M4 任务 4）
+  if (m.slotType === 'bay') return { reason: '舱位物品不装在槽位里' };
   const list = slots[m.slotType] ?? [];
   if (!list.length) return { reason: `这艘船没有${SLOT_NAME[m.slotType]}` };
   let reason: string | null = null;

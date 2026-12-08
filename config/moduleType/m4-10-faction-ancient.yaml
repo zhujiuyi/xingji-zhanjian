@@ -1,0 +1,417 @@
+# M4 任务 4c 由 tools/src/genM4Equipment.ts 生成，此后为权威数据（重新生成会覆盖手工改动）。
+# 派系装备变体（3.5，势力商店出售，不制造）与远古科技型（3.7）
+# 数值暂定：《舰船装配与战斗设计》3.2、3.5、3.7、5.4～5.12；目标价《技能与配方全表》2.3。
+# mechanics = 模拟里还没实现的机制（任务 4d），界面标“后续版本”。
+# 
+# 铁冠型大型长管炮：铁冠派派系变体：只限效忠xuanqiong的角色使用，势力商店出售（不制造）
+- key: tieguan_long_gun_l
+  family: turret
+  size: L
+  slotType: weapon
+  grade: faction
+  upgradeOf: long_gun_l
+  basePrice: 450000
+  cpu: 47
+  power: 1265
+  cycleTime: 12
+  energyCost: 0
+  damage:
+    kin: 771.8
+    therm: 0
+    exp: 330.8
+    cor: 0
+  optimal: 48000
+  falloff: 24000
+  tracking: 0.012
+  weaponSig: 400
+  requiredSkills:
+    - skill: large_weapons
+      level: 1
+  faction: xuanqiong
+  sect: 铁冠派
+  icon: 铁冠型大型长管炮
+
+# 守成型中型装甲板：守成派派系变体：只限效忠xuanqiong的角色使用，势力商店出售（不制造）
+- key: shoucheng_armor_plate_m
+  family: armorPlate
+  size: M
+  slotType: passive
+  grade: faction
+  upgradeOf: armor_plate_m
+  basePrice: 90000
+  cpu: 20
+  power: 100
+  modifiers:
+    - attr: armorHp
+      op: add
+      value: 1050
+    - attr: mass
+      op: add
+      value: 1200
+  faction: xuanqiong
+  sect: 守成派
+  icon: 守成型装甲板
+
+# 溯源型破译模块：溯源派派系变体：只限效忠xuanqiong的角色使用，势力商店出售（不制造）
+- key: suyuan_hacking_module
+  family: hackingModule
+  size: U
+  slotType: active
+  grade: faction
+  upgradeOf: hacking_module
+  basePrice: 60000
+  cpu: 20
+  power: 1
+  cycleTime: 5
+  energyCost: 10
+  requiredSkills:
+    - skill: data_hacking
+      level: 1
+  faction: xuanqiong
+  sect: 溯源派
+  mechanics:
+    - hacking
+  params:
+    extraAttempts: 0
+    timeLimitS: 126
+  icon: 溯源型破译模块
+
+# 圣辉型中型射线光炮：圣辉学派派系变体：只限效忠yaoguang的角色使用，势力商店出售（不制造）
+- key: shenghui_beam_laser_m
+  family: turret
+  size: M
+  slotType: weapon
+  grade: faction
+  upgradeOf: beam_laser_m
+  basePrice: 90000
+  cpu: 28
+  power: 138
+  cycleTime: 8
+  energyCost: 40
+  damage:
+    kin: 0
+    therm: 288
+    exp: 0
+    cor: 0
+  optimal: 31500
+  falloff: 8400
+  tracking: 0.033
+  weaponSig: 125
+  requiredSkills:
+    - skill: medium_weapons
+      level: 1
+  faction: yaoguang
+  sect: 圣辉学派
+  icon: 圣辉型射线光炮
+
+# 共和型中型护盾扩展器：共和派派系变体：只限效忠yaoguang的角色使用，势力商店出售（不制造）
+- key: gonghe_shield_extender_m
+  family: shieldExtender
+  size: M
+  slotType: passive
+  grade: faction
+  upgradeOf: shield_extender_m
+  basePrice: 90000
+  cpu: 30
+  power: 80
+  modifiers:
+    - attr: shieldHp
+      op: add
+      value: 1050
+    - attr: signature
+      op: add
+      value: 10
+  faction: yaoguang
+  sect: 共和派
+  icon: 共和型护盾扩展器
+
+# 世家型火控计算机：世家派派系变体：只限效忠yaoguang的角色使用，势力商店出售（不制造）
+- key: shijia_tracking_computer
+  family: trackingComputer
+  size: U
+  slotType: active
+  grade: faction
+  upgradeOf: tracking_computer
+  basePrice: 60000
+  cpu: 25
+  power: 2
+  cycleTime: 10
+  energyCost: 8
+  modifiers:
+    - attr: weaponTracking:S
+      op: pct
+      value: 15.8
+    - attr: weaponTracking:M
+      op: pct
+      value: 15.8
+    - attr: weaponTracking:L
+      op: pct
+      value: 15.8
+    - attr: weaponTracking:XL
+      op: pct
+      value: 15.8
+  requiredSkills:
+    - skill: electronics
+      level: 1
+  faction: yaoguang
+  sect: 世家派
+  mechanics:
+    - weaponRange
+  params:
+    weaponRange: 15
+  icon: 世家型火控计算机
+
+# 瑟娜赫型中型孢酸喷射器：瑟娜赫母巢派系变体：只限效忠oseria的角色使用，势力商店出售（不制造）
+- key: senach_spore_sprayer_m
+  family: turret
+  size: M
+  slotType: weapon
+  grade: faction
+  upgradeOf: spore_sprayer_m
+  basePrice: 135000
+  cpu: 25
+  power: 110
+  cycleTime: 4
+  energyCost: 0
+  damage:
+    kin: 0
+    therm: 0
+    exp: 0
+    cor: 207.9
+  optimal: 2000
+  falloff: 6000
+  tracking: 0.132
+  weaponSig: 125
+  requiredSkills:
+    - skill: medium_weapons
+      level: 1
+    - skill: symbiotic_hull
+      level: 3
+  faction: oseria
+  sect: 瑟娜赫母巢
+  mechanics:
+    - corrosion
+  params:
+    biomassPerShot: 1
+  icon: 瑟娜赫型孢酸喷射器
+
+# 欧鲁型中型远程装甲修复器：欧鲁母巢派系变体：只限效忠oseria的角色使用，势力商店出售（不制造）
+- key: oulu_remote_armor_m
+  family: remoteArmor
+  size: M
+  slotType: weapon
+  grade: faction
+  upgradeOf: remote_armor_m
+  basePrice: 90000
+  cpu: 30
+  power: 110
+  cycleTime: 6
+  energyCost: 80
+  requiredSkills:
+    - skill: remote_repair
+      level: 1
+  faction: oseria
+  sect: 欧鲁母巢
+  mechanics:
+    - remoteRepair
+  params:
+    armorRepair: 315
+    optimal: 15000
+    falloff: 8000
+  icon: 欧鲁型远程装甲修复器
+
+# 卡莫斯型中型推进加力器：卡莫斯母巢派系变体：只限效忠oseria的角色使用，势力商店出售（不制造）
+- key: kamos_afterburner_m
+  family: afterburner
+  size: M
+  slotType: active
+  grade: faction
+  upgradeOf: afterburner_m
+  basePrice: 90000
+  cpu: 25
+  power: 60
+  cycleTime: 10
+  energyCost: 45
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 126
+  limitGroup: propulsion
+  faction: oseria
+  sect: 卡莫斯母巢
+  icon: 卡莫斯型推进加力器
+
+# 守护型自适应抗性增幅器：守护协议派系变体：只限效忠nomos的角色使用，势力商店出售（不制造）
+- key: guardian_adaptive_hardener
+  family: adaptiveHardener
+  size: U
+  slotType: active
+  grade: faction
+  upgradeOf: adaptive_hardener
+  basePrice: 60000
+  cpu: 30
+  power: 1
+  cycleTime: 10
+  energyCost: 10
+  faction: nomos
+  sect: 守护协议
+  mechanics:
+    - resist
+  params:
+    resistAll: 15.8
+  icon: 守护型自适应抗性增幅器
+
+# 重织型短程跃迁抑制器：重织协议派系变体：只限效忠nomos的角色使用，势力商店出售（不制造）
+- key: reweave_warp_scrambler
+  family: warpScrambler
+  size: U
+  slotType: active
+  grade: faction
+  upgradeOf: warp_scrambler
+  basePrice: 60000
+  cpu: 30
+  power: 1
+  cycleTime: 5
+  energyCost: 5
+  requiredSkills:
+    - skill: interdiction
+      level: 1
+  faction: nomos
+  sect: 重织协议
+  mechanics:
+    - warpDisrupt
+  params:
+    range: 9450
+    strength: 2
+  icon: 重织型短程跃迁抑制器
+
+# 追问型探针发射器：追问协议派系变体：只限效忠nomos的角色使用，势力商店出售（不制造）
+- key: inquiry_probe_launcher
+  family: probeLauncher
+  size: U
+  slotType: weapon
+  grade: faction
+  upgradeOf: probe_launcher
+  basePrice: 60000
+  cpu: 20
+  power: 1
+  cycleTime: 5
+  energyCost: 5
+  requiredSkills:
+    - skill: astrometrics
+      level: 1
+  faction: nomos
+  sect: 追问协议
+  mechanics:
+    - probes
+  params:
+    launcherMult: 1.05
+    maxProbes: 8
+  icon: 追问型探针发射器
+
+# 远古科技型中型护盾回充器：远古科技型：每次回充附带 5% 全抗 10 s
+- key: shield_booster_m_anc
+  family: shieldBooster
+  size: M
+  slotType: active
+  grade: anc
+  targetPrice: 3000000
+  cpu: 44
+  power: 75
+  cycleTime: 4
+  energyCost: 80
+  requiredSkills:
+    - skill: shield_engineering
+      level: 5
+  mechanics:
+    - selfRepair
+    - ancientUnique
+  params:
+    shieldRepair: 216
+    uniqueResistAllPct: 5
+    uniqueResistS: 10
+  icon: 护盾回充器_中型
+
+# 远古科技型中型装甲修复器：远古科技型：每次修复额外 +10%（独特效果）
+- key: armor_repairer_m_anc
+  family: armorRepairer
+  size: M
+  slotType: active
+  grade: anc
+  targetPrice: 3000000
+  cpu: 38
+  power: 113
+  cycleTime: 10
+  energyCost: 120
+  requiredSkills:
+    - skill: armor_engineering
+      level: 5
+  mechanics:
+    - selfRepair
+    - ancientUnique
+  params:
+    armorRepair: 472.5
+    uniqueRepairBonusPct: 10
+  icon: 装甲修复器_中型
+
+# 远古科技型中型速射炮：远古科技型：每 10 次命中有一次伤害翻倍
+- key: rapid_gun_m_anc
+  family: turret
+  size: M
+  slotType: weapon
+  grade: anc
+  targetPrice: 3000000
+  cpu: 31
+  power: 138
+  cycleTime: 4
+  energyCost: 0
+  damage:
+    kin: 170.1
+    therm: 0
+    exp: 72.9
+    cor: 0
+  optimal: 3000
+  falloff: 12000
+  tracking: 0.132
+  weaponSig: 125
+  requiredSkills:
+    - skill: medium_weapons
+      level: 5
+    - skill: kinetic_weapons
+      level: 5
+  mechanics:
+    - ancientUnique
+  params:
+    uniqueDoubleEvery: 10
+  icon: 速射炮_中型
+
+# 远古科技型中型脉冲光炮：远古科技型：每 10 次命中有一次伤害翻倍
+- key: pulse_laser_m_anc
+  family: turret
+  size: M
+  slotType: weapon
+  grade: anc
+  targetPrice: 3000000
+  cpu: 33
+  power: 145
+  cycleTime: 4
+  energyCost: 15
+  damage:
+    kin: 0
+    therm: 218.7
+    exp: 0
+    cor: 0
+  optimal: 8000
+  falloff: 4000
+  tracking: 0.099
+  weaponSig: 125
+  requiredSkills:
+    - skill: medium_weapons
+      level: 5
+    - skill: energy_weapons
+      level: 5
+  mechanics:
+    - ancientUnique
+  params:
+    uniqueDoubleEvery: 10
+  icon: 脉冲光炮_中型

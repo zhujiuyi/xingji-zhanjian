@@ -1,0 +1,20 @@
+# 技能书定价规则（《成长、探索与 PvE 设计》1.5，暂定）。每个技能派生一本技能书：
+#   物品 key = keyPrefix + 技能 key，物品分类 skillbook，中文名 = 技能名 + nameSuffix，图标 = 技能书_<大类中文名>。
+# 游戏币价格走回收代码 S05；势力路线技能书在势力商店用可用贡献兑换。
+keyPrefix: skillbook_
+nameSuffix: 技能书
+# 体积（m³）：规格没写，按蓝图原件同量取 0.01（暂定）
+volume: 0.01
+# 通用技能：按 D 从小到大取第一档 maxDifficulty ≥ D 的规则，价格 = D × perDifficulty
+general:
+  - { maxDifficulty: 5, currency: coins, perDifficulty: 3000, sale: anyStation }
+  - { maxDifficulty: 16, currency: coins, perDifficulty: 30000, sale: coreAndWanxiang }
+# 势力路线技能（SkillDef.faction 有值）：D × 200 可用贡献，势力商店，需公民
+faction: { currency: contribution, perDifficulty: 200, sale: factionShop, minRank: 1 }
+# 个别技能的固定价格：远古学、遗物逆向学 70 万游戏币，势力商店或万象港，需勋士（爵位级 2）
+overrides:
+  archaeology: { currency: coins, price: 700000, sale: factionShopOrWanxiang, minRank: 2 }
+  reverse_engineering: { currency: coins, price: 700000, sale: factionShopOrWanxiang, minRank: 2 }
+# 用贡献兑换的技能书作为物品的基准价（整币）= 贡献价 × 这个折算率。
+# 依据《经济与产业设计》9.3：中期玩家做任务约 200 币/点贡献。
+contributionCoinRate: 200

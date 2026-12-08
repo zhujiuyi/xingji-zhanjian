@@ -1,0 +1,121 @@
+# 曜光联邦故事线（StoryChapterDef；《故事线任务脚本》第 2 章）。地点类型和字段说明见 xuanqiong.yaml 文件头。
+# 第 1 章的勘测、侦测、取回依赖探索（M4b），M4a 用“前往并停留”代替（simplified，文本带标注）；正式目标参数保留在 params。
+
+- key: yaoguang_1
+  faction: yaoguang
+  chapter: 1
+  title: 初光
+  unlockRank: 1
+  agent: 学院导师 林照
+  agentLocation: newbie
+  titleReward: 初光学子
+  tasks:
+    - index: 1
+      template: survey
+      goal: 扫描初光周边 2 个星系
+      location: newbieAdjacent
+      line: '“学院的第一堂课是看。”'
+      params: { systems: 2, area: newbieAdjacent }
+      simplified: true
+      simplifiedGoal: 前往初光周边星系的观测点并停留 60 秒（简化目标：正式的全向扫描勘测在后续版本开放）
+      simplifiedStayS: 60
+    - index: 2
+      template: detect
+      goal: 定位一处数据站点
+      location: core
+      line: '“数据会藏起来，你要学会找。”'
+      params: { signalTier: 1, band: cyan }
+      simplified: true
+      simplifiedGoal: 前往学院标记的数据站点坐标并停留 60 秒（简化目标：正式的探针定位在后续版本开放）
+      simplifiedStayS: 60
+    - index: 3
+      template: retrieve
+      goal: 取回站点里的遗迹数据
+      location: core
+      line: '“小心，别把容器弄坏。”'
+      params: { siteKind: data, itemName: 遗迹数据 }
+      simplified: true
+      simplifiedGoal: 前往数据站点的容器旁停留 90 秒，下载遗迹数据（简化目标：正式的频谱解码在后续版本开放）
+      simplifiedStayS: 90
+    - index: 4
+      template: clear
+      goal: 清掉骚扰学院船只的无旗者
+      location: coreEdge
+      line: '“学者也需要会开炮。”'
+      params: { waves: 2, enemy: unflagged, targetName: 骚扰学院船只的无旗者 }
+    - index: 5
+      template: supply
+      goal: 把数据送回学院
+      location: newbie
+      line: '“交上去，你就是联邦的公民了。”'
+      params: { cargoName: 遗迹数据, from: core }
+
+- key: yaoguang_2
+  faction: yaoguang
+  chapter: 2
+  title: 光之边界
+  unlockRank: 2
+  agent: 边境科研站站长 温叙白
+  agentLocation: borderFief
+  titleReward: 边界守望者
+  later: true
+  tasks:
+    - { index: 1, template: detect, goal: 定位失联科研站的信号, location: borderFief, line: '“科研站三天没有回话。”' }
+    - { index: 2, template: escort, goal: 护送学者前往科研站, location: borderFief, line: '“他们坚持要亲自去。”' }
+    - { index: 3, template: clear, goal: 清掉占领科研站的荒巢, location: borderFief, line: '“站里的灯还亮着，但不是我们的人在开。”' }
+    - { index: 4, template: retrieve, goal: 取回科研站的观测记录, location: borderFief, line: '“记录里有他们最后看到的东西。”' }
+    - { index: 5, template: defend, goal: 守住科研站，等撤离船到达, location: borderFief, line: '“它们又来了。”' }
+
+- key: yaoguang_3
+  faction: yaoguang
+  chapter: 3
+  title: 先行者
+  unlockRank: 3
+  agent: 学士 林照
+  agentLocation: capital
+  titleReward: 先行者的见证人
+  later: true
+  tasks:
+    - { index: 1, template: detect, goal: 定位信徒最后进入的遗迹站点, location: nearWild, line: '“他们说织星者在召唤他们。”' }
+    - { index: 2, template: clear, goal: 清掉遗迹外的守墓者, location: nearWild, line: '“守墓者不分信徒和学者。”' }
+    - { index: 3, template: retrieve, goal: 取回信徒留下的记录仪, location: nearWild, line: '“记录仪还在工作。”' }
+    - { index: 4, template: survey, goal: 按记录仪的坐标扫描 3 个星系, location: deepWild, line: '“他们去了更远的地方。”' }
+    - { index: 5, template: escort, goal: 护送找到的幸存者回联邦, location: core, line: '“不是所有人都想回来。”' }
+
+- key: yaoguang_4
+  faction: yaoguang
+  chapter: 4
+  title: 议会之夜
+  unlockRank: 4
+  agent: 议长 顾言章的秘书
+  agentLocation: capital
+  titleReward: 议会的证人
+  later: true
+  tasks:
+    - { index: 1, template: escort, goal: 护送证人去首都, location: capital, line: '“证人活着到昭明，投票才有意义。”' }
+    - { index: 2, template: pursue, goal: 追捕伪造证据的情报贩子, location: wanxiangNear, line: '“有人花了很多钱买一个谎言。”' }
+    - index: 3
+      template: retrieve
+      goal: 选择：把真证据交给共和派，或交给世家派换取政治承诺
+      location: capital
+      line: '“真相值多少，取决于交给谁。”'
+      branch:
+        - { key: republic, text: 交给共和派 }
+        - { key: clans, text: 交给世家派换取政治承诺 }
+    - { index: 4, template: defend, goal: 守住议会会场外围 4 波, location: capital, line: '“投票那晚，会场外不会安静。”' }
+
+- key: yaoguang_5
+  faction: yaoguang
+  chapter: 5
+  title: 升华之门
+  unlockRank: 5
+  agent: 大学士 林栖梧
+  agentLocation: capital
+  titleReward: 织纹之下
+  later: true
+  tasks:
+    - { index: 1, template: detect, goal: 定位短暂浮现的织星者巨构, location: deepWild, line: '“它只出现七十二小时。”' }
+    - { index: 2, template: clear, goal: 清掉巨构外围的守墓者, location: deepWild, line: '“门开着，守门的也醒着。”' }
+    - { index: 3, template: retrieve, goal: 取回巨构内部的织纹拓片, location: deepWild, line: '“拓片上的东西，我们只读得懂一行。”' }
+    - { index: 4, template: defend, goal: 守住圣辉学派的登陆点 5 波, location: deepWild, line: '“撑到它关上为止。”' }
+    - { index: 5, template: supply, goal: 把拓片送回学院, location: capital, line: '“这一行字，会让学院吵上一百年。”' }

@@ -18,17 +18,37 @@ import type {
   SiteTemplate,
   StationType,
 } from '@xj/shared/config/types';
-import { CLASS_MODULE_SIZE } from '@xj/shared/formulas/fitting';
+import { HARVEST_ONLY_FAMILIES, moduleSizeAllowed } from '@xj/shared/formulas/fitting';
 import type { StarMap } from '@xj/shared/world/starMap';
 import { computeMapVersion } from './mapgen/generate';
 import { loadMapGenParams } from './mapgen/params';
 import { validateStarMap } from './mapgen/validate';
 import { deriveBasePrices, MAX_PRICE_DEVIATION } from './recipes';
+import { applyM4Equipment } from './config/ships';
+import { readSkillConfig } from './config/skills';
+import { readM4Content } from './config/content';
 
 /** 物品体积（《经济与产业设计》7.1）：小 / 中型模块 5 / 10 m³，通用模块规格没写，取 5 m³；打包舰船按舰级。 */
-export const MODULE_VOLUME = { S: 5, M: 10, U: 5 } as const;
+export const MODULE_VOLUME = { S: 5, M: 10, U: 5, L: 25, XL: 1_000, XXL: 10_000 } as const;
 /** 打包舰船体积（7.1）：工业舰、采矿驳船 20,000 m³（M2 工程决定 6）。 */
-export const PACKAGED_SHIP_VOLUME: Record<ShipClassKey, number> = { frigate: 2_500, destroyer: 5_000, cruiser: 10_000, industrial: 20_000, mining: 20_000 };
+export const PACKAGED_SHIP_VOLUME: Record<ShipClassKey, number> = {
+  frigate: 2_500,
+  destroyer: 5_000,
+  cruiser: 10_000,
+  industrial: 20_000,
+  mining: 20_000,
+  // M4 任务 4（7.1）：战巡 15,000、战列 50,000、运输舰 20,000；货舰、旗舰级不能打包，只能开走——体积取一个装不进任何货舱的值
+  battlecruiser: 15_000,
+  battleship: 50_000,
+  transport: 20_000,
+  freighter: 1_000_000,
+  carrier: 1_300_000,
+  dreadnought: 1_300_000,
+  miningCapital: 1_300_000,
+  supercarrier: 10_000_000,
+  titan: 10_000_000,
+  capsule: 500,
+};
 /** 蓝图原件体积（M2 工程决定 4）。 */
 export const BLUEPRINT_VOLUME = 0.01;
 /** 密封货箱的物品 key（任务 8 运输委托）。 */
@@ -273,6 +293,17 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   const recipeRows = readTable<RecipeDef>(configDir, 'recipe', (f) => !!opts.ignoreGenerated && f === 'generated.yaml');
   const npcMarketRows = readTable<NpcMarketEntry>(configDir, 'npcMarket');
   const names = (parse(readFileSync(join(configDir, 'names.zh.yaml'), 'utf8')) ?? {}) as Record<string, string>;
+  // config/names/*.yaml：分文件的中文名（M4 任务 4 起；与 names.zh.yaml 合并，key 不能重复）
+  const namesDir = join(configDir, 'names');
+  if (existsSync(namesDir)) {
+    for (const f of readdirSync(namesDir).filter((x) => x.endsWith('.yaml')).sort()) {
+      const extra = (parse(readFileSync(join(namesDir, f), 'utf8')) ?? {}) as Record<string, string>;
+      for (const [k, v] of Object.entries(extra)) {
+        if (names[k] !== undefined) throw new ConfigError(`names/${f}`, k, '中文名 key 重复');
+        names[k] = v;
+      }
+    }
+  }
 
   const shipTable = index(shipRows);
   const moduleTable = index(moduleRows);
@@ -326,12 +357,14 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     for (const m of fit.modules) {
       const mod = modules[m];
       if (!mod) throw new ConfigError(file, fit.key, `引用了不存在的 moduleType “${m}”`);
+      // 改装件写在 rigs、舱位物品写在 bays（M4 任务 4，tools/src/config/ships.ts 校验）
+      if (mod.slotType === 'rig' || mod.slotType === 'bay') throw new ConfigError(file, fit.key, `${m} 不能写在 modules 里（改装件写 rigs，舱位物品写 bays）`);
       count[mod.slotType]++;
-      // 通用尺寸（U）任何舰级都能装（M2 工程决定 6）
-      if (mod.size !== 'U' && mod.size !== CLASS_MODULE_SIZE[ship.class]) {
+      // 通用尺寸（U）任何舰级都能装（M2 工程决定 6）；M4 舰体可额外允许尺寸（moduleSizes）
+      if (!moduleSizeAllowed(ship, mod)) {
         throw new ConfigError(file, fit.key, `模块 ${m} 的尺寸 ${mod.size} 不适合 ${ship.class}`);
       }
-      if (ship.harvestOnly && mod.slotType === 'weapon' && mod.family !== 'miner') {
+      if (ship.harvestOnly && mod.slotType === 'weapon' && !HARVEST_ONLY_FAMILIES.includes(mod.family)) {
         throw new ConfigError(file, fit.key, `采集船 ${ship.key} 的武器槽只能装采集器，不能装 ${m}`);
       }
       if (mod.limitGroup === 'propulsion' && ++propulsion > 1) throw new ConfigError(file, fit.key, '推进器限装 1 个');
@@ -488,6 +521,10 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   if (items[COURIER_CRATE_KEY]) throw new ConfigError('itemType', COURIER_CRATE_KEY, '与派生的密封货箱 key 重复');
   items[COURIER_CRATE_KEY] = { key: COURIER_CRATE_KEY, category: 'crate', volume: 0, basePrice: 0, stackable: false, icon: names[COURIER_CRATE_KEY] ?? '密封货箱', npcTrade: 'none', tradable: false };
   itemFile[COURIER_CRATE_KEY] = 'names.zh.yaml';
+  // ⑤ 技能、技能书（每个技能一本，作为物品追加）、训练点常数（M4 任务 2，tools/src/config/skills.ts）
+  const { skills, skillBooks, training } = readSkillConfig(configDir, { ships, items, itemFile, names });
+  // ⑥ 舰船与装备补齐的 M4 字段、标准装配的改装件和舱位、专属物品、植入体（M4 任务 4，tools/src/config/ships.ts）
+  applyM4Equipment(configDir, { ships, modules, fittings, items, itemFile, productFile, fittingFile: (k) => fileOf(fittingRows, k), names, skills });
 
   // —— NPC 商人表（工程决定 15）：经营方向由类别决定（矿石只收购，其余可买可卖；蓝图只挂卖档由任务 7 处理）——
   const npcMarket: Record<string, NpcMarketEntry> = {};
@@ -540,18 +577,15 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   const mapVersion = starMap.version;
   const military = readMilitary(configDir, ships);
   // M4 配置由任务 2（技能、技能书、训练点常数）和任务 3（任务、代理人、商店、势力常数、故事线、探索、军团）换成真实读取和校验
-  const skills: ConfigPack['skills'] = {};
-  const skillBooks: ConfigPack['skillBooks'] = {};
-  const training = {} as ConfigPack['training'];
-  const missionTemplates: ConfigPack['missionTemplates'] = {};
-  const missionConstants = {} as ConfigPack['missionConstants'];
-  const agentRules = {} as ConfigPack['agentRules'];
-  const factionShop: ConfigPack['factionShop'] = {};
-  const faction = {} as ConfigPack['faction'];
-  const storylines: ConfigPack['storylines'] = {};
-  const explorationSites: ConfigPack['explorationSites'] = {};
-  const signals = {} as ConfigPack['signals'];
-  const corp = {} as ConfigPack['corp'];
+  // 任务、代理人、势力常数、商店、故事线、教程链、探索、信号、军团（M4 任务 3，tools/src/config/content.ts）
+  const { missionTemplates, missionConstants, agentRules, factionShop, faction, storylines, explorationSites, signals, corp, tutorial, npcMessages } = readM4Content(configDir, {
+    items,
+    ships,
+    npcs,
+    skills,
+    skillBooks,
+    starMap,
+  });
   const body = {
     ships,
     modules,
@@ -578,6 +612,8 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     explorationSites,
     signals,
     corp,
+    tutorial,
+    npcMessages,
   };
   const version = createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 8);
   return { pack: { version, ...body }, starMap };

@@ -219,3 +219,6 @@ export interface SignalUpdatePayload {
   /** 正在扫描（探针），结果出来的时刻 */
   scanningUntil?: number | null;
 }
+
+/** 站点类型 → 频段（3.2） */
+export const SITE_BAND: Record<Exclude<SiteKind, 'anomaly' | 'mission'>, SignalBand> = { data: 'cyan', relic: 'gold', resource: 'green', combat: 'red', riftEntry: 'purple' };

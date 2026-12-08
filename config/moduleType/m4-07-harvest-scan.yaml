@@ -1,0 +1,691 @@
+# M4 任务 4c 由 tools/src/genM4Equipment.ts 生成，此后为权威数据（重新生成会覆盖手工改动）。
+# 采集与扫描：采矿器（改进、先进）、深层采矿器、采冰器、采气器、采矿强化器、探针发射器、舰载 / 货舱 / 舰船扫描器、破译模块、遗迹勘测模块
+# 数值暂定：《舰船装配与战斗设计》3.2、3.5、3.7、5.4～5.12；目标价《技能与配方全表》2.3。
+# mechanics = 模拟里还没实现的机制（任务 4d），界面标“后续版本”。
+# 
+# 改进型采矿器
+- key: miner_imp
+  family: miner
+  size: U
+  slotType: weapon
+  grade: imp
+  upgradeOf: miner_std
+  targetPrice: 200000
+  cpu: 26
+  power: 2
+  cycleTime: 60
+  energyCost: 0
+  harvest:
+    m3: 16
+    range: 10000
+  requiredSkills:
+    - skill: mining
+      level: 4
+  icon: 采矿器
+
+# 先进型采矿器
+- key: miner_adv
+  family: miner
+  size: U
+  slotType: weapon
+  grade: adv
+  upgradeOf: miner_imp
+  targetPrice: 1000000
+  cpu: 30
+  power: 2
+  cycleTime: 60
+  energyCost: 0
+  harvest:
+    m3: 19
+    range: 10000
+  requiredSkills:
+    - skill: mining
+      level: 5
+  icon: 采矿器
+
+# 深层采矿器：只能采稀有、极稀有矿石
+- key: deep_miner
+  family: miner
+  size: U
+  slotType: weapon
+  grade: std
+  targetPrice: 20000
+  cpu: 30
+  power: 3
+  cycleTime: 90
+  energyCost: 0
+  harvest:
+    m3: 8
+    range: 10000
+    kind: deep
+  requiredSkills:
+    - skill: deep_mining
+      level: 3
+  mechanics:
+    - harvestKind
+  icon: 深层采矿器
+
+# 改进型深层采矿器
+- key: deep_miner_imp
+  family: miner
+  size: U
+  slotType: weapon
+  grade: imp
+  upgradeOf: deep_miner
+  targetPrice: 200000
+  cpu: 32
+  power: 3
+  cycleTime: 90
+  energyCost: 0
+  harvest:
+    m3: 9
+    range: 10000
+    kind: deep
+  requiredSkills:
+    - skill: deep_mining
+      level: 4
+  mechanics:
+    - harvestKind
+  icon: 深层采矿器
+
+# 先进型深层采矿器
+- key: deep_miner_adv
+  family: miner
+  size: U
+  slotType: weapon
+  grade: adv
+  upgradeOf: deep_miner_imp
+  targetPrice: 1000000
+  cpu: 36
+  power: 3
+  cycleTime: 90
+  energyCost: 0
+  harvest:
+    m3: 10
+    range: 10000
+    kind: deep
+  requiredSkills:
+    - skill: deep_mining
+      level: 5
+  mechanics:
+    - harvestKind
+  icon: 深层采矿器
+
+# 采冰器：每循环 1 块冰（100 m³）
+- key: ice_harvester
+  family: miner
+  size: U
+  slotType: weapon
+  grade: std
+  targetPrice: 20000
+  cpu: 30
+  power: 3
+  cycleTime: 300
+  energyCost: 0
+  harvest:
+    m3: 100
+    range: 10000
+    kind: ice
+  requiredSkills:
+    - skill: ice_harvesting
+      level: 1
+  mechanics:
+    - harvestKind
+  icon: 采冰器
+
+# 改进型采冰器
+- key: ice_harvester_imp
+  family: miner
+  size: U
+  slotType: weapon
+  grade: imp
+  upgradeOf: ice_harvester
+  targetPrice: 200000
+  cpu: 32
+  power: 3
+  cycleTime: 300
+  energyCost: 0
+  harvest:
+    m3: 112
+    range: 10000
+    kind: ice
+  requiredSkills:
+    - skill: ice_harvesting
+      level: 3
+  mechanics:
+    - harvestKind
+  icon: 采冰器
+
+# 先进型采冰器
+- key: ice_harvester_adv
+  family: miner
+  size: U
+  slotType: weapon
+  grade: adv
+  upgradeOf: ice_harvester_imp
+  targetPrice: 1000000
+  cpu: 36
+  power: 3
+  cycleTime: 300
+  energyCost: 0
+  harvest:
+    m3: 125
+    range: 10000
+    kind: ice
+  requiredSkills:
+    - skill: ice_harvesting
+      level: 5
+  mechanics:
+    - harvestKind
+  icon: 采冰器
+
+# 采气器：每 30 秒 2 单位（10 m³）；改进型 3 单位
+- key: gas_harvester
+  family: miner
+  size: U
+  slotType: weapon
+  grade: std
+  targetPrice: 20000
+  cpu: 20
+  power: 2
+  cycleTime: 30
+  energyCost: 0
+  harvest:
+    m3: 10
+    range: 5000
+    kind: gas
+  requiredSkills:
+    - skill: gas_harvesting
+      level: 1
+  mechanics:
+    - harvestKind
+  icon: 采气器
+
+# 改进型采气器
+- key: gas_harvester_imp
+  family: miner
+  size: U
+  slotType: weapon
+  grade: imp
+  upgradeOf: gas_harvester
+  targetPrice: 200000
+  cpu: 21
+  power: 2
+  cycleTime: 30
+  energyCost: 0
+  harvest:
+    m3: 15
+    range: 5000
+    kind: gas
+  requiredSkills:
+    - skill: gas_harvesting
+      level: 3
+  mechanics:
+    - harvestKind
+  icon: 采气器
+
+# 先进型采气器
+- key: gas_harvester_adv
+  family: miner
+  size: U
+  slotType: weapon
+  grade: adv
+  upgradeOf: gas_harvester_imp
+  targetPrice: 1000000
+  cpu: 24
+  power: 2
+  cycleTime: 30
+  energyCost: 0
+  harvest:
+    m3: 17.5
+    range: 5000
+    kind: gas
+  requiredSkills:
+    - skill: gas_harvesting
+      level: 5
+  mechanics:
+    - harvestKind
+  icon: 采气器
+
+# 采矿强化器
+- key: mining_upgrade
+  family: miningUpgrade
+  size: U
+  slotType: passive
+  grade: std
+  targetPrice: 20000
+  cpu: 20
+  power: 1
+  modifiers:
+    - attr: harvestYield
+      op: pct
+      value: 5
+  requiredSkills:
+    - skill: mining
+      level: 1
+  mechanics:
+    - harvestYieldModule
+  icon: 采矿强化器
+
+# 改进型采矿强化器
+- key: mining_upgrade_imp
+  family: miningUpgrade
+  size: U
+  slotType: passive
+  grade: imp
+  upgradeOf: mining_upgrade
+  targetPrice: 200000
+  cpu: 21
+  power: 1
+  modifiers:
+    - attr: harvestYield
+      op: pct
+      value: 5.6
+  requiredSkills:
+    - skill: mining
+      level: 3
+  mechanics:
+    - harvestYieldModule
+  icon: 采矿强化器
+
+# 先进型采矿强化器
+- key: mining_upgrade_adv
+  family: miningUpgrade
+  size: U
+  slotType: passive
+  grade: adv
+  upgradeOf: mining_upgrade_imp
+  targetPrice: 1000000
+  cpu: 24
+  power: 1
+  modifiers:
+    - attr: harvestYield
+      op: pct
+      value: 6.3
+  requiredSkills:
+    - skill: mining
+      level: 5
+  mechanics:
+    - harvestYieldModule
+  icon: 采矿强化器
+
+# 探针发射器：发射器系数 标准 1.0 / 改进 1.1 / 先进 1.2（《成长、探索与 PvE 设计》3.2）；消耗扫描探针 scan_probe
+- key: probe_launcher
+  family: probeLauncher
+  size: U
+  slotType: weapon
+  grade: std
+  targetPrice: 20000
+  cpu: 20
+  power: 1
+  cycleTime: 5
+  energyCost: 5
+  requiredSkills:
+    - skill: astrometrics
+      level: 1
+  mechanics:
+    - probes
+  params:
+    launcherMult: 1
+    maxProbes: 8
+  icon: 探针发射器
+
+# 改进型探针发射器
+- key: probe_launcher_imp
+  family: probeLauncher
+  size: U
+  slotType: weapon
+  grade: imp
+  upgradeOf: probe_launcher
+  targetPrice: 200000
+  cpu: 21
+  power: 1
+  cycleTime: 5
+  energyCost: 5
+  requiredSkills:
+    - skill: astrometrics
+      level: 3
+  mechanics:
+    - probes
+  params:
+    launcherMult: 1.1
+    maxProbes: 8
+  icon: 探针发射器
+
+# 先进型探针发射器
+- key: probe_launcher_adv
+  family: probeLauncher
+  size: U
+  slotType: weapon
+  grade: adv
+  upgradeOf: probe_launcher_imp
+  targetPrice: 1000000
+  cpu: 24
+  power: 1
+  cycleTime: 5
+  energyCost: 5
+  requiredSkills:
+    - skill: astrometrics
+      level: 5
+  mechanics:
+    - probes
+  params:
+    launcherMult: 1.2
+    maxProbes: 8
+  icon: 探针发射器
+
+# 舰载扫描器
+- key: onboard_scanner
+  family: onboardScanner
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 10
+  power: 1
+  cycleTime: 5
+  energyCost: 5
+  mechanics:
+    - scan
+  params:
+    cooldownS: 10
+    maxRangeAu: 16
+  icon: 舰载扫描器
+
+# 改进型舰载扫描器
+- key: onboard_scanner_imp
+  family: onboardScanner
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: onboard_scanner
+  targetPrice: 200000
+  cpu: 11
+  power: 1
+  cycleTime: 5
+  energyCost: 5
+  requiredSkills:
+    - skill: astrometrics
+      level: 3
+  mechanics:
+    - scan
+  params:
+    cooldownS: 10
+    maxRangeAu: 16
+  icon: 舰载扫描器
+
+# 先进型舰载扫描器
+- key: onboard_scanner_adv
+  family: onboardScanner
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: onboard_scanner_imp
+  targetPrice: 1000000
+  cpu: 12
+  power: 1
+  cycleTime: 5
+  energyCost: 5
+  requiredSkills:
+    - skill: astrometrics
+      level: 5
+  mechanics:
+    - scan
+  params:
+    cooldownS: 10
+    maxRangeAu: 16
+  icon: 舰载扫描器
+
+# 货舱扫描器
+- key: cargo_scanner
+  family: cargoScanner
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 20
+  power: 1
+  cycleTime: 5
+  energyCost: 10
+  requiredSkills:
+    - skill: electronics
+      level: 1
+  mechanics:
+    - scan
+  params:
+    range: 15000
+  icon: 货舱扫描器
+
+# 改进型货舱扫描器
+- key: cargo_scanner_imp
+  family: cargoScanner
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: cargo_scanner
+  targetPrice: 200000
+  cpu: 21
+  power: 1
+  cycleTime: 5
+  energyCost: 10
+  requiredSkills:
+    - skill: electronics
+      level: 3
+  mechanics:
+    - scan
+  params:
+    range: 16800
+  icon: 货舱扫描器
+
+# 先进型货舱扫描器
+- key: cargo_scanner_adv
+  family: cargoScanner
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: cargo_scanner_imp
+  targetPrice: 1000000
+  cpu: 24
+  power: 1
+  cycleTime: 5
+  energyCost: 10
+  requiredSkills:
+    - skill: electronics
+      level: 5
+  mechanics:
+    - scan
+  params:
+    range: 18750
+  icon: 货舱扫描器
+
+# 舰船扫描器
+- key: ship_scanner
+  family: shipScanner
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 20
+  power: 1
+  cycleTime: 5
+  energyCost: 10
+  requiredSkills:
+    - skill: electronics
+      level: 1
+  mechanics:
+    - scan
+  params:
+    range: 20000
+  icon: 舰船扫描器
+
+# 改进型舰船扫描器
+- key: ship_scanner_imp
+  family: shipScanner
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: ship_scanner
+  targetPrice: 200000
+  cpu: 21
+  power: 1
+  cycleTime: 5
+  energyCost: 10
+  requiredSkills:
+    - skill: electronics
+      level: 3
+  mechanics:
+    - scan
+  params:
+    range: 22400
+  icon: 舰船扫描器
+
+# 先进型舰船扫描器
+- key: ship_scanner_adv
+  family: shipScanner
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: ship_scanner_imp
+  targetPrice: 1000000
+  cpu: 24
+  power: 1
+  cycleTime: 5
+  energyCost: 10
+  requiredSkills:
+    - skill: electronics
+      level: 5
+  mechanics:
+    - scan
+  params:
+    range: 25000
+  icon: 舰船扫描器
+
+# 破译模块：尝试次数 标准 +0 / 改进 +1 / 先进 +2（3.4）
+- key: hacking_module
+  family: hackingModule
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 20
+  power: 1
+  cycleTime: 5
+  energyCost: 10
+  requiredSkills:
+    - skill: data_hacking
+      level: 1
+  mechanics:
+    - hacking
+  params:
+    extraAttempts: 0
+    timeLimitS: 120
+  icon: 破译模块
+
+# 改进型破译模块
+- key: hacking_module_imp
+  family: hackingModule
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: hacking_module
+  targetPrice: 200000
+  cpu: 21
+  power: 1
+  cycleTime: 5
+  energyCost: 10
+  requiredSkills:
+    - skill: data_hacking
+      level: 3
+  mechanics:
+    - hacking
+  params:
+    extraAttempts: 1
+    timeLimitS: 120
+  icon: 破译模块
+
+# 先进型破译模块
+- key: hacking_module_adv
+  family: hackingModule
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: hacking_module_imp
+  targetPrice: 1000000
+  cpu: 24
+  power: 1
+  cycleTime: 5
+  energyCost: 10
+  requiredSkills:
+    - skill: data_hacking
+      level: 5
+  mechanics:
+    - hacking
+  params:
+    extraAttempts: 2
+    timeLimitS: 120
+  icon: 破译模块
+
+# 遗迹勘测模块：每次激活 3 次充能修复损坏格（3.5）；改进型、先进型步数预算另 +1 / +2（暂定）
+- key: relic_analyzer
+  family: relicAnalyzer
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 20
+  power: 1
+  cycleTime: 5
+  energyCost: 10
+  requiredSkills:
+    - skill: relic_restoration
+      level: 1
+  mechanics:
+    - relic
+  params:
+    chargesPerActivation: 3
+    extraSteps: 0
+  icon: 遗迹勘测模块
+
+# 改进型遗迹勘测模块
+- key: relic_analyzer_imp
+  family: relicAnalyzer
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: relic_analyzer
+  targetPrice: 200000
+  cpu: 21
+  power: 1
+  cycleTime: 5
+  energyCost: 10
+  requiredSkills:
+    - skill: relic_restoration
+      level: 3
+  mechanics:
+    - relic
+  params:
+    chargesPerActivation: 3
+    extraSteps: 1
+  icon: 遗迹勘测模块
+
+# 先进型遗迹勘测模块
+- key: relic_analyzer_adv
+  family: relicAnalyzer
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: relic_analyzer_imp
+  targetPrice: 1000000
+  cpu: 24
+  power: 1
+  cycleTime: 5
+  energyCost: 10
+  requiredSkills:
+    - skill: relic_restoration
+      level: 5
+  mechanics:
+    - relic
+  params:
+    chargesPerActivation: 3
+    extraSteps: 2
+  icon: 遗迹勘测模块

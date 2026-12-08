@@ -1,0 +1,40 @@
+# 任务通用常数（MissionConstants；《成长、探索与 PvE 设计》5.1～5.4，《NPC 与任务清单》4.1、4.2）。数值暂定，按文档取。
+# 时限（秒，下标 0 = 一阶）：30 / 45 / 60 / 90 / 120 分钟（4.1）
+timeLimitS: [1800, 2700, 3600, 5400, 7200]
+# 每阶基础奖励（5.3）：游戏币 0.5 万 / 2.5 万 / 7.5 万 / 35 万 / 100 万；贡献、训练点不打折
+rewards:
+  - { coins: 5000, contribution: 40, trainingPoints: 600 }
+  - { coins: 25000, contribution: 120, trainingPoints: 1200 }
+  - { coins: 75000, contribution: 320, trainingPoints: 2500 }
+  - { coins: 350000, contribution: 750, trainingPoints: 4000 }
+  - { coins: 1000000, contribution: 2000, trainingPoints: 10000 }
+# 类型系数（5.2，乘在游戏币上）；故事线按 1.0
+typeMult: { combat: 1.0, explore: 1.0, build: 0.9, transport: 0.8, mining: 0.8, story: 1.0 }
+# 限时内完成额外 +10%（5.3）
+onTimeBonus: 0.1
+# 无主区：游戏币 +50%，贡献 +20%（5.3）
+nullsecCoinBonus: 0.5
+nullsecContributionBonus: 0.2
+# 同时最多 5 个代理人任务；拒绝后 4 小时换新任务，每 4 小时第一次拒绝不扣部门声望（5.1）
+maxAgentMissions: 5
+declineCooldownS: 14400
+freeDeclineWindowS: 14400
+# 第一次做某种模板：额外训练点 1,000（不计周上限）、时限 ×2（4.2）
+firstTime: { trainingPoints: 1000, timeLimitMult: 2 }
+# 每日委托：3 个，全完成训练点 3,000、贡献 50 × (爵位级 + 1)（5.1）
+daily: { count: 3, trainingPoints: 3000, contributionPerRank: 50 }
+# 每周军令：15 个，训练点 5,000；贡献按爵位级（平民 0、公民 300 … 公爵 5,000）（5.1）
+weekly: { count: 15, trainingPoints: 5000, contributionByRank: [0, 300, 600, 1200, 2000, 3000, 4000, 5000] }
+# 距离：一、二阶 1～2 跳内，三阶以上不超过 5 跳（4.1）
+lowTierJumps: 2
+highTierJumps: 5
+# 能接的代理人阶（下标 = 爵位级，5.4）：平民一阶、公民一～二、勋士二～三、男爵三～四、子爵四、伯爵四～五、侯爵和公爵五
+tiersByRank:
+  - [1]
+  - [1, 2]
+  - [2, 3]
+  - [3, 4]
+  - [4]
+  - [4, 5]
+  - [5]
+  - [5]

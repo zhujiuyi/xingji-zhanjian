@@ -1,0 +1,66 @@
+# ⑦ 探索。《成长、探索与 PvE 设计》1.3 ⑦、3.2～3.6（数值暂定）。
+# 探测强度 P = 20 × (1 + 5% × 天体扫描) × (1 + 5% × 信号分析) × …：两个技能各自成一项相乘（3.2）。
+- key: astrometrics
+  name: 天体扫描
+  difficulty: 1
+  prerequisites: []
+  effects:
+    - { stat: scan.strength, op: pct, value: 5 }
+
+- key: probe_control
+  name: 探针精控
+  difficulty: 3
+  prerequisites: [{ skill: astrometrics, level: 3 }]
+  effects:
+    - { stat: scan.time, op: pct, value: -10 }
+
+- key: signal_analysis
+  name: 信号分析
+  difficulty: 4
+  prerequisites: [{ skill: astrometrics, level: 4 }]
+  effects:
+    - { stat: scan.strength, op: pct, value: 5 }
+  unlocks:
+    - { level: 3, text: 显示信号的疑似频段 }
+
+# 3.4：尝试次数 2 级、4 级各 +1；3 级开局揭示 1 位，5 级揭示 2 位（按等级查表）
+- key: data_hacking
+  name: 数据破译
+  difficulty: 3
+  prerequisites: [{ skill: astrometrics, level: 2 }]
+  effects:
+    - { stat: hacking.spectrumLevel, op: add, value: 1 }
+  unlocks:
+    - { level: 2, text: 频谱解码尝试次数 +1 }
+    - { level: 3, text: 频谱解码开局揭示 1 位 }
+    - { level: 4, text: 频谱解码尝试次数再 +1 }
+    - { level: 5, text: 频谱解码开局揭示 2 位 }
+
+# 3.5：步数预算 = 最少步数 × 1.5 + 遗迹复原等级
+- key: relic_restoration
+  name: 遗迹复原
+  difficulty: 3
+  prerequisites: [{ skill: astrometrics, level: 2 }]
+  effects:
+    - { stat: hacking.circuitSteps, op: add, value: 1 }
+
+- key: rift_navigation
+  name: 裂隙航行
+  difficulty: 5
+  prerequisites: [{ skill: astrometrics, level: 4 }]
+  effects:
+    - { stat: rift.penalty, op: pct, value: -10 }
+    - { stat: rift.depthLevel, op: add, value: 1 }
+  unlocks:
+    - { level: 1, text: 可进入深空裂隙浅层 }
+    - { level: 3, text: 可进入深空裂隙中层 }
+    - { level: 5, text: 可进入深空裂隙深层 }
+
+- key: cloaking
+  name: 隐匿航行
+  difficulty: 4
+  prerequisites: [{ skill: electronics, level: 3 }]
+  effects:
+    - { stat: cloak.speedPenalty, op: pct, value: -10 }
+  unlocks:
+    - { level: 1, text: 解锁隐身装置 }

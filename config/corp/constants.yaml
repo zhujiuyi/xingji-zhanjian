@@ -1,0 +1,40 @@
+# 军团常数与预设职位（CorpConfig；《宇宙结构与社交设计》第 8 章）。数值暂定。
+# 创建：勋士（2 级）以上，50 万游戏币（S15）；人数上限 100；全称 2～16 字，简称 2～5 个字符（8.1）
+createFee: 500000
+minRank: 2
+memberMax: 100
+nameLength: { min: 2, max: 16 }
+tickerLength: { min: 2, max: 5 }
+# NPC 空间站办公室 10 万游戏币 / 周（S15，8.3）
+officeRentPerWeek: 100000
+# 退出后 1 小时内不能再加入同一军团；申请 72 小时过期；解散冷静期 24 小时（8.1、8.6、8.8）
+rejoinCooldownS: 3600
+applicationExpireS: 259200
+disbandCooldownS: 86400
+# 成员税默认 10%、上限 50%；贡献税上限 20%（8.4）
+tax: { default: 0.1, max: 0.5, contributionMax: 0.2 }
+# 军团长连续 30 天未上线，副军团长可接任（8.2）
+leaderInactiveDays: 30
+# 仓库日志保留 90 天，钱包流水保留 180 天（8.3、8.4）
+hangarLogDays: 90
+walletLogDays: 180
+# 预设职位（8.2，创建军团时生成，可修改）；'*' = 除“只有军团长能做的事”外的全部权限
+roles:
+  - { key: deputy, name: 副军团长, permissions: ['*'] }
+  - key: quartermaster
+    name: 军需官
+    permissions: [hangar.view.1, hangar.take.1, hangar.view.2, hangar.take.2, hangar.view.3, hangar.take.3, hangar.view.4, hangar.take.4, hangar.view.5, hangar.take.5, hangar.view.6, hangar.take.6, structure.fuel]
+  - key: treasurer
+    name: 财务官
+    permissions: [wallet.view, wallet.take.1, wallet.take.2, wallet.take.3, wallet.take.4, wallet.tax, pool.view]
+  - key: commander
+    name: 指挥官
+    permissions: [fleet.command, fief.defense, hangar.view.2, hangar.take.2, hangar.view.6, hangar.take.6]
+  - key: diplomat
+    name: 外交官
+    permissions: [diplo.standing, diplo.war, diplo.grant, comm.mail]
+  - key: member
+    name: 成员
+    permissions: [hangar.view.1, hangar.take.1, wallet.view, pool.view]
+  # 新成员只能存入、不能取出；看公告和日历不需要权限键
+  - { key: recruit, name: 新成员, permissions: [] }

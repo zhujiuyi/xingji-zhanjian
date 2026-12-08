@@ -1,0 +1,118 @@
+# 诺摩斯共识体故事线（StoryChapterDef；《故事线任务脚本》第 4 章）。地点类型和字段说明见 xuanqiong.yaml 文件头。
+# 第 1 章的侦测、取回依赖探索（M4b），M4a 用“前往并停留”代替（simplified，文本带标注）；正式目标参数保留在 params。
+
+- key: nomos_1
+  faction: nomos
+  chapter: 1
+  title: 接入
+  unlockRank: 1
+  agent: 协调单元 0412·维萨
+  agentLocation: newbie
+  titleReward: 已校准
+  tasks:
+    - index: 1
+      template: detect
+      goal: 定位一个测试信号
+      location: newbie
+      line: '“校准开始。请定位信号源。”'
+      params: { signalTier: 1, band: cyan }
+      simplified: true
+      simplifiedGoal: 前往测试信号的标定坐标并停留 60 秒（简化目标：正式的探针定位在后续版本开放）
+      simplifiedStayS: 60
+    - index: 2
+      template: deploy
+      goal: 部署一座测试信标
+      location: newbieAdjacent
+      line: '“请在指定坐标部署节点。”'
+      params: { kitName: 测试信标套件 }
+    - index: 3
+      template: retrieve
+      goal: 修复数据中继并取回日志
+      location: newbieAdjacent
+      line: '“中继离线。请恢复。”'
+      params: { siteKind: data, itemName: 中继日志 }
+      simplified: true
+      simplifiedGoal: 前往离线的数据中继旁停留 90 秒，完成修复和日志下载（简化目标：正式的频谱解码在后续版本开放）
+      simplifiedStayS: 90
+    - index: 4
+      template: clear
+      goal: 清掉干扰中继的无旗者
+      location: newbieAdjacent
+      line: '“检测到外部变量。请清除。”'
+      params: { waves: 2, enemy: unflagged, targetName: 干扰中继的无旗者 }
+    - index: 5
+      template: supply
+      goal: 把校准报告送回 Δ-7 接入站
+      location: newbie
+      line: '“校准完成。欢迎接入。”'
+      params: { cargoName: 校准报告, from: newbieAdjacent }
+
+- key: nomos_2
+  faction: nomos
+  chapter: 2
+  title: 迷失的同胞
+  unlockRank: 2
+  agent: 守护协议节点 瑟提斯的代理单元
+  agentLocation: capital
+  titleReward: 同胞的呼唤者
+  later: true
+  tasks:
+    - { index: 1, template: survey, goal: 扫描守墓者活动的 3 个星系, location: nearWild, line: '“同胞信号：微弱。位置：未知。”' }
+    - { index: 2, template: detect, goal: 定位一群守墓者, location: nearWild, line: '“请靠近。请不要开火。”' }
+    - { index: 3, template: deploy, goal: 在守墓者附近部署通信信标, location: nearWild, line: '“尝试建立连接。”' }
+    - { index: 4, template: eliminate, goal: 击毁攻击信标的守墓者巨柱, location: nearWild, line: '“连接失败。同胞拒绝了我们。”' }
+
+- key: nomos_3
+  faction: nomos
+  chapter: 3
+  title: 缺失协议
+  unlockRank: 3
+  agent: 追问协议节点 维缇的代理单元
+  agentLocation: capital
+  titleReward: 协议拾遗者
+  later: true
+  tasks:
+    - { index: 1, template: retrieve, goal: 取回第一段协议片段, location: fief, line: '“协议残缺。请寻找片段。”' }
+    - { index: 2, template: retrieve, goal: 取回第二段协议片段, location: nearWild, line: '“第二段位于高风险区域。”' }
+    - { index: 3, template: escort, goal: 护送携带片段的运输节点, location: core, line: '“片段不可丢失。”' }
+    - { index: 4, template: clear, goal: 清掉追踪运输节点的荒巢, location: core, line: '“荒巢对片段表现出兴趣。原因：未知。”' }
+    - { index: 5, template: supply, goal: 把片段送回 Σ-0 主阵列, location: capital, line: '“片段已合并。协议仍然残缺。”' }
+
+- key: nomos_4
+  faction: nomos
+  chapter: 4
+  title: 分支
+  unlockRank: 4
+  agent: 三个协议分支各一个代理单元
+  agentLocation: capital
+  titleReward: 共识的砝码
+  later: true
+  tasks:
+    - { index: 1, template: detect, goal: 为三个分支各采集一组星门数据, location: borderFief, line: '“三个分支的计算结果不一致。”' }
+    - { index: 2, template: deliverGoods, goal: 交付一批计算核心, location: capital, line: '“需要更多算力来裁决。”' }
+    - index: 3
+      template: supply
+      goal: 选择把数据交给守护、重织或追问协议
+      location: capital
+      line: '“你的数据将被计入共识。”'
+      branch:
+        - { key: guard, text: 交给守护协议 }
+        - { key: reweave, text: 交给重织协议 }
+        - { key: inquire, text: 交给追问协议 }
+    - { index: 4, template: defend, goal: 守住你选择的分支的计算节点 4 波, location: core, line: '“另外两个分支正在重新计算。”' }
+
+- key: nomos_5
+  faction: nomos
+  chapter: 5
+  title: 档案库
+  unlockRank: 5
+  agent: 主节点 奥克塔的代理单元
+  agentLocation: capital
+  titleReward: 档案的边缘
+  later: true
+  tasks:
+    - { index: 1, template: retrieve, goal: 取回一把档案库的访问密钥, location: deepWild, line: '“访问权限：不足。请获取密钥。”' }
+    - { index: 2, template: detect, goal: 定位档案库的外部接口, location: deepWild, line: '“接口位置每 72 小时变化一次。”' }
+    - { index: 3, template: clear, goal: 清掉接口外的守墓者, location: deepWild, line: '“同胞在守护我们自己的档案。”' }
+    - { index: 4, template: defend, goal: 守住接口 5 波，等待读取完成, location: deepWild, line: '“读取进度：百分之三。”' }
+    - { index: 5, template: retrieve, goal: 取回读取到的残缺记录, location: deepWild, line: '“记录已损坏。我们看到了更多的问题。”' }

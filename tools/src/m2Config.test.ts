@@ -112,12 +112,15 @@ describe('M2 config', () => {
   it('blueprint price is 5x ship 10x module', () => {
     const bpos = Object.values(pack.items).filter((i) => i.category === 'blueprint');
     expect(bpos).toHaveLength(Object.keys(pack.recipes).length);
+    // M2 的标准型产品由 NPC 出售蓝图原件；M4 任务 4 起专属舰、路线专属装备的蓝图按爵位发放、绑定（不可交易，《经济与产业设计》4.8）
+    const m2Products = ['afterburner_m', 'afterburner_s', 'armor_plate_m', 'armor_plate_s', 'axe_halberd', 'deep_plow', 'miner_std', 'mining_ant', 'missile_light', 'missile_standard', 'pack_beast', 'rapid_gun_m', 'rapid_gun_s', 'shield_extender_m', 'shield_extender_s', 'shuttle_spear', 'long_ji'];
     for (const bp of bpos) {
       const product = bp.blueprintOf!;
+      const exclusive = !!(pack.ships[product]?.route ?? pack.modules[product]?.route);
       expect(bp.key).toBe(`${product}_bpo`);
-      expect(bp).toMatchObject({ volume: 0.01, stackable: false, tradable: true, icon: '蓝图原件' });
+      expect(bp).toMatchObject({ volume: 0.01, stackable: false, tradable: !exclusive, icon: '蓝图原件' });
       expect(bp.basePrice).toBe(pack.items[product].basePrice * (pack.ships[product] ? 5 : 10));
-      expect(pack.npcMarket[bp.key]).toBeDefined();
+      if (m2Products.includes(product)) expect(pack.npcMarket[bp.key]).toBeDefined();
     }
     expect(pack.items.long_ji_bpo.basePrice).toBe(4_037_000);
     expect(pack.names.long_ji_bpo).toBe('长戟蓝图');

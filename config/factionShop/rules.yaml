@@ -1,0 +1,18 @@
+# 势力商店定价规则（只给构建工具用，不进数据包；《经济与产业设计》9.3、9.8“势力商店专属舰”）。
+# 专属舰（ShipType.faction 有值、不是 npcOnly）自动进本势力商店：贡献价、最低爵位按舰级取下表，游戏币 = 基准价 × coinsMult（S07）。
+# shop.yaml 里手写的舰船条目也按下表校验。舰级 key 同 ShipClassKey；旗舰级 = carrier、dreadnought。
+coinsMult: 1.0
+shipByClass:
+  frigate: { minRank: 1, contribution: 300 }
+  destroyer: { minRank: 1, contribution: 600 }
+  cruiser: { minRank: 3, contribution: 2000 }
+  battlecruiser: { minRank: 4, contribution: 5000 }
+  battleship: { minRank: 4, contribution: 10000 }
+  carrier: { minRank: 6, contribution: 60000 }
+  dreadnought: { minRank: 6, contribution: 60000 }
+# 超级旗舰不兑换，只能用专属蓝图制造（9.8）
+unsellableClasses: [supercarrier, titan]
+# 精制植入体 500～1,500（9.3）：任务 4c 加植入体后，植入体条目的贡献价须在此区间
+implantContribution: { min: 500, max: 1500 }
+# 技能书：构建时从任务 2 的 skillBooks 里 sale = factionShop / factionShopOrWanxiang 的条目自动生成商店条目
+# （key = book_<技能书 key>，价格、币种、爵位照抄技能书：贡献价写进 contribution，游戏币价写进 coins；路线技能只进本势力商店）。

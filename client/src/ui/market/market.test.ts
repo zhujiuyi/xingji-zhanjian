@@ -173,7 +173,8 @@ describe('market window logic', () => {
     const items = marketItems(pack);
     expect(items.some((i) => i.typeKey === 'courier_crate')).toBe(false);
     expect(searchItems(items, 'ht').map((i) => i.name)).toEqual(expect.arrayContaining(['灰铁', '辉钛']));
-    expect(searchItems(items, 'cjlt').map((i) => i.typeKey)).toEqual(['long_ji_bpo']);
+    // M4 任务 4 起物品变多（改装件蓝图等首字母也能匹配），只要求长戟蓝图在结果里
+    expect(searchItems(items, 'cjlt').map((i) => i.typeKey)).toContain('long_ji_bpo');
     expect(searchItems(items, '灰铁').map((i) => i.typeKey)).toEqual(['grey_iron']);
     const tree = categoryTree(items, '', ['grey_iron']);
     expect(tree.map((g) => g.label)).toEqual(['收藏', '矿石', '矿物', '材料', '舰船', '模块', '蓝图']);

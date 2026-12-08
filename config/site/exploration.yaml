@@ -1,0 +1,242 @@
+# 探索站点模板（ExplorationSiteTemplate；《成长、探索与 PvE 设计》3.3～3.5，频段见 3.2）。数值暂定。
+# 频段固定：数据 cyan、遗迹 gold、资源点 green、战斗点 red（构建时校验）。
+#
+# 【临时掉落】通用研究数据、推演芯片、改进 / 先进型蓝图拷贝、星图情报、剧情碎片、远古遗物、遗迹零件、植入体、
+# 改进型装备、稀有冰、裂隙气体都还没有物品 key（任务 4、11 补）。下面先用现有的材料、矿物、模块、蓝图原件占位，
+# 物品补齐后按注释替换。守卫和首领先用无旗者 NPC（守墓者、荒巢的 NPC 类型待任务 4 / 10 补）。
+
+# —— 数据站点（青段，破译模块 + 频谱解码；2～5 个容器，个别站点有少量守卫）——
+- key: data_t1
+  kind: data
+  tier: 1
+  band: cyan
+  names: [废弃数据中继, 失联通讯浮标, 旧商路信标]
+  containers:
+    count: { min: 2, max: 3 }
+    minigame: spectrum
+    rolls: 2
+    # 占位：通用研究数据、推演芯片、剧情碎片
+    loot:
+      - { typeKey: circuit_board, weight: 40, quantity: { min: 2, max: 6 } }
+      - { typeKey: magnetic_fluid, weight: 30, quantity: { min: 2, max: 5 } }
+      - { typeKey: silicon_crystal, weight: 30, quantity: { min: 200, max: 600 } }
+- key: data_t2
+  kind: data
+  tier: 2
+  band: cyan
+  names: [加密信标阵列, 废弃数据中继, 学院观测站残骸]
+  containers:
+    count: { min: 2, max: 4 }
+    minigame: spectrum
+    rolls: 2
+    loot:
+      - { typeKey: circuit_board, weight: 30, quantity: { min: 4, max: 10 } }
+      - { typeKey: magnetic_fluid, weight: 30, quantity: { min: 4, max: 8 } }
+      - { typeKey: cobalt_silver, weight: 30, quantity: { min: 100, max: 300 } }
+      - { typeKey: rapid_gun_s_bpo, weight: 10, quantity: { min: 1, max: 1 } }
+- key: data_t3
+  kind: data
+  tier: 3
+  band: cyan
+  names: [旧军用数据站, 加密信标阵列, 走私者账簿库]
+  containers:
+    count: { min: 3, max: 5 }
+    minigame: spectrum
+    rolls: 3
+    loot:
+      - { typeKey: circuit_board, weight: 25, quantity: { min: 8, max: 20 } }
+      - { typeKey: iridium_tungsten, weight: 30, quantity: { min: 50, max: 150 } }
+      - { typeKey: glow_titanium, weight: 25, quantity: { min: 10, max: 40 } }
+      - { typeKey: missile_standard_bpo, weight: 10, quantity: { min: 1, max: 1 } }
+      - { typeKey: shield_extender_m_bpo, weight: 10, quantity: { min: 1, max: 1 } }
+  guardChance: 0.25
+  guards:
+    - [ { npc: npc_raider, count: 2 }, { npc: npc_waylayer, count: 1 } ]
+- key: data_t4
+  kind: data
+  tier: 4
+  band: cyan
+  names: [织网数据核心, 旧军用数据站, 深空中继枢纽]
+  containers:
+    count: { min: 3, max: 5 }
+    minigame: spectrum
+    rolls: 3
+    loot:
+      - { typeKey: glow_titanium, weight: 30, quantity: { min: 40, max: 100 } }
+      - { typeKey: shade_palladium, weight: 30, quantity: { min: 10, max: 40 } }
+      - { typeKey: magnetic_fluid, weight: 20, quantity: { min: 10, max: 30 } }
+      - { typeKey: rapid_gun_m_bpo, weight: 10, quantity: { min: 1, max: 1 } }
+      - { typeKey: long_ji_bpo, weight: 10, quantity: { min: 1, max: 1 } }
+  guardChance: 0.25
+  guards:
+    - [ { npc: npc_raider, count: 3 }, { npc: npc_blade_tooth, count: 1 } ]
+
+# —— 遗迹站点（金段，遗迹勘测模块 + 回路复原；2～6 个容器）——
+- key: relic_t1
+  kind: relic
+  tier: 1
+  band: gold
+  names: [织纹残殿, 坍塌的祭坛, 无名石碑群]
+  containers:
+    count: { min: 2, max: 3 }
+    minigame: circuit
+    rolls: 2
+    # 占位：残损遗物、遗迹零件、剧情碎片
+    loot:
+      - { typeKey: alloy_component, weight: 40, quantity: { min: 2, max: 6 } }
+      - { typeKey: ceramic_matrix, weight: 40, quantity: { min: 5, max: 15 } }
+      - { typeKey: cobalt_silver, weight: 20, quantity: { min: 50, max: 150 } }
+- key: relic_t2
+  kind: relic
+  tier: 2
+  band: gold
+  names: [织纹残殿, 沉睡的拱廊, 碎裂的穹顶]
+  containers:
+    count: { min: 2, max: 4 }
+    minigame: circuit
+    rolls: 2
+    loot:
+      - { typeKey: alloy_component, weight: 35, quantity: { min: 4, max: 10 } }
+      - { typeKey: ceramic_matrix, weight: 30, quantity: { min: 10, max: 25 } }
+      - { typeKey: iridium_tungsten, weight: 35, quantity: { min: 30, max: 90 } }
+- key: relic_t3
+  kind: relic
+  tier: 3
+  band: gold
+  names: [织星者档案厅, 织纹残殿, 失落的观星台]
+  containers:
+    count: { min: 3, max: 5 }
+    minigame: circuit
+    rolls: 3
+    loot:
+      - { typeKey: alloy_component, weight: 30, quantity: { min: 8, max: 20 } }
+      - { typeKey: glow_titanium, weight: 40, quantity: { min: 15, max: 50 } }
+      - { typeKey: shade_palladium, weight: 30, quantity: { min: 5, max: 20 } }
+- key: relic_t4
+  kind: relic
+  tier: 4
+  band: gold
+  names: [织星者档案厅, 巨构残片, 寂灭回廊]
+  containers:
+    count: { min: 3, max: 6 }
+    minigame: circuit
+    rolls: 3
+    loot:
+      - { typeKey: shade_palladium, weight: 45, quantity: { min: 15, max: 50 } }
+      - { typeKey: void_crystal, weight: 20, quantity: { min: 1, max: 4 } }
+      - { typeKey: alloy_component, weight: 35, quantity: { min: 15, max: 40 } }
+
+# —— 隐藏资源点（绿段，采矿；30% 带守卫；采空或 72 小时后消失）——
+# 占位：稀有冰、气云待物品补齐后加入
+- key: resource_t1
+  kind: resource
+  tier: 1
+  band: green
+  names: [幽矿带, 碎石矿带]
+  resources:
+    - { typeKey: ore_glassbead, units: 20000 }
+    - { typeKey: ore_mottled, units: 8000 }
+  guardChance: 0.3
+  guards:
+    - [ { npc: npc_raider, count: 2 } ]
+- key: resource_t2
+  kind: resource
+  tier: 2
+  band: green
+  names: [幽矿带, 冷雾矿团]
+  resources:
+    - { typeKey: ore_mottled, units: 15000 }
+    - { typeKey: ore_obsidian, units: 6000 }
+  guardChance: 0.3
+  guards:
+    - [ { npc: npc_raider, count: 2 }, { npc: npc_waylayer, count: 1 } ]
+- key: resource_t3
+  kind: resource
+  tier: 3
+  band: green
+  names: [幽矿带, 霜辉矿脉]
+  resources:
+    - { typeKey: ore_frost, units: 10000 }
+    - { typeKey: ore_amethyst, units: 4000 }
+  guardChance: 0.3
+  guards:
+    - [ { npc: npc_raider, count: 3 }, { npc: npc_blade_tooth, count: 1 } ]
+- key: resource_t4
+  kind: resource
+  tier: 4
+  band: green
+  names: [噬星矿脉, 虚空晶簇]
+  resources:
+    - { typeKey: ore_amethyst, units: 8000 }
+    - { typeKey: ore_stareater, units: 4000 }
+    - { typeKey: ore_void, units: 1000 }
+  guardChance: 0.3
+  guards:
+    - [ { npc: npc_raider, count: 3 }, { npc: npc_blade_tooth, count: 2 } ]
+
+# —— 隐藏战斗点（赤段，3 波敌人 + 首领；首领 20% 掉追踪线索）——
+# 占位：首领应为余烬执事 / 遗迹守护者等精英（待 NPC 类型补齐）；首领掉落的植入体、改进型装备、遗物待物品补齐
+- key: combat_t1
+  kind: combat
+  tier: 1
+  band: red
+  names: [沉没哨站, 无旗者藏身处]
+  guards:
+    - [ { npc: npc_raider, count: 3 } ]
+    - [ { npc: npc_raider, count: 2 }, { npc: npc_waylayer, count: 2 } ]
+    - [ { npc: npc_blade_tooth, count: 2 } ]
+  boss:
+    npc: npc_blade_tooth
+    clueChance: 0.2
+    loot:
+      - { typeKey: afterburner_s, weight: 40, quantity: { min: 1, max: 1 } }
+      - { typeKey: shield_extender_s, weight: 30, quantity: { min: 1, max: 2 } }
+      - { typeKey: armor_plate_s, weight: 30, quantity: { min: 1, max: 2 } }
+- key: combat_t2
+  kind: combat
+  tier: 2
+  band: red
+  names: [沉没哨站, 断锚补给点]
+  guards:
+    - [ { npc: npc_raider, count: 4 } ]
+    - [ { npc: npc_waylayer, count: 2 }, { npc: npc_blade_tooth, count: 2 } ]
+    - [ { npc: npc_blade_tooth, count: 3 } ]
+  boss:
+    npc: npc_blade_tooth
+    clueChance: 0.2
+    loot:
+      - { typeKey: afterburner_m, weight: 40, quantity: { min: 1, max: 1 } }
+      - { typeKey: rapid_gun_m, weight: 30, quantity: { min: 1, max: 2 } }
+      - { typeKey: afterburner_s_bpo, weight: 30, quantity: { min: 1, max: 1 } }
+- key: combat_t3
+  kind: combat
+  tier: 3
+  band: red
+  names: [灰烬据点, 沉没哨站]
+  guards:
+    - [ { npc: npc_raider, count: 4 }, { npc: npc_waylayer, count: 2 } ]
+    - [ { npc: npc_blade_tooth, count: 4 } ]
+    - [ { npc: npc_blade_tooth, count: 3 }, { npc: npc_waylayer, count: 2 } ]
+  boss:
+    npc: npc_blade_tooth
+    clueChance: 0.2
+    loot:
+      - { typeKey: shield_extender_m, weight: 35, quantity: { min: 1, max: 2 } }
+      - { typeKey: armor_plate_m, weight: 35, quantity: { min: 1, max: 2 } }
+      - { typeKey: missile_standard_bpo, weight: 30, quantity: { min: 1, max: 1 } }
+- key: combat_t4
+  kind: combat
+  tier: 4
+  band: red
+  names: [灰烬据点, 余烬祭坛]
+  guards:
+    - [ { npc: npc_raider, count: 5 }, { npc: npc_waylayer, count: 3 } ]
+    - [ { npc: npc_blade_tooth, count: 5 } ]
+    - [ { npc: npc_blade_tooth, count: 4 }, { npc: npc_waylayer, count: 3 } ]
+  boss:
+    npc: npc_blade_tooth
+    clueChance: 0.2
+    loot:
+      - { typeKey: long_ji_bpo, weight: 20, quantity: { min: 1, max: 1 } }
+      - { typeKey: rapid_gun_m_bpo, weight: 40, quantity: { min: 1, max: 1 } }
+      - { typeKey: void_crystal, weight: 40, quantity: { min: 1, max: 3 } }

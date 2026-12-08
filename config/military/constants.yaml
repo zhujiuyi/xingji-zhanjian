@@ -7,11 +7,13 @@ limits:
 rentPerStrength: 20000
 # 指挥官日薪 = wagePerLevel × 等级（S10）
 wagePerLevel: 2000
-# 可雇佣舰型：目前配置里只有这三种通用战舰；战巡、战列的舰船配置补齐后再加
+# 可雇佣舰型：通用标准型战舰（M4 任务 4 补上战巡「巨弩」、战列「砥柱」）。旗舰级不过星门（走跳跃行军，任务 4d），先不开放雇佣
 hireable:
   - shuttle_spear
   - axe_halberd
   - long_ji
+  - junu
+  - dizhu
 # 升到 2～10 级所需的累计经验
 xpToLevel: [100, 250, 450, 700, 1000, 1400, 1900, 2500, 3200]
 # 指挥官特性（修正器写法同舰船：stat 为属性键，op 为 add / mul，when 为生效条件；lean 为升级时属性点的倾向项）

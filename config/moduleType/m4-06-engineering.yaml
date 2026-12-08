@@ -1,0 +1,2240 @@
+# M4 任务 4c 由 tools/src/genM4Equipment.ts 生成，此后为权威数据（重新生成会覆盖手工改动）。
+# 工程：远程维修、能量注入器、指挥链路、隐身装置、探测脉冲、牵引光束、打捞器、跳跃引擎、跳跃信标、伤害增幅（5.10、5.12）
+# 数值暂定：《舰船装配与战斗设计》3.2、3.5、3.7、5.4～5.12；目标价《技能与配方全表》2.3。
+# mechanics = 模拟里还没实现的机制（任务 4d），界面标“后续版本”。
+# 
+# 小型远程护盾传输器
+- key: remote_shield_s
+  family: remoteShield
+  size: S
+  slotType: weapon
+  grade: std
+  targetPrice: 5000
+  cpu: 15
+  power: 10
+  cycleTime: 5
+  energyCost: 23
+  requiredSkills:
+    - skill: remote_repair
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    shieldRepair: 63
+    optimal: 10000
+    falloff: 5000
+  icon: 远程护盾传输器_小型
+
+# 改进型小型远程护盾传输器
+- key: remote_shield_s_imp
+  family: remoteShield
+  size: S
+  slotType: weapon
+  grade: imp
+  upgradeOf: remote_shield_s
+  targetPrice: 50000
+  cpu: 16
+  power: 11
+  cycleTime: 5
+  energyCost: 23
+  requiredSkills:
+    - skill: remote_repair
+      level: 3
+  mechanics:
+    - remoteRepair
+  params:
+    shieldRepair: 70.56
+    optimal: 10000
+    falloff: 5000
+  icon: 远程护盾传输器_小型
+
+# 先进型小型远程护盾传输器
+- key: remote_shield_s_adv
+  family: remoteShield
+  size: S
+  slotType: weapon
+  grade: adv
+  upgradeOf: remote_shield_s_imp
+  targetPrice: 250000
+  cpu: 18
+  power: 12
+  cycleTime: 5
+  energyCost: 23
+  requiredSkills:
+    - skill: remote_repair
+      level: 5
+  mechanics:
+    - remoteRepair
+  params:
+    shieldRepair: 78.75
+    optimal: 10000
+    falloff: 5000
+  icon: 远程护盾传输器_小型
+
+# 中型远程护盾传输器
+- key: remote_shield_m
+  family: remoteShield
+  size: M
+  slotType: weapon
+  grade: std
+  targetPrice: 30000
+  cpu: 30
+  power: 110
+  cycleTime: 5
+  energyCost: 90
+  requiredSkills:
+    - skill: remote_repair
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    shieldRepair: 250
+    optimal: 20000
+    falloff: 10000
+  icon: 远程护盾传输器_中型
+
+# 改进型中型远程护盾传输器
+- key: remote_shield_m_imp
+  family: remoteShield
+  size: M
+  slotType: weapon
+  grade: imp
+  upgradeOf: remote_shield_m
+  targetPrice: 300000
+  cpu: 32
+  power: 116
+  cycleTime: 5
+  energyCost: 90
+  requiredSkills:
+    - skill: remote_repair
+      level: 3
+  mechanics:
+    - remoteRepair
+  params:
+    shieldRepair: 280
+    optimal: 20000
+    falloff: 10000
+  icon: 远程护盾传输器_中型
+
+# 先进型中型远程护盾传输器
+- key: remote_shield_m_adv
+  family: remoteShield
+  size: M
+  slotType: weapon
+  grade: adv
+  upgradeOf: remote_shield_m_imp
+  targetPrice: 1500000
+  cpu: 36
+  power: 132
+  cycleTime: 5
+  energyCost: 90
+  requiredSkills:
+    - skill: remote_repair
+      level: 5
+  mechanics:
+    - remoteRepair
+  params:
+    shieldRepair: 312.5
+    optimal: 20000
+    falloff: 10000
+  icon: 远程护盾传输器_中型
+
+# 大型远程护盾传输器
+- key: remote_shield_l
+  family: remoteShield
+  size: L
+  slotType: weapon
+  grade: std
+  targetPrice: 150000
+  cpu: 50
+  power: 1000
+  cycleTime: 5
+  energyCost: 270
+  requiredSkills:
+    - skill: remote_repair
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    shieldRepair: 750
+    optimal: 40000
+    falloff: 20000
+  icon: 远程护盾传输器_大型
+
+# 改进型大型远程护盾传输器
+- key: remote_shield_l_imp
+  family: remoteShield
+  size: L
+  slotType: weapon
+  grade: imp
+  upgradeOf: remote_shield_l
+  targetPrice: 1500000
+  cpu: 53
+  power: 1050
+  cycleTime: 5
+  energyCost: 270
+  requiredSkills:
+    - skill: remote_repair
+      level: 3
+  mechanics:
+    - remoteRepair
+  params:
+    shieldRepair: 840
+    optimal: 40000
+    falloff: 20000
+  icon: 远程护盾传输器_大型
+
+# 先进型大型远程护盾传输器
+- key: remote_shield_l_adv
+  family: remoteShield
+  size: L
+  slotType: weapon
+  grade: adv
+  upgradeOf: remote_shield_l_imp
+  targetPrice: 7500000
+  cpu: 60
+  power: 1200
+  cycleTime: 5
+  energyCost: 270
+  requiredSkills:
+    - skill: remote_repair
+      level: 5
+  mechanics:
+    - remoteRepair
+  params:
+    shieldRepair: 937.5
+    optimal: 40000
+    falloff: 20000
+  icon: 远程护盾传输器_大型
+
+# 旗舰远程护盾传输器
+- key: remote_shield_xl
+  family: remoteShield
+  size: XL
+  slotType: weapon
+  grade: std
+  targetPrice: 3000000
+  cpu: 60
+  power: 38000
+  cycleTime: 5
+  energyCost: 1800
+  requiredSkills:
+    - skill: remote_repair
+      level: 1
+    - skill: capital_piloting
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    shieldRepair: 5000
+    optimal: 80000
+    falloff: 40000
+  icon: 远程护盾传输器_旗舰
+
+# 改进型旗舰远程护盾传输器
+- key: remote_shield_xl_imp
+  family: remoteShield
+  size: XL
+  slotType: weapon
+  grade: imp
+  upgradeOf: remote_shield_xl
+  targetPrice: 30000000
+  cpu: 63
+  power: 39900
+  cycleTime: 5
+  energyCost: 1800
+  requiredSkills:
+    - skill: remote_repair
+      level: 3
+    - skill: capital_piloting
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    shieldRepair: 5600
+    optimal: 80000
+    falloff: 40000
+  icon: 远程护盾传输器_旗舰
+
+# 小型远程装甲修复器
+- key: remote_armor_s
+  family: remoteArmor
+  size: S
+  slotType: weapon
+  grade: std
+  targetPrice: 5000
+  cpu: 15
+  power: 10
+  cycleTime: 6
+  energyCost: 20
+  requiredSkills:
+    - skill: remote_repair
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    armorRepair: 75
+    optimal: 7500
+    falloff: 4000
+  icon: 远程装甲修复器_小型
+
+# 改进型小型远程装甲修复器
+- key: remote_armor_s_imp
+  family: remoteArmor
+  size: S
+  slotType: weapon
+  grade: imp
+  upgradeOf: remote_armor_s
+  targetPrice: 50000
+  cpu: 16
+  power: 11
+  cycleTime: 6
+  energyCost: 20
+  requiredSkills:
+    - skill: remote_repair
+      level: 3
+  mechanics:
+    - remoteRepair
+  params:
+    armorRepair: 84
+    optimal: 7500
+    falloff: 4000
+  icon: 远程装甲修复器_小型
+
+# 先进型小型远程装甲修复器
+- key: remote_armor_s_adv
+  family: remoteArmor
+  size: S
+  slotType: weapon
+  grade: adv
+  upgradeOf: remote_armor_s_imp
+  targetPrice: 250000
+  cpu: 18
+  power: 12
+  cycleTime: 6
+  energyCost: 20
+  requiredSkills:
+    - skill: remote_repair
+      level: 5
+  mechanics:
+    - remoteRepair
+  params:
+    armorRepair: 93.75
+    optimal: 7500
+    falloff: 4000
+  icon: 远程装甲修复器_小型
+
+# 中型远程装甲修复器
+- key: remote_armor_m
+  family: remoteArmor
+  size: M
+  slotType: weapon
+  grade: std
+  targetPrice: 30000
+  cpu: 30
+  power: 110
+  cycleTime: 6
+  energyCost: 80
+  requiredSkills:
+    - skill: remote_repair
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    armorRepair: 300
+    optimal: 15000
+    falloff: 8000
+  icon: 远程装甲修复器_中型
+
+# 改进型中型远程装甲修复器
+- key: remote_armor_m_imp
+  family: remoteArmor
+  size: M
+  slotType: weapon
+  grade: imp
+  upgradeOf: remote_armor_m
+  targetPrice: 300000
+  cpu: 32
+  power: 116
+  cycleTime: 6
+  energyCost: 80
+  requiredSkills:
+    - skill: remote_repair
+      level: 3
+  mechanics:
+    - remoteRepair
+  params:
+    armorRepair: 336
+    optimal: 15000
+    falloff: 8000
+  icon: 远程装甲修复器_中型
+
+# 先进型中型远程装甲修复器
+- key: remote_armor_m_adv
+  family: remoteArmor
+  size: M
+  slotType: weapon
+  grade: adv
+  upgradeOf: remote_armor_m_imp
+  targetPrice: 1500000
+  cpu: 36
+  power: 132
+  cycleTime: 6
+  energyCost: 80
+  requiredSkills:
+    - skill: remote_repair
+      level: 5
+  mechanics:
+    - remoteRepair
+  params:
+    armorRepair: 375
+    optimal: 15000
+    falloff: 8000
+  icon: 远程装甲修复器_中型
+
+# 大型远程装甲修复器
+- key: remote_armor_l
+  family: remoteArmor
+  size: L
+  slotType: weapon
+  grade: std
+  targetPrice: 150000
+  cpu: 50
+  power: 1000
+  cycleTime: 6
+  energyCost: 240
+  requiredSkills:
+    - skill: remote_repair
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    armorRepair: 900
+    optimal: 30000
+    falloff: 16000
+  icon: 远程装甲修复器_大型
+
+# 改进型大型远程装甲修复器
+- key: remote_armor_l_imp
+  family: remoteArmor
+  size: L
+  slotType: weapon
+  grade: imp
+  upgradeOf: remote_armor_l
+  targetPrice: 1500000
+  cpu: 53
+  power: 1050
+  cycleTime: 6
+  energyCost: 240
+  requiredSkills:
+    - skill: remote_repair
+      level: 3
+  mechanics:
+    - remoteRepair
+  params:
+    armorRepair: 1008
+    optimal: 30000
+    falloff: 16000
+  icon: 远程装甲修复器_大型
+
+# 先进型大型远程装甲修复器
+- key: remote_armor_l_adv
+  family: remoteArmor
+  size: L
+  slotType: weapon
+  grade: adv
+  upgradeOf: remote_armor_l_imp
+  targetPrice: 7500000
+  cpu: 60
+  power: 1200
+  cycleTime: 6
+  energyCost: 240
+  requiredSkills:
+    - skill: remote_repair
+      level: 5
+  mechanics:
+    - remoteRepair
+  params:
+    armorRepair: 1125
+    optimal: 30000
+    falloff: 16000
+  icon: 远程装甲修复器_大型
+
+# 旗舰远程装甲修复器
+- key: remote_armor_xl
+  family: remoteArmor
+  size: XL
+  slotType: weapon
+  grade: std
+  targetPrice: 3000000
+  cpu: 60
+  power: 38000
+  cycleTime: 6
+  energyCost: 1600
+  requiredSkills:
+    - skill: remote_repair
+      level: 1
+    - skill: capital_piloting
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    armorRepair: 6000
+    optimal: 60000
+    falloff: 32000
+  icon: 远程装甲修复器_旗舰
+
+# 改进型旗舰远程装甲修复器
+- key: remote_armor_xl_imp
+  family: remoteArmor
+  size: XL
+  slotType: weapon
+  grade: imp
+  upgradeOf: remote_armor_xl
+  targetPrice: 30000000
+  cpu: 63
+  power: 39900
+  cycleTime: 6
+  energyCost: 1600
+  requiredSkills:
+    - skill: remote_repair
+      level: 3
+    - skill: capital_piloting
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    armorRepair: 6720
+    optimal: 60000
+    falloff: 32000
+  icon: 远程装甲修复器_旗舰
+
+# 小型远程结构修复器
+- key: remote_hull_s
+  family: remoteHull
+  size: S
+  slotType: weapon
+  grade: std
+  targetPrice: 5000
+  cpu: 15
+  power: 10
+  cycleTime: 6
+  energyCost: 15
+  requiredSkills:
+    - skill: remote_repair
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    hullRepair: 30
+    optimal: 4000
+    falloff: 2000
+  icon: 远程结构修复器_小型
+
+# 改进型小型远程结构修复器
+- key: remote_hull_s_imp
+  family: remoteHull
+  size: S
+  slotType: weapon
+  grade: imp
+  upgradeOf: remote_hull_s
+  targetPrice: 50000
+  cpu: 16
+  power: 11
+  cycleTime: 6
+  energyCost: 15
+  requiredSkills:
+    - skill: remote_repair
+      level: 3
+  mechanics:
+    - remoteRepair
+  params:
+    hullRepair: 33.6
+    optimal: 4000
+    falloff: 2000
+  icon: 远程结构修复器_小型
+
+# 先进型小型远程结构修复器
+- key: remote_hull_s_adv
+  family: remoteHull
+  size: S
+  slotType: weapon
+  grade: adv
+  upgradeOf: remote_hull_s_imp
+  targetPrice: 250000
+  cpu: 18
+  power: 12
+  cycleTime: 6
+  energyCost: 15
+  requiredSkills:
+    - skill: remote_repair
+      level: 5
+  mechanics:
+    - remoteRepair
+  params:
+    hullRepair: 37.5
+    optimal: 4000
+    falloff: 2000
+  icon: 远程结构修复器_小型
+
+# 中型远程结构修复器
+- key: remote_hull_m
+  family: remoteHull
+  size: M
+  slotType: weapon
+  grade: std
+  targetPrice: 30000
+  cpu: 30
+  power: 110
+  cycleTime: 6
+  energyCost: 60
+  requiredSkills:
+    - skill: remote_repair
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    hullRepair: 120
+    optimal: 8000
+    falloff: 4000
+  icon: 远程结构修复器_中型
+
+# 改进型中型远程结构修复器
+- key: remote_hull_m_imp
+  family: remoteHull
+  size: M
+  slotType: weapon
+  grade: imp
+  upgradeOf: remote_hull_m
+  targetPrice: 300000
+  cpu: 32
+  power: 116
+  cycleTime: 6
+  energyCost: 60
+  requiredSkills:
+    - skill: remote_repair
+      level: 3
+  mechanics:
+    - remoteRepair
+  params:
+    hullRepair: 134.4
+    optimal: 8000
+    falloff: 4000
+  icon: 远程结构修复器_中型
+
+# 先进型中型远程结构修复器
+- key: remote_hull_m_adv
+  family: remoteHull
+  size: M
+  slotType: weapon
+  grade: adv
+  upgradeOf: remote_hull_m_imp
+  targetPrice: 1500000
+  cpu: 36
+  power: 132
+  cycleTime: 6
+  energyCost: 60
+  requiredSkills:
+    - skill: remote_repair
+      level: 5
+  mechanics:
+    - remoteRepair
+  params:
+    hullRepair: 150
+    optimal: 8000
+    falloff: 4000
+  icon: 远程结构修复器_中型
+
+# 大型远程结构修复器
+- key: remote_hull_l
+  family: remoteHull
+  size: L
+  slotType: weapon
+  grade: std
+  targetPrice: 150000
+  cpu: 50
+  power: 1000
+  cycleTime: 6
+  energyCost: 180
+  requiredSkills:
+    - skill: remote_repair
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    hullRepair: 360
+    optimal: 16000
+    falloff: 8000
+  icon: 远程结构修复器_大型
+
+# 改进型大型远程结构修复器
+- key: remote_hull_l_imp
+  family: remoteHull
+  size: L
+  slotType: weapon
+  grade: imp
+  upgradeOf: remote_hull_l
+  targetPrice: 1500000
+  cpu: 53
+  power: 1050
+  cycleTime: 6
+  energyCost: 180
+  requiredSkills:
+    - skill: remote_repair
+      level: 3
+  mechanics:
+    - remoteRepair
+  params:
+    hullRepair: 403.2
+    optimal: 16000
+    falloff: 8000
+  icon: 远程结构修复器_大型
+
+# 先进型大型远程结构修复器
+- key: remote_hull_l_adv
+  family: remoteHull
+  size: L
+  slotType: weapon
+  grade: adv
+  upgradeOf: remote_hull_l_imp
+  targetPrice: 7500000
+  cpu: 60
+  power: 1200
+  cycleTime: 6
+  energyCost: 180
+  requiredSkills:
+    - skill: remote_repair
+      level: 5
+  mechanics:
+    - remoteRepair
+  params:
+    hullRepair: 450
+    optimal: 16000
+    falloff: 8000
+  icon: 远程结构修复器_大型
+
+# 旗舰远程结构修复器
+- key: remote_hull_xl
+  family: remoteHull
+  size: XL
+  slotType: weapon
+  grade: std
+  targetPrice: 3000000
+  cpu: 60
+  power: 38000
+  cycleTime: 6
+  energyCost: 1200
+  requiredSkills:
+    - skill: remote_repair
+      level: 1
+    - skill: capital_piloting
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    hullRepair: 2400
+    optimal: 32000
+    falloff: 16000
+  icon: 远程结构修复器_旗舰
+
+# 改进型旗舰远程结构修复器
+- key: remote_hull_xl_imp
+  family: remoteHull
+  size: XL
+  slotType: weapon
+  grade: imp
+  upgradeOf: remote_hull_xl
+  targetPrice: 30000000
+  cpu: 63
+  power: 39900
+  cycleTime: 6
+  energyCost: 1200
+  requiredSkills:
+    - skill: remote_repair
+      level: 3
+    - skill: capital_piloting
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    hullRepair: 2688
+    optimal: 32000
+    falloff: 16000
+  icon: 远程结构修复器_旗舰
+
+# 小型远程能量传输器
+- key: remote_energy_s
+  family: remoteEnergy
+  size: S
+  slotType: weapon
+  grade: std
+  targetPrice: 5000
+  cpu: 15
+  power: 10
+  cycleTime: 6
+  energyCost: 25
+  requiredSkills:
+    - skill: remote_repair
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    energyTransfer: 50
+    optimal: 7500
+    falloff: 4000
+  icon: 远程能量传输器_小型
+
+# 改进型小型远程能量传输器
+- key: remote_energy_s_imp
+  family: remoteEnergy
+  size: S
+  slotType: weapon
+  grade: imp
+  upgradeOf: remote_energy_s
+  targetPrice: 50000
+  cpu: 16
+  power: 11
+  cycleTime: 6
+  energyCost: 25
+  requiredSkills:
+    - skill: remote_repair
+      level: 3
+  mechanics:
+    - remoteRepair
+  params:
+    energyTransfer: 56
+    optimal: 7500
+    falloff: 4000
+  icon: 远程能量传输器_小型
+
+# 先进型小型远程能量传输器
+- key: remote_energy_s_adv
+  family: remoteEnergy
+  size: S
+  slotType: weapon
+  grade: adv
+  upgradeOf: remote_energy_s_imp
+  targetPrice: 250000
+  cpu: 18
+  power: 12
+  cycleTime: 6
+  energyCost: 25
+  requiredSkills:
+    - skill: remote_repair
+      level: 5
+  mechanics:
+    - remoteRepair
+  params:
+    energyTransfer: 62.5
+    optimal: 7500
+    falloff: 4000
+  icon: 远程能量传输器_小型
+
+# 中型远程能量传输器
+- key: remote_energy_m
+  family: remoteEnergy
+  size: M
+  slotType: weapon
+  grade: std
+  targetPrice: 30000
+  cpu: 30
+  power: 110
+  cycleTime: 6
+  energyCost: 100
+  requiredSkills:
+    - skill: remote_repair
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    energyTransfer: 200
+    optimal: 15000
+    falloff: 8000
+  icon: 远程能量传输器_中型
+
+# 改进型中型远程能量传输器
+- key: remote_energy_m_imp
+  family: remoteEnergy
+  size: M
+  slotType: weapon
+  grade: imp
+  upgradeOf: remote_energy_m
+  targetPrice: 300000
+  cpu: 32
+  power: 116
+  cycleTime: 6
+  energyCost: 100
+  requiredSkills:
+    - skill: remote_repair
+      level: 3
+  mechanics:
+    - remoteRepair
+  params:
+    energyTransfer: 224
+    optimal: 15000
+    falloff: 8000
+  icon: 远程能量传输器_中型
+
+# 先进型中型远程能量传输器
+- key: remote_energy_m_adv
+  family: remoteEnergy
+  size: M
+  slotType: weapon
+  grade: adv
+  upgradeOf: remote_energy_m_imp
+  targetPrice: 1500000
+  cpu: 36
+  power: 132
+  cycleTime: 6
+  energyCost: 100
+  requiredSkills:
+    - skill: remote_repair
+      level: 5
+  mechanics:
+    - remoteRepair
+  params:
+    energyTransfer: 250
+    optimal: 15000
+    falloff: 8000
+  icon: 远程能量传输器_中型
+
+# 大型远程能量传输器
+- key: remote_energy_l
+  family: remoteEnergy
+  size: L
+  slotType: weapon
+  grade: std
+  targetPrice: 150000
+  cpu: 50
+  power: 1000
+  cycleTime: 6
+  energyCost: 300
+  requiredSkills:
+    - skill: remote_repair
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    energyTransfer: 600
+    optimal: 30000
+    falloff: 16000
+  icon: 远程能量传输器_大型
+
+# 改进型大型远程能量传输器
+- key: remote_energy_l_imp
+  family: remoteEnergy
+  size: L
+  slotType: weapon
+  grade: imp
+  upgradeOf: remote_energy_l
+  targetPrice: 1500000
+  cpu: 53
+  power: 1050
+  cycleTime: 6
+  energyCost: 300
+  requiredSkills:
+    - skill: remote_repair
+      level: 3
+  mechanics:
+    - remoteRepair
+  params:
+    energyTransfer: 672
+    optimal: 30000
+    falloff: 16000
+  icon: 远程能量传输器_大型
+
+# 先进型大型远程能量传输器
+- key: remote_energy_l_adv
+  family: remoteEnergy
+  size: L
+  slotType: weapon
+  grade: adv
+  upgradeOf: remote_energy_l_imp
+  targetPrice: 7500000
+  cpu: 60
+  power: 1200
+  cycleTime: 6
+  energyCost: 300
+  requiredSkills:
+    - skill: remote_repair
+      level: 5
+  mechanics:
+    - remoteRepair
+  params:
+    energyTransfer: 750
+    optimal: 30000
+    falloff: 16000
+  icon: 远程能量传输器_大型
+
+# 旗舰远程能量传输器
+- key: remote_energy_xl
+  family: remoteEnergy
+  size: XL
+  slotType: weapon
+  grade: std
+  targetPrice: 3000000
+  cpu: 60
+  power: 38000
+  cycleTime: 6
+  energyCost: 2000
+  requiredSkills:
+    - skill: remote_repair
+      level: 1
+    - skill: capital_piloting
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    energyTransfer: 4000
+    optimal: 60000
+    falloff: 32000
+  icon: 远程能量传输器_旗舰
+
+# 改进型旗舰远程能量传输器
+- key: remote_energy_xl_imp
+  family: remoteEnergy
+  size: XL
+  slotType: weapon
+  grade: imp
+  upgradeOf: remote_energy_xl
+  targetPrice: 30000000
+  cpu: 63
+  power: 39900
+  cycleTime: 6
+  energyCost: 2000
+  requiredSkills:
+    - skill: remote_repair
+      level: 3
+    - skill: capital_piloting
+      level: 1
+  mechanics:
+    - remoteRepair
+  params:
+    energyTransfer: 4480
+    optimal: 60000
+    falloff: 32000
+  icon: 远程能量传输器_旗舰
+
+# 小型能量注入器：每次消耗一枚能量电池（energy_cell）
+- key: cap_booster_s
+  family: capBooster
+  size: S
+  slotType: active
+  grade: std
+  targetPrice: 5000
+  cpu: 10
+  power: 5
+  cycleTime: 10
+  energyCost: 0
+  requiredSkills:
+    - skill: energy_management
+      level: 1
+  mechanics:
+    - capBooster
+  params:
+    energy: 100
+  icon: 能量注入器_小型
+
+# 改进型小型能量注入器
+- key: cap_booster_s_imp
+  family: capBooster
+  size: S
+  slotType: active
+  grade: imp
+  upgradeOf: cap_booster_s
+  targetPrice: 50000
+  cpu: 11
+  power: 5
+  cycleTime: 10
+  energyCost: 0
+  requiredSkills:
+    - skill: energy_management
+      level: 3
+  mechanics:
+    - capBooster
+  params:
+    energy: 112
+  icon: 能量注入器_小型
+
+# 先进型小型能量注入器
+- key: cap_booster_s_adv
+  family: capBooster
+  size: S
+  slotType: active
+  grade: adv
+  upgradeOf: cap_booster_s_imp
+  targetPrice: 250000
+  cpu: 12
+  power: 5
+  cycleTime: 10
+  energyCost: 0
+  requiredSkills:
+    - skill: energy_management
+      level: 5
+  mechanics:
+    - capBooster
+  params:
+    energy: 125
+  icon: 能量注入器_小型
+
+# 中型能量注入器：每次消耗一枚能量电池（energy_cell）
+- key: cap_booster_m
+  family: capBooster
+  size: M
+  slotType: active
+  grade: std
+  targetPrice: 30000
+  cpu: 15
+  power: 60
+  cycleTime: 10
+  energyCost: 0
+  requiredSkills:
+    - skill: energy_management
+      level: 1
+  mechanics:
+    - capBooster
+  params:
+    energy: 400
+  icon: 能量注入器_中型
+
+# 改进型中型能量注入器
+- key: cap_booster_m_imp
+  family: capBooster
+  size: M
+  slotType: active
+  grade: imp
+  upgradeOf: cap_booster_m
+  targetPrice: 300000
+  cpu: 16
+  power: 63
+  cycleTime: 10
+  energyCost: 0
+  requiredSkills:
+    - skill: energy_management
+      level: 3
+  mechanics:
+    - capBooster
+  params:
+    energy: 448
+  icon: 能量注入器_中型
+
+# 先进型中型能量注入器
+- key: cap_booster_m_adv
+  family: capBooster
+  size: M
+  slotType: active
+  grade: adv
+  upgradeOf: cap_booster_m_imp
+  targetPrice: 1500000
+  cpu: 18
+  power: 72
+  cycleTime: 10
+  energyCost: 0
+  requiredSkills:
+    - skill: energy_management
+      level: 5
+  mechanics:
+    - capBooster
+  params:
+    energy: 500
+  icon: 能量注入器_中型
+
+# 大型能量注入器：每次消耗一枚能量电池（energy_cell）
+- key: cap_booster_l
+  family: capBooster
+  size: L
+  slotType: active
+  grade: std
+  targetPrice: 150000
+  cpu: 25
+  power: 500
+  cycleTime: 10
+  energyCost: 0
+  requiredSkills:
+    - skill: energy_management
+      level: 1
+  mechanics:
+    - capBooster
+  params:
+    energy: 1500
+  icon: 能量注入器_大型
+
+# 改进型大型能量注入器
+- key: cap_booster_l_imp
+  family: capBooster
+  size: L
+  slotType: active
+  grade: imp
+  upgradeOf: cap_booster_l
+  targetPrice: 1500000
+  cpu: 26
+  power: 525
+  cycleTime: 10
+  energyCost: 0
+  requiredSkills:
+    - skill: energy_management
+      level: 3
+  mechanics:
+    - capBooster
+  params:
+    energy: 1680
+  icon: 能量注入器_大型
+
+# 先进型大型能量注入器
+- key: cap_booster_l_adv
+  family: capBooster
+  size: L
+  slotType: active
+  grade: adv
+  upgradeOf: cap_booster_l_imp
+  targetPrice: 7500000
+  cpu: 30
+  power: 600
+  cycleTime: 10
+  energyCost: 0
+  requiredSkills:
+    - skill: energy_management
+      level: 5
+  mechanics:
+    - capBooster
+  params:
+    energy: 1875
+  icon: 能量注入器_大型
+
+# 进攻协同指挥链路：作用于同一编队 / 同一支 NPC 舰队、同一交战区；只有指挥型舰船和旗舰级以上能装
+- key: command_link_offense
+  family: commandLink
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 40
+  power: 10
+  cycleTime: 10
+  energyCost: 20
+  requiredSkills:
+    - skill: fleet_coordination
+      level: 1
+  requiresRole:
+    - command
+    - capital
+  mechanics:
+    - commandLink
+  params:
+    weaponDamage: 8
+    weaponRange: 8
+  icon: 指挥链路_进攻协同
+
+# 改进型进攻协同指挥链路
+- key: command_link_offense_imp
+  family: commandLink
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: command_link_offense
+  targetPrice: 200000
+  cpu: 42
+  power: 11
+  cycleTime: 10
+  energyCost: 20
+  requiredSkills:
+    - skill: fleet_coordination
+      level: 3
+  requiresRole:
+    - command
+    - capital
+  mechanics:
+    - commandLink
+  params:
+    weaponDamage: 8.96
+    weaponRange: 8.96
+  icon: 指挥链路_进攻协同
+
+# 先进型进攻协同指挥链路
+- key: command_link_offense_adv
+  family: commandLink
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: command_link_offense_imp
+  targetPrice: 1000000
+  cpu: 48
+  power: 12
+  cycleTime: 10
+  energyCost: 20
+  requiredSkills:
+    - skill: fleet_coordination
+      level: 5
+  requiresRole:
+    - command
+    - capital
+  mechanics:
+    - commandLink
+  params:
+    weaponDamage: 10
+    weaponRange: 10
+  icon: 指挥链路_进攻协同
+
+# 护盾协同指挥链路：作用于同一编队 / 同一支 NPC 舰队、同一交战区；只有指挥型舰船和旗舰级以上能装
+- key: command_link_shield
+  family: commandLink
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 40
+  power: 10
+  cycleTime: 10
+  energyCost: 20
+  requiredSkills:
+    - skill: fleet_coordination
+      level: 1
+  requiresRole:
+    - command
+    - capital
+  mechanics:
+    - commandLink
+  params:
+    shieldHp: 10
+    shieldResist: 5
+  icon: 指挥链路_护盾协同
+
+# 改进型护盾协同指挥链路
+- key: command_link_shield_imp
+  family: commandLink
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: command_link_shield
+  targetPrice: 200000
+  cpu: 42
+  power: 11
+  cycleTime: 10
+  energyCost: 20
+  requiredSkills:
+    - skill: fleet_coordination
+      level: 3
+  requiresRole:
+    - command
+    - capital
+  mechanics:
+    - commandLink
+  params:
+    shieldHp: 11.2
+    shieldResist: 5.6
+  icon: 指挥链路_护盾协同
+
+# 先进型护盾协同指挥链路
+- key: command_link_shield_adv
+  family: commandLink
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: command_link_shield_imp
+  targetPrice: 1000000
+  cpu: 48
+  power: 12
+  cycleTime: 10
+  energyCost: 20
+  requiredSkills:
+    - skill: fleet_coordination
+      level: 5
+  requiresRole:
+    - command
+    - capital
+  mechanics:
+    - commandLink
+  params:
+    shieldHp: 12.5
+    shieldResist: 6.25
+  icon: 指挥链路_护盾协同
+
+# 装甲协同指挥链路：作用于同一编队 / 同一支 NPC 舰队、同一交战区；只有指挥型舰船和旗舰级以上能装
+- key: command_link_armor
+  family: commandLink
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 40
+  power: 10
+  cycleTime: 10
+  energyCost: 20
+  requiredSkills:
+    - skill: fleet_coordination
+      level: 1
+  requiresRole:
+    - command
+    - capital
+  mechanics:
+    - commandLink
+  params:
+    armorHp: 10
+    armorResist: 5
+  icon: 指挥链路_装甲协同
+
+# 改进型装甲协同指挥链路
+- key: command_link_armor_imp
+  family: commandLink
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: command_link_armor
+  targetPrice: 200000
+  cpu: 42
+  power: 11
+  cycleTime: 10
+  energyCost: 20
+  requiredSkills:
+    - skill: fleet_coordination
+      level: 3
+  requiresRole:
+    - command
+    - capital
+  mechanics:
+    - commandLink
+  params:
+    armorHp: 11.2
+    armorResist: 5.6
+  icon: 指挥链路_装甲协同
+
+# 先进型装甲协同指挥链路
+- key: command_link_armor_adv
+  family: commandLink
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: command_link_armor_imp
+  targetPrice: 1000000
+  cpu: 48
+  power: 12
+  cycleTime: 10
+  energyCost: 20
+  requiredSkills:
+    - skill: fleet_coordination
+      level: 5
+  requiresRole:
+    - command
+    - capital
+  mechanics:
+    - commandLink
+  params:
+    armorHp: 12.5
+    armorResist: 6.25
+  icon: 指挥链路_装甲协同
+
+# 机动协同指挥链路：作用于同一编队 / 同一支 NPC 舰队、同一交战区；只有指挥型舰船和旗舰级以上能装
+- key: command_link_mobility
+  family: commandLink
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 40
+  power: 10
+  cycleTime: 10
+  energyCost: 20
+  requiredSkills:
+    - skill: fleet_coordination
+      level: 1
+  requiresRole:
+    - command
+    - capital
+  mechanics:
+    - commandLink
+  params:
+    maxSpeed: 8
+    alignTime: -10
+  icon: 指挥链路_机动协同
+
+# 改进型机动协同指挥链路
+- key: command_link_mobility_imp
+  family: commandLink
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: command_link_mobility
+  targetPrice: 200000
+  cpu: 42
+  power: 11
+  cycleTime: 10
+  energyCost: 20
+  requiredSkills:
+    - skill: fleet_coordination
+      level: 3
+  requiresRole:
+    - command
+    - capital
+  mechanics:
+    - commandLink
+  params:
+    maxSpeed: 8.96
+    alignTime: -11.2
+  icon: 指挥链路_机动协同
+
+# 先进型机动协同指挥链路
+- key: command_link_mobility_adv
+  family: commandLink
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: command_link_mobility_imp
+  targetPrice: 1000000
+  cpu: 48
+  power: 12
+  cycleTime: 10
+  energyCost: 20
+  requiredSkills:
+    - skill: fleet_coordination
+      level: 5
+  requiresRole:
+    - command
+    - capital
+  mechanics:
+    - commandLink
+  params:
+    maxSpeed: 10
+    alignTime: -12.5
+  icon: 指挥链路_机动协同
+
+# 传感协同指挥链路：作用于同一编队 / 同一支 NPC 舰队、同一交战区；只有指挥型舰船和旗舰级以上能装
+- key: command_link_sensor
+  family: commandLink
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 40
+  power: 10
+  cycleTime: 10
+  energyCost: 20
+  requiredSkills:
+    - skill: fleet_coordination
+      level: 1
+  requiresRole:
+    - command
+    - capital
+  mechanics:
+    - commandLink
+  params:
+    lockRange: 15
+    scanStrength: 15
+  icon: 指挥链路_传感协同
+
+# 改进型传感协同指挥链路
+- key: command_link_sensor_imp
+  family: commandLink
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: command_link_sensor
+  targetPrice: 200000
+  cpu: 42
+  power: 11
+  cycleTime: 10
+  energyCost: 20
+  requiredSkills:
+    - skill: fleet_coordination
+      level: 3
+  requiresRole:
+    - command
+    - capital
+  mechanics:
+    - commandLink
+  params:
+    lockRange: 16.8
+    scanStrength: 16.8
+  icon: 指挥链路_传感协同
+
+# 先进型传感协同指挥链路
+- key: command_link_sensor_adv
+  family: commandLink
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: command_link_sensor_imp
+  targetPrice: 1000000
+  cpu: 48
+  power: 12
+  cycleTime: 10
+  energyCost: 20
+  requiredSkills:
+    - skill: fleet_coordination
+      level: 5
+  requiresRole:
+    - command
+    - capital
+  mechanics:
+    - commandLink
+  params:
+    lockRange: 18.75
+    scanStrength: 18.75
+  icon: 指挥链路_传感协同
+
+# 隐身装置：只限隐身侦察舰、隐身运输舰（4.2.7）
+- key: cloak
+  family: cloak
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 30
+  power: 1
+  cycleTime: 5
+  energyCost: 0
+  limitGroup: cloak
+  requiredSkills:
+    - skill: cloaking
+      level: 1
+  requiresRole:
+    - stealth
+  mechanics:
+    - cloak
+  params:
+    cloakStrength: 20
+    speedPenalty: -50
+    revealLockDelayS: 5
+    revealRange: 2000
+  icon: 隐身装置
+
+# 改进型隐身装置
+- key: cloak_imp
+  family: cloak
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: cloak
+  targetPrice: 200000
+  cpu: 32
+  power: 1
+  cycleTime: 5
+  energyCost: 0
+  limitGroup: cloak
+  requiredSkills:
+    - skill: cloaking
+      level: 3
+  requiresRole:
+    - stealth
+  mechanics:
+    - cloak
+  params:
+    cloakStrength: 22.4
+    speedPenalty: -50
+    revealLockDelayS: 5
+    revealRange: 2000
+  icon: 隐身装置
+
+# 先进型隐身装置
+- key: cloak_adv
+  family: cloak
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: cloak_imp
+  targetPrice: 1000000
+  cpu: 36
+  power: 1
+  cycleTime: 5
+  energyCost: 0
+  limitGroup: cloak
+  requiredSkills:
+    - skill: cloaking
+      level: 5
+  requiresRole:
+    - stealth
+  mechanics:
+    - cloak
+  params:
+    cloakStrength: 25
+    speedPenalty: -50
+    revealLockDelayS: 5
+    revealRange: 2000
+  icon: 隐身装置
+
+# 广域探测脉冲
+- key: scan_pulse
+  family: scanPulse
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 30
+  power: 5
+  cycleTime: 60
+  energyCost: 50
+  requiredSkills:
+    - skill: electronics
+      level: 1
+  mechanics:
+    - cloak
+  params:
+    radius: 20000
+    revealS: 10
+  icon: 广域探测脉冲
+
+# 改进型广域探测脉冲
+- key: scan_pulse_imp
+  family: scanPulse
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: scan_pulse
+  targetPrice: 200000
+  cpu: 32
+  power: 5
+  cycleTime: 60
+  energyCost: 50
+  requiredSkills:
+    - skill: electronics
+      level: 3
+  mechanics:
+    - cloak
+  params:
+    radius: 22400
+    revealS: 10
+  icon: 广域探测脉冲
+
+# 先进型广域探测脉冲
+- key: scan_pulse_adv
+  family: scanPulse
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: scan_pulse_imp
+  targetPrice: 1000000
+  cpu: 36
+  power: 5
+  cycleTime: 60
+  energyCost: 50
+  requiredSkills:
+    - skill: electronics
+      level: 5
+  mechanics:
+    - cloak
+  params:
+    radius: 25000
+    revealS: 10
+  icon: 广域探测脉冲
+
+# 牵引光束
+- key: tractor_beam
+  family: tractorBeam
+  size: U
+  slotType: weapon
+  grade: std
+  targetPrice: 20000
+  cpu: 20
+  power: 1
+  cycleTime: 5
+  energyCost: 5
+  requiredSkills:
+    - skill: salvaging
+      level: 1
+  mechanics:
+    - tractor
+  params:
+    range: 20000
+    pullSpeed: 500
+  icon: 牵引光束
+
+# 改进型牵引光束
+- key: tractor_beam_imp
+  family: tractorBeam
+  size: U
+  slotType: weapon
+  grade: imp
+  upgradeOf: tractor_beam
+  targetPrice: 200000
+  cpu: 21
+  power: 1
+  cycleTime: 5
+  energyCost: 5
+  requiredSkills:
+    - skill: salvaging
+      level: 3
+  mechanics:
+    - tractor
+  params:
+    range: 22400
+    pullSpeed: 500
+  icon: 牵引光束
+
+# 先进型牵引光束
+- key: tractor_beam_adv
+  family: tractorBeam
+  size: U
+  slotType: weapon
+  grade: adv
+  upgradeOf: tractor_beam_imp
+  targetPrice: 1000000
+  cpu: 24
+  power: 1
+  cycleTime: 5
+  energyCost: 5
+  requiredSkills:
+    - skill: salvaging
+      level: 5
+  mechanics:
+    - tractor
+  params:
+    range: 25000
+    pullSpeed: 500
+  icon: 牵引光束
+
+# 打捞器：改进型、先进型成功率另加 5% / 10%（绝对值）
+- key: salvager
+  family: salvager
+  size: U
+  slotType: weapon
+  grade: std
+  targetPrice: 20000
+  cpu: 20
+  power: 1
+  cycleTime: 10
+  energyCost: 5
+  requiredSkills:
+    - skill: salvaging
+      level: 1
+  mechanics:
+    - salvage
+  params:
+    range: 5000
+    chanceBonus: 0
+  icon: 打捞器
+
+# 改进型打捞器
+- key: salvager_imp
+  family: salvager
+  size: U
+  slotType: weapon
+  grade: imp
+  upgradeOf: salvager
+  targetPrice: 200000
+  cpu: 21
+  power: 1
+  cycleTime: 10
+  energyCost: 5
+  requiredSkills:
+    - skill: salvaging
+      level: 3
+  mechanics:
+    - salvage
+  params:
+    range: 5000
+    chanceBonus: 5
+  icon: 打捞器
+
+# 先进型打捞器
+- key: salvager_adv
+  family: salvager
+  size: U
+  slotType: weapon
+  grade: adv
+  upgradeOf: salvager_imp
+  targetPrice: 1000000
+  cpu: 24
+  power: 1
+  cycleTime: 10
+  energyCost: 5
+  requiredSkills:
+    - skill: salvaging
+      level: 5
+  mechanics:
+    - salvage
+  params:
+    range: 5000
+    chanceBonus: 10
+  icon: 打捞器
+
+# 旗舰跳跃引擎：距离、燃料、冷却见《宇宙结构与社交设计》4.5；改进型燃料 −10%
+- key: jump_drive_xl
+  family: jumpDrive
+  size: XL
+  slotType: active
+  grade: std
+  targetPrice: 3000000
+  cpu: 50
+  power: 20000
+  limitGroup: jumpDrive
+  requiredSkills:
+    - skill: jump_navigation
+      level: 1
+  requiresRole:
+    - capital
+  mechanics:
+    - jumpDrive
+  params:
+    rangeLy: 5
+    fuelPerLy: 1000
+  icon: 跳跃引擎_旗舰
+
+# 改进型旗舰跳跃引擎
+- key: jump_drive_xl_imp
+  family: jumpDrive
+  size: XL
+  slotType: active
+  grade: imp
+  upgradeOf: jump_drive_xl
+  targetPrice: 30000000
+  cpu: 53
+  power: 21000
+  limitGroup: jumpDrive
+  requiredSkills:
+    - skill: jump_navigation
+      level: 4
+  requiresRole:
+    - capital
+  mechanics:
+    - jumpDrive
+  params:
+    rangeLy: 5
+    fuelPerLy: 900
+  icon: 跳跃引擎_旗舰
+
+# 超级跳跃引擎
+- key: jump_drive_xxl
+  family: jumpDrive
+  size: XXL
+  slotType: active
+  grade: std
+  targetPrice: 30000000
+  cpu: 80
+  power: 60000
+  limitGroup: jumpDrive
+  requiredSkills:
+    - skill: jump_navigation
+      level: 3
+  requiresRole:
+    - supercapital
+  mechanics:
+    - jumpDrive
+  params:
+    rangeLy: 4
+    fuelPerLy: 2000
+  icon: 跳跃引擎_超级
+
+# 跳跃信标：展开 10 分钟，期间不能移动、对全星系可见
+- key: jump_beacon
+  family: jumpBeacon
+  size: U
+  slotType: active
+  grade: std
+  targetPrice: 20000
+  cpu: 30
+  power: 1
+  cycleTime: 600
+  energyCost: 100
+  requiredSkills:
+    - skill: jump_navigation
+      level: 1
+  mechanics:
+    - jumpBeacon
+  params:
+    durationS: 600
+  icon: 跳跃信标
+
+# 改进型跳跃信标
+- key: jump_beacon_imp
+  family: jumpBeacon
+  size: U
+  slotType: active
+  grade: imp
+  upgradeOf: jump_beacon
+  targetPrice: 200000
+  cpu: 32
+  power: 1
+  cycleTime: 600
+  energyCost: 100
+  requiredSkills:
+    - skill: jump_navigation
+      level: 3
+  mechanics:
+    - jumpBeacon
+  params:
+    durationS: 600
+  icon: 跳跃信标
+
+# 先进型跳跃信标
+- key: jump_beacon_adv
+  family: jumpBeacon
+  size: U
+  slotType: active
+  grade: adv
+  upgradeOf: jump_beacon_imp
+  targetPrice: 1000000
+  cpu: 36
+  power: 1
+  cycleTime: 600
+  energyCost: 100
+  requiredSkills:
+    - skill: jump_navigation
+      level: 5
+  mechanics:
+    - jumpBeacon
+  params:
+    durationS: 600
+  icon: 跳跃信标
+
+# 动能装填器
+- key: kinetic_loader
+  family: damageAmp
+  size: U
+  slotType: passive
+  grade: std
+  targetPrice: 20000
+  cpu: 20
+  power: 1
+  modifiers:
+    - attr: weaponDamageType:kin
+      op: pct
+      value: 10
+  requiredSkills:
+    - skill: gunnery
+      level: 1
+  mechanics:
+    - damageByType
+  icon: 动能装填器
+
+# 改进型动能装填器
+- key: kinetic_loader_imp
+  family: damageAmp
+  size: U
+  slotType: passive
+  grade: imp
+  upgradeOf: kinetic_loader
+  targetPrice: 200000
+  cpu: 21
+  power: 1
+  modifiers:
+    - attr: weaponDamageType:kin
+      op: pct
+      value: 11.2
+  requiredSkills:
+    - skill: gunnery
+      level: 3
+    - skill: kinetic_weapons
+      level: 2
+  mechanics:
+    - damageByType
+  icon: 动能装填器
+
+# 先进型动能装填器
+- key: kinetic_loader_adv
+  family: damageAmp
+  size: U
+  slotType: passive
+  grade: adv
+  upgradeOf: kinetic_loader_imp
+  targetPrice: 1000000
+  cpu: 24
+  power: 1
+  modifiers:
+    - attr: weaponDamageType:kin
+      op: pct
+      value: 12.5
+  requiredSkills:
+    - skill: gunnery
+      level: 5
+    - skill: kinetic_weapons
+      level: 4
+  mechanics:
+    - damageByType
+  icon: 动能装填器
+
+# 能量聚焦器
+- key: energy_focuser
+  family: damageAmp
+  size: U
+  slotType: passive
+  grade: std
+  targetPrice: 20000
+  cpu: 20
+  power: 1
+  modifiers:
+    - attr: weaponDamageType:therm
+      op: pct
+      value: 10
+  requiredSkills:
+    - skill: gunnery
+      level: 1
+  mechanics:
+    - damageByType
+  icon: 能量聚焦器
+
+# 改进型能量聚焦器
+- key: energy_focuser_imp
+  family: damageAmp
+  size: U
+  slotType: passive
+  grade: imp
+  upgradeOf: energy_focuser
+  targetPrice: 200000
+  cpu: 21
+  power: 1
+  modifiers:
+    - attr: weaponDamageType:therm
+      op: pct
+      value: 11.2
+  requiredSkills:
+    - skill: gunnery
+      level: 3
+    - skill: energy_weapons
+      level: 2
+  mechanics:
+    - damageByType
+  icon: 能量聚焦器
+
+# 先进型能量聚焦器
+- key: energy_focuser_adv
+  family: damageAmp
+  size: U
+  slotType: passive
+  grade: adv
+  upgradeOf: energy_focuser_imp
+  targetPrice: 1000000
+  cpu: 24
+  power: 1
+  modifiers:
+    - attr: weaponDamageType:therm
+      op: pct
+      value: 12.5
+  requiredSkills:
+    - skill: gunnery
+      level: 5
+    - skill: energy_weapons
+      level: 4
+  mechanics:
+    - damageByType
+  icon: 能量聚焦器
+
+# 导弹制导计算机
+- key: missile_guidance
+  family: damageAmp
+  size: U
+  slotType: passive
+  grade: std
+  targetPrice: 20000
+  cpu: 20
+  power: 1
+  modifiers:
+    - attr: missileDamage
+      op: pct
+      value: 10
+  requiredSkills:
+    - skill: gunnery
+      level: 1
+  mechanics:
+    - damageByType
+  icon: 导弹制导计算机
+
+# 改进型导弹制导计算机
+- key: missile_guidance_imp
+  family: damageAmp
+  size: U
+  slotType: passive
+  grade: imp
+  upgradeOf: missile_guidance
+  targetPrice: 200000
+  cpu: 21
+  power: 1
+  modifiers:
+    - attr: missileDamage
+      op: pct
+      value: 11.2
+  requiredSkills:
+    - skill: gunnery
+      level: 3
+    - skill: missile_weapons
+      level: 2
+  mechanics:
+    - damageByType
+  icon: 导弹制导计算机
+
+# 先进型导弹制导计算机
+- key: missile_guidance_adv
+  family: damageAmp
+  size: U
+  slotType: passive
+  grade: adv
+  upgradeOf: missile_guidance_imp
+  targetPrice: 1000000
+  cpu: 24
+  power: 1
+  modifiers:
+    - attr: missileDamage
+      op: pct
+      value: 12.5
+  requiredSkills:
+    - skill: gunnery
+      level: 5
+    - skill: missile_weapons
+      level: 4
+  mechanics:
+    - damageByType
+  icon: 导弹制导计算机
+
+# 无人机增幅器
+- key: drone_amplifier
+  family: damageAmp
+  size: U
+  slotType: passive
+  grade: std
+  targetPrice: 20000
+  cpu: 20
+  power: 1
+  modifiers:
+    - attr: droneDamage
+      op: pct
+      value: 10
+  requiredSkills:
+    - skill: gunnery
+      level: 1
+  mechanics:
+    - damageByType
+  icon: 无人机增幅器
+
+# 改进型无人机增幅器
+- key: drone_amplifier_imp
+  family: damageAmp
+  size: U
+  slotType: passive
+  grade: imp
+  upgradeOf: drone_amplifier
+  targetPrice: 200000
+  cpu: 21
+  power: 1
+  modifiers:
+    - attr: droneDamage
+      op: pct
+      value: 11.2
+  requiredSkills:
+    - skill: gunnery
+      level: 3
+    - skill: drone_specialization
+      level: 2
+  mechanics:
+    - damageByType
+  icon: 无人机增幅器
+
+# 先进型无人机增幅器
+- key: drone_amplifier_adv
+  family: damageAmp
+  size: U
+  slotType: passive
+  grade: adv
+  upgradeOf: drone_amplifier_imp
+  targetPrice: 1000000
+  cpu: 24
+  power: 1
+  modifiers:
+    - attr: droneDamage
+      op: pct
+      value: 12.5
+  requiredSkills:
+    - skill: gunnery
+      level: 5
+    - skill: drone_specialization
+      level: 4
+  mechanics:
+    - damageByType
+  icon: 无人机增幅器

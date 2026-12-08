@@ -146,7 +146,7 @@ export function InfoDialog(props: { typeKey: string; skin?: string | null; extra
   const rows: [string, ReactNode][] = [...(props.extra ?? [])];
   if (it) rows.push(['单件体积', `${it.volume.toLocaleString()} m³${it.category === 'ship' ? '（打包）' : ''}`], ['基准价', `${it.basePrice.toLocaleString()} 币`]);
   if (m) {
-    rows.push(['槽位', { weapon: '武器槽', active: '主动槽', passive: '被动槽' }[m.slotType]], ['尺寸', m.size], ['CPU / 能源', `${m.cpu} / ${m.power}`]);
+    rows.push(['槽位', { weapon: '武器槽', active: '主动槽', passive: '被动槽', rig: '改装件槽', bay: '舱位' }[m.slotType]], ['尺寸', m.size], ['CPU / 能源', `${m.cpu} / ${m.power}`]);
     if (m.damage && m.cycleTime) {
       const d = m.damage.kin + m.damage.therm + m.damage.exp + m.damage.cor;
       rows.push(['每发伤害', `${d}（周期 ${m.cycleTime} s）`]);
@@ -159,7 +159,26 @@ export function InfoDialog(props: { typeKey: string; skin?: string | null; extra
   if (s) {
     const a = s.attributes;
     rows.push(
-      ['舰级', { frigate: '护卫舰', destroyer: '驱逐舰', cruiser: '巡洋舰', industrial: '工业舰', mining: '采矿舰' }[s.class]],
+      [
+        '舰级',
+        {
+          frigate: '护卫舰',
+          destroyer: '驱逐舰',
+          cruiser: '巡洋舰',
+          industrial: '工业舰',
+          mining: '采矿舰',
+          battlecruiser: '战列巡洋舰',
+          battleship: '战列舰',
+          carrier: '航母',
+          dreadnought: '无畏舰',
+          supercarrier: '超级航母',
+          titan: '超级无畏舰',
+          transport: '运输舰',
+          freighter: '货舰',
+          miningCapital: '矿业母舰',
+          capsule: '逃生舱',
+        }[s.class],
+      ],
       ['槽位', `武器 ${s.slots.weapon} · 主动 ${s.slots.active} · 被动 ${s.slots.passive} · 改装件 ${s.slots.rig}`],
       ['CPU / 能源', `${a.cpu} / ${a.power}`],
       ['护盾 / 装甲 / 结构', `${a.shieldHp} / ${a.armorHp} / ${a.structureHp}`],

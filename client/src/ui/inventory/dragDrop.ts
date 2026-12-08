@@ -147,7 +147,8 @@ export const ITEM_FILTERS: { key: ItemFilter; label: string }[] = [
 export function itemCategory(typeKey: string, pack: ConfigPack): Exclude<ItemFilter, 'all'> | 'other' {
   if (pack.items[typeKey]?.category === 'ship' || pack.ships[typeKey]) return 'ship';
   const m = pack.modules[typeKey];
-  return m ? m.slotType : 'other';
+  // 改装件、舱位物品（M4 任务 4）暂归“其他”
+  return m && m.slotType !== 'rig' && m.slotType !== 'bay' ? m.slotType : 'other';
 }
 
 export const itemName = (typeKey: string, pack: ConfigPack): string => pack.names[typeKey] ?? typeKey;

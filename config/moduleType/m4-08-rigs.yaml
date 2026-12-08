@@ -1,0 +1,1207 @@
+# M4 任务 4c 由 tools/src/genM4Equipment.ts 生成，此后为权威数据（重新生成会覆盖手工改动）。
+# 改装件：装甲、护盾、武器、机动、电子、工程六类各 3 种 × 小中大（3.3；装上后拆下即销毁）
+# 数值暂定：《舰船装配与战斗设计》3.2、3.5、3.7、5.4～5.12；目标价《技能与配方全表》2.3。
+# mechanics = 模拟里还没实现的机制（任务 4d），界面标“后续版本”。
+# 
+# 小型装甲层叠件
+- key: rig_armor_armor_layering_s
+  family: rig
+  size: S
+  slotType: rig
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: armorHp
+      op: pct
+      value: 15
+    - attr: maxSpeed
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 75
+  icon: 装甲层叠件
+
+# 中型装甲层叠件
+- key: rig_armor_armor_layering_m
+  family: rig
+  size: M
+  slotType: rig
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: armorHp
+      op: pct
+      value: 15
+    - attr: maxSpeed
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 100
+  icon: 装甲层叠件
+
+# 大型装甲层叠件
+- key: rig_armor_armor_layering_l
+  family: rig
+  size: L
+  slotType: rig
+  grade: std
+  targetPrice: 600000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: armorHp
+      op: pct
+      value: 15
+    - attr: maxSpeed
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 120
+  icon: 装甲层叠件
+
+# 小型抗冲击衬层
+- key: rig_armor_impact_lining_s
+  family: rig
+  size: S
+  slotType: rig
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 75
+  mechanics:
+    - resist
+  params:
+    armorResist_kin: 12
+    armorResist_exp: 12
+  icon: 抗冲击衬层
+
+# 中型抗冲击衬层
+- key: rig_armor_impact_lining_m
+  family: rig
+  size: M
+  slotType: rig
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 100
+  mechanics:
+    - resist
+  params:
+    armorResist_kin: 12
+    armorResist_exp: 12
+  icon: 抗冲击衬层
+
+# 大型抗冲击衬层
+- key: rig_armor_impact_lining_l
+  family: rig
+  size: L
+  slotType: rig
+  grade: std
+  targetPrice: 600000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 120
+  mechanics:
+    - resist
+  params:
+    armorResist_kin: 12
+    armorResist_exp: 12
+  icon: 抗冲击衬层
+
+# 小型抗热衬层
+- key: rig_armor_thermal_lining_s
+  family: rig
+  size: S
+  slotType: rig
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 75
+  mechanics:
+    - resist
+  params:
+    armorResist_therm: 15
+  icon: 抗热衬层
+
+# 中型抗热衬层
+- key: rig_armor_thermal_lining_m
+  family: rig
+  size: M
+  slotType: rig
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 100
+  mechanics:
+    - resist
+  params:
+    armorResist_therm: 15
+  icon: 抗热衬层
+
+# 大型抗热衬层
+- key: rig_armor_thermal_lining_l
+  family: rig
+  size: L
+  slotType: rig
+  grade: std
+  targetPrice: 600000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 120
+  mechanics:
+    - resist
+  params:
+    armorResist_therm: 15
+  icon: 抗热衬层
+
+# 小型护盾扩容件
+- key: rig_shield_shield_capacity_s
+  family: rig
+  size: S
+  slotType: rig
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: shieldHp
+      op: pct
+      value: 15
+    - attr: signature
+      op: pct
+      value: 10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 75
+  icon: 护盾扩容件
+
+# 中型护盾扩容件
+- key: rig_shield_shield_capacity_m
+  family: rig
+  size: M
+  slotType: rig
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: shieldHp
+      op: pct
+      value: 15
+    - attr: signature
+      op: pct
+      value: 10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 100
+  icon: 护盾扩容件
+
+# 大型护盾扩容件
+- key: rig_shield_shield_capacity_l
+  family: rig
+  size: L
+  slotType: rig
+  grade: std
+  targetPrice: 600000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: shieldHp
+      op: pct
+      value: 15
+    - attr: signature
+      op: pct
+      value: 10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 120
+  icon: 护盾扩容件
+
+# 小型护盾回充调谐件
+- key: rig_shield_shield_recharge_s
+  family: rig
+  size: S
+  slotType: rig
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: shieldRechargeTime
+      op: pct
+      value: -15
+    - attr: signature
+      op: pct
+      value: 10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 75
+  icon: 护盾回充调谐件
+
+# 中型护盾回充调谐件
+- key: rig_shield_shield_recharge_m
+  family: rig
+  size: M
+  slotType: rig
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: shieldRechargeTime
+      op: pct
+      value: -15
+    - attr: signature
+      op: pct
+      value: 10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 100
+  icon: 护盾回充调谐件
+
+# 大型护盾回充调谐件
+- key: rig_shield_shield_recharge_l
+  family: rig
+  size: L
+  slotType: rig
+  grade: std
+  targetPrice: 600000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: shieldRechargeTime
+      op: pct
+      value: -15
+    - attr: signature
+      op: pct
+      value: 10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 120
+  icon: 护盾回充调谐件
+
+# 小型抗性场调谐件
+- key: rig_shield_shield_resist_s
+  family: rig
+  size: S
+  slotType: rig
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: signature
+      op: pct
+      value: 10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 75
+  mechanics:
+    - resist
+  params:
+    shieldResistAll: 12
+  icon: 抗性场调谐件
+
+# 中型抗性场调谐件
+- key: rig_shield_shield_resist_m
+  family: rig
+  size: M
+  slotType: rig
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: signature
+      op: pct
+      value: 10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 100
+  mechanics:
+    - resist
+  params:
+    shieldResistAll: 12
+  icon: 抗性场调谐件
+
+# 大型抗性场调谐件
+- key: rig_shield_shield_resist_l
+  family: rig
+  size: L
+  slotType: rig
+  grade: std
+  targetPrice: 600000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: signature
+      op: pct
+      value: 10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 120
+  mechanics:
+    - resist
+  params:
+    shieldResistAll: 12
+  icon: 抗性场调谐件
+
+# 小型炮管校准件
+- key: rig_weapon_barrel_calibration_s
+  family: rig
+  size: S
+  slotType: rig
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: weaponDamage:S
+      op: pct
+      value: 10
+    - attr: cpu
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 75
+  icon: 炮管校准件
+
+# 中型炮管校准件
+- key: rig_weapon_barrel_calibration_m
+  family: rig
+  size: M
+  slotType: rig
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: weaponDamage:M
+      op: pct
+      value: 10
+    - attr: cpu
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 100
+  icon: 炮管校准件
+
+# 大型炮管校准件
+- key: rig_weapon_barrel_calibration_l
+  family: rig
+  size: L
+  slotType: rig
+  grade: std
+  targetPrice: 600000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: weaponDamage:L
+      op: pct
+      value: 10
+    - attr: cpu
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 120
+  icon: 炮管校准件
+
+# 小型射程延伸件
+- key: rig_weapon_range_extension_s
+  family: rig
+  size: S
+  slotType: rig
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: power
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 75
+  mechanics:
+    - weaponRange
+  params:
+    weaponRange: 10
+  icon: 射程延伸件
+
+# 中型射程延伸件
+- key: rig_weapon_range_extension_m
+  family: rig
+  size: M
+  slotType: rig
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: power
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 100
+  mechanics:
+    - weaponRange
+  params:
+    weaponRange: 10
+  icon: 射程延伸件
+
+# 大型射程延伸件
+- key: rig_weapon_range_extension_l
+  family: rig
+  size: L
+  slotType: rig
+  grade: std
+  targetPrice: 600000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: power
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 120
+  mechanics:
+    - weaponRange
+  params:
+    weaponRange: 10
+  icon: 射程延伸件
+
+# 小型追踪调谐件
+- key: rig_weapon_tracking_tuning_s
+  family: rig
+  size: S
+  slotType: rig
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: weaponTracking:S
+      op: pct
+      value: 10
+    - attr: cpu
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 75
+  icon: 追踪调谐件
+
+# 中型追踪调谐件
+- key: rig_weapon_tracking_tuning_m
+  family: rig
+  size: M
+  slotType: rig
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: weaponTracking:M
+      op: pct
+      value: 10
+    - attr: cpu
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 100
+  icon: 追踪调谐件
+
+# 大型追踪调谐件
+- key: rig_weapon_tracking_tuning_l
+  family: rig
+  size: L
+  slotType: rig
+  grade: std
+  targetPrice: 600000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: weaponTracking:L
+      op: pct
+      value: 10
+    - attr: cpu
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 120
+  icon: 追踪调谐件
+
+# 小型推进喷口改装件
+- key: rig_mobility_thruster_nozzle_s
+  family: rig
+  size: S
+  slotType: rig
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 10
+    - attr: armorHp
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 75
+  icon: 推进喷口改装件
+
+# 中型推进喷口改装件
+- key: rig_mobility_thruster_nozzle_m
+  family: rig
+  size: M
+  slotType: rig
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 10
+    - attr: armorHp
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 100
+  icon: 推进喷口改装件
+
+# 大型推进喷口改装件
+- key: rig_mobility_thruster_nozzle_l
+  family: rig
+  size: L
+  slotType: rig
+  grade: std
+  targetPrice: 600000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 10
+    - attr: armorHp
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 120
+  icon: 推进喷口改装件
+
+# 小型轻量化骨架
+- key: rig_mobility_light_frame_s
+  family: rig
+  size: S
+  slotType: rig
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: agility
+      op: pct
+      value: -10
+    - attr: armorHp
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 75
+  icon: 轻量化骨架
+
+# 中型轻量化骨架
+- key: rig_mobility_light_frame_m
+  family: rig
+  size: M
+  slotType: rig
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: agility
+      op: pct
+      value: -10
+    - attr: armorHp
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 100
+  icon: 轻量化骨架
+
+# 大型轻量化骨架
+- key: rig_mobility_light_frame_l
+  family: rig
+  size: L
+  slotType: rig
+  grade: std
+  targetPrice: 600000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: agility
+      op: pct
+      value: -10
+    - attr: armorHp
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 120
+  icon: 轻量化骨架
+
+# 小型惯性缓冲件
+- key: rig_mobility_inertia_buffer_s
+  family: rig
+  size: S
+  slotType: rig
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: alignTime
+      op: pct
+      value: -10
+    - attr: armorHp
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 75
+  icon: 惯性缓冲件
+
+# 中型惯性缓冲件
+- key: rig_mobility_inertia_buffer_m
+  family: rig
+  size: M
+  slotType: rig
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: alignTime
+      op: pct
+      value: -10
+    - attr: armorHp
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 100
+  icon: 惯性缓冲件
+
+# 大型惯性缓冲件
+- key: rig_mobility_inertia_buffer_l
+  family: rig
+  size: L
+  slotType: rig
+  grade: std
+  targetPrice: 600000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: alignTime
+      op: pct
+      value: -10
+    - attr: armorHp
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 120
+  icon: 惯性缓冲件
+
+# 小型锁定增程件
+- key: rig_electronic_lock_extender_s
+  family: rig
+  size: S
+  slotType: rig
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: lockRange
+      op: pct
+      value: 15
+    - attr: shieldHp
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 75
+  icon: 锁定增程件
+
+# 中型锁定增程件
+- key: rig_electronic_lock_extender_m
+  family: rig
+  size: M
+  slotType: rig
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: lockRange
+      op: pct
+      value: 15
+    - attr: shieldHp
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 100
+  icon: 锁定增程件
+
+# 大型锁定增程件
+- key: rig_electronic_lock_extender_l
+  family: rig
+  size: L
+  slotType: rig
+  grade: std
+  targetPrice: 600000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: lockRange
+      op: pct
+      value: 15
+    - attr: shieldHp
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 120
+  icon: 锁定增程件
+
+# 小型扫描增幅件
+- key: rig_electronic_scan_amplifier_s
+  family: rig
+  size: S
+  slotType: rig
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: scanStrength
+      op: pct
+      value: 15
+    - attr: shieldHp
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 75
+  icon: 扫描增幅件
+
+# 中型扫描增幅件
+- key: rig_electronic_scan_amplifier_m
+  family: rig
+  size: M
+  slotType: rig
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: scanStrength
+      op: pct
+      value: 15
+    - attr: shieldHp
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 100
+  icon: 扫描增幅件
+
+# 大型扫描增幅件
+- key: rig_electronic_scan_amplifier_l
+  family: rig
+  size: L
+  slotType: rig
+  grade: std
+  targetPrice: 600000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: scanStrength
+      op: pct
+      value: 15
+    - attr: shieldHp
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 120
+  icon: 扫描增幅件
+
+# 小型信号压缩件
+- key: rig_electronic_signal_compressor_s
+  family: rig
+  size: S
+  slotType: rig
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: signature
+      op: pct
+      value: -10
+    - attr: shieldHp
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 75
+  icon: 信号压缩件
+
+# 中型信号压缩件
+- key: rig_electronic_signal_compressor_m
+  family: rig
+  size: M
+  slotType: rig
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: signature
+      op: pct
+      value: -10
+    - attr: shieldHp
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 100
+  icon: 信号压缩件
+
+# 大型信号压缩件
+- key: rig_electronic_signal_compressor_l
+  family: rig
+  size: L
+  slotType: rig
+  grade: std
+  targetPrice: 600000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: signature
+      op: pct
+      value: -10
+    - attr: shieldHp
+      op: pct
+      value: -10
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 120
+  icon: 信号压缩件
+
+# 小型能量回路改装件
+- key: rig_engineering_energy_circuit_s
+  family: rig
+  size: S
+  slotType: rig
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: energyRegen
+      op: pct
+      value: 15
+    - attr: armorHp
+      op: pct
+      value: -5
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 75
+  icon: 能量回路改装件
+
+# 中型能量回路改装件
+- key: rig_engineering_energy_circuit_m
+  family: rig
+  size: M
+  slotType: rig
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: energyRegen
+      op: pct
+      value: 15
+    - attr: armorHp
+      op: pct
+      value: -5
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 100
+  icon: 能量回路改装件
+
+# 大型能量回路改装件
+- key: rig_engineering_energy_circuit_l
+  family: rig
+  size: L
+  slotType: rig
+  grade: std
+  targetPrice: 600000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: energyRegen
+      op: pct
+      value: 15
+    - attr: armorHp
+      op: pct
+      value: -5
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 120
+  icon: 能量回路改装件
+
+# 小型处理器扩容件
+- key: rig_engineering_cpu_expansion_s
+  family: rig
+  size: S
+  slotType: rig
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: cpu
+      op: pct
+      value: 10
+    - attr: armorHp
+      op: pct
+      value: -5
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 75
+  icon: 处理器扩容件
+
+# 中型处理器扩容件
+- key: rig_engineering_cpu_expansion_m
+  family: rig
+  size: M
+  slotType: rig
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: cpu
+      op: pct
+      value: 10
+    - attr: armorHp
+      op: pct
+      value: -5
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 100
+  icon: 处理器扩容件
+
+# 大型处理器扩容件
+- key: rig_engineering_cpu_expansion_l
+  family: rig
+  size: L
+  slotType: rig
+  grade: std
+  targetPrice: 600000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: cpu
+      op: pct
+      value: 10
+    - attr: armorHp
+      op: pct
+      value: -5
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 120
+  icon: 处理器扩容件
+
+# 小型货舱扩展件
+- key: rig_engineering_cargo_expansion_s
+  family: rig
+  size: S
+  slotType: rig
+  grade: std
+  targetPrice: 30000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: cargo
+      op: pct
+      value: 17
+    - attr: armorHp
+      op: pct
+      value: -5
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 75
+  icon: 货舱扩展件
+
+# 中型货舱扩展件
+- key: rig_engineering_cargo_expansion_m
+  family: rig
+  size: M
+  slotType: rig
+  grade: std
+  targetPrice: 150000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: cargo
+      op: pct
+      value: 17
+    - attr: armorHp
+      op: pct
+      value: -5
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 100
+  icon: 货舱扩展件
+
+# 大型货舱扩展件
+- key: rig_engineering_cargo_expansion_l
+  family: rig
+  size: L
+  slotType: rig
+  grade: std
+  targetPrice: 600000
+  cpu: 0
+  power: 0
+  modifiers:
+    - attr: cargo
+      op: pct
+      value: 17
+    - attr: armorHp
+      op: pct
+      value: -5
+  requiredSkills:
+    - skill: rigging
+      level: 1
+  rigCost: 120
+  icon: 货舱扩展件

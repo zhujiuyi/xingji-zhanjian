@@ -1,0 +1,483 @@
+# M4 任务 4c 由 tools/src/genM4Equipment.ts 生成，此后为权威数据（重新生成会覆盖手工改动）。
+# 推进：推进加力器、高能冲刺器、惯性稳定器
+# 数值暂定：《舰船装配与战斗设计》3.2、3.5、3.7、5.4～5.12；目标价《技能与配方全表》2.3。
+# mechanics = 模拟里还没实现的机制（任务 4d），界面标“后续版本”。
+# 
+# 改进型小型推进加力器
+- key: afterburner_s_imp
+  family: afterburner
+  size: S
+  slotType: active
+  grade: imp
+  upgradeOf: afterburner_s
+  targetPrice: 50000
+  cpu: 16
+  power: 11
+  cycleTime: 10
+  energyCost: 12
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 134.4
+  limitGroup: propulsion
+  requiredSkills:
+    - skill: propulsion_operation
+      level: 3
+  icon: 推进加力器_小型
+
+# 先进型小型推进加力器
+- key: afterburner_s_adv
+  family: afterburner
+  size: S
+  slotType: active
+  grade: adv
+  upgradeOf: afterburner_s_imp
+  targetPrice: 250000
+  cpu: 18
+  power: 12
+  cycleTime: 10
+  energyCost: 12
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 150
+  limitGroup: propulsion
+  requiredSkills:
+    - skill: propulsion_operation
+      level: 5
+  icon: 推进加力器_小型
+
+# 小型高能冲刺器：被短程跃迁抑制时失效（4d）
+- key: microwarp_s
+  family: microwarpdrive
+  size: S
+  slotType: active
+  grade: std
+  targetPrice: 5000
+  cpu: 20
+  power: 12
+  cycleTime: 10
+  energyCost: 30
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 450
+    - attr: signature
+      op: pct
+      value: 300
+    - attr: energyMax
+      op: pct
+      value: -15
+  limitGroup: propulsion
+  requiredSkills:
+    - skill: propulsion_operation
+      level: 1
+  mechanics:
+    - scramblerShutdown
+  icon: 高能冲刺器_小型
+
+# 改进型小型高能冲刺器
+- key: microwarp_s_imp
+  family: microwarpdrive
+  size: S
+  slotType: active
+  grade: imp
+  upgradeOf: microwarp_s
+  targetPrice: 50000
+  cpu: 21
+  power: 13
+  cycleTime: 10
+  energyCost: 30
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 504
+    - attr: signature
+      op: pct
+      value: 300
+    - attr: energyMax
+      op: pct
+      value: -15
+  limitGroup: propulsion
+  requiredSkills:
+    - skill: propulsion_operation
+      level: 3
+  mechanics:
+    - scramblerShutdown
+  icon: 高能冲刺器_小型
+
+# 先进型小型高能冲刺器
+- key: microwarp_s_adv
+  family: microwarpdrive
+  size: S
+  slotType: active
+  grade: adv
+  upgradeOf: microwarp_s_imp
+  targetPrice: 250000
+  cpu: 24
+  power: 14
+  cycleTime: 10
+  energyCost: 30
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 562.5
+    - attr: signature
+      op: pct
+      value: 300
+    - attr: energyMax
+      op: pct
+      value: -15
+  limitGroup: propulsion
+  requiredSkills:
+    - skill: propulsion_operation
+      level: 5
+  mechanics:
+    - scramblerShutdown
+  icon: 高能冲刺器_小型
+
+# 改进型中型推进加力器
+- key: afterburner_m_imp
+  family: afterburner
+  size: M
+  slotType: active
+  grade: imp
+  upgradeOf: afterburner_m
+  targetPrice: 300000
+  cpu: 26
+  power: 63
+  cycleTime: 10
+  energyCost: 45
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 134.4
+  limitGroup: propulsion
+  requiredSkills:
+    - skill: propulsion_operation
+      level: 3
+  icon: 推进加力器_中型
+
+# 先进型中型推进加力器
+- key: afterburner_m_adv
+  family: afterburner
+  size: M
+  slotType: active
+  grade: adv
+  upgradeOf: afterburner_m_imp
+  targetPrice: 1500000
+  cpu: 30
+  power: 72
+  cycleTime: 10
+  energyCost: 45
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 150
+  limitGroup: propulsion
+  requiredSkills:
+    - skill: propulsion_operation
+      level: 5
+  icon: 推进加力器_中型
+
+# 中型高能冲刺器：被短程跃迁抑制时失效（4d）
+- key: microwarp_m
+  family: microwarpdrive
+  size: M
+  slotType: active
+  grade: std
+  targetPrice: 30000
+  cpu: 40
+  power: 150
+  cycleTime: 10
+  energyCost: 120
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 450
+    - attr: signature
+      op: pct
+      value: 300
+    - attr: energyMax
+      op: pct
+      value: -15
+  limitGroup: propulsion
+  requiredSkills:
+    - skill: propulsion_operation
+      level: 1
+  mechanics:
+    - scramblerShutdown
+  icon: 高能冲刺器_中型
+
+# 改进型中型高能冲刺器
+- key: microwarp_m_imp
+  family: microwarpdrive
+  size: M
+  slotType: active
+  grade: imp
+  upgradeOf: microwarp_m
+  targetPrice: 300000
+  cpu: 42
+  power: 158
+  cycleTime: 10
+  energyCost: 120
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 504
+    - attr: signature
+      op: pct
+      value: 300
+    - attr: energyMax
+      op: pct
+      value: -15
+  limitGroup: propulsion
+  requiredSkills:
+    - skill: propulsion_operation
+      level: 3
+  mechanics:
+    - scramblerShutdown
+  icon: 高能冲刺器_中型
+
+# 先进型中型高能冲刺器
+- key: microwarp_m_adv
+  family: microwarpdrive
+  size: M
+  slotType: active
+  grade: adv
+  upgradeOf: microwarp_m_imp
+  targetPrice: 1500000
+  cpu: 48
+  power: 180
+  cycleTime: 10
+  energyCost: 120
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 562.5
+    - attr: signature
+      op: pct
+      value: 300
+    - attr: energyMax
+      op: pct
+      value: -15
+  limitGroup: propulsion
+  requiredSkills:
+    - skill: propulsion_operation
+      level: 5
+  mechanics:
+    - scramblerShutdown
+  icon: 高能冲刺器_中型
+
+# 大型推进加力器
+- key: afterburner_l
+  family: afterburner
+  size: L
+  slotType: active
+  grade: std
+  targetPrice: 150000
+  cpu: 45
+  power: 1000
+  cycleTime: 10
+  energyCost: 150
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 120
+  limitGroup: propulsion
+  icon: 推进加力器_大型
+
+# 改进型大型推进加力器
+- key: afterburner_l_imp
+  family: afterburner
+  size: L
+  slotType: active
+  grade: imp
+  upgradeOf: afterburner_l
+  targetPrice: 1500000
+  cpu: 47
+  power: 1050
+  cycleTime: 10
+  energyCost: 150
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 134.4
+  limitGroup: propulsion
+  requiredSkills:
+    - skill: propulsion_operation
+      level: 3
+  icon: 推进加力器_大型
+
+# 先进型大型推进加力器
+- key: afterburner_l_adv
+  family: afterburner
+  size: L
+  slotType: active
+  grade: adv
+  upgradeOf: afterburner_l_imp
+  targetPrice: 7500000
+  cpu: 54
+  power: 1200
+  cycleTime: 10
+  energyCost: 150
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 150
+  limitGroup: propulsion
+  requiredSkills:
+    - skill: propulsion_operation
+      level: 5
+  icon: 推进加力器_大型
+
+# 大型高能冲刺器：被短程跃迁抑制时失效（4d）
+- key: microwarp_l
+  family: microwarpdrive
+  size: L
+  slotType: active
+  grade: std
+  targetPrice: 150000
+  cpu: 60
+  power: 1200
+  cycleTime: 10
+  energyCost: 450
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 450
+    - attr: signature
+      op: pct
+      value: 300
+    - attr: energyMax
+      op: pct
+      value: -15
+  limitGroup: propulsion
+  requiredSkills:
+    - skill: propulsion_operation
+      level: 1
+  mechanics:
+    - scramblerShutdown
+  icon: 高能冲刺器_大型
+
+# 改进型大型高能冲刺器
+- key: microwarp_l_imp
+  family: microwarpdrive
+  size: L
+  slotType: active
+  grade: imp
+  upgradeOf: microwarp_l
+  targetPrice: 1500000
+  cpu: 63
+  power: 1260
+  cycleTime: 10
+  energyCost: 450
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 504
+    - attr: signature
+      op: pct
+      value: 300
+    - attr: energyMax
+      op: pct
+      value: -15
+  limitGroup: propulsion
+  requiredSkills:
+    - skill: propulsion_operation
+      level: 3
+  mechanics:
+    - scramblerShutdown
+  icon: 高能冲刺器_大型
+
+# 先进型大型高能冲刺器
+- key: microwarp_l_adv
+  family: microwarpdrive
+  size: L
+  slotType: active
+  grade: adv
+  upgradeOf: microwarp_l_imp
+  targetPrice: 7500000
+  cpu: 72
+  power: 1440
+  cycleTime: 10
+  energyCost: 450
+  modifiers:
+    - attr: maxSpeed
+      op: pct
+      value: 562.5
+    - attr: signature
+      op: pct
+      value: 300
+    - attr: energyMax
+      op: pct
+      value: -15
+  limitGroup: propulsion
+  requiredSkills:
+    - skill: propulsion_operation
+      level: 5
+  mechanics:
+    - scramblerShutdown
+  icon: 高能冲刺器_大型
+
+# 惯性稳定器
+- key: inertial_stabilizer
+  family: inertialStabilizer
+  size: U
+  slotType: passive
+  grade: std
+  targetPrice: 20000
+  cpu: 15
+  power: 1
+  modifiers:
+    - attr: agility
+      op: pct
+      value: -12
+    - attr: signature
+      op: pct
+      value: 8
+  icon: 惯性稳定器
+
+# 改进型惯性稳定器
+- key: inertial_stabilizer_imp
+  family: inertialStabilizer
+  size: U
+  slotType: passive
+  grade: imp
+  upgradeOf: inertial_stabilizer
+  targetPrice: 200000
+  cpu: 16
+  power: 1
+  modifiers:
+    - attr: agility
+      op: pct
+      value: -13.4
+    - attr: signature
+      op: pct
+      value: 8
+  requiredSkills:
+    - skill: propulsion_operation
+      level: 3
+  icon: 惯性稳定器
+
+# 先进型惯性稳定器
+- key: inertial_stabilizer_adv
+  family: inertialStabilizer
+  size: U
+  slotType: passive
+  grade: adv
+  upgradeOf: inertial_stabilizer_imp
+  targetPrice: 1000000
+  cpu: 18
+  power: 1
+  modifiers:
+    - attr: agility
+      op: pct
+      value: -15
+    - attr: signature
+      op: pct
+      value: 8
+  requiredSkills:
+    - skill: propulsion_operation
+      level: 5
+  icon: 惯性稳定器

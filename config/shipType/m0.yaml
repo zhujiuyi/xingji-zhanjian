@@ -4,6 +4,8 @@
 # 无旗者舰船不生成配方，basePrice 手配。
 - key: shuttle_spear        # 梭镖
   class: frigate
+  grade: std
+  requiredSkills: [{ skill: frigate_piloting, level: 1 }]
   slots: { weapon: 3, active: 3, passive: 2, rig: 2 }
   attributes:
     shieldHp: 520
@@ -24,6 +26,9 @@
     cpu: 150
     power: 55
     cargo: 225
+    scanStrength: 12
+    warpStability: 0
+    rigCapacity: 200
   bonuses:
     - { attr: "weaponDamage:S", op: pct, value: 5, perLevel: true }
     - { attr: maxSpeed, op: pct, value: 5, perLevel: true }
@@ -34,6 +39,8 @@
 
 - key: axe_halberd           # 斧钺
   class: destroyer
+  grade: std
+  requiredSkills: [{ skill: destroyer_piloting, level: 1 }]
   slots: { weapon: 6, active: 2, passive: 2, rig: 2 }
   attributes:
     shieldHp: 1100
@@ -54,6 +61,9 @@
     cpu: 215
     power: 90
     cargo: 375
+    scanStrength: 14
+    warpStability: 0
+    rigCapacity: 200
   bonuses:
     - { attr: "weaponDamage:S", op: pct, value: 5, perLevel: true }
     - { attr: "weaponTracking:S", op: pct, value: 5, perLevel: true }
@@ -64,6 +74,8 @@
 
 - key: long_ji               # 长戟
   class: cruiser
+  grade: std
+  requiredSkills: [{ skill: cruiser_piloting, level: 1 }]
   slots: { weapon: 4, active: 4, passive: 4, rig: 3 }
   attributes:
     shieldHp: 3500
@@ -84,6 +96,9 @@
     cpu: 375
     power: 850
     cargo: 500
+    scanStrength: 19
+    warpStability: 0
+    rigCapacity: 350
   bonuses:
     - { attr: "weaponDamage:M", op: pct, value: 5, perLevel: true }
     - { attr: hpAll, op: pct, value: 4, perLevel: true }

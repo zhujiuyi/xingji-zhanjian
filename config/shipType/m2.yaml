@@ -6,6 +6,8 @@
 # 新角色出生送的“绑定掘蚁”用同一个 mining_ant，绑定记在物品行的 bound 字段上（M2 已拍板的问题 3）。
 - key: mining_ant            # 掘蚁：采矿护卫舰
   class: frigate
+  grade: std
+  requiredSkills: [{ skill: industrial_piloting, level: 1 }]
   harvestOnly: true
   slots: { weapon: 2, active: 2, passive: 2, rig: 2 }
   attributes:
@@ -27,6 +29,9 @@
     cpu: 60
     power: 23
     cargo: 150
+    scanStrength: 8
+    warpStability: 0
+    rigCapacity: 200
   holds: { ore: 5000 }
   bonuses:
     - { attr: harvestYield, op: pct, value: 5, perLevel: true }
@@ -38,6 +43,8 @@
 
 - key: deep_plow             # 深犁：采矿驳船
   class: mining
+  grade: std
+  requiredSkills: [{ skill: industrial_piloting, level: 1 }]
   harvestOnly: true
   slots: { weapon: 3, active: 3, passive: 3, rig: 3 }
   attributes:
@@ -59,6 +66,9 @@
     cpu: 150
     power: 350
     cargo: 450
+    scanStrength: 8
+    warpStability: 0
+    rigCapacity: 350
   holds: { ore: 20000 }
   bonuses:
     - { attr: harvestYield, op: pct, value: 5, perLevel: true }
@@ -70,6 +80,8 @@
 
 - key: pack_beast            # 驮兽：工业舰（运货、小规模采矿）
   class: industrial
+  grade: std
+  requiredSkills: [{ skill: industrial_piloting, level: 1 }]
   slots: { weapon: 1, active: 3, passive: 4, rig: 3 }
   attributes:
     shieldHp: 600
@@ -90,6 +102,9 @@
     cpu: 150
     power: 350
     cargo: 5000
+    scanStrength: 8
+    warpStability: 0
+    rigCapacity: 350
   bonuses:
     - { attr: cargo, op: pct, value: 5, perLevel: true }
   model: 驮兽_玄穹

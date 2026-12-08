@@ -1,0 +1,253 @@
+# M4 任务 4 新增原料：配方要用的行星中级 / 高级品、反应中间材料、先进材料、打捞物、势力特产加工品、消耗品（《经济与产业设计》1.6～1.9、3.3）。
+# NPC 不经营（npcMarket 未列）；来源见各行注释。
+# 
+# 冷却剂：行星中级品（1.6）
+- key: coolant
+  category: material
+  volume: 1
+  basePrice: 400
+
+# 超导线圈：行星中级品；能量武器、跳跃引擎
+- key: superconducting_coil
+  category: material
+  volume: 1
+  basePrice: 400
+
+# 化工原料：行星中级品；弹药、建筑
+- key: chemical_feedstock
+  category: material
+  volume: 1
+  basePrice: 400
+
+# 聚合物：行星中级品；活体舰
+- key: polymer
+  category: material
+  volume: 1
+  basePrice: 400
+
+# 生物质：行星初级品；虫群子舰孵化、吞噬器所得
+- key: biomass
+  category: material
+  volume: 0.25
+  basePrice: 40
+
+# 精密仪器：行星高级品；改进型及以上制造、发明
+- key: precision_instrument
+  category: material
+  volume: 5
+  basePrice: 6000
+
+# 能源核心：行星高级品；旗舰级制造
+- key: energy_core
+  category: material
+  volume: 5
+  basePrice: 6000
+
+# 碳纤织材：简单反应；改进型船体
+- key: carbon_fiber
+  category: material
+  volume: 1
+  basePrice: 150
+
+# 导能凝胶：简单反应；能量武器、护盾
+- key: conductive_gel
+  category: material
+  volume: 1
+  basePrice: 65
+
+# 致密钨基：简单反应；重装甲、动能武器
+- key: dense_tungsten
+  category: material
+  volume: 1
+  basePrice: 170
+
+# 生化培养基：简单反应；活体舰
+- key: bio_medium
+  category: material
+  volume: 1
+  basePrice: 100
+
+# 相变晶格：复合反应；先进型船体
+- key: phase_lattice
+  category: material
+  volume: 1
+  basePrice: 480
+
+# 超导基质：复合反应；先进型电子、相位科技
+- key: superconducting_matrix
+  category: material
+  volume: 1
+  basePrice: 1130
+
+# 自愈装甲质：复合反应；先进型装甲
+- key: selfheal_armor
+  category: material
+  volume: 1
+  basePrice: 770
+
+# 虚晶谐振体：复合反应；远古科技型
+- key: void_resonator
+  category: material
+  volume: 1
+  basePrice: 4300
+
+# 变形装甲残片：打捞物（所有残骸）
+- key: salvage_armor_shard
+  category: material
+  volume: 0.1
+  basePrice: 300
+
+# 熔接电路组：打捞物（所有残骸）
+- key: salvage_fused_circuit
+  category: material
+  volume: 0.1
+  basePrice: 500
+
+# 烧蚀导能线缆：打捞物（能量武器舰残骸）
+- key: salvage_ablated_cable
+  category: material
+  volume: 0.1
+  basePrice: 800
+
+# 护盾发射极碎片：打捞物（护盾舰残骸）
+- key: salvage_shield_emitter
+  category: material
+  volume: 0.1
+  basePrice: 800
+
+# 推进喷口残件：打捞物（所有残骸）
+- key: salvage_thruster_remnant
+  category: material
+  volume: 0.1
+  basePrice: 600
+
+# 损坏的火控单元：打捞物（巡洋舰及以上残骸）
+- key: salvage_fire_control
+  category: material
+  volume: 0.1
+  basePrice: 2500
+
+# 织星者合金碎片：守墓者残骸、遗迹站点；远古科技型
+- key: weaver_alloy_shard
+  category: material
+  volume: 0.1
+  basePrice: 8000
+
+# 遗迹零件：遗迹站点；远古科技型模块（基准价暂定，规格没写）
+- key: relic_parts
+  category: material
+  volume: 0.1
+  basePrice: 5000
+
+# 玄铁锭：玄穹特产（玄铁矿精炼）；图标暂用玄铁矿
+- key: xuantie_ingot
+  category: material
+  volume: 0.1
+  basePrice: 300
+  icon: 玄铁矿
+
+# 辉能晶粒：曜光特产（辉能晶精炼）；图标暂用辉能晶
+- key: huineng_grain
+  category: material
+  volume: 0.1
+  basePrice: 300
+  icon: 辉能晶
+
+# 活性孢质：奥瑟里亚特产（孢质初级加工）；图标暂用孢质
+- key: active_spore
+  category: material
+  volume: 0.1
+  basePrice: 300
+  icon: 孢质
+
+# 织构硅片：诺摩斯特产（织构硅精炼）；图标暂用织构硅
+- key: woven_silicon_wafer
+  category: material
+  volume: 0.1
+  basePrice: 300
+  icon: 织构硅
+
+# 扫描探针：探针发射器消耗（可回收，寿命 2 小时）；基准价暂定
+- key: scan_probe
+  category: material
+  volume: 0.5
+  basePrice: 1500
+
+# 能量电池：能量注入器每次消耗一枚；基准价暂定
+- key: energy_cell
+  category: material
+  volume: 0.05
+  basePrice: 100
+
+# 通用研究数据：数据站点、科研开发、任务奖励；发明、遗物逆向（1 单位 = 1 点）
+- key: research_data
+  category: material
+  volume: 0.01
+  basePrice: 1000
+
+# 玄穹研究数据：打捞玄穹专属舰残骸等；仿制研发、融合路线；NPC 不收购
+- key: research_data_xuanqiong
+  category: material
+  volume: 0.01
+  basePrice: 2000
+  icon: 势力研究数据_玄穹
+
+# 曜光研究数据：同上（曜光）
+- key: research_data_yaoguang
+  category: material
+  volume: 0.01
+  basePrice: 2000
+  icon: 势力研究数据_曜光
+
+# 诺摩斯研究数据：同上（诺摩斯）
+- key: research_data_nomos
+  category: material
+  volume: 0.01
+  basePrice: 2000
+  icon: 势力研究数据_诺摩斯
+
+# 奥瑟里亚研究数据：同上（奥瑟里亚）
+- key: research_data_oseria
+  category: material
+  volume: 0.01
+  basePrice: 2000
+  icon: 势力研究数据_奥瑟里亚
+
+# 残损遗物：未鉴定遗物（遗迹站点、守墓者首领、深空裂隙）；鉴定后用于遗物逆向；NPC 不收购
+- key: relic_damaged
+  category: material
+  volume: 1
+  basePrice: 50000
+  icon: 未鉴定遗物_残损
+
+# 完好遗物：未鉴定遗物（四级以上）
+- key: relic_intact
+  category: material
+  volume: 1
+  basePrice: 250000
+  icon: 未鉴定遗物_完好
+
+# 精密遗物：未鉴定遗物（五级）；还用于融合路线
+- key: relic_pristine
+  category: material
+  volume: 1
+  basePrice: 1500000
+  icon: 未鉴定遗物_精密
+
+# 稳健推演芯片：数据站点掉落；发明成功率 ×1.2，产出次数 −1（4.4）
+- key: decryptor_stable
+  category: material
+  volume: 0.1
+  basePrice: 200000
+
+# 精益推演芯片：数据站点掉落；材料效率 +2 级，成功率 ×0.9（4.4）
+- key: decryptor_lean
+  category: material
+  volume: 0.1
+  basePrice: 200000
+
+# 量产推演芯片：数据站点掉落；产出次数 +3，材料效率 −1 级，成功率 ×0.8（4.4）
+- key: decryptor_mass
+  category: material
+  volume: 0.1
+  basePrice: 200000

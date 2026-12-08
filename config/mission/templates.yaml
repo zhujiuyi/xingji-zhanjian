@@ -1,0 +1,286 @@
+# 14 种任务模板（MissionTemplateDef；《NPC 与任务清单》4.3，类型系数见《成长、探索与 PvE 设计》5.2）。数值暂定。
+# 文本占位（任务 12 填）：{target} 对象名、{system} 星系、{station} 空间站、{jumps} 跳数、{waves} 波数、
+# {count} 数量、{item} 物品名、{quantity} 数量（立方米 / 件）、{time} 时限、{agent} 代理人。
+# failRules 键：timeout / targetEscaped / convoyLost / beaconLost / leftArea / cargoLost / kitLost / containerDestroyed
+# guide.highlight 是客户端约定的界面元素编号（任务 16 实现高亮）；tutorialStep = 教程链里教过这一步（6.2）。
+
+- key: clear
+  category: combat
+  tiers: [1, 2, 3, 4, 5]
+  steps: ['跃迁到任务地点', '清完全部 {waves} 波敌人']
+  failRules: [timeout]
+  waves: { min: 2, max: 4 }
+  titles: ['清剿：{target}']
+  targets: [赤鸦哨站, 断锚前哨, 无旗者窝点, 走私者营地, 劫掠者锚地, 废船坞据点]
+  briefing:
+    goal: ['{target}就在{system}，清掉全部 {waves} 波。', '去{system}，把{target}的人一个不剩地清出去。']
+    caution: ['他们一波接一波，别在第一波就打空了弹药。', '有僚舰就让它们集火同一个目标。']
+  guide:
+    - { text: '在任务追踪器点“前往”，自动设好路线', highlight: tracker.goto, tutorialStep: 5 }
+    - { text: '到达后看总览“战斗”页签，敌人已高亮', highlight: overview.tab.combat, tutorialStep: 9 }
+    - { text: 'Ctrl + 左键锁定，F1 开火', highlight: hud.lockFire, tutorialStep: 8 }
+    - { text: '有 NPC 僚舰时按 G 让它们集火你的目标', highlight: command.focusFire, tutorialStep: 11 }
+
+- key: eliminate
+  category: combat
+  tiers: [1, 2, 3, 4, 5]
+  steps: ['跃迁到任务地点', '击毁{target}（护卫舰可以不管）']
+  failRules: [timeout, targetEscaped]
+  titles: ['歼灭：{target}']
+  targets: [赤鸦头目, 断锚的炮手, 走私船长, 叛逃舰长, 无旗者信号塔, 劫掠者补给站]
+  params:
+    # 目标血量低于此比例时尝试跃迁逃跑（《NPC 与任务清单》1.2）
+    escapeHpRatio: 0.3
+  briefing:
+    goal: ['{target}藏在{system}，击毁它就算完成。', '只要{target}，其他人不必理会。']
+    caution: ['它血量低时会跑，有跃迁抑制器就带上。', '别被护卫缠住，盯住目标。']
+  guide:
+    - { text: '目标在总览里带任务图标', highlight: overview.missionTarget }
+    - { text: '只要打它，其他敌人不打也行', highlight: hud.lockFire, tutorialStep: 8 }
+    - { text: '按 C 让镜头跟踪目标', highlight: camera.track }
+    - { text: '目标血量低时可能逃跑，装了跃迁抑制器就开', highlight: hud.tackle }
+
+- key: escort
+  category: combat
+  tiers: [1, 2, 3, 4, 5]
+  steps: ['到出发点和船队会合', '带船队走：你跃迁、跳门，船队跟着你', '船队停靠{station}']
+  failRules: [convoyLost, timeout]
+  titles: ['护送：{target}']
+  targets: [补给船队, 科研船队, 移民船队, 矿业船队, 医疗船队]
+  params:
+    # 船队 1～3 艘 NPC 运输舰，目的地 1～3 跳，途中伏击 1～2 次
+    convoy: { min: 1, max: 3 }
+    jumps: { min: 1, max: 3 }
+    ambushes: { min: 1, max: 2 }
+    convoyShip: pack_beast
+  briefing:
+    goal: ['{target}要去 {jumps} 跳外的{station}，你带着它们走。', '把{target}平安带到{station}。']
+    caution: ['路上会有伏击，先打带跃迁抑制器的截道者。', '船队跟着你，别把它们甩在门口。']
+  guide:
+    - { text: '船队在总览“友军”页签', highlight: overview.tab.friendly }
+    - { text: '你走到哪船队跟到哪，不用另外下令', highlight: tracker.goto, tutorialStep: 5 }
+    - { text: '途中会有 1～2 次伏击，先打带跃迁抑制器的截道者', highlight: overview.tab.combat }
+    - { text: '船队血量显示在任务追踪器里', highlight: tracker.guardedHp }
+
+- key: defend
+  category: combat
+  tiers: [1, 2, 3, 4, 5]
+  steps: ['跃迁到信标', '守住全部 {waves} 波']
+  failRules: [beaconLost, leftArea, timeout]
+  waves: { min: 3, max: 5 }
+  titles: ['守点：{target}']
+  targets: [前哨信标, 通讯中继, 导航信标, 补给标记, 观测浮标]
+  params:
+    # 信标 20 km 内坚守；离开超过 60 秒判失败（4.3）
+    radiusM: 20000
+    leaveGraceS: 60
+  briefing:
+    goal: ['{system}的{target}要守住 {waves} 波。', '守在{target} 20 公里内，撑过 {waves} 波。']
+    caution: ['离开范围太久就算你弃守。', '信标被毁就全完了，先打靠近它的敌人。']
+  guide:
+    - { text: '地图上会画出守点范围圈', highlight: space.defendRing }
+    - { text: '按 W 环绕信标，保持在圈内', highlight: hud.orbit, tutorialStep: 3 }
+    - { text: '信标血量显示在任务追踪器里', highlight: tracker.guardedHp }
+    - { text: '有后勤模块可以修信标', highlight: hud.modules }
+
+- key: pursue
+  category: combat
+  tiers: [1, 2, 3, 4, 5]
+  steps: ['到{system}，用定向扫描找到{target}所在的信号', '跃迁过去击毁{target}']
+  failRules: [timeout]
+  titles: ['追缉：{target}']
+  targets: [老钉子, 灰眼, 红喙的手下, 独眼瘸子, 铁皮老六, 夜枭]
+  params:
+    # 头目中途换一次位置；线索星系在 1 跳内
+    relocations: 1
+    clueJumps: 1
+  briefing:
+    goal: ['悬赏目标{target}最后出现在{system}，找到他，击毁他。', '{target}躲在{system}的某个角落，用定向扫描把他揪出来。']
+    caution: ['他会换一次位置，再扫一次就行。', '别打草惊蛇，扫准了再跃迁。']
+  guide:
+    - { text: '打开探索窗口的定向扫描', highlight: scan.directional, tutorialStep: 18 }
+    - { text: '把扫描角度调小、对准方向逐步缩小范围', highlight: scan.directional.angle, tutorialStep: 18 }
+    - { text: '找到后跃迁过去；头目中途会换一次位置，再扫一次即可', highlight: tracker.goto }
+
+- key: supply
+  category: transport
+  tiers: [1, 2, 3, 4, 5]
+  steps: ['在{station}把货箱装进货舱', '运到{station}放进站内机库']
+  failRules: [timeout, cargoLost]
+  # 押金（S19）：按阶，约为该阶游戏币奖励的 2 倍（暂定）；第一次失败不扣（4.2）
+  deposit: { perTier: [10000, 50000, 150000, 700000, 2000000] }
+  titles: ['补给运送：{target}']
+  targets: [弹药补给, 维修备件, 医疗物资, 燃料补给, 口粮配给, 工程器材]
+  params:
+    crateKey: courier_crate
+    jumps: { min: 1, max: 5 }
+    # 货箱体积（m³，按阶）
+    cargoM3ByTier: [50, 200, 1000, 3000, 8000]
+  briefing:
+    goal: ['{target}已经放在你的站内机库，送到 {jumps} 跳外的{station}。', '把{target}送到{station}，放进站内机库就行。']
+    caution: ['货箱丢了要赔押金。', '路上少停留。']
+  guide:
+    - { text: '货箱已经在你的站内机库，打开仓库窗口', highlight: inventory.station, tutorialStep: 6 }
+    - { text: '把货箱拖进舰船货舱', highlight: inventory.cargo, tutorialStep: 17 }
+    - { text: '在任务追踪器点“前往”，按 P 自动驾驶', highlight: tracker.goto, tutorialStep: 5 }
+    - { text: '到站后把货箱拖回站内机库，任务自动完成', highlight: inventory.station }
+
+- key: express
+  category: transport
+  tiers: [1, 2, 3, 4, 5]
+  steps: ['在{station}把急件装进货舱', '在 {time} 内运到{station}放进站内机库']
+  failRules: [timeout, cargoLost]
+  deposit: { perTier: [10000, 50000, 150000, 700000, 2000000] }
+  titles: ['急件：{target}']
+  targets: [加密公函, 急救血清, 前线军报, 精密芯片, 外交信函]
+  params:
+    crateKey: courier_crate
+    # 时限 = 正常路程时间 × 1.5（不用 timeLimitS）；路线可能经过低安
+    routeTimeMult: 1.5
+    lowsecAllowed: true
+    jumps: { min: 1, max: 5 }
+    cargoM3ByTier: [5, 10, 20, 50, 100]
+  briefing:
+    goal: ['{target}必须在 {time} 内送到{station}。', '这份{target}等不起，{time} 内送到{station}。']
+    caution: ['路线可能经过低安，跳门后立刻跃迁。', '慢一步就算失败，押金不退。']
+  guide:
+    - { text: '路线栏里低安星系是黄色', highlight: route.lowsec, tutorialStep: 5 }
+    - { text: '在低安少停留：跳门后立刻对准、跃迁', highlight: hud.align }
+    - { text: '交战安全锁保持“安全”档', highlight: hud.safety }
+
+- key: harvest
+  category: mining
+  tiers: [1, 2, 3, 4, 5]
+  steps: ['采集或在市场买到 {quantity} 立方米{item}', '在{station}点“交付”']
+  failRules: [timeout]
+  titles: ['采集交付：{item}']
+  targets: [矿石订单, 原料订单]
+  params:
+    # 每阶交付量（m³）和可选货物（物品 key，下标 0 = 一阶）
+    quantityM3ByTier: [500, 2000, 6000, 15000, 40000]
+    goodsByTier:
+      - [ore_greyrock, ore_ochre, ore_azure]
+      - [ore_glassbead, ore_azure, ore_mottled]
+      - [ore_mottled, ore_obsidian, ore_frost]
+      - [ore_frost, ore_amethyst]
+      - [ore_amethyst, ore_stareater]
+  briefing:
+    goal: ['{station}缺 {quantity} 立方米{item}，采也好买也好，送来就行。', '我们需要 {quantity} 立方米{item}，交到{station}。']
+    caution: ['市场上也能买到，别在路上耽误太久。', '矿舱满了先回站卸货。']
+  guide:
+    - { text: '星图开“资源分布”数据层找矿', highlight: map.layer.resources }
+    - { text: '采矿：锁定小行星，激活采矿器', highlight: hud.miner, tutorialStep: 12 }
+    - { text: '也可以在市场直接买', highlight: market.buy, tutorialStep: 16 }
+    - { text: '停靠后在任务窗口点“交付”', highlight: mission.deliver }
+
+- key: deliverGoods
+  category: build
+  tiers: [1, 2, 3, 4, 5]
+  steps: ['生产或购买 {count} 件{item}', '在{station}点“交付”']
+  failRules: [timeout]
+  titles: ['交付制造品：{item}']
+  targets: [军需订单, 前线订单]
+  params:
+    # 一阶任务附带一份单次蓝图拷贝（4.3）
+    tier1BlueprintCopy: true
+    goodsByTier:
+      - [{ typeKey: rapid_gun_s, quantity: 2 }, { typeKey: missile_light, quantity: 2 }, { typeKey: shield_extender_s, quantity: 2 }, { typeKey: armor_plate_s, quantity: 2 }]
+      - [{ typeKey: rapid_gun_m, quantity: 2 }, { typeKey: afterburner_m, quantity: 2 }, { typeKey: armor_plate_m, quantity: 3 }, { typeKey: missile_standard, quantity: 2 }]
+      - [{ typeKey: shuttle_spear, quantity: 1 }, { typeKey: mining_ant, quantity: 1 }, { typeKey: shield_extender_m, quantity: 6 }]
+      - [{ typeKey: axe_halberd, quantity: 1 }, { typeKey: pack_beast, quantity: 1 }]
+      - [{ typeKey: long_ji, quantity: 1 }, { typeKey: deep_plow, quantity: 1 }]
+  briefing:
+    goal: ['前线要 {count} 件{item}，交到{station}。', '造也好买也好，{count} 件{item}送到{station}。']
+    caution: ['缺的材料可以一键加入购物单。', '交付前看清型号，别交错了。']
+  guide:
+    - { text: '一阶任务附带一份单次蓝图拷贝', highlight: inventory.station }
+    - { text: '在工业窗口选这份蓝图，缺的材料可以一键加入市场购物单', highlight: industry.shoppingList, tutorialStep: 14 }
+    - { text: '开工，完成后到指定空间站交付', highlight: mission.deliver, tutorialStep: 14 }
+
+- key: deploy
+  category: build
+  tiers: [1, 2, 3, 4, 5]
+  steps: ['把{item}运到{system}', '右键套件选“部署”，守到部署完成']
+  failRules: [kitLost, timeout]
+  titles: ['部署：{item}']
+  targets: [监听站套件, 信标塔套件]
+  params:
+    # 套件是任务物品（任务 9 派生，体积按阶）；部署时间（秒，按阶）；部署期间来袭概率
+    kitM3ByTier: [100, 200, 500, 1000, 2000]
+    deployTimeS: [60, 90, 120, 180, 240]
+    attackChance: 0.5
+  briefing:
+    goal: ['把{item}运到{system}部署起来。', '{system}需要一座新设施，套件已经给你备好了。']
+    caution: ['部署期间可能有人来捣乱，留在附近守着。', '套件被毁就得从头再来。']
+  guide:
+    - { text: '套件和货箱一样拖进货舱', highlight: inventory.cargo, tutorialStep: 17 }
+    - { text: '到达后在太空右键货舱里的套件选“部署”', highlight: cargo.deploy }
+    - { text: '部署期间可能被攻击，留在附近守着', highlight: overview.tab.combat }
+
+- key: detect
+  category: explore
+  tiers: [1, 2, 3, 4, 5]
+  steps: ['到{system}', '用探针定位{target}（强度到 100%）']
+  failRules: [timeout]
+  titles: ['侦测：{target}']
+  targets: [不明信号, 异常回波, 隐藏信标, 加密发射源]
+  later: true
+  params:
+    # 任务阶 → 目标信号的站点等级
+    signalTierByMissionTier: [1, 1, 2, 3, 4]
+  briefing:
+    goal: ['{system}有一个{target}，把它定位出来。', '我们只知道{target}在{system}，剩下的交给你的探针。']
+    caution: ['没装探针发射器就先去装配。', '一次缩一点半径，别急。']
+  guide:
+    - { text: '没装探针发射器时，先提示去装配', highlight: fitting.launcher, tutorialStep: 19 }
+    - { text: '发射探针，选“十字阵”', highlight: probe.formation.cross, tutorialStep: 19 }
+    - { text: '滚轮缩小探针半径，重复扫描', highlight: probe.radius, tutorialStep: 19 }
+    - { text: '到 100% 自动完成', highlight: scan.signalList }
+
+- key: retrieve
+  category: explore
+  tiers: [1, 2, 3, 4, 5]
+  steps: ['跃迁到{target}', '完成小游戏，取回{item}']
+  failRules: [timeout, containerDestroyed]
+  titles: ['取回：{item}']
+  targets: [加密档案, 遗迹数据, 旧军档, 织纹拓片, 协议片段]
+  later: true
+  params:
+    siteKinds: [data, relic]
+    # 第一次的容器失败不锁定，可以重来（4.3）
+    firstFailNoLock: true
+  briefing:
+    goal: ['{target}里有我们要的{item}，把它取回来。', '打开{target}里的容器，带回{item}。']
+    caution: ['小心，别把容器弄坏。', '失败两次容器会自毁。']
+  guide:
+    - { text: '靠近容器 2.5 km 内，激活破译模块或遗迹勘测模块', highlight: container.activate, tutorialStep: 20 }
+    - { text: '弹出小游戏规则卡（频谱解码或回路复原）', highlight: minigame.rules, tutorialStep: 21 }
+    - { text: '第一次的容器失败不会锁定，可以重来', highlight: minigame.rules }
+
+- key: survey
+  category: explore
+  tiers: [1, 2, 3, 4, 5]
+  steps: ['依次到达 {count} 个星系', '每个星系全向扫描一次']
+  failRules: [timeout]
+  titles: ['勘测：{target}']
+  targets: [边缘星区, 无主星域, 失联航线, 荒野航道]
+  later: true
+  params:
+    systems: { min: 2, max: 4 }
+    area: nullsec
+  briefing:
+    goal: ['去 {count} 个无主区星系各扫一次，把看到的都带回来。', '{target}没人去过，你替我们看一眼。']
+    caution: ['无主区没有执法，看到敌人先用定向扫描确认。', '扫描完就走，别逗留。']
+  guide:
+    - { text: '无主区没有执法，接任务时会提示风险', highlight: route.lowsec }
+    - { text: '到达后用舰载扫描器全向扫描一次就打勾', highlight: scan.system, tutorialStep: 18 }
+    - { text: '看到敌人可以先用定向扫描确认再继续', highlight: scan.directional, tutorialStep: 18 }
+
+- key: story
+  category: story
+  tiers: [1, 2, 3, 4, 5]
+  steps: ['按故事线任务所用模板']
+  failRules: [timeout]
+  titles: ['{target}']
+  # 故事线每步都有对话说明，不另外弹指引卡（4.3 #14）
+  guide: []
