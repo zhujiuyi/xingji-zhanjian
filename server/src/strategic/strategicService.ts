@@ -358,6 +358,18 @@ export class StrategicService {
     return hops;
   }
 
+  /** 交战结束后让舰队接着执行指令队列（战斗模块调用；队首是撤退时去最近的船坞）。 */
+  async resume(fleetId: number): Promise<void> {
+    const f0 = await fleetById(this.game.db, fleetId);
+    if (!f0) return;
+    await this.op(f0.owner_id, async (q, _fx, now) => {
+      const f = await fleetById(q, fleetId, true);
+      if (!f || (f.status !== 'garrison' && f.status !== 'docked')) return;
+      await updateFleet(q, f.id, await this.plan(q, f, now), now);
+    });
+    await this.game.events.emit('fleetChanged', { ownerId: f0.owner_id, fleetId });
+  }
+
   /** 舰队在进攻目标所在星系、且没在行军时，发 encounter（战斗模块决定打谁、实时还是数值结算）。 */
   private async emitEncounterIfHere(fleetId: number): Promise<void> {
     const f = await fleetById(this.game.db, fleetId);

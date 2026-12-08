@@ -43,6 +43,9 @@ export interface HullCombat {
   signature: number;
   /** 主武器最佳射程 + 失准距离（米），没有武器为 0 */
   range: number;
+  /** 主武器（DPS 最高的武器模块）的族和尺寸，没有武器为 null */
+  weaponFamily: string | null;
+  weaponSize: string | null;
 }
 
 const combatCache = new WeakMap<ConfigPack, Map<string, HullCombat | null>>();
@@ -65,9 +68,19 @@ export function hullCombatOf(pack: ConfigPack, typeKey: string): HullCombat | nu
     const slots = slotsFromModules(ship, pack.fittings[fit].modules, pack);
     const st = fittingStats(ship, slots, pack, 3);
     let range = 0;
+    let best = -1;
+    let weaponFamily: string | null = null;
+    let weaponSize: string | null = null;
     for (const k of pack.fittings[fit].modules) {
       const mod = pack.modules[k];
-      if (mod?.damage) range = Math.max(range, mod.missile ? mod.missile.speed * mod.missile.flightTime : (mod.optimal ?? 0) + (mod.falloff ?? 0));
+      if (!mod?.damage) continue;
+      range = Math.max(range, mod.missile ? mod.missile.speed * mod.missile.flightTime : (mod.optimal ?? 0) + (mod.falloff ?? 0));
+      const d = (mod.damage.kin + mod.damage.therm + mod.damage.exp + mod.damage.cor) / (mod.cycleTime || 1);
+      if (d > best) {
+        best = d;
+        weaponFamily = mod.family;
+        weaponSize = mod.size;
+      }
     }
     r = {
       fitting: fit,
@@ -79,6 +92,8 @@ export function hullCombatOf(pack: ConfigPack, typeKey: string): HullCombat | nu
       maxSpeed: st.attrs.maxSpeed,
       signature: st.attrs.signature,
       range,
+      weaponFamily,
+      weaponSize,
     };
   }
   m.set(typeKey, r);

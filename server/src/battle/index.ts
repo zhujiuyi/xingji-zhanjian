@@ -1,9 +1,50 @@
+import { MsgType } from '@xj/shared/protocol/messages';
 import type { GameServer } from '../game';
+import { militaryOf, reply } from '../military/index';
+import { strategicOf } from '../strategic/index';
+import { pruneReports } from './battleRepo';
+import { BattleService } from './battleService';
+
+export { BattleService, SYSTEM_SITE, sidePower, type BattleHooks, type LiveBattle } from './battleService';
+
+/** 战斗推进的扫描间隔（数值结算本身每 10 s 一轮）。 */
+export const BATTLE_SCAN_MS = 2_000;
+/** 战报保存 30 天（M3 工程决定 6）。 */
+export const REPORT_KEEP_MS = 30 * 86_400_000;
+
+const mods = new WeakMap<GameServer, BattleService>();
+
+/** 取战斗服务（交接、预案模块和测试用）。 */
+export function battlesOf(game: GameServer): BattleService {
+  const m = mods.get(game);
+  if (!m) throw new Error('战斗模块还没有登记');
+  return m;
+}
 
 /**
- * 战斗模块（M3 任务 6、7）：数值结算（《舰船装配与战斗设计》第 7 章）、战报与回放、结算与实时模拟的交接。
- * 任务 1 只登记空壳。
+ * 战斗模块（M3 任务 6、7）：
+ * - encounter → 开战或加入进行中的战斗；每 2 s 推进（数值结算每 10 s 一轮，有玩家在场时切到实时）；
+ * - 消息 BattleReportList 380、BattleReportGet 381；开服恢复未结束的战斗；每日维护时删掉 30 天前的战报。
  */
 export function register(game: GameServer): void {
-  void game;
+  const strategic = strategicOf(game);
+  const svc = new BattleService(game, militaryOf(game).commanders, strategic);
+  mods.set(game, svc);
+  strategic.hooks.battles = () => svc.list();
+
+  game.events.on('encounter', async (e) => {
+    await svc.onEncounter(e);
+  });
+  game.registerHandler(MsgType.BattleReportList, async (s) => reply({ reports: await svc.reportList(s.characterId) }), { readOnly: true });
+  game.registerHandler(
+    MsgType.BattleReportGet,
+    async (s, p) => {
+      const r = await svc.report(s.characterId, p.reportId as number);
+      return r ? { err: null, payload: r } : { err: { code: 'INVALID_INPUT', params: { field: 'reportId' } } };
+    },
+    { readOnly: true },
+  );
+  game.scheduler.every('battleTick', BATTLE_SCAN_MS, () => svc.tick());
+  game.onBoot('battleResume', () => svc.boot());
+  game.events.on('daily', () => pruneReports(game.db, game.now() - REPORT_KEEP_MS));
 }

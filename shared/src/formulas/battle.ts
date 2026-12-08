@@ -1,0 +1,312 @@
+import type { ConfigPack } from '../config/types';
+import { hullCombatOf } from './military';
+
+/**
+ * 数值结算（《舰船装配与战斗设计》第 7 章的 M3 子集）：没有路线机制、电子战、跃迁抑制、防御设施、无人机和后勤维修
+ * （这些舰船和装备还没有配置），其余按 7.3 每 10 s 一轮。纯函数，随机数由调用方注入，便于测试和标定。
+ */
+
+/** 每轮秒数（7.1） */
+export const ROUND_S = 10;
+/** 撤退方的撤离期（7.3 第 6 步：2 轮） */
+export const WITHDRAW_ROUNDS = 2;
+
+export type HullClassCol = 'frigate' | 'destroyer' | 'cruiser' | 'battlecruiser' | 'battleship' | 'capital' | 'super' | 'drone' | 'structure';
+export type WeaponFamilyRow = 'turretS' | 'turretM' | 'turretL' | 'turretX' | 'missileS' | 'missileM' | 'missileL' | 'missileX' | 'drone' | 'none';
+
+const COLS: HullClassCol[] = ['frigate', 'destroyer', 'cruiser', 'battlecruiser', 'battleship', 'capital', 'super', 'drone', 'structure'];
+/** 命中系数表（7.4，初始值） */
+const HIT: Record<WeaponFamilyRow, number[]> = {
+  turretS: [0.75, 0.8, 0.85, 0.9, 0.9, 0.9, 0.9, 0.45, 1],
+  turretM: [0.35, 0.55, 0.8, 0.85, 0.9, 0.9, 0.9, 0.15, 1],
+  turretL: [0.1, 0.25, 0.55, 0.75, 0.85, 0.9, 0.9, 0.03, 1],
+  turretX: [0.01, 0.03, 0.1, 0.2, 0.35, 0.85, 0.9, 0, 1],
+  missileS: [0.8, 0.9, 1, 1, 1, 1, 1, 0.5, 1],
+  missileM: [0.4, 0.6, 0.9, 1, 1, 1, 1, 0.2, 1],
+  missileL: [0.15, 0.3, 0.6, 0.85, 1, 1, 1, 0.05, 1],
+  missileX: [0.02, 0.05, 0.15, 0.3, 0.5, 0.9, 1, 0, 1],
+  drone: [0.7, 0.8, 0.85, 0.9, 0.9, 0.9, 0.9, 0.5, 1],
+  none: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+};
+
+/** 舰级 → 命中表的列（民用舰按护卫计） */
+export function hullCol(shipClass: string): HullClassCol {
+  if ((COLS as string[]).includes(shipClass)) return shipClass as HullClassCol;
+  if (shipClass === 'carrier' || shipClass === 'dreadnought') return 'capital';
+  if (shipClass === 'supercarrier' || shipClass === 'titan') return 'super';
+  return 'frigate';
+}
+
+export function hitCoef(family: WeaponFamilyRow, target: HullClassCol): number {
+  return HIT[family][COLS.indexOf(target)];
+}
+
+/** 武器族：炮塔 / 导弹 × 尺寸（S 小、M 中、L 大）。 */
+export function weaponFamilyOf(family: string | null, size: string | null): WeaponFamilyRow {
+  if (family === 'turret') return size === 'M' ? 'turretM' : size === 'L' ? 'turretL' : 'turretS';
+  if (family === 'missile') return size === 'M' ? 'missileM' : size === 'L' ? 'missileL' : 'missileS';
+  return 'none';
+}
+
+/** 战力值（2.6）：√(EHP × 有效输出) / 10 */
+export function combatPower(ehp: number, dps: number): number {
+  return Math.sqrt(Math.max(0, ehp) * Math.max(0, dps)) / 10;
+}
+
+export interface LayerHp {
+  s: number;
+  a: number;
+  h: number;
+}
+
+/** 结算里的一个中队。 */
+export interface BSquad {
+  /** 玩家中队 = squadron.id；NPC 中队为负数 */
+  id: number;
+  fleetId: number | null;
+  ownerId: number | null;
+  typeKey: string;
+  col: HullClassCol;
+  family: WeaponFamilyRow;
+  /** 单舰面板 DPS */
+  dps: number;
+  /** 单舰满血（已乘指挥官防御加成） */
+  max: LayerHp;
+  /** 单舰 原始血量 / EHP（抗性折算，7.3 第 1 步） */
+  resistK: number;
+  /** 单舰战力值（满血） */
+  power: number;
+  /** 每艘的当前血量（打死的移除） */
+  ships: LayerHp[];
+  startCount: number;
+  /** NPC 每艘的赏金 */
+  bounty: number;
+  dealt: number;
+  taken: number;
+}
+
+/** 结算里的一支舰队（玩家舰队）或 NPC 部队。 */
+export interface BForce {
+  /** 玩家舰队编号；NPC 部队为 null */
+  fleetId: number | null;
+  ownerId: number | null;
+  commanderId: number | null;
+  /** 指挥修正 */
+  damageK: number;
+  /** 血量倍率（指挥官防御；写回数据库时除掉） */
+  hpK: number;
+  resist: number;
+  /** 撤退阈值（已损失战力比例）；≥ 1 = 死守 */
+  retreatAt: number;
+  priority: 'large' | 'small' | 'logistics';
+  startPower: number;
+  /** 撤离期剩余轮数；null = 没在撤退 */
+  withdrawing: number | null;
+  /** 已撤离（离开战场） */
+  gone: boolean;
+  /** 撤离后已写回数据库、交还战略层 */
+  released?: boolean;
+}
+
+export interface BSide {
+  label: string;
+  forces: BForce[];
+  squads: BSquad[];
+  /** NPC 后续波次（前一波全灭后加入，7.3 第 7 步的“增援”） */
+  waves: BSquad[][];
+}
+
+export interface BEvent {
+  round: number;
+  text: string;
+}
+
+export interface BState {
+  round: number;
+  sides: [BSide, BSide];
+  events: BEvent[];
+  /** 击毁记录：哪一方哪个中队的哪个型号被谁（所有者）打掉 */
+  kills: { round: number; side: 0 | 1; typeKey: string; squadId: number; byOwner: number | null; bounty: number }[];
+  /** 每轮一帧（7.5 回放） */
+  replay: { t: number; squads: { side: 'a' | 'b'; typeKey: string; x: number; y: number; hp: number; count: number }[] }[];
+  /** 对 NPC 造成的伤害（按所有者，分赏金用） */
+  damageByOwner: Record<string, number>;
+  ended: null | { winner: 'a' | 'b' | 'draw' };
+}
+
+const totalHp = (h: LayerHp) => h.s + h.a + h.h;
+
+/** 中队当前存活数 */
+export const alive = (q: BSquad) => q.ships.length;
+
+/** 中队当前战力值（按血量比例） */
+export function squadPower(q: BSquad): number {
+  const full = totalHp(q.max);
+  if (full <= 0) return 0;
+  return q.ships.reduce((s, h) => s + (q.power * totalHp(h)) / full, 0);
+}
+
+export function forcePower(side: BSide, f: BForce): number {
+  return side.squads.filter((q) => q.fleetId === f.fleetId && q.ownerId === f.ownerId).reduce((s, q) => s + squadPower(q), 0);
+}
+
+const forceOf = (side: BSide, q: BSquad) => side.forces.find((f) => f.fleetId === q.fleetId && f.ownerId === q.ownerId)!;
+const active = (side: BSide, q: BSquad) => alive(q) > 0 && !forceOf(side, q).gone;
+
+/** 把伤害打给中队：先打血量最低的那艘，打死后溢出给下一艘（7.3 第 3 步）。返回打掉的艘数。 */
+export function applyToSquad(q: BSquad, dmg: number): number {
+  q.taken += dmg;
+  q.ships.sort((x, y) => totalHp(x) - totalHp(y));
+  let killed = 0;
+  let left = dmg;
+  while (left > 0 && q.ships.length) {
+    const s = q.ships[0];
+    for (const k of ['s', 'a', 'h'] as const) {
+      const d = Math.min(s[k], left);
+      s[k] -= d;
+      left -= d;
+      if (left <= 0) break;
+    }
+    if (s.h <= 1e-6) {
+      q.ships.shift();
+      killed++;
+    } else break;
+  }
+  return killed;
+}
+
+/**
+ * 结算一轮（7.3）。rand() 返回 [0,1)。修改 st 并返回本轮是否结束。
+ * 输出_ij = 存活数 × 单舰 DPS × 命中系数 × 抗性系数_j × 指挥修正 × 首轮系数(0.5) × 随机(0.95～1.05) × 10 s，
+ * 按优先目标分给敌方各中队；撤离中的舰队不输出，受到的伤害 ×0.5。
+ */
+export function resolveRound(st: BState, rand: () => number): boolean {
+  if (st.ended) return true;
+  st.round++;
+  const first = st.round === 1 ? 0.5 : 1;
+  // 先算双方输出（同时结算），再统一扣血
+  const incoming = new Map<BSquad, { dmg: number; from: BSquad; side: 0 | 1 }[]>();
+  for (const si of [0, 1] as const) {
+    const me = st.sides[si];
+    const foe = st.sides[1 - si];
+    const targets = foe.squads.filter((q) => active(foe, q));
+    if (!targets.length) continue;
+    for (const q of me.squads) {
+      if (!active(me, q)) continue;
+      const f = forceOf(me, q);
+      if (f.withdrawing != null) continue;
+      const weights = targets.map((t) => {
+        const strength = t.power || 1;
+        return alive(t) * (f.priority === 'small' ? 1 / strength : strength);
+      });
+      const wsum = weights.reduce((a, b) => a + b, 0) || 1;
+      const base = alive(q) * q.dps * f.damageK * first * (0.95 + rand() * 0.1) * ROUND_S;
+      targets.forEach((t, k) => {
+        const dmg = base * hitCoef(q.family, t.col) * t.resistK * (weights[k] / wsum);
+        if (dmg <= 0) return;
+        const list = incoming.get(t) ?? [];
+        list.push({ dmg, from: q, side: si });
+        incoming.set(t, list);
+      });
+    }
+  }
+  for (const [t, list] of incoming) {
+    const sideIdx = st.sides[0].squads.includes(t) ? 0 : 1;
+    const side = st.sides[sideIdx];
+    const f = forceOf(side, t);
+    for (const hit of list) {
+      const dmg = hit.dmg * (1 - Math.min(0.9, f.resist)) * (f.withdrawing != null ? 0.5 : 1);
+      hit.from.dealt += dmg;
+      if (t.fleetId == null && hit.from.ownerId != null) st.damageByOwner[hit.from.ownerId] = (st.damageByOwner[hit.from.ownerId] ?? 0) + dmg;
+      const firstLoss = !st.kills.some((k) => k.side === sideIdx);
+      const killed = applyToSquad(t, dmg);
+      for (let i = 0; i < killed; i++) st.kills.push({ round: st.round, side: sideIdx as 0 | 1, typeKey: t.typeKey, squadId: t.id, byOwner: hit.from.ownerId, bounty: t.bounty });
+      if (killed && firstLoss) st.events.push({ round: st.round, text: `${side.label}首舰损失` });
+    }
+  }
+  // 撤离期推进、撤退判定（6.7：已损失战力 ≥ 撤退条件）
+  for (const side of st.sides) {
+    for (const f of side.forces) {
+      if (f.gone) continue;
+      if (f.withdrawing != null) {
+        f.withdrawing--;
+        if (f.withdrawing <= 0) {
+          f.gone = true;
+          st.events.push({ round: st.round, text: `${side.label}${f.fleetId != null ? `舰队 #${f.fleetId}` : ''}撤离战场` });
+        }
+        continue;
+      }
+      if (f.fleetId == null || f.retreatAt >= 1 || f.startPower <= 0) continue;
+      const lost = 1 - forcePower(side, f) / f.startPower;
+      if (lost >= f.retreatAt && forcePower(side, f) > 0) {
+        f.withdrawing = WITHDRAW_ROUNDS;
+        st.events.push({ round: st.round, text: `${side.label}舰队 #${f.fleetId} 损失 ${Math.round(lost * 100)}%，触发撤退` });
+      }
+    }
+    // NPC 下一波
+    if (side.waves.length && !side.squads.some((q) => alive(q) > 0 && q.fleetId == null)) {
+      side.squads.push(...side.waves.shift()!);
+      st.events.push({ round: st.round, text: `${side.label}增援到达` });
+    }
+  }
+  st.replay.push(frameOf(st));
+  const live = st.sides.map((side) => side.squads.some((q) => active(side, q) && forceOf(side, q).withdrawing == null) || side.waves.length > 0);
+  if (!live[0] || !live[1]) {
+    st.ended = { winner: live[0] ? 'a' : live[1] ? 'b' : 'draw' };
+    return true;
+  }
+  return false;
+}
+
+/** 回放帧：双方中队在抽象 2D 平面上排开，随轮数相向靠近。 */
+export function frameOf(st: BState): BState['replay'][number] {
+  const gap = Math.max(4_000, 30_000 - st.round * 3_000);
+  const squads: BState['replay'][number]['squads'] = [];
+  st.sides.forEach((side, si) => {
+    const list = side.squads.filter((q) => q.startCount > 0);
+    list.forEach((q, k) => {
+      const full = totalHp(q.max) * Math.max(1, alive(q));
+      const hp = full > 0 ? q.ships.reduce((s, h) => s + totalHp(h), 0) / full : 0;
+      squads.push({ side: si === 0 ? 'a' : 'b', typeKey: q.typeKey, x: (si === 0 ? -1 : 1) * gap, y: (k - (list.length - 1) / 2) * 4_000, hp, count: alive(q) });
+    });
+  });
+  return { t: st.round * ROUND_S, squads };
+}
+
+/**
+ * 组一个结算中队：舰型按标准装配、技能 3 级取数值；pool 为中队合计血量（空 = 满血）；血量都乘 hpK（指挥官防御）。
+ * 舰型或装配不存在时返回 null。
+ */
+export function buildSquad(
+  pack: ConfigPack,
+  o: { id: number; fleetId: number | null; ownerId: number | null; typeKey: string; count: number; hpK?: number; pool?: { shield?: number; armor?: number; hull?: number }; bounty?: number },
+): BSquad | null {
+  const hull = hullCombatOf(pack, o.typeKey);
+  const ship = pack.ships[o.typeKey];
+  if (!hull || !ship || o.count <= 0) return null;
+  const k = o.hpK ?? 1;
+  const pool = o.pool ?? {};
+  const max = { s: hull.shield * k, a: hull.armor * k, h: hull.hull * k };
+  const per = {
+    s: pool.shield != null ? (pool.shield / o.count) * k : max.s,
+    a: pool.armor != null ? (pool.armor / o.count) * k : max.a,
+    h: pool.hull != null ? (pool.hull / o.count) * k : max.h,
+  };
+  return {
+    id: o.id,
+    fleetId: o.fleetId,
+    ownerId: o.ownerId,
+    typeKey: o.typeKey,
+    col: hullCol(ship.class),
+    family: weaponFamilyOf(hull.weaponFamily, hull.weaponSize),
+    dps: hull.dps,
+    max,
+    resistK: hull.ehp > 0 ? (hull.shield + hull.armor + hull.hull) / hull.ehp : 1,
+    power: combatPower(hull.ehp, hull.dps),
+    ships: Array.from({ length: o.count }, () => ({ ...per })),
+    startCount: o.count,
+    bounty: o.bounty ?? 0,
+    dealt: 0,
+    taken: 0,
+  };
+}
