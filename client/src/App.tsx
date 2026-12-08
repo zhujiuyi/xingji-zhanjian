@@ -30,6 +30,7 @@ import { SkillsWindow } from './ui/skills/SkillsWindow';
 import { FactionWindow } from './ui/faction/FactionWindow';
 import { CorpWindow } from './ui/corp/CorpWindow';
 import { MissionsWindow } from './ui/missions/MissionsWindow';
+import { MissionTracker } from './ui/missions/MissionTracker';
 import { ExplorationWindow } from './ui/exploration/ExplorationWindow';
 import { ContactsWindow } from './ui/contacts/ContactsWindow';
 
@@ -92,6 +93,7 @@ function Game() {
           {windows.faction && <FactionWindow />}
           {windows.corp && <CorpWindow />}
           {windows.missions && <MissionsWindow />}
+          <MissionTracker />
           {windows.exploration && <ExplorationWindow />}
           {windows.contacts && <ContactsWindow />}
           <MapView />

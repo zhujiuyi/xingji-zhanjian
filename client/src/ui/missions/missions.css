@@ -1,0 +1,24 @@
+/* 任务窗口、追踪器、指引卡（M4 任务 16，《系统流程补遗》4.4：820×560） */
+.ms { display: flex; flex-direction: column; height: 100%; font-size: 13px; }
+.ms-body { flex: 1; min-height: 0; overflow: auto; }
+.ms-msg { padding: 24px; color: var(--text2); }
+.ms-pad { padding: 8px 12px; }
+.ms-split { display: flex; height: 100%; }
+.ms-list { width: 40%; border-right: 1px solid var(--border); overflow: auto; }
+.ms-row { padding: 6px 10px; border-bottom: 1px solid var(--border); cursor: pointer; }
+.ms-row.sel { background: rgba(230, 234, 240, 0.08); }
+.ms-detail { flex: 1; padding: 8px 12px; overflow: auto; }
+.ms-detail h3 { margin: 4px 0; font-size: 15px; }
+.ms-steps li.done { color: var(--text3); }
+.ms-steps li.cur { color: var(--ok); }
+.ms .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; flex-wrap: wrap; }
+.ms .dim, .ms-tracker .dim { color: var(--text3); font-size: 12px; }
+.ms .warn { color: var(--warn); }
+.ms h4 { margin: 10px 0 4px; font-size: 13px; color: var(--text2); font-weight: normal; }
+.ms-agent { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.ms-offer { margin: 4px 0 4px 8px; }
+.ms-tracker { position: fixed; right: 12px; top: 220px; width: 260px; display: flex; flex-direction: column; gap: 6px; z-index: 20; font-size: 12px; pointer-events: auto; }
+.ms-track-item, .ms-guide { background: rgba(14, 17, 22, 0.85); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; cursor: pointer; }
+.ms-track-title { color: var(--text1); }
+.ms-guide .cur { color: var(--ok); }
+.ms-guide .row { display: flex; gap: 6px; margin-top: 4px; }

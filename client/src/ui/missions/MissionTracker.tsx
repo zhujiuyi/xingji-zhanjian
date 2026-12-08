@@ -1,0 +1,74 @@
+import { useEffect } from 'react';
+import { MISSION_TEMPLATE_NAME } from '@xj/shared/missions/types';
+import { MsgType } from '@xj/shared/protocol/messages';
+import * as act from '../../game/actions';
+import { toggleWindowKey, useUi } from '../../state/store';
+import { leftText, refreshMissions, useMissions } from './missionsState';
+
+/**
+ * 任务追踪器和指引卡（M4 任务 16；《NPC 与任务清单》4.1、4.2）：屏幕右侧显示追踪中的任务（当前步骤、剩余时间）、
+ * 新手教程的当前步，以及第一次做某种模板时的指引卡（下一步 / 跳过）。
+ */
+export function MissionTracker() {
+  const v = useMissions((s) => s.view);
+  const phase = useUi((s) => s.phase);
+  const ver = useUi((s) => s.dataVersion.missions);
+  useUi((s) => s.tick);
+  useEffect(() => {
+    if (phase === 'game') void refreshMissions();
+  }, [phase, ver]);
+  if (!v) return null;
+  const tracked = v.missions.filter((m) => m.tracked);
+  const guide = v.guide;
+  const tut = v.tutorial && !v.tutorial.done ? v.tutorial : null;
+  if (!tracked.length && !guide && !tut) return null;
+  const gAct = (action: 'next' | 'skip') => void act.req(MsgType.GuideAction, { template: guide!.template, action }).then(() => refreshMissions());
+  return (
+    <div className="ms-tracker">
+      {tut && (
+        <div className="ms-track-item" onClick={() => toggleWindowKey('missions')}>
+          <div className="ms-track-title">
+            教程 {tut.step}/{tut.total}：{tut.title}
+          </div>
+          <div className="dim">{tut.text}</div>
+        </div>
+      )}
+      {tracked.map((m) => {
+        const cur = m.steps[Math.min(m.step, m.steps.length - 1)];
+        return (
+          <div key={m.id} className="ms-track-item" onClick={() => toggleWindowKey('missions')}>
+            <div className="ms-track-title">
+              {m.title} <span className="dim">{leftText(m.expiresAt, Date.now())}</span>
+            </div>
+            {cur && (
+              <div className="dim">
+                {cur.text}
+                {cur.progress && ` （${cur.progress.cur}/${cur.progress.max}）`}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {guide && (
+        <div className="ms-guide">
+          <div className="ms-track-title">指引：{MISSION_TEMPLATE_NAME[guide.template]}</div>
+          {guide.steps.map((s, i) =>
+            s.folded ? (
+              <div key={i} className="dim">
+                {i + 1}. 你在教程里做过
+              </div>
+            ) : (
+              <div key={i} className={i === guide.current ? 'cur' : 'dim'}>
+                {i + 1}. {s.text}
+              </div>
+            ),
+          )}
+          <div className="row">
+            <button onClick={() => gAct('next')}>下一步</button>
+            <button onClick={() => gAct('skip')}>跳过指引</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

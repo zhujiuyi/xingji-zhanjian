@@ -196,7 +196,14 @@ export async function deployKit(game: GameServer, q: Queryable, t: TaskRow, item
   const pos = await whereIs(q, t.character_id);
   if (pos.docked != null || !pos.ship) return { result: 'none', code: 'MUST_BE_IN_SPACE' };
   if (pos.ship.system_id !== (t.location?.systemId as number)) return { result: 'none', code: 'INVALID_INPUT' };
-  const [it] = await q.query<ItemRow>(`select * from item where id = $1 and owner_id = $2 and location_type = 'cargo' and location_id = $3 for update`, [itemId, t.character_id, pos.ship.id]);
+  // itemId 不传：用当前舰船货舱里的任务套件
+  const [it] = itemId
+    ? await q.query<ItemRow>(`select * from item where id = $1 and owner_id = $2 and location_type = 'cargo' and location_id = $3 for update`, [itemId, t.character_id, pos.ship.id])
+    : await q.query<ItemRow>(`select * from item where type_key = $1 and owner_id = $2 and location_type = 'cargo' and location_id = $3 order by id limit 1 for update`, [
+        t.params.kit,
+        t.character_id,
+        pos.ship.id,
+      ]);
   if (!it || it.type_key !== t.params.kit) return { result: 'none', code: 'INVALID_INPUT' };
   await game.assets.takeFrom(q, it, 1, 'MISSION_CARGO', null, { type: 'mission', id: t.id });
   game.push(t.character_id, ['inventory']);
