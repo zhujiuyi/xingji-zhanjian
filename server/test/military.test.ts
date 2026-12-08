@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { dailyRentOf, strengthOf } from '@xj/shared/formulas/military';
 import type { FleetInfo } from '@xj/shared/military/types';
+import type { Fail } from '@xj/shared/protocol/errors';
 import { openDb, type Db } from '../src/db/db';
 import { addBalance, balanceOf, walletKeyOf } from '../src/db/repos/walletRepo';
 import { GameServer } from '../src/game';
@@ -32,7 +33,7 @@ async function player(money: number) {
   await db.tx((q) => addBalance(q, 'character', id, money - 0, 'F10'));
   return id;
 }
-const ok = <T>(r: T | { code: string }): T => {
+const ok = <T>(r: T | Fail): T => {
   if (r && typeof r === 'object' && 'code' in (r as object)) throw new Error(JSON.stringify(r));
   return r as T;
 };
