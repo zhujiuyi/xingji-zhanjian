@@ -14,15 +14,29 @@ export interface NewItem {
 
 export const locKey = (t: string, id: number) => `${t}:${id}`;
 
-/** 物品流水（只增不改，《技术方案》3.7）。 */
+/**
+ * 物品流水（只增不改，《技术方案》3.7）。
+ * at = 流水时间（UTC 毫秒），经济模块传 game.now()（审计、经济报表按它统计）；不传为 Date.now()。
+ */
 export async function ledger(
   q: Queryable,
-  e: { itemId: number; typeKey: string; delta: number; ownerId: number; from?: string | null; to?: string | null; code: string; refType?: string; refId?: number },
+  e: {
+    itemId: number;
+    typeKey: string;
+    delta: number;
+    ownerId: number;
+    from?: string | null;
+    to?: string | null;
+    code: string;
+    refType?: string;
+    refId?: number;
+    at?: number;
+  },
 ): Promise<void> {
   await q.query(
     `insert into item_ledger (item_id, type_key, delta, owner_id, from_loc, to_loc, code, ref_type, ref_id, at)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-    [e.itemId, e.typeKey, e.delta, e.ownerId, e.from ?? null, e.to ?? null, e.code, e.refType ?? null, e.refId ?? null, Date.now()],
+    [e.itemId, e.typeKey, e.delta, e.ownerId, e.from ?? null, e.to ?? null, e.code, e.refType ?? null, e.refId ?? null, e.at ?? Date.now()],
   );
 }
 

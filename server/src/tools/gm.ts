@@ -2,14 +2,23 @@ import { loadConfigPack } from '@xj/shared/config/pack';
 import type { FactionKey } from '@xj/shared/config/types';
 import { FACTIONS } from '@xj/shared/config/types';
 import { loadStarMap } from '@xj/shared/world/starMap';
+import { LEDGER_CODE_LABEL } from '@xj/shared/formulas/economy';
 import { AssetService } from '../asset/assetService';
+import { AuditService, econReport, formatEconReport, itemReport, logAudit, maintenanceDayOf, runDailyMaintenance } from '../audit/index';
+import { finishJobsNow, openAlerts, ownsShipType, resolveAlertsOf } from '../audit/auditRepo';
+import { STARTER_MINER, STARTER_MINER_COUNT, STARTER_MINING_SHIP } from '../character/characterService';
 import { hashPassword } from '../auth/passwords';
 import { normalizeEmail } from '../auth/authService';
 import { CharacterService } from '../character/characterService';
 import { dbConfigFromEnv, openDb } from '../db/db';
 import { runMigrations } from '../db/migrate';
 import { findAccountByEmail, insertAccount, insertInvite, updateAccount } from '../db/repos/accountRepo';
+import { createItem } from '../db/repos/itemRepo';
 import { addBalance } from '../db/repos/walletRepo';
+import { isTradeFrozen, setTradeFrozen } from '../economy/frozen';
+import { GameServer } from '../game';
+import { industryOf } from '../industry/index';
+import { dayOf } from '../util/scheduler';
 import { initWorld, INVITE_TTL_MS, newInviteCode } from '../world/initWorld';
 import { reservedNames, spawnLocator, stationLocator } from '../world/worldInfo';
 
@@ -20,9 +29,19 @@ import { reservedNames, spawnLocator, stationLocator } from '../world/worldInfo'
  *   invite [数量]                 生成邀请码
  *   activate <邮箱>               激活账号
  *   reset-password <邮箱> <新密码>
- *   grant <角色名> <typeKey> <数量>  发放物品到角色克隆基地空间站的机库
- *   isk <角色名> <金额>            发放游戏币
+ *   grant <角色名> <物品> [数量]    发放物品到角色克隆基地空间站的机库（物品写 key 或中文名，含 M2 的矿石、矿物、蓝图、采矿舰等）
+ *   isk <角色名> <金额>            发放游戏币（F10）
  *   dev-account <角色名> [势力]     建好已激活账号 + 角色，打印邮箱和密码（本地测试用）
+ * M2：
+ *   audit                         立即审计一次（增量），打印结果和未处理的告警
+ *   daily                         立即执行一次每日维护（daily 事件 → 审计 → 记录日序号），不管今天是否已做过
+ *   econ-report [天数]             最近 N 天（含今天，默认 1）的钱包流水按代码汇总（玩家钱包口径）和物品流水汇总
+ *   unfreeze <角色名>              解除审计冻结，并把该角色相关的告警标为已处理
+ *   job-finish <角色名>            把该角色进行中的生产作业改为现在到期并立即交付
+ *   starter-miner <角色名> [--force]  补发出生采矿舰（绑定掘蚁 + 2 个采矿器）；已有掘蚁时要加 --force
+ *
+ * 本地 PGlite 数据库同时只能一个进程打开：GM 命令要在服务器停着时运行。daily、job-finish 会在本进程里
+ * 构造一个不启动网络的 GameServer 来调用各模块（连 PostgreSQL 时服务器可以开着，作业交付有行锁不会重复）。
  */
 async function main(): Promise<void> {
   const [cmd, ...args] = process.argv.slice(2);
@@ -31,11 +50,26 @@ async function main(): Promise<void> {
   const pack = loadConfigPack();
   const map = loadStarMap();
   const chars = new CharacterService(db, pack, spawnLocator(map), reservedNames(map, pack));
-  const byName = async (name: string) => {
+  const byName = async (name: string | undefined) => {
+    if (!name) throw new Error('缺少角色名');
     const c = await chars.byName(name);
     if (!c) throw new Error(`没有角色 ${name}`);
     return c;
   };
+  /** 物品写 key 或中文名。 */
+  const typeKeyOf = (s: string): string => {
+    if (pack.items[s]) return s;
+    const hit = Object.keys(pack.items).filter((k) => pack.names[k] === s);
+    if (hit.length === 1) return hit[0];
+    const near = Object.keys(pack.items)
+      .filter((k) => !!s && (k.includes(s) || (pack.names[k] ?? '').includes(s)))
+      .slice(0, 10)
+      .map((k) => `${k}（${pack.names[k] ?? ''}）`);
+    throw new Error(`未知物品 ${s}${near.length ? `；相近的有：${near.join('、')}` : ''}`);
+  };
+  /** 不开网络、不跑模拟的 GameServer：只为调用各模块的服务（每日维护、作业交付）。 */
+  let offline: GameServer | null = null;
+  const offlineGame = (): GameServer => (offline ??= new GameServer({ port: 0, pack, map, db, tickMs: 0, log: (m) => console.log(m) }));
   try {
     switch (cmd) {
       case 'init-world': {
@@ -78,10 +112,12 @@ async function main(): Promise<void> {
       }
       case 'grant': {
         const c = await byName(args[0]);
+        const key = typeKeyOf(args[1] ?? '');
         const qty = Number(args[2] ?? 1);
+        if (!Number.isSafeInteger(qty) || qty < 1) throw new Error('数量必须是正整数');
         const assets = new AssetService(db, pack, stationLocator(map));
-        await assets.grant(c.id, args[1], qty, c.clone_base_station_id, 'GM');
-        console.log(`已发放 ${pack.names[args[1]] ?? args[1]} × ${qty} 到 ${map.stations[c.clone_base_station_id]?.name}`);
+        await assets.grant(c.id, key, qty, c.clone_base_station_id, 'GM');
+        console.log(`已发放 ${pack.names[key] ?? key} × ${qty} 到 ${map.stations[c.clone_base_station_id]?.name}`);
         break;
       }
       case 'isk': {
@@ -102,8 +138,82 @@ async function main(): Promise<void> {
         console.log(`邮箱 ${email}\n密码 ${password}\n角色 ${c.name}（出生在 ${map.stations[c.clone_base_station_id]?.name}）`);
         break;
       }
+      case 'audit': {
+        const r = await new AuditService(db, (m) => console.log(m)).run(Date.now());
+        logAudit((m) => console.log(m), r);
+        const open = await openAlerts(db, 50);
+        if (open.length) {
+          console.log(`未处理的告警（最近 ${open.length} 条）：`);
+          for (const a of open) console.log(`  #${a.id} [${a.kind}] ${a.target} ${JSON.stringify(a.details)}`);
+        }
+        break;
+      }
+      case 'daily': {
+        const day = maintenanceDayOf(Date.now());
+        const r = await runDailyMaintenance(offlineGame(), day);
+        console.log(`每日维护完成（日序号 ${day}）：审计${r.ok ? '通过' : `发现 ${r.alerts.length} 项异常`}`);
+        break;
+      }
+      case 'econ-report': {
+        const n = Math.max(1, Math.min(366, Math.floor(Number(args[0] ?? 1)) || 1));
+        const today = dayOf(Date.now());
+        const rows = await econReport(db, today - n + 1, today, { ownerType: 'character' });
+        console.log(`钱包流水（玩家钱包，最近 ${n} 天）：`);
+        for (const line of formatEconReport(rows, (c) => LEDGER_CODE_LABEL[c] ?? c)) console.log(line);
+        if (!rows.length) console.log('  （无）');
+        const byCode = new Map<string, { total: number; count: number; types: number }>();
+        for (const r of await itemReport(db, today - n + 1, today)) {
+          const x = byCode.get(r.code) ?? { total: 0, count: 0, types: 0 };
+          x.total += r.total;
+          x.count += r.count;
+          x.types++;
+          byCode.set(r.code, x);
+        }
+        console.log(`物品流水（最近 ${n} 天，按代码）：`);
+        for (const [code, x] of [...byCode.entries()].sort()) {
+          console.log(`  ${code.padEnd(11)} 数量合计 ${x.total.toLocaleString('en-US').padStart(14)}  笔数 ${x.count}  物品种类 ${x.types}`);
+        }
+        if (!byCode.size) console.log('  （无）');
+        break;
+      }
+      case 'unfreeze': {
+        const c = await byName(args[0]);
+        const was = await isTradeFrozen(db, c.id);
+        const resolved = await db.tx(async (q) => {
+          await setTradeFrozen(q, c.id, null);
+          return resolveAlertsOf(q, c.id, Date.now());
+        });
+        console.log(`${c.name}：${was ? '已解冻' : '本来就没有冻结'}；${resolved} 条相关告警标为已处理`);
+        break;
+      }
+      case 'job-finish': {
+        const c = await byName(args[0]);
+        const now = Date.now();
+        const ids = await db.tx((q) => finishJobsNow(q, c.id, now));
+        const done = await industryOf(offlineGame()).jobs.completeDue(now);
+        console.log(`${c.name}：${ids.length} 个作业改为现在到期（${ids.join(', ') || '无'}）；已交付到期作业 ${done} 个`);
+        break;
+      }
+      case 'starter-miner': {
+        const c = await byName(args[0]);
+        if (!pack.ships[STARTER_MINING_SHIP] || !pack.items[STARTER_MINING_SHIP]) throw new Error(`配置里没有 ${STARTER_MINING_SHIP}`);
+        if (!args.includes('--force') && (await ownsShipType(db, c.id, STARTER_MINING_SHIP))) {
+          throw new Error(`${c.name} 已有${pack.names[STARTER_MINING_SHIP] ?? STARTER_MINING_SHIP}；确实要再发一艘请加 --force`);
+        }
+        const hangar = { ownerId: c.id, locationType: 'hangar' as const, locationId: c.clone_base_station_id };
+        await db.tx(async (q) => {
+          // 与出生礼包相同（characterService）：绑定、打包的掘蚁 + 采矿器
+          await createItem(q, { ...hangar, typeKey: STARTER_MINING_SHIP, quantity: 1, packaged: true, bound: true }, 'GM');
+          if (pack.modules[STARTER_MINER]) await createItem(q, { ...hangar, typeKey: STARTER_MINER, quantity: STARTER_MINER_COUNT }, 'GM');
+        });
+        const where = map.stations[c.clone_base_station_id]?.name;
+        console.log(`已补发 ${pack.names[STARTER_MINING_SHIP] ?? STARTER_MINING_SHIP}（绑定）和 ${STARTER_MINER_COUNT} 个 ${pack.names[STARTER_MINER] ?? STARTER_MINER} 到 ${where}`);
+        break;
+      }
       default:
-        console.log('命令：init-world | create-gm | invite | activate | reset-password | grant | isk | dev-account');
+        console.log(
+          '命令：init-world | create-gm | invite | activate | reset-password | grant | isk | dev-account | audit | daily | econ-report | unfreeze | job-finish | starter-miner',
+        );
     }
   } finally {
     await db.close();
