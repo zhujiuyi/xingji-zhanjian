@@ -1,16 +1,45 @@
 import { loadConfigPack } from '@xj/shared/config/pack';
+import { loadStarMap } from '@xj/shared/world/starMap';
+import { dbConfigFromEnv, openDb } from './db/db';
 import { GameServer } from './game';
 
-const port = Number(process.env.PORT ?? 3001);
-const latencyMs = Number(process.env.SIM_LATENCY_MS ?? 0);
+/**
+ * 服务器入口。环境变量：PORT（默认 3001）、DATABASE_URL（有则用 PostgreSQL）或 DATA_DIR（PGlite 数据目录，
+ * 默认 <仓库>/data/pglite）、SIM_LATENCY_MS（人为延迟，验收用）、TICK_MS（每步真实毫秒，默认 1000）。
+ * SIGINT / SIGTERM 时写最后一次快照再关库（《系统流程补遗》1.3）。
+ */
+async function main(): Promise<void> {
+  const port = Number(process.env.PORT ?? 3001);
+  const latencyMs = Number(process.env.SIM_LATENCY_MS ?? 0);
+  const db = await openDb(dbConfigFromEnv());
+  const game = new GameServer({
+    port,
+    pack: loadConfigPack(),
+    map: loadStarMap(),
+    db,
+    latencyMs,
+    tickMs: Number(process.env.TICK_MS ?? 1000),
+  });
+  const p = await game.start();
+  console.log(`游戏服务器已启动：http://localhost:${p}（配置版本 ${game.pack.version}，星图 ${game.map.version}${latencyMs ? `，人为延迟 ${latencyMs} ms` : ''}）`);
+  // 子进程测试用：就绪信号
+  if (process.send) process.send({ ready: true, port: p });
+  let stopping = false;
+  const shutdown = async () => {
+    if (stopping) return;
+    stopping = true;
+    try {
+      await game.shutdown();
+      await db.close();
+    } finally {
+      process.exit(0);
+    }
+  };
+  process.on('SIGINT', () => void shutdown());
+  process.on('SIGTERM', () => void shutdown());
+}
 
-const game = new GameServer({ port, pack: loadConfigPack(), latencyMs });
-game.start().then((p) => {
-  console.log(`游戏服务器已启动：http://localhost:${p}（配置版本 ${game.sys.pack.version}${latencyMs ? `，人为延迟 ${latencyMs} ms` : ''}）`);
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
 });
-
-const shutdown = () => {
-  game.stop().finally(() => process.exit(0));
-};
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);

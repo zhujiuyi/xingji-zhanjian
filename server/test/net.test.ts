@@ -1,146 +1,109 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import WebSocket from 'ws';
-import { PROTOCOL_VERSION } from '@xj/shared/index';
-import { decodeFrame, encodeFrame, type Frame } from '@xj/shared/protocol/codec';
-import { MsgType, type EntitySnapshot, type MotionUpdatePayload } from '@xj/shared/protocol/messages';
-import { GameServer } from '../src/game';
-import { pack, seededRng } from './helpers';
+import { MsgType, type EntitySnapshot, type MotionUpdatePayload, type SystemEnterPayload, type WelcomePayload } from '@xj/shared/protocol/messages';
+import type { GameServer } from '../src/game';
+import type { Db } from '../src/db/db';
+import { makePlayer, startGame, stopGame, TestClient } from './gameHelpers';
 
-let game: GameServer | null = null;
+let g: { game: GameServer; port: number; db: Db } | null = null;
 afterEach(async () => {
-  await game?.stop();
-  game = null;
+  if (g) await stopGame(g);
+  g = null;
 });
 
-async function startGame(): Promise<number> {
-  game = new GameServer({ port: 0, pack, tickMs: 50, rng: seededRng(3), log: () => {} });
-  return game.start();
+const isEnter = (f: { type: MsgType }) => f.type === MsgType.SystemEnter;
+
+async function undocked(c: TestClient): Promise<SystemEnterPayload> {
+  await c.waitFor((f) => f.type === MsgType.Welcome);
+  const r = await c.request(MsgType.Undock);
+  expect(r.type).toBe(MsgType.Ok);
+  const f = await c.waitFor((x) => isEnter(x) && (x.payload as SystemEnterPayload).dockedStationId == null);
+  return f.payload as SystemEnterPayload;
 }
 
-/** 测试用客户端：登录 → 换票据 → 连接 → Hello。 */
-class TestClient {
-  frames: Frame[] = [];
-  ws!: WebSocket;
-  closed = false;
-  private seq = 1;
-
-  static async connect(port: number, name: string, configVersion = pack.version): Promise<TestClient> {
-    const c = new TestClient();
-    const login = await fetch(`http://localhost:${port}/api/login`, {
-      method: 'POST',
-      body: JSON.stringify({ name }),
-    });
-    const cookie = login.headers.get('set-cookie')!.split(';')[0];
-    const t = (await (await fetch(`http://localhost:${port}/api/ws-ticket`, { method: 'POST', headers: { cookie } })).json()) as {
-      ticket: string;
-    };
-    c.ws = new WebSocket(`ws://localhost:${port}/ws?ticket=${t.ticket}`);
-    c.ws.binaryType = 'nodebuffer';
-    c.ws.on('message', (d: Buffer) => c.frames.push(decodeFrame(new Uint8Array(d))));
-    c.ws.on('close', () => (c.closed = true));
-    await new Promise((r) => c.ws.once('open', r));
-    c.send(MsgType.Hello, { protocol: PROTOCOL_VERSION, configVersion });
-    return c;
-  }
-
-  send(type: MsgType, payload?: unknown): number {
-    const seq = this.seq++;
-    this.ws.send(encodeFrame(type, seq, payload));
-    return seq;
-  }
-
-  async waitFor(pred: (f: Frame) => boolean, ms = 3000): Promise<Frame> {
-    const start = Date.now();
-    for (;;) {
-      const f = this.frames.find(pred);
-      if (f) return f;
-      if (Date.now() - start > ms) throw new Error('等待消息超时');
-      await new Promise((r) => setTimeout(r, 10));
-    }
-  }
-}
-
-describe('network', () => {
-  it('login → ticket → ws → Welcome', async () => {
-    const port = await startGame();
-    const c = await TestClient.connect(port, '甲');
-    const w = await c.waitFor((f) => f.type === MsgType.Welcome);
-    expect((w.payload as { playerName: string }).playerName).toBe('甲');
-    const enter = await c.waitFor((f) => f.type === MsgType.SystemEnter);
-    const ents = (enter.payload as { entities: EntitySnapshot[] }).entities;
-    expect(ents.some((e) => e.celestial === 'star')).toBe(true);
-    expect(ents.some((e) => e.standing === 'self')).toBe(true);
-    expect(ents.filter((e) => e.standing === 'own')).toHaveLength(3);
-    c.ws.close();
+describe('network (M1)', () => {
+  it('login → ticket → ws → Welcome docked in newbie station', async () => {
+    g = await startGame();
+    const p = await makePlayer(g.game, '网络甲');
+    const c = await TestClient.connect(g.port, p.email, p.password);
+    const w = (await c.waitFor((f) => f.type === MsgType.Welcome)).payload as WelcomePayload;
+    expect(w.characterName).toBe('网络甲');
+    expect(w.dockedStationId).not.toBeNull();
+    const enter = (await c.waitFor(isEnter)).payload as SystemEnterPayload;
+    expect(enter.systemName).toBe('砺锋');
+    expect(enter.dockedStationId).toBe(w.dockedStationId);
+    c.close();
   });
 
   it('version mismatch rejected', async () => {
-    const port = await startGame();
-    const c = await TestClient.connect(port, '乙', 'badbadba');
+    g = await startGame();
+    const p = await makePlayer(g.game, '网络乙');
+    const c = await TestClient.connect(g.port, p.email, p.password, 'badbadba');
     const e = await c.waitFor((f) => f.type === MsgType.Error);
     expect((e.payload as { code: string }).code).toBe('VERSION_MISMATCH');
   });
 
-  it('approach command yields MotionUpdate', async () => {
-    const port = await startGame();
-    const c = await TestClient.connect(port, '丙');
-    const w = await c.waitFor((f) => f.type === MsgType.Welcome);
-    const myShip = (w.payload as { shipId: number }).shipId;
-    const enter = await c.waitFor((f) => f.type === MsgType.SystemEnter);
-    const gate = (enter.payload as { entities: EntitySnapshot[] }).entities.find((e) => e.celestial === 'stargate')!;
-    const seq = c.send(MsgType.Approach, { target: gate.id });
-    const ok = await c.waitFor((f) => f.seq === seq);
-    expect(ok.type).toBe(MsgType.Ok);
-    const mu = await c.waitFor(
-      (f) =>
-        f.type === MsgType.MotionUpdate &&
-        (f.payload as MotionUpdatePayload).motions.some((m) => m.id === myShip && m.cmd.kind === 'approach'),
+  it('undock then approach yields MotionUpdate', async () => {
+    g = await startGame();
+    const p = await makePlayer(g.game, '网络丙');
+    const c = await TestClient.connect(g.port, p.email, p.password);
+    const enter = await undocked(c);
+    const me = enter.entities.find((e) => e.standing === 'self')!;
+    const gate = enter.entities.find((e) => e.celestial === 'stargate')!;
+    const r = await c.request(MsgType.Approach, { target: gate.id });
+    expect(r.type).toBe(MsgType.Ok);
+    await c.waitFor(
+      (f) => f.type === MsgType.MotionUpdate && (f.payload as MotionUpdatePayload).motions.some((m) => m.id === me.id && m.cmd.kind === 'approach'),
     );
-    expect(mu).toBeDefined();
-    c.ws.close();
+    c.close();
   });
 
-  it('reconnect takes over existing ship', async () => {
-    const port = await startGame();
-    const a = await TestClient.connect(port, '丁');
-    const w1 = await a.waitFor((f) => f.type === MsgType.Welcome);
-    const b = await TestClient.connect(port, '丁');
-    const w2 = await b.waitFor((f) => f.type === MsgType.Welcome);
-    expect((w2.payload as { shipId: number }).shipId).toBe((w1.payload as { shipId: number }).shipId);
+  it('second login kicks first connection', async () => {
+    g = await startGame();
+    const p = await makePlayer(g.game, '网络丁');
+    const a = await TestClient.connect(g.port, p.email, p.password);
+    const w1 = (await a.waitFor((f) => f.type === MsgType.Welcome)).payload as WelcomePayload;
+    const b = await TestClient.connect(g.port, p.email, p.password);
+    const w2 = (await b.waitFor((f) => f.type === MsgType.Welcome)).payload as WelcomePayload;
+    expect(w2.shipId).toBe(w1.shipId);
     await new Promise((r) => setTimeout(r, 100));
     expect(a.closed).toBe(true);
-    expect(game!.sys.ships().filter((s) => s.owner === 1 && s.isPlayerShip)).toHaveLength(1);
-    b.ws.close();
+    expect(a.closeCode).toBe(4000);
+    expect(a.frames.some((f) => f.type === MsgType.Notify)).toBe(true);
+    b.close();
   });
 
-  it('two clients see each other', async () => {
-    const port = await startGame();
-    const a = await TestClient.connect(port, '戊');
-    const wa = await a.waitFor((f) => f.type === MsgType.Welcome);
-    const b = await TestClient.connect(port, '己');
-    await b.waitFor((f) => f.type === MsgType.Welcome);
-    const aShip = (wa.payload as { shipId: number }).shipId;
-    const enter = await b.waitFor((f) => f.type === MsgType.SystemEnter);
-    const seen = (enter.payload as { entities: EntitySnapshot[] }).entities.find((e) => e.id === aShip);
-    expect(seen?.standing).toBe('player');
-    // A 下令后，B 收到 A 舰船的运动更新
-    a.send(MsgType.MoveDirection, { dir: { x: 1, y: 0, z: 0 } });
-    await b.waitFor(
+  it('two clients see each other after leaving protection', async () => {
+    g = await startGame();
+    const pa = await makePlayer(g.game, '网络戊');
+    const pb = await makePlayer(g.game, '网络己');
+    const a = await TestClient.connect(g.port, pa.email, pa.password);
+    const ea = await undocked(a);
+    const aShip = ea.entities.find((e) => e.standing === 'self')!.id;
+    await a.request(MsgType.MoveDirection, { dir: { x: 1, y: 0, z: 0 } }); // 下令即解除离站保护
+    const b = await TestClient.connect(g.port, pb.email, pb.password);
+    await undocked(b);
+    await b.request(MsgType.Stop);
+    const spawn = await b.waitFor(
       (f) =>
-        f.type === MsgType.MotionUpdate &&
-        (f.payload as MotionUpdatePayload).motions.some((m) => m.id === aShip && m.cmd.kind === 'direction'),
+        (f.type === MsgType.EntitySpawn && (f.payload as { entities: EntitySnapshot[] }).entities.some((e) => e.id === aShip)) ||
+        (isEnter(f) && (f.payload as SystemEnterPayload).entities.some((e) => e.id === aShip)),
     );
-    a.ws.close();
-    b.ws.close();
+    expect(spawn).toBeDefined();
+    await b.waitFor(
+      (f) => f.type === MsgType.MotionUpdate && (f.payload as MotionUpdatePayload).motions.some((m) => m.id === aShip && m.cmd.kind === 'direction'),
+    );
+    a.close();
+    b.close();
   });
 
   it('rate limits more than 20 commands per second', async () => {
-    const port = await startGame();
-    const c = await TestClient.connect(port, '庚');
+    g = await startGame();
+    const p = await makePlayer(g.game, '网络庚');
+    const c = await TestClient.connect(g.port, p.email, p.password);
     await c.waitFor((f) => f.type === MsgType.Welcome);
     for (let i = 0; i < 25; i++) c.send(MsgType.SetSpeed, { frac: 0.5 });
-    const e = await c.waitFor((f) => f.type === MsgType.Error);
-    expect((e.payload as { code: string }).code).toBe('RATE_LIMITED');
-    c.ws.close();
+    const e = await c.waitFor((f) => f.type === MsgType.Error && (f.payload as { code: string }).code === 'RATE_LIMITED');
+    expect(e).toBeDefined();
+    c.close();
   });
 });

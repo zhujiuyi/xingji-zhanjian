@@ -1,0 +1,96 @@
+process.env.ARGON2_MEMORY_KIB = process.env.ARGON2_MEMORY_KIB ?? '1024';
+
+import WebSocket from 'ws';
+import type { FactionKey } from '@xj/shared/config/types';
+import { PROTOCOL_VERSION } from '@xj/shared/index';
+import { decodeFrame, encodeFrame, type Frame } from '@xj/shared/protocol/codec';
+import { MsgType } from '@xj/shared/protocol/messages';
+import { loadStarMap } from '@xj/shared/world/starMap';
+import { hashPassword } from '../src/auth/passwords';
+import { openDb, type Db } from '../src/db/db';
+import { insertAccount } from '../src/db/repos/accountRepo';
+import { GameServer } from '../src/game';
+import { pack, seededRng } from './helpers';
+
+export const map = loadStarMap();
+
+export async function startGame(o: { tickMs?: number; db?: Db } = {}): Promise<{ game: GameServer; port: number; db: Db }> {
+  const db = o.db ?? (await openDb({ kind: 'pglite', dataDir: null }));
+  const game = new GameServer({ port: 0, pack, map, db, tickMs: o.tickMs ?? 50, rng: seededRng(3), log: () => {} });
+  const port = await game.start();
+  return { game, port, db };
+}
+
+export async function stopGame(g: { game: GameServer; db: Db }): Promise<void> {
+  await g.game.shutdown();
+  await g.db.close();
+}
+
+let seq = 0;
+/** 直接建好已激活账号和角色（出生在出身势力新手站，座舰「启程」停靠中）。 */
+export async function makePlayer(game: GameServer, name: string, faction: FactionKey = 'xuanqiong') {
+  const email = `p${++seq}_${Date.now()}@test.local`;
+  const password = 'password-123';
+  const acc = await insertAccount(game.db, { email, passwordHash: await hashPassword(password), status: 'active', role: 'player' });
+  const c = await game.characters.create(acc.id, { name, faction, background: 'military' });
+  if ('code' in c) throw new Error(c.code);
+  return { email, password, characterId: c.id };
+}
+
+/** 测试用客户端：HTTP 登录 → 换票据 → WebSocket → Hello。 */
+export class TestClient {
+  frames: Frame[] = [];
+  ws!: WebSocket;
+  closed = false;
+  closeCode = 0;
+  private seq = 1;
+
+  static async connect(port: number, email: string, password: string, configVersion = pack.version): Promise<TestClient> {
+    const c = new TestClient();
+    const login = await fetch(`http://localhost:${port}/api/login`, { method: 'POST', body: JSON.stringify({ email, password }) });
+    if (!login.ok) throw new Error(`登录失败 ${login.status}`);
+    const cookie = login.headers.get('set-cookie')!.split(';')[0];
+    const t = (await (await fetch(`http://localhost:${port}/api/ws-ticket`, { method: 'POST', headers: { cookie } })).json()) as { ticket: string };
+    c.ws = new WebSocket(`ws://localhost:${port}/ws?ticket=${t.ticket}`);
+    c.ws.binaryType = 'nodebuffer';
+    c.ws.on('message', (d: Buffer) => c.frames.push(decodeFrame(new Uint8Array(d))));
+    c.ws.on('close', (code) => {
+      c.closed = true;
+      c.closeCode = code;
+    });
+    await new Promise((r) => c.ws.once('open', r));
+    c.send(MsgType.Hello, { protocol: PROTOCOL_VERSION, configVersion });
+    return c;
+  }
+
+  send(type: MsgType, payload?: unknown): number {
+    const seq = this.seq++;
+    this.ws.send(encodeFrame(type, seq, payload));
+    return seq;
+  }
+
+  /** 发送并等回应（Ok 或 Error）。 */
+  async request(type: MsgType, payload?: unknown): Promise<Frame> {
+    const seq = this.send(type, payload);
+    return this.waitFor((f) => f.seq === seq);
+  }
+
+  async waitFor(pred: (f: Frame) => boolean, ms = 5000, from = 0): Promise<Frame> {
+    const start = Date.now();
+    for (;;) {
+      const f = this.frames.slice(from).find(pred);
+      if (f) return f;
+      if (Date.now() - start > ms) throw new Error('等待消息超时');
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  }
+
+  /** 等待“之后”才到的消息（忽略已收到的）。 */
+  waitNext(pred: (f: Frame) => boolean, ms = 5000): Promise<Frame> {
+    return this.waitFor(pred, ms, this.frames.length);
+  }
+
+  close(): void {
+    this.ws.close();
+  }
+}

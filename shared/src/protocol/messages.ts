@@ -19,6 +19,11 @@ export enum MsgType {
   WarpTo = 105,
   Stop = 106,
   SetSpeed = 107,
+  Dock = 108,
+  Undock = 109,
+  JumpGate = 110,
+  AutopilotToggle = 111,
+  SetDestination = 112,
   // 战斗
   Lock = 120,
   Unlock = 121,
@@ -60,6 +65,8 @@ export enum MsgType {
   SquadronState = 207,
   /** 资产、钱包、装配方案、路线等数据变化，客户端按需重新拉取（《数据与协议规格》2.4） */
   DataChanged = 208,
+  /** 路线和自动驾驶状态 */
+  RouteState = 209,
 }
 
 /** 飞行状态（《操作与界面设计》1.7 中 M0 用到的部分）。 */
@@ -71,7 +78,11 @@ export type FlightState =
   | 'keepRange'
   | 'align'
   | 'warpPrep'
-  | 'warping';
+  | 'warping'
+  | 'gateApproach'
+  | 'jumping'
+  | 'dockApproach'
+  | 'docking';
 
 /** 当前移动指令（服务器下发给客户端用于推算）。 */
 export type MoveCmd =
@@ -82,7 +93,9 @@ export type MoveCmd =
   | { kind: 'keepRange'; target: number; range: number }
   | { kind: 'align'; target: number }
   | { kind: 'warp'; target: number; landing: number }
-  | { kind: 'moveTo'; pos: Vec3 };
+  | { kind: 'moveTo'; pos: Vec3 }
+  | { kind: 'jump'; gate: number }
+  | { kind: 'dock'; station: number };
 
 export type EntityKind = 'ship' | 'celestial' | 'beacon' | 'wreck';
 export type CelestialKind = 'star' | 'planet' | 'stargate' | 'asteroidBelt' | 'station';
@@ -161,6 +174,11 @@ export interface ShipStatePayload {
   activeTarget: number | null;
   wallet: number;
   maxLocks: number;
+  /** 抵达或离站保护（M1 任务 9） */
+  protection: { kind: 'arrival' | 'undock'; until: number } | null;
+  /** 交战计时结束时间 */
+  combatTimerUntil: number | null;
+  autopilot: boolean;
 }
 
 export type CombatEvent =
@@ -199,9 +217,13 @@ export interface HelloPayload {
   configVersion: string;
 }
 export interface WelcomePayload {
-  playerName: string;
-  shipId: number;
-  systemName: string;
+  characterId: number;
+  characterName: string;
+  /** 当前座舰（没有座舰时为 null） */
+  shipId: number | null;
+  systemId: number;
+  /** 停靠中的空间站（在太空中为 null） */
+  dockedStationId: number | null;
   time: number;
   tickInterval: number;
 }
@@ -210,7 +232,13 @@ export interface ErrorPayload {
   params?: Record<string, unknown>;
 }
 export interface SystemEnterPayload {
+  systemId: number;
   systemName: string;
+  regionName: string;
+  security: number;
+  band: 'high' | 'low' | 'null';
+  /** 停靠中的空间站（停靠时 entities 为空） */
+  dockedStationId: number | null;
   skybox: string;
   time: number;
   entities: EntitySnapshot[];
@@ -240,7 +268,7 @@ export interface SquadronStancePayload {
   attitude: Attitude;
 }
 export type DevCommandPayload =
-  | { kind: 'switchShip'; fitting: string }
+  | { kind: 'spawnWingmen' }
   | { kind: 'spawnSite' }
   | { kind: 'spawnBattle'; perSide: number }
   | { kind: 'clearNpcs' };

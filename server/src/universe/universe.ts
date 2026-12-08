@@ -1,0 +1,125 @@
+import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
+import type { StarMap } from '@xj/shared/world/starMap';
+import { layoutFromMap } from '@xj/shared/world/systemLayout';
+import type { ShipRow } from '../db/rows';
+import type { ShipEntity } from '../space/entity';
+import { IdAllocator, StarSystem, type StepResult } from '../space/starSystem';
+
+/** 星系空了多久卸载（秒，M1 工程决定 11）。 */
+export const UNLOAD_AFTER = 60;
+/** 单步预算（《服务器架构与验收》2.1）。 */
+export const STEP_BUDGET_MS = 600;
+
+export interface UniverseStep {
+  time: number;
+  perSystem: Map<number, StepResult>;
+  durationMs: number;
+}
+
+/** 舰船在数据库里的装配（模块 key 按 武器、主动、被动 顺序）。 */
+export type ModuleLoader = (shipId: number) => string[];
+
+/**
+ * 多星系宇宙（M1 计划任务 8）：只实时模拟有玩家舰船的星系（《技术方案》3.2）。
+ * 所有星系共用一个宇宙时钟；实体编号全局唯一（玩家舰船 = 数据库编号，其余从 1e12 起）。
+ */
+export class Universe {
+  time = 0;
+  readonly systems = new Map<number, StarSystem>();
+  readonly ids = new IdAllocator(1e12);
+  /** 星系最后一次有玩家舰船的时刻 */
+  private readonly lastOccupied = new Map<number, number>();
+  /** 卸载前回调（写快照） */
+  onBeforeUnload: ((sys: StarSystem) => Promise<void>) | null = null;
+
+  constructor(
+    readonly map: StarMap,
+    readonly pack: ConfigPack,
+    readonly rng: () => number = Math.random,
+    readonly log: (m: string) => void = () => {},
+  ) {}
+
+  /** 取得（必要时创建）星系模拟。新星系刷 1 个一级异常空间占位（M1 工程决定 11）。 */
+  activate(systemId: number): StarSystem {
+    let sys = this.systems.get(systemId);
+    if (sys) return sys;
+    const layout = layoutFromMap(this.map, this.pack, systemId);
+    sys = new StarSystem(layout, this.pack, this.rng, { startTime: this.time, ids: this.ids });
+    for (const a of layout.anomalies) sys.sites.spawnSite(sys, 'anomaly_unflagged_t1', a.pos);
+    this.systems.set(systemId, sys);
+    this.lastOccupied.set(systemId, this.time);
+    return sys;
+  }
+
+  /** 把数据库里的舰船放进它所在星系的模拟（已在就直接返回）。 */
+  placeShip(row: ShipRow, modules: string[], pos?: { x: number; y: number; z: number }): ShipEntity {
+    const found = this.locate(row.id);
+    if (found) return found.ship;
+    const sys = this.activate(row.system_id);
+    const p = pos ?? { x: row.pos_x ?? sys.layout.spawn.x, y: row.pos_y ?? sys.layout.spawn.y, z: row.pos_z ?? sys.layout.spawn.z };
+    const skins = this.pack.ships[row.type_key]?.skins;
+    return sys.spawnShip({
+      id: row.id,
+      shipType: row.type_key,
+      modules,
+      side: 'player',
+      owner: row.pilot_character_id ?? row.owner_character_id,
+      isPlayerShip: row.pilot_character_id != null,
+      pos: p,
+      name: row.name ?? undefined,
+      hp: { shield: row.shield_hp, armor: row.armor_hp, structure: row.structure_hp },
+      visual: skins?.[row.skin as FactionKey],
+    });
+  }
+
+  locate(shipId: number): { sys: StarSystem; ship: ShipEntity } | null {
+    for (const sys of this.systems.values()) {
+      const ship = sys.ship(shipId);
+      if (ship) return { sys, ship };
+    }
+    return null;
+  }
+
+  removeShip(shipId: number): void {
+    const f = this.locate(shipId);
+    if (f) f.sys.removeEntity(shipId);
+  }
+
+  /** 推进一步：按星系编号升序逐个 step(1)。 */
+  tick(): UniverseStep {
+    const t0 = performance.now();
+    const perSystem = new Map<number, StepResult>();
+    for (const id of [...this.systems.keys()].sort((a, b) => a - b)) {
+      const sys = this.systems.get(id)!;
+      sys.time = this.time; // 保证所有星系时钟一致
+      perSystem.set(id, sys.step(1));
+      if (sys.ships().some((s) => s.owner != null && s.isPlayerShip)) this.lastOccupied.set(id, this.time + 1);
+    }
+    this.time += 1;
+    const durationMs = performance.now() - t0;
+    if (durationMs > STEP_BUDGET_MS) this.log(`告警：宇宙模拟步耗时 ${durationMs.toFixed(0)} ms，超过 ${STEP_BUDGET_MS} ms`);
+    return { time: this.time, perSystem, durationMs };
+  }
+
+  /** 卸载连续 60 s 没有玩家舰船的星系：先写快照再移除。 */
+  async unloadIdle(): Promise<number[]> {
+    const out: number[] = [];
+    for (const [id, sys] of [...this.systems]) {
+      const occupied = sys.ships().some((s) => s.owner != null && s.isPlayerShip);
+      if (occupied) continue;
+      if (this.time - (this.lastOccupied.get(id) ?? this.time) < UNLOAD_AFTER) continue;
+      if (this.onBeforeUnload) await this.onBeforeUnload(sys);
+      this.systems.delete(id);
+      this.lastOccupied.delete(id);
+      out.push(id);
+    }
+    return out;
+  }
+
+  /** 所有活跃星系里的玩家舰船（含下线停留中的）。 */
+  playerShips(): { sys: StarSystem; ship: ShipEntity }[] {
+    const out: { sys: StarSystem; ship: ShipEntity }[] = [];
+    for (const sys of this.systems.values()) for (const ship of sys.ships()) if (ship.owner != null && ship.isPlayerShip) out.push({ sys, ship });
+    return out;
+  }
+}

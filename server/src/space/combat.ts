@@ -157,6 +157,8 @@ export function dealDamage(
 ): number {
   const r = applyDamage(dst.hp, BASE_RESISTS, dmg);
   dst.hp = r.hp;
+  dst.lastCombatAt = sys.time;
+  if (src) src.lastCombatAt = sys.time;
   dst.lastDamagedBy = srcId;
   damaged.add(dst.id);
   if (r.destroyed) destroyShip(sys, dst, src);

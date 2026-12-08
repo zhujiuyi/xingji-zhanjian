@@ -13,7 +13,14 @@ export class PlayerSession {
   helloDone = false;
   closed = false;
 
+  /** 当前所在星系和停靠的空间站 */
+  systemId = 0;
+  dockedStationId: number | null = null;
+  shipId: number | null = null;
+  wallet = 0;
+
   constructor(
+    readonly characterId: number,
     readonly name: string,
     readonly ws: WebSocket,
     /** 人为延迟（毫秒），用于验收弱网表现 */

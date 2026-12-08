@@ -41,12 +41,7 @@ export function DevPanel() {
         服务器 舰船 {status?.ships ?? '-'} · 单步 平均 {status?.stepMsAvg.toFixed(1) ?? '-'} ms / 最大 {status?.stepMsMax.toFixed(1) ?? '-'} ms · 内存{' '}
         {status?.memoryMb ?? '-'} MB
       </div>
-      <div style={{ display: 'flex', gap: 4 }}>
-        <span style={{ lineHeight: '28px' }}>换船</span>
-        <button onClick={() => void act.dev({ kind: 'switchShip', fitting: 'fit_spear_std' })}>梭镖</button>
-        <button onClick={() => void act.dev({ kind: 'switchShip', fitting: 'fit_axe_std' })}>斧钺</button>
-        <button onClick={() => void act.dev({ kind: 'switchShip', fitting: 'fit_longji_std' })}>长戟</button>
-      </div>
+      <button onClick={() => void act.dev({ kind: 'spawnWingmen' })}>刷出 3 艘僚舰（斧钺 ×2、长戟 ×1，不保存）</button>
       <button onClick={() => void act.dev({ kind: 'spawnSite' })}>在 40 km 外刷一个一级异常空间</button>
       <div style={{ display: 'flex', gap: 4 }}>
         <span style={{ lineHeight: '28px' }}>每方</span>

@@ -17,6 +17,8 @@ import { stopTargetedModules } from './modules';
 /** 默认距离（《操作与界面设计》1.1 预设表，暂定）。 */
 export const DEFAULT_ORBIT = 5_000;
 export const DEFAULT_KEEP_RANGE = 10_000;
+/** 跳门和停靠的作用距离（以外壳计，2.5 km，《操作与界面设计》1.4、1.5）。 */
+export const TRANSIT_RANGE = 2_500;
 
 /** 每步内的积分分段数。 */
 const SUB_STEPS = 4;
@@ -29,6 +31,10 @@ function targetIdOf(cmd: MoveCmd): number | null {
     case 'align':
     case 'warp':
       return cmd.target;
+    case 'jump':
+      return cmd.gate;
+    case 'dock':
+      return cmd.station;
     default:
       return null;
   }
@@ -38,7 +44,9 @@ const isNum = (n: unknown): n is number => typeof n === 'number' && Number.isFin
 
 /** 校验移动指令。跃迁中不接受任何移动指令（1.1：只有“跃迁中”不可替换）。 */
 export function validateMove(sys: StarSystem, ship: ShipEntity, cmd: MoveCmd): Fail | null {
-  if (ship.state === 'warping') return { code: 'INVALID_INPUT', params: { reason: 'warping' } };
+  if (ship.state === 'warping' || ship.state === 'jumping' || ship.state === 'docking') {
+    return { code: 'INVALID_INPUT', params: { reason: ship.state } };
+  }
   switch (cmd.kind) {
     case 'stop':
       return null;
@@ -62,6 +70,13 @@ export function validateMove(sys: StarSystem, ship: ShipEntity, cmd: MoveCmd): F
       }
       if (cmd.kind === 'keepRange' && !(isNum(cmd.range) && cmd.range >= 0)) {
         return { code: 'INVALID_INPUT', params: { field: 'range' } };
+      }
+      if (cmd.kind === 'jump' || cmd.kind === 'dock') {
+        const want = cmd.kind === 'jump' ? 'stargate' : 'station';
+        if (target.kind !== 'celestial' || target.celestial !== want) return { code: 'ILLEGAL_TARGET' };
+        if (ship.combatTimerUntil > sys.time) {
+          return { code: 'COMBAT_TIMER', params: { remaining: Math.ceil(ship.combatTimerUntil - sys.time) } };
+        }
       }
       if (cmd.kind === 'warp') {
         if (!(isNum(cmd.landing) && cmd.landing >= 0 && cmd.landing <= 100_000)) {
@@ -97,11 +112,31 @@ export function moveShips(sys: StarSystem, dt: number): void {
         ship.warp = null;
         ship.cmd = { kind: 'stop' };
         ship.state = 'idle';
+        if (ship.afterWarp) {
+          ship.cmd = ship.afterWarp;
+          ship.state = ship.afterWarp.kind === 'jump' ? 'gateApproach' : 'dockApproach';
+          ship.afterWarp = null;
+        }
       } else {
         const p0 = warpProgress(elapsed - dt, w.duration);
         const p1 = warpProgress(elapsed, w.duration);
         ship.pos = lerp(w.from, w.to, p1);
         ship.vel = scale(sub(w.to, w.from), (p1 - p0) / dt);
+      }
+      continue;
+    }
+
+    // 跳门中、停靠中：到时产生过境事件
+    if (ship.transit) {
+      ship.vel = v3();
+      if (now >= ship.transit.readyAt) {
+        const t = sys.get(ship.transit.targetId);
+        if (t && t.kind === 'celestial' && ship.transit.kind === 'jump' && t.gateDest) {
+          sys.transits.push({ kind: 'jump', shipId: ship.id, gateStaticId: t.staticId!, destSystemId: t.gateDest.systemId, destGateId: t.gateDest.gateId });
+        } else if (t && t.kind === 'celestial' && ship.transit.kind === 'dock') {
+          sys.transits.push({ kind: 'dock', shipId: ship.id, stationStaticId: t.staticId! });
+        }
+        ship.transit = null;
       }
       continue;
     }
@@ -126,6 +161,24 @@ export function moveShips(sys: StarSystem, dt: number): void {
     ship.vel = r.vel;
 
     const cmd = ship.cmd;
+    if ((cmd.kind === 'jump' || cmd.kind === 'dock') && target) {
+      const gap = dist(ship.pos, target.pos) - target.radius - ship.radius;
+      if (gap <= TRANSIT_RANGE) {
+        // 进入范围：下一步激活星门（约 1.5 s 取整为 1 步）；停靠占 2 步（M1 工程决定 18）
+        ship.vel = v3();
+        ship.state = cmd.kind === 'jump' ? 'jumping' : 'docking';
+        ship.protection = null;
+        dropAllLocks(sys, ship);
+        stopTargetedModules(ship);
+        const targetId = cmd.kind === 'jump' ? cmd.gate : cmd.station;
+        ship.transit = { kind: cmd.kind, targetId, readyAt: now + (cmd.kind === 'jump' ? 1 : 2) };
+        ship.cmd = { kind: 'stop' };
+        if (cmd.kind === 'dock') {
+          const st = sys.get(targetId);
+          if (st && st.kind === 'celestial') sys.transits.push({ kind: 'dockStart', shipId: ship.id, stationStaticId: st.staticId! });
+        }
+      }
+    }
     if (cmd.kind === 'align' && target) {
       const gap = dist(ship.pos, target.pos) - target.radius - ship.radius;
       if (gap <= 600 && len(ship.vel) < 5) {

@@ -98,11 +98,21 @@ export interface ShipEntity extends BaseEntity {
   warp: WarpRuntime | null;
   /** 跃迁准备：上一步已满足条件，本步进入跃迁 */
   warpReady: boolean;
+  /** 跃迁落地后接着执行的指令（远距离跳门、停靠先跃迁至 0 km） */
+  afterWarp: MoveCmd | null;
+  /** 跳门、停靠过程：readyAt 到了就产生过境事件 */
+  transit: { kind: 'jump' | 'dock'; targetId: number; readyAt: number } | null;
+  /** 抵达保护或离站保护 */
+  protection: { kind: 'arrival' | 'undock'; until: number } | null;
+  /** 交战计时结束时间（主动攻击其他玩家的舰船后 60 s，《操作与界面设计》1.4） */
+  combatTimerUntil: number;
   locks: LockRuntime[];
   activeTarget: number | null;
   modules: ModuleRuntime[];
   /** 最近一次受到伤害的时刻和伤害来源（用于赏金归属、AI 反击） */
   lastDamagedBy: number | null;
+  /** 最近一次参与战斗（开火或受到伤害）的星系时间，用于下线停留 15 分钟的判断 */
+  lastCombatAt: number;
   /** 船员技能等效等级（玩家 M0 按 3 级） */
   skillLevel: number;
   destroyed: boolean;

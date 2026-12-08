@@ -1,7 +1,8 @@
 import type { ConfigPack } from '@xj/shared/config/types';
 import { computeShipAttributes, M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
 import { motionTau } from '@xj/shared/formulas/motion';
-import type { Vec3 } from '@xj/shared/math/vec3';
+import { dist, type Vec3 } from '@xj/shared/math/vec3';
+import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
 import type {
   CombatEvent,
   EntityMotion,
@@ -22,7 +23,17 @@ import { NpcAi } from '../ai/npcAi';
 import { SiteManager } from './site';
 
 export interface SpawnShipOptions {
-  fitting: string;
+  /** 配置装配方案；与 shipType + modules 二选一 */
+  fitting?: string;
+  shipType?: string;
+  /** 模块 key，按 武器、主动、被动 顺序 */
+  modules?: string[];
+  /** 指定实体编号（玩家舰船 = 数据库 ship.id） */
+  id?: number;
+  /** 当前血量（不给则满血） */
+  hp?: { shield: number; armor: number; structure: number };
+  /** 外观模型名 */
+  visual?: string;
   side: Side;
   owner: number | null;
   isPlayerShip: boolean;
@@ -32,7 +43,14 @@ export interface SpawnShipOptions {
   squadronId?: number | null;
   bounty?: number;
   skillLevel?: number;
+  protection?: { kind: 'arrival' | 'undock'; until: number } | null;
 }
+
+/** 过境事件：跳门完成、开始停靠、停靠完成。由宇宙层处理（换星系、写库、发 SystemEnter）。 */
+export type TransitEvent =
+  | { kind: 'jump'; shipId: number; gateStaticId: number; destSystemId: number; destGateId: number }
+  | { kind: 'dockStart'; shipId: number; stationStaticId: number }
+  | { kind: 'dock'; shipId: number; stationStaticId: number };
 
 /** 实体编号分配器：跨星系全局唯一。NPC、天体、信标从 1e12 起（玩家舰船用数据库编号）。 */
 export class IdAllocator {
@@ -54,6 +72,7 @@ export interface StepResult {
   combat: CombatEvent[];
   spawned: EntitySnapshot[];
   despawned: number[];
+  transits: TransitEvent[];
   durationMs: number;
 }
 
@@ -69,6 +88,7 @@ export class StarSystem {
   private spawnedIds: number[] = [];
   private despawnedIds: number[] = [];
   readonly events: CombatEvent[] = [];
+  readonly transits: TransitEvent[] = [];
   readonly combat: CombatContext;
   /** NPC AI、异常空间等挂在这里，每步调用（任务 7、8） */
   readonly hooks: AiHooks[] = [];
@@ -146,14 +166,15 @@ export class StarSystem {
   }
 
   spawnShip(o: SpawnShipOptions): ShipEntity {
-    const fit = this.pack.fittings[o.fitting];
-    if (!fit) throw new Error(`未知装配方案 ${o.fitting}`);
-    const shipType = this.pack.ships[fit.shipType];
-    const modulesFitted = fit.modules.map((k) => this.pack.modules[k]);
+    const fit = o.fitting ? this.pack.fittings[o.fitting] : null;
+    if (o.fitting && !fit) throw new Error(`未知装配方案 ${o.fitting}`);
+    const shipType = this.pack.ships[fit ? fit.shipType : o.shipType!];
+    if (!shipType) throw new Error(`未知舰船 ${o.shipType}`);
+    const modulesFitted = (fit ? fit.modules : (o.modules ?? [])).map((k) => this.pack.modules[k]).filter(Boolean);
     const skillLevel = o.skillLevel ?? M0_SKILL_LEVEL;
     const fitted = computeShipAttributes(shipType, modulesFitted, skillLevel);
     const a = fitted.attrs;
-    const id = this.allocId();
+    const id = o.id ?? this.allocId();
     const ship: ShipEntity = {
       id,
       kind: 'ship',
@@ -161,7 +182,7 @@ export class StarSystem {
       name: o.name ?? this.pack.names[shipType.key] ?? shipType.key,
       typeKey: shipType.key,
       radius: shipType.lengthM / 2,
-      visual: shipType.model,
+      visual: o.visual ?? shipType.model,
       pos: { ...o.pos },
       vel: { x: 0, y: 0, z: 0 },
       owner: o.owner,
@@ -174,7 +195,7 @@ export class StarSystem {
       fitted,
       baseMass: shipType.attributes.mass,
       tau: motionTau(a.alignTime, a.mass / shipType.attributes.mass, a.agility),
-      hp: { shield: a.shieldHp, armor: a.armorHp, structure: a.structureHp },
+      hp: o.hp ? { shield: Math.min(o.hp.shield, a.shieldHp), armor: Math.min(o.hp.armor, a.armorHp), structure: Math.min(o.hp.structure, a.structureHp) } : { shield: a.shieldHp, armor: a.armorHp, structure: a.structureHp },
       hpMax: { shield: a.shieldHp, armor: a.armorHp, structure: a.structureHp },
       energy: a.energyMax,
       cmd: { kind: 'stop' },
@@ -182,6 +203,10 @@ export class StarSystem {
       speedFrac: 1,
       warp: null,
       warpReady: false,
+      afterWarp: null,
+      transit: null,
+      protection: o.protection ?? null,
+      combatTimerUntil: -Infinity,
       locks: [],
       activeTarget: null,
       modules: modulesFitted
@@ -198,6 +223,7 @@ export class StarSystem {
           once: false,
         })),
       lastDamagedBy: null,
+      lastCombatAt: -Infinity,
       skillLevel,
       destroyed: false,
     };
@@ -222,8 +248,20 @@ export class StarSystem {
     if (!ship) return { code: 'INVALID_INPUT', params: { field: 'shipId' } };
     const err = validateMove(this, ship, cmd);
     if (err) return err;
-    ship.cmd = cmd;
+    ship.protection = null; // 下任何移动指令立即解除保护（1.4）
     ship.warpReady = false;
+    ship.afterWarp = null;
+    // 跳门、停靠：150 km 以外先跃迁至 0 km（1.4、1.5）
+    if (cmd.kind === 'jump' || cmd.kind === 'dock') {
+      const t = this.get(cmd.kind === 'jump' ? cmd.gate : cmd.station)!;
+      if (dist(ship.pos, t.pos) - t.radius >= WARP_MIN_DISTANCE) {
+        ship.cmd = { kind: 'warp', target: t.id, landing: 0 };
+        ship.state = 'warpPrep';
+        ship.afterWarp = cmd;
+        return null;
+      }
+    }
+    ship.cmd = cmd;
     ship.state = stateOf(cmd);
     return null;
   }
@@ -309,6 +347,8 @@ export class StarSystem {
     const t0 = performance.now();
     // ② NPC 中队和单舰 AI、异常空间
     for (const h of this.hooks) h.beforeMove?.(this, dt);
+    // 保护期到期
+    for (const s of this.ships()) if (s.protection && s.protection.until <= this.time) s.protection = null;
     // ③ 移动
     moveShips(this, dt);
     this.time += dt;
@@ -328,6 +368,7 @@ export class StarSystem {
       time: this.time,
       motions,
       combat: this.events.splice(0),
+      transits: this.transits.splice(0),
       spawned,
       despawned: this.despawnedIds.splice(0),
       durationMs: 0,
@@ -347,6 +388,10 @@ export function stateOf(cmd: MoveCmd): ShipEntity['state'] {
       return 'direction';
     case 'warp':
       return 'warpPrep';
+    case 'jump':
+      return 'gateApproach';
+    case 'dock':
+      return 'dockApproach';
     default:
       return cmd.kind;
   }

@@ -7,6 +7,9 @@ import type { ModuleRuntime, ShipEntity } from './entity';
 import type { StarSystem } from './starSystem';
 import { isLocked } from './targeting';
 
+/** 交战计时（秒，《操作与界面设计》1.4）。 */
+export const COMBAT_TIMER_S = 60;
+
 /** 模块是否需要目标。 */
 export const needsTarget = (t: ModuleType): boolean => t.family === 'turret' || t.family === 'missile';
 
@@ -40,11 +43,16 @@ export function activate(
     return null;
   }
   let tid: number | null = null;
+  ship.protection = null; // 激活任何模块立即解除保护（1.4）
   if (needsTarget(m.type)) {
     tid = targetId ?? ship.activeTarget;
     if (tid == null || !isLocked(sys, ship, tid)) return { code: 'ILLEGAL_TARGET', params: { reason: 'notLocked' } };
     const target = sys.ship(tid);
     if (!target) return { code: 'ILLEGAL_TARGET' };
+    const pvp = ship.owner != null && target.owner != null && target.owner !== ship.owner && target.isPlayerShip;
+    // 执法上线前：高安星系禁止对其他玩家的舰船开火（M1 已拍板）
+    if (pvp && sys.layout.band === 'high') return { code: 'ILLEGAL_TARGET', params: { reason: 'highsecNoPvp' } };
+    if (pvp) ship.combatTimerUntil = sys.time + COMBAT_TIMER_S;
     const d = dist(ship.pos, target.pos);
     const range = maxRangeOf(m.type);
     if (d > range) return { code: 'OUT_OF_RANGE', params: { distance: Math.round(d), required: Math.round(range) } };

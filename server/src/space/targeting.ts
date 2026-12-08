@@ -22,6 +22,7 @@ export function lock(sys: StarSystem, shipId: number, targetId: number): Fail | 
   if (ship.warp) return { code: 'INVALID_INPUT', params: { reason: 'warping' } };
   const target = sys.ship(targetId);
   if (!target || target.id === ship.id || target.warp) return { code: 'ILLEGAL_TARGET' };
+  if (target.protection || target.transit) return { code: 'ILLEGAL_TARGET', params: { reason: 'protected' } };
   if (ship.locks.some((l) => l.targetId === targetId)) return null;
   if (ship.locks.length >= maxLocksOf(ship)) {
     return { code: 'INVALID_INPUT', params: { reason: 'maxLocks', max: maxLocksOf(ship) } };
@@ -74,7 +75,7 @@ export function lockStep(sys: StarSystem): void {
   for (const ship of sys.ships()) {
     for (const l of [...ship.locks]) {
       const t = sys.ship(l.targetId);
-      if (!t || t.warp || dist(ship.pos, t.pos) > ship.fitted.attrs.lockRange) {
+      if (!t || t.warp || t.transit || dist(ship.pos, t.pos) > ship.fitted.attrs.lockRange) {
         dropLock(ship, l.targetId);
         continue;
       }

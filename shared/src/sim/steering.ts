@@ -54,6 +54,8 @@ export function desiredVelocity(m: MoverState, cmd: MoveCmd, target: TargetInfo 
       if (d <= 0) return v3();
       return scale(norm(sub(target.pos, m.pos)), vmax);
     }
+    case 'jump':
+    case 'dock':
     case 'approach': {
       if (!target) return v3();
       const surface = dist(m.pos, target.pos) - target.radius - m.radius;
