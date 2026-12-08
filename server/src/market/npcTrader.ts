@@ -1,0 +1,150 @@
+import type { EconomyConstants } from '@xj/shared/config/types';
+import { PRICE_SCALE } from '@xj/shared/formulas/economy';
+import type { GameServer } from '../game';
+import type { KeyedQueue } from '../util/keyedQueue';
+import { addOrderQty, createNpcItemsBulk, escrowItems, insertOrdersBulk, npcOrders, supplyIntoItem, type NewOrder } from './orderRepo';
+import { tradeHubs } from './regions';
+
+/** NPC 档位：0～2 = 卖档（价格从低到高），3～5 = 买档（价格从高到低）。 */
+export const NPC_BUY_TIER_BASE = 3;
+
+/**
+ * 六档价格（0.01 币，四舍五入，至少 0.01 币）：卖 = P × [1.04, 1.10, 1.20] × sellMult，买 = P × [0.94, 0.88, 0.80]（5.6）。
+ * basePrice 为整币基准价（矿石可有小数，例如 7.5）。
+ */
+export function tierPrices(basePrice: number, k: Pick<EconomyConstants, 'npc'>, opts: { sellMult?: number } = {}): { sell: number[]; buy: number[] } {
+  const px = (m: number) => Math.max(1, Math.round(basePrice * m * PRICE_SCALE + 1e-9));
+  const sm = opts.sellMult ?? 1;
+  return { sell: k.npc.sellTiers.map((m) => px(m * sm)), buy: k.npc.buyTiers.map((m) => px(m)) };
+}
+
+/** 一档的计划：价格（0.01 币）和目标挂单量。 */
+export interface TierPlan {
+  tier: number;
+  isBuy: boolean;
+  price: number;
+  target: number;
+}
+
+/**
+ * NPC 商人（M2 任务 7；《经济与产业设计》5.6 固定价版本，工程决定 14～16）：
+ * 每个有商行站的星域、`npcMarket` 表里的每个物品挂最多六档订单（在商行站；买档范围全星域）：
+ * - 卖档 j：价格 P × sellTiers[j]（可购材料再 × 1.3），目标量 ⌈Q × tierShares[j]⌉；只收购（buyOnly）的物品不挂卖档；
+ * - 买档 j：价格 P × buyTiers[j]，目标量同上；
+ * - 蓝图原件：只挂 1 档卖单，价格 = 规格价（蓝图物品的基准价，已是产品基准价 × 5 / × 10），目标量 = Q。
+ * NPC 订单不过期、不托管资金；卖档物品凭空生成（NPC_SUPPLY）并托管在订单上。
+ * 每 15 分钟回补：缺口 = 目标量 − 剩余量，补量 = max(1, ⌈缺口 × ρ⌉)；不改挂单时间、不触发撮合。
+ */
+export class NpcTrader {
+  private readonly plans = new Map<string, TierPlan[]>();
+
+  constructor(
+    private readonly game: GameServer,
+    /** 市场的区域队列（回补与撮合按星域串行） */
+    private readonly queue: KeyedQueue,
+  ) {}
+
+  /** 某物品的各档计划；NPC 不经营为空。 */
+  planOf(typeKey: string): TierPlan[] {
+    const cached = this.plans.get(typeKey);
+    if (cached) return cached;
+    const { pack } = this.game;
+    const k = pack.economy;
+    const it = pack.items[typeKey];
+    const e = pack.npcMarket[typeKey];
+    const out: TierPlan[] = [];
+    if (it && e && it.npcTrade !== 'none' && e.quantity > 0) {
+      const share = (j: number) => Math.max(1, Math.ceil(e.quantity * k.npc.tierShares[j] - 1e-6));
+      if (it.category === 'blueprint') {
+        out.push({ tier: 0, isBuy: false, price: Math.max(1, Math.round(it.basePrice * PRICE_SCALE)), target: e.quantity });
+      } else {
+        const p = tierPrices(it.basePrice, k, { sellMult: it.category === 'material' ? k.npc.materialSellMult : 1 });
+        if (it.npcTrade === 'buySell') p.sell.forEach((price, j) => out.push({ tier: j, isBuy: false, price, target: share(j) }));
+        p.buy.forEach((price, j) => out.push({ tier: NPC_BUY_TIER_BASE + j, isBuy: true, price, target: share(j) }));
+      }
+    }
+    this.plans.set(typeKey, out);
+    return out;
+  }
+
+  /** 开服首次挂单：缺哪一档就新建哪一档（数量直接 = 目标量）。返回新建的订单数。 */
+  async seedIfEmpty(): Promise<number> {
+    const { db, pack } = this.game;
+    const now = this.game.now();
+    const have = new Set((await npcOrders(db)).map((o) => `${o.region_id}:${o.type_key}:${o.npc_tier}`));
+    const list: NewOrder[] = [];
+    for (const [regionId, hub] of tradeHubs(this.game.map, pack)) {
+      for (const typeKey of Object.keys(pack.npcMarket).sort()) {
+        for (const t of this.planOf(typeKey)) {
+          if (have.has(`${regionId}:${typeKey}:${t.tier}`)) continue;
+          list.push({
+            regionId,
+            stationId: hub,
+            characterId: null,
+            typeKey,
+            isBuy: t.isBuy,
+            price: t.price,
+            qty: t.target,
+            range: t.isBuy ? 'region' : 'station',
+            minQty: 1,
+            npcTier: t.tier,
+            issuedAt: now,
+            expiresAt: null,
+          });
+        }
+      }
+    }
+    if (!list.length) return 0;
+    await db.tx(async (q) => {
+      const rows = await insertOrdersBulk(q, list);
+      const items: { typeKey: string; qty: number; orderId: number; packaged: boolean }[] = [];
+      for (const o of rows) {
+        if (o.is_buy) continue;
+        const it = pack.items[o.type_key];
+        const packaged = it.category === 'ship';
+        if (it.stackable) items.push({ typeKey: o.type_key, qty: o.qty_left, orderId: o.id, packaged });
+        else for (let i = 0; i < o.qty_left; i++) items.push({ typeKey: o.type_key, qty: 1, orderId: o.id, packaged });
+      }
+      await createNpcItemsBulk(q, items, now);
+    });
+    return list.length;
+  }
+
+  /** 回补（每 15 分钟）：orders = 补过的订单数，created = 卖档新生成的物品件数。 */
+  async replenish(now: number): Promise<{ orders: number; created: number }> {
+    void now;
+    const { pack } = this.game;
+    let orders = 0;
+    let created = 0;
+    for (const [regionId] of tradeHubs(this.game.map, pack)) {
+      const r = await this.queue.run(regionId, () =>
+        this.game.db.tx(async (q) => {
+          let n = 0;
+          let c = 0;
+          for (const o of await npcOrders(q, regionId)) {
+            const plan = this.planOf(o.type_key).find((t) => t.tier === o.npc_tier);
+            const e = pack.npcMarket[o.type_key];
+            if (!plan || !e) continue;
+            const gap = plan.target - o.qty_left;
+            if (gap <= 0) continue;
+            const add = Math.min(gap, Math.max(1, Math.ceil(gap * e.rho - 1e-9)));
+            if (!o.is_buy) {
+              const it = pack.items[o.type_key];
+              const [stack] = it.stackable ? await escrowItems(q, o.id) : [];
+              if (stack) await supplyIntoItem(q, stack, add, this.game.now());
+              else if (it.stackable) await this.game.assets.createNpcItem(q, o.type_key, add, { type: 'order', id: o.id });
+              else for (let i = 0; i < add; i++) await this.game.assets.createNpcItem(q, o.type_key, 1, { type: 'order', id: o.id });
+              c += add;
+            }
+            await addOrderQty(q, o.id, add, !o.is_buy);
+            n++;
+          }
+          return { n, c };
+        }),
+      );
+      orders += r.n;
+      created += r.c;
+    }
+    return { orders, created };
+  }
+}

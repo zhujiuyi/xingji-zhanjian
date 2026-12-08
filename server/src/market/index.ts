@@ -1,11 +1,129 @@
-import type { GameServer } from '../game';
+import type {
+  CancelOrderPayload,
+  InstantTradePayload,
+  MarketQueryPayload,
+  ModifyOrderPayload,
+  MyOrdersView,
+  PlaceOrderPayload,
+  PriceHistoryQueryPayload,
+  PriceHistoryView,
+} from '@xj/shared/econ/types';
+import type { Fail } from '@xj/shared/protocol/errors';
+import { MsgType } from '@xj/shared/protocol/messages';
+import { economyOf } from '../economy/index';
+import type { GameServer, Reply } from '../game';
+import { MarketService } from './marketService';
+import { NpcTrader } from './npcTrader';
+import { buyEscrowOf } from './orderRepo';
+import { PriceHistory } from './priceHistory';
+
+export { MarketService } from './marketService';
+export { NpcTrader, tierPrices } from './npcTrader';
+export { PriceHistory } from './priceHistory';
+export { marketRegionOf, tradeHubOf } from './regions';
+
+/** 市场模块对外提供的服务（marketOf(game) 取得）。 */
+export interface MarketModule {
+  market: MarketService;
+  npc: NpcTrader;
+  history: PriceHistory;
+}
+
+const mods = new WeakMap<GameServer, MarketModule>();
+
+export function marketOf(game: GameServer): MarketModule {
+  const m = mods.get(game);
+  if (!m) throw new Error('市场模块还没有登记');
+  return m;
+}
+
+/** 订单、合同到期扫描间隔（工程决定 16）。 */
+export const EXPIRE_SCAN_MS = 10_000;
+/** 价格历史聚合间隔（《服务器架构与验收》第 3 章）。 */
+export const HISTORY_AGG_MS = 3_600_000;
+
+const reply = <T>(r: Fail | T): Reply =>
+  r && typeof r === 'object' && 'code' in (r as object) && typeof (r as Fail).code === 'string' ? { err: r as Fail } : { err: null, payload: r ?? undefined };
+const isId = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
 
 /**
- * 市场与 NPC 商人模块（M2 任务 6、7实现）。
- * 在 register 里向 GameServer 登记：消息处理器（game.registerHandler）、事件订阅（game.events.on）、
- * 定时任务（game.scheduler.every / daily）、开服任务（game.onBoot）。
- * 计划内容：MarketQuery 等 320～326；每 10 s expireDue；NPC 每 15 分钟回补；价格历史每小时聚合、daily 收日线。
+ * 市场与 NPC 商人模块（M2 任务 6、7）。登记：
+ * - 消息 MarketQuery 320、MarketMyOrders 321、PlaceOrder 322、ModifyOrder 323、CancelOrder 324、InstantTrade 325、
+ *   PriceHistoryQuery 326；
+ * - 定时：每 10 s 处理到期订单、每秒发出合并后的成交通知、每 15 分钟 NPC 回补、每小时聚合价格日线；
+ *   daily 事件收盘前一天日线并删旧；trade 事件更新 5 分钟桶；
+ * - 开服：NPC 首次挂单（seedIfEmpty）、补处理停机期间到期的订单；
+ * - 钱包窗口“托管中：买单”的金额来源。
  */
 export function register(game: GameServer): void {
-  void game; // 任务 1 只留空壳
+  const market = new MarketService(game);
+  const npc = new NpcTrader(game, market.queue);
+  const history = new PriceHistory(game.db, game.pack, () => game.now());
+  const mod: MarketModule = { market, npc, history };
+  mods.set(game, mod);
+
+  economyOf(game).wallets.addEscrowSource('orders', (q, charId) => buyEscrowOf(q, charId));
+
+  game.registerHandler(
+    MsgType.MarketQuery,
+    async (s, p) => {
+      const x = p as unknown as MarketQueryPayload;
+      if (!isId(x.regionId)) return { err: { code: 'INVALID_INPUT', params: { field: 'regionId' } } };
+      if (typeof x.typeKey !== 'string' || !game.pack.items[x.typeKey]) return { err: { code: 'INVALID_INPUT', params: { field: 'typeKey' } } };
+      return { err: null, payload: await market.query(s.characterId, x.regionId, x.typeKey) };
+    },
+    { readOnly: true },
+  );
+  game.registerHandler(
+    MsgType.MarketMyOrders,
+    async (s) => ({ err: null, payload: { orders: await market.mine(s.characterId) } satisfies MyOrdersView }),
+    { readOnly: true },
+  );
+  game.registerHandler(MsgType.PlaceOrder, async (s, p) => reply(await market.place(s.characterId, p as unknown as PlaceOrderPayload)));
+  game.registerHandler(MsgType.InstantTrade, async (s, p) => reply(await market.instant(s.characterId, p as unknown as InstantTradePayload)));
+  game.registerHandler(MsgType.ModifyOrder, async (s, p) => {
+    const x = p as unknown as ModifyOrderPayload;
+    return reply(await market.modify(s.characterId, x.orderId, x.price));
+  });
+  game.registerHandler(MsgType.CancelOrder, async (s, p) => reply(await market.cancel(s.characterId, (p as unknown as CancelOrderPayload).orderId)));
+
+  game.registerHandler(
+    MsgType.PriceHistoryQuery,
+    async (_s, p) => {
+      const x = p as unknown as PriceHistoryQueryPayload;
+      if (!isId(x.regionId)) return { err: { code: 'INVALID_INPUT', params: { field: 'regionId' } } };
+      if (typeof x.typeKey !== 'string' || !game.pack.items[x.typeKey]) return { err: { code: 'INVALID_INPUT', params: { field: 'typeKey' } } };
+      if (x.span !== '7d' && x.span !== '90d') return { err: { code: 'INVALID_INPUT', params: { field: 'span' } } };
+      const view: PriceHistoryView = {
+        points: await history.series(x.regionId, x.typeKey, x.span),
+        referencePrice: await history.referencePrice(x.regionId, x.typeKey),
+      };
+      return { err: null, payload: view };
+    },
+    { readOnly: true },
+  );
+
+  game.events.on('trade', (t) => history.onTrade(t));
+  game.events.on('daily', (d) => history.onDaily(d.day));
+
+  game.scheduler.every('marketExpire', EXPIRE_SCAN_MS, async () => {
+    await market.expireDue(game.now());
+  });
+  game.scheduler.every('marketNotes', 1000, async () => {
+    market.flushNotes(game.now());
+  });
+  game.scheduler.every('npcReplenish', game.pack.economy.npc.replenishS * 1000, async (at) => {
+    await npc.replenish(at);
+  });
+  game.scheduler.every('priceHistoryHourly', HISTORY_AGG_MS, async () => {
+    await history.aggregateHour(game.now());
+  });
+  game.onBoot('npcSeed', async () => {
+    const n = await npc.seedIfEmpty();
+    if (n) game.log(`市场：NPC 商人首次挂单 ${n} 张`);
+  });
+  game.onBoot('marketExpire', async (info) => {
+    const n = await market.expireDue(info.now);
+    if (n) game.log(`市场：开服处理停机期间到期的订单 ${n} 张`);
+  });
 }

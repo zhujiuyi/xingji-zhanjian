@@ -1,0 +1,448 @@
+import type {
+  InstantTradePayload,
+  MarketBookView,
+  OrderRange,
+  OrderView,
+  PlaceOrderPayload,
+  TradeResult,
+} from '@xj/shared/econ/types';
+import { coinsOf, PRICE_SCALE } from '@xj/shared/formulas/economy';
+import { M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
+import { brokerFee, isOrderRange, orderLimit, rangeFromText, rangeToText, relistFee, systemJumps } from '@xj/shared/formulas/market';
+import type { Fail } from '@xj/shared/protocol/errors';
+import { AssetError, bail } from '../asset/assetService';
+import type { Queryable } from '../db/db';
+import { addBalance, balanceOf } from '../db/repos/walletRepo';
+import type { ItemRow } from '../db/rows';
+import { moveMoney } from '../economy/escrow';
+import { assertNotFrozen } from '../economy/frozen';
+import type { GameServer } from '../game';
+import { DAY_MS } from '../util/scheduler';
+import { KeyedQueue } from '../util/keyedQueue';
+import { matchIncoming, type Fill, type Incoming, type MatchContext } from './matching';
+import {
+  bookOrders,
+  countOpenOrders,
+  currentLocationOf,
+  dueOrders,
+  escrowItems,
+  insertOrder,
+  lockItem,
+  lockOrder,
+  openOrdersOf,
+  orderById,
+  setOrderLeft,
+  setOrderPrice,
+  setOrderState,
+  type OrderRow,
+  type OrderState,
+} from './orderRepo';
+import { hasMarket, marketRegionOf } from './regions';
+
+/** 同一角色的成交通知合并窗口（《经济与产业设计》7.1）。 */
+export const TRADE_NOTE_WINDOW_MS = 10_000;
+/** 单价上限（0.01 币）：1,000 亿币。 */
+const MAX_PRICE = 10_000_000_000_000;
+
+const isPosInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
+const bad = (params: Record<string, unknown>): Fail => ({ code: 'INVALID_INPUT', params });
+
+/** 一次操作提交之后要做的事：发 trade 事件、推送、成交通知。 */
+interface After {
+  fills: Fill[];
+  typeKey: string;
+  regionId: number;
+  touched: Set<number>;
+  /** 操作时间（事务里用的 now） */
+  at: number;
+}
+
+/**
+ * 市场服务（M2 任务 6；《经济与产业设计》5.1～5.4，《系统流程补遗》1.2、1.5）。
+ * 同一星域的挂单、立即买卖、改价、撤单、到期由区域队列串行，每个操作一个事务；事件、推送在提交之后。
+ * 挂单不要求停靠，但挂单站（卖出时物品所在站）必须在角色当前所在星系的星域（远程挂单 3 级，工程决定 17）。
+ */
+export class MarketService {
+  /** 按星域串行 */
+  readonly queue = new KeyedQueue();
+  private readonly notes = new Map<number, { since: number; lines: string[] }>();
+
+  constructor(private readonly game: GameServer) {}
+
+  private get k() {
+    return this.game.pack.economy;
+  }
+
+  /** 角色当前所在星系（座舰所在星系；没有座舰为克隆基地所在星系）。 */
+  async currentSystem(q: Queryable, charId: number): Promise<number | null> {
+    const loc = await currentLocationOf(q, charId);
+    if (loc.systemId != null) return loc.systemId;
+    return loc.cloneStationId != null ? (this.game.map.stations[loc.cloneStationId]?.systemId ?? null) : null;
+  }
+
+  private async currentRegion(charId: number): Promise<number | null> {
+    const sys = await this.currentSystem(this.game.db, charId);
+    return sys != null ? (this.game.map.systems[sys]?.regionId ?? null) : null;
+  }
+
+  /** 在区域队列里开事务执行；AssetError 转成 Fail（事务回滚）；提交之后处理事件和推送。 */
+  private run<T>(regionId: number, fn: (q: Queryable, now: number, after: After) => Promise<T>, typeKey = ''): Promise<T | Fail> {
+    return this.queue.run(regionId, async () => {
+      const after: After = { fills: [], typeKey, regionId, touched: new Set(), at: this.game.now() };
+      let r: T;
+      try {
+        r = await this.game.db.tx((q) => fn(q, after.at, after));
+      } catch (e) {
+        if (e instanceof AssetError) return e.fail;
+        throw e;
+      }
+      await this.afterCommit(after);
+      return r;
+    });
+  }
+
+  private ctx(q: Queryable, now: number): MatchContext {
+    return { q, pack: this.game.pack, map: this.game.map, assets: this.game.assets, now };
+  }
+
+  // —— 挂单 ——
+
+  async place(charId: number, p: PlaceOrderPayload): Promise<Fail | TradeResult> {
+    const { pack, map } = this.game;
+    const k = this.k.market;
+    const t = pack.items[p?.typeKey];
+    if (!t || !t.tradable) return bad({ field: 'typeKey' });
+    if (!isPosInt(p.stationId) || !map.stations[p.stationId]) return bad({ field: 'stationId' });
+    if (!hasMarket(map, pack, p.stationId)) return bad({ reason: 'noMarket' });
+    if (!isPosInt(p.price) || p.price > MAX_PRICE) return bad({ field: 'price' });
+    if (!isPosInt(p.quantity) || !Number.isSafeInteger(p.price * p.quantity)) return bad({ field: 'quantity' });
+    if (!k.orderDurationsDays.includes(p.durationDays)) return bad({ field: 'durationDays' });
+    const isBuy = !!p.isBuy;
+    const range: OrderRange = isBuy ? (p.range ?? 'station') : 'station';
+    if (!isOrderRange(range)) return bad({ field: 'range' });
+    const minQty = isBuy ? (p.minQuantity ?? 1) : 1;
+    if (!isPosInt(minQty) || minQty > p.quantity) return bad({ field: 'minQuantity' });
+    if (!isBuy && !isPosInt(p.itemId)) return bad({ field: 'itemId' });
+    const regionId = marketRegionOf(map, p.stationId)!;
+    if ((await this.currentRegion(charId)) !== regionId) return { code: 'OUT_OF_RANGE', params: { reason: 'remoteRegion' } };
+
+    return this.run(
+      regionId,
+      async (q, now, after) => {
+        await assertNotFrozen(q, charId);
+        const limit = orderLimit(M0_SKILL_LEVEL, this.k);
+        if ((await countOpenOrders(q, charId)) >= limit) bail('INVALID_INPUT', { reason: 'orderLimit', limit });
+        let item: ItemRow | null = null;
+        if (!isBuy) {
+          item = await this.lockSellItem(q, charId, p.itemId!, p.stationId, p.typeKey, p.quantity);
+        } else {
+          const need = coinsOf(p.price, p.quantity) + brokerFee(coinsOf(p.price, p.quantity), M0_SKILL_LEVEL, this.k);
+          if ((await balanceOf(q, 'character', charId)) < need) bail('NOT_ENOUGH_MONEY', { need });
+        }
+        const o = await insertOrder(q, {
+          regionId,
+          stationId: p.stationId,
+          characterId: charId,
+          typeKey: p.typeKey,
+          isBuy,
+          price: p.price,
+          qty: p.quantity,
+          range: rangeToText(range),
+          minQty,
+          npcTier: null,
+          issuedAt: now,
+          expiresAt: now + p.durationDays * DAY_MS,
+        });
+        const inc: Incoming = {
+          orderId: o.id,
+          charId,
+          isBuy,
+          typeKey: p.typeKey,
+          regionId,
+          price: p.price,
+          left: p.quantity,
+          stationId: p.stationId,
+          range,
+          sellItems: item ? [item] : [],
+        };
+        const fills = await matchIncoming(this.ctx(q, now), inc);
+        this.collect(after, charId, fills);
+        let broker = 0;
+        if (inc.left > 0) {
+          // 剩余部分挂在簿上：挂单费按剩余总额（立即成交的部分不收），买单托管 = coinsOf(限价, 剩余)
+          const rest = coinsOf(p.price, inc.left);
+          broker = brokerFee(rest, M0_SKILL_LEVEL, this.k);
+          if ((await addBalance(q, 'character', charId, -broker, 'S02', { type: 'order', id: o.id }, now)) == null) bail('NOT_ENOUGH_MONEY', { need: broker });
+          if (isBuy) {
+            if (!(await moveMoney(q, { ownerType: 'character', ownerId: charId }, { ownerType: 'order', ownerId: o.id }, rest, { type: 'order', id: o.id }, now)))
+              bail('NOT_ENOUGH_MONEY', { need: rest });
+          } else {
+            await this.game.assets.lockToEscrow(q, inc.sellItems[0], inc.left, { type: 'order', id: o.id });
+          }
+        }
+        await setOrderLeft(q, o.id, inc.left, inc.left === 0 ? 'filled' : undefined);
+        return result(fills, charId, inc.left > 0 ? o.id : null, broker);
+      },
+      p.typeKey,
+    );
+  }
+
+  /** 卖方的物品堆：本人、挂单站（物品所在站）机库、类型一致、数量够、可交易。加锁。 */
+  private async lockSellItem(q: Queryable, charId: number, itemId: number, stationId: number, typeKey: string, qty: number): Promise<ItemRow> {
+    const it = await lockItem(q, itemId);
+    if (!it || it.owner_type !== 'character' || it.owner_id !== charId) bail('NO_PERMISSION');
+    if (it!.location_type !== 'hangar' || it!.location_id !== stationId) bail('INVALID_INPUT', { reason: 'itemNotAtStation' });
+    if (it!.type_key !== typeKey) bail('INVALID_INPUT', { field: 'typeKey' });
+    if (it!.quantity < qty) bail('INVALID_INPUT', { field: 'quantity' });
+    this.game.assets.assertTradable(it!);
+    return it!;
+  }
+
+  // —— 立即买卖 ——
+
+  async instant(charId: number, p: InstantTradePayload): Promise<Fail | TradeResult> {
+    const { pack, map } = this.game;
+    const t = pack.items[p?.typeKey];
+    if (!t || !t.tradable) return bad({ field: 'typeKey' });
+    if (!isPosInt(p.limitPrice) || p.limitPrice > MAX_PRICE) return bad({ field: 'limitPrice' });
+    if (!isPosInt(p.quantity) || !Number.isSafeInteger(p.limitPrice * p.quantity)) return bad({ field: 'quantity' });
+    const isBuy = !!p.isBuy;
+    const here = await this.currentRegion(charId);
+    let regionId: number;
+    if (isBuy) {
+      if (here == null) return { code: 'OUT_OF_RANGE', params: { reason: 'remoteRegion' } };
+      regionId = here;
+    } else {
+      if (!isPosInt(p.stationId) || !map.stations[p.stationId]) return bad({ field: 'stationId' });
+      if (!isPosInt(p.itemId)) return bad({ field: 'itemId' });
+      if (!hasMarket(map, pack, p.stationId)) return bad({ reason: 'noMarket' });
+      regionId = marketRegionOf(map, p.stationId)!;
+      if (here !== regionId) return { code: 'OUT_OF_RANGE', params: { reason: 'remoteRegion' } };
+    }
+    return this.run(
+      regionId,
+      async (q, now, after) => {
+        await assertNotFrozen(q, charId);
+        const item = isBuy ? null : await this.lockSellItem(q, charId, p.itemId!, p.stationId!, p.typeKey, p.quantity);
+        const inc: Incoming = {
+          orderId: null,
+          charId,
+          isBuy,
+          typeKey: p.typeKey,
+          regionId,
+          price: p.limitPrice,
+          left: p.quantity,
+          stationId: isBuy ? null : p.stationId!,
+          range: 'region',
+          sellItems: item ? [item] : [],
+        };
+        const fills = await matchIncoming(this.ctx(q, now), inc);
+        this.collect(after, charId, fills);
+        return result(fills, charId, null, 0);
+      },
+      p.typeKey,
+    );
+  }
+
+  // —— 改价、撤单、到期 ——
+
+  async modify(charId: number, orderId: number, price: number): Promise<Fail | TradeResult> {
+    if (!isPosInt(orderId)) return bad({ field: 'orderId' });
+    if (!isPosInt(price) || price > MAX_PRICE) return bad({ field: 'price' });
+    const pre = await orderById(this.game.db, orderId);
+    if (!pre || pre.character_id !== charId) return { code: 'NO_PERMISSION' };
+    if (!Number.isSafeInteger(price * pre.qty_total)) return bad({ field: 'price' });
+    return this.run(
+      pre.region_id,
+      async (q, now, after) => {
+        const o = await lockOrder(q, orderId);
+        if (!o || o.character_id !== charId) bail('NO_PERMISSION');
+        if (o!.state !== 'open') bail('INVALID_INPUT', { reason: 'notOpen' });
+        await assertNotFrozen(q, charId);
+        if (o!.price === price) bail('INVALID_INPUT', { reason: 'samePrice' });
+        const cdMs = this.k.market.modifyCooldownS * 1000;
+        if (o!.last_price_change_at != null && now - o!.last_price_change_at < cdMs)
+          bail('ON_COOLDOWN', { remaining: Math.ceil((cdMs - (now - o!.last_price_change_at)) / 1000) });
+        const ref = { type: 'order', id: o!.id };
+        const me = { ownerType: 'character' as const, ownerId: charId };
+        const esc = { ownerType: 'order' as const, ownerId: o!.id };
+        // 买单：先把托管全部退回，按新价重新撮合（从角色钱包付），剩余再按新价托管
+        if (o!.is_buy) await moveMoney(q, esc, me, await balanceOf(q, 'order', o!.id), ref, now);
+        const fee = relistFee(coinsOf(price, o!.qty_left), this.k);
+        if ((await addBalance(q, 'character', charId, -fee, 'S02', ref, now)) == null) bail('NOT_ENOUGH_MONEY', { need: fee });
+        await setOrderPrice(q, o!.id, price, now);
+        const inc: Incoming = {
+          orderId: o!.id,
+          charId,
+          isBuy: o!.is_buy,
+          typeKey: o!.type_key,
+          regionId: o!.region_id,
+          price,
+          left: o!.qty_left,
+          stationId: o!.station_id,
+          range: rangeFromText(o!.range),
+          sellItems: o!.is_buy ? [] : await escrowItems(q, o!.id),
+        };
+        const fills = await matchIncoming(this.ctx(q, now), inc);
+        this.collect(after, charId, fills);
+        if (o!.is_buy && inc.left > 0) {
+          const rest = coinsOf(price, inc.left);
+          if (!(await moveMoney(q, me, esc, rest, ref, now))) bail('NOT_ENOUGH_MONEY', { need: rest });
+        }
+        await setOrderLeft(q, o!.id, inc.left, inc.left === 0 ? 'filled' : undefined);
+        after.touched.add(charId);
+        return result(fills, charId, inc.left > 0 ? o!.id : null, fee);
+      },
+      pre.type_key,
+    );
+  }
+
+  async cancel(charId: number, orderId: number): Promise<Fail | null> {
+    if (!isPosInt(orderId)) return bad({ field: 'orderId' });
+    const pre = await orderById(this.game.db, orderId);
+    if (!pre || pre.character_id !== charId) return { code: 'NO_PERMISSION' };
+    return this.run(pre.region_id, async (q, now, after) => {
+      const o = await lockOrder(q, orderId);
+      if (!o || o.character_id !== charId) bail('NO_PERMISSION');
+      if (o!.state !== 'open') bail('INVALID_INPUT', { reason: 'notOpen' });
+      await this.close(q, o!, 'cancelled', now);
+      after.touched.add(charId);
+      return null;
+    });
+  }
+
+  /** 关单：卖单托管物品回挂单站机库（ESCROW_OUT），买单托管钱包余额全部退回；挂单费不退。 */
+  private async close(q: Queryable, o: OrderRow, state: OrderState, now: number): Promise<void> {
+    await setOrderState(q, o.id, state);
+    if (o.character_id == null) return;
+    if (o.is_buy) {
+      const bal = await balanceOf(q, 'order', o.id);
+      await moveMoney(q, { ownerType: 'order', ownerId: o.id }, { ownerType: 'character', ownerId: o.character_id }, bal, { type: 'order', id: o.id }, now);
+    } else {
+      for (const it of await escrowItems(q, o.id))
+        await this.game.assets.releaseFromEscrow(q, it, it.quantity, { kind: 'hangar', stationId: o.station_id }, o.character_id, 'ESCROW_OUT');
+    }
+  }
+
+  /** 到期撤单（每 10 s 扫一次到期索引；开服时补一次）。返回处理的订单数。 */
+  async expireDue(now: number): Promise<number> {
+    const due = await dueOrders(this.game.db, now);
+    const byRegion = new Map<number, OrderRow[]>();
+    for (const o of due) byRegion.set(o.region_id, [...(byRegion.get(o.region_id) ?? []), o]);
+    let n = 0;
+    for (const [regionId, list] of byRegion) {
+      const r = await this.run(regionId, async (q, at, after) => {
+        let done = 0;
+        for (const pre of list) {
+          const o = await lockOrder(q, pre.id);
+          if (!o || o.state !== 'open' || o.expires_at == null || o.expires_at > now) continue;
+          await this.close(q, o, 'expired', at);
+          if (o.character_id != null) {
+            after.touched.add(o.character_id);
+            this.note(o.character_id, `订单到期：${o.is_buy ? '买单' : '卖单'} ${this.name(o.type_key)}，剩余 ${o.qty_left.toLocaleString('en-US')} 已退回`, at);
+          }
+          done++;
+        }
+        return done;
+      });
+      if (typeof r === 'number') n += r;
+    }
+    return n;
+  }
+
+  // —— 查询 ——
+
+  async query(charId: number, regionId: number, typeKey: string): Promise<MarketBookView> {
+    const from = await this.currentSystem(this.game.db, charId);
+    const rows = await bookOrders(this.game.db, regionId, typeKey);
+    const views = rows.map((r) => this.view(r, charId, from));
+    return { sells: views.filter((v) => !v.isBuy), buys: views.filter((v) => v.isBuy) };
+  }
+
+  async mine(charId: number): Promise<OrderView[]> {
+    const from = await this.currentSystem(this.game.db, charId);
+    return (await openOrdersOf(this.game.db, charId)).map((r) => this.view(r, charId, from));
+  }
+
+  view(r: OrderRow, charId: number, fromSystem: number | null): OrderView {
+    const systemId = this.game.map.stations[r.station_id]?.systemId ?? 0;
+    const j = fromSystem != null ? systemJumps(this.game.map, fromSystem, systemId) : Infinity;
+    return {
+      id: r.id,
+      typeKey: r.type_key,
+      isBuy: r.is_buy,
+      price: r.price,
+      quantityLeft: r.qty_left,
+      quantityTotal: r.qty_total,
+      stationId: r.station_id,
+      systemId,
+      jumps: Number.isFinite(j) ? j : -1,
+      range: rangeFromText(r.range),
+      minQuantity: r.min_qty,
+      expiresAt: r.expires_at,
+      mine: r.character_id === charId,
+      npc: r.character_id == null,
+      lastPriceChangeAt: r.last_price_change_at,
+    };
+  }
+
+  // —— 提交之后：事件、推送、通知 ——
+
+  private collect(after: After, charId: number, fills: Fill[]): void {
+    after.touched.add(charId);
+    for (const f of fills) {
+      after.fills.push(f);
+      if (f.buyerId != null) after.touched.add(f.buyerId);
+      if (f.sellerId != null) after.touched.add(f.sellerId);
+    }
+  }
+
+  private async afterCommit(a: After): Promise<void> {
+    const emits: Promise<void>[] = [];
+    for (const f of a.fills) {
+      emits.push(this.game.events.emit('trade', { regionId: a.regionId, typeKey: a.typeKey, qty: f.qty, price: f.price, stationId: f.stationId, at: a.at }));
+      const desc = `${this.name(a.typeKey)} ×${f.qty.toLocaleString('en-US')}，单价 ${fmtPrice(f.price)} 币`;
+      if (f.buyerId != null) this.note(f.buyerId, `买入 ${desc}`, a.at);
+      if (f.sellerId != null) this.note(f.sellerId, `卖出 ${desc}`, a.at);
+    }
+    for (const c of a.touched) this.game.push(c, ['orders', 'wallet', 'inventory']);
+    await Promise.all(emits);
+  }
+
+  private name(typeKey: string): string {
+    return this.game.pack.names[typeKey] ?? typeKey;
+  }
+
+  /** 记一条成交通知；同一角色 10 秒内的合并成一条（flushNotes 发出）。 */
+  private note(charId: number, line: string, now: number): void {
+    const n = this.notes.get(charId);
+    if (n) n.lines.push(line);
+    else this.notes.set(charId, { since: now, lines: [line] });
+  }
+
+  /** 发出窗口已满 10 秒的成交通知（每秒调一次）。返回发出的条数。 */
+  flushNotes(now: number, force = false): number {
+    let sent = 0;
+    for (const [charId, n] of this.notes) {
+      if (!force && now - n.since < TRADE_NOTE_WINDOW_MS) continue;
+      this.notes.delete(charId);
+      const head = n.lines.length === 1 ? '市场成交：' : `市场成交 ${n.lines.length} 笔：`;
+      const body = n.lines.slice(0, 3).join('；') + (n.lines.length > 3 ? ' 等' : '');
+      this.game.notify(charId, 'normal', head + body);
+      sent++;
+    }
+    return sent;
+  }
+}
+
+function fmtPrice(p: number): string {
+  return (p / PRICE_SCALE).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** 本次操作的结果：成交量、成交均价（0.01 币）、剩余挂单、本人付的税和挂单费（改价时为改价费）。 */
+function result(fills: Fill[], charId: number, restingOrderId: number | null, broker: number): TradeResult {
+  const filled = fills.reduce((s, f) => s + f.qty, 0);
+  const value = fills.reduce((s, f) => s + f.qty * f.price, 0);
+  const tax = fills.filter((f) => f.sellerId === charId).reduce((s, f) => s + f.tax, 0);
+  return { filled, avgPrice: filled ? Math.round(value / filled) : 0, restingOrderId, fees: { tax, broker } };
+}
