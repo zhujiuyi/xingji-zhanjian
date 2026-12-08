@@ -46,7 +46,14 @@ export interface HullCombat {
   /** 主武器（DPS 最高的武器模块）的族和尺寸，没有武器为 null */
   weaponFamily: string | null;
   weaponSize: string | null;
+  /** 自身和远程维修量（hp/s，M4 任务 4d：数值结算按 60 秒折进 ehp） */
+  repairPerS: number;
+  /** 无人机伤害（hp/s，已计入 dps） */
+  droneDps: number;
 }
+
+/** 数值结算里把维修量折算成有效血量的时长（秒，暂定，M4 工程决定 16） */
+export const REPAIR_HORIZON_S = 60;
 
 const combatCache = new WeakMap<ConfigPack, Map<string, HullCombat | null>>();
 
@@ -82,13 +89,27 @@ export function hullCombatOf(pack: ConfigPack, typeKey: string): HullCombat | nu
         weaponSize = mod.size;
       }
     }
+    // 维修模块和无人机（M4 任务 4d）
+    let repairPerS = 0;
+    let droneDps = 0;
+    for (const k of pack.fittings[fit].modules) {
+      const mod = pack.modules[k];
+      if (!mod) continue;
+      const p = mod.params ?? {};
+      const cyc = mod.cycleTime || p.cycleS || 1;
+      if (['shieldBooster', 'armorRepairer', 'remoteShield', 'remoteArmor', 'remoteHull'].includes(mod.family)) repairPerS += (p.shieldRepair ?? p.armorRepair ?? p.hullRepair ?? 0) / cyc;
+      if (mod.family === 'drone' && mod.damage) droneDps += (mod.damage.kin + mod.damage.therm + mod.damage.exp + mod.damage.cor) / cyc;
+      if (mod.family === 'drone' && !mod.damage && p.repair) repairPerS += p.repair / cyc;
+    }
     r = {
       fitting: fit,
       shield: st.attrs.shieldHp,
       armor: st.attrs.armorHp,
       hull: st.attrs.structureHp,
-      ehp: st.ehp,
-      dps: st.dps,
+      ehp: st.ehp + repairPerS * REPAIR_HORIZON_S,
+      dps: st.dps + droneDps,
+      repairPerS,
+      droneDps,
       maxSpeed: st.attrs.maxSpeed,
       signature: st.attrs.signature,
       range,

@@ -10,8 +10,8 @@ const modOf = (family: string) => {
 describe('M4 辅助模块（任务 4d）', () => {
   it('repairer neutralizer and scrambler work in realtime', async () => {
     const sys = makeSystem();
-    const a = sys.spawnShip({ shipType: 'shuttle_spear', modules: [modOf('armorRepairer'), modOf('energyNeutralizer'), modOf('warpScrambler')], side: 'player', owner: 1, pos: origin() });
-    const b = sys.spawnShip({ shipType: 'shuttle_spear', modules: [], side: 'unflagged', owner: null, pos: { ...origin(), x: origin().x + 1_500 } });
+    const a = sys.spawnShip({ shipType: 'shuttle_spear', modules: [modOf('armorRepairer'), modOf('energyNeutralizer'), modOf('warpScrambler')], side: 'player', owner: 1, isPlayerShip: false, pos: origin() });
+    const b = sys.spawnShip({ shipType: 'shuttle_spear', modules: [], side: 'unflagged', owner: null, isPlayerShip: false, pos: { ...origin(), x: origin().x + 1_500 } });
     expect(lock(sys, a.id, b.id)).toBeNull();
     run(sys, 5);
     // 装甲维修：自己修自己
