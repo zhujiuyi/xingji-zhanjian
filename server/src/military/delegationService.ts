@@ -36,6 +36,8 @@ const DEFENSE_KINDS: StrategicOrderKind[] = ['move', 'garrison', 'patrol', 'retr
  */
 export class DelegationService {
   private rows: DelegationRow[] = [];
+  /** 授权前提（M4 任务 13，社交模块登记）：同军团，或双方互标友好；不登记时不检查（M3 口径） */
+  relationOk: ((a: number, b: number) => Promise<boolean>) | null = null;
 
   constructor(private readonly game: GameServer) {}
 
@@ -81,6 +83,7 @@ export class DelegationService {
     const q = this.game.db;
     const granteeId = await characterIdByName(q, p.granteeName);
     if (granteeId == null || granteeId === charId) return { code: 'INVALID_INPUT', params: { field: 'granteeName' } };
+    if (this.relationOk && !(await this.relationOk(charId, granteeId))) return { code: 'NO_PERMISSION', params: { reason: 'notFriendly' } };
     if (fleetIds.length) {
       const own = await q.query<{ id: number }>(`select id from fleet where owner_id = $1 and id = any($2)`, [charId, fleetIds]);
       if (own.length !== fleetIds.length) return { code: 'INVALID_INPUT', params: { field: 'fleetIds' } };
@@ -105,6 +108,13 @@ export class DelegationService {
   }
 
   /** 授权人撤销或被授权人放弃：立即生效（11.5）。 */
+  /** 两人之间的授权全部撤销（取消友好标记时，M4 任务 13） */
+  async revokeBetween(a: number, b: number): Promise<number> {
+    const hit = this.rows.filter((r) => (r.grantor_id === a && r.grantee_id === b) || (r.grantor_id === b && r.grantee_id === a));
+    for (const r of hit) await this.revoke(r.grantor_id, r.id);
+    return hit.length;
+  }
+
   async revoke(charId: number, delegationId: number): Promise<Fail | null> {
     if (!isInt(delegationId)) return { code: 'INVALID_INPUT', params: { field: 'delegationId' } };
     const r = await delegationById(this.game.db, delegationId);

@@ -8,6 +8,7 @@ import { GameServer } from '../src/game';
 import { NpcAi } from '../src/ai/npcAi';
 import { battlesOf } from '../src/battle/index';
 import { militaryOf } from '../src/military/index';
+import { socialOf } from '../src/social/index';
 import { strategicOf } from '../src/strategic/index';
 import { makePlayer, map } from './gameHelpers';
 import { giveRank, M3_HIRE_RANK } from './factionHelpers';
@@ -64,6 +65,10 @@ describe('M3 防御预案与授权', () => {
     expect(isFail(await S().setOrders(b.id, { fleetIds: [f.id], order: { kind: 'move', systemId: next } }))).toBe(true);
     expect(NpcAi.canCommand(b.id, a.id)).toBe(false);
     // 守备官：防御指令可以，进攻不行；实时指挥可以；共享视野
+    // M4 任务 13：授权前提是双方互标友好
+    expect((await M().delegation.grant(a.id, { granteeName: b.name, preset: 'guard' })) as unknown as { code: string }).toMatchObject({ code: 'NO_PERMISSION' });
+    ok(await socialOf(game).edit(a.id, { owner: 'self', targetType: 'character', targetId: b.id, tag: 'friendly' }));
+    ok(await socialOf(game).edit(b.id, { owner: 'self', targetType: 'character', targetId: a.id, tag: 'friendly' }));
     const d = ok<Delegation>(await M().delegation.grant(a.id, { granteeName: b.name, preset: 'guard', durationMs: 8 * 3_600_000 }));
     expect(d.permissions).toEqual(['vision', 'viewPlans', 'editPlans', 'defense', 'realtime']);
     ok(await S().setOrders(b.id, { fleetIds: [f.id], order: { kind: 'move', systemId: next } }));
