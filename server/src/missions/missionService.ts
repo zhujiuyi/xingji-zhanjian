@@ -82,6 +82,8 @@ export class MissionService {
 
   /** 任务结束（完成、失败、放弃、超时）后的回调（任务巡视清理任务地点） */
   onEnded: ((t: TaskRow) => void) | null = null;
+  /** 新手教程链（index 登记） */
+  tutorial: import('./tutorial').Tutorial | null = null;
   /** 故事线（index 登记） */
   story: import('./storyline').Storyline | null = null;
   /** 任务巡视（index 登记，测试直接调 tick） */
@@ -598,10 +600,7 @@ export class MissionService {
 
   // ———————————————— 指引卡 ————————————————
 
-  /** 教程链某一步是否做过（任务 14 接入教程进度；之前一律按没做过） */
-  tutorialDone: (step: number) => boolean = () => false;
-
-  private guideView(flags: { template: string; guide_state: string; guide_step: number }[], missions: TaskRow[]): GuideCardView | null {
+  private guideView(flags: { template: string; guide_state: string; guide_step: number }[], missions: TaskRow[], tutorialStep: number): GuideCardView | null {
     const f = flags.find((x) => x.guide_state === 'active');
     if (!f) return null;
     const def = this.game.pack.missionTemplates[f.template];
@@ -610,7 +609,7 @@ export class MissionService {
     return {
       template: f.template as MissionTemplateKey,
       missionId: m?.id ?? null,
-      steps: def.guide.map((g) => ({ text: g.text, highlight: g.highlight, folded: g.tutorialStep != null && this.tutorialDone(g.tutorialStep) })),
+      steps: def.guide.map((g) => ({ text: g.text, highlight: g.highlight, folded: g.tutorialStep != null && tutorialStep > g.tutorialStep })),
       current: Math.min(f.guide_step, def.guide.length - 1),
       state: 'active',
     };
@@ -688,12 +687,14 @@ export class MissionService {
       reward: { trainingPoints: this.k.weekly.trainingPoints, contribution: this.k.weekly.contributionByRank[Math.min(rank, 7)] ?? 0 },
       claimed: w.claimed_at != null,
     };
+    const tr = await periodic(q, charId, 'tutorial');
+    const tutorialStep = Number(tr?.data.step ?? 1);
     return {
       missions: list.map((t) => this.view(t)),
       daily,
       weekly,
-      guide: this.guideView(await firstFlagsOf(q, charId), list),
-      tutorial: null,
+      guide: this.guideView(await firstFlagsOf(q, charId), list, tutorialStep),
+      tutorial: this.tutorial && this.game.pack.tutorial?.length ? this.tutorial.view(tr ?? { character_id: charId, kind: 'tutorial', period_start: 0, data: { step: 1, done: false }, count: 0, claimed_at: null }) : null,
       agentActive: list.filter((t) => t.source === 'agent').length,
       agentMax: this.k.maxAgentMissions,
     };

@@ -258,8 +258,7 @@ describe('M2 验收', () => {
     expect(trips).toBe(2); // 3.8 万 m³，矿舱 2 万 m³：两趟
     // 全程实采：3 个采矿器每分钟约 95 m³，3.8 万 m³ 要 2.4 万步上下
     console.log(`ore to cruiser: ${stepsRun - steps0} 步，采矿 ${JSON.stringify(mined)}，用时 ${Date.now() - started} ms`);
-    // M4 任务 8：深犁的驾驶技能按真实要求（可能高于 3 级），舰体加成略高，步数比 M2 时少一些
-    expect(stepsRun - steps0).toBeGreaterThan(20_000);
+    expect(stepsRun - steps0).toBeGreaterThan(23_000);
 
     // 产量公式：3 个采矿器 × 每循环 m³；采到的总体积 ≈ 实际循环数 × 每循环产量
     const perCycle = minerYieldM3(pack.modules.miner_std, pack.ships.deep_plow, M0_SKILL_LEVEL);

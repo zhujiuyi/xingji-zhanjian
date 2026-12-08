@@ -1,6 +1,7 @@
 process.env.ARGON2_MEMORY_KIB = process.env.ARGON2_MEMORY_KIB ?? '1024';
 
 import WebSocket from 'ws';
+import { createItem } from '../src/db/repos/itemRepo';
 import { skillsOf } from '../src/skills/index';
 import type { FactionKey } from '@xj/shared/config/types';
 import { PROTOCOL_VERSION } from '@xj/shared/index';
@@ -58,7 +59,11 @@ export const M3_TEST_SKILLS: Record<string, number> = maxByKey(
     .map((k) => [k, 3] as [string, number])
     // 舰船和装备的技能需求（装配、换乘校验）：至少 3 级，要求更高的按要求
     .concat(
-      [...Object.values(pack.ships), ...Object.values(pack.modules)].flatMap((t) => (t.requiredSkills ?? []).map((r) => [r.skill, Math.max(3, r.level)] as [string, number])),
+      [...Object.values(pack.ships), ...Object.values(pack.modules)]
+        .flatMap((t) => t.requiredSkills ?? [])
+        // 各舰级驾驶保持 3 级（舰体加成按 3 级，同 M0 口径），其他要求取 max(3, 要求)
+        .filter((r) => !pack.skills[r.skill]?.effects.some((e) => e.stat === 'ship.pilot'))
+        .map((r) => [r.skill, Math.max(3, r.level)] as [string, number]),
     ),
 );
 
@@ -79,6 +84,14 @@ export async function makePlayer(game: GameServer, name: string, faction: Factio
   if (opts.skills !== 'starter') {
     const r = await skillsOf(game).service.gmSetLevels(c.id, M3_TEST_SKILLS);
     if (r && 'code' in r) throw new Error(`设技能失败：${r.code}`);
+  }
+  // M2 的测试按“出生送绑定掘蚁 + 2 个采矿器”写（M4 拍板 5 改为教程奖励），这里照旧发
+  if (opts.skills !== 'starter') {
+    await game.db.tx(async (q) => {
+      const where = { ownerId: c.id, locationType: 'hangar' as const, locationId: c.clone_base_station_id };
+      await createItem(q, { ...where, typeKey: 'mining_ant', quantity: 1, packaged: true, bound: true }, 'CREATE');
+      await createItem(q, { ...where, typeKey: 'miner_std', quantity: 2 }, 'CREATE');
+    });
   }
   return { email, password, characterId: c.id };
 }

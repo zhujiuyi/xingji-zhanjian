@@ -12,6 +12,7 @@ import type { GameServer, Reply } from '../game';
 import { MissionService } from './missionService';
 import { allActiveTasks } from './repo';
 import { Storyline } from './storyline';
+import { Tutorial } from './tutorial';
 import { deployKit, MissionWatch } from './templates/impls';
 
 export { MissionService } from './missionService';
@@ -49,6 +50,19 @@ export function register(game: GameServer): void {
   game.registerHandler(MsgType.AgentsQuery, async (ss, p) => reply(await s.agents(ss.characterId, (p as unknown as AgentsQueryPayload)?.stationId)));
   const story = new Storyline(game, s);
   s.story = story;
+  const tutorial = new Tutorial(game);
+  s.tutorial = tutorial;
+  const tutorialEvent = (charId: number, key: string) =>
+    s.runOp(charId, async (q, fx, now) => {
+      const moved = await tutorial.onEvent(q, fx, charId, key, now);
+      if (moved) s.notifyChanged(fx, charId);
+      return { advanced: moved };
+    });
+  game.registerHandler(MsgType.TutorialEvent, async (ss, p) => reply(await tutorialEvent(ss.characterId, String((p as { event?: string })?.event ?? ''))));
+  // 上线即完成第 1 步“苏醒”
+  game.events.on('characterOnline', async ({ charId }) => {
+    await tutorialEvent(charId, 'wake');
+  });
   game.registerHandler(MsgType.StorylineQuery, async (ss, p) => reply(await game.db.tx((q) => story.view(q, ss.characterId, (p as unknown as StorylineQueryPayload)?.faction))), {
     readOnly: true,
   });

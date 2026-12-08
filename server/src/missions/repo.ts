@@ -59,7 +59,8 @@ export interface FirstFlagRow {
 
 export interface PeriodicRow {
   character_id: number;
-  kind: 'daily' | 'weekly';
+  /** tutorial：教程链进度（data.step 当前步，1 起；data.done 毕业） */
+  kind: 'daily' | 'weekly' | 'tutorial';
   period_start: number;
   data: Record<string, unknown>;
   count: number;
@@ -224,7 +225,7 @@ export async function upsertFirstFlag(q: Queryable, r: FirstFlagRow, at: number)
 
 // —— 每日委托 / 每周军令 ——
 
-export async function periodic(q: Queryable, charId: number, kind: 'daily' | 'weekly', lock = false): Promise<PeriodicRow | null> {
+export async function periodic(q: Queryable, charId: number, kind: PeriodicRow['kind'], lock = false): Promise<PeriodicRow | null> {
   const [r] = await q.query<PeriodicRow>(`select * from task_periodic where character_id = $1 and kind = $2${lock ? ' for update' : ''}`, [charId, kind]);
   return r ? { ...r, data: json(r.data) ?? {} } : null;
 }

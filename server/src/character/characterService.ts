@@ -32,6 +32,9 @@ export function validCharacterName(name: unknown): name is string {
 }
 
 export class CharacterService {
+  /** 出生送绑定掘蚁 + 采矿器（M2 拍板 3）；M4 拍板 5 改为教程第 12 步的奖励，默认不送（测试辅助按需打开或自己发） */
+  starterMiner = false;
+
   constructor(
     private readonly db: Db,
     private readonly pack: ConfigPack,
@@ -91,7 +94,7 @@ export class CharacterService {
           code: 'NEW_CHAR',
           at: this.clock(),
         });
-        if (this.pack.ships[STARTER_MINING_SHIP] && this.pack.items[STARTER_MINING_SHIP]) {
+        if (this.starterMiner && this.pack.ships[STARTER_MINING_SHIP] && this.pack.items[STARTER_MINING_SHIP]) {
           const hangar = { ownerId: c.id, locationType: 'hangar' as const, locationId: where.stationId };
           await createItem(q, { ...hangar, typeKey: STARTER_MINING_SHIP, quantity: 1, packaged: true, bound: true }, 'CREATE', this.clock());
           if (this.pack.modules[STARTER_MINER]) {
