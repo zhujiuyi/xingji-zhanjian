@@ -47,15 +47,27 @@ export async function stopGame(g: { game: GameServer; db: Db }): Promise<void> {
 let seq = 0;
 /** 直接建好已激活账号和角色（出生在出身势力新手站，座舰「启程」停靠中）。 */
 /** M0～M3 测试用到的技能（按 3 级；M2 工程决定 1 / M3 工程决定 1 的口径） */
-export const M3_TEST_SKILLS: Record<string, number> = Object.fromEntries(
+export const M3_TEST_SKILLS: Record<string, number> = maxByKey(
   [
     ...['trade', 'wholesale', 'tycoon', 'brokerage', 'taxation', 'remote_trading', 'refining', 'manufacturing', 'remote_management', 'contracting', 'mining', 'offense_command', 'defense_command', 'mobility_command', 'logistics_command', 'tactical_command', 'fleet_coordination'],
     // 各舰级驾驶（舰体加成按 3 级，同 M0 口径）
     ...Object.values(pack.skills)
       .filter((d) => d.effects.some((e) => e.stat === 'ship.pilot'))
       .map((d) => d.key),
-  ].map((k) => [k, 3]),
+  ]
+    .map((k) => [k, 3] as [string, number])
+    // 舰船和装备的技能需求（装配、换乘校验）：至少 3 级，要求更高的按要求
+    .concat(
+      [...Object.values(pack.ships), ...Object.values(pack.modules)].flatMap((t) => (t.requiredSkills ?? []).map((r) => [r.skill, Math.max(3, r.level)] as [string, number])),
+    ),
 );
+
+/** 同一技能取最高等级 */
+function maxByKey(list: [string, number][]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, v] of list) out[k] = Math.max(out[k] ?? 0, v);
+  return out;
+}
 
 export async function makePlayer(game: GameServer, name: string, faction: FactionKey = 'xuanqiong', opts: { skills?: 'm3' | 'starter' } = {}) {
   const email = `p${++seq}_${Date.now()}@test.local`;

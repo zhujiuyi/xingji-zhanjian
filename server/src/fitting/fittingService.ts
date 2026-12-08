@@ -35,6 +35,18 @@ export class FittingService {
     private readonly assets: AssetService,
   ) {}
 
+  /** 查角色技能等级（M4 任务 8：技能模块登记时填入；没填时不校验技能需求） */
+  skillLevelOf: ((q: Queryable, charId: number, skill: string) => Promise<number>) | null = null;
+
+  /** 技能需求校验（舰船驾驶要求、装备要求），不满足时 SKILL_REQUIRED {skill, level, have}。 */
+  private async checkSkills(q: Queryable, charId: number, reqs: { skill: string; level: number }[] | undefined): Promise<void> {
+    if (!reqs?.length || !this.skillLevelOf) return;
+    for (const r of reqs) {
+      const have = await this.skillLevelOf(q, charId, r.skill);
+      if (have < r.level) bail('SKILL_REQUIRED', { skill: r.skill, level: r.level, have });
+    }
+  }
+
   /** 舰船当前的槽位表。 */
   async slotsOf(shipId: number, q: Queryable = this.db): Promise<FittedSlots> {
     const [ship] = await q.query<ShipRow>(`select * from ship where id = $1`, [shipId]);
@@ -74,6 +86,8 @@ export class FittingService {
     const it = await this.assets.lockOwnItem(q, charId, here, itemId);
     const mod = this.pack.modules[it.type_key];
     if (!mod) bail('INVALID_INPUT', { reason: 'notModule' });
+    // 拍板 6：装在 skillFreeOn 列出的舰型上（新手舰「启程」的标准武器）不查技能
+    if (!mod!.skillFreeOn?.includes(ship.type_key)) await this.checkSkills(q, charId, mod!.requiredSkills);
     if (!Number.isInteger(slot.index) || slot.index < 0 || slot.index >= (slots[slot.kind]?.length ?? 0)) bail('INVALID_INPUT', { field: 'slot' });
     if (slots[slot.kind][slot.index]) bail('INVALID_INPUT', { reason: 'slotTaken' });
     const next: FittedSlots = { ...slots, [slot.kind]: slots[slot.kind].map((k, i) => (i === slot.index ? it.type_key : k)) };
@@ -206,6 +220,7 @@ export class FittingService {
     return this.assets.runOp(charId, async (q, here) => {
       const ship = await this.ownShipHere(q, charId, here, shipId);
       if (ship.pilot_character_id === charId) return null;
+      await this.checkSkills(q, charId, this.pack.ships[ship.type_key]?.requiredSkills);
       await q.query(`update ship set pilot_character_id = null, updated_at = $2 where pilot_character_id = $1`, [charId, Date.now()]);
       await q.query(`update ship set pilot_character_id = $1, updated_at = $3 where id = $2`, [charId, shipId, Date.now()]);
       return null;
