@@ -108,6 +108,8 @@ export interface ShipEntity extends BaseEntity {
   hpMax: LayerHp;
   /** 舰队战术技能的临时效果（星系时间，秒；M3）：齐射到 damageUntil 前伤害 +15%；紧急跃迁撤离到 alignUntil 前对准时间 −50% */
   buffs?: { damageUntil?: number; alignUntil?: number; ewUntil?: number };
+  /** 被跃迁扰断（M4 任务 4d）：截止星系时间和扰断点数；点数大于 0 时不能进入跃迁 */
+  scrambled?: { until: number; points: number };
   energy: number;
   cmd: MoveCmd;
   state: FlightState;

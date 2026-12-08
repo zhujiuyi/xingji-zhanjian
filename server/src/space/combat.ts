@@ -8,7 +8,9 @@ import {
 } from '@xj/shared/formulas/combat';
 import { cross, dist, len, norm, sub } from '@xj/shared/math/vec3';
 import type { ModuleRuntime, PendingMissile, ShipEntity } from './entity';
-import { moduleAt, maxRangeOf, needsTarget, refreshFitted } from './modules';
+import { moduleAt, maxRangeOf, needsTarget, refreshFitted, TARGETED_UTILITY } from './modules';
+import { dropAllLocks } from './targeting';
+import type { ModuleType } from '@xj/shared/config/types';
 import type { StarSystem } from './starSystem';
 import { isLocked } from './targeting';
 import { harvestCycle } from './mining';
@@ -116,6 +118,8 @@ function runCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, damaged: 
   m.nextCycleAt = sys.time + (t.cycleTime ?? 1);
   if (firstCycle && !needsTarget(t)) refreshFitted(ship);
 
+  // 辅助模块（M4 任务 4d）：自身维修、能量注入、远程维修、能量战、电子干扰、跃迁扰断、无人机
+  if (applyUtility(sys, ship, t, target, damaged)) return;
   if (!target) return;
   // 齐射（5.12）：武器进入超载 10 s，伤害 +15%（5.8），不产生热量
   const mult = ship.fitted.weaponDamageMult[t.size] * (ship.buffs?.damageUntil != null && ship.buffs.damageUntil > sys.time ? VOLLEY_DAMAGE : 1);
@@ -211,3 +215,79 @@ export function destroyShip(sys: StarSystem, ship: ShipEntity, killer: ShipEntit
 }
 
 export { moduleAt };
+
+/** 距离衰减：最佳射程内 1，衰减区线性降到 0（最佳 + 2 × 衰减） */
+function rangeFactor(t: ModuleType, d: number): number {
+  const p = t.params ?? {};
+  if (p.optimal == null) return 1;
+  if (d <= p.optimal) return 1;
+  return Math.max(0, 1 - (d - p.optimal) / Math.max(1, 2 * (p.falloff ?? 0)));
+}
+
+/**
+ * 辅助模块一个周期的效果（M4 任务 4d；参数在 ModuleType.params）。处理了返回 true（不再走武器逻辑）。
+ */
+function applyUtility(sys: StarSystem, ship: ShipEntity, t: ModuleType, target: ShipEntity | undefined, damaged: Set<number>): boolean {
+  const p = t.params ?? {};
+  const cap = (n: number, max: number) => Math.min(max, n);
+  switch (t.family) {
+    case 'shieldBooster':
+      ship.hp.shield = cap(ship.hp.shield + (p.shieldRepair ?? 0), ship.hpMax.shield);
+      damaged.add(ship.id);
+      return true;
+    case 'armorRepairer':
+      ship.hp.armor = cap(ship.hp.armor + (p.armorRepair ?? 0), ship.hpMax.armor);
+      damaged.add(ship.id);
+      return true;
+    case 'capBooster':
+      ship.energy = cap(ship.energy + (p.energy ?? 0), ship.fitted.attrs.energyMax);
+      return true;
+  }
+  if (!target) return (TARGETED_UTILITY as readonly string[]).includes(t.family);
+  const k = rangeFactor(t, dist(ship.pos, target.pos));
+  switch (t.family) {
+    case 'remoteShield':
+      target.hp.shield = cap(target.hp.shield + (p.shieldRepair ?? 0) * k, target.hpMax.shield);
+      damaged.add(target.id);
+      return true;
+    case 'remoteArmor':
+      target.hp.armor = cap(target.hp.armor + (p.armorRepair ?? 0) * k, target.hpMax.armor);
+      damaged.add(target.id);
+      return true;
+    case 'remoteHull':
+      target.hp.structure = cap(target.hp.structure + (p.hullRepair ?? p.structureRepair ?? 0) * k, target.hpMax.structure);
+      damaged.add(target.id);
+      return true;
+    case 'remoteEnergy':
+      target.energy = cap(target.energy + (p.energy ?? 0) * k, target.fitted.attrs.energyMax);
+      return true;
+    case 'energyNeutralizer':
+      target.energy = Math.max(0, target.energy - (p.drain ?? 0) * k);
+      return true;
+    case 'energyVampire': {
+      const take = Math.min(target.energy, (p.drain ?? 0) * k);
+      target.energy -= take;
+      ship.energy = cap(ship.energy + take, ship.fitted.attrs.energyMax);
+      return true;
+    }
+    case 'ecm': {
+      // 干扰成功率 = 干扰强度 ÷ (干扰强度 + 目标传感器强度，默认 10) × 距离衰减；成功打断目标的全部锁定
+      const strength = (p.jamStrength ?? 0) * (ship.buffs?.ewUntil != null && ship.buffs.ewUntil > sys.time ? 1.4 : 1);
+      const chance = (strength / (strength + ((target.fitted.attrs as unknown as Record<string, number>).sensorStrength ?? 10))) * k;
+      if (sys.rng() < chance) dropAllLocks(sys, target);
+      return true;
+    }
+    case 'warpScrambler':
+    case 'warpDisruptor':
+      target.scrambled = { until: sys.time + (t.cycleTime ?? 5) + 1, points: Math.max(target.scrambled && target.scrambled.until > sys.time ? target.scrambled.points : 0, p.strength ?? 1) };
+      return true;
+    case 'drone':
+      if (t.damage) dealDamage(sys, ship, ship.id, target, scaleDamage(t.damage, 1), damaged);
+      else if (p.repair) {
+        target.hp.armor = cap(target.hp.armor + p.repair, target.hpMax.armor);
+        damaged.add(target.id);
+      }
+      return true;
+  }
+  return false;
+}

@@ -12,13 +12,23 @@ import { activateMiner } from './mining';
 export const COMBAT_TIMER_S = 60;
 
 /** 模块是否需要目标（采矿器的目标是小行星，M2）。 */
-export const needsTarget = (t: ModuleType): boolean => t.family === 'turret' || t.family === 'missile' || t.family === 'miner';
+/** 对目标生效的辅助模块（M4 任务 4d）：远程维修、能量战、电子干扰、跃迁扰断、无人机 */
+export const TARGETED_UTILITY = ['remoteShield', 'remoteArmor', 'remoteHull', 'remoteEnergy', 'energyNeutralizer', 'energyVampire', 'ecm', 'warpScrambler', 'warpDisruptor', 'drone'] as const;
+/** 对友方使用、不算交战的模块 */
+export const FRIENDLY_FAMILIES = ['remoteShield', 'remoteArmor', 'remoteHull', 'remoteEnergy'] as const;
+
+export const needsTarget = (t: ModuleType): boolean =>
+  t.family === 'turret' || t.family === 'missile' || t.family === 'miner' || (TARGETED_UTILITY as readonly string[]).includes(t.family);
 
 /** 武器的最远有效射程：炮塔 = 最佳 + 2 × 衰减（命中率降到 0），导弹 = 飞行速度 × 飞行时间。 */
 export function maxRangeOf(t: ModuleType): number {
   if (t.family === 'turret') return (t.optimal ?? 0) + 2 * (t.falloff ?? 0);
   if (t.family === 'missile' && t.missile) return t.missile.speed * t.missile.flightTime;
   if (t.family === 'miner' && t.harvest) return t.harvest.range;
+  const p = t.params ?? {};
+  if (p.optimal != null) return p.optimal + 2 * (p.falloff ?? 0);
+  if (p.range != null) return p.range;
+  if (t.family === 'drone') return 40_000;
   return 0;
 }
 
@@ -52,7 +62,8 @@ export function activate(
     if (tid == null || !isLocked(sys, ship, tid)) return { code: 'ILLEGAL_TARGET', params: { reason: 'notLocked' } };
     const target = sys.ship(tid);
     if (!target) return { code: 'ILLEGAL_TARGET' };
-    const pvp = ship.owner != null && target.owner != null && target.owner !== ship.owner && target.isPlayerShip;
+    const friendly = (FRIENDLY_FAMILIES as readonly string[]).includes(m.type.family);
+    const pvp = !friendly && ship.owner != null && target.owner != null && target.owner !== ship.owner && target.isPlayerShip;
     // 执法上线前：高安星系禁止对其他玩家的舰船开火（M1 已拍板）
     if (pvp && sys.layout.band === 'high') return { code: 'ILLEGAL_TARGET', params: { reason: 'highsecNoPvp' } };
     if (pvp) ship.combatTimerUntil = sys.time + COMBAT_TIMER_S;

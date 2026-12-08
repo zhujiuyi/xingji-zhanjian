@@ -190,7 +190,9 @@ export function moveShips(sys: StarSystem, dt: number): void {
       const toTarget = sub(target.pos, ship.pos);
       const aligned =
         len(ship.vel) >= WARP_ALIGN_SPEED_RATIO * maxSpeed && angleBetween(ship.vel, toTarget) <= WARP_ALIGN_ANGLE;
-      if (aligned && ship.warpReady) enterWarp(sys, ship, target, cmd.landing, now);
+      // 被跃迁扰断（M4 任务 4d）：扰断点数（紧急跃迁撤离豁免 1 点）大于 0 时不能进入跃迁
+      const sc = ship.scrambled && ship.scrambled.until > now ? ship.scrambled.points - (ship.buffs?.alignUntil != null && ship.buffs.alignUntil > now ? 1 : 0) : 0;
+      if (aligned && ship.warpReady && sc <= 0) enterWarp(sys, ship, target, cmd.landing, now);
       else ship.warpReady = aligned;
     }
   }
