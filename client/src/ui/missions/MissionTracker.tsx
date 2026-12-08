@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { MISSION_TEMPLATE_NAME } from '@xj/shared/missions/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
@@ -17,6 +17,15 @@ export function MissionTracker() {
   useEffect(() => {
     if (phase === 'game') void refreshMissions();
   }, [phase, ver]);
+  // 新手教程：离站、停靠由服务器核对，这里在状态变化时自动报告（其余步骤在任务窗口点“我做完了”）
+  const stationId = useUi((s) => s.location?.stationId ?? null);
+  const prev = useRef<number | null | undefined>(undefined);
+  useEffect(() => {
+    if (prev.current !== undefined && prev.current !== stationId) {
+      void act.conn.request(MsgType.TutorialEvent, { event: stationId == null ? 'undock' : 'dock' }).then(() => refreshMissions());
+    }
+    prev.current = stationId;
+  }, [stationId]);
   if (!v) return null;
   const tracked = v.missions.filter((m) => m.tracked);
   const guide = v.guide;

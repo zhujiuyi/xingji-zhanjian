@@ -54,6 +54,8 @@ describe('M4 任务核心', () => {
     // 同一空间站第二次查询是同一批代理人（固定生成、存库）
     expect(ok<AgentsView>(await M().agents(id)).agents.map((a) => a.name)).toEqual(v.agents.map((a) => a.name));
     expect(new Set(v.agents.map((a) => a.name)).size).toBe(v.agents.length);
+    // 开场白、任务名里的占位都已填好
+    for (const a of v.agents) if (a.offer) expect([a.offer.title, ...a.offer.lines].join('')).not.toMatch(/\{\w+\}/);
     const m = await takeFirst(id);
     expect(m.status).toBe('active');
     expect(m.firstTime).toBe(true);

@@ -12,6 +12,8 @@ import './faction.css';
 const pack = loadConfigPack();
 const fmt = (n: number) => Math.round(n).toLocaleString('zh-CN');
 const STANDING_NAME: Record<string, string> = { ...FACTION_NAME, wanxiang: '万象商会' };
+/** 商店不能兑换的原因（服务器给的代码） */
+export const BLOCK_TEXT: Record<string, string> = { rank: '爵位不够', deptStanding: '部门声望不够', notAtFactionStation: '要在本势力空间站兑换' };
 
 /** 晋升进度（0～1）：从当前爵位门槛到下一级门槛 */
 export function rankProgress(cumulative: number, thresholds: number[], rank: number): number {
@@ -162,7 +164,7 @@ function ShopTab({ v }: { v: FactionView }) {
               <td>
                 <button
                   disabled={!!it.blocked}
-                  title={it.blocked ?? ''}
+                  title={it.blocked ? (BLOCK_TEXT[it.blocked] ?? it.blocked) : ''}
                   onClick={async () => {
                     if ((await act.req(MsgType.FactionShopBuy, { key: it.key, count: 1 })).ok) {
                       useUi.getState().toast(`已兑换 ${pack.names[it.typeKey] ?? it.typeKey}`, 'info');
@@ -172,7 +174,7 @@ function ShopTab({ v }: { v: FactionView }) {
                 >
                   兑换
                 </button>
-                {it.blocked && <span className="dim"> {it.blocked}</span>}
+                {it.blocked && <span className="dim"> {BLOCK_TEXT[it.blocked] ?? it.blocked}</span>}
               </td>
             </tr>
           ))}

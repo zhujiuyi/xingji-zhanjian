@@ -95,7 +95,10 @@ export function SkillsWindow() {
                       ) : b ? (
                         <button
                           onClick={async () => {
-                            if ((await act.req(MsgType.SkillBookBuy, { skillKey: d.key })).ok) {
+                            // 买书放进机库，再注入（学会、等级 0）
+                            const r = await act.req(MsgType.SkillBookBuy, { skillKey: d.key });
+                            if (!r.ok) return;
+                            if ((await act.req(MsgType.SkillInject, { itemId: (r.payload as { itemId: number }).itemId })).ok) {
                               useUi.getState().toast(`已学会 ${d.name}`, 'info');
                               load();
                             }

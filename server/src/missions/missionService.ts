@@ -271,8 +271,9 @@ export class MissionService {
     const faction = o.faction ?? ((o.agent?.faction_key as FactionKey) || ((await factionOf(this.game).loyaltyOf(o.charId, q)) as FactionKey));
     const dept = (o.agent?.dept as AgentDept) ?? null;
     const rewards = await this.rewardsFor(q, o.charId, o.template, tier, faction, dept, systemId);
-    const title = fill(pick(def.titles, o.rng), { target: made.target });
-    const steps = def.steps.map((s) => fill(s, { target: made.target, waves: (made.params.waves as number) ?? '', station: this.game.map.stations[made.location?.stationId ?? o.stationId]?.name ?? '' }));
+    const vars = this.textVars(made.target, made.params, made.location, o.agent?.name ?? '');
+    const title = fill(pick(def.titles, o.rng), vars);
+    const steps = def.steps.map((s) => fill(s, vars));
     return insertTask(q, {
       character_id: o.charId,
       template: o.story ? 'story' : o.template,
@@ -316,11 +317,29 @@ export class MissionService {
     };
   }
 
+  /** 任务文本的占位（MISSION_PLACEHOLDERS）：对象、星系、空间站、波次、物品、数量、代理人 */
+  textVars(target: string, params: Record<string, unknown>, location: { systemId?: number; stationId?: number } | null, agent: string): Record<string, string | number> {
+    const item = (params.item as string) ?? (params.cargo as string) ?? (params.kit as string);
+    return {
+      target,
+      system: location?.systemId != null ? (this.game.map.systems[location.systemId]?.name ?? '') : '',
+      station: location?.stationId != null ? (this.game.map.stations[location.stationId]?.name ?? '') : '',
+      waves: (params.waves as number) ?? '',
+      item: item ? (this.game.pack.names[item] ?? item) : '',
+      // 采集交付的文本写“立方米”
+      quantity: (params.m3 as number) ?? (params.quantity as number) ?? 1,
+      count: (params.quantity as number) ?? 1,
+      agent,
+      jumps: '',
+      time: '',
+    };
+  }
+
   private offerView(t: TaskRow, a: AgentRow | null) {
     const def = this.game.pack.missionTemplates[(t.params.baseTemplate as string) ?? t.template];
     const goal = def?.briefing?.goal?.[0];
     const caution = def?.briefing?.caution?.[0];
-    const vars = { target: t.params.target as string, agent: a?.name ?? '', station: this.game.map.stations[(t.location?.stationId as number) ?? 0]?.name ?? '' };
+    const vars = this.textVars(t.params.target as string, t.params, t.location as { systemId?: number; stationId?: number } | null, a?.name ?? '');
     return {
       missionId: t.id,
       template: t.template as MissionTemplateKey,

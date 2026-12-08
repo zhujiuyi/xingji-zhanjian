@@ -157,8 +157,9 @@ TEMPLATE_IMPLS.harvest = {
   create(ctx) {
     const ores = Object.values(ctx.game.pack.items).filter((i) => i.category === 'ore' && i.basePrice <= 60 * ctx.tier);
     const ore = (ores.length ? pick(ores, ctx.rng) : Object.values(ctx.game.pack.items).find((i) => i.category === 'ore')!).key;
-    const quantity = Math.round((2_000 * ctx.tier) / Math.max(0.1, ctx.game.pack.items[ore].volume));
-    return { params: { item: ore, quantity }, location: { systemId: ctx.systemId, stationId: ctx.stationId }, target: ctx.game.pack.names[ore] ?? ore };
+    const m3 = 2_000 * ctx.tier;
+    const quantity = Math.round(m3 / Math.max(0.1, ctx.game.pack.items[ore].volume));
+    return { params: { item: ore, quantity, m3 }, location: { systemId: ctx.systemId, stationId: ctx.stationId }, target: ctx.game.pack.names[ore] ?? ore };
   },
   steps: (t, texts) => texts.map((text, i) => ({ text, done: i < t.step })),
   onDeliver: (game, q, t) => consumeAt(game, q, t, t.params.item as string, t.params.quantity as number),
