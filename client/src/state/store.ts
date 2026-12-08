@@ -71,7 +71,8 @@ export type WindowsState = Record<WindowKey, boolean> & { map: MapMode | null };
 
 /** 打开窗口时带的意图（物品右键“在市场出售”“精炼”等），窗口读取后自行清除。 */
 export interface WindowIntent {
-  market?: { typeKey?: string; sellItemId?: number };
+  /** regionId：打开时切到这个星域（null/缺省 = 当前星域） */
+  market?: { typeKey?: string; sellItemId?: number; regionId?: number | null };
   industry?: { tab: 'manufacture' | 'refine'; itemIds?: number[] };
   contracts?: { createWithItemIds?: number[] };
 }

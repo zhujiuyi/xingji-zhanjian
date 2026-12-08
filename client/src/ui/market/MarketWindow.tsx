@@ -141,9 +141,10 @@ export function MarketWindow() {
   useEffect(() => {
     if (!intent) return;
     const it = takeWindowIntent('market');
-    if (!it?.typeKey) return;
+    if (!it) return;
+    setRegionPick(it.regionId ?? null);
+    if (!it.typeKey) return;
     pick(it.typeKey);
-    setRegionPick(null);
     if (it.sellItemId != null) setPendingSell({ typeKey: it.typeKey, itemId: it.sellItemId });
   }, [intent]);
 

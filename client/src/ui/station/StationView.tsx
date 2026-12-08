@@ -68,11 +68,8 @@ export function StationView() {
     if (a.kind === 'window') {
       const open = (w: 'fitting' | 'market' | 'industry') => useUi.getState().set({ windows: { ...useUi.getState().windows, [w]: true } });
       if (a.window === 'industry') openWindowIntent('industry', a.intent);
-      else if (a.window === 'market' && useUi.getState().windows.market) {
-        // 市场窗口默认显示当前星域（= 本站区域）；已打开且切到了别的星域时，关掉重开回到本站区域
-        useUi.getState().set({ windows: { ...useUi.getState().windows, market: false } });
-        setTimeout(() => open('market'), 0);
-      } else open(a.window);
+      else if (a.window === 'market') openWindowIntent('market', { regionId: null }); // 回到本站所在星域
+      else open(a.window);
     } else if (a.kind === 'repair') {
       if (!active) return useUi.getState().toast('没有当前舰船', 'info');
       if (repairing) return;
