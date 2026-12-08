@@ -26,6 +26,11 @@ export interface BaseEntity {
 export interface CelestialEntity extends BaseEntity {
   kind: 'celestial';
   celestial: CelestialKind;
+  /** 星图静态编号（恒星为 null） */
+  staticId: number | null;
+  gateDest?: { systemId: number; gateId: number; systemName: string };
+  stationType?: string;
+  exitDir?: Vec3;
 }
 
 export interface BeaconEntity extends BaseEntity {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { dist } from '@xj/shared/math/vec3';
-import { LIFENG } from '@xj/shared/world/lifeng';
+import { lifengLayout } from '@xj/shared/world/systemLayout';
+
+const LIFENG = lifengLayout();
 import { STEP_BUDGET_MS } from '../src/game';
 import { makeSystem, offset, pack, seededRng, spawnPlayer } from './helpers';
 

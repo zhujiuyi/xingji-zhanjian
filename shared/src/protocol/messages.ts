@@ -119,6 +119,10 @@ export interface EntitySnapshot {
   owner: number | null;
   standing: Standing;
   squadronId?: number;
+  /** 天体的星图静态编号（星门、空间站、行星、小行星带） */
+  staticId?: number;
+  /** 星门的目标星系 */
+  gateDest?: { systemId: number; name: string };
   motion: EntityMotion;
   hp?: LayerHp;
   hpMax?: LayerHp;

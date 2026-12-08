@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dist } from '@xj/shared/math/vec3';
 import type { StarSystem } from '../src/space/starSystem';
-import { makeSystem, offset, pack, run, spawnPlayer } from './helpers';
+import { farPlanet, makeSystem, offset, pack, run, spawnPlayer } from './helpers';
 
 function hostiles(sys: StarSystem, count: number, dx: number, npcKey = 'npc_raider') {
   const npc = pack.npcs[npcKey];
@@ -123,7 +123,7 @@ describe('follow across warp', () => {
     const sys = makeSystem();
     const me = spawnPlayer(sys);
     const squads = wingmen(sys, 1, me.id);
-    const planet = [...sys.entities.values()].find((e) => e.name === '砺锋 III')!;
+    const planet = farPlanet(sys, 1);
     sys.issueMove(me.id, { kind: 'warp', target: planet.id, landing: 0 });
     run(sys, 150);
     for (const sq of squads) {

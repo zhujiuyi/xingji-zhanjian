@@ -14,7 +14,7 @@ import { combatStep, type CombatContext } from './combat';
 import type { BeaconEntity, CelestialEntity, Entity, ShipEntity, Side } from './entity';
 import { isShip } from './entity';
 import { moveShips, validateMove } from './movement';
-import type { SystemLayout } from '@xj/shared/world/lifeng';
+import type { SystemLayout } from '@xj/shared/world/systemLayout';
 import * as targeting from './targeting';
 import * as modulesApi from './modules';
 import type { AiHooks } from './hooks';
@@ -34,6 +34,20 @@ export interface SpawnShipOptions {
   skillLevel?: number;
 }
 
+/** 实体编号分配器：跨星系全局唯一。NPC、天体、信标从 1e12 起（玩家舰船用数据库编号）。 */
+export class IdAllocator {
+  constructor(private n = 1e12) {}
+  next(): number {
+    return this.n++;
+  }
+}
+
+export interface StarSystemOptions {
+  /** 宇宙时钟（所有星系共用） */
+  startTime?: number;
+  ids?: IdAllocator;
+}
+
 export interface StepResult {
   time: number;
   motions: EntityMotion[];
@@ -50,7 +64,7 @@ export interface StepResult {
 export class StarSystem {
   time = 0;
   readonly entities = new Map<number, Entity>();
-  private nextId = 1;
+  private readonly ids: IdAllocator;
   /** 本步新出现、消失的实体和战斗事件（step 结束时取走） */
   private spawnedIds: number[] = [];
   private despawnedIds: number[] = [];
@@ -69,7 +83,10 @@ export class StarSystem {
     readonly layout: SystemLayout,
     readonly pack: ConfigPack,
     readonly rng: () => number = Math.random,
+    opts: StarSystemOptions = {},
   ) {
+    this.time = opts.startTime ?? 0;
+    this.ids = opts.ids ?? new IdAllocator(1);
     this.combat = { missiles: [] };
     this.hooks.push(this.ai, this.sites);
     for (const c of layout.celestials) {
@@ -77,8 +94,12 @@ export class StarSystem {
         id: this.allocId(),
         kind: 'celestial',
         name: c.name,
-        typeKey: c.celestial,
+        typeKey: c.stationType ?? c.celestial,
         celestial: c.celestial,
+        staticId: c.staticId,
+        gateDest: c.gateDest,
+        stationType: c.stationType,
+        exitDir: c.exitDir,
         radius: c.radius,
         visual: c.visual,
         pos: { ...c.pos },
@@ -89,7 +110,7 @@ export class StarSystem {
   }
 
   allocId(): number {
-    return this.nextId++;
+    return this.ids.next();
   }
 
   get(id: number | null | undefined): Entity | undefined {
@@ -252,7 +273,11 @@ export class StarSystem {
       standing: this.standingOf(e, viewer),
       motion: this.motionOf(e),
     };
-    if (e.kind === 'celestial') s.celestial = e.celestial;
+    if (e.kind === 'celestial') {
+      s.celestial = e.celestial;
+      if (e.staticId != null) s.staticId = e.staticId;
+      if (e.gateDest) s.gateDest = { systemId: e.gateDest.systemId, name: e.gateDest.systemName };
+    }
     if (isShip(e)) {
       s.hp = { ...e.hp };
       s.hpMax = { ...e.hpMax };

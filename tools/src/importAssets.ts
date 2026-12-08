@@ -1,8 +1,9 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfigPack } from '@xj/shared/config/pack';
-import { LIFENG } from '@xj/shared/world/lifeng';
+import type { StarMap } from '@xj/shared/world/starMap';
+import { starVisual } from '@xj/shared/world/systemLayout';
 
 /**
  * 素材导入（《技术方案》3.10 的 M0 版本）：把用到的 .glb、贴图、图标复制到 client/public/assets/，
@@ -33,20 +34,26 @@ const pack = loadConfigPack();
 
 // 舰船模型
 for (const ship of Object.values(pack.ships)) {
-  const rel = `models/${ship.model}.glb`;
-  if (copy(join(src, '舰船', `${ship.model}.glb`), rel)) manifest.models[ship.model] = rel;
-  else manifest.missing.push(`舰船/${ship.model}.glb`);
-  const icon = `icons/ships/${ship.model}.png`;
-  if (copy(join(src, '图标/舰船', `${ship.model}.png`), icon)) manifest.icons[ship.model] = icon;
+  // 默认外观 + 四套势力外观
+  for (const model of new Set([ship.model, ...Object.values(ship.skins ?? {})])) {
+    const rel = `models/${model}.glb`;
+    if (copy(join(src, '舰船', `${model}.glb`), rel)) manifest.models[model] = rel;
+    else manifest.missing.push(`舰船/${model}.glb`);
+    const icon = `icons/ships/${model}.png`;
+    if (copy(join(src, '图标/舰船', `${model}.png`), icon)) manifest.icons[model] = icon;
+  }
 }
 
-// 场景物体：星系布局里用到的 + 信标
-const sceneModels = new Set<string>(['信号点信标', '小行星_圆', '小行星_尖', '小行星_长']);
-const textures = new Set<string>([LIFENG.skybox]);
-for (const c of LIFENG.celestials) {
-  if (c.celestial === 'star' || c.celestial === 'planet') textures.add(c.visual);
-  else sceneModels.add(c.visual);
+// 场景物体和贴图：从星图收集（恒星、行星、天空盒、星门、空间站、小行星带、信标）
+const sceneModels = new Set<string>(['信号点信标', '小行星_圆', '小行星_尖', '小行星_长', '星门', '星门_激活中']);
+const textures = new Set<string>();
+const map = JSON.parse(readFileSync(join(root, 'shared/generated/starMap.json'), 'utf8')) as StarMap;
+for (const sys of Object.values(map.systems)) {
+  textures.add(sys.skybox);
+  textures.add(starVisual(sys.star));
 }
+for (const p of Object.values(map.planets)) textures.add(p.visual);
+for (const st of Object.values(pack.stations)) sceneModels.add(st.model);
 for (const m of sceneModels) {
   const rel = `models/${m}.glb`;
   if (copy(join(src, '场景物体', `${m}.glb`), rel)) manifest.models[m] = rel;

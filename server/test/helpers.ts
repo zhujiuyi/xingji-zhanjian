@@ -1,7 +1,9 @@
 import { loadConfigPack } from '@xj/shared/config/pack';
-import { add, type Vec3 } from '@xj/shared/math/vec3';
+import { add, dist, type Vec3 } from '@xj/shared/math/vec3';
 import { StarSystem, type SpawnShipOptions } from '../src/space/starSystem';
-import { LIFENG } from '@xj/shared/world/lifeng';
+import { lifengLayout } from '@xj/shared/world/systemLayout';
+
+const LIFENG = lifengLayout();
 
 export const pack = loadConfigPack();
 
@@ -45,6 +47,13 @@ export function spawnNpc(sys: StarSystem, npcKey: string, pos: Vec3, extra: Part
 
 export function run(sys: StarSystem, steps: number): void {
   for (let i = 0; i < steps; i++) sys.step(1);
+}
+
+/** 星系里离出生点第 rank 远的行星（rank 0 = 最远）。 */
+export function farPlanet(sys: StarSystem, rank = 0) {
+  const list = [...sys.entities.values()].filter((e) => e.kind === 'celestial' && e.celestial === 'planet');
+  list.sort((a, b) => dist(b.pos, origin()) - dist(a.pos, origin()));
+  return list[rank];
 }
 
 export function celestialByName(sys: StarSystem, name: string) {

@@ -21,7 +21,9 @@ import { PlayerSession } from './net/session';
 import type { ShipEntity } from './space/entity';
 import { DEFAULT_KEEP_RANGE, DEFAULT_ORBIT } from './space/movement';
 import { StarSystem, type StepResult } from './space/starSystem';
-import { LIFENG } from '@xj/shared/world/lifeng';
+import { lifengLayout } from '@xj/shared/world/systemLayout';
+
+const LIFENG = lifengLayout();
 import { maxLocksOf } from './space/targeting';
 
 /** 同步范围半径 500 km（《宇宙结构与社交设计》2.4）。 */

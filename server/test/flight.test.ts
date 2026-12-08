@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dist } from '@xj/shared/math/vec3';
-import { celestialByName, makeSystem, offset, run, spawnNpc, spawnPlayer } from './helpers';
+import { farPlanet, makeSystem, offset, run, spawnNpc, spawnPlayer } from './helpers';
 
 describe('flight', () => {
   it('approach stops near target', () => {
@@ -42,7 +42,7 @@ describe('flight', () => {
   it('align then warp lands near target', () => {
     const sys = makeSystem();
     const me = spawnPlayer(sys);
-    const planet = celestialByName(sys, '砺锋 III');
+    const planet = farPlanet(sys, 1);
     expect(sys.issueMove(me.id, { kind: 'warp', target: planet.id, landing: 0 })).toBeNull();
     let warped = false;
     for (let i = 0; i < 300 && !(warped && me.state === 'idle'); i++) {
@@ -58,7 +58,7 @@ describe('flight', () => {
   it('rejects move commands while warping', () => {
     const sys = makeSystem();
     const me = spawnPlayer(sys);
-    const planet = celestialByName(sys, '砺锋 IV');
+    const planet = farPlanet(sys, 0);
     sys.issueMove(me.id, { kind: 'warp', target: planet.id, landing: 0 });
     for (let i = 0; i < 60 && me.state !== 'warping'; i++) run(sys, 1);
     expect(me.state).toBe('warping');
