@@ -63,6 +63,8 @@ export interface NewShip {
   /** 装配方案（配置 fitting key）：模块按 武器、主动、被动 顺序装上 */
   fittingKey?: string;
   code: string;
+  /** 是否绑定：从打包物品组装时取物品行的 bound；不给则按舰型（新手舰「启程」） */
+  bound?: boolean;
 }
 
 /**
@@ -79,7 +81,7 @@ export async function createFittedShip(q: Queryable, pack: ConfigPack, s: NewShi
     `insert into ship (type_key, skin, owner_character_id, pilot_character_id, system_id, station_id, space_state,
        shield_hp, armor_hp, structure_hp, bound, created_at, updated_at)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12) returning *`,
-    [s.typeKey, s.skin, s.ownerId, s.pilotId, s.systemId, s.stationId, s.stationId ? 'docked' : 'active', a.shieldHp, a.armorHp, a.structureHp, !!type.bound, now],
+    [s.typeKey, s.skin, s.ownerId, s.pilotId, s.systemId, s.stationId, s.stationId ? 'docked' : 'active', a.shieldHp, a.armorHp, a.structureHp, s.bound ?? !!type.bound, now],
   );
   const counters: Record<string, number> = { weapon: 0, active: 0, passive: 0 };
   for (const m of modules) {

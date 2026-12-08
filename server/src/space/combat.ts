@@ -11,6 +11,7 @@ import type { ModuleRuntime, PendingMissile, ShipEntity } from './entity';
 import { moduleAt, maxRangeOf, needsTarget, refreshFitted } from './modules';
 import type { StarSystem } from './starSystem';
 import { isLocked } from './targeting';
+import { harvestCycle } from './mining';
 
 export interface CombatContext {
   missiles: PendingMissile[];
@@ -85,6 +86,8 @@ function stop(ship: ShipEntity, m: ModuleRuntime): void {
 }
 
 function runCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, damaged: Set<number>): void {
+  // 采矿器（M2）：循环结束时出矿，见 mining.ts
+  if (m.type.family === 'miner') return harvestCycle(sys, ship, m);
   // 上一轮已结束：待停止或只激活一轮的，现在停
   const firstCycle = m.cycleStart === m.nextCycleAt;
   if (!firstCycle && (m.stopping || m.once)) {

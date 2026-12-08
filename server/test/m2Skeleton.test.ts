@@ -69,6 +69,9 @@ function nextDestroyed(game: GameServer, check?: (e: M2Events['shipDestroyed']) 
 describe('M2 skeleton', () => {
   it('handler registry routes new message types', async () => {
     g = await startGame({ tickMs: 0 });
+    // 任务 5～8 的模块已登记了这些消息；这里清掉，演示“未登记 / 新登记”两种分支
+    const reg = (g.game as unknown as { handlers: Map<MsgType, unknown> }).handlers;
+    for (const t of [MsgType.MarketQuery, MsgType.RefineItems, MsgType.ContractQuery]) reg.delete(t);
     g.game.registerHandler(
       MsgType.MarketQuery,
       async (s, p) => ({ err: null, payload: { charId: s.characterId, regionId: p.regionId, typeKey: p.typeKey } }),

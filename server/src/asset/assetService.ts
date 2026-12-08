@@ -9,6 +9,9 @@ import { createFittedShip } from '../db/repos/shipRepo';
 import type { ItemLedgerCode } from '../economy/ledgerCodes';
 import { KeyedQueue } from '../util/keyedQueue';
 
+/** 密封货箱（运输委托，任务 8）。 */
+export const CRATE_KEY = 'courier_crate';
+
 /** 空间站所在星系和星域（由星图提供）。 */
 export type StationLocator = (stationId: number) => { systemId: number; regionId: number } | null;
 
@@ -125,9 +128,22 @@ export class AssetService {
     return it!;
   }
 
+  /** 密封货箱的体积 = 箱内货物总体积（配置体积为 0，任务 8）。 */
+  async crateVolume(q: Queryable, crateItemId: number): Promise<number> {
+    const rows = await q.query<ItemRow>(`select * from item where location_type = 'crate' and location_id = $1`, [crateItemId]);
+    return rows.reduce((s, r) => s + r.quantity * this.unitVolume(r.type_key), 0);
+  }
+
+  /** 一行物品的单件体积：密封货箱按箱内货物计算，其余按配置。 */
+  async rowUnitVolume(q: Queryable, r: Pick<ItemRow, 'id' | 'type_key'>): Promise<number> {
+    return r.type_key === CRATE_KEY ? this.crateVolume(q, r.id) : this.unitVolume(r.type_key);
+  }
+
   private async usedVolume(q: Queryable, shipId: number, lt: 'cargo' | 'oreHold' = 'cargo'): Promise<number> {
     const rows = await q.query<ItemRow>(`select * from item where location_type = $2 and location_id = $1`, [shipId, lt]);
-    return rows.reduce((s, r) => s + r.quantity * this.unitVolume(r.type_key), 0);
+    let sum = 0;
+    for (const r of rows) sum += r.quantity * (await this.rowUnitVolume(q, r));
+    return sum;
   }
 
   /** 把 qty 件放进容器：有同类堆叠就合并，否则新建堆叠。返回目标物品编号。 */
@@ -199,9 +215,9 @@ export class AssetService {
    * 往舰船的货舱或矿舱放 qty 件 typeKey 之前的校验：矿舱只收矿石（INVALID_INPUT {reason: 'oreOnly'}），
    * 没有矿舱的船回 INVALID_INPUT {reason: 'noOreHold'}；超出容量回 CARGO_FULL。机库不限。
    */
-  async ensureRoom(q: Queryable, ship: ShipRow, loc: LocationRef, typeKey: string, qty: number): Promise<void> {
+  async ensureRoom(q: Queryable, ship: ShipRow, loc: LocationRef, typeKey: string, qty: number, itemId?: number): Promise<void> {
     if (loc.kind === 'hangar') return;
-    const vol = qty * this.unitVolume(typeKey);
+    const vol = qty * (typeKey === CRATE_KEY && itemId != null ? await this.crateVolume(q, itemId) : this.unitVolume(typeKey));
     if (loc.kind === 'cargo') return this.ensureCargoSpace(q, ship, vol);
     if (this.pack.items[typeKey]?.category !== 'ore') bail('INVALID_INPUT', { reason: 'oreOnly' });
     const cap = this.holdCapacity(ship, 'oreHold');
@@ -292,7 +308,7 @@ export class AssetService {
     if (to.kind !== 'hangar') {
       const [ship] = await q.query<ShipRow>(`select * from ship where id = $1 for update`, [to.shipId]);
       if (!ship) bail('INVALID_INPUT', { field: 'to' });
-      await this.ensureRoom(q, ship!, to, item.type_key, qty);
+      await this.ensureRoom(q, ship!, to, item.type_key, qty, item.id);
     }
     const { lt, lid } = locParts(to);
     const row = await this.transfer(q, item, qty, { type: lt, id: lid }, { type: 'character', id: newOwnerId }, code, {
@@ -353,15 +369,18 @@ export class AssetService {
         `select * from item where owner_type = 'character' and owner_id = $1 and location_type = $2 and location_id = $3 order by id`,
         [charId, lt, lid],
       );
-      const items: ItemView[] = rows.map((r) => ({
-        id: r.id,
-        typeKey: r.type_key,
-        quantity: r.quantity,
-        packaged: r.packaged,
-        bound: r.bound,
-        unitVolume: this.unitVolume(r.type_key),
-        location: loc,
-      }));
+      const items: ItemView[] = [];
+      for (const r of rows) {
+        items.push({
+          id: r.id,
+          typeKey: r.type_key,
+          quantity: r.quantity,
+          packaged: r.packaged,
+          bound: r.bound,
+          unitVolume: await this.rowUnitVolume(this.db, r),
+          location: loc,
+        });
+      }
       const used = items.reduce((s, i) => s + i.quantity * i.unitVolume, 0);
       let ships: ShipView[] = [];
       if (loc.kind === 'hangar') {
@@ -432,7 +451,7 @@ export class AssetService {
       if (JSON.stringify(fromLoc) === JSON.stringify(to)) return null;
       if (ship) {
         if (it.packaged && this.pack.items[it.type_key]?.category === 'ship' && ship.id === it.location_id) bail('INVALID_INPUT');
-        await this.ensureRoom(q, ship, to, it.type_key, n);
+        await this.ensureRoom(q, ship, to, it.type_key, n, it.id);
       }
       const { lt, lid } = locParts(to);
       if (!this.stackable(it.type_key)) {
@@ -530,6 +549,7 @@ export class AssetService {
         systemId,
         stationId: here,
         code: 'ASSEMBLE',
+        bound: it.bound || !!this.pack.ships[it.type_key]?.bound,
       });
       return { shipId: ship.id };
     });

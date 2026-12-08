@@ -12,7 +12,7 @@ import type {
 } from '@xj/shared/protocol/messages';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { combatStep, type CombatContext } from './combat';
-import type { BeaconEntity, CelestialEntity, Entity, ShipEntity, Side } from './entity';
+import type { AsteroidEntity, BeaconEntity, CelestialEntity, Entity, ShipEntity, Side } from './entity';
 import { isShip } from './entity';
 import { moveShips, validateMove } from './movement';
 import type { SystemLayout } from '@xj/shared/world/systemLayout';
@@ -63,6 +63,8 @@ export interface HarvestEvent {
   /** 矿石物品 key */
   typeKey: string;
   units: number;
+  /** 本循环后舱位已满（模块已停止，mining 模块据此通知“矿舱已满”） */
+  holdFull?: boolean;
 }
 
 /** 本步被击毁的舰船和最近 15 分钟内对它造成伤害的玩家角色（M2，悬赏分配用）。 */
@@ -124,6 +126,8 @@ export class StarSystem {
   readonly ai = new NpcAi();
   /** 异常空间 */
   readonly sites = new SiteManager();
+  /** 舱位用量还在从库里读的舰船（M2：读完之前采矿循环不出矿，避免按 0 判断满舱） */
+  readonly holdsLoading = new Set<number>();
 
   constructor(
     readonly layout: SystemLayout,
@@ -189,6 +193,32 @@ export class StarSystem {
     this.entities.set(b.id, b);
     this.spawnedIds.push(b.id);
     return b;
+  }
+
+  /** 放一颗小行星（M2）。announce 为真时记入本步出现列表；星系激活时批量摆放不必。 */
+  addAsteroid(a: AsteroidEntity, announce = true): AsteroidEntity {
+    this.entities.set(a.id, a);
+    if (announce) this.spawnedIds.push(a.id);
+    return a;
+  }
+
+  asteroid(id: number | null | undefined): AsteroidEntity | undefined {
+    const e = this.get(id);
+    return e?.kind === 'asteroid' ? e : undefined;
+  }
+
+  /** 移除小行星（采空、每日校正）：所有对它的采矿器立即停止，锁定丢失。 */
+  removeAsteroid(id: number): void {
+    for (const s of this.ships()) {
+      for (const m of s.modules) {
+        if (m.active && m.targetId === id && m.type.family === 'miner') {
+          m.active = false;
+          m.stopping = false;
+          m.targetId = null;
+        }
+      }
+    }
+    this.removeEntity(id);
   }
 
   spawnShip(o: SpawnShipOptions): ShipEntity {

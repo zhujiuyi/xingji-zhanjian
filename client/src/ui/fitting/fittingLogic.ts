@@ -51,6 +51,8 @@ const checkReason = (e: FittingCheck['errors'][number], check: FittingCheck, shi
       return m ? `这是${SLOT_NAME[m.slotType]}模块，不能装进${SLOT_NAME[e.slot.kind]}` : '槽位类型不对';
     case 'limitGroup':
       return '推进器只能装 1 个';
+    case 'harvestOnly':
+      return '采集船的武器槽只能装采矿器';
     case 'cpu':
       return `CPU 不足：装上后 ${fmt(check.cpuUsed)} / ${fmt(check.cpuMax)}`;
     case 'power':

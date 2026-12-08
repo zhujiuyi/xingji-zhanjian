@@ -1,8 +1,15 @@
 import { lockTime } from '@xj/shared/formulas/combat';
 import { dist } from '@xj/shared/math/vec3';
 import type { Fail } from '@xj/shared/protocol/errors';
-import type { ShipEntity } from './entity';
+import { ASTEROID_SIGNATURE } from './asteroids';
+import type { Entity, ShipEntity } from './entity';
 import type { StarSystem } from './starSystem';
+
+/** 锁定用的距离：舰船按中心距离；小行星按到外壳的距离（M2）。 */
+export function lockDistance(ship: ShipEntity, target: Entity): number {
+  const d = dist(ship.pos, target.pos);
+  return target.kind === 'asteroid' ? Math.max(0, d - target.radius) : d;
+}
 
 /**
  * 锁定（《操作与界面设计》2.1，《舰船装配与战斗设计》2.4）。
@@ -20,17 +27,21 @@ export function lock(sys: StarSystem, shipId: number, targetId: number): Fail | 
   const ship = sys.ship(shipId);
   if (!ship) return { code: 'INVALID_INPUT', params: { field: 'shipId' } };
   if (ship.warp) return { code: 'INVALID_INPUT', params: { reason: 'warping' } };
-  const target = sys.ship(targetId);
-  if (!target || target.id === ship.id || target.warp) return { code: 'ILLEGAL_TARGET' };
-  if (target.protection || target.transit) return { code: 'ILLEGAL_TARGET', params: { reason: 'protected' } };
+  // 小行星（M2）：可以锁定，不受保护期规则影响；信号半径固定 5,000 m
+  const asteroid = sys.asteroid(targetId);
+  const target = asteroid ? null : sys.ship(targetId);
+  if (!asteroid) {
+    if (!target || target.id === ship.id || target.warp) return { code: 'ILLEGAL_TARGET' };
+    if (target.protection || target.transit) return { code: 'ILLEGAL_TARGET', params: { reason: 'protected' } };
+  }
   if (ship.locks.some((l) => l.targetId === targetId)) return null;
   if (ship.locks.length >= maxLocksOf(ship)) {
     return { code: 'INVALID_INPUT', params: { reason: 'maxLocks', max: maxLocksOf(ship) } };
   }
-  const d = dist(ship.pos, target.pos);
+  const d = lockDistance(ship, (asteroid ?? target)!);
   const range = ship.fitted.attrs.lockRange;
   if (d > range) return { code: 'OUT_OF_RANGE', params: { distance: Math.round(d), required: range } };
-  const t = lockTime(ship.fitted.attrs.lockTimeBase, target.fitted.attrs.signature);
+  const t = lockTime(ship.fitted.attrs.lockTimeBase, asteroid ? ASTEROID_SIGNATURE : target!.fitted.attrs.signature);
   ship.locks.push({ targetId, startedAt: sys.time, doneAt: sys.time + t });
   return null;
 }
@@ -74,8 +85,10 @@ export function forgetTarget(sys: StarSystem, targetId: number): void {
 export function lockStep(sys: StarSystem): void {
   for (const ship of sys.ships()) {
     for (const l of [...ship.locks]) {
-      const t = sys.ship(l.targetId);
-      if (!t || t.warp || t.transit || dist(ship.pos, t.pos) > ship.fitted.attrs.lockRange) {
+      const a = sys.asteroid(l.targetId);
+      const t = a ? null : sys.ship(l.targetId);
+      const lost = a ? lockDistance(ship, a) > ship.fitted.attrs.lockRange : !t || t.warp || t.transit || dist(ship.pos, t.pos) > ship.fitted.attrs.lockRange;
+      if (lost) {
         dropLock(ship, l.targetId);
         continue;
       }

@@ -1,11 +1,39 @@
 import type { GameServer } from '../game';
+import { BeltState } from './beltState';
+import { MiningService } from './miningService';
+
+export { BeltState } from './beltState';
+export { asteroidRef, MiningService } from './miningService';
+
+const services = new WeakMap<GameServer, MiningService>();
+
+/** 取采矿服务（测试、GM 命令用）。 */
+export function miningOf(game: GameServer): MiningService {
+  const s = services.get(game);
+  if (!s) throw new Error('采矿模块还没有登记');
+  return s;
+}
 
 /**
- * 采矿模块（M2 任务 4实现）。
- * 在 register 里向 GameServer 登记：消息处理器（game.registerHandler）、事件订阅（game.events.on）、
- * 定时任务（game.scheduler.every / daily）、开服任务（game.onBoot）。
- * 计划内容：订阅 harvest 事件写库（MINE）、小行星带储量 asteroid_state、daily 事件恢复储量。
+ * 采矿模块（M2 任务 4）：
+ * - 星系激活时按 asteroid_state 摆放小行星（Universe.minedOf）；舰船放进模拟时读舱位用量（Universe.onShipPlaced）；
+ * - harvest 事件 → 推送 AsteroidUpdate、“矿舱已满”通知，写库（MINE）；
+ * - 开服读入储量记录；星系卸载时写一次储量；daily 事件恢复全部小行星带。
  */
 export function register(game: GameServer): void {
-  void game; // 任务 1 只留空壳
+  const belts = new BeltState(game.db, game.map);
+  const svc = new MiningService(game, belts);
+  services.set(game, svc);
+
+  game.universe.minedOf = (beltId, idx) => belts.minedOf(beltId, idx);
+  game.universe.onShipPlaced = (sys, ship) => svc.loadHolds(sys, ship);
+  const prevUnload = game.universe.onBeforeUnload;
+  game.universe.onBeforeUnload = async (sys) => {
+    if (prevUnload) await prevUnload(sys);
+    await belts.flush(sys);
+  };
+
+  game.onBoot('miningBeltState', () => svc.boot());
+  game.events.on('harvest', (e) => svc.onHarvest(e));
+  game.events.on('daily', () => svc.resetAll());
 }

@@ -1,0 +1,243 @@
+import type { BlueprintView, IndustryListView, IndustryStartPayload, JobView } from '@xj/shared/econ/types';
+import { M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
+import { canStartRemotely, facilityFee, jobMaterials, jobTimeS, manufacturingLines, maxRunsOf, remoteJumps } from '@xj/shared/formulas/industry';
+import type { Fail } from '@xj/shared/protocol/errors';
+import { jumps } from '@xj/shared/world/route';
+import { AssetError, bail, whereIs } from '../asset/assetService';
+import type { Queryable } from '../db/db';
+import { lockItems, locKey } from '../db/repos/itemRepo';
+import { addBalance, lockWallets } from '../db/repos/walletRepo';
+import type { GameServer } from '../game';
+import {
+  activeJobCount,
+  blueprintsOf,
+  dueJobs,
+  finishJob,
+  insertJob,
+  jobsOf,
+  lockBlueprint,
+  lockHangarStacks,
+  lockJob,
+  lockJobItems,
+  setRunsLeft,
+  type JobRow,
+} from './blueprintRepo';
+import { hasIndustry } from './refineService';
+
+/** 作业列表里保留多久之内结束的作业（毫秒）。 */
+export const FINISHED_JOB_KEEP_MS = 7 * 24 * 3600_000;
+
+export const jobView = (j: JobRow): JobView => ({
+  id: j.id,
+  stationId: j.station_id,
+  product: j.product,
+  runs: j.runs,
+  startedAt: j.started_at,
+  endsAt: j.ends_at,
+  status: j.status,
+  materials: j.materials,
+  fee: j.fee,
+});
+
+/**
+ * 制造作业（《经济与产业设计》4.2、4.6、4.7，工程决定 19）。
+ * - 开工：蓝图原件和全部材料在同一空间站的个人机库；该站有“工业”服务；离角色当前星系 ≤ 10 跳（远程管理 3 级，不要求停靠）；
+ *   进行中的制造作业 < 4 条；批数 1～拷贝最大次数。材料（BUILD_IN）和蓝图（JOB）移到 industry:作业号 托管，扣设施费（S03）。
+ * - 到期（completeDue，调度器每 10 s）：一个事务里消耗托管材料（BUILD_IN）、产品放进开工站机库（BUILD_OUT，舰船为打包）、
+ *   蓝图放回机库（JOB）、改状态；提交后推 DataChanged {industry, inventory} 和“生产完成”通知。
+ * - 取消：材料和蓝图全部退回开工站机库（JOB），设施费不退。
+ * 同一角色的操作和资产操作共用 AssetService 的队列串行。
+ */
+export class JobService {
+  constructor(private readonly game: GameServer) {}
+
+  private get pack() {
+    return this.game.pack;
+  }
+
+  /** 串行 + 事务；AssetError 转成 Fail。不要求停靠。 */
+  private run<T>(charId: number, fn: (q: Queryable) => Promise<T>): Promise<T | Fail> {
+    return this.game.assets.queue.run(charId, async () => {
+      try {
+        return await this.game.db.tx(fn);
+      } catch (e) {
+        if (e instanceof AssetError) return e.fail;
+        throw e;
+      }
+    });
+  }
+
+  /** 角色当前所在星系（驾驶的舰船所在星系；没有座舰时为克隆基地所在星系）和停靠的空间站。 */
+  private async position(q: Queryable, charId: number): Promise<{ systemId: number | null; docked: number | null }> {
+    const w = await whereIs(q, charId);
+    if (w.ship) return { systemId: w.ship.system_id, docked: w.ship.station_id };
+    const st = w.docked != null ? this.game.map.stations[w.docked] : undefined;
+    return { systemId: st?.systemId ?? null, docked: w.docked };
+  }
+
+  start(charId: number, p: IndustryStartPayload): Promise<Fail | JobView> {
+    return this.run(charId, async (q) => {
+      const now = this.game.now();
+      // 加锁顺序：钱包 → 物品（M2 全局约束“串行”）
+      await lockWallets(q, [{ ownerType: 'character', ownerId: charId }]);
+      const [bp] = await lockItems(q, [p.blueprintItemId]);
+      if (!bp || bp.owner_type !== 'character' || bp.owner_id !== charId) bail('NO_PERMISSION');
+      const product = this.pack.items[bp!.type_key]?.blueprintOf;
+      const recipe = product ? this.pack.recipes[product] : undefined;
+      if (!product || !recipe) bail('INVALID_INPUT', { reason: 'notBlueprint' });
+      if (bp!.location_type === 'industry') bail('INVALID_INPUT', { reason: 'locked' });
+      if (bp!.location_type !== 'hangar') bail('INVALID_INPUT', { reason: 'notInHangar' });
+      const stationId = bp!.location_id;
+      if (!hasIndustry(this.game, stationId)) bail('INVALID_INPUT', { reason: 'noIndustry' });
+
+      // 远程管理（3 级 = 10 跳）
+      const pos = await this.position(q, charId);
+      const st = this.game.map.stations[stationId];
+      const j = pos.systemId == null ? Infinity : jumps(this.game.map, pos.systemId, st.systemId);
+      const sameRegion = pos.systemId != null && this.game.map.systems[pos.systemId]?.regionId === this.game.map.systems[st.systemId]?.regionId;
+      if (!canStartRemotely(this.pack.economy, M0_SKILL_LEVEL, { dockedAtStation: pos.docked === stationId, jumps: j, sameRegion })) {
+        bail('OUT_OF_RANGE', { reason: 'remote', jumps: Number.isFinite(j) ? j : null, maxJumps: remoteJumps(this.pack.economy, M0_SKILL_LEVEL) });
+      }
+
+      // 批数
+      const bpRow = await lockBlueprint(q, bp!.id);
+      const cap = maxRunsOf(this.pack, product!);
+      const capCopy = bpRow.is_original ? cap : Math.min(cap, bpRow.runs_left ?? 0);
+      if (!Number.isInteger(p.runs) || p.runs < 1 || p.runs > capCopy) bail('INVALID_INPUT', { field: 'runs', max: capCopy });
+
+      // 制造线
+      const lines = manufacturingLines(M0_SKILL_LEVEL, this.pack.economy);
+      if ((await activeJobCount(q, charId)) >= lines) bail('INVALID_INPUT', { reason: 'lines', lines });
+
+      // 材料
+      const materials = jobMaterials(recipe!, p.runs, bpRow.material_level);
+      const stacks = await lockHangarStacks(q, charId, stationId, Object.keys(materials));
+      const missing: Record<string, number> = {};
+      for (const [key, need] of Object.entries(materials)) {
+        const have = stacks.filter((s) => s.type_key === key).reduce((s, it) => s + it.quantity, 0);
+        if (have < need) missing[key] = need - have;
+      }
+      if (Object.keys(missing).length) bail('INVALID_INPUT', { reason: 'materials', missing });
+
+      // 设施费、时间
+      const fee = facilityFee(this.pack.items[product!]?.basePrice ?? 0, p.runs, this.pack.economy);
+      const endsAt = now + jobTimeS(recipe!, p.runs, bpRow.time_level, M0_SKILL_LEVEL, this.pack.economy) * 1000;
+      const job = await insertJob(q, {
+        character_id: charId,
+        station_id: stationId,
+        blueprint_item_id: bp!.id,
+        product: product!,
+        runs: p.runs,
+        materials,
+        fee,
+        started_at: now,
+        ends_at: endsAt,
+      });
+      if (fee > 0) {
+        const left = await addBalance(q, 'character', charId, -fee, 'S03', { type: 'job', id: job.id }, now);
+        if (left == null) bail('NOT_ENOUGH_MONEY', { need: fee });
+      }
+
+      // 材料、蓝图移到 industry:作业号 托管（编号小的堆先用）
+      const loc = { type: 'industry' as const, id: job.id };
+      for (const [key, need] of Object.entries(materials)) {
+        let rest = need;
+        for (const s of stacks) {
+          if (rest <= 0) break;
+          if (s.type_key !== key) continue;
+          const n = Math.min(rest, s.quantity);
+          await this.game.assets.lockToEscrow(q, s, n, loc, 'BUILD_IN');
+          rest -= n;
+        }
+      }
+      await this.game.assets.lockToEscrow(q, bp!, 1, loc, 'JOB');
+      if (!bpRow.is_original) await setRunsLeft(q, bp!.id, (bpRow.runs_left ?? 0) - p.runs);
+      return jobView(job);
+    });
+  }
+
+  /** 取消进行中的作业：材料和蓝图退回开工站机库，设施费不退。 */
+  cancel(charId: number, jobId: number): Promise<Fail | null> {
+    return this.run(charId, async (q) => {
+      const job = await lockJob(q, jobId);
+      if (!job || job.character_id !== charId) bail('NO_PERMISSION');
+      if (job!.status !== 'active') bail('INVALID_INPUT', { reason: 'notActive' });
+      const hangar = { kind: 'hangar' as const, stationId: job!.station_id };
+      for (const it of await lockJobItems(q, jobId)) {
+        await this.game.assets.releaseFromEscrow(q, it, it.quantity, hangar, charId, 'JOB');
+      }
+      const bpRow = await lockBlueprint(q, job!.blueprint_item_id);
+      if (!bpRow.is_original) await setRunsLeft(q, job!.blueprint_item_id, (bpRow.runs_left ?? 0) + job!.runs);
+      await finishJob(q, jobId, 'cancelled', this.game.now());
+      return null;
+    });
+  }
+
+  /** 工业窗口数据：制造线上限、作业（进行中 + 7 天内结束的）、名下蓝图（机库里的和作业中锁定的）。 */
+  async list(charId: number): Promise<IndustryListView> {
+    const db = this.game.db;
+    const jobs = await jobsOf(db, charId, this.game.now() - FINISHED_JOB_KEEP_MS);
+    const bpKeys = Object.values(this.pack.items)
+      .filter((i) => i.category === 'blueprint')
+      .map((i) => i.key);
+    const rows = await blueprintsOf(db, charId, bpKeys);
+    const blueprints: BlueprintView[] = rows.map((r) => ({
+      itemId: r.id,
+      product: this.pack.items[r.type_key]?.blueprintOf ?? r.type_key,
+      isOriginal: r.is_original ?? true,
+      me: r.material_level ?? 0,
+      te: r.time_level ?? 0,
+      stationId: r.location_type === 'industry' ? (r.job_station_id ?? 0) : r.location_id,
+      locked: r.location_type === 'industry',
+    }));
+    return { lines: manufacturingLines(M0_SKILL_LEVEL, this.pack.economy), jobs: jobs.map(jobView), blueprints };
+  }
+
+  /**
+   * 交付所有到期的作业（status = active 且 ends_at ≤ now）。每个作业一个事务；提交后推送和通知。
+   * 停机期间到期的作业开服后照常交付（《系统流程补遗》1.3）。返回交付的作业数。
+   */
+  async completeDue(now: number): Promise<number> {
+    let done = 0;
+    for (const d of await dueJobs(this.game.db, now)) {
+      const r = await this.run(d.character_id, (q) => this.deliver(q, d.id, now));
+      if (r == null || (typeof r === 'object' && 'code' in r)) {
+        if (r) this.game.log(`作业 ${d.id} 交付失败：${JSON.stringify(r)}`);
+        continue;
+      }
+      done++;
+      this.game.push(d.character_id, ['industry', 'inventory']);
+      const name = this.pack.names[r.product] ?? r.product;
+      this.game.notify(d.character_id, 'normal', `生产完成：${name} × ${r.qty}`);
+    }
+    return done;
+  }
+
+  /** 交付一个作业（事务内）。已不是进行中或还没到期返回 null。 */
+  private async deliver(q: Queryable, jobId: number, now: number): Promise<{ product: string; qty: number } | null> {
+    const job = await lockJob(q, jobId);
+    if (!job || job.status !== 'active' || job.ends_at > now) return null;
+    const charId = job.character_id;
+    const hangar = { kind: 'hangar' as const, stationId: job.station_id };
+    const ref = { type: 'job', id: job.id };
+    let bpItem = null;
+    for (const it of await lockJobItems(q, jobId)) {
+      if (it.id === job.blueprint_item_id) bpItem = it;
+      else await this.game.assets.takeFrom(q, it, it.quantity, 'BUILD_IN', null, ref);
+    }
+    const qty = job.runs * (this.pack.recipes[job.product]?.outputQuantity ?? 1);
+    const isShip = this.pack.items[job.product]?.category === 'ship';
+    await this.game.assets.putInto(q, charId, { type_key: job.product, packaged: isShip, bound: false }, qty, hangar, 'BUILD_OUT', locKey('industry', job.id));
+    if (bpItem) {
+      const bpRow = await lockBlueprint(q, bpItem.id);
+      if (!bpRow.is_original && (bpRow.runs_left ?? 0) <= 0) {
+        // 拷贝用完消失（4.2）
+        await this.game.assets.takeFrom(q, bpItem, bpItem.quantity, 'JOB', null, ref);
+      } else {
+        await this.game.assets.releaseFromEscrow(q, bpItem, 1, hangar, charId, 'JOB');
+      }
+    }
+    await finishJob(q, jobId, 'delivered', now);
+    return { product: job.product, qty };
+  }
+}

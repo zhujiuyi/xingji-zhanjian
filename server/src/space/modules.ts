@@ -6,17 +6,19 @@ import type { Fail } from '@xj/shared/protocol/errors';
 import type { ModuleRuntime, ShipEntity } from './entity';
 import type { StarSystem } from './starSystem';
 import { isLocked } from './targeting';
+import { activateMiner } from './mining';
 
 /** 交战计时（秒，《操作与界面设计》1.4）。 */
 export const COMBAT_TIMER_S = 60;
 
-/** 模块是否需要目标。 */
-export const needsTarget = (t: ModuleType): boolean => t.family === 'turret' || t.family === 'missile';
+/** 模块是否需要目标（采矿器的目标是小行星，M2）。 */
+export const needsTarget = (t: ModuleType): boolean => t.family === 'turret' || t.family === 'missile' || t.family === 'miner';
 
 /** 武器的最远有效射程：炮塔 = 最佳 + 2 × 衰减（命中率降到 0），导弹 = 飞行速度 × 飞行时间。 */
 export function maxRangeOf(t: ModuleType): number {
   if (t.family === 'turret') return (t.optimal ?? 0) + 2 * (t.falloff ?? 0);
   if (t.family === 'missile' && t.missile) return t.missile.speed * t.missile.flightTime;
+  if (t.family === 'miner' && t.harvest) return t.harvest.range;
   return 0;
 }
 
@@ -42,6 +44,7 @@ export function activate(
     m.stopping = false;
     return null;
   }
+  if (m.type.family === 'miner') return activateMiner(sys, ship, m, targetId, once);
   let tid: number | null = null;
   ship.protection = null; // 激活任何模块立即解除保护（1.4）
   if (needsTarget(m.type)) {

@@ -2,6 +2,7 @@ import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
 import type { StarMap } from '@xj/shared/world/starMap';
 import { layoutFromMap } from '@xj/shared/world/systemLayout';
 import type { ShipRow } from '../db/rows';
+import { populateAsteroids, type MinedLookup } from '../space/asteroids';
 import type { ShipEntity } from '../space/entity';
 import { IdAllocator, StarSystem, type StepResult } from '../space/starSystem';
 
@@ -31,6 +32,10 @@ export class Universe {
   private readonly lastOccupied = new Map<number, number>();
   /** 卸载前回调（写快照） */
   onBeforeUnload: ((sys: StarSystem) => Promise<void>) | null = null;
+  /** 小行星已采走的单位数（M2，由 mining 模块按 asteroid_state 提供；默认全满） */
+  minedOf: MinedLookup = () => 0;
+  /** 舰船放进模拟后（M2：mining 模块从库里读舱位用量） */
+  onShipPlaced: ((sys: StarSystem, ship: ShipEntity, row: ShipRow) => void) | null = null;
 
   constructor(
     readonly map: StarMap,
@@ -39,13 +44,17 @@ export class Universe {
     readonly log: (m: string) => void = () => {},
   ) {}
 
-  /** 取得（必要时创建）星系模拟。新星系刷 1 个一级异常空间占位（M1 工程决定 11）。 */
+  /**
+   * 取得（必要时创建）星系模拟。新星系刷 1 个一级异常空间占位（M1 工程决定 11），
+   * 并按小行星带种子放小行星：剩余 = 储量 − 已采，≤ 0 的不放（M2 工程决定 8）。
+   */
   activate(systemId: number): StarSystem {
     let sys = this.systems.get(systemId);
     if (sys) return sys;
     const layout = layoutFromMap(this.map, this.pack, systemId);
     sys = new StarSystem(layout, this.pack, this.rng, { startTime: this.time, ids: this.ids });
     for (const a of layout.anomalies) sys.sites.spawnSite(sys, 'anomaly_unflagged_t1', a.pos);
+    populateAsteroids(sys, this.map, this.pack, this.minedOf, false);
     this.systems.set(systemId, sys);
     this.lastOccupied.set(systemId, this.time);
     return sys;
@@ -58,7 +67,7 @@ export class Universe {
     const sys = this.activate(row.system_id);
     const p = pos ?? { x: row.pos_x ?? sys.layout.spawn.x, y: row.pos_y ?? sys.layout.spawn.y, z: row.pos_z ?? sys.layout.spawn.z };
     const skins = this.pack.ships[row.type_key]?.skins;
-    return sys.spawnShip({
+    const ship = sys.spawnShip({
       id: row.id,
       shipType: row.type_key,
       modules,
@@ -70,6 +79,8 @@ export class Universe {
       hp: { shield: row.shield_hp, armor: row.armor_hp, structure: row.structure_hp },
       visual: skins?.[row.skin as FactionKey],
     });
+    this.onShipPlaced?.(sys, ship, row);
+    return ship;
   }
 
   locate(shipId: number): { sys: StarSystem; ship: ShipEntity } | null {

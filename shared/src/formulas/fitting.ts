@@ -76,7 +76,7 @@ export interface FittingCheck {
   cpuMax: number;
   powerUsed: number;
   powerMax: number;
-  errors: { slot: SlotRef; code: ErrorCode; reason: 'size' | 'slotType' | 'limitGroup' | 'cpu' | 'power' | 'unknown' }[];
+  errors: { slot: SlotRef; code: ErrorCode; reason: 'size' | 'slotType' | 'harvestOnly' | 'limitGroup' | 'cpu' | 'power' | 'unknown' }[];
 }
 
 export const SLOT_KINDS: SlotKind[] = ['weapon', 'active', 'passive', 'rig'];
@@ -106,7 +106,7 @@ export const slotModules = (slots: FittedSlots, pack: ConfigPack): ModuleType[] 
   SLOT_KINDS.flatMap((k) => slots[k]).filter((k): k is string => !!k).map((k) => pack.modules[k]).filter(Boolean);
 
 /**
- * 装配校验（《舰船装配与战斗设计》3.8 的顺序）：① 槽位类型和尺寸 → ② 路线专属（M1 无）→ ③ 技能（M1 恒通过）
+ * 装配校验（《舰船装配与战斗设计》3.8 的顺序）：① 槽位类型和尺寸（采集船武器槽只能装采集器）→ ② 路线专属（M1 无）→ ③ 技能（M1 恒通过）
  * → ④ 同类限装（推进器限 1）→ ⑤ CPU、能源 → ⑥ 通过后由调用方重算属性。
  */
 export function validateFitting(ship: ShipType, slots: FittedSlots, pack: ConfigPack): FittingCheck {
@@ -126,6 +126,8 @@ export function validateFitting(ship: ShipType, slots: FittedSlots, pack: Config
       const slot = { kind, index };
       if (!m) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'unknown' });
       if (m.slotType !== kind) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'slotType' });
+      // 采集船的武器槽只能装采集器（M2，《舰船与装备清单》1.2）
+      if (kind === 'weapon' && ship.harvestOnly && m.family !== 'miner') return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'harvestOnly' });
       if (m.size !== 'U' && m.size !== size) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'size' });
       if (m.limitGroup === 'propulsion' && ++propulsion > 1) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'limitGroup' });
       cpu += m.cpu;

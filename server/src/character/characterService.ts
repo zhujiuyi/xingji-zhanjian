@@ -3,6 +3,7 @@ import { FACTIONS } from '@xj/shared/config/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import type { Db } from '../db/db';
 import type { CharacterRow } from '../db/rows';
+import { createItem } from '../db/repos/itemRepo';
 import { createFittedShip } from '../db/repos/shipRepo';
 import { ensureWallet } from '../db/repos/walletRepo';
 
@@ -16,6 +17,11 @@ export const BACKGROUND_NAME: Record<FactionKey, Record<BackgroundKey, string>> 
   oseria: { military: '护巢者', artisan: '培育者', wanderer: '漂泊孢' },
   nomos: { military: '防卫执行体', artisan: '维护单元', wanderer: '巡检单元' },
 };
+
+/** 新角色额外发放的采矿舰和采矿器（M2 已拍板的问题 3：绑定的打包掘蚁 1 艘 + 采矿器 2 个）。 */
+export const STARTER_MINING_SHIP = 'mining_ant';
+export const STARTER_MINER = 'miner_std';
+export const STARTER_MINER_COUNT = 2;
 
 /** 出生地：出身势力新手星系的第一座空间站（由星图提供）。 */
 export type SpawnLocator = (faction: FactionKey) => { systemId: number; stationId: number };
@@ -47,6 +53,7 @@ export class CharacterService {
   /**
    * 建角色（一个事务）：角色行、钱包（0）、绑定的「启程」（外观 = 出身势力、已装配）停在出身势力新手星系空间站，
    * 克隆基地 = 该站（《成长、探索与 PvE 设计》6.1 第 4 步）。
+   * M2：同一事务里在该站机库放 1 艘绑定的打包掘蚁和 2 个采矿器（物品流水 CREATE）。
    */
   async create(
     accountId: number,
@@ -81,6 +88,13 @@ export class CharacterService {
           fittingKey: 'fit_qicheng',
           code: 'NEW_CHAR',
         });
+        if (this.pack.ships[STARTER_MINING_SHIP] && this.pack.items[STARTER_MINING_SHIP]) {
+          const hangar = { ownerId: c.id, locationType: 'hangar' as const, locationId: where.stationId };
+          await createItem(q, { ...hangar, typeKey: STARTER_MINING_SHIP, quantity: 1, packaged: true, bound: true }, 'CREATE');
+          if (this.pack.modules[STARTER_MINER]) {
+            await createItem(q, { ...hangar, typeKey: STARTER_MINER, quantity: STARTER_MINER_COUNT }, 'CREATE');
+          }
+        }
         await q.query(`update character set last_free_ship_at = $2 where id = $1`, [c.id, now]);
         return { ...c, last_free_ship_at: now };
       });
