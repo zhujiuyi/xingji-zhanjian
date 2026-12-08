@@ -2,11 +2,17 @@ import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { FiefReturnRequest, PlanetInfoQueryRequest, TerritoryMapQueryRequest, TerritorySettingsRequest } from '@xj/shared/territory/types';
 import type { GameServer, Reply } from '../game';
+import { registerAuction, type AuctionService } from './auction';
 import { FiefService } from './fiefService';
+import { registerPlanetDev, type PlanetDevService } from './planetDevService';
+import { registerTribute, type TributeService } from './tributeService';
 
 export { FiefService, TerritoryIndex, planetsUnder, type CorpCtx, type FiefChange, type FiefHolder, type FiefAssignReason, type FiefReleaseReason } from './fiefService';
 export type { FiefRow, NobleRow, PlanetStateRow, TerritorySettingsRow } from './repo';
 export { planWorldInit, type WorldInitReport } from './worldInit';
+export { PlanetDevService, PLANET_DEV_DUE_SCAN_MS, PLANET_TAX_SETTLE_MS, type PlanetDevChange } from './planetDevService';
+export { AUCTION_TICK_MS, AuctionService, ESCROW_OWNER, checkAuctionEscrow, type AuctionEscrowAlert } from './auction';
+export { tributeOf, chainFromIndex, type TributeFlow, type TributeLord, type TributeWeekReport } from './tributeService';
 
 /** 领地模块对外提供的服务（任务 5 建；任务 6、9、10、11 往这里挂自己的服务，只追加字段） */
 export interface TerritoryModule {
@@ -14,9 +20,12 @@ export interface TerritoryModule {
   fiefs: FiefService;
   /** 确认开服补生成已完成（没完成就现在生成）。weekly / onBoot 监听在读封地、星球状态前先 await；不能在事务里调用 */
   ensureInitialized(): Promise<void>;
-  // —— 任务 6：auction?: AuctionService ——
-  // —— 任务 9：tribute?: TributeService ——
-  // —— 任务 10：planetDev?: PlanetDevService ——
+  /** 封地竞拍、托管、贵族出价（任务 6） */
+  auction?: AuctionService;
+  /** 贡赋、层级与收回（任务 9） */
+  tribute?: TributeService;
+  /** 星球开发、维持、人口税收、科研数据、加成与防御查询（任务 10） */
+  planetDev?: PlanetDevService;
   // —— 任务 11：nobles?: NobleService ——
 }
 
@@ -77,8 +86,11 @@ export function register(game: GameServer): void {
   game.registerHandler(MsgType.FiefReturn, async (ss, p) => reply(await fiefs.returnFief(ss.characterId, Number((p as unknown as FiefReturnRequest)?.fiefId))));
   game.registerHandler(MsgType.TerritorySettings, async (ss, p) => reply(await fiefs.updateSettings(ss.characterId, (p ?? {}) as unknown as TerritorySettingsRequest)));
 
-  // —— 任务 6：registerAuction(game, mod)（AuctionQuery 473、AuctionBid 474、weekly 批次、截止扫描）——
-  // —— 任务 9：registerTribute(game, mod)（TributeQuery 475、TributePay 476、weekly 账单）——
-  // —— 任务 10：registerPlanetDev(game, mod)（PlanetDevQuery 480、PlanetDevelop 481、完工扫描、daily 维持）——
+  // —— 任务 6：AuctionQuery 473、AuctionBid 474、weekly 批次、截止扫描与贵族跟价、停机顺延 ——
+  mod.auction = registerAuction(game, fiefs, { beforeWeeklyBatch: async (w) => mod.tribute?.settleWeek(w) });
+  // —— 任务 9：TributeQuery 475、TributePay 476、weekly 账单 ——
+  registerTribute(game, mod);
+  // —— 任务 10：PlanetDevQuery 480、PlanetDevelop 481、完工扫描、每小时税收、daily 维持与科研 ——
+  mod.planetDev = registerPlanetDev(game, fiefs);
   // —— 任务 11：registerNobles(game, mod)（贵族开发、采购单、升降级）——
 }

@@ -3,6 +3,7 @@ import type { Db, Queryable } from '../db/db';
 import { setTradeFrozen } from '../economy/frozen';
 import { checkContributionLedger } from '../faction/audit';
 import { checkTrainingLedger } from '../skills/audit';
+import { escrowMismatches as auctionEscrowMismatches } from '../territory/auctionRepo';
 import {
   activeJobs,
   bountyMismatches,
@@ -168,6 +169,9 @@ export class AuditService {
     alerts.push(...(await this.checkMarket(q)), ...(await this.checkContracts(q)), ...(await this.checkIndustry(q)));
     // ⑤ 训练点和贡献账本（M4 全局约束：余额 = 流水之和）
     alerts.push(...(await checkTrainingLedger(q)), ...(await checkContributionLedger(q)));
+    // M5 竞拍托管：托管账户余额 = 进行中拍品的玩家领先价，已结束为 0
+    for (const m of await auctionEscrowMismatches(q))
+      alerts.push({ kind: 'escrowMismatch', target: `fiefAuction:${m.auction_id}`, details: { available: m.available, expected: m.expected, status: m.status, chars: [] } } as (typeof alerts)[number]);
 
     const counts = {
       wallets: await countWalletKeys(q, from.wallet, to.wallet),

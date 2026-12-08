@@ -36,6 +36,8 @@ import type { GameServer } from '../game';
 import * as R from './corpRepo';
 
 const WEEK_MS = 7 * 86_400_000;
+/** 解散执行时还有出价或建筑：推迟这么久再试 */
+const DISBAND_RETRY_MS = 3_600_000;
 const isInt = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n);
 
 /**
@@ -43,6 +45,16 @@ const isInt = (n: unknown): n is number => typeof n === 'number' && Number.isSaf
  * 军团仓库（办公室所在空间站，6 个分区）、解散（24 小时冷静期）。写操作按角色串行、一个事务，先锁军团行。
  */
 export class CorpService {
+  /**
+   * 解散的挂接点（M5 任务 13，corp/index 登记；M5 工程决定 14、《宇宙结构与社交设计》8.8）。
+   * blocker：发起解散的前提（没有进行中的竞拍出价、没有玩家建筑），返回阻碍原因，没有为 null；
+   * onDissolve：冷静期满执行解散时在同一事务里调用（封地全部收回进下一批），返回提交后要做的事（发 fiefChanged 等）。
+   */
+  dissolveHooks: {
+    blocker?: (q: Queryable, corpId: number) => Promise<string | null>;
+    onDissolve?: (q: Queryable, corpId: number) => Promise<(() => void) | void>;
+  } = {};
+
   constructor(private readonly game: GameServer) {}
 
   private get k() {
@@ -487,6 +499,10 @@ export class CorpService {
     return this.op(charId, async (q, fx, now) => {
       const me = await this.me(q, charId, true);
       if (!me.leader) bail('NO_PERMISSION', { reason: 'leaderOnly' });
+      if (!cancel && this.dissolveHooks.blocker) {
+        const why = await this.dissolveHooks.blocker(q, me.corp.id);
+        if (why) bail('INVALID_INPUT', { reason: why });
+      }
       await R.updateCorp(q, me.corp.id, { disband_at: cancel ? null : now + this.k.disbandCooldownS * 1000 }, now);
       for (const m of await R.membersOf(q, me.corp.id)) {
         fx.push(m.character_id, 'corp');
@@ -496,15 +512,28 @@ export class CorpService {
     });
   }
 
-  /** 冷静期满：钱包余额转给军团长、仓库物品原地转入军团长机库、贡献池清空、成员回到预备役 */
+  /**
+   * 冷静期满：封地全部收回进下一批拍品（M5）、钱包余额转给军团长、仓库物品原地转入军团长机库、贡献池清空、成员回到预备役。
+   * 执行时仍有进行中的出价或玩家建筑（军团长离开势力的强制解散、冷静期里新出价或部署）：推迟 1 小时再试，并通知军团长。
+   */
   async disbandDue(): Promise<number> {
     const due = await R.corpsDueDisband(this.game.db, this.game.now());
     for (const c of due) {
       const fx = new Effects();
+      const post: { fn?: (() => void) | void } = {};
       await this.game.db.tx(async (q) => {
         const now = this.game.now();
         const corp = await R.corpById(q, c.id, true);
         if (!corp) return;
+        const why = this.dissolveHooks.blocker ? await this.dissolveHooks.blocker(q, corp.id) : null;
+        if (why) {
+          await R.updateCorp(q, corp.id, { disband_at: now + DISBAND_RETRY_MS }, now);
+          const text = why === 'hasStructures' ? '还有玩家建筑（先拆除或转让给其他军团）' : '还有进行中的封地竞拍出价';
+          fx.note(corp.leader_id, 'important', `军团「${corp.name}」${text}，解散推迟 1 小时`);
+          fx.push(corp.leader_id, 'corp');
+          return;
+        }
+        if (this.dissolveHooks.onDissolve) post.fn = await this.dissolveHooks.onDissolve(q, corp.id);
         for (const d of WALLET_DIVISIONS) {
           const bal = await balanceOf(q, 'corp', corp.id, d);
           if (bal <= 0) continue;
@@ -529,6 +558,7 @@ export class CorpService {
         await R.updateCorp(q, corp.id, { disbanded_at: now }, now);
       });
       fx.flush(this.game);
+      if (post.fn) post.fn();
     }
     return due.length;
   }

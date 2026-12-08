@@ -1,3 +1,5 @@
+import type { TurretRules } from '../structure/types';
+
 /**
  * M3 舰队与指挥的共享类型（《舰队指挥与战略层设计》第 3～8 章，《舰船装配与战斗设计》5.12、第 7 章，
  * 《数据与协议规格》1.5、2.3、2.4）。消息负载两端共用，字段只追加不改名。
@@ -144,6 +146,8 @@ export interface StrategicFleetView {
   strength: number;
   /** 视野外显示的最后已知时间（UTC 毫秒）；在视野内为 null */
   lastSeenAt: number | null;
+  /** 只在监听站视野里看到：ships、strength 是 ±20% 的估计值（M5） */
+  estimated?: boolean;
 }
 
 export interface StrategicUpdatePayload {
@@ -217,19 +221,22 @@ export interface DefensePlan {
   retreat: 'holdOut' | 'preserve';
   /** 优先保护目标（M3：舰队编号；M5 起可以是星球、建筑） */
   protectFleetIds: number[];
+  /** 挂在本军团封地星球上（M5 工程决定 14；驻军总战力不超过该星球的驻守上限）；没挂为 null */
+  planetId?: number | null;
 }
 
 /**
- * 授权的权限项（《宇宙结构与社交设计》11.3 的 M3 子集：补员生产、建筑操作随船坞和建筑在 M5、M6 加入）。
- * vision 共享视野；viewPlans 查看预案；editPlans 编辑预案；defense 防御指令（驻守、巡逻、撤退、移动）；attack 进攻指令；realtime 实时指挥。
+ * 授权的权限项（《宇宙结构与社交设计》11.3 的子集：补员生产随船坞在 M6 加入）。
+ * vision 共享视野；viewPlans 查看预案；editPlans 编辑预案；defense 防御指令（驻守、巡逻、撤退、移动）；attack 进攻指令；realtime 实时指挥；
+ * structure 建筑操作（M5：替授权人设置其军团建筑的炮台交战规则；开关行星护盾随 M6）。
  */
-export type DelegationPermission = 'vision' | 'viewPlans' | 'editPlans' | 'defense' | 'attack' | 'realtime';
+export type DelegationPermission = 'vision' | 'viewPlans' | 'editPlans' | 'defense' | 'attack' | 'realtime' | 'structure';
 /** 预设模板（11.3）：观察员、守备官（默认推荐）、全权指挥 */
 export type DelegationPreset = 'observer' | 'guard' | 'full';
 export const DELEGATION_PRESETS: Record<DelegationPreset, DelegationPermission[]> = {
   observer: ['vision', 'viewPlans'],
-  guard: ['vision', 'viewPlans', 'editPlans', 'defense', 'realtime'],
-  full: ['vision', 'viewPlans', 'editPlans', 'defense', 'realtime', 'attack'],
+  guard: ['vision', 'viewPlans', 'editPlans', 'defense', 'realtime', 'structure'],
+  full: ['vision', 'viewPlans', 'editPlans', 'defense', 'realtime', 'attack', 'structure'],
 };
 /** 截止时间可选：8 小时、24 小时、7 天，或直到撤销（null） */
 export const DELEGATION_DURATIONS_MS = [8 * 3_600_000, 24 * 3_600_000, 7 * 86_400_000] as const;
@@ -347,6 +354,14 @@ export interface DefensePlanSavePayload {
   reinforceFleetIds: number[];
   retreat: 'holdOut' | 'preserve';
   protectFleetIds: number[];
+  /** 挂到本军团封地星球（M5）：要该星球的直接持有军团的 fief.defense 权限，驻军总战力 ≤ 驻守上限；星球须在 systemId 星系 */
+  planetId?: number | null;
+}
+
+/** DelegationStructureRules（396，M5）：被授权人凭“建筑操作”授权替授权人设置其军团建筑的炮台交战规则 */
+export interface DelegationStructureRulesPayload {
+  structureId: number;
+  turretRules: Partial<TurretRules>;
 }
 
 export interface DefensePlanDeletePayload {

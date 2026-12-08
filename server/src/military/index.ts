@@ -3,6 +3,7 @@ import type {
   DefensePlanSavePayload,
   DelegationGrantPayload,
   DelegationRevokePayload,
+  DelegationStructureRulesPayload,
   CommanderAssignPayload,
   CommanderHirePayload,
   FleetDismissPayload,
@@ -56,6 +57,7 @@ export const reply = <T>(r: Fail | T): Reply =>
  * - 消息 MilitaryQuery 360 ～ HireOffersQuery 369：雇佣、解雇、编制、模板、战术风格；
  * - 指挥官：招募池（MilitaryQuery 带回停靠站的招募池）、雇佣、派遣、解雇、日薪；
  * - 防御预案 DefensePlanSave / Delete / Query，授权 DelegationGrant / Revoke / Query（任务 8）；
+ *   M5 任务 13：预案可挂本军团封地星球（驻守上限校验）、授权“建筑操作”DelegationStructureRules 396；
  * - 每 60 s 收一次到期的日租和日薪（S10，钱不够整支解雇 / 指挥官离开）并给停在船坞的舰队自动补员。
  */
 export function register(game: GameServer): void {
@@ -98,6 +100,11 @@ export function register(game: GameServer): void {
   game.registerHandler(MsgType.DelegationGrant, async (s, p) => reply(await delegation.grant(s.characterId, p as unknown as DelegationGrantPayload)));
   game.registerHandler(MsgType.DelegationRevoke, async (s, p) => reply(await delegation.revoke(s.characterId, (p as unknown as DelegationRevokePayload).delegationId)));
   game.registerHandler(MsgType.DelegationQuery, async (s) => reply(await delegation.overview(s.characterId)), { readOnly: true });
+  // 建筑操作授权（M5 任务 13）：被授权人设置炮台交战规则
+  game.registerHandler(MsgType.DelegationStructureRules, async (s, p) => {
+    const x = p as unknown as DelegationStructureRulesPayload;
+    return reply(await delegation.setStructureRules(s.characterId, Number(x?.structureId), x?.turretRules));
+  });
   game.onBoot('delegationLoad', () => delegation.load());
   game.events.on('daily', () => delegation.load());
 }

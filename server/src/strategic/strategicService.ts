@@ -47,6 +47,17 @@ export interface StrategicHooks {
   friendsOf(charId: number): Promise<number[]>;
   /** 正在进行的战斗（任务 6） */
   battles(): { battleId: number; systemId: number; mode: BattleMode }[];
+  /** 监听站视野（M5 任务 13）：本军团运行中的监听站覆盖的星系和规模误差（±20% 记 0.2） */
+  listening(charId: number): Promise<{ systemIds: number[]; sizeError: number }>;
+}
+
+/** 监听站视野里的规模估计：按舰队和小时固定的 ±sizeError 偏差（同一小时内不跳动） */
+export function estimateSize(value: number, fleetId: number, now: number, sizeError: number): number {
+  if (value <= 0 || sizeError <= 0) return value;
+  let h = (Math.imul(fleetId ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(Math.floor(now / 3_600_000), 0xc2b2ae35)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+  const e = ((h % 2001) / 1000 - 1) * sizeError;
+  return Math.max(1, Math.round(value * (1 + e)));
 }
 
 /**
@@ -69,6 +80,7 @@ export class StrategicService {
       delegated: async () => {},
       friendsOf: async () => [],
       battles: () => [],
+      listening: async () => ({ systemIds: [], sizeError: 0 }),
     };
   }
 
@@ -435,6 +447,7 @@ export class StrategicService {
   /**
    * 某角色在战略地图上能看到的舰队（8.2）：己方和友方（授权双方，共享视野）的舰队都可见；
    * 己方 / 友方舰队所在星系、本人座舰所在星系全星系可见；有侦察常驻指令的舰队另外看到相邻 1 跳。
+   * 本军团监听站覆盖的星系（所在星系及 3 跳，M5）也可见，只在那里看到的舰队规模按 ±20% 估计（estimated）。
    * 视野外见过的舰队显示最后已知位置和时间。
    */
   async visibleFor(charId: number, all?: FleetRow[], squads?: SquadronRow[]): Promise<StrategicUpdatePayload> {
@@ -457,6 +470,8 @@ export class StrategicService {
       seeing.add(f.system_id);
       if (f.orders[0]?.kind === 'scout' && f.status !== 'marching') for (const n of neighborsOf(this.game.map, f.system_id)) seeing.add(n);
     }
+    const listen = await this.hooks.listening(charId);
+    const listened = new Set(listen.systemIds.filter((id) => !seeing.has(id)));
     const now = this.game.now();
     const memory = this.lastSeen.get(charId) ?? new Map<number, StrategicFleetView>();
     this.lastSeen.set(charId, memory);
@@ -469,6 +484,11 @@ export class StrategicService {
         const v = this.view(f, sq, rel);
         memory.set(f.id, { ...v, lastSeenAt: now });
         out.push(v);
+      } else if (listened.has(f.system_id) || (f.next_system_id != null && listened.has(f.next_system_id))) {
+        const v = this.view(f, sq, rel);
+        const est = { ...v, ships: estimateSize(v.ships, f.id, now, listen.sizeError), strength: estimateSize(v.strength, f.id, now, listen.sizeError), estimated: true };
+        memory.set(f.id, { ...est, lastSeenAt: now });
+        out.push(est);
       } else {
         // 视野外：显示最后已知位置，关系按当前的算（授权撤销后不再显示为友方）
         const m = memory.get(f.id);

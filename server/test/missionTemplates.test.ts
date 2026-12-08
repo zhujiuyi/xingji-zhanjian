@@ -108,6 +108,10 @@ describe('M4 任务模板', () => {
     await db.query(`update item set location_type = 'cargo', location_id = $2 where owner_id = $1 and type_key like 'mission_%_kit'`, [p.characterId, ship.id]);
     const [kit] = await db.query<{ id: number }>(`select id from item where owner_id = $1 and type_key like 'mission_%_kit'`, [p.characterId]);
     ok(await M().runTemplate(p.characterId, m.id, (q, t) => deployKit(game, q, t, kit.id)));
+    // M5 任务 13：部署改为太空中静止读条 60 秒，由任务巡视完成
+    expect(await status(m.id)).toBe('active');
+    clock += 60_000;
+    await M().watch!.tick();
     expect(await status(m.id)).toBe('completed');
   });
 

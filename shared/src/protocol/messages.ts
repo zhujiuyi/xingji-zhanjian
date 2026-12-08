@@ -112,6 +112,8 @@ export enum MsgType {
   DelegationGrant = 393,
   DelegationRevoke = 394,
   DelegationQuery = 395,
+  /** 被授权人凭“建筑操作”授权设置炮台交战规则（M5 任务 13，负载 DelegationStructureRulesPayload，military/types） */
+  DelegationStructureRules = 396,
   // 技能与训练点（M4，400～409；负载见 skills/types）
   SkillsQuery = 400,
   SkillInject = 401,

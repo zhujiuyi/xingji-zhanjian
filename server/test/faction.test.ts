@@ -132,7 +132,7 @@ describe('M4 效忠、贡献、爵位、商店', () => {
     expect(rankEvents.filter((e) => e.charId === id).at(-1)).toEqual({ charId: id, faction: 'xuanqiong', from: 1, to: 3 });
     const u = ok(await S().view(id)).unlocks.map((x) => x.text);
     expect(u.some((t) => t.includes('创建军团'))).toBe(true);
-    expect(ok(await S().view(id)).unlocks.find((x) => x.text.includes('竞拍星球封地'))?.later).toBe(true);
+    expect(ok(await S().view(id)).unlocks.find((x) => x.text.includes('竞拍星球封地'))?.later).toBeFalsy();
   });
 
   it('exclusive blueprints are granted by rank only once', async () => {

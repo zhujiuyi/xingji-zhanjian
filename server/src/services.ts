@@ -15,7 +15,8 @@ import { register as registerMissions } from './missions/index';
 import { register as registerExploration } from './exploration/index';
 import { register as registerCorp } from './corp/index';
 import { register as registerSocial } from './social/index';
-import { register as registerTerritory } from './territory/index';
+import { register as registerTerritory, territoryOf } from './territory/index';
+import { militaryOf } from './military/index';
 import { register as registerColony } from './colony/index';
 import { register as registerStructure } from './structure/index';
 import type { FactionKey } from '@xj/shared/config/types';
@@ -152,6 +153,8 @@ export type GameEvents = M2Events & M3Events & M4Events & M5Events;
 /** 依次登记三个 M5 模块（顺序：领地 → 殖民地 → 建筑）。 */
 export function registerTerritoryContent(game: GameServer): void {
   registerTerritory(game);
+  // 防御预案的驻守上限改用星球开发的正式查询（任务 10），公式只写一份
+  militaryOf(game).defense.garrisonCapOf = (planetId) => territoryOf(game).planetDev!.garrisonCap(game.db, planetId);
   registerColony(game);
   registerStructure(game);
 }

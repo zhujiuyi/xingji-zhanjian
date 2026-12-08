@@ -2,6 +2,7 @@ import type { ColonyEditRequest, ColonyQueryRequest, ColonyScanRequest, ColonyTr
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { GameServer, Reply } from '../game';
+import { territoryOf } from '../territory/index';
 import { ColonyService } from './colonyService';
 
 export { ColonyService, STATION_PROCESS_MAX_RUNS, type ColonyHooks, type PlanetLord } from './colonyService';
@@ -41,6 +42,9 @@ const reply = <T>(r: Fail | T): Reply =>
 export function register(game: GameServer): void {
   const s = new ColonyService(game);
   mods.set(game, s);
+  // 任务 10：本星球产业加成改用领地模块的正式查询（拍板 5；领地模块先登记，缺维持物资时为 0）
+  const dev = territoryOf(game).planetDev;
+  if (dev) s.hooks.industryBonus = (q, planetId) => dev.colonyIndustryBonus(q, planetId);
 
   game.registerHandler(
     MsgType.ColonyQuery,

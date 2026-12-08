@@ -95,8 +95,8 @@ export function register(game: GameServer): void {
     return reply(await s.runTemplate(ss.characterId, Number(d?.missionId), (q, t) => deployKit(game, q, t, Number(d?.itemId))));
   });
   game.scheduler.every('missionExpire', MISSION_EXPIRE_EVERY_MS, () => s.expireDue().then(() => undefined));
-  // 任务巡视（M4 任务 12）：刷任务地点、守点范围、护送到站
-  const watch = new MissionWatch(game, { outcome: (c, m, o) => s.applyOutcome(c, m, o), active: () => allActiveTasks(game.db) });
+  // 任务巡视（M4 任务 12）：刷任务地点、守点范围、护送到站；部署读条（M5 任务 13）
+  const watch = new MissionWatch(game, { outcome: (c, m, o) => s.applyOutcome(c, m, o), active: () => allActiveTasks(game.db), run: (c, m, fn) => s.runTemplate(c, m, fn) });
   s.onEnded = (t) => watch.end(t.id);
   s.watch = watch;
   game.scheduler.every('missionWatch', MISSION_WATCH_EVERY_MS, () => watch.tick());

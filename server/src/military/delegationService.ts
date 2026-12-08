@@ -8,7 +8,9 @@ import {
   type StrategicOrderKind,
 } from '@xj/shared/military/types';
 import type { Fail } from '@xj/shared/protocol/errors';
+import type { TurretRules } from '@xj/shared/structure/types';
 import type { GameServer } from '../game';
+import { structurePermsOf, structuresOf } from '../structure/index';
 import {
   activeDelegations,
   characterIdByName,
@@ -105,6 +107,38 @@ export class DelegationService {
     this.game.push(granteeId, ['military']);
     this.game.push(charId, ['military']);
     return this.view(row, names);
+  }
+
+  /**
+   * 建筑操作（M5 任务 13，11.3）：被授权人替授权人设置炮台交战规则。授权人要对该建筑的业主军团有 structure.manage
+   * （军团长或职位权限）；本人有 structure.manage 时直接改。授权对建筑不限舰队范围。改动记日志并通知授权人。
+   */
+  async setStructureRules(by: number, structureId: number, rules: Partial<TurretRules>): Promise<Fail | null> {
+    if (!isInt(structureId)) return { code: 'INVALID_INPUT', params: { field: 'structureId' } };
+    if (!rules || typeof rules !== 'object') return { code: 'INVALID_INPUT', params: { field: 'turretRules' } };
+    const svc = structuresOf(this.game);
+    const row = svc.cache.get(structureId);
+    if (!row) return { code: 'INVALID_INPUT', params: { field: 'structureId' } };
+    const canManage = async (charId: number) => {
+      const p = await structurePermsOf(this.game.db, charId);
+      return !!p && p.corpId === row.owner_corp_id && p.manage;
+    };
+    let owner: number | null = null;
+    if (await canManage(by)) owner = by;
+    else {
+      const grantors = [...new Set(this.effective().filter((r) => r.grantee_id === by && r.permissions.includes('structure')).map((r) => r.grantor_id))];
+      for (const g of grantors) {
+        if (await canManage(g)) {
+          owner = g;
+          break;
+        }
+      }
+    }
+    if (owner == null) return { code: 'NO_PERMISSION', params: { reason: 'structure' } };
+    const r = await svc.setTurretRules(structureId, rules);
+    if (r) return r;
+    await this.record(by, owner, null, `修改了建筑「${row.settings.name || row.type_key}」的炮台交战规则`);
+    return null;
   }
 
   /** 授权人撤销或被授权人放弃：立即生效（11.5）。 */

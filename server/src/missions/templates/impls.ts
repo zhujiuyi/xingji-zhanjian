@@ -1,11 +1,11 @@
 import type { SiteWaveEntry } from '@xj/shared/config/types';
-import { dist } from '@xj/shared/math/vec3';
+import { dist, len, type Vec3 } from '@xj/shared/math/vec3';
 import type { MissionStepView, MissionTemplateKey, MissionTier } from '@xj/shared/missions/types';
 import type { StarMap } from '@xj/shared/world/starMap';
 import { whereIs } from '../../asset/assetService';
 import type { Queryable } from '../../db/db';
 import { createItem } from '../../db/repos/itemRepo';
-import type { ItemRow } from '../../db/rows';
+import type { ItemRow, ShipRow } from '../../db/rows';
 import type { GameServer } from '../../game';
 import { SiteManager } from '../../space/site';
 import type { StarSystem } from '../../space/starSystem';
@@ -176,7 +176,25 @@ TEMPLATE_IMPLS.deliverGoods = {
   onDeliver: (game, q, t) => consumeAt(game, q, t, t.params.item as string, t.params.quantity as number),
 };
 
-// —— 部署：把套件运到目标星系，在太空里部署（M4a 部署立即完成，工程决定 9） ——
+// —— 部署：把套件运到目标星系，在太空里静止读条后部署（M4 工程决定 9 立即完成；M5 工程决定 14 改为读条 60 秒，暂定） ——
+
+/** 部署读条时长（s，暂定 60；可用 missionTemplates.deploy.params.deployReadS 覆盖） */
+export const DEPLOY_READ_S = 60;
+/** 读条期间离开起点超过这么远（m）或速度超过这么快（m/s）算移动，读条中断 */
+const DEPLOY_DRIFT_M = 500;
+const DEPLOY_MAX_SPEED = 5;
+
+/** 读条中的部署（task.progress.deploying） */
+interface Deploying {
+  startedAt: number;
+  itemId: number;
+  pos: Vec3;
+}
+
+export function deployReadS(game: GameServer): number {
+  const v = Number(game.pack.missionTemplates.deploy?.params?.deployReadS);
+  return Number.isFinite(v) && v > 0 ? v : DEPLOY_READ_S;
+}
 
 TEMPLATE_IMPLS.deploy = {
   create(ctx) {
@@ -192,12 +210,18 @@ TEMPLATE_IMPLS.deploy = {
   },
 };
 
-/** 部署（MissionDeploy）：角色在目标星系的太空里、套件在当前舰船货舱 */
-export async function deployKit(game: GameServer, q: Queryable, t: TaskRow, itemId: number): Promise<TemplateOutcome> {
+/** 座舰当前位置和速度：在实时模拟里取实体，否则取库里的位置（速度按 0） */
+function shipMotion(game: GameServer, ship: ShipRow): { pos: Vec3; speed: number } {
+  const live = game.universe.locate(ship.id);
+  if (live) return { pos: { ...live.ship.pos }, speed: len(live.ship.vel) };
+  return { pos: { x: Number(ship.pos_x ?? 0), y: Number(ship.pos_y ?? 0), z: Number(ship.pos_z ?? 0) }, speed: 0 };
+}
+
+/** 角色在目标星系的太空里、套件在当前舰船货舱（itemId 不传：用货舱里的任务套件）；不满足返回错误码 */
+async function deployCheck(q: Queryable, t: TaskRow, itemId: number): Promise<{ ship: ShipRow; kit: ItemRow } | { code: string }> {
   const pos = await whereIs(q, t.character_id);
-  if (pos.docked != null || !pos.ship) return { result: 'none', code: 'MUST_BE_IN_SPACE' };
-  if (pos.ship.system_id !== (t.location?.systemId as number)) return { result: 'none', code: 'INVALID_INPUT' };
-  // itemId 不传：用当前舰船货舱里的任务套件
+  if (pos.docked != null || !pos.ship) return { code: 'MUST_BE_IN_SPACE' };
+  if (pos.ship.system_id !== (t.location?.systemId as number)) return { code: 'INVALID_INPUT' };
   const [it] = itemId
     ? await q.query<ItemRow>(`select * from item where id = $1 and owner_id = $2 and location_type = 'cargo' and location_id = $3 for update`, [itemId, t.character_id, pos.ship.id])
     : await q.query<ItemRow>(`select * from item where type_key = $1 and owner_id = $2 and location_type = 'cargo' and location_id = $3 order by id limit 1 for update`, [
@@ -205,8 +229,30 @@ export async function deployKit(game: GameServer, q: Queryable, t: TaskRow, item
         t.character_id,
         pos.ship.id,
       ]);
-  if (!it || it.type_key !== t.params.kit) return { result: 'none', code: 'INVALID_INPUT' };
-  await game.assets.takeFrom(q, it, 1, 'MISSION_CARGO', null, { type: 'mission', id: t.id });
+  if (!it || it.type_key !== t.params.kit) return { code: 'INVALID_INPUT' };
+  return { ship: pos.ship, kit: it };
+}
+
+/**
+ * 部署（MissionDeploy）：开始读条。角色在目标星系的太空里、套件在当前舰船货舱、舰船静止；
+ * 记下起点和开始时刻，读条满 deployReadS 秒且一直静止时由任务巡视完成（finishDeploy 扣套件）。再次部署重新读条。
+ */
+export async function deployKit(game: GameServer, q: Queryable, t: TaskRow, itemId: number): Promise<TemplateOutcome> {
+  const c = await deployCheck(q, t, itemId);
+  if ('code' in c) return { result: 'none', code: c.code };
+  const m = shipMotion(game, c.ship);
+  if (m.speed > DEPLOY_MAX_SPEED) return { result: 'none', code: 'INVALID_INPUT' };
+  const deploying: Deploying = { startedAt: game.now(), itemId: Number(c.kit.id), pos: m.pos };
+  return { result: 'progress', progress: { deploying }, step: 1 };
+}
+
+/** 读条满：复核位置和套件，扣掉套件，任务完成 */
+export async function finishDeploy(game: GameServer, q: Queryable, t: TaskRow): Promise<TemplateOutcome> {
+  const d = t.progress.deploying as Deploying | null | undefined;
+  if (!d) return { result: 'none' };
+  const c = await deployCheck(q, t, d.itemId);
+  if ('code' in c) return { result: 'progress', progress: { deploying: null }, step: 0 };
+  await game.assets.takeFrom(q, c.kit, 1, 'MISSION_CARGO', null, { type: 'mission', id: t.id });
   game.push(t.character_id, ['inventory']);
   return { result: 'complete' };
 }
@@ -228,7 +274,12 @@ export class MissionWatch {
 
   constructor(
     private readonly game: GameServer,
-    private readonly hooks: { outcome: (charId: number, missionId: number, o: TemplateOutcome) => Promise<unknown>; active: () => Promise<TaskRow[]> },
+    private readonly hooks: {
+      outcome: (charId: number, missionId: number, o: TemplateOutcome) => Promise<unknown>;
+      active: () => Promise<TaskRow[]>;
+      /** 在任务事务里推进（部署读条满时扣套件；M5 任务 13） */
+      run?: (charId: number, missionId: number, fn: (q: Queryable, t: TaskRow) => Promise<TemplateOutcome>) => Promise<unknown>;
+    },
   ) {
     SiteManager.missionHook = (sys, siteId, kind, wave) => {
       const l = [...this.live.values()].find((x) => x.siteId === siteId && x.systemId === sys.layout.systemId);
@@ -278,6 +329,12 @@ export class MissionWatch {
         }
         continue;
       }
+      // 部署读条（M5）：一直在目标星系太空里静止，满时长完成；移动、停靠、离开星系中断
+      if (base === 'deploy') {
+        const d = t.progress.deploying as Deploying | null | undefined;
+        if (d) await this.deployTick(t, d, now);
+        continue;
+      }
       // 护送：到目的站停靠即完成
       if (base === 'escort') {
         if (s?.dockedStationId != null && s.dockedStationId === (t.location?.stationId as number)) await this.hooks.outcome(t.character_id, t.id, { result: 'complete' });
@@ -303,6 +360,19 @@ export class MissionWatch {
         }
       }
     }
+  }
+
+  private async deployTick(t: TaskRow, d: Deploying, now: number): Promise<void> {
+    const pos = await whereIs(this.game.db, t.character_id);
+    const m = pos.ship && pos.docked == null ? shipMotion(this.game, pos.ship) : null;
+    const still = !!m && pos.ship!.system_id === (t.location?.systemId as number) && dist(m.pos, d.pos) <= DEPLOY_DRIFT_M && m.speed <= DEPLOY_MAX_SPEED;
+    if (!still) {
+      await this.hooks.outcome(t.character_id, t.id, { result: 'progress', progress: { deploying: null }, step: 0 });
+      this.game.notify(t.character_id, 'normal', '部署中断：读条期间要在目标星系的太空里保持静止');
+      return;
+    }
+    if (now - d.startedAt < deployReadS(this.game) * 1000) return;
+    if (this.hooks.run) await this.hooks.run(t.character_id, t.id, (q, tt) => finishDeploy(this.game, q, tt));
   }
 
   private spawn(t: TaskRow, sys: StarSystem): void {

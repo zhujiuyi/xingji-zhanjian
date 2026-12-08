@@ -74,8 +74,8 @@ export const CORP_PERMISSIONS: readonly CorpPermission[] = [
   'comm.mail',
 ];
 
-/** M4 还不能生效的权限（封地 M5、建筑 M5/M6、军团宣战 M6），界面显示“后续版本” */
-export const CORP_PERMISSIONS_LATER: readonly CorpPermission[] = ['fief.develop', 'fief.tax', 'fief.defense', 'fleet.build', 'structure.manage', 'structure.fuel', 'diplo.war'];
+/** 还不能生效的权限（舰船建造随船坞、军团宣战 M6），界面显示“后续版本”；fief.*、structure.* 在 M5 开放（M5 工程决定 14） */
+export const CORP_PERMISSIONS_LATER: readonly CorpPermission[] = ['fleet.build', 'diplo.war'];
 
 /** 招募方向标签（8.6） */
 export type CorpTag = 'combat' | 'industry' | 'exploration' | 'trade' | 'nation';

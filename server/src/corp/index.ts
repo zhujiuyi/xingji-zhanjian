@@ -3,6 +3,8 @@ import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { factionOf } from '../faction/index';
 import type { GameServer, Reply } from '../game';
+import { structuresOf } from '../structure/index';
+import { territoryOf, type FiefChange } from '../territory/index';
 import { CorpService } from './corpService';
 
 export { CorpService } from './corpService';
@@ -41,6 +43,19 @@ export function register(game: GameServer): void {
   // 成员税、贡献税（8.4）
   game.incomeTax = (q, charId, amount) => s.taxIncome(q, charId, amount, game.now());
   factionOf(game).service.onGranted = (q, charId, amount) => s.taxContribution(q, charId, amount, game.now());
+  // 解散（M5 任务 13，工程决定 14、8.8）：发起前提“没有进行中的竞拍出价、没有玩家建筑”；执行时封地全部收回进下一批
+  s.dissolveHooks.blocker = async (q, corpId) => {
+    const holding = await territoryOf(game).fiefs.holdingOf(q, corpId);
+    if (holding && holding.leading > 0) return 'activeBids';
+    if ((await structuresOf(game).countOfCorp(q, corpId)) > 0) return 'hasStructures';
+    return null;
+  };
+  s.dissolveHooks.onDissolve = async (q, corpId) => {
+    const fiefs = territoryOf(game).fiefs;
+    const changes: FiefChange[] = [];
+    for (const f of await fiefs.fiefsOfHolder(q, { type: 'corp', id: corpId }, true)) changes.push(await fiefs.releaseFief(q, f.id, 'corpDissolved'));
+    return () => fiefs.publish(changes);
+  };
   // 离开势力自动退团（8.1）
   game.events.on('loyaltyChanged', async ({ charId }) => {
     await s.onLoyaltyChanged(charId);

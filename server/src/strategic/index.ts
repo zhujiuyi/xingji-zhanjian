@@ -1,11 +1,13 @@
 import { STRATEGIC_TICK_MS } from '@xj/shared/formulas/strategic';
 import type { RoutePreviewPayload, StrategicOrderCancelPayload, StrategicOrderSetPayload } from '@xj/shared/military/types';
 import { MsgType } from '@xj/shared/protocol/messages';
+import { memberOf } from '../corp/corpRepo';
 import type { GameServer } from '../game';
 import { militaryOf, reply } from '../military/index';
+import { structuresOf } from '../structure/index';
 import { StrategicService } from './strategicService';
 
-export { StrategicService, type StrategicHooks } from './strategicService';
+export { estimateSize, StrategicService, type StrategicHooks } from './strategicService';
 
 const mods = new WeakMap<GameServer, StrategicService>();
 
@@ -31,6 +33,13 @@ export function register(game: GameServer): void {
   svc.hooks.canCommand = async (by, f, kind) => mil.delegation.canOrder(by, f, kind);
   svc.hooks.friendsOf = async (charId) => mil.delegation.visionFrom(charId);
   svc.hooks.delegated = (by, owner, fleetId, action) => mil.delegation.record(by, owner, fleetId, action);
+  // 监听站视野（M5 任务 13，工程决定 13）：本军团运行中的监听站所在星系及 3 跳对成员可见
+  svc.hooks.listening = async (charId) => {
+    const structures = structuresOf(game);
+    if (!structures.cache.size) return { systemIds: [], sizeError: 0 };
+    const m = await memberOf(game.db, charId);
+    return m ? structures.listeningCoverage(Number(m.corp_id)) : { systemIds: [], sizeError: 0 };
+  };
 
   game.registerHandler(MsgType.StrategicOrderSet, async (s, p) => reply(await svc.setOrders(s.characterId, p as unknown as StrategicOrderSetPayload)));
   game.registerHandler(MsgType.StrategicOrderCancel, async (s, p) => reply(await svc.cancel(s.characterId, (p as unknown as StrategicOrderCancelPayload).fleetIds)));

@@ -70,7 +70,8 @@ describe('M3 防御预案与授权', () => {
     ok(await socialOf(game).edit(a.id, { owner: 'self', targetType: 'character', targetId: b.id, tag: 'friendly' }));
     ok(await socialOf(game).edit(b.id, { owner: 'self', targetType: 'character', targetId: a.id, tag: 'friendly' }));
     const d = ok<Delegation>(await M().delegation.grant(a.id, { granteeName: b.name, preset: 'guard', durationMs: 8 * 3_600_000 }));
-    expect(d.permissions).toEqual(['vision', 'viewPlans', 'editPlans', 'defense', 'realtime']);
+    // M5 任务 13：守备官模板加“建筑操作”
+    expect(d.permissions).toEqual(['vision', 'viewPlans', 'editPlans', 'defense', 'realtime', 'structure']);
     ok(await S().setOrders(b.id, { fleetIds: [f.id], order: { kind: 'move', systemId: next } }));
     expect(isFail(await S().setOrders(b.id, { fleetIds: [f.id], order: { kind: 'attack', systemId: next } }))).toBe(true);
     expect(NpcAi.canCommand(b.id, a.id)).toBe(true);

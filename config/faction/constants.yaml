@@ -33,10 +33,10 @@ rankUnlocks:
   - { rank: 2, text: '创建军团；雇佣 NPC 护卫' }
   - { rank: 2, text: '投靠派系', later: true }
   - { rank: 3, text: '专属巡洋级蓝图；三～四阶代理人' }
-  - { rank: 3, text: '竞拍星球封地', later: true }
+  - { rank: 3, text: '竞拍星球封地' }
   - { rank: 4, text: '雇佣 NPC 中队；专属战巡、战列级蓝图' }
   - { rank: 5, text: '雇佣 NPC 舰队；四～五阶代理人' }
-  - { rank: 5, text: '竞拍星系封地', later: true }
+  - { rank: 5, text: '竞拍星系封地' }
   - { rank: 6, text: '专属旗舰级蓝图' }
   - { rank: 7, text: '雇佣 NPC 大型舰队；专属超级旗舰蓝图' }
   - { rank: 7, text: '竞拍星域封地；势力议会席位', later: true }
