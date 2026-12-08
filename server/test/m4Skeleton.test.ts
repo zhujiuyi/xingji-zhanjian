@@ -119,7 +119,8 @@ describe('M4 骨架', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(online).toEqual([p.characterId]);
     g.game.sendTo(p.characterId, MsgType.MissionUpdate, { removed: [1] });
-    const f = await c.waitFor((x) => x.type === MsgType.MissionUpdate);
+    // 上线时教程“苏醒”会先推一次真实的 MissionUpdate（任务 14），这里等测试自己发的那条
+    const f = await c.waitFor((x) => x.type === MsgType.MissionUpdate && (x.payload as { removed?: unknown }).removed != null);
     expect(f.payload).toEqual({ removed: [1] });
 
     // M4 事件可以收发

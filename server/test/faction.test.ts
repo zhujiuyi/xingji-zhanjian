@@ -89,7 +89,8 @@ describe('M4 效忠、贡献、爵位、商店', () => {
     expect(view.next).toEqual({ rank: 1, name: '公民', threshold: 1000 });
     expect(view.donation).toEqual({ weekUsed: 0, weekCap: 500 });
     const l = await c.request(MsgType.ContributionLedgerQuery, {});
-    expect((l.payload as ContributionLedgerPage).entries).toEqual([]);
+    // 上线即完成教程第 1 步“苏醒”（任务 14），只有这一条教程贡献
+    expect((l.payload as ContributionLedgerPage).entries.map((e) => [e.source, e.deltaCumulative])).toEqual([['tutorial', pack.tutorial![0].contribution]]);
     c.close();
     await F().idle();
     const [after] = await db.query<{ loyalty: string | null; loyalty_changed_at: number | null }>(
