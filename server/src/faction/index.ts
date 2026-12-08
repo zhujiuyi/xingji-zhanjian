@@ -14,6 +14,7 @@ import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { Queryable } from '../db/db';
 import type { GameServer, Reply } from '../game';
+import { skillsOf } from '../skills/index';
 import { FactionService } from './factionService';
 
 export { checkContributionLedger, type ContributionAuditAlert } from './audit';
@@ -99,6 +100,8 @@ export function register(game: GameServer): void {
     idle: () => s.idle(),
   };
   mods.set(game, api);
+  // 技能的爵位查询（路线技能要效忠该势力且爵位够）：只认当前效忠势力的爵位，冻结的旧势力爵位不算
+  skillsOf(game).setRankLookup(async (q, c, faction) => ((await s.loyaltyOf(c, q)) === faction ? s.rankOf(c, q) : -1));
 
   game.registerHandler(MsgType.FactionQuery, async (ss) => reply(await s.view(ss.characterId)), { readOnly: true });
   game.registerHandler(
