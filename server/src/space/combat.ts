@@ -168,7 +168,7 @@ export function destroyShip(sys: StarSystem, ship: ShipEntity, killer: ShipEntit
   if (ship.destroyed) return;
   ship.destroyed = true;
   sys.events.push({ kind: 'explode', id: ship.id });
-  if (ship.bounty > 0 && killer?.owner) {
+  if (ship.bounty > 0 && killer?.owner != null) {
     const owner = killer.owner;
     sys.wallets.set(owner, (sys.wallets.get(owner) ?? 0) + ship.bounty);
     const playerShip = sys.ships().find((s) => s.owner === owner && s.isPlayerShip);

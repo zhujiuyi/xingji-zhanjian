@@ -49,7 +49,7 @@ describe('M0 验收', () => {
     ] as const) {
       sys.ai.createSquadron(sys, {
         name,
-        owner: 'p1',
+        owner: 1,
         side: 'player',
         fitting: fit,
         count,
@@ -66,7 +66,7 @@ describe('M0 验收', () => {
       if (t && !me.locks.some((l) => l.targetId === t.id)) sys.lock(me.id, t.id);
       if (me.activeTarget != null) {
         for (const m of me.modules) if (!m.active && m.type.slotType === 'weapon') sys.activateModule(me.id, m.slot);
-        if (i % 10 === 0) sys.ai.quickOrder(sys, 'p1', 'focusMyTarget');
+        if (i % 10 === 0) sys.ai.quickOrder(sys, 1, 'focusMyTarget');
         if (me.cmd.kind !== 'orbit') sys.issueMove(me.id, { kind: 'orbit', target: me.activeTarget, radius: 5_000 });
       }
       const r = sys.step(1);
@@ -75,6 +75,6 @@ describe('M0 验收', () => {
       expect(sys.ship(me.id)).toBeDefined(); // 座舰不应被击毁
     }
     expect(cleared).toBe(8_400);
-    expect(sys.wallets.get('p1')).toBe(8_400);
+    expect(sys.wallets.get(1)).toBe(8_400);
   });
 });

@@ -19,7 +19,7 @@ function hostiles(sys: StarSystem, count: number, dx: number, npcKey = 'npc_raid
   });
 }
 
-function wingmen(sys: StarSystem, owner: string, leaderId: number) {
+function wingmen(sys: StarSystem, owner: number, leaderId: number) {
   const a = sys.ai.createSquadron(sys, {
     name: '中队甲',
     owner,
@@ -57,13 +57,13 @@ describe('npc ai', () => {
   it('focus fire order switches all wingmen target', () => {
     const sys = makeSystem();
     const me = spawnPlayer(sys);
-    const squads = wingmen(sys, 'p1', me.id);
+    const squads = wingmen(sys, 1, me.id);
     const h = hostiles(sys, 2, 8_000);
     const targetId = h.shipIds[1];
     sys.lock(me.id, targetId);
     run(sys, 4);
     sys.setActiveTarget(me.id, targetId);
-    expect(sys.ai.quickOrder(sys, 'p1', 'focusMyTarget')).toBeNull();
+    expect(sys.ai.quickOrder(sys, 1, 'focusMyTarget')).toBeNull();
     run(sys, 1);
     for (const sq of squads) {
       for (const id of sq.shipIds) expect(sq.assign.get(id)).toBe(targetId);
@@ -73,7 +73,7 @@ describe('npc ai', () => {
   it('follow me keeps wingmen near player', () => {
     const sys = makeSystem();
     const me = spawnPlayer(sys);
-    const squads = wingmen(sys, 'p1', me.id);
+    const squads = wingmen(sys, 1, me.id);
     sys.setSpeed(me.id, 0.3);
     sys.issueMove(me.id, { kind: 'direction', dir: { x: 0, y: 0, z: 1 } });
     run(sys, 90);
@@ -87,7 +87,7 @@ describe('npc ai', () => {
     spawnPlayer(sys, 'fit_spear_std', offset(-50_000));
     const mine = sys.ai.createSquadron(sys, {
       name: '长戟中队',
-      owner: 'p1',
+      owner: 1,
       side: 'player',
       fitting: 'fit_longji_std',
       count: 3,
@@ -113,8 +113,8 @@ describe('npc ai', () => {
   it('only owner can order squadrons', () => {
     const sys = makeSystem();
     const me = spawnPlayer(sys);
-    const [a] = wingmen(sys, 'p1', me.id);
-    expect(sys.ai.order(sys, 'p2', [a.id], { kind: 'retreat' })?.code).toBe('NO_PERMISSION');
+    const [a] = wingmen(sys, 1, me.id);
+    expect(sys.ai.order(sys, 2, [a.id], { kind: 'retreat' })?.code).toBe('NO_PERMISSION');
   });
 });
 
@@ -122,7 +122,7 @@ describe('follow across warp', () => {
   it('wingmen warp after the player', () => {
     const sys = makeSystem();
     const me = spawnPlayer(sys);
-    const squads = wingmen(sys, 'p1', me.id);
+    const squads = wingmen(sys, 1, me.id);
     const planet = [...sys.entities.values()].find((e) => e.name === '砺锋 III')!;
     sys.issueMove(me.id, { kind: 'warp', target: planet.id, landing: 0 });
     run(sys, 150);

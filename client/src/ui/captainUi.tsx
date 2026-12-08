@@ -364,7 +364,7 @@ export function SystemInfo() {
 /** 舰队快捷栏（2.4）：集火我的目标（G）、跟随我（Shift + G）、全体撤退（二次确认）。 */
 export function FleetQuickBar() {
   useUi((s) => s.tick);
-  const squads = useUi((s) => s.squadrons).filter((q) => q.owner === world.playerName);
+  const squads = useUi((s) => s.squadrons).filter((q) => q.owner != null && q.owner === world.myCharId);
   const [confirm, setConfirm] = useState(false);
   if (!squads.length) return null;
   const ORDER: Record<string, string> = { idle: '待命', follow: '跟随', attack: '攻击', moveTo: '移动', retreat: '撤退' };

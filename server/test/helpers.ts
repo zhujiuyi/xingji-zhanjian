@@ -24,7 +24,7 @@ export function makeSystem(rng: () => number = seededRng(1)): StarSystem {
 export const origin = (): Vec3 => ({ ...LIFENG.spawn });
 export const offset = (dx: number, dy = 0, dz = 0): Vec3 => add(origin(), { x: dx, y: dy, z: dz });
 
-export function spawnPlayer(sys: StarSystem, fitting = 'fit_spear_std', pos = origin(), owner = 'p1') {
+export function spawnPlayer(sys: StarSystem, fitting = 'fit_spear_std', pos = origin(), owner = 1) {
   return sys.spawnShip({ fitting, side: 'player', owner, isPlayerShip: true, pos });
 }
 

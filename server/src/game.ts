@@ -47,6 +47,16 @@ export class GameServer {
   readonly sessions = new Map<string, PlayerSession>();
   /** 玩家名 → 座舰编号 */
   readonly playerShips = new Map<string, number>();
+  /** M0 过渡：玩家名 → 数字编号（任务 8 改用角色编号） */
+  private readonly nameIds = new Map<string, number>();
+  private oid(name: string): number {
+    let id = this.nameIds.get(name);
+    if (id == null) {
+      id = this.nameIds.size + 1;
+      this.nameIds.set(name, id);
+    }
+    return id;
+  }
   readonly stepTimes: number[] = [];
   private http!: Server;
   private wss!: WebSocketServer;
@@ -166,7 +176,7 @@ export class GameServer {
       systemName: LIFENG.name,
       skybox: LIFENG.skybox,
       time: this.sys.time,
-      entities: visible.map((e) => this.sys.snapshot(e, s.name)),
+      entities: visible.map((e) => this.sys.snapshot(e, this.oid(s.name))),
     });
     s.send(MsgType.ShipState, this.shipState(ship));
     s.send(MsgType.SquadronState, { squadrons: this.sys.ai.info() });
@@ -179,13 +189,13 @@ export class GameServer {
       y: LIFENG.spawn.y + (r() - 0.5) * 1_000,
       z: LIFENG.spawn.z + (r() - 0.5) * 8_000,
     };
-    const ship = this.sys.spawnShip({ fitting, side: 'player', owner: name, isPlayerShip: true, pos, name });
+    const ship = this.sys.spawnShip({ fitting, side: 'player', owner: this.oid(name), isPlayerShip: true, pos, name });
     this.playerShips.set(name, ship.id);
-    const mine = [...this.sys.ai.squadrons.values()].filter((q) => q.owner === name);
+    const mine = [...this.sys.ai.squadrons.values()].filter((q) => q.owner === this.oid(name));
     if (mine.length === 0) {
       this.sys.ai.createSquadron(this.sys, {
         name: '斧钺中队',
-        owner: name,
+        owner: this.oid(name),
         side: 'player',
         fitting: 'fit_axe_std',
         count: 2,
@@ -194,7 +204,7 @@ export class GameServer {
       });
       this.sys.ai.createSquadron(this.sys, {
         name: '长戟中队',
-        owner: name,
+        owner: this.oid(name),
         side: 'player',
         fitting: 'fit_longji_std',
         count: 1,
@@ -242,7 +252,7 @@ export class GameServer {
         doneAt: l.doneAt,
       })),
       activeTarget: ship.activeTarget,
-      wallet: this.sys.wallets.get(ship.owner ?? '') ?? 0,
+      wallet: this.sys.wallets.get(ship.owner ?? -1) ?? 0,
       maxLocks: maxLocksOf(ship),
     };
   }
@@ -284,15 +294,15 @@ export class GameServer {
       case MsgType.ModuleDeactivate:
         return needShip() ?? sys.deactivateModule(ship!.id, num('slot'));
       case MsgType.FleetQuickOrder:
-        return sys.ai.quickOrder(sys, s.name, (p as unknown as FleetQuickOrderPayload).kind);
+        return sys.ai.quickOrder(sys, this.oid(s.name), (p as unknown as FleetQuickOrderPayload).kind);
       case MsgType.CommandOrder: {
         const c = p as unknown as CommandOrderPayload;
         if (!Array.isArray(c.squadronIds) || !c.order) return { code: 'INVALID_INPUT' };
-        return sys.ai.order(sys, s.name, c.squadronIds, c.order);
+        return sys.ai.order(sys, this.oid(s.name), c.squadronIds, c.order);
       }
       case MsgType.SquadronStance: {
         const c = p as unknown as SquadronStancePayload;
-        return sys.ai.setAttitude(s.name, c.squadronIds, c.attitude);
+        return sys.ai.setAttitude(this.oid(s.name), c.squadronIds, c.attitude);
       }
       case MsgType.DevCommand:
         return this.dev(s.name, ship, p as unknown as DevCommandPayload);
@@ -386,7 +396,7 @@ export class GameServer {
     const spawned = [...visible].filter((id) => !s.known.has(id));
     const gone = [...s.known].filter((id) => !visible.has(id));
     if (spawned.length) {
-      s.send(MsgType.EntitySpawn, { entities: spawned.map((id) => this.sys.snapshot(this.sys.get(id)!, s.name)) });
+      s.send(MsgType.EntitySpawn, { entities: spawned.map((id) => this.sys.snapshot(this.sys.get(id)!, this.oid(s.name))) });
     }
     for (const id of spawned) s.known.add(id);
     // 先发战斗事件再发消失，客户端播放爆炸时还能找到被击毁的舰船位置

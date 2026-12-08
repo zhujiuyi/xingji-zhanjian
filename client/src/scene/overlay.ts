@@ -29,7 +29,7 @@ export interface OverlayInput {
   squadrons: SquadronInfo[];
   cmdSelection: number[];
   box: { x0: number; y0: number; x1: number; y1: number } | null;
-  playerName: string;
+  myCharId: number | null;
 }
 
 /**
@@ -196,7 +196,7 @@ export class Overlay {
       c = scale(c, 1 / ships.length);
       const p = scene.project(c, w, h);
       if (!p) continue;
-      const own = sq.owner === o.playerName;
+      const own = sq.owner != null && sq.owner === o.myCharId;
       const color = own ? STANDING_COLOR.own : sq.side === 'unflagged' ? STANDING_COLOR.hostile : STANDING_COLOR.player;
       const sel = o.cmdSelection.includes(sq.id);
       this.squadMarkers.push({ id: sq.id, x: p.x, y: p.y, own, shipType: sq.shipType });

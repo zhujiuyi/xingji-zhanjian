@@ -116,7 +116,7 @@ export interface EntitySnapshot {
   radius: number;
   /** 贴图或模型名（素材文件名，不含扩展名）。 */
   visual: string;
-  owner: string | null;
+  owner: number | null;
   standing: Standing;
   squadronId?: number;
   motion: EntityMotion;
@@ -180,7 +180,7 @@ export type Attitude = 'aggressive' | 'balanced' | 'cautious';
 export interface SquadronInfo {
   id: number;
   name: string;
-  owner: string | null;
+  owner: number | null;
   side: 'player' | 'unflagged';
   shipType: string;
   shipIds: number[];

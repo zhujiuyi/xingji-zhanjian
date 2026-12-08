@@ -109,7 +109,7 @@ describe('network', () => {
     expect((w2.payload as { shipId: number }).shipId).toBe((w1.payload as { shipId: number }).shipId);
     await new Promise((r) => setTimeout(r, 100));
     expect(a.closed).toBe(true);
-    expect(game!.sys.ships().filter((s) => s.owner === '丁' && s.isPlayerShip)).toHaveLength(1);
+    expect(game!.sys.ships().filter((s) => s.owner === 1 && s.isPlayerShip)).toHaveLength(1);
     b.ws.close();
   });
 

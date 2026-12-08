@@ -19,7 +19,7 @@ import {
 export interface Squadron {
   id: number;
   name: string;
-  owner: string | null;
+  owner: number | null;
   side: Side;
   shipType: string;
   shipIds: number[];
@@ -54,7 +54,7 @@ export class NpcAi implements AiHooks {
     sys: StarSystem,
     o: {
       name: string;
-      owner: string | null;
+      owner: number | null;
       side: Side;
       fitting: string;
       count: number;
@@ -105,7 +105,7 @@ export class NpcAi implements AiHooks {
   }
 
   /** 玩家对自己的中队下令（立即生效）。 */
-  order(sys: StarSystem, owner: string, ids: number[], order: SquadronOrder): Fail | null {
+  order(sys: StarSystem, owner: number, ids: number[], order: SquadronOrder): Fail | null {
     const list = ids.map((i) => this.squadrons.get(i));
     if (list.length === 0 || list.some((s) => !s || s.owner !== owner)) return { code: 'NO_PERMISSION' };
     if (order.kind === 'attack' && !sys.ship(order.targetId)) return { code: 'ILLEGAL_TARGET' };
@@ -117,7 +117,7 @@ export class NpcAi implements AiHooks {
     return null;
   }
 
-  setAttitude(owner: string, ids: number[], attitude: Attitude): Fail | null {
+  setAttitude(owner: number, ids: number[], attitude: Attitude): Fail | null {
     const list = ids.map((i) => this.squadrons.get(i));
     if (list.length === 0 || list.some((s) => !s || s.owner !== owner)) return { code: 'NO_PERMISSION' };
     for (const s of list as Squadron[]) s.attitude = attitude;
@@ -125,7 +125,7 @@ export class NpcAi implements AiHooks {
   }
 
   /** 舰长视角快捷指令（《操作与界面设计》2.4）：集火我的目标、跟随我、全体撤退。 */
-  quickOrder(sys: StarSystem, owner: string, kind: 'focusMyTarget' | 'followMe' | 'retreat'): Fail | null {
+  quickOrder(sys: StarSystem, owner: number, kind: 'focusMyTarget' | 'followMe' | 'retreat'): Fail | null {
     const me = sys.ships().find((s) => s.owner === owner && s.isPlayerShip);
     if (!me) return { code: 'MUST_BE_IN_SPACE' };
     const ids = [...this.squadrons.values()].filter((s) => s.owner === owner).map((s) => s.id);

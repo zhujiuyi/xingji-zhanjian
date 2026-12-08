@@ -72,8 +72,8 @@ export interface PendingMissile {
 export interface ShipEntity extends BaseEntity {
   kind: 'ship';
   side: Side;
-  /** 玩家名（玩家的座舰和僚舰），NPC 敌人为 null */
-  owner: string | null;
+  /** 角色编号（玩家的座舰和僚舰），NPC 为 null */
+  owner: number | null;
   isPlayerShip: boolean;
   npcKey: string | null;
   bounty: number;

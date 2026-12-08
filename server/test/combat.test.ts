@@ -108,7 +108,7 @@ describe('modules and damage', () => {
     sys.activateModule(me.id, 0);
     const r = sys.step(1);
     expect(r.combat).toContainEqual({ kind: 'bounty', shipId: me.id, amount: 600 });
-    expect(sys.wallets.get('p1')).toBe(600);
+    expect(sys.wallets.get(1)).toBe(600);
   });
 
   it('cannot activate weapon without lock', () => {

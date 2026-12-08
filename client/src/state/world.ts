@@ -37,6 +37,8 @@ export class World {
   systemName = '';
   skybox = '';
   playerName = '';
+  /** 自己的角色编号（舰船和中队的 owner） */
+  myCharId: number | null = null;
   private readonly combatListeners: CombatListener[] = [];
   private readonly entityListeners: EntityListener[] = [];
 
@@ -65,6 +67,7 @@ export class World {
   }
 
   spawn(s: EntitySnapshot): void {
+    if (s.standing === 'self' && s.owner != null) this.myCharId = s.owner;
     const existing = this.entities.get(s.id);
     if (existing) {
       existing.snap = s;

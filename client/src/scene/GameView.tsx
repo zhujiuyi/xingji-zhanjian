@@ -100,7 +100,7 @@ export function GameView() {
         squadrons: ui.squadrons,
         cmdSelection: ui.cmdSelection,
         box,
-        playerName: world.playerName,
+        myCharId: world.myCharId,
       });
       frames++;
       workMs += performance.now() - now;

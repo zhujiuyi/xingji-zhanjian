@@ -31,6 +31,6 @@ describe('anomaly site', () => {
       cleared = r.combat.find((e) => e.kind === 'siteCleared') as { bountyTotal: number } | undefined;
     }
     expect(cleared?.bountyTotal).toBe(8_400);
-    expect(sys.wallets.get('p1')).toBe(8_400);
+    expect(sys.wallets.get(1)).toBe(8_400);
   });
 });

@@ -24,7 +24,7 @@ import { SiteManager } from './site';
 export interface SpawnShipOptions {
   fitting: string;
   side: Side;
-  owner: string | null;
+  owner: number | null;
   isPlayerShip: boolean;
   pos: Vec3;
   npcKey?: string | null;
@@ -59,7 +59,7 @@ export class StarSystem {
   /** NPC AI、异常空间等挂在这里，每步调用（任务 7、8） */
   readonly hooks: AiHooks[] = [];
   /** 玩家钱包（M0 只在内存里） */
-  readonly wallets = new Map<string, number>();
+  readonly wallets = new Map<number, number>();
   /** NPC 中队和单舰 AI */
   readonly ai = new NpcAi();
   /** 异常空间 */
@@ -232,15 +232,15 @@ export class StarSystem {
   }
 
   /** 关系：从观察者（玩家名）看某实体。 */
-  standingOf(e: Entity, viewer: string | null): Standing {
+  standingOf(e: Entity, viewer: number | null): Standing {
     if (!isShip(e)) return 'neutral';
-    if (viewer && e.owner === viewer) return e.isPlayerShip ? 'self' : 'own';
+    if (viewer != null && e.owner === viewer) return e.isPlayerShip ? 'self' : 'own';
     if (e.side === 'unflagged') return 'hostile';
-    if (e.owner && e.isPlayerShip) return 'player';
+    if (e.owner != null && e.isPlayerShip) return 'player';
     return 'neutral';
   }
 
-  snapshot(e: Entity, viewer: string | null): EntitySnapshot {
+  snapshot(e: Entity, viewer: number | null): EntitySnapshot {
     const s: EntitySnapshot = {
       id: e.id,
       kind: e.kind,

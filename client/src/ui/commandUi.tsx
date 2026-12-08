@@ -8,7 +8,7 @@ const pack = loadConfigPack();
 const ORDER: Record<string, string> = { idle: '待命', follow: '跟随', attack: '攻击', moveTo: '移动', retreat: '撤退' };
 const ATT: Record<Attitude, string> = { aggressive: '激进', balanced: '均衡', cautious: '保守' };
 
-function sideHp(owner: (s: { owner: string | null; side: string }) => boolean) {
+function sideHp(owner: (s: { owner: number | null; side: string }) => boolean) {
   let hp = 0;
   let ships = 0;
   for (const sq of useUi.getState().squadrons) {
@@ -47,7 +47,7 @@ export function BattleBar() {
 /** 左侧中队列表：单击选中，双击选中并把镜头移过去。 */
 export function SquadList({ onFocus }: { onFocus: (ids: number[]) => void }) {
   useUi((s) => s.tick);
-  const squads = useUi((s) => s.squadrons).filter((q) => q.owner === world.playerName);
+  const squads = useUi((s) => s.squadrons).filter((q) => q.owner != null && q.owner === world.myCharId);
   const sel = useUi((s) => s.cmdSelection);
   const groups = useUi((s) => s.groups);
   const groupOf = (id: number) =>
