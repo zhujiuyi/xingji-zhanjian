@@ -39,6 +39,8 @@ interface SignalRow {
   pos_z: number;
   site_key: string;
   expires_at: number;
+  /** 任务专用信号（只对这个角色可见，M4 任务 12） */
+  owner_character_id: number | null;
 }
 
 interface ContainerState {
@@ -118,7 +120,8 @@ export class ExplorationService {
   /** 补足一个星系的信号（到期的删除），返回当前信号 */
   async ensureSignals(q: Queryable, systemId: number, now: number): Promise<SignalRow[]> {
     await q.query(`delete from signal where system_id = $1 and expires_at <= $2`, [systemId, now]);
-    const have = await q.query<SignalRow>(`select * from signal where system_id = $1 order by id`, [systemId]);
+    const all = await q.query<SignalRow>(`select * from signal where system_id = $1 order by id`, [systemId]);
+    const have = all.filter((r) => r.owner_character_id == null);
     const area = this.k.perSystem[this.areaOf(systemId)];
     const rng = rngOf(systemId * 131 + Math.floor(now / 3_600_000));
     const target = area.min + Math.floor(rng() * (area.max - area.min + 1));
@@ -136,8 +139,26 @@ export class ExplorationService {
         [systemId, code, tpl.kind, tier, tpl.band, this.k.hiddennessByTier[tier - 1] ?? 5, pos.x, pos.y, pos.z, tpl.key, Math.round(now + life), now],
       );
       have.push(r);
+      all.push(r);
     }
-    return have;
+    return all;
+  }
+
+  /** 任务信号（侦测、取回）：在指定星系放一个只对某角色可见的信号，返回信号编号 */
+  async plantSignal(q: Queryable, systemId: number, siteKey: string, ownerId: number, now: number, expiresAt: number): Promise<number> {
+    const tpl = this.game.pack.explorationSites[siteKey];
+    const rng = rngOf(ownerId * 31 + Math.floor(now / 1000));
+    const pos = this.randomPos(systemId, rng);
+    const [r] = await q.query<{ id: number }>(
+      `insert into signal (system_id, code, kind, tier, band, hiddenness, pos_x, pos_y, pos_z, site_key, owner_character_id, expires_at, created_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
+      [systemId, `TSK-${100 + Math.floor(rng() * 900)}`, tpl.kind, tpl.tier, tpl.band, this.k.hiddennessByTier[tpl.tier - 1] ?? 5, pos.x, pos.y, pos.z, siteKey, ownerId, expiresAt, now],
+    );
+    return Number(r.id);
+  }
+
+  /** 某角色能看到的信号（公共的 + 自己的任务信号） */
+  private visible(rows: SignalRow[], charId: number): SignalRow[] {
+    return rows.filter((r) => r.owner_character_id == null || Number(r.owner_character_id) === charId);
   }
 
   /** 星系里的一个随机位置：随机行星附近 0.5～3 AU */
@@ -185,7 +206,7 @@ export class ExplorationService {
     const key = `sys:${charId}`;
     if ((this.cooldown.get(key) ?? 0) > now) return { code: 'ON_COOLDOWN', params: { until: this.cooldown.get(key) } };
     this.cooldown.set(key, now + (this.k.scan.systemDurationS + this.k.scan.systemCooldownS) * 1000);
-    const rows = await this.game.db.tx((q) => this.ensureSignals(q, h.sys.layout.systemId, now));
+    const rows = this.visible(await this.game.db.tx((q) => this.ensureSignals(q, h.sys.layout.systemId, now)), charId);
     const mine = this.known.get(charId) ?? new Map<number, number>();
     this.known.set(charId, mine);
     const signals = rows.map((s) => {
@@ -285,7 +306,7 @@ export class ExplorationService {
     const P = await this.strengthOf(charId);
     const mine = this.known.get(charId) ?? new Map<number, number>();
     this.known.set(charId, mine);
-    const rows = await this.game.db.tx((q) => this.ensureSignals(q, h.sys.layout.systemId, now));
+    const rows = this.visible(await this.game.db.tx((q) => this.ensureSignals(q, h.sys.layout.systemId, now)), charId);
     const rng = rngOf(charId * 997 + Math.floor(now / 1000));
     const signals: SignalView[] = [];
     for (const s of rows) {
@@ -394,7 +415,7 @@ export class ExplorationService {
     const systemId = s?.shipId != null ? this.game.universe.locate(s.shipId)?.sys.layout.systemId : undefined;
     if (systemId == null) return { code: 'MUST_BE_IN_SPACE' };
     const now = this.game.now();
-    const rows = await this.game.db.tx((q) => this.ensureSignals(q, systemId, now));
+    const rows = this.visible(await this.game.db.tx((q) => this.ensureSignals(q, systemId, now)), charId);
     const mine = this.known.get(charId) ?? new Map<number, number>();
     const cur = this.probes.get(charId);
     return {
