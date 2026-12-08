@@ -1,0 +1,86 @@
+# 星图生成参数（《宇宙结构与社交设计》1.1、1.2、2.2、2.4、4.2、4.3、5.1、6.3；M1 计划任务 2）。
+# 星图只生成一次：`npm run gen:map -- --seed N` 从 N 起找第一个通过 6.3 校验的种子，
+# 把结果写进 universe.json 并回写下面的 seed。此后 universe.json 是权威数据。
+
+# 通过校验的种子（gen:map 自动回写）
+seed: 14
+# 从起始种子往后最多试多少个
+maxAttempts: 500
+
+universe:
+  regions: 37
+  systems: 277
+  # 星球总数（1.1，约 1,450～1,500）
+  planetTotal: [1450, 1500]
+  # 地图直径（跳，1.1）
+  diameter: [26, 34]
+  # Z 坐标范围 ±ly（1.1）
+  zRange: 8
+  # 星系最小间距（ly，XY 投影，6.1 第 3 步）
+  minSpacing: 4
+  # 星门两端星系距离（ly，三维，4.1）
+  gateLength: [4, 10]
+  # 每个星系星门上限（4.2）
+  maxGates: 5
+  # 星域内连门时单星系上限（6.1 第 4 步）
+  intraMaxGates: 4
+  # 星域内部平均星门数（4.2）：边数 = round(平均星门数 ÷ 2 × 星系数)
+  intraAvgGates: 2.4
+  # 无主区四个扇区资源总值相对平均值的偏差上限（6.2、6.3）
+  wildResourceTolerance: 0.1
+  # 无主星系出现独立空间站的概率（2.2，约 10%）
+  independentStationChance: 0.1
+
+# 星系内容（2.2）。区间为 [下限, 上限]；gates 是 2.2 的星门数区间（4.2 的硬上限见 universe.maxGates）
+content:
+  newbie: { planets: [6, 6], belts: [3, 3], stations: 3, gates: [1, 1] }
+  capital: { planets: [7, 7], belts: [2, 2], stations: 4, gates: [3, 4] }
+  core: { planets: [5, 6], belts: [2, 2], stations: 2, gates: [2, 4] }
+  fief: { planets: [4, 6], belts: [1, 3], stations: 1, regionCapitalStations: 2, gates: [2, 4] }
+  hub: { planets: [4, 4], belts: [1, 1], stations: 3, gates: [4, 4] }
+  outpost: { planets: [3, 3], belts: [1, 1], stations: 1, gates: [2, 2] }
+  wild: { planets: [3, 8], belts: [2, 4], stations: 0, gates: [1, 4] }
+
+# 单个象限的星域连接（4.2）：[星域 A, 星域 B, 星门数, 咽喉类型]。
+# B 前缀 next. 表示顺时针下一象限的星域。核心 ↔ 外关的通商门固定从首都连出。
+links:
+  - [core, outpost, 1, trade]
+  - [core, heartland, 2, none]
+  - [core, cwBorder, 1, none]
+  - [core, ccwBorder, 1, none]
+  - [heartland, frontier, 2, none]
+  - [heartland, cwBorder, 1, none]
+  - [heartland, ccwBorder, 1, none]
+  - [frontier, cwBorder, 1, none]
+  - [frontier, ccwBorder, 1, none]
+  - [cwBorder, next.ccwBorder, 2, border]
+  - [frontier, nearA, 1, frontier]
+  - [frontier, nearB, 1, frontier]
+  - [cwBorder, nearA, 1, frontier]
+  - [ccwBorder, nearB, 1, frontier]
+  - [nearA, deepA, 2, none]
+  - [nearB, deepB, 2, none]
+  - [deepA, deepB, 2, none]
+  - [nearA, next.nearB, 1, wildRing]
+  - [deepA, next.deepB, 1, wildRing]
+
+# 咽喉门全图数量（4.3）
+choke: { trade: 4, border: 8, frontier: 16, wildRing: 8, newbie: 4 }
+
+# 安全值（5.1）
+security:
+  newbie: 1.0
+  wanxiang: 1.0
+  capital: 1.0
+  core: 0.9
+  fiefAdjacentCore: 0.4
+  fiefTwoJumps: 0.3
+  fiefFar: 0.2
+  wild: 0.0
+
+# 星系内尺度（2.4）
+layout:
+  innerOrbitAU: [0.3, 1]
+  outerOrbitAU: [15, 40]
+  gateDistanceAU: [15, 50]
+  stationOffsetKm: [50, 200]

@@ -13,6 +13,7 @@
     "test": "npm run build:config && vitest run",
     "typecheck": "npm run build:config && tsc -p shared --noEmit && tsc -p server --noEmit && tsc -p client --noEmit && tsc -p tools --noEmit",
     "build:config": "npm run build-config -w tools",
+    "gen:map": "tsx tools/src/genMap.ts",
     "import:assets": "npm run import-assets -w tools"
   },
   "devDependencies": {

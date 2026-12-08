@@ -1,0 +1,10 @@
+# 名称覆盖表（《宇宙结构与社交设计》6.5）：手工命名优先于程序生成。
+# 势力：coreRegion 核心星域、capital 首都星系、newbie 新手星系；
+# landmarks 依次给核心星域里除首都、新手外的前几个星系（按模板顺序）。
+# 诺摩斯的星球编号取名字里空格前的部分（Σ-0 主阵列 → Σ-0.1）。
+xuanqiong: { coreRegion: 京畿疆, capital: 玄京, newbie: 砺锋 }
+yaoguang: { coreRegion: 昭明境, capital: 昭明, newbie: 初光 }
+nomos: { coreRegion: Σ区段, capital: Σ-0 主阵列, newbie: Δ-7 接入站 }
+oseria: { coreRegion: 原巢域, capital: 奥瑟里亚原巢, newbie: 苗圃, landmarks: [瑟娜赫, 欧鲁, 卡莫斯] }
+# 万象星域：外关按象限顺序（西北、东北、东南、西南）
+wanxiang: { region: 万象星域, hub: 万象港, outposts: [乾门, 艮门, 巽门, 坤门], hubStation: 万象港中枢站 }

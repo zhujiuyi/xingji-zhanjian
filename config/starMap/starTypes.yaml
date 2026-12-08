@@ -1,0 +1,12 @@
+# 恒星类型（《宇宙结构与社交设计》2.1）。
+# weight = 出现率（%）；planetMod = 行星数修正；zones = 可出现区域（all 全部、wild 仅无主区、deep 仅深荒）。
+# 某区域不能出现的类型不参与抽取，其余按出现率重新归一。
+- { key: yellowDwarf, weight: 25, planetMod: 0, zones: all }
+- { key: orangeDwarf, weight: 18, planetMod: 0, zones: all }
+- { key: redDwarf, weight: 27, planetMod: -1, zones: all }
+- { key: whiteDwarf, weight: 8, planetMod: -1, zones: all }
+- { key: redGiant, weight: 8, planetMod: 1, zones: all }
+- { key: binary, weight: 8, planetMod: 0, zones: all }
+- { key: blueGiant, weight: 3, planetMod: 1, zones: wild }
+- { key: neutron, weight: 2, planetMod: -2, zones: wild }
+- { key: blackHole, weight: 1, planetMod: -2, zones: deep }

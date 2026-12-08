@@ -14,6 +14,10 @@ import type {
   StationType,
 } from '@xj/shared/config/types';
 import { CLASS_MODULE_SIZE } from '@xj/shared/formulas/fitting';
+import type { StarMap } from '@xj/shared/world/starMap';
+import { computeMapVersion } from './mapgen/generate';
+import { loadMapGenParams } from './mapgen/params';
+import { validateStarMap } from './mapgen/validate';
 
 /** 物品体积（《经济与产业设计》7.1）：小 / 中型模块 5 / 10 m³；打包舰船按舰级。 */
 export const MODULE_VOLUME = { S: 5, M: 10 } as const;
@@ -77,6 +81,29 @@ function fileOf<T extends { key: string }>(rows: Row<T>[], key: string): string 
 
 /** 读取并校验 config 目录，生成配置数据包（《数据与协议规格》3.1）。 */
 export function buildConfigPack(configDir: string, opts: BuildOptions = {}): ConfigPack {
+  return buildConfigAndMap(configDir, opts).pack;
+}
+
+/**
+ * 读取星图 config/starMap/universe.json，跑 6.3 校验（工程决定 4、5）。
+ * 版本按内容重新计算（手工改过 universe.json 也会得到新版本）。
+ */
+export function buildStarMap(configDir: string): StarMap {
+  const dir = join(configDir, 'starMap');
+  const file = join(dir, 'universe.json');
+  if (!existsSync(file)) throw new ConfigError('starMap/universe.json', '-', '找不到星图，先运行 npm run gen:map');
+  const map = JSON.parse(readFileSync(file, 'utf8')) as StarMap;
+  const errors = validateStarMap(map, loadMapGenParams(dir));
+  if (errors.length) {
+    const more = errors.length > 10 ? `……共 ${errors.length} 项` : '';
+    throw new ConfigError('starMap/universe.json', '6.3 校验', errors.slice(0, 10).join('；') + more);
+  }
+  map.version = computeMapVersion(map);
+  return map;
+}
+
+/** 配置数据包 + 星图数据包（星图单独输出，版本并入配置版本哈希）。 */
+export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): { pack: ConfigPack; starMap: StarMap } {
   const shipRows = readTable<ShipType>(configDir, 'shipType');
   const moduleRows = readTable<ModuleType>(configDir, 'moduleType');
   const fittingRows = readTable<Fitting>(configDir, 'fitting');
@@ -157,8 +184,24 @@ export function buildConfigPack(configDir: string, opts: BuildOptions = {}): Con
     if (!names[k]) throw new ConfigError('names.zh.yaml', k, '缺少中文名称');
   }
 
-  const mapVersion = '';
+  // 星图：校验并引用空间站类型
+  const starMap = buildStarMap(configDir);
+  for (const st of Object.values(starMap.stations)) {
+    if (!stations[st.stationType]) {
+      throw new ConfigError('starMap/universe.json', String(st.id), `空间站引用了不存在的 stationType “${st.stationType}”`);
+    }
+  }
+  if (opts.assetDir) {
+    const tex = (name: string): boolean => existsSync(join(opts.assetDir!, '贴图', `${name}.png`));
+    for (const sys of Object.values(starMap.systems)) {
+      if (!tex(sys.skybox)) throw new ConfigError('starMap/universe.json', String(sys.id), `找不到贴图 贴图/${sys.skybox}.png`);
+    }
+    for (const p of Object.values(starMap.planets)) {
+      if (!tex(p.visual)) throw new ConfigError('starMap/universe.json', String(p.id), `找不到贴图 贴图/${p.visual}.png`);
+    }
+  }
+  const mapVersion = starMap.version;
   const body = { ships, modules, fittings, npcs, sites, items, stations, names, mapVersion };
   const version = createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 8);
-  return { version, ...body };
+  return { pack: { version, ...body }, starMap };
 }
