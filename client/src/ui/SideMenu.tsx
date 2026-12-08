@@ -1,4 +1,5 @@
 import { SIDE_MENU_WINDOWS, toggleWindowKey, useUi, type UiState } from '../state/store';
+import { useIndustryBadge } from './industry/industryState';
 
 /**
  * 侧边主菜单（《操作与界面设计》3.8）：仓库、资产、装配、市场、工业、合同（窗口项见 SIDE_MENU_WINDOWS）、星图、战略地图；
@@ -8,13 +9,15 @@ export function SideMenu() {
   const name = useUi((s) => s.characterName);
   const wallet = useUi((s) => s.wallet);
   const windows = useUi((s) => s.windows);
+  const jobBadge = useIndustryBadge((s) => s.unseen);
   const map = (m: NonNullable<UiState['windows']['map']>) => {
     const w = useUi.getState().windows;
     useUi.getState().set({ windows: { ...w, map: w.map === m ? null : m } });
   };
-  const item = (label: string, key: string, on: boolean, fn: () => void) => (
+  const item = (label: string, key: string, on: boolean, fn: () => void, badge = 0) => (
     <button key={label} className={on ? 'active' : ''} title={key} onClick={fn}>
       {label}
+      {badge > 0 && <span className="badge">{badge}</span>}
     </button>
   );
   return (
@@ -31,7 +34,9 @@ export function SideMenu() {
           {wallet.toLocaleString()} 币
         </div>
       </div>
-      {SIDE_MENU_WINDOWS.map((w) => item(w.label, w.hotkey ?? '', windows[w.key], () => toggleWindowKey(w.key)))}
+      {SIDE_MENU_WINDOWS.map((w) =>
+        item(w.label, w.hotkey ?? '', windows[w.key], () => toggleWindowKey(w.key), w.key === 'industry' ? jobBadge : 0),
+      )}
       {item('星图', 'Alt+M', windows.map === 'nav', () => map('nav'))}
       {item('战略', 'Alt+B', windows.map === 'strategic', () => map('strategic'))}
     </div>

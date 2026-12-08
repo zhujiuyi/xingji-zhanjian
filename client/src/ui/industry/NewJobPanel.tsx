@@ -1,0 +1,167 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { LocationRef } from '@xj/shared/asset/types';
+import { loadConfigPack } from '@xj/shared/config/pack';
+import type { IndustryListView, JobView } from '@xj/shared/econ/types';
+import { MsgType } from '@xj/shared/protocol/messages';
+import { loadStarMap } from '@xj/shared/world/starMap';
+import { conn } from '../../game/actions';
+import { maxRunsOf } from '@xj/shared/formulas/industry';
+import { useUi } from '../../state/store';
+import { useContainer } from '../inventory/ItemActions';
+import { ItemIcon } from '../inventory/widgets';
+import { blueprintOptions, clampRuns, fmtDuration, industryErrorText, jobPreview, observeServerTime, stockOf } from './industryState';
+
+const pack = loadConfigPack();
+const map = loadStarMap();
+
+/**
+ * 新建任务面板（生产页右侧 45%）：选蓝图（本站和 10 跳内可用的蓝图原件；不可用的灰色写明原因）→ 选批数 →
+ * 材料表（需要 / 本站拥有，缺的标红）、耗时、设施费（共享公式）→ 开工。缺料时开工按钮灰色并显示缺的种类数。
+ * 蓝图不在当前停靠的空间站时读不到那里的机库，“本站拥有”显示“—”，由服务器开工时核对。
+ */
+export function NewJobPanel(props: { data: IndustryListView | null; onStarted: () => void }) {
+  const loc = useUi((s) => s.location);
+  const wallet = useUi((s) => s.wallet);
+  const systemId = loc?.systemId ?? null;
+  const dockedStationId = loc?.stationId ?? null;
+  const options = useMemo(
+    () => blueprintOptions(pack, map, props.data?.blueprints ?? [], { systemId, dockedStationId }),
+    [props.data, systemId, dockedStationId],
+  );
+  const [pickedId, setPickedId] = useState<number | null>(null);
+  const [runsText, setRunsText] = useState('1');
+  const [busy, setBusy] = useState(false);
+  const opt = options.find((o) => o.bp.itemId === pickedId) ?? options.find((o) => !o.disabled) ?? null;
+
+  // 蓝图所在空间站正是当前停靠站时，读本站机库作为“本站拥有”
+  const hangarLoc = useMemo<LocationRef | null>(
+    () => (opt && dockedStationId != null && opt.bp.stationId === dockedStationId ? { kind: 'hangar', stationId: dockedStationId } : null),
+    [opt?.bp.stationId, dockedStationId],
+  );
+  const hangar = useContainer(hangarLoc);
+  const stock = hangarLoc && hangar?.view ? stockOf(hangar.view.items) : null;
+
+  const max = opt ? maxRunsOf(pack, opt.bp.product) : 0;
+  const runs = clampRuns(runsText === '' ? 1 : runsText, max).runs;
+  const preview = opt ? jobPreview(pack, opt, runs, stock, wallet) : null;
+
+  // 换了蓝图、批数上限变小时把批数收回上限内
+  useEffect(() => {
+    if (max > 0 && Number(runsText) > max) setRunsText(String(max));
+  }, [max]);
+
+  // 只接受正整数；超过上限自动改为上限并提示（M2 全局约束）
+  const onRuns = (text: string) => {
+    const t = text.trim();
+    if (t === '') return setRunsText('');
+    if (!/^\d+$/.test(t)) return;
+    const c = clampRuns(t, max);
+    if (Number(t) > max && c.hint) useUi.getState().toast(c.hint, 'info');
+    setRunsText(String(c.runs));
+  };
+
+  const start = async () => {
+    if (!opt || !preview || preview.blocked || busy) return;
+    setBusy(true);
+    const r = await conn.request(MsgType.IndustryStart, { blueprintItemId: opt.bp.itemId, runs: preview.runs });
+    setBusy(false);
+    if (r.ok) {
+      const job = r.payload as JobView;
+      observeServerTime(job.startedAt);
+      useUi.getState().toast(`已开工：${opt.productName} × ${job.runs} 批，耗时 ${fmtDuration((job.endsAt - job.startedAt) / 1000)}`, 'info');
+      setRunsText('1');
+      props.onStarted();
+    } else useUi.getState().toast(industryErrorText(pack, r.code, r.params));
+  };
+
+  if (!props.data) {
+    return (
+      <div className="ind-col">
+        <div className="ind-head">新建任务</div>
+        <div className="ind-msg">读取中…</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="ind-col">
+      <div className="ind-head">
+        <span>新建任务 · 制造</span>
+        <span className="sub">远程开工 10 跳内</span>
+      </div>
+      <div className="ind-bplist">
+        {!options.length ? (
+          <div className="ind-msg">没有蓝图原件。可以在市场向 NPC 购买蓝图（例如梭镖蓝图），放在有工业服务的空间站机库里。</div>
+        ) : (
+          options.map((o) => (
+            <div
+              key={o.bp.itemId}
+              className={`ind-bp${opt?.bp.itemId === o.bp.itemId ? ' sel' : ''}${o.disabled ? ' off' : ''}`}
+              title={o.disabled ?? ''}
+              onClick={() => !o.disabled && setPickedId(o.bp.itemId)}
+            >
+              <ItemIcon typeKey={`${o.bp.product}_bpo`} size={24} />
+              <span className="nm">{o.productName}</span>
+              <span className="sub">{o.bp.isOriginal ? '原件' : '拷贝'} ME {o.bp.me} TE {o.bp.te}</span>
+              <span className="loc">{o.here ? '本站' : `${o.stationName} · ${o.jumps == null ? '?' : o.jumps} 跳`}</span>
+              {o.disabled && <span className="why">{o.disabled}</span>}
+            </div>
+          ))
+        )}
+      </div>
+      {opt && preview && !opt.disabled && (
+        <div className="ind-form">
+          <div className="ind-row">
+            <ItemIcon typeKey={opt.bp.product} size={32} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div>{opt.productName}</div>
+              <div className="sub">
+                {opt.here ? '在本站开工' : `远程开工：${opt.stationName}（${opt.jumps ?? '?'} 跳）`} · 产出 {preview.outputQty.toLocaleString()} 件
+              </div>
+            </div>
+            <label className="ind-runs">
+              批数
+              <input value={runsText} inputMode="numeric" onChange={(e) => onRuns(e.target.value)} onBlur={() => runsText === '' && setRunsText('1')} />
+              <span className="sub">/ {preview.maxRuns}</span>
+            </label>
+          </div>
+          <table className="grid ind-mats">
+            <thead>
+              <tr>
+                <th style={{ width: '50%' }}>材料</th>
+                <th className="num">需要</th>
+                <th className="num">本站拥有</th>
+              </tr>
+            </thead>
+            <tbody>
+              {preview.rows.map((m) => (
+                <tr key={m.key} className={m.missing > 0 ? 'miss' : ''}>
+                  <td>
+                    <span className="mat">
+                      <ItemIcon typeKey={m.key} size={18} />
+                      {m.name}
+                    </span>
+                  </td>
+                  <td className="num mono">{m.need.toLocaleString()}</td>
+                  <td className="num mono" title={m.missing > 0 ? `缺 ${m.missing.toLocaleString()}` : ''}>
+                    {m.have == null ? '—' : m.have.toLocaleString()}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {stock == null && <div className="ind-note">{hangarLoc ? '读取本站机库中…' : '蓝图不在当前停靠的空间站，看不到那里的库存；开工时由服务器核对材料。'}</div>}
+          <div className="ind-sum">
+            <span>耗时</span>
+            <span className="mono">{fmtDuration(preview.timeS)}</span>
+            <span>设施费</span>
+            <span className={`mono${preview.fee > wallet ? ' bad' : ''}`}>{preview.fee.toLocaleString()} 币</span>
+          </div>
+          <button className="active ind-go" disabled={!!preview.blocked || busy} title={preview.blocked ?? ''} onClick={() => void start()}>
+            {preview.blocked ? `开工（${preview.blocked}）` : busy ? '开工中…' : '开工'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

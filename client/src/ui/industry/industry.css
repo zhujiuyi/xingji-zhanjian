@@ -1,0 +1,59 @@
+/* 工业窗口（M2 任务 12；900×600，左任务队列 55% / 右新建任务面板 45%；颜色、字号按《系统流程补遗》4.2～4.3） */
+.ind { position: relative; display: flex; flex-direction: column; height: 100%; }
+.ind-tabs { border-bottom: 1px solid var(--border); flex: none; }
+.ind-tabs button:disabled { color: var(--text3); cursor: default; }
+.ind-tabs button:disabled:hover { border-color: var(--border); background: #1a1f27; }
+.ind-tabs .later { margin-left: 4px; font-size: 10px; color: var(--text3); }
+.ind-main { flex: 1; display: flex; min-height: 0; }
+.ind-left { width: 55%; display: flex; border-right: 1px solid var(--border); min-width: 0; }
+.ind-right { width: 45%; display: flex; min-width: 0; }
+.ind-col { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ind-head { height: 32px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--text2); }
+.ind-head button { height: 22px; font-size: 12px; padding: 0 8px; }
+.ind-scroll { flex: 1; overflow: auto; }
+.ind-msg { padding: 12px; color: var(--text3); font-size: 12px; line-height: 20px; }
+.ind-note { font-size: 12px; color: var(--text2); line-height: 18px; }
+.ind .sub { color: var(--text3); font-size: 11px; }
+.ind .bad { color: var(--danger); }
+.ind-lines { font-family: var(--mono); color: var(--text); }
+.ind-lines.full { color: var(--warn); }
+
+/* 任务队列 */
+.ind-job { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid rgba(42, 49, 59, 0.6); font-size: 12px; }
+.ind-job .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ind-job .line1 { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.ind-job .nm { white-space: nowrap; }
+.ind-job .loc { margin-left: auto; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+.ind-job .line2 { display: flex; gap: 8px; align-items: center; }
+.ind-job .bar { flex: 1; height: 6px; background: #0b0e13; border: 1px solid var(--border); border-radius: 2px; overflow: hidden; }
+.ind-job .fill { height: 100%; background: var(--info); transition: width 1s linear; }
+.ind-job .eta { width: 92px; text-align: right; font-size: 11px; }
+.ind-job.delivered, .ind-job.cancelled { opacity: 0.55; }
+.ind-job.delivered .fill { background: var(--ok); }
+.ind-job.cancelled .fill { background: var(--text3); }
+.ind-job button { height: 24px; font-size: 12px; padding: 0 8px; }
+
+/* 蓝图列表 */
+.ind-bplist { flex: 0 1 180px; min-height: 72px; overflow: auto; border-bottom: 1px solid var(--border); }
+.ind-bp { height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.ind-bp:hover { background: rgba(230, 234, 240, 0.05); }
+.ind-bp.sel { background: rgba(62, 142, 208, 0.18); }
+.ind-bp.off { color: var(--text3); cursor: default; }
+.ind-bp.off:hover { background: none; }
+.ind-bp .loc { margin-left: auto; color: var(--text2); overflow: hidden; text-overflow: ellipsis; }
+.ind-bp .why { color: var(--warn); font-size: 11px; }
+
+/* 新建任务表单、精炼预览 */
+.ind-form { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 8px; min-height: 0; }
+.ind-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.ind-runs { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text2); }
+.ind-runs input { width: 56px; height: 24px; font-size: 12px; font-family: var(--mono); text-align: right; }
+.ind-mats { flex: none; }
+.ind-mats .num, .ind table.grid .num { text-align: right; }
+.ind table.grid tr.miss td { color: var(--danger); }
+.ind .mat { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+.ind-sum { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 4px 10px; font-size: 12px; color: var(--text2); align-items: center; }
+.ind-sum .mono { color: var(--text); }
+.ind-sum .mono.bad { color: var(--danger); }
+.ind-go { align-self: stretch; height: 32px; }
+.ind-go:disabled { opacity: 0.5; cursor: default; }

@@ -1,11 +1,99 @@
-import { toggleWindowKey } from '../../state/store';
+import { useEffect, useRef, useState } from 'react';
+import { loadConfigPack } from '@xj/shared/config/pack';
+import type { IndustryListView } from '@xj/shared/econ/types';
+import { MsgType } from '@xj/shared/protocol/messages';
+import { conn } from '../../game/actions';
+import { takeWindowIntent, toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
+import { clearIndustryBadge, industryErrorText } from './industryState';
+import { JobQueue } from './JobQueue';
+import { NewJobPanel } from './NewJobPanel';
+import { RefinePanel } from './RefinePanel';
+import './industry.css';
 
-/** 工业窗口（M2 任务 12 实现）：900×600，生产、精炼页签，任务队列和新建任务面板。 任务 1 只是空壳。 */
+const pack = loadConfigPack();
+
+type Tab = 'manufacture' | 'research' | 'invention' | 'refine' | 'colony';
+const TABS: { key: Tab; label: string; later?: boolean }[] = [
+  { key: 'manufacture', label: '生产' },
+  { key: 'research', label: '研究', later: true },
+  { key: 'invention', label: '发明', later: true },
+  { key: 'refine', label: '精炼' },
+  { key: 'colony', label: '殖民地', later: true },
+];
+
+/** 工业数据（IndustryQuery = 340）：打开窗口和收到 DataChanged {industry} 时重新拉取。 */
+function useIndustryList(): { data: IndustryListView | null; error: string | null; reload: () => void } {
+  const ver = useUi((s) => s.dataVersion.industry);
+  const [data, setData] = useState<IndustryListView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [nonce, setNonce] = useState(0);
+  const seq = useRef(0);
+  useEffect(() => {
+    const my = ++seq.current;
+    void conn.request(MsgType.IndustryQuery).then((r) => {
+      if (my !== seq.current) return;
+      if (r.ok) {
+        setData(r.payload as IndustryListView);
+        setError(null);
+      } else setError(industryErrorText(pack, r.code, r.params));
+    });
+  }, [ver, nonce]);
+  return { data, error, reload: () => setNonce((n) => n + 1) };
+}
+
+/**
+ * 工业窗口（M2 任务 12；《操作与界面设计》3.11 工业行，《系统流程补遗》4.4：900×600）。
+ * 顶部页签 生产、研究、发明、精炼、殖民地（研究、发明、殖民地 M2 灰色“后续版本”，工程决定 2）；
+ * 生产页：左任务队列 55%，右新建任务面板 45%；精炼页：左本站机库矿石 55%，右预览 45%。
+ * 物品右键“精炼”带 windowIntent 打开精炼页并预先勾选。
+ */
 export function IndustryWindow() {
+  const [tab, setTab] = useState<Tab>('manufacture');
+  const [refineIds, setRefineIds] = useState<number[] | null>(null);
+  const intent = useUi((s) => s.windowIntent.industry);
+  const list = useIndustryList();
+
+  // 打开窗口即清除侧边菜单角标；窗口开着时角标不会再累加
+  useEffect(() => clearIndustryBadge(), []);
+  useEffect(() => {
+    if (!intent) return;
+    const it = takeWindowIntent('industry');
+    if (!it) return;
+    setTab(it.tab);
+    if (it.tab === 'refine') setRefineIds(it.itemIds ?? []);
+  }, [intent]);
+
   return (
     <Window id="industry-m2" title="工业" def={{ x: 160, y: 80, w: 900, h: 600 }} extra={<button onClick={() => toggleWindowKey('industry')}>×</button>}>
-      <div style={{ padding: 24, color: 'var(--text2)' }}>建设中</div>
+      <div className="ind">
+        <div className="tabs ind-tabs">
+          {TABS.map((t) => (
+            <button
+              key={t.key}
+              className={tab === t.key ? 'active' : ''}
+              disabled={t.later}
+              title={t.later ? '后续版本' : ''}
+              onClick={() => !t.later && setTab(t.key)}
+            >
+              {t.label}
+              {t.later && <span className="later">后续版本</span>}
+            </button>
+          ))}
+        </div>
+        {tab === 'manufacture' ? (
+          <div className="ind-main">
+            <div className="ind-left">
+              <JobQueue data={list.data} error={list.error} />
+            </div>
+            <div className="ind-right">
+              <NewJobPanel data={list.data} onStarted={list.reload} />
+            </div>
+          </div>
+        ) : (
+          <RefinePanel preselect={refineIds} onPreselectUsed={() => setRefineIds(null)} />
+        )}
+      </div>
     </Window>
   );
 }

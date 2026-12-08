@@ -1,0 +1,103 @@
+import { useEffect, useMemo, useState } from 'react';
+import { loadConfigPack } from '@xj/shared/config/pack';
+import type { IndustryListView, JobView } from '@xj/shared/econ/types';
+import { MsgType } from '@xj/shared/protocol/messages';
+import { loadStarMap } from '@xj/shared/world/starMap';
+import { conn } from '../../game/actions';
+import { useUi } from '../../state/store';
+import { ConfirmDialog, ItemIcon } from '../inventory/widgets';
+import { industryErrorText, jobRow, linesUsed, serverNowMs, sortJobs } from './industryState';
+
+const pack = loadConfigPack();
+const map = loadStarMap();
+
+/** 每秒刷新一次（剩余时间、进度条）。 */
+function useNow(): number {
+  const [now, setNow] = useState(serverNowMs);
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(serverNowMs()), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+  return now;
+}
+
+/**
+ * 任务队列（生产页左侧 55%）：上方“制造线 已用 / 上限”；每行 产品、批数、地点、剩余时间进度条、取消按钮。
+ * 进行中的在前；7 天内结束的作业灰色列在后面。到期后最多 10 秒由服务器交付，期间显示“交付中”。
+ */
+export function JobQueue(props: { data: IndustryListView | null; error: string | null }) {
+  const now = useNow();
+  const [cancel, setCancel] = useState<JobView | null>(null);
+  const jobs = useMemo(() => sortJobs(props.data?.jobs ?? []), [props.data]);
+  const used = linesUsed(jobs);
+  const max = props.data?.lines ?? 0;
+
+  const doCancel = async (job: JobView) => {
+    const r = await conn.request(MsgType.IndustryCancel, { jobId: job.id });
+    if (r.ok) useUi.getState().toast(`已取消：${pack.names[job.product] ?? job.product} × ${job.runs} 批，材料和蓝图已退回`, 'info');
+    else useUi.getState().toast(industryErrorText(pack, r.code, r.params));
+  };
+
+  return (
+    <div className="ind-col">
+      <div className="ind-head">
+        <span>任务队列</span>
+        <span className={`ind-lines${props.data && used >= max ? ' full' : ''}`}>
+          制造线 {props.data ? `${used} / ${max}` : '—'}
+        </span>
+      </div>
+      <div className="ind-scroll">
+        {props.error ? (
+          <div className="ind-msg">{props.error}</div>
+        ) : !props.data ? (
+          <div className="ind-msg">读取中…</div>
+        ) : !jobs.length ? (
+          <div className="ind-msg">没有生产任务。在右侧选择蓝图开工。</div>
+        ) : (
+          jobs.map((j) => {
+            const row = jobRow(pack, map, j, now);
+            return (
+              <div key={j.id} className={`ind-job ${j.status}`}>
+                <ItemIcon typeKey={j.product} size={32} />
+                <div className="info">
+                  <div className="line1">
+                    <span className="nm">{row.productName}</span>
+                    <span className="sub">× {j.runs} 批</span>
+                    <span className="loc" title={row.stationName}>
+                      {row.stationName}
+                    </span>
+                  </div>
+                  <div className="line2">
+                    <div className="bar">
+                      <div className="fill" style={{ width: `${row.progress * 100}%` }} />
+                    </div>
+                    <span className="eta mono">{row.statusText}</span>
+                  </div>
+                </div>
+                {j.status === 'active' && (
+                  <button disabled={!row.canCancel} title={row.canCancel ? '材料和蓝图退回，设施费不退' : '已到期，等待交付'} onClick={() => setCancel(j)}>
+                    取消
+                  </button>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+      {cancel && (
+        <ConfirmDialog
+          title="取消生产任务"
+          text={
+            <>
+              取消 {pack.names[cancel.product] ?? cancel.product} × {cancel.runs} 批？材料和蓝图退回开工空间站机库，设施费 {cancel.fee.toLocaleString()} 币不退。
+            </>
+          }
+          okText="取消任务"
+          danger
+          onOk={() => void doCancel(cancel)}
+          onCancel={() => setCancel(null)}
+        />
+      )}
+    </div>
+  );
+}
