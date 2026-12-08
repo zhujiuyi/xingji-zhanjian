@@ -29,6 +29,24 @@ export enum MsgType {
   FleetQuickOrder = 140,
   CommandOrder = 141,
   SquadronStance = 142,
+  // 资产（M1）
+  InventoryQuery = 300,
+  AssetsQuery = 301,
+  ItemMove = 302,
+  ItemSplit = 303,
+  ItemStack = 304,
+  ItemRepackage = 305,
+  ShipAssemble = 306,
+  ItemTrash = 307,
+  // 装配（M1）
+  FitModule = 310,
+  UnfitModule = 311,
+  SaveFitting = 312,
+  DeleteFitting = 313,
+  FittingsQuery = 314,
+  ApplyFitting = 315,
+  BoardShip = 316,
+  RepairShip = 317,
   // 开发
   DevCommand = 190,
   // 服务器 → 客户端
@@ -40,6 +58,8 @@ export enum MsgType {
   ShipState = 205,
   Notify = 206,
   SquadronState = 207,
+  /** 资产、钱包、装配方案、路线等数据变化，客户端按需重新拉取（《数据与协议规格》2.4） */
+  DataChanged = 208,
 }
 
 /** 飞行状态（《操作与界面设计》1.7 中 M0 用到的部分）。 */
@@ -220,3 +240,8 @@ export type DevCommandPayload =
   | { kind: 'spawnSite' }
   | { kind: 'spawnBattle'; perSide: number }
   | { kind: 'clearNpcs' };
+
+export interface DataChangedPayload {
+  kinds: import('../asset/types').DataKind[];
+  locations?: import('../asset/types').LocationRef[];
+}

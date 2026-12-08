@@ -1,0 +1,46 @@
+import type { LayerHp } from '../formulas/combat';
+
+/** 资产容器：空间站个人机库，或舰船货舱。 */
+export type LocationRef = { kind: 'hangar'; stationId: number } | { kind: 'cargo'; shipId: number };
+
+export interface ItemView {
+  id: number;
+  typeKey: string;
+  quantity: number;
+  packaged: boolean;
+  bound: boolean;
+  /** 单件体积 m³ */
+  unitVolume: number;
+  location: LocationRef;
+}
+
+export interface ShipView {
+  id: number;
+  typeKey: string;
+  name: string | null;
+  skin: string;
+  /** 当前驾驶中的座舰 */
+  active: boolean;
+  hp: LayerHp;
+  hpMax: LayerHp;
+}
+
+export interface InventoryView {
+  location: LocationRef;
+  items: ItemView[];
+  /** 停在这个空间站的自有已组装舰船（仅机库） */
+  ships: ShipView[];
+  /** 容量 m³；机库无上限为 null */
+  capacity: number | null;
+  used: number;
+}
+
+export interface AssetLocationSummary {
+  regionId: number | null;
+  systemId: number | null;
+  stationId: number;
+  itemCount: number;
+  shipCount: number;
+}
+
+export type DataKind = 'inventory' | 'ships' | 'wallet' | 'fittings' | 'route';

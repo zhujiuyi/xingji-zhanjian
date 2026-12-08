@@ -37,7 +37,7 @@ create table character (
   origin_faction text not null,
   background text not null,
   clone_base_station_id bigint not null,
-  security_status real not null default 0,
+  security_status double precision not null default 0,
   last_free_ship_at bigint,
   delete_requested_at bigint,
   created_at bigint not null,
@@ -58,9 +58,9 @@ create table ship (
   pos_z double precision,
   space_state text not null default 'docked',     -- docked / active / lingering / gone
   linger_until bigint,
-  shield_hp real not null,
-  armor_hp real not null,
-  structure_hp real not null,
+  shield_hp double precision not null,
+  armor_hp double precision not null,
+  structure_hp double precision not null,
   bound boolean not null default false,
   created_at bigint not null,
   updated_at bigint not null
@@ -152,7 +152,7 @@ create table system_state (
   system_id int primary key,
   controller_type text,
   controller_id text,
-  security_value real not null,
+  security_value double precision not null,
   threat_level int not null default 0,
   updated_at bigint not null
 );
