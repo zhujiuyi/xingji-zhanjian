@@ -22,3 +22,6 @@ data/
 # 构建生成的配置数据包和客户端资源
 shared/generated/
 client/public/assets/
+
+# 本机工具目录
+.serena/
