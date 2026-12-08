@@ -72,7 +72,14 @@ export class Autopilot {
   private push(charId: number): void {
     const s = this.game.sessions.get(charId);
     const p = this.plans.get(charId);
-    s?.send(MsgType.RouteState, { destination: p?.destination ?? null, systems: p?.route ?? [], autopilot: !!p?.on });
+    s?.send(MsgType.RouteState, {
+      destination: p?.destination ?? null,
+      systems: p?.route ?? [],
+      autopilot: !!p?.on,
+      waypoints: p?.waypoints ?? [],
+      avoid: p?.avoid ?? [],
+      preference: p?.preference ?? 'shortest',
+    });
   }
 
   /** 设定目的地（星系或空间站编号；null 清除）。不可达回 INVALID_INPUT。 */
@@ -168,6 +175,11 @@ export class Autopilot {
     if (!s) return;
     const p = this.plans.get(s.characterId);
     if (!p || p.destination == null) return;
+    // 到达航点：从航点列表里删掉，避免之后重新规划时掉头回去
+    if (p.waypoints.includes(systemId)) {
+      p.waypoints = p.waypoints.filter((w) => w !== systemId);
+      await this.save(s.characterId, p);
+    }
     const i = p.route.indexOf(systemId);
     if (i < 0) this.replan(s.characterId, p);
     else p.route = p.route.slice(i);

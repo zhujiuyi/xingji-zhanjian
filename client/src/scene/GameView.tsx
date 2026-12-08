@@ -11,6 +11,7 @@ import { CameraController } from './cameraController';
 import { Overlay } from './overlay';
 import { SpaceScene } from './spaceScene';
 import { hangar } from '../ui/station/hangarScene';
+import { mapRuntime } from '../map/mapScene';
 
 /** 全局可用：其他组件（右键菜单、开发面板）读取帧率、渲染后端等。 */
 export const view: { scene: SpaceScene | null; camera: CameraController; overlay: Overlay | null } = {
@@ -90,10 +91,23 @@ export function GameView() {
         camera.trackWorld = t ? renderPos(t.pred) : null;
       }
       const ui = useUi.getState();
+      // 地图（M1 工程决定 21）：全屏时只画地图场景；缩回时先画太空 / 机库，再用 scissor 视口叠画地图
+      const mapOpen = ui.windows.map != null;
+      if (mapOpen && mapRuntime.isFullscreen()) {
+        mapRuntime.render(scene.renderer, gl, dt);
+        overlay.clear();
+        countFrame(now, ui);
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       // 停靠时渲染简化机库（M1 工程决定 22），不画太空和标记层
       if (world.dockedStationId != null) {
         hangar.render(scene.renderer, gl.clientWidth, gl.clientHeight, dt);
         overlay.clear();
+        if (mapOpen) {
+          mapRuntime.render(scene.renderer, gl, dt);
+          countFrame(now, ui);
+        }
         raf = requestAnimationFrame(frame);
         return;
       }
@@ -110,6 +124,13 @@ export function GameView() {
         box,
         myCharId: world.myCharId,
       });
+      if (mapOpen) mapRuntime.render(scene.renderer, gl, dt);
+      countFrame(now, ui);
+      raf = requestAnimationFrame(frame);
+    };
+
+    /** 帧率、主线程耗时和界面节拍。 */
+    const countFrame = (now: number, ui: ReturnType<typeof useUi.getState>) => {
       frames++;
       workMs += performance.now() - now;
       if (now - fpsAt > 1000) {
@@ -122,7 +143,6 @@ export function GameView() {
         tickAt = now;
         ui.set({ tick: ui.tick + 1 });
       }
-      raf = requestAnimationFrame(frame);
     };
 
     const local = (e: MouseEvent) => {

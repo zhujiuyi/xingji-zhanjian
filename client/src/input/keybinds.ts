@@ -68,6 +68,7 @@ export function installKeybinds(camera: CameraController, focusSquadrons: (ids: 
     if (isTyping(e)) return;
     const ui = useUi.getState();
     const code = e.code;
+    if (ui.windows.map && !e.altKey) return; // 地图打开时快捷键交给地图
     // F1～F8：模块
     const fm = /^F([1-8])$/.exec(code);
     if (fm) {

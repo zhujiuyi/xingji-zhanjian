@@ -16,7 +16,7 @@ import {
 } from '@xj/shared/protocol/messages';
 import type { Vec3 } from '@xj/shared/math/vec3';
 import { Connection, type Reply } from '../net/connection';
-import { useUi } from '../state/store';
+import { useUi, type RouteStateUi } from '../state/store';
 import { world } from '../state/world';
 
 export const conn = new Connection();
@@ -213,7 +213,7 @@ export async function startGame(): Promise<void> {
       useUi.getState().notify(n.level, n.text);
     });
     conn.on(MsgType.RouteState, (p) => {
-      const r = p as { destination: number | null; systems: number[]; autopilot: boolean };
+      const r = p as RouteStateUi;
       useUi.getState().set({ route: r });
     });
     conn.on(MsgType.DataChanged, (p) => {

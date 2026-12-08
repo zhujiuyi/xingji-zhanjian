@@ -18,6 +18,9 @@ export interface RouteStateUi {
   /** 从当前星系起的星系序列 */
   systems: number[];
   autopilot: boolean;
+  waypoints?: number[];
+  avoid?: number[];
+  preference?: 'shortest' | 'safest' | 'avoidLowsec';
 }
 
 export type MapMode = 'nav' | 'strategic';
