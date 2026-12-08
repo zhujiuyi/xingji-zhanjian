@@ -7,6 +7,7 @@ import { addBalance, balanceOf, walletKeyOf } from '../src/db/repos/walletRepo';
 import { GameServer } from '../src/game';
 import { DAY_MS, militaryOf } from '../src/military/index';
 import { makePlayer, map } from './gameHelpers';
+import { giveRank, M3_HIRE_RANK } from './factionHelpers';
 import { pack, seededRng } from './helpers';
 
 let clock = Date.UTC(2026, 11, 9, 12, 0, 0);
@@ -30,6 +31,7 @@ let seq = 0;
 async function player(money: number) {
   const p = await makePlayer(game, `统帅${++seq}`);
   const id = p.characterId;
+  await giveRank(game, id, M3_HIRE_RANK);
   await db.tx((q) => addBalance(q, 'character', id, money - 0, 'F10'));
   return id;
 }

@@ -9,6 +9,7 @@ import { battlesOf, handoffOf, NO_PLAYER_MS } from '../src/battle/index';
 import { militaryOf } from '../src/military/index';
 import { strategicOf } from '../src/strategic/index';
 import { makePlayer, map, TestClient, tickN } from './gameHelpers';
+import { giveRank, M3_HIRE_RANK } from './factionHelpers';
 import { pack, seededRng } from './helpers';
 
 let clock = Date.UTC(2026, 11, 13, 12, 0, 0);
@@ -51,6 +52,7 @@ function strengthOf(battleId: number) {
 describe('M3 结算与实时交接', () => {
   it('handoff keeps remaining strength', async () => {
     const p = await makePlayer(game, '交接甲');
+    await giveRank(game, p.characterId, M3_HIRE_RANK);
     await db.tx((q) => addBalance(q, 'character', p.characterId, 50_000_000, 'F10'));
     const F = militaryOf(game).fleets;
     const f = ok(await F.recruit(p.characterId, { typeKey: 'shuttle_spear', count: 16 }));

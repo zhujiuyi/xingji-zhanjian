@@ -19,6 +19,7 @@ import { AssetError, bail, whereIs } from '../asset/assetService';
 import { Effects } from '../contract/common';
 import type { Queryable } from '../db/db';
 import { addBalance } from '../db/repos/walletRepo';
+import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
 import {
   deleteFleet,
@@ -187,7 +188,7 @@ export class FleetService {
       fleets: fleets.map((f) => this.fleetInfo(f, squads)),
       commanders: cmd,
       templates,
-      limits: { ...this.cfg.limits },
+      limits: await this.limitsOf(q, charId),
       used: { ships: used.ships, strength: used.strength },
       dailyCost: used.rent + cmd.reduce((s, c) => s + c.dailyWage, 0),
       pool: [],
@@ -215,11 +216,17 @@ export class FleetService {
     return f!;
   }
 
-  /** 规模上限（M3 拍板 1）。 */
+  /** 规模上限：按爵位档（M4 工程决定 3，势力模块提供；替换 M3 拍板 1 的“伯爵档”临时上限）。 */
+  async limitsOf(q: Queryable, charId: number): Promise<{ ships: number; strength: number }> {
+    const l = await factionOf(this.game).hireLimitOf(charId, q);
+    return { ships: l.ships, strength: l.strength };
+  }
+
+  /** 规模上限检查。 */
   private async checkLimits(q: Queryable, charId: number, add: { typeKey: string; count: number }[]): Promise<void> {
     const used = await this.usedBy(q, charId);
     const more = this.totals(add);
-    const lim = this.cfg.limits;
+    const lim = await this.limitsOf(q, charId);
     if (used.ships + more.ships > lim.ships || used.strength + more.strength > lim.strength) {
       bail('INVALID_INPUT', { reason: 'limit', ships: used.ships, strength: used.strength, maxShips: lim.ships, maxStrength: lim.strength });
     }
@@ -361,7 +368,8 @@ export class FleetService {
       if (!this.offerOf(s?.typeKey) || !isInt(s.count) || s.count < 1) return { code: 'INVALID_INPUT', params: { field: 'squadrons' } };
     }
     const t = this.totals(p.squadrons);
-    if (t.ships > this.cfg.limits.ships || t.strength > this.cfg.limits.strength) return { code: 'INVALID_INPUT', params: { reason: 'limit' } };
+    const lim = await this.limitsOf(this.game.db, charId);
+    if (t.ships > lim.ships || t.strength > lim.strength) return { code: 'INVALID_INPUT', params: { reason: 'limit' } };
     return this.op(charId, async (q, fx, now) => {
       const id = await saveTemplate(q, { id: p.templateId, ownerId: charId, name: p.name.trim(), squadrons: p.squadrons.map((s) => ({ typeKey: s.typeKey, count: s.count })), at: now });
       if (id == null) bail('INVALID_INPUT', { field: 'templateId' });
@@ -397,7 +405,7 @@ export class FleetService {
       if (!offer) continue;
       if (!strict) {
         const used = await this.usedBy(q, charId);
-        const lim = this.cfg.limits;
+        const lim = await this.limitsOf(q, charId);
         need = Math.min(need, lim.ships - used.ships, Math.floor((lim.strength - used.strength) / offer.strength));
         if (need <= 0) continue;
       } else {

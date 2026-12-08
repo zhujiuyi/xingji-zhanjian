@@ -9,6 +9,7 @@ import { GameServer } from '../src/game';
 import { militaryOf } from '../src/military/index';
 import { strategicOf } from '../src/strategic/index';
 import { makePlayer, map } from './gameHelpers';
+import { giveRank, M3_HIRE_RANK } from './factionHelpers';
 import { pack, seededRng } from './helpers';
 
 let clock = Date.UTC(2026, 11, 11, 12, 0, 0);
@@ -42,6 +43,7 @@ const ok = <T>(r: T | Fail): T => {
 let seq = 0;
 async function player() {
   const p = await makePlayer(game, `行军${++seq}`);
+  await giveRank(game, p.characterId, M3_HIRE_RANK);
   await db.tx((q) => addBalance(q, 'character', p.characterId, 10_000_000, 'F10'));
   return p.characterId;
 }

@@ -1,6 +1,8 @@
 import { coinsOf } from '@xj/shared/formulas/economy';
 import type { Db, Queryable } from '../db/db';
 import { setTradeFrozen } from '../economy/frozen';
+import { checkContributionLedger } from '../faction/audit';
+import { checkTrainingLedger } from '../skills/audit';
 import {
   activeJobs,
   bountyMismatches,
@@ -31,7 +33,7 @@ import {
   type WalletCheckRow,
 } from './auditRepo';
 
-export type AuditAlertKind = 'walletMismatch' | 'itemMismatch' | 'negativeItem' | 'escrowMismatch' | 'transferUnbalanced';
+export type AuditAlertKind = 'walletMismatch' | 'itemMismatch' | 'negativeItem' | 'escrowMismatch' | 'transferUnbalanced' | 'trainingMismatch' | 'contributionMismatch';
 
 /** 一条审计告警。target 形如 `wallet:character:5:1`、`item:123`、`order:7`、`contract:3`、`job:4`、`bounty:9`、`transfer:trade:12`。 */
 export interface AuditAlert {
@@ -164,6 +166,8 @@ export class AuditService {
 
     // ④ 托管
     alerts.push(...(await this.checkMarket(q)), ...(await this.checkContracts(q)), ...(await this.checkIndustry(q)));
+    // ⑤ 训练点和贡献账本（M4 全局约束：余额 = 流水之和）
+    alerts.push(...(await checkTrainingLedger(q)), ...(await checkContributionLedger(q)));
 
     const counts = {
       wallets: await countWalletKeys(q, from.wallet, to.wallet),

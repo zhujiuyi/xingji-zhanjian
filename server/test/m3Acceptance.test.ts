@@ -9,6 +9,7 @@ import { battlesOf } from '../src/battle/index';
 import { militaryOf } from '../src/military/index';
 import { strategicOf } from '../src/strategic/index';
 import { makePlayer, map } from './gameHelpers';
+import { giveRank, M3_HIRE_RANK } from './factionHelpers';
 import { pack, seededRng } from './helpers';
 
 let clock = Date.UTC(2026, 11, 15, 12, 0, 0);
@@ -40,6 +41,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let seq = 0;
 async function player(money = 50_000_000) {
   const p = await makePlayer(game, `验收${++seq}`);
+  await giveRank(game, p.characterId, M3_HIRE_RANK);
   await db.tx((q) => addBalance(q, 'character', p.characterId, money, 'F10'));
   return p.characterId;
 }

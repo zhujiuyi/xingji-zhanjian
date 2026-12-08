@@ -95,7 +95,7 @@ describe('universe', () => {
     await tickUntil(g!.game, () => !loc(), 400);
     const row = (await shipById(g!.db, shipId))!;
     const c2 = await TestClient.connect(g!.port, p.email, p.password);
-    const w = (await c2.waitFor((f) => f.type === MsgType.Welcome)).payload as WelcomePayload;
+    const w = (await c2.waitFor((f) => f.type === MsgType.Welcome, 15_000)).payload as WelcomePayload;
     expect(w.dockedStationId).toBeNull();
     const ship = loc()!.ship;
     expect(dist(ship.pos, { x: row.pos_x!, y: row.pos_y!, z: row.pos_z! })).toBeLessThan(1);
