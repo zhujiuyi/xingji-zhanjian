@@ -7,5 +7,13 @@
     "build-config": "tsx src/buildConfig.ts",
     "import-assets": "tsx src/importAssets.ts"
   },
-  "dependencies": { "@xj/shared": "*", "yaml": "^2.6.0" }
+  "dependencies": {
+    "@xj/shared": "*",
+    "delaunator": "^5.1.0",
+    "pinyin-pro": "^3.29.5",
+    "yaml": "^2.6.0"
+  },
+  "devDependencies": {
+    "@types/delaunator": "^5.0.3"
+  }
 }

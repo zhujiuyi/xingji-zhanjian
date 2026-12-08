@@ -11,9 +11,13 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",
     "@xj/shared": "*",
+    "hash-wasm": "^4.13.0",
+    "pg": "^8.23.1",
     "ws": "^8.18.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite-socket": "^0.3.2",
+    "@types/pg": "^8.23.1",
     "@types/ws": "^8.5.0"
   }
 }
