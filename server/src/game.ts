@@ -234,7 +234,9 @@ export class GameServer {
       }
       return;
     }
-    if (!s.allow()) return s.send(MsgType.Error, { code: 'RATE_LIMITED' }, seq);
+    // 指令频率限制只针对操作指令；只读查询（仓库、资产、装配方案）不计入
+    const readOnly = type === MsgType.InventoryQuery || type === MsgType.AssetsQuery || type === MsgType.FittingsQuery;
+    if (!readOnly && !s.allow()) return s.send(MsgType.Error, { code: 'RATE_LIMITED' }, seq);
     let r: Reply;
     try {
       r = await this.dispatch(s, type, p);

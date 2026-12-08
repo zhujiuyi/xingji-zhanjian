@@ -36,6 +36,12 @@ export class Connection {
     if (!t.ok) throw new Error('登录失败');
     const { ticket } = (await t.json()) as { ticket: string };
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    if (this.ws && this.ws.readyState <= WebSocket.OPEN) {
+      const old = this.ws;
+      this.ws = null;
+      old.close();
+    }
+    if (this.ping) clearInterval(this.ping);
     const ws = new WebSocket(`${proto}://${location.host}/ws?ticket=${ticket}`);
     ws.binaryType = 'arraybuffer';
     this.ws = ws;
@@ -45,6 +51,7 @@ export class Connection {
     });
     ws.onmessage = (ev) => this.onFrame(new Uint8Array(ev.data as ArrayBuffer));
     ws.onclose = (ev) => {
+      if (this.ws !== ws) return; // 旧连接（已被新连接取代）的关闭不算断线
       if (this.ping) clearInterval(this.ping);
       this.onClose?.(
         ev.code === 4000

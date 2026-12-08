@@ -5,7 +5,7 @@ import type { AssetLocationSummary } from '@xj/shared/asset/types';
 import * as act from '../game/actions';
 import { useUi, type MapMode } from '../state/store';
 import { assetCountsBySystem } from './mapLogic';
-import { loadDraft, useMapUi } from './mapState';
+import { loadDraft, saveDraft, useMapUi } from './mapState';
 import { mapRuntime } from './mapScene';
 import { enterRegion, enterSystem, focusCurrent, goUniverse, goUp, openSearchResult } from './mapNav';
 import { buildSearchIndex, searchMap, SEARCH_KIND_NAME, type SearchEntry } from './search';
@@ -60,6 +60,13 @@ function MapShell({ mode }: { mode: MapMode }) {
   useEffect(() => {
     if (charId != null && useMapUi.getState().draftOwner !== charId) loadDraft(charId);
   }, [charId]);
+
+  // 以服务器回传的路线为准（航点、避开列表、偏好；服务器到达航点后会删掉它）
+  const serverRoute = useUi((s) => s.route);
+  useEffect(() => {
+    if (!serverRoute.waypoints || !serverRoute.avoid || !serverRoute.preference) return;
+    saveDraft({ waypoints: serverRoute.waypoints, avoid: serverRoute.avoid, preference: serverRoute.preference });
+  }, [serverRoute]);
 
   // 我的资产（数据层和信息面板用）
   useEffect(() => {

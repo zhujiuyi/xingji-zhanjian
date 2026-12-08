@@ -49,7 +49,7 @@ function Game() {
         <div className="ui-root">
           <SideMenu />
           <SystemInfoBar />
-          {docked ? (
+          {windows.map ? null : docked ? (
             <StationView />
           ) : viewMode === 'captain' ? (
             <>
@@ -106,7 +106,10 @@ export function App() {
     }
   };
   useEffect(() => {
-    if (!location.search.includes('keytest')) void boot();
+    // 只在页面首次加载时执行（开发时热更新会重新挂载组件，不能再连一次）
+    if (location.search.includes('keytest') || (window as unknown as { __xjBooted?: boolean }).__xjBooted) return;
+    (window as unknown as { __xjBooted?: boolean }).__xjBooted = true;
+    void boot();
   }, []);
   if (location.search.includes('keytest')) return <KeyTest />;
   if (phase === 'login') return <AuthPage onLoggedIn={() => void boot()} />;
