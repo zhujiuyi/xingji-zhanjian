@@ -1,0 +1,86 @@
+import { useState } from 'react';
+import type { OrderView } from '@xj/shared/econ/types';
+import type { StarMap } from '@xj/shared/world/starMap';
+import { orderRow, sortOrders, type OrderSortKey } from './marketState';
+
+const COLS: { key: OrderSortKey | null; label: string; num?: boolean }[] = [
+  { key: 'price', label: '价格', num: true },
+  { key: 'quantity', label: '数量', num: true },
+  { key: null, label: '地点' },
+  { key: 'jumps', label: '跳数', num: true },
+  { key: 'expires', label: '到期' },
+];
+
+/**
+ * 一张订单表（卖单或买单）：价格、数量、地点、跳数、到期（买单多一列范围）；自己的订单高亮、NPC 订单标“NPC”。
+ * 点表头切换排序；双击行 = 卖单表“立即买入”、买单表“卖给这张买单”。
+ */
+export function OrderTable(props: {
+  side: 'sell' | 'buy';
+  orders: OrderView[];
+  map: StarMap;
+  now: number;
+  loading: boolean;
+  onActivate: (o: OrderView) => void;
+  activateHint: string;
+}) {
+  const [sort, setSort] = useState<{ key: OrderSortKey; desc?: boolean }>({ key: 'price' });
+  const rows = sortOrders(props.orders, props.side, sort.key, sort.desc);
+  const cols = props.side === 'buy' ? [...COLS, { key: null, label: '范围' }] : COLS;
+  const clickHead = (k: OrderSortKey | null) => {
+    if (!k) return;
+    if (sort.key !== k) setSort({ key: k, desc: k === 'quantity' ? true : undefined });
+    else if (k === 'price') setSort({ key: k, desc: !(sort.desc ?? props.side === 'buy') });
+    else setSort({ key: k, desc: !sort.desc });
+  };
+  const arrow = (k: OrderSortKey | null) => {
+    if (!k || sort.key !== k) return '';
+    const desc = k === 'price' ? (sort.desc ?? props.side === 'buy') : !!sort.desc;
+    return desc ? ' ▼' : ' ▲';
+  };
+
+  return (
+    <div className="mkt-table">
+      <div className="mkt-table-title">
+        {props.side === 'sell' ? '卖单' : '买单'}
+        <span className="sub">
+          {rows.length} 张 · {props.activateHint}
+        </span>
+      </div>
+      <div className="mkt-table-scroll">
+        <table className="grid">
+          <thead>
+            <tr>
+              {cols.map((c) => (
+                <th key={c.label} className={`${c.num ? 'num' : ''}${c.key ? ' sortable' : ''}`} onClick={() => clickHead(c.key)}>
+                  {c.label}
+                  {arrow(c.key)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((o) => {
+              const r = orderRow(o, props.map, props.now);
+              return (
+                <tr key={o.id} className={r.mine ? 'mine' : ''} onDoubleClick={() => props.onActivate(o)}>
+                  <td className="num mono">{r.price}</td>
+                  <td className="num mono">{r.quantity}</td>
+                  <td title={r.location}>
+                    {r.location}
+                    {r.npc && <span className="tag">NPC</span>}
+                    {r.mine && <span className="tag mine">我的</span>}
+                  </td>
+                  <td className={`num mono${o.jumps < 0 ? ' warn' : ''}`}>{r.jumps}</td>
+                  <td>{r.expires}</td>
+                  {props.side === 'buy' && <td>{r.range}</td>}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {!rows.length && <div className="mkt-msg">{props.loading ? '读取中…' : props.side === 'sell' ? '这个星域没有卖单' : '这个星域没有买单'}</div>}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,91 @@
+/* 市场窗口（M2 任务 11；《系统流程补遗》4.4：1100×700，左分类树 25%，右上卖单 / 买单各 30%，右下价格历史 40%） */
+.mkt { position: relative; display: flex; flex-direction: column; height: 100%; font-size: 12px; }
+.mkt .sub { color: var(--text3); font-size: 11px; margin-left: 6px; }
+.mkt .warn { color: var(--warn); }
+.mkt .num { text-align: right; }
+.mkt-top { height: 34px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 6px; border-bottom: 1px solid var(--border); }
+.mkt-top select, .mkt-top button { height: 24px; font-size: 12px; }
+.mkt-top .lbl { color: var(--text2); }
+.mkt-top .tabs { padding: 0; }
+.mkt-main { flex: 1; display: flex; min-height: 0; }
+.mkt-msg { padding: 12px; color: var(--text3); line-height: 20px; }
+.mkt-err { padding: 4px 8px; color: var(--danger); border-bottom: 1px solid var(--border); }
+
+/* 左：分类树 */
+.mkt-tree { width: 25%; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--border); min-width: 0; }
+.mkt-search { margin: 4px; height: 24px; font-size: 12px; }
+.mkt-tree-body { flex: 1; overflow: auto; padding-bottom: 4px; }
+.mkt-cat { height: 24px; line-height: 24px; padding: 0 8px 0 4px; cursor: pointer; display: flex; gap: 4px; color: var(--text2); }
+.mkt-cat:hover { background: rgba(230, 234, 240, 0.05); }
+.mkt-cat .tw { width: 12px; text-align: center; color: var(--text3); }
+.mkt-cat .cnt { margin-left: auto; color: var(--text3); font-family: var(--mono); font-size: 11px; }
+.mkt-leaf { height: 26px; padding: 0 8px 0 20px; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+.mkt-leaf:hover { background: rgba(230, 234, 240, 0.05); }
+.mkt-leaf.sel { background: rgba(62, 142, 208, 0.18); }
+.mkt-leaf .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.mkt-leaf .star { color: var(--text3); visibility: hidden; }
+.mkt-leaf:hover .star, .mkt-leaf .star.on { visibility: visible; }
+.mkt-leaf .star.on { color: var(--warn); }
+
+/* 右：物品头、订单表、价格历史 */
+.mkt-right { width: 75%; display: flex; flex-direction: column; min-width: 0; }
+.mkt-head { height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-bottom: 1px solid var(--border); }
+.mkt-head .info { flex: 1; min-width: 0; line-height: 18px; }
+.mkt-head .info .t { font-size: 14px; }
+.mkt-head .info > .sub { margin-left: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.mkt-head button { height: 26px; }
+.mkt-stack { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.mkt-book { flex: 3 3 0; min-height: 0; border-bottom: 1px solid var(--border); display: flex; }
+.mkt-hist { flex: 4 4 0; min-height: 0; display: flex; }
+.mkt-table { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.mkt-table-title { height: 22px; line-height: 22px; padding: 0 8px; flex: none; color: var(--text2); background: #0f1318; border-bottom: 1px solid var(--border); }
+.mkt-table-scroll { flex: 1; overflow: auto; min-height: 0; }
+.mkt table.grid th.num, .mkt table.grid td.num { text-align: right; }
+.mkt table.grid th.sortable { cursor: pointer; }
+.mkt table.grid th.sortable:hover { color: var(--text); }
+.mkt table.grid tbody tr { cursor: default; }
+.mkt table.grid tr.mine td { background: rgba(48, 164, 108, 0.14); }
+.mkt table.grid td.warn { color: var(--warn); }
+.mkt .tag { margin-left: 6px; font-size: 10px; color: var(--text3); border: 1px solid var(--border); border-radius: 2px; padding: 0 3px; }
+.mkt .tag.mine { color: var(--ok); border-color: rgba(48, 164, 108, 0.6); }
+
+/* 价格历史 */
+.mkt-chart { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.mkt-chart-bar { height: 28px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 8px; color: var(--text2); background: #0f1318; border-bottom: 1px solid var(--border); }
+.mkt-chart-bar button { height: 22px; font-size: 12px; padding: 0 8px; }
+.mkt-chart-box { flex: 1; position: relative; min-height: 0; overflow: hidden; }
+.mkt-chart-box canvas { position: absolute; left: 0; top: 0; }
+.mkt-chart-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text3); pointer-events: none; }
+.mkt-tip { position: absolute; width: 160px; padding: 4px 8px; background: rgba(16, 20, 26, 0.95); border: 1px solid var(--border); border-radius: 4px; font-family: var(--mono); font-size: 11px; line-height: 16px; pointer-events: none; }
+
+/* 我的订单 */
+.mkt-mine { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.mkt-mine-head { height: 28px; line-height: 28px; flex: none; padding: 0 8px; border-bottom: 1px solid var(--border); }
+.mkt-mine-part { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; border-bottom: 1px solid var(--border); }
+.mkt-mine td.ops { display: flex; gap: 4px; align-items: center; height: 26px; }
+.mkt-mine td.ops button { height: 20px; font-size: 11px; padding: 0 8px; }
+.mkt-mine button:disabled { color: var(--text3); border-color: var(--border); background: #14181e; cursor: default; }
+.mkt-item-cell { cursor: pointer; display: flex; gap: 6px; align-items: center; }
+.mkt-item-cell:hover { color: var(--info); }
+
+/* 买卖对话框（借用仓库窗口的模态框样式） */
+.inv-dialog.mkt-dialog { width: 400px; }
+.mkt-dlg-title { display: flex; gap: 8px; align-items: center; }
+.mkt-modes { display: flex; gap: 4px; }
+.mkt-modes button { flex: 1; height: 26px; }
+.mkt-form { display: grid; grid-template-columns: 84px 1fr; gap: 6px 8px; align-items: center; font-size: 12px; }
+.mkt-form label { color: var(--text2); }
+.mkt-form input, .mkt-form select { height: 26px; font-size: 12px; min-width: 0; }
+.mkt-form .row { display: flex; gap: 4px; align-items: center; }
+.mkt-form .row input { flex: 1; }
+.mkt-form .row button { height: 26px; }
+.mkt-form .unit { color: var(--text3); }
+.mkt-fees { width: 100%; border-collapse: collapse; font-size: 12px; }
+.mkt-fees td { height: 22px; padding: 0 2px; border-top: 1px solid #1b2028; }
+.mkt-fees td:first-child { color: var(--text2); }
+.mkt-fees td.num { text-align: right; font-family: var(--mono); }
+.mkt-fees tr.total td { color: var(--text); font-size: 13px; }
+.mkt-fees .warn { color: var(--warn) !important; }
+.mkt-deliver, .mkt-hint { color: var(--text3); font-size: 11px; line-height: 16px; }
+.mkt-reason { flex: 1; color: var(--warn); font-size: 12px; align-self: center; }
+.inv-dialog button:disabled { color: var(--text3); cursor: default; }
