@@ -9,6 +9,15 @@ import { register as registerMining } from './mining/index';
 import { register as registerMilitary } from './military/index';
 import { register as registerStrategic } from './strategic/index';
 import { register as registerBattle } from './battle/index';
+import { register as registerSkills } from './skills/index';
+import { register as registerFaction } from './faction/index';
+import { register as registerMissions } from './missions/index';
+import { register as registerExploration } from './exploration/index';
+import { register as registerCorp } from './corp/index';
+import { register as registerSocial } from './social/index';
+import type { FactionKey } from '@xj/shared/config/types';
+import type { MissionSource, MissionTemplateKey } from '@xj/shared/missions/types';
+import type { SiteKind } from '@xj/shared/exploration/types';
 
 /**
  * M2 模块之间的事件（《服务器架构与验收》1.3）。全部在发出方事务提交之后发出。
@@ -49,7 +58,54 @@ export interface M3Events {
   battleStarted: { battleId: number; systemId: number; fleetIds: number[] };
 }
 
-export type GameEvents = M2Events & M3Events;
+/**
+ * M4 模块之间的事件（同样在发出方事务提交之后发出；只做通知和刷新，记账一律在发出方事务里完成，
+ * 例如任务奖励用 SkillsApi.grantPoints、FactionApi.grantContribution 在同一事务里发）。
+ * - characterOnline：角色上线完成（game.ts 在 join 之后发）。各模块据此做懒初始化：起步技能、效忠、教程链、推送追踪器。
+ * - skillTrained：练完一级。
+ * - contributionChanged：贡献变化（刷新势力窗口、军团贡献税）。
+ * - rankChanged：爵位变化（晋升通知、解锁、雇佣上限）。
+ * - loyaltyChanged：转投、退籍、重新效忠（军团自动退出、专属舰收回）。
+ * - missionEnded：任务结束（每日委托 / 每周军令计数、首次指引、故事线推进）。
+ * - scanPerformed：做了一次扫描（勘测任务打勾）；signalResolved：信号定位到 100%（侦测任务、扫描训练点）。
+ * - siteCompleted：探索站点完成；containerOpened：容器小游戏结束（取回任务）。
+ * - corpChanged：军团成员、职位或设置变化（刷新军团窗口、颜色关系）。
+ * - contactChanged：声望标记变化（M3 授权前提“互标友好”的重新检查）。
+ */
+export interface M4Events {
+  characterOnline: { charId: number };
+  skillTrained: { charId: number; skillKey: string; level: number };
+  contributionChanged: { charId: number; faction: FactionKey; deltaCumulative: number; deltaAvailable: number };
+  rankChanged: { charId: number; faction: FactionKey; from: number; to: number };
+  loyaltyChanged: { charId: number; from: FactionKey | null; to: FactionKey | null };
+  missionEnded: {
+    charId: number;
+    missionId: number;
+    template: MissionTemplateKey;
+    tier: number;
+    source: MissionSource;
+    result: 'completed' | 'failed' | 'abandoned' | 'expired';
+    firstTime: boolean;
+  };
+  scanPerformed: { charId: number; systemId: number; kind: 'system' | 'directional' | 'probes' };
+  signalResolved: { charId: number; signalId: number; systemId: number };
+  siteCompleted: { charId: number; siteId: number; systemId: number; kind: SiteKind; tier: number };
+  containerOpened: { charId: number; siteId: number; containerId: number; success: boolean };
+  corpChanged: { corpId: number; charIds: number[] };
+  contactChanged: { ownerType: 'character' | 'corp'; ownerId: number; targetType: string; targetId: number; tag: string | null };
+}
+
+export type GameEvents = M2Events & M3Events & M4Events;
+
+/** 依次登记六个 M4 模块（顺序：技能 → 势力 → 任务 → 探索 → 军团 → 社交）。 */
+export function registerFactionContent(game: GameServer): void {
+  registerSkills(game);
+  registerFaction(game);
+  registerMissions(game);
+  registerExploration(game);
+  registerCorp(game);
+  registerSocial(game);
+}
 
 /** 依次登记三个 M3 模块（顺序：军队 → 战略层 → 战斗）。 */
 export function registerFleetCommand(game: GameServer): void {

@@ -66,6 +66,7 @@ export const LEDGER_CODE_LABEL: Record<string, string> = {
   S16: '势力捐献',
   S17: '悬赏手续费',
   S18: '修理费',
+  S19: '任务押金没收',
   T: '转移',
 };
 

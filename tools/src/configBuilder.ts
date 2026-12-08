@@ -48,6 +48,8 @@ export const ITEM_ICON_DIR: Record<ItemCategory, string> = {
   material: '物品',
   blueprint: '物品',
   crate: '物品',
+  skillbook: '物品',
+  implant: '物品',
 };
 
 export interface BuildOptions {
@@ -537,7 +539,46 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   }
   const mapVersion = starMap.version;
   const military = readMilitary(configDir, ships);
-  const body = { ships, modules, fittings, npcs, sites, items, stations, names, mapVersion, recipes, economy, npcMarket, military };
+  // M4 配置由任务 2（技能、技能书、训练点常数）和任务 3（任务、代理人、商店、势力常数、故事线、探索、军团）换成真实读取和校验
+  const skills: ConfigPack['skills'] = {};
+  const skillBooks: ConfigPack['skillBooks'] = {};
+  const training = {} as ConfigPack['training'];
+  const missionTemplates: ConfigPack['missionTemplates'] = {};
+  const missionConstants = {} as ConfigPack['missionConstants'];
+  const agentRules = {} as ConfigPack['agentRules'];
+  const factionShop: ConfigPack['factionShop'] = {};
+  const faction = {} as ConfigPack['faction'];
+  const storylines: ConfigPack['storylines'] = {};
+  const explorationSites: ConfigPack['explorationSites'] = {};
+  const signals = {} as ConfigPack['signals'];
+  const corp = {} as ConfigPack['corp'];
+  const body = {
+    ships,
+    modules,
+    fittings,
+    npcs,
+    sites,
+    items,
+    stations,
+    names,
+    mapVersion,
+    recipes,
+    economy,
+    npcMarket,
+    military,
+    skills,
+    skillBooks,
+    training,
+    missionTemplates,
+    missionConstants,
+    agentRules,
+    factionShop,
+    faction,
+    storylines,
+    explorationSites,
+    signals,
+    corp,
+  };
   const version = createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 8);
   return { pack: { version, ...body }, starMap };
 }

@@ -91,3 +91,27 @@ describe('side menu (M2)', () => {
     expect(useUi.getState().windowIntent.contracts).toEqual({ createWithItemIds: [1] });
   });
 });
+
+describe('side menu (M4)', () => {
+  it('side menu opens skills faction corp missions exploration contacts windows', () => {
+    const hk = Object.fromEntries(SIDE_MENU_WINDOWS.map((w) => [w.key, w.hotkey]));
+    expect(hk).toMatchObject({ skills: 'Alt+S', faction: 'Alt+L', corp: 'Alt+O', missions: 'Alt+Q', exploration: 'Alt+X', contacts: 'Alt+N' });
+    // 快捷键不重复
+    const codes = SIDE_MENU_WINDOWS.map((w) => w.code).filter((c) => c != null);
+    expect(new Set(codes).size).toBe(codes.length);
+    expect(windowForAltKey('KeyS')).toBe('skills');
+    expect(windowForAltKey('KeyL')).toBe('faction');
+    expect(windowForAltKey('KeyO')).toBe('corp');
+    expect(windowForAltKey('KeyQ')).toBe('missions');
+    expect(windowForAltKey('KeyX')).toBe('exploration');
+    expect(windowForAltKey('KeyN')).toBe('contacts');
+    const keys = ['skills', 'faction', 'corp', 'missions', 'exploration', 'contacts'] as const;
+    for (const k of keys) expect(useUi.getState().windows[k]).toBe(false);
+    for (const k of keys) toggleWindowKey(k);
+    for (const k of keys) expect(useUi.getState().windows[k]).toBe(true);
+    for (const k of keys) toggleWindowKey(k);
+    for (const k of keys) expect(useUi.getState().windows[k]).toBe(false);
+    // 侧边菜单顶部的可用贡献：未加载为 null
+    expect(useUi.getState().contribution).toBeNull();
+  });
+});

@@ -46,4 +46,20 @@ export interface AssetLocationSummary {
   shipCount: number;
 }
 
-export type DataKind = 'inventory' | 'ships' | 'wallet' | 'fittings' | 'route' | 'orders' | 'contracts' | 'industry' | 'military';
+/** DataChanged 的数据种类。M4 追加 skills、faction、missions、exploration、corp、contacts（各窗口收到后重新拉取）。 */
+export type DataKind =
+  | 'inventory'
+  | 'ships'
+  | 'wallet'
+  | 'fittings'
+  | 'route'
+  | 'orders'
+  | 'contracts'
+  | 'industry'
+  | 'military'
+  | 'skills'
+  | 'faction'
+  | 'missions'
+  | 'exploration'
+  | 'corp'
+  | 'contacts';

@@ -109,6 +109,66 @@ export enum MsgType {
   DelegationGrant = 393,
   DelegationRevoke = 394,
   DelegationQuery = 395,
+  // 技能与训练点（M4，400～409；负载见 skills/types）
+  SkillsQuery = 400,
+  SkillInject = 401,
+  SkillQueueEdit = 402,
+  SkillQueuePause = 403,
+  TrainingPointsApply = 404,
+  TrainingPurchase = 405,
+  SkillBookBuy = 406,
+  TrainingLedgerQuery = 407,
+  ImplantInstall = 408,
+  // 效忠、贡献、爵位、商店、捐献（M4，410～419；负载见 faction/types）
+  FactionQuery = 410,
+  ContributionLedgerQuery = 411,
+  FactionShopQuery = 412,
+  FactionShopBuy = 413,
+  FactionDonateQuote = 414,
+  FactionDonate = 415,
+  FactionJoin = 416,
+  FactionLeave = 417,
+  // 任务、代理人、指引、故事线、教程（M4，420～439；负载见 missions/types）
+  MissionsQuery = 420,
+  AgentsQuery = 421,
+  MissionAccept = 422,
+  MissionDecline = 423,
+  MissionAbandon = 424,
+  MissionDeliver = 425,
+  MissionTrack = 426,
+  MissionDeploy = 427,
+  GuideAction = 428,
+  StorylineQuery = 429,
+  StoryBranch = 430,
+  /** 教程里服务器看不到的界面动作（打开某窗口、用装配模拟器等），负载 { event: string } */
+  TutorialEvent = 431,
+  // 探索（M4，440～449；负载见 exploration/types）
+  ScanSystem = 440,
+  ScanDirectional = 441,
+  ProbeLaunch = 442,
+  ProbeMove = 443,
+  ScanProbes = 444,
+  ProbeRecall = 445,
+  SignalsQuery = 446,
+  MinigameStart = 447,
+  MinigameStep = 448,
+  MinigameQuit = 449,
+  // 军团（M4，450～459；负载见 corp/types）
+  CorpQuery = 450,
+  CorpCreate = 451,
+  CorpApply = 452,
+  CorpRecruit = 453,
+  CorpMemberAction = 454,
+  CorpRoleEdit = 455,
+  CorpWalletTransfer = 456,
+  CorpPoolTransfer = 457,
+  CorpSettings = 458,
+  CorpDisband = 459,
+  // 通讯录与声望标记（M4，460～469；负载见 social/types）
+  ContactsQuery = 460,
+  ContactEdit = 461,
+  ContactBlock = 462,
+  ContactSearch = 463,
   // 开发
   DevCommand = 190,
   // 服务器 → 客户端
@@ -130,6 +190,12 @@ export enum MsgType {
   StrategicUpdate = 220,
   /** 战斗进行中的双方兵力（M3，负载 BattleUpdatePayload） */
   BattleUpdate = 221,
+  /** 任务进度、追踪器、指引卡、每日 / 每周变化（M4，负载 MissionUpdatePayload，missions/types） */
+  MissionUpdate = 230,
+  /** 信号、探针扫描结果、探针变化（M4，负载 SignalUpdatePayload，exploration/types） */
+  SignalUpdate = 231,
+  /** 技能训练完成、队首变化、训练点账户变化（M4，负载 SkillUpdatePayload，skills/types） */
+  SkillUpdate = 232,
 }
 
 /** 飞行状态（《操作与界面设计》1.7 中 M0 用到的部分）。 */

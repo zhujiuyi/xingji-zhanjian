@@ -50,8 +50,23 @@ export interface ContextMenuState {
   entityId: number | null;
 }
 
-/** 可开关的窗口（星图单独按 MapMode 管理）。M2 加 市场、工业、合同、钱包。 */
-export type WindowKey = 'inventory' | 'assets' | 'fitting' | 'market' | 'industry' | 'contracts' | 'wallet' | 'military' | 'battleReports';
+/** 可开关的窗口（星图单独按 MapMode 管理）。M2 加 市场、工业、合同、钱包；M3 加 NPC 军队、战报；M4 加 技能、势力、军团、任务、探索、通讯录。 */
+export type WindowKey =
+  | 'inventory'
+  | 'assets'
+  | 'fitting'
+  | 'market'
+  | 'industry'
+  | 'contracts'
+  | 'wallet'
+  | 'military'
+  | 'battleReports'
+  | 'skills'
+  | 'faction'
+  | 'corp'
+  | 'missions'
+  | 'exploration'
+  | 'contacts';
 export type WindowsState = Record<WindowKey, boolean> & { map: MapMode | null };
 
 /** 打开窗口时带的意图（物品右键“在市场出售”“精炼”等），窗口读取后自行清除。 */
@@ -61,15 +76,24 @@ export interface WindowIntent {
   contracts?: { createWithItemIds?: number[] };
 }
 
-/** 侧边主菜单的窗口项（《操作与界面设计》3.8，M2 加 市场 Alt+R、工业 Alt+J、合同 Alt+K；钱包从顶部游戏币打开）。 */
+/**
+ * 侧边主菜单的窗口项（《操作与界面设计》3.8，顺序同该表）。M2 加 市场 Alt+R、工业 Alt+J、合同 Alt+K（钱包从顶部游戏币打开）；
+ * M3 加 NPC 军队 Alt+U、战报 Alt+W；M4 加 技能 Alt+S、势力 Alt+L、军团 Alt+O、任务 Alt+Q、探索 Alt+X、通讯录 Alt+N。
+ */
 export const SIDE_MENU_WINDOWS: { key: WindowKey; label: string; hotkey: string | null; code: string | null }[] = [
   { key: 'inventory', label: '仓库', hotkey: 'Alt+H', code: 'KeyH' },
   { key: 'assets', label: '资产', hotkey: 'Alt+A', code: 'KeyA' },
   { key: 'fitting', label: '装配', hotkey: 'Alt+G', code: 'KeyG' },
   { key: 'market', label: '市场', hotkey: 'Alt+R', code: 'KeyR' },
   { key: 'industry', label: '工业', hotkey: 'Alt+J', code: 'KeyJ' },
-  { key: 'contracts', label: '合同', hotkey: 'Alt+K', code: 'KeyK' },
+  { key: 'skills', label: '技能', hotkey: 'Alt+S', code: 'KeyS' },
+  { key: 'faction', label: '势力', hotkey: 'Alt+L', code: 'KeyL' },
+  { key: 'corp', label: '军团', hotkey: 'Alt+O', code: 'KeyO' },
   { key: 'military', label: 'NPC 军队', hotkey: 'Alt+U', code: 'KeyU' },
+  { key: 'missions', label: '任务', hotkey: 'Alt+Q', code: 'KeyQ' },
+  { key: 'exploration', label: '探索', hotkey: 'Alt+X', code: 'KeyX' },
+  { key: 'contracts', label: '合同', hotkey: 'Alt+K', code: 'KeyK' },
+  { key: 'contacts', label: '通讯录', hotkey: 'Alt+N', code: 'KeyN' },
   { key: 'battleReports', label: '战报', hotkey: 'Alt+W', code: 'KeyW' },
 ];
 
@@ -141,6 +165,8 @@ export interface UiState {
   /** 当前座舰（停靠或太空中） */
   shipId: number | null;
   wallet: number;
+  /** 可用贡献（M4，侧边主菜单顶部显示；势力窗口拉取后写入，自由人或未加载为 null） */
+  contribution: number | null;
   route: RouteStateUi;
   /** 数据版本：收到 DataChanged 时对应项 +1，窗口据此重新拉取 */
   dataVersion: Record<DataKind, number>;
@@ -192,9 +218,43 @@ export const useUi = create<UiState>((set, get) => ({
   location: null,
   shipId: null,
   wallet: 0,
+  contribution: null,
   route: { destination: null, systems: [], autopilot: false },
-  dataVersion: { inventory: 0, ships: 0, wallet: 0, fittings: 0, route: 0, orders: 0, contracts: 0, industry: 0, military: 0 },
-  windows: { inventory: false, assets: false, fitting: false, market: false, industry: false, contracts: false, wallet: false, military: false, battleReports: false, map: null },
+  dataVersion: {
+    inventory: 0,
+    ships: 0,
+    wallet: 0,
+    fittings: 0,
+    route: 0,
+    orders: 0,
+    contracts: 0,
+    industry: 0,
+    military: 0,
+    skills: 0,
+    faction: 0,
+    missions: 0,
+    exploration: 0,
+    corp: 0,
+    contacts: 0,
+  },
+  windows: {
+    inventory: false,
+    assets: false,
+    fitting: false,
+    market: false,
+    industry: false,
+    contracts: false,
+    wallet: false,
+    military: false,
+    battleReports: false,
+    skills: false,
+    faction: false,
+    corp: false,
+    missions: false,
+    exploration: false,
+    contacts: false,
+    map: null,
+  },
   windowIntent: {},
   jumping: false,
   banner: null,

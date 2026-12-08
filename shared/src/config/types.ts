@@ -2,6 +2,11 @@
  * 配置表类型（《数据与协议规格》3.2）。键名与《舰船装配与战斗设计》第 2 章一致。
  * 单位：距离 m、速度 m/s、时间 s、质量 t、跃迁速度 AU/s。
  */
+import type { SkillCategory } from '../skills/types';
+import type { AgentDept } from '../faction/types';
+import type { MissionCategory, MissionTemplateKey, MissionTier } from '../missions/types';
+import type { MinigameKind, SignalBand, SiteKind } from '../exploration/types';
+import type { CorpPermission } from '../corp/types';
 
 export type DamageType = 'kin' | 'therm' | 'exp' | 'cor';
 export type DamageVector = Record<DamageType, number>;
@@ -109,7 +114,8 @@ export interface ModuleType {
   harvest?: { m3: number; range: number };
 }
 
-export type ItemCategory = 'ship' | 'module' | 'ore' | 'mineral' | 'material' | 'blueprint' | 'crate';
+/** M4 追加 skillbook（技能书，任务 2）、implant（植入体，任务 4c）。 */
+export type ItemCategory = 'ship' | 'module' | 'ore' | 'mineral' | 'material' | 'blueprint' | 'crate' | 'skillbook' | 'implant';
 
 /** 物品类型：舰船、模块由构建工具派生；M2 起加入矿石、矿物、可购材料、蓝图原件、密封货箱。 */
 export interface ItemType {
@@ -315,6 +321,363 @@ export interface MilitaryConfig {
   tacticCooldown: Record<string, number>;
 }
 
+// ———————————————— M4 势力内容 ————————————————
+
+/**
+ * 技能的每级效果（《成长、探索与 PvE 设计》1.3、《技能与配方全表》第 1 章“每级效果”）。实际效果 = value × 技能等级。
+ * stat：舰船属性沿用 Modifier.attr 的写法（如 `maxSpeed`、`shieldHp`、`weaponDamage:S`、`hpAll`）；
+ * 非舰船效果用 `组.名`（如 `market.orderLimit`、`market.brokerFee`、`industry.time`、`industry.lines`、`scan.strength`、
+ * `command.attack`），完整清单由任务 2 写配置时定、构建时校验，任务 8 按 stat 读。
+ */
+export interface SkillEffect {
+  stat: string;
+  op: 'add' | 'pct';
+  value: number;
+  /** 只对某类对象生效（舰级 `frigate`、武器族 `turret`、尺寸 `S` 等），空 = 全部 */
+  when?: string;
+}
+
+/** 技能（`config/skill/`，任务 2；《技能与配方全表》第 1 章 + 《成长、探索与 PvE 设计》1.3 合起来是完整清单） */
+export interface SkillDef {
+  key: string;
+  /** 中文名 */
+  name: string;
+  category: SkillCategory;
+  /** 难度系数 D，1～16 */
+  difficulty: number;
+  /** 前置：技能 key + 等级（构建时校验无环、引用存在） */
+  prerequisites: { skill: string; level: number }[];
+  /** 每级效果修正器 */
+  effects: SkillEffect[];
+  /** 解锁说明（按等级，界面显示；例如 战术指挥 1 级解锁齐射） */
+  unlocks?: { level: number; text: string }[];
+  /** 势力路线技能：只有效忠该势力时能注入和训练（1.3 ⑨） */
+  faction?: FactionKey;
+  /** 注入所需爵位级（路线技能 = 公民 1） */
+  minRank?: number;
+}
+
+/** 技能书（物品 key → 技能，《成长、探索与 PvE 设计》1.5）；物品本身另在 itemType 里（category = skillbook） */
+export interface SkillBookDef {
+  /** 物品 key */
+  key: string;
+  skill: string;
+  /** 游戏币（S05）或可用贡献（势力商店） */
+  currency: 'coins' | 'contribution';
+  price: number;
+  /** 出售渠道：各空间站 NPC 商店 / 核心区和万象港 NPC 商店 / 势力商店 / 势力商店或万象港（远古学、遗物逆向学，需勋士） */
+  sale: 'anyStation' | 'coreAndWanxiang' | 'factionShop' | 'factionShopOrWanxiang';
+  minRank?: number;
+}
+
+/** 一种游玩训练点来源的数值（1.7 来源表）：按阶的写 perTier（下标 0 = 一阶），按量的写 per + amount */
+export interface TrainingSourceRule {
+  /** 固定点数（每日委托 3,000、每周军令 5,000、扫描定位每个 100 等） */
+  amount?: number;
+  /** 按阶（势力任务、异常空间、探索站点、世界事件的 参与 / 主力 / 首功） */
+  perTier?: number[];
+  /** 按量：每 per 单位（立方米、工时小时、成交额币）给 amount 点 */
+  per?: number;
+  /** 范围（运输合同 300～1,500、边境战役 1,500～6,000） */
+  range?: { min: number; max: number };
+  /** 单项每日上限（没有为空） */
+  dailyCap?: number;
+}
+
+/** 训练点常数（任务 2；《成长、探索与 PvE 设计》1.2、1.6～1.10、6.1） */
+export interface TrainingConstants {
+  /** 第 L 级所需 = levelBase × D × levelMult^(L−1)（1,000 × D × 3^(L−1)） */
+  levelBase: number;
+  levelMult: number;
+  /** 现实时间训练速度（点 / 小时） */
+  realtimePerHour: number;
+  /** 新手加速期：创建后 days 天内，D ≤ maxDifficulty 且目标等级 ≤ maxLevel 的技能 ×mult */
+  newbieBoost: { days: number; mult: number; maxDifficulty: number; maxLevel: number };
+  /** 闲置时间点最多存多少小时的量 */
+  idleCapHours: number;
+  queueMax: number;
+  /** 储备池上限、游玩积累周上限 */
+  reserveCap: number;
+  weeklyEarnCap: number;
+  /** 速训：周上限、阶梯单价（upTo = 本周已购到这个数为止用 price） */
+  purchase: { weeklyCap: number; tiers: { upTo: number; price: number }[] };
+  /** 后来者起步点：开服天数 × perServerDay，封顶 cap；只能注入 D ≤ maxDifficulty 且目标等级 ≤ maxLevel */
+  starter: { perServerDay: number; cap: number; maxDifficulty: number; maxLevel: number };
+  /** 低于全服活跃中位数 medianRatio 时：游玩上限 ×earnCapMult、速训单价 ×priceMult */
+  catchup: { medianRatio: number; earnCapMult: number; priceMult: number };
+  /** 游玩积累来源（key 用 skills/types 的 TrainingSource） */
+  sources: Record<string, TrainingSourceRule>;
+  /** 新角色起步技能（6.1）：所有背景共有 + 按背景（military / artisan / wanderer） */
+  starterSkills: { common: { skill: string; level: number }[]; byBackground: Record<string, { skill: string; level: number }[]> };
+  /** 新角色预填的推荐队列（6.1“技能队列预填一组推荐技能”） */
+  starterQueue?: { skill: string; level: number }[];
+}
+
+/** 按爵位的 NPC 雇佣档（《经济与产业设计》9.8 NPC 雇佣；M4 工程决定 3） */
+export interface HireTier {
+  key: 'escort' | 'squadron' | 'fleet' | 'grandFleet';
+  minRank: number;
+  strengthCap: number;
+  contributionPerDay: number;
+  coinsPerDay: number;
+}
+
+/** 效忠、贡献、爵位、声望常数（《势力爵位与领地系统》3.1～3.5、第 5 章；《成长、探索与 PvE 设计》5.1、5.5、5.6、5.9；《经济与产业设计》9.3、9.8） */
+export interface FactionConstants {
+  /** 8 级爵位的累计贡献门槛（下标 = 爵位级） */
+  rankThresholds: number[];
+  /** 各势力的 8 级叫法（《世界观设定》第 3 章） */
+  rankNames: Record<FactionKey, string[]>;
+  /** 转投 / 重新效忠冷却（天） */
+  rejoinCooldownDays: number;
+  /** 被剥夺后回归恢复冻结累计贡献的比例（0.5） */
+  strippedRestoreRatio: number;
+  /** 捐献：每 coinsPerPoint 币估价折 1 点；周上限 = weeklyCapPerRank × (爵位级 + 1)，最多 weeklyCapMax */
+  donation: { coinsPerPoint: number; weeklyCapPerRank: number; weeklyCapMax: number };
+  /** 部门声望 0～max；每级奖励 +rewardPerLevel；完成任务按阶加 gainByTier；失败扣 failPenalty */
+  deptStanding: { max: number; rewardPerLevel: number; gainByTier: number[]; failPenalty: number };
+  /** 势力声望（5.9）：初始对出身势力 originInitial；任务按阶加 gainByTier；转投时对原势力 leavePenalty；范围 min～max */
+  factionStanding: { originInitial: number; gainByTier: number[]; leavePenalty: number; min: number; max: number; dailyRecover: number };
+  /** 按爵位的雇佣档；平民、公民按“护卫”档 × commonerRatio（M4 工程决定 3） */
+  hireTiers: HireTier[];
+  commonerHireRatio: number;
+}
+
+/** 首次指引卡的一步（《NPC 与任务清单》4.2、4.3 最后一列） */
+export interface GuideStepDef {
+  text: string;
+  /** 高亮的界面元素（客户端约定的元素编号，例如 `tracker.goto`、`overview.tab.combat`） */
+  highlight?: string;
+  /** 教程链第几步教过（做过就折叠成一行“你在教程里做过”） */
+  tutorialStep?: number;
+}
+
+/** 任务模板（`config/mission/`，任务 3；《NPC 与任务清单》4.3） */
+export interface MissionTemplateDef {
+  key: MissionTemplateKey;
+  category: MissionCategory;
+  /** 可出现的阶 */
+  tiers: MissionTier[];
+  /** 步骤文本（最多三步，`{target}` 之类的占位由任务 12 填） */
+  steps: string[];
+  /** 失败条件键：timeout / targetEscaped / convoyLost / beaconLost / leftArea / cargoLost / kitLost / containerDestroyed */
+  failRules: string[];
+  /** 波次数范围（清剿 2～4、守点 3～5） */
+  waves?: { min: number; max: number };
+  /** 时限倍数（急件 = 正常路程 × 1.5 另算，写在 params 里） */
+  timeLimitMult?: number;
+  /** 押金（运输类）：按阶的固定值，或货物价值 × 比例 */
+  deposit?: { perTier?: number[]; cargoValueRate?: number };
+  /** 名称格式（“动作：对象”，`{target}` 占位） */
+  titles: string[];
+  /** 第一次的指引卡（3～5 步） */
+  guide: GuideStepDef[];
+  /** 模板专用参数（护送船队数、守点半径 20 km、离开 60 s、勘测星系数等） */
+  params?: Record<string, unknown>;
+  /** M4a 还不能正式做（依赖探索，任务 12 说明）：界面标“后续版本”，故事线里用“前往并停留”代替 */
+  later?: boolean;
+}
+
+/** 任务通用常数（任务 3；《成长、探索与 PvE 设计》5.1～5.3，《NPC 与任务清单》4.1、4.2） */
+export interface MissionConstants {
+  /** 时限（秒，下标 0 = 一阶） */
+  timeLimitS: number[];
+  /** 每阶基础奖励（游戏币、贡献、训练点） */
+  rewards: { coins: number; contribution: number; trainingPoints: number }[];
+  /** 类型系数（乘在游戏币上） */
+  typeMult: Record<MissionCategory, number>;
+  /** 限时内完成额外比例（0.1） */
+  onTimeBonus: number;
+  /** 无主区游戏币、贡献加成 */
+  nullsecCoinBonus: number;
+  nullsecContributionBonus: number;
+  /** 同时最多几个代理人任务（5）、拒绝后换任务冷却（秒）、每段时间第一次拒绝不扣声望的窗口（秒） */
+  maxAgentMissions: number;
+  declineCooldownS: number;
+  freeDeclineWindowS: number;
+  /** 第一次做某种模板：额外训练点、时限倍数 */
+  firstTime: { trainingPoints: number; timeLimitMult: number };
+  /** 每日委托：个数、全完成奖励（训练点；贡献 = contributionPerRank × (爵位级 + 1)） */
+  daily: { count: number; trainingPoints: number; contributionPerRank: number };
+  /** 每周军令：个数、训练点、按爵位级的贡献（下标 = 爵位级，平民为 0） */
+  weekly: { count: number; trainingPoints: number; contributionByRank: number[] };
+  /** 距离：一、二阶最多 lowTierJumps 跳，三阶以上最多 highTierJumps 跳 */
+  lowTierJumps: number;
+  highTierJumps: number;
+  /** 能接的代理人阶（下标 = 爵位级，5.4） */
+  tiersByRank: MissionTier[][];
+}
+
+/** 取名规则（《NPC 与任务清单》3.2）：format 用 `{title}{family}{given}{node}{hive}` 之类的占位 */
+export interface NameRule {
+  format: string;
+  family?: string[];
+  given?: string[];
+  titles?: string[];
+  extra?: Record<string, string[]>;
+}
+
+/** 代理人生成规则（任务 3；《NPC 与任务清单》3.1、3.2，《成长、探索与 PvE 设计》5.1、5.4） */
+export interface AgentRules {
+  /** 每座有任务的空间站几名代理人 */
+  perStation: { min: number; max: number };
+  /** 按地点类型的代理人阶（新手星系一阶、核心区一～三阶、封地区三～四阶、首都和边境四～五阶） */
+  tiersByArea: Record<'newbie' | 'core' | 'fief' | 'capital' | 'border', MissionTier[]>;
+  /** 部门权重和各部门会给的模板 */
+  deptWeights: Record<AgentDept, number>;
+  deptTemplates: Record<AgentDept, MissionTemplateKey[]>;
+  /** 按势力的取名规则、开场白口吻模板（4.5，≤ 3 句） */
+  names: Record<FactionKey, NameRule>;
+  intros: Record<FactionKey, string[]>;
+}
+
+/** 势力商店的一项（`config/factionShop/`，任务 3；《经济与产业设计》9.3、9.8） */
+export interface FactionShopEntry {
+  key: string;
+  /** 哪个势力的商店；all = 四个势力都有 */
+  faction: FactionKey | 'all';
+  typeKey: string;
+  quantity: number;
+  /** 可用贡献价 */
+  contribution: number;
+  /** 游戏币部分（S07，专属舰 = 基准价 × 1.0） */
+  coins: number;
+  minRank: number;
+  /** 部门商店：要求的部门声望 */
+  dept?: AgentDept;
+  deptLevel?: number;
+}
+
+/** 故事线的一个任务（《故事线任务脚本》） */
+export interface StoryTaskDef {
+  index: number;
+  template: Exclude<MissionTemplateKey, 'story'>;
+  /** 目标说明 */
+  goal: string;
+  /** 地点类型（生成时按玩家势力的星图挑具体星系），如 newbie、newbieAdjacent、coreEdge、capital、borderFief、nearWild */
+  location: string;
+  /** 开场白第一句（其余两句按模板生成） */
+  line: string;
+  params?: Record<string, unknown>;
+  /** 分支：选项只影响派系声望和称号 */
+  branch?: { key: string; text: string; title?: string }[];
+  /** M4a 用“前往并停留”代替的探索类目标（任务 12 说明） */
+  simplified?: boolean;
+}
+
+/** 故事线的一章（`config/storyline/`，任务 3；key = `${faction}_${chapter}`） */
+export interface StoryChapterDef {
+  key: string;
+  faction: FactionKey;
+  chapter: number;
+  title: string;
+  /** 解锁爵位级（公民 1 … 伯爵 5） */
+  unlockRank: number;
+  /** 代理人（名字和头衔） */
+  agent: string;
+  /** 章节称号 */
+  titleReward: string;
+  tasks: StoryTaskDef[];
+}
+
+/** 掉落条目（《技能与配方全表》第 3 章的写法） */
+export interface LootEntry {
+  typeKey: string;
+  weight: number;
+  quantity: { min: number; max: number };
+}
+
+/** 探索站点模板（`config/site/`，任务 3；《成长、探索与 PvE 设计》3.3～3.5）。异常空间仍用 SiteTemplate */
+export interface ExplorationSiteTemplate {
+  key: string;
+  kind: Exclude<SiteKind, 'anomaly' | 'mission'>;
+  tier: number;
+  band: SignalBand;
+  /** 容器（数据、遗迹站点） */
+  containers?: { count: { min: number; max: number }; minigame: MinigameKind; rolls: number; loot: LootEntry[] };
+  /** 守卫波次（个别数据站点、30% 资源点、战斗点 3 波 + 首领） */
+  guards?: SiteWaveEntry[][];
+  /** 带守卫的概率（资源点 0.3） */
+  guardChance?: number;
+  /** 资源点的矿种和储量 */
+  resources?: { typeKey: string; units: number }[];
+  /** 首领掉落、追踪线索概率（战斗点） */
+  boss?: { npc: string; loot: LootEntry[]; clueChance: number };
+}
+
+/** 信号刷新与扫描常数（任务 3；《成长、探索与 PvE 设计》3.1、3.2、3.4、3.5，《宇宙结构与社交设计》7.2） */
+export interface SignalConstants {
+  /** 各级站点的隐匿度 H（下标 0 = 一级）；裂隙入口、漂移出口；裂隙内部 +innerBonus */
+  hiddennessByTier: number[];
+  riftHiddenness: number;
+  riftInnerBonus: number;
+  /** 每星系同时存在的隐藏信号数和站点等级（按区域类型） */
+  perSystem: Record<'newbie' | 'core' | 'fief' | 'nearWild' | 'deepWild', { min: number; max: number; tiers: number[] }>;
+  /** 信号存在时长（小时）、站点完成后消失（秒）、补位等待（小时） */
+  lifetimeH: { min: number; max: number };
+  completedLingerS: number;
+  respawnDelayH: { min: number; max: number };
+  scan: {
+    /** 舰载全向：耗时、冷却（秒）、初始强度上限（%） */
+    systemDurationS: number;
+    systemCooldownS: number;
+    systemMaxStrength: number;
+    /** 探针：一次扫描耗时（秒）、寿命（秒）、最多几个、可选半径（AU） */
+    probeScanS: number;
+    probeLifetimeS: number;
+    maxProbes: number;
+    radiiAu: number[];
+    /** 探测强度 P = baseStrength × (1 + 技能) × 发射器系数 × 舰船加成 × 植入体 */
+    baseStrength: number;
+    launcherMult: { standard: number; improved: number; advanced: number };
+    /** 单个探针贡献 c = probeFactor × (P ÷ H) × (1 ÷ R) × (1 − 0.5 × (d ÷ R)²) × 频段系数 */
+    probeFactor: number;
+    bandMult: { wide: number; right: number; wrong: number };
+    /** 按覆盖探针数的强度上限（1、2、3、≥4 个） */
+    capsByProbes: number[];
+    /** 定向扫描：角度、距离范围 */
+    directional: { minAngleDeg: number; maxAngleDeg: number; minRangeAu: number; maxRangeAu: number; cooldownS: number };
+  };
+  minigames: {
+    spectrum: { byTier: { length: number; symbols: number }[]; baseAttempts: number; timeS: number; lockS: number; destroyAfterFailures: number };
+    circuit: { byTier: { size: number; terminals: number; locked: number; damaged: number }[]; stepMult: number; chargesPerActivation: number };
+    /** 容器操作距离（m） */
+    containerRangeM: number;
+  };
+}
+
+/** 军团职位预设（8.2 预设职位；permissions 写 `*` = 除军团长专属外全部） */
+export interface CorpRolePreset {
+  key: string;
+  name: string;
+  permissions: (CorpPermission | '*')[];
+}
+
+/** 军团常数（任务 3 或 7 写 `config/corp/constants.yaml`；《宇宙结构与社交设计》第 8 章） */
+export interface CorpConfig {
+  /** 创建费（S15）、最低爵位级、人数上限 */
+  createFee: number;
+  minRank: number;
+  memberMax: number;
+  nameLength: { min: number; max: number };
+  tickerLength: { min: number; max: number };
+  /** NPC 空间站办公室周租（S15） */
+  officeRentPerWeek: number;
+  /** 退出后多久不能再加入同一军团（秒）、申请过期（秒）、解散冷静期（秒） */
+  rejoinCooldownS: number;
+  applicationExpireS: number;
+  disbandCooldownS: number;
+  /** 成员税默认 / 上限，贡献税上限（小数） */
+  tax: { default: number; max: number; contributionMax: number };
+  /** 军团长未上线多少天后副军团长可接任 */
+  leaderInactiveDays: number;
+  /** 仓库日志、钱包流水保留天数 */
+  hangarLogDays: number;
+  walletLogDays: number;
+  /** 预设职位（创建军团时生成） */
+  roles: CorpRolePreset[];
+}
+
 export interface ConfigPack {
   version: string;
   ships: Record<string, ShipType>;
@@ -332,6 +695,31 @@ export interface ConfigPack {
   npcMarket: Record<string, NpcMarketEntry>;
   /** M3 军队配置（config/military/constants.yaml） */
   military: MilitaryConfig;
+  // —— M4（任务 1 只放空占位，由任务 2、3 换成真实配置）——
+  /** 技能（按 key，任务 2） */
+  skills: Record<string, SkillDef>;
+  /** 技能书（按物品 key，任务 2） */
+  skillBooks: Record<string, SkillBookDef>;
+  /** 训练点常数（任务 2） */
+  training: TrainingConstants;
+  /** 任务模板（按模板 key，任务 3） */
+  missionTemplates: Record<string, MissionTemplateDef>;
+  /** 任务通用常数（任务 3） */
+  missionConstants: MissionConstants;
+  /** 代理人生成规则（任务 3） */
+  agentRules: AgentRules;
+  /** 势力商店（按条目 key，任务 3） */
+  factionShop: Record<string, FactionShopEntry>;
+  /** 效忠、贡献、爵位、声望常数（任务 3，见交接说明） */
+  faction: FactionConstants;
+  /** 故事线（按 `${faction}_${chapter}`，任务 3） */
+  storylines: Record<string, StoryChapterDef>;
+  /** 探索站点模板（按 key，任务 3；异常空间仍在 sites） */
+  explorationSites: Record<string, ExplorationSiteTemplate>;
+  /** 信号刷新与扫描常数（任务 3） */
+  signals: SignalConstants;
+  /** 军团常数与预设职位 */
+  corp: CorpConfig;
   /** 星图版本（星图数据包单独输出，客户端握手时一起比对） */
   mapVersion: string;
 }

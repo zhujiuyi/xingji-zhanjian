@@ -26,6 +26,12 @@ import { ContractWindow } from './ui/contract/ContractWindow';
 import { WalletWindow } from './ui/wallet/WalletWindow';
 import { MilitaryWindow } from './ui/military/MilitaryWindow';
 import { BattleReportWindow } from './ui/battle/BattleReportWindow';
+import { SkillsWindow } from './ui/skills/SkillsWindow';
+import { FactionWindow } from './ui/faction/FactionWindow';
+import { CorpWindow } from './ui/corp/CorpWindow';
+import { MissionsWindow } from './ui/missions/MissionsWindow';
+import { ExplorationWindow } from './ui/exploration/ExplorationWindow';
+import { ContactsWindow } from './ui/contacts/ContactsWindow';
 
 function focusSquadrons(ids: number[]) {
   const ships = useUi
@@ -82,6 +88,12 @@ function Game() {
           {windows.wallet && <WalletWindow />}
           {windows.military && <MilitaryWindow />}
           {windows.battleReports && <BattleReportWindow />}
+          {windows.skills && <SkillsWindow />}
+          {windows.faction && <FactionWindow />}
+          {windows.corp && <CorpWindow />}
+          {windows.missions && <MissionsWindow />}
+          {windows.exploration && <ExplorationWindow />}
+          {windows.contacts && <ContactsWindow />}
           <MapView />
           <PendingIndicator />
           <ArrivalBanner />

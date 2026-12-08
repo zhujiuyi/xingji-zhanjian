@@ -45,7 +45,7 @@ import { recoverOnBoot } from './universe/recovery';
 import { saveShipState, Snapshotter } from './universe/shipPersistence';
 import { Universe } from './universe/universe';
 import { reservedNames, spawnLocator, stationLocator } from './world/worldInfo';
-import { registerEconomy, registerFleetCommand, type GameEvents } from './services';
+import { registerEconomy, registerFactionContent, registerFleetCommand, type GameEvents } from './services';
 import { EventBus } from './util/eventBus';
 import { Scheduler } from './util/scheduler';
 
@@ -149,6 +149,7 @@ export class GameServer {
     this.scheduler = new Scheduler(() => this.now(), this.log);
     registerEconomy(this);
     registerFleetCommand(this);
+    registerFactionContent(this);
   }
 
   // —— M2 扩展点 ——
@@ -186,6 +187,11 @@ export class GameServer {
         s.send(MsgType.DataChanged, { kinds, wallet: b });
       }),
     );
+  }
+
+  /** 给在线角色发一条服务器推送（M4：MissionUpdate、SignalUpdate、SkillUpdate 等）。角色不在线时忽略。 */
+  sendTo(charId: number, type: MsgType, payload: unknown): void {
+    this.sessions.get(charId)?.send(type, payload);
   }
 
   /** 给在线角色发一条通知（《经济与产业设计》7.1 的分级）。 */
@@ -373,6 +379,8 @@ export class GameServer {
       this.enterSpace(s, ship.system_id, ent);
     }
     await this.autopilot.onLogin(s.characterId);
+    // M4：上线完成，各模块据此懒初始化（起步技能、效忠、教程链）并推送追踪器
+    void this.events.emit('characterOnline', { charId: s.characterId });
   }
 
   private sendWelcome(s: PlayerSession, seq: number, systemId: number, dockedStationId: number | null): void {
