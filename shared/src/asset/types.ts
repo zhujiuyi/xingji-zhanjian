@@ -46,7 +46,10 @@ export interface AssetLocationSummary {
   shipCount: number;
 }
 
-/** DataChanged 的数据种类。M4 追加 skills、faction、missions、exploration、corp、contacts（各窗口收到后重新拉取）。 */
+/**
+ * DataChanged 的数据种类。M4 追加 skills、faction、missions、exploration、corp、contacts（各窗口收到后重新拉取）；
+ * M5 追加 territory（领地窗口）、colony（工业窗口殖民地页签）、structure（建筑管理窗口）。
+ */
 export type DataKind =
   | 'inventory'
   | 'ships'
@@ -62,4 +65,7 @@ export type DataKind =
   | 'missions'
   | 'exploration'
   | 'corp'
-  | 'contacts';
+  | 'contacts'
+  | 'territory'
+  | 'colony'
+  | 'structure';

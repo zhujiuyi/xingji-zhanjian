@@ -38,6 +38,7 @@ export type ContributionSource =
   | 'pool' // 转入军团贡献池（个人可用 → 池子）
   | 'auction' // 竞拍封地（M5）
   | 'tribute' // 贡赋（M5）
+  | 'tributeRetain' // 贡赋逐级留存进上级军团贡献池（M5，只加可用贡献）
   | 'restore' // 回归时恢复冻结的累计贡献（3.5）
   | 'penalty' // 受罚
   | 'gm';

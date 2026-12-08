@@ -7,6 +7,8 @@ import type { AgentDept } from '../faction/types';
 import type { MissionCategory, MissionTemplateKey, MissionTier } from '../missions/types';
 import type { MinigameKind, SignalBand, SiteKind } from '../exploration/types';
 import type { CorpPermission } from '../corp/types';
+import type { PlanetKind } from '../world/starMap';
+import type { StructureFunction, StructurePlacement, StructureSize } from '../structure/types';
 
 export type DamageType = 'kin' | 'therm' | 'exp' | 'cor';
 export type DamageVector = Record<DamageType, number>;
@@ -300,8 +302,22 @@ export interface ModuleType {
   rigCost?: number;
 }
 
-/** M4 追加 skillbook（技能书，任务 2）、implant（植入体，任务 4c）。 */
-export type ItemCategory = 'ship' | 'module' | 'ore' | 'mineral' | 'material' | 'blueprint' | 'crate' | 'skillbook' | 'implant';
+/**
+ * M4 追加 skillbook（技能书，任务 2）、implant（植入体，任务 4c）；
+ * M5 追加 planetary（行星原料与四级产品，任务 3）、structureKit（建筑套件，任务 4）。燃料棒算 material。
+ */
+export type ItemCategory =
+  | 'ship'
+  | 'module'
+  | 'ore'
+  | 'mineral'
+  | 'material'
+  | 'blueprint'
+  | 'crate'
+  | 'skillbook'
+  | 'implant'
+  | 'planetary'
+  | 'structureKit';
 
 /** 物品类型：舰船、模块由构建工具派生；M2 起加入矿石、矿物、可购材料、蓝图原件、密封货箱。 */
 export interface ItemType {
@@ -326,6 +342,10 @@ export interface ItemType {
   implant?: ImplantSpec;
   /** 只限该势力效忠者持有（专属舰、路线专属装备、派系变体、势力套装植入体，M4 任务 4） */
   faction?: FactionKey;
+  /** 行星产品等级 0～3（category = planetary，M5 任务 3） */
+  planetaryTier?: number;
+  /** 建筑套件对应的建筑类型 key（category = structureKit，M5 任务 4） */
+  structureType?: string;
 }
 
 /**
@@ -363,6 +383,10 @@ export interface RecipeDef {
   outputQuantity: number;
   /** 每批标准时间（s） */
   timeS: number;
+  /** 需要的设施（M5 任务 4：大型建筑套件要船坞；缺省 = 任意工业设施） */
+  facility?: 'shipyard';
+  /** 需要的技能（M5 任务 4：建筑套件要「建筑制造」；缺省 = 不要求） */
+  requiredSkills?: SkillRequirement[];
 }
 
 /**
@@ -944,6 +968,282 @@ export interface NpcMessageDef {
   lines: Partial<Record<FactionKey | 'unflagged', string[]>>;
 }
 
+// —— M5 封地、殖民地、建筑（任务 1 定类型；任务 2 领地与贵族、任务 3 行星产品与殖民地、任务 4 建筑换成真实配置）——
+
+/** 一种封地的数值（《经济与产业设计》9.8；`config/territory/`，任务 2） */
+export interface FiefKindConfig {
+  /** 竞拍资格：军团长爵位级（男爵 3、伯爵 5、公爵 7） */
+  minRank: number;
+  /** 起拍价（可用贡献） */
+  startPrice: number;
+  /** 持有当量（星球 1、星系 5、星域 20） */
+  planetEquiv: number;
+  /** 每周贡赋：贡献 */
+  tributeContribution: number;
+  /** 每周贡赋：资源（物品 key → 数量；燃料棒、口粮） */
+  tributeResources: Record<string, number>;
+  /** 免役金（每次征召，游戏币；征召随 M6，M5 只显示） */
+  exemptionFee: number;
+}
+
+/** 竞拍参数（拍板 3；工程决定 4） */
+export interface AuctionConstants {
+  /** 截止：周几（0 周日 … 4 周四）和 UTC 小时（周四 12:00） */
+  closeWeekday: number;
+  closeHourUtc: number;
+  /** 截止前这么多秒内出价，截止推到出价后这么多秒（600） */
+  antiSnipeS: number;
+  /** 最低加价：当前价 × 比例，至少 minIncrement 点（0.05、100） */
+  minIncrementRatio: number;
+  minIncrement: number;
+  /** 每周批次：未封出封地 × 比例（0.1，离核心近的优先） */
+  batchRatio: number;
+  /** 停机期间到期的拍卖顺延到开服后这么多秒（1,800，《系统流程补遗》1.3） */
+  shutdownGraceS: number;
+}
+
+/** 封地常数（`config/territory/constants.yaml`，任务 2；《经济与产业设计》9.8，M5 计划工程决定 3、7、10、11） */
+export interface TerritoryConfig {
+  fiefs: Record<'planet' | 'system' | 'region', FiefKindConfig>;
+  /** 第 n 块的贡赋系数 1 + step × (n − 1)（0.15） */
+  nthMultiplierStep: number;
+  /** 上级留存比例（0.3），其余上缴 */
+  retainRatio: number;
+  /** 持有上限的爵位基础：爵位级 → 星球当量（男爵 2、子爵 4、伯爵 10、侯爵 15、公爵 40） */
+  holdingCapBase: Record<number, number>;
+  /** 近 poolWindowDays 天转入贡献池的量 ÷ poolCapDivisor（向下取整）加到上限（10,000、30） */
+  poolCapDivisor: number;
+  poolWindowDays: number;
+  /** 连续欠缴满这么多周收回（3） */
+  revokeOverdueWeeks: number;
+  auction: AuctionConstants;
+  /** 领主税（工程决定 10）：交易附加税上限 3%；设施费中 1% 转给领主；领主加收生产税上限 5% */
+  lordTax: { marketSurchargeMax: number; productionShare: number; productionSurchargeMax: number };
+  /** 殖民地出口税（工程决定 11）：NPC 直辖 5%、NPC 贵族封地 10%（暂定）、玩家封地领主设定上限 15% */
+  exportTax: { npcDirect: number; nobleFief: number; playerMax: number };
+}
+
+/** 星球开发的一级投入（《经济与产业设计》10.1） */
+export interface PlanetDevLevelRow {
+  /** 目标等级 1～10 */
+  level: number;
+  /** 方向专用高级品数量 */
+  specialQty: number;
+  /** 中级品（任选）数量 */
+  midQty: number;
+  coins: number;
+  buildTimeS: number;
+}
+
+/** 星球开发（`config/territory/planetDev.yaml`，任务 2；《经济与产业设计》第 10 章，M5 计划工程决定 9、拍板 5） */
+export interface PlanetDevConfig {
+  /** 下标 0 = 1 级，共 10 级 */
+  levels: PlanetDevLevelRow[];
+  /** 每个方向的等级上限 = 潜力星级 × capPerStar，最高 maxLevel（2、10） */
+  capPerStar: number;
+  maxLevel: number;
+  /** 方向专用高级品：人口 殖民补给箱、产业 建筑预制模块、科研 精密仪器、防御 防御工事组件（键 pop / ind / res / def） */
+  specialItem: Record<'pop' | 'ind' | 'res' | 'def', string>;
+  /** 可以充当“中级品（任选）”的物品 key */
+  midItems: string[];
+  /** 人口税收（每天，按当前等级取总额；下标 0 = 1 级，整币） */
+  popTaxPerDay: number[];
+  /** 势力兵力上限：每颗星球基础 + 人口等级 × 每级（10、10；M6 玩家势力用） */
+  forceBase: number;
+  forcePerPopLevel: number;
+  /** 维持物资（每级每天，按等级累加）：方向 → 物品 key → 数量 */
+  upkeepPerLevel: Record<'pop' | 'ind' | 'res' | 'def', Record<string, number>>;
+  /** 产业加成（每级）：殖民地开采 +5%、制造时间 −2%、精炼产率 +0.3%（作用范围按拍板 5） */
+  industry: { colonyYield: number; manufactureTime: number; refineYield: number };
+  /** 科研加成（每级）：研究 / 发明 / 逆向时间 −3%、发明成功率 +0.5%（绝对值）；每级每天产出通用研究数据 */
+  research: { researchTime: number; inventionChance: number; dataPerLevelPerDay: number; dataItem: string };
+  /** 连续缺货这么多天降 1 级（7） */
+  shortageDemoteDays: number;
+  /** 建设时间 × (1 − 每级 × 领地治理等级)（0.04） */
+  governanceSkill: string;
+  governanceTimeReduction: number;
+  /** 开服初始等级 = 上限 × 比例（四舍五入；《战略 AI 与开服状态》第 3 章第 4 条）：核心区（含万象、新手星系）0.6、封地区 0.3、无主区 0 */
+  initialRatio: { core: number; fief: number; wild: number };
+  /** 星球被攻占时每个方向降 20%（至少 1 级，M6） */
+  captureLossRatio: number;
+}
+
+/** 防御开发等级表的一行（《舰船装配与战斗设计》9.1，星球系数为 1 时的值） */
+export interface DefenseDevRow {
+  level: number;
+  shieldEhp: number;
+  heavyTurrets: number;
+  aaTurrets: number;
+  /** 驻守舰队上限（战力值） */
+  garrisonCap: number;
+  /** 占领时长（s，不乘星球系数） */
+  captureTimeS: number;
+}
+
+/** 防御开发（`config/territory/defense.yaml`，任务 2；星球系数 = 防御基础值 ÷ 100 × 区域系数，《宇宙结构与社交设计》3.2） */
+export interface DefenseDevConfig {
+  /** 下标 = 等级 0～10 */
+  rows: DefenseDevRow[];
+  /** 区域系数：首都星系 3、其他核心星系 2、封地区 1、无主区 1（新手星系、万象不计算） */
+  zoneCoef: { capital: number; core: number; fief: number; wild: number };
+  /** 占领时长加成（s，M6）：势力核心区 +1 h、首都星系 +2 h */
+  captureExtraS: { core: number; capital: number };
+}
+
+/** NPC 贵族（`config/noble/`，任务 2；《战略 AI 与开服状态》第 2 章，《经济与产业设计》8.5，M5 计划工程决定 5、6，拍板 4） */
+export interface NobleConfig {
+  /** 每个势力各爵位人数：爵位级 → 人数（公爵 2、侯爵 3、伯爵 6、子爵 9、男爵 20） */
+  countByRank: Record<number, number>;
+  /** 性格系数区间（出价上限 = 估值 × 性格，0.8～1.2） */
+  personality: { min: number; max: number };
+  /** 按势力的取名规则 */
+  names: Record<FactionKey, NameRule>;
+  /** 估值（拍板 4）：星球 = 起拍价 × clamp(潜力星级之和 ÷ potentialDivisor, min, max) × (1 + perDevLevel × 开发等级之和) */
+  valuation: { potentialDivisor: number; potentialMin: number; potentialMax: number; perDevLevel: number };
+  /** 每件拍品参与的贵族数上限（3） */
+  maxBiddersPerLot: number;
+  /** 玩家超价后贵族跟价的延迟区间（s，60～600） */
+  followDelayS: { min: number; max: number };
+  /** 贵族采购单价格 = 常态价 × 1.05～1.15 */
+  buyOrderPremium: { min: number; max: number };
+  /** 每隔这么多天按持有封地可能升 1 级（60） */
+  promoteEveryDays: number;
+  /** 开服时封给贵族的封地比例（0.7） */
+  worldInitShare: number;
+}
+
+/** 行星加工配方（《经济与产业设计》1.6、2.5；`config/colony/`，任务 3）。约定 key = 产品 key */
+export interface PlanetaryRecipeDef {
+  key: string;
+  product: string;
+  /** 产品等级 1～3 */
+  tier: number;
+  /** 每周期投入：物品 key → 数量 */
+  inputs: Record<string, number>;
+  outputQuantity: number;
+  /** 周期（s）：初级 3,600、中级 7,200、高级 14,400 */
+  cycleS: number;
+  /** 在哪种加工厂里做 */
+  facility: 'basicPlant' | 'advancedPlant' | 'highTechPlant';
+}
+
+/** 殖民地设施（2.5） */
+export interface ColonyFacilityDef {
+  /** 占槽 */
+  slots: number;
+  /** 建造费（整币，S12） */
+  cost: number;
+  /** 仓储、发射台容量（m³） */
+  capacityM3?: number;
+}
+
+/** 殖民地常数（`config/colony/constants.yaml`，任务 3；《经济与产业设计》2.5，M5 计划工程决定 11） */
+export interface ColonyConfig {
+  /** 星球类型 → 可开采原料（物品 key；遗迹星球为空，不能建殖民地） */
+  planetResources: Record<PlanetKind, string[]>;
+  /** 势力特产（奥瑟里亚领土的类地、海洋星球另可开采孢质，1.9；没有可为空） */
+  specialResources: { faction: FactionKey; planetTypes: PlanetKind[]; resource: string }[];
+  /** 指挥中心：等级 1～5 的槽位、升级费（下标 0 = 1 级，1 级免费） */
+  command: { slotsByLevel: number[]; upgradeCost: number[] };
+  facilities: Record<'extractor' | 'basicPlant' | 'advancedPlant' | 'highTechPlant' | 'storage' | 'launchpad', ColonyFacilityDef>;
+  /** 开采：基础产量 300 / 小时；程序时长（天）与系数；浓度图格数、开服浓度区间、枯竭 / 恢复（每天，绝对值）、下限 */
+  extraction: {
+    basePerHour: number;
+    programs: { days: number; factor: number }[];
+    cells: number;
+    initial: { min: number; max: number };
+    depletionPerDay: number;
+    recoveryPerDay: number;
+    floor: number;
+  };
+  /** 殖民地上限 = base + 技能等级（行星开发） */
+  limit: { base: number; skill: string };
+  /** 发射台 ↔ 轨道货站转运时间（s，300） */
+  transferS: number;
+  /** 舰船与轨道货站互转的距离（m，50,000） */
+  orbitalRangeM: number;
+  /** NPC 空间站“行星加工”设施费（0.02，S03） */
+  stationProcessingFee: number;
+}
+
+/** 炮台参数（《舰船装配与战斗设计》9.3） */
+export interface TurretSpec {
+  hp: { shield: number; armor: number; structure: number };
+  dps: number;
+  optimalM: number;
+  falloffM: number;
+  tracking: number;
+  signatureRes: number;
+  /** 每次最多同时打几个目标（重型 1、防空 3） */
+  maxTargets: number;
+  /** 锁定时间（s，5） */
+  lockS: number;
+}
+
+/** 建筑类型（`config/structureType/`，任务 4；《经济与产业设计》4.9、《舰船装配与战斗设计》9.6；key 见 structure/types STRUCTURE_TYPE_KEYS） */
+export interface StructureTypeDef {
+  key: string;
+  size: StructureSize;
+  /** 造价（基准价，整币） */
+  price: number;
+  deployTimeS: number;
+  fuelPerHour: number;
+  placements: StructurePlacement[];
+  hp: { shield: number; armor: number; structure: number };
+  /** 全部抗性（0.25） */
+  resist: number;
+  turretSlots: { heavy: number; aa: number };
+  functions: StructureFunction[];
+  /** 军团办公室上限（小 3、中 10、大不限 = null；没有办公室为 0） */
+  officeLimit: number | null;
+  /** 建筑套件物品 key */
+  kitItem: string;
+  /** 独立炮台用哪种炮台参数 */
+  turret?: 'heavy' | 'aa';
+  /** M5 不做（拍板 6），界面灰色“后续版本” */
+  later?: boolean;
+}
+
+/** 建筑常数（`config/structureType/constants.yaml`，任务 4；M5 计划工程决定 12、13） */
+export interface StructureConstants {
+  /** 设施位：每颗星球 3 个、每颗卫星 1 个 */
+  slotsPerPlanet: number;
+  slotsPerMoon: number;
+  /** 部署、加燃料、取矿、拆除时舰船离星球或卫星的距离上限（m，50,000） */
+  rangeM: number;
+  /** 部署中血量比例（0.5） */
+  deployHpRatio: number;
+  /** 部署时间 × (1 − 每级 × 部署工程等级)（0.05） */
+  deploySkill: string;
+  deploySkillReduction: number;
+  /** 拆除读条 = 部署时间 × 比例（0.5） */
+  unanchorTimeRatio: number;
+  /** 燃料棒物品 key、扣燃料的间隔（s，60）、连续没油自毁天数（7） */
+  fuelItem: string;
+  fuelTickS: number;
+  selfDestructDays: number;
+  turrets: { heavy: TurretSpec; aa: TurretSpec };
+  /** 炮台把这么多秒内攻击过本建筑或本军团成员的算作攻击者（900） */
+  aggressionWindowS: number;
+  /** 监听站视野：所在星系及几跳、规模误差（3、0.2） */
+  listening: { jumps: number; sizeError: number };
+  /** 采矿设施：每小时 m³、设施仓库 m³（100、10,000） */
+  mining: { m3PerHour: number; storageM3: number };
+  /** 玩家空间站服务（工程决定 13） */
+  playerStation: {
+    refineBase: number;
+    refineBaseLarge: number;
+    engineering: { timeReduction: number; materialReduction: number };
+    engineeringLarge: { timeReduction: number; materialReduction: number };
+    /** 业主费上限：工程中心 10%、精炼厂 5% */
+    ownerFeeMax: { engineering: number; refinery: number };
+    /** 系统回收（0.005，S03） */
+    systemFee: number;
+  };
+  /** 建筑套件体积（m³，按尺寸，工程决定 12：小 5,000、中 20,000、大 80,000） */
+  kitVolume: Record<StructureSize, number>;
+}
+
 export interface ConfigPack {
   version: string;
   ships: Record<string, ShipType>;
@@ -990,6 +1290,23 @@ export interface ConfigPack {
   tutorial?: TutorialStepDef[];
   /** NPC 模板消息库（任务 3 追加） */
   npcMessages?: NpcMessageDef[];
+  // —— M5（任务 1 只放空占位，由任务 2、3、4 换成真实配置）——
+  /** 封地常数（任务 2） */
+  territory: TerritoryConfig;
+  /** 星球开发（任务 2） */
+  planetDev: PlanetDevConfig;
+  /** 防御开发表与区域系数（任务 2） */
+  defenseDev: DefenseDevConfig;
+  /** NPC 贵族（任务 2） */
+  nobles: NobleConfig;
+  /** 行星加工配方（按 key = 产品 key，任务 3） */
+  planetaryRecipes: Record<string, PlanetaryRecipeDef>;
+  /** 殖民地常数（任务 3） */
+  colony: ColonyConfig;
+  /** 建筑类型（按 key，任务 4） */
+  structureTypes: Record<string, StructureTypeDef>;
+  /** 建筑常数（任务 4） */
+  structure: StructureConstants;
   /** 星图版本（星图数据包单独输出，客户端握手时一起比对） */
   mapVersion: string;
 }

@@ -2,7 +2,7 @@ import { SIDE_MENU_WINDOWS, toggleWindowKey, useUi, type UiState } from '../stat
 import { useIndustryBadge } from './industry/industryState';
 
 /**
- * 侧边主菜单（《操作与界面设计》3.8）：窗口项见 SIDE_MENU_WINDOWS（M4 加技能、势力、军团、任务、探索、通讯录），另有星图、战略地图；
+ * 侧边主菜单（《操作与界面设计》3.8）：窗口项见 SIDE_MENU_WINDOWS（M4 加技能、势力、军团、任务、探索、通讯录，M5 加领地），另有星图、战略地图；
  * 顶部角色名和游戏币，点游戏币打开钱包（M2 工程决定 23）。
  */
 export function SideMenu() {

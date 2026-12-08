@@ -8,7 +8,7 @@ export function loadConfigPack(): ConfigPack {
 
 /**
  * 物品图标所在的 `素材/图标/` 子目录（M2）：舰船按模型名放在「舰船」，模块按装备图标名放在「装备」，
- * 其余（矿石、矿物、材料、蓝图、货箱，M4 的技能书、植入体）放在「物品」。`ItemType.icon` 是该目录下不含扩展名的文件名。
+ * 其余（矿石、矿物、材料、蓝图、货箱，M4 的技能书、植入体，M5 的行星产品、建筑套件）放在「物品」。`ItemType.icon` 是该目录下不含扩展名的文件名。
  */
 export const ITEM_ICON_DIR: Record<ItemCategory, string> = {
   ship: '舰船',
@@ -20,6 +20,8 @@ export const ITEM_ICON_DIR: Record<ItemCategory, string> = {
   crate: '物品',
   skillbook: '物品',
   implant: '物品',
+  planetary: '物品',
+  structureKit: '物品',
 };
 
 /** 物品图标相对 `素材/图标/` 的路径（不含扩展名），例如 `物品/灰岩`、`舰船/掘蚁_玄穹`。 */

@@ -1,5 +1,6 @@
 import type { Vec3 } from '../math/vec3';
 import type { LayerHp } from '../formulas/combat';
+import type { StructureEntityInfo } from '../structure/types';
 
 /** 消息类型（帧头 uint16，《数据与协议规格》2.2～2.4）。数值一旦发布不再改动。 */
 export enum MsgType {
@@ -171,6 +172,34 @@ export enum MsgType {
   ContactEdit = 461,
   ContactBlock = 462,
   ContactSearch = 463,
+  // 封地、竞拍、贡赋（M5，470～479；负载见 territory/types）
+  TerritoryQuery = 470,
+  PlanetInfoQuery = 471,
+  TerritoryMapQuery = 472,
+  AuctionQuery = 473,
+  AuctionBid = 474,
+  TributeQuery = 475,
+  TributePay = 476,
+  FiefReturn = 477,
+  TerritorySettings = 478,
+  // 星球开发与殖民地（M5，480～489；负载见 territory/types、colony/types）
+  PlanetDevQuery = 480,
+  PlanetDevelop = 481,
+  ColonyQuery = 482,
+  ColonyEdit = 483,
+  ColonyScan = 484,
+  ColonyTransfer = 485,
+  OrbitalQuery = 486,
+  OrbitalMove = 487,
+  // 玩家建筑（M5，490～499；负载见 structure/types）
+  StructureQuery = 490,
+  StructureSlotsQuery = 491,
+  StructureDeploy = 492,
+  StructureManage = 493,
+  StructureFuel = 494,
+  StructureUnanchor = 495,
+  StructureTransfer = 496,
+  StructureMiningTake = 497,
   // 开发
   DevCommand = 190,
   // 服务器 → 客户端
@@ -198,6 +227,12 @@ export enum MsgType {
   SignalUpdate = 231,
   /** 技能训练完成、队首变化、训练点账户变化（M4，负载 SkillUpdatePayload，skills/types） */
   SkillUpdate = 232,
+  /** 封地、拍品、贡赋账单、星球开发、领地设置变化（M5，负载 TerritoryUpdatePayload，territory/types） */
+  TerritoryUpdate = 240,
+  /** 本军团建筑的状态、燃料、血量、设置变化（M5，负载 StructureUpdatePayload，structure/types） */
+  StructureUpdate = 241,
+  /** 殖民地产出结算、设施变化、转运到达（M5，负载 ColonyUpdatePayload，colony/types） */
+  ColonyUpdate = 242,
 }
 
 /** 飞行状态（《操作与界面设计》1.7 中 M0 用到的部分）。 */
@@ -228,7 +263,8 @@ export type MoveCmd =
   | { kind: 'jump'; gate: number }
   | { kind: 'dock'; station: number };
 
-export type EntityKind = 'ship' | 'celestial' | 'beacon' | 'wreck' | 'asteroid';
+/** M5 追加 structure（玩家建筑，structure/types）。 */
+export type EntityKind = 'ship' | 'celestial' | 'beacon' | 'wreck' | 'asteroid' | 'structure';
 export type CelestialKind = 'star' | 'planet' | 'stargate' | 'asteroidBelt' | 'station';
 /** 关系（决定颜色，《操作与界面设计》3.2）：自己、自己的 NPC、敌对、中立。 */
 export type Standing = 'self' | 'own' | 'hostile' | 'neutral' | 'player';
@@ -273,6 +309,8 @@ export interface EntitySnapshot {
   /** 小行星：矿石物品 key 和剩余储量（单位，M2） */
   ore?: string;
   remaining?: number;
+  /** 玩家建筑（kind = structure，M5）：类型、状态、业主军团 */
+  structure?: StructureEntityInfo;
 }
 
 export interface ModuleState {

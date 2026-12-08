@@ -15,9 +15,14 @@ import { register as registerMissions } from './missions/index';
 import { register as registerExploration } from './exploration/index';
 import { register as registerCorp } from './corp/index';
 import { register as registerSocial } from './social/index';
+import { register as registerTerritory } from './territory/index';
+import { register as registerColony } from './colony/index';
+import { register as registerStructure } from './structure/index';
 import type { FactionKey } from '@xj/shared/config/types';
 import type { MissionSource, MissionTemplateKey } from '@xj/shared/missions/types';
 import type { SiteKind } from '@xj/shared/exploration/types';
+import type { DevDirection, FiefHolderType, FiefKind } from '@xj/shared/territory/types';
+import type { StructureState } from '@xj/shared/structure/types';
 
 /**
  * M2 模块之间的事件（《服务器架构与验收》1.3）。全部在发出方事务提交之后发出。
@@ -95,7 +100,61 @@ export interface M4Events {
   contactChanged: { ownerType: 'character' | 'corp'; ownerId: number; targetType: string; targetId: number; tag: string | null };
 }
 
-export type GameEvents = M2Events & M3Events & M4Events;
+/**
+ * M5 模块之间的事件（同样在发出方事务提交之后发出；只做通知和刷新，记账在发出方事务里完成）。
+ * - fiefChanged：封地易主（拍卖成交、欠缴收回、主动退还、军团解散、开服补生成、GM）。from / to 为空 = 未封出。
+ *   星图着色、战略层监听站、军团窗口、防御预案校验据此刷新。
+ * - auctionClosed：拍品截止结算（成交或流拍；每件只发一次）。
+ * - tributeSettled：一次贡赋结算（周一出账单并自动扣、手动补缴、欠缴计数与收回）；revokedFiefIds = 这次收回的封地。
+ * - planetDevChanged：星球某方向开发等级变化或开工（完工、缺货降级、开工、开服补生成、GM）。
+ * - colonyChanged：殖民地建立、放弃、设施变化或产出结算。
+ * - structureChanged：建筑部署、上线、低功率、拆除、被毁、自毁、转让（state 为 destroyed / removed 时行已删除）。
+ * - weekly：每周一每日维护（UTC 05:00）之后发一次；停机跨过周一时，开服补跑的那次维护后补发（weekStart = 那个周一 05:00）。
+ *   贡赋账单、本周拍卖批次、贵族经营据此执行，监听必须幂等（以 weekStart 防重）。
+ */
+export interface M5Events {
+  fiefChanged: {
+    fiefId: number;
+    kind: FiefKind;
+    targetId: number;
+    faction: FactionKey;
+    from: { type: FiefHolderType; id: number } | null;
+    to: { type: FiefHolderType; id: number } | null;
+    reason: 'auction' | 'revoked' | 'returned' | 'corpDissolved' | 'worldInit' | 'gm';
+  };
+  auctionClosed: {
+    auctionId: number;
+    fiefId: number;
+    result: 'settled' | 'unsold';
+    winner: { type: FiefHolderType; id: number } | null;
+    price: number | null;
+  };
+  tributeSettled: { week: number; billIds: number[]; revokedFiefIds: number[] };
+  planetDevChanged: {
+    planetId: number;
+    direction: DevDirection;
+    level: number;
+    reason: 'started' | 'completed' | 'demoted' | 'worldInit' | 'gm';
+  };
+  colonyChanged: { colonyId: number; charId: number; planetId: number };
+  structureChanged: {
+    structureId: number;
+    corpId: number;
+    systemId: number;
+    planetId: number;
+    state: StructureState | 'destroyed' | 'removed';
+  };
+  weekly: { weekStart: number; day: number };
+}
+
+export type GameEvents = M2Events & M3Events & M4Events & M5Events;
+
+/** 依次登记三个 M5 模块（顺序：领地 → 殖民地 → 建筑）。 */
+export function registerTerritoryContent(game: GameServer): void {
+  registerTerritory(game);
+  registerColony(game);
+  registerStructure(game);
+}
 
 /** 依次登记六个 M4 模块（顺序：技能 → 势力 → 任务 → 探索 → 军团 → 社交）。 */
 export function registerFactionContent(game: GameServer): void {

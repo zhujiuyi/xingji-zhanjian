@@ -115,3 +115,32 @@ describe('side menu (M4)', () => {
     expect(useUi.getState().contribution).toBeNull();
   });
 });
+
+describe('side menu (M5)', () => {
+  it('side menu opens territory window with Alt+T and structure window by intent', () => {
+    const order = SIDE_MENU_WINDOWS.map((w) => w.key);
+    // 《操作与界面设计》3.8：领地排在势力之后、军团之前
+    expect(order.indexOf('territory')).toBe(order.indexOf('faction') + 1);
+    expect(order.indexOf('corp')).toBe(order.indexOf('territory') + 1);
+    expect(SIDE_MENU_WINDOWS.find((w) => w.key === 'territory')).toMatchObject({ label: '领地', hotkey: 'Alt+T', code: 'KeyT' });
+    const codes = SIDE_MENU_WINDOWS.map((w) => w.code).filter((c) => c != null);
+    expect(new Set(codes).size).toBe(codes.length);
+    expect(windowForAltKey('KeyT')).toBe('territory');
+    // 建筑管理窗口不进侧边菜单
+    expect(order).not.toContain('structure');
+
+    expect(useUi.getState().windows.territory).toBe(false);
+    toggleWindowKey('territory');
+    expect(useUi.getState().windows.territory).toBe(true);
+    toggleWindowKey('territory');
+    expect(useUi.getState().windows.territory).toBe(false);
+
+    openWindowIntent('territory', { tab: 'planetDev', planetId: 40_000_001 });
+    expect(useUi.getState().windows.territory).toBe(true);
+    expect(takeWindowIntent('territory')).toEqual({ tab: 'planetDev', planetId: 40_000_001 });
+    openWindowIntent('structure', { structureId: 5 });
+    expect(useUi.getState().windows.structure).toBe(true);
+    expect(takeWindowIntent('structure')).toEqual({ structureId: 5 });
+    expect(useUi.getState().dataVersion).toMatchObject({ territory: 0, colony: 0, structure: 0 });
+  });
+});

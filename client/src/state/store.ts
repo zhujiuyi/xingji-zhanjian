@@ -50,7 +50,10 @@ export interface ContextMenuState {
   entityId: number | null;
 }
 
-/** 可开关的窗口（星图单独按 MapMode 管理）。M2 加 市场、工业、合同、钱包；M3 加 NPC 军队、战报；M4 加 技能、势力、军团、任务、探索、通讯录。 */
+/**
+ * 可开关的窗口（星图单独按 MapMode 管理）。M2 加 市场、工业、合同、钱包；M3 加 NPC 军队、战报；M4 加 技能、势力、军团、任务、探索、通讯录；
+ * M5 加 领地（侧边菜单 Alt+T）、建筑（建筑管理窗口，从建筑右键“管理”打开，不进侧边菜单）。
+ */
 export type WindowKey =
   | 'inventory'
   | 'assets'
@@ -66,20 +69,26 @@ export type WindowKey =
   | 'corp'
   | 'missions'
   | 'exploration'
-  | 'contacts';
+  | 'contacts'
+  | 'territory'
+  | 'structure';
 export type WindowsState = Record<WindowKey, boolean> & { map: MapMode | null };
 
 /** 打开窗口时带的意图（物品右键“在市场出售”“精炼”等），窗口读取后自行清除。 */
 export interface WindowIntent {
   /** regionId：打开时切到这个星域（null/缺省 = 当前星域） */
   market?: { typeKey?: string; sellItemId?: number; regionId?: number | null };
-  industry?: { tab: 'manufacture' | 'refine'; itemIds?: number[] };
+  industry?: { tab: 'manufacture' | 'refine' | 'colony'; itemIds?: number[]; /** 殖民地页签：选中这颗星球（M5） */ planetId?: number };
   contracts?: { createWithItemIds?: number[] };
+  /** 领地窗口（M5）：切到某个页签；planetId = 星球右键“查看领地”选中的星球 */
+  territory?: { tab?: 'fiefs' | 'planetDev' | 'auction' | 'tribute' | 'conscription'; planetId?: number; lotId?: number };
+  /** 建筑管理窗口（M5）：要管理的建筑 */
+  structure?: { structureId: number };
 }
 
 /**
  * 侧边主菜单的窗口项（《操作与界面设计》3.8，顺序同该表）。M2 加 市场 Alt+R、工业 Alt+J、合同 Alt+K（钱包从顶部游戏币打开）；
- * M3 加 NPC 军队 Alt+U、战报 Alt+W；M4 加 技能 Alt+S、势力 Alt+L、军团 Alt+O、任务 Alt+Q、探索 Alt+X、通讯录 Alt+N。
+ * M3 加 NPC 军队 Alt+U、战报 Alt+W；M4 加 技能 Alt+S、势力 Alt+L、军团 Alt+O、任务 Alt+Q、探索 Alt+X、通讯录 Alt+N；M5 加 领地 Alt+T。
  */
 export const SIDE_MENU_WINDOWS: { key: WindowKey; label: string; hotkey: string | null; code: string | null }[] = [
   { key: 'inventory', label: '仓库', hotkey: 'Alt+H', code: 'KeyH' },
@@ -89,6 +98,7 @@ export const SIDE_MENU_WINDOWS: { key: WindowKey; label: string; hotkey: string 
   { key: 'industry', label: '工业', hotkey: 'Alt+J', code: 'KeyJ' },
   { key: 'skills', label: '技能', hotkey: 'Alt+S', code: 'KeyS' },
   { key: 'faction', label: '势力', hotkey: 'Alt+L', code: 'KeyL' },
+  { key: 'territory', label: '领地', hotkey: 'Alt+T', code: 'KeyT' },
   { key: 'corp', label: '军团', hotkey: 'Alt+O', code: 'KeyO' },
   { key: 'military', label: 'NPC 军队', hotkey: 'Alt+U', code: 'KeyU' },
   { key: 'missions', label: '任务', hotkey: 'Alt+Q', code: 'KeyQ' },
@@ -239,6 +249,9 @@ export const useUi = create<UiState>((set, get) => ({
     exploration: 0,
     corp: 0,
     contacts: 0,
+    territory: 0,
+    colony: 0,
+    structure: 0,
   },
   windows: {
     inventory: false,
@@ -256,6 +269,8 @@ export const useUi = create<UiState>((set, get) => ({
     missions: false,
     exploration: false,
     contacts: false,
+    territory: false,
+    structure: false,
     map: null,
   },
   windowIntent: {},

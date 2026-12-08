@@ -1,5 +1,5 @@
 import type { GameServer } from '../game';
-import { dayOf } from '../util/scheduler';
+import { DAY_MS, dayOf } from '../util/scheduler';
 import { lastDailyDay, setLastDailyDay } from './auditRepo';
 import { AuditService, type AuditResult } from './auditService';
 
@@ -9,6 +9,9 @@ const HOUR_MS = 3_600_000;
 
 /** 时刻 t 时“最近一次应该做的每日维护”的日序号（05:00 之前算前一天）。 */
 export const maintenanceDayOf = (t: number): number => dayOf(t - DAILY_HOUR_UTC * HOUR_MS);
+
+/** 日序号 day 当天或之前最近的周一（1970-01-05 = 日序号 4 是周一）。 */
+export const mondayOnOrBefore = (day: number): number => day - ((((day - 4) % 7) + 7) % 7);
 
 const RED = '\x1b[31m';
 const RESET = '\x1b[0m';
@@ -27,13 +30,21 @@ export function logAudit(log: (m: string) => void, r: AuditResult): void {
 
 /**
  * 执行一次每日维护（不判断是否已做过；GM 手动触发也走这里）：
- * 发 daily 事件并等全部监听完成（采矿恢复小行星带、市场收日线并删旧桶）→ 审计 → 写 server_state.last_daily_day。
+ * 发 daily 事件并等全部监听完成（采矿恢复小行星带、市场收日线并删旧桶）→ 审计 →（M5）周一维护后发 weekly 并等监听完成
+ * → 写 server_state.last_daily_day。
+ * prevDay = 上一次做过维护的日序号（缺省 = day − 1）：从 prevDay 之后到 day 之间跨过了周一就发 weekly，
+ * 停机错过周一维护、开服补跑最近一天时也能补发（weekStart = 那个周一 UTC 05:00）。
  */
-export async function runDailyMaintenance(game: GameServer, day: number): Promise<AuditResult> {
+export async function runDailyMaintenance(game: GameServer, day: number, prevDay?: number | null): Promise<AuditResult> {
   game.log(`每日维护开始（日序号 ${day}）`);
   await game.events.emit('daily', { day });
   const r = await new AuditService(game.db, game.log).run(game.now());
   logAudit(game.log, r);
+  const monday = mondayOnOrBefore(day);
+  if (monday > (prevDay ?? day - 1)) {
+    game.log(`每周维护（周一日序号 ${monday}）`);
+    await game.events.emit('weekly', { weekStart: monday * DAY_MS + DAILY_HOUR_UTC * HOUR_MS, day });
+  }
   await setLastDailyDay(game.db, day);
   return r;
 }
@@ -46,7 +57,7 @@ export async function runDailyIfDue(game: GameServer, now: number): Promise<Audi
   const day = maintenanceDayOf(now);
   const last = await lastDailyDay(game.db);
   if (last != null && last >= day) return null;
-  return runDailyMaintenance(game, day);
+  return runDailyMaintenance(game, day, last);
 }
 
 /**

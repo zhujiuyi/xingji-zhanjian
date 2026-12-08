@@ -33,6 +33,8 @@ import { MissionsWindow } from './ui/missions/MissionsWindow';
 import { MissionTracker } from './ui/missions/MissionTracker';
 import { ExplorationWindow } from './ui/exploration/ExplorationWindow';
 import { ContactsWindow } from './ui/contacts/ContactsWindow';
+import { TerritoryWindow } from './ui/territory/TerritoryWindow';
+import { StructureWindow } from './ui/structure/StructureWindow';
 
 function focusSquadrons(ids: number[]) {
   const ships = useUi
@@ -96,6 +98,8 @@ function Game() {
           <MissionTracker />
           {windows.exploration && <ExplorationWindow />}
           {windows.contacts && <ContactsWindow />}
+          {windows.territory && <TerritoryWindow />}
+          {windows.structure && <StructureWindow />}
           <MapView />
           <PendingIndicator />
           <ArrivalBanner />

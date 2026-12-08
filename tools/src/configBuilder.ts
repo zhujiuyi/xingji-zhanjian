@@ -70,6 +70,8 @@ export const ITEM_ICON_DIR: Record<ItemCategory, string> = {
   crate: '物品',
   skillbook: '物品',
   implant: '物品',
+  planetary: '物品',
+  structureKit: '物品',
 };
 
 export interface BuildOptions {
@@ -589,6 +591,15 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     skillBooks,
     starMap,
   });
+  // M5 配置由任务 2（领地、开发、防御、贵族）、任务 3（行星配方、殖民地）、任务 4（建筑类型与常数）换成真实读取和校验
+  const territory = {} as ConfigPack['territory'];
+  const planetDev = {} as ConfigPack['planetDev'];
+  const defenseDev = {} as ConfigPack['defenseDev'];
+  const nobles = {} as ConfigPack['nobles'];
+  const planetaryRecipes: ConfigPack['planetaryRecipes'] = {};
+  const colony = {} as ConfigPack['colony'];
+  const structureTypes: ConfigPack['structureTypes'] = {};
+  const structure = {} as ConfigPack['structure'];
   const body = {
     ships,
     modules,
@@ -617,6 +628,14 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     corp,
     tutorial,
     npcMessages,
+    territory,
+    planetDev,
+    defenseDev,
+    nobles,
+    planetaryRecipes,
+    colony,
+    structureTypes,
+    structure,
   };
   const version = createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 8);
   return { pack: { version, ...body }, starMap };
