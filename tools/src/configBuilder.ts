@@ -536,7 +536,8 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     if (!it.tradable) throw new ConfigError(file, row.typeKey, '不可交易的物品不能由 NPC 经营');
     if (!isPosInt(row.quantity)) throw new ConfigError(file, row.typeKey, '目标挂单量 quantity 必须是正整数');
     if (!isPosNum(row.rho) || row.rho > 1) throw new ConfigError(file, row.typeKey, '回补比例 rho 必须在 (0, 1]');
-    npcMarket[row.typeKey] = { typeKey: row.typeKey, quantity: row.quantity, rho: row.rho };
+    if (row.hubs !== undefined && row.hubs !== 'all' && row.hubs !== 'core') throw new ConfigError(file, row.typeKey, `hubs 只能是 all / core，不能是 ${row.hubs}`);
+    npcMarket[row.typeKey] = { typeKey: row.typeKey, quantity: row.quantity, rho: row.rho, ...(row.hubs === 'core' ? { hubs: 'core' as const } : {}) };
     it.npcTrade = it.category === 'ore' ? 'buyOnly' : 'buySell';
   }
 

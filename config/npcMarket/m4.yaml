@@ -1,0 +1,216 @@
+# M4 NPC 商人经营表（任务 4 新增物品；规则沿用 m2.yaml 文件头，只卖蓝图和材料、不卖成品）。由一次性脚本生成后人工核对。
+# 蓝图原件：通用舰（无 route / faction、非 npcOnly、非逃生舱、非绑定）且标准型；标准型模块（含无人机、改装件；不含 _imp / _adv、派系变体、远古科技、路线专属）。
+#   Q = 3、ρ = 0.03；hubs: core = 只在四个势力首都和万象的商行站挂单（控制开服挂单量）。
+# 材料：Q 按“常态价 × Q”≈ 300 万币取两位有效数字、ρ = 0.01，卖价 × 1.3（NpcTrader 对 material 类统一处理）。
+# 消耗品（扫描探针、能量电池）：没有配方，NPC 是唯一来源；Q 同材料口径，ρ = 0.15（5.6 消耗品）。
+# 不进表：打捞物 salvage_*、织星者合金碎片、遗迹零件、势力特产加工品、研究数据、遗物、推演芯片（5.6 NPC 不卖）；
+#   冷却剂、化工原料（行星中级品，但目前没有配方用到）。
+
+# —— 可购材料（卖价 × 1.3）——
+- { typeKey: superconducting_coil, quantity: 7500, rho: 0.01 }   # 行星中级品，400 币
+- { typeKey: polymer, quantity: 7500, rho: 0.01 }   # 行星中级品，400 币
+- { typeKey: biomass, quantity: 75000, rho: 0.01 }   # 行星初级品，40 币
+- { typeKey: precision_instrument, quantity: 500, rho: 0.01 }   # 行星高级品，6000 币
+- { typeKey: energy_core, quantity: 500, rho: 0.01 }   # 行星高级品，6000 币
+- { typeKey: carbon_fiber, quantity: 20000, rho: 0.01 }   # 中间材料（简单反应），150 币
+- { typeKey: conductive_gel, quantity: 46000, rho: 0.01 }   # 中间材料（简单反应），65 币
+- { typeKey: dense_tungsten, quantity: 18000, rho: 0.01 }   # 中间材料（简单反应），170 币
+- { typeKey: bio_medium, quantity: 30000, rho: 0.01 }   # 中间材料（简单反应），100 币
+- { typeKey: phase_lattice, quantity: 6300, rho: 0.01 }   # 先进材料（复合反应），480 币
+- { typeKey: superconducting_matrix, quantity: 2700, rho: 0.01 }   # 先进材料（复合反应），1130 币
+- { typeKey: selfheal_armor, quantity: 3900, rho: 0.01 }   # 先进材料（复合反应），770 币
+- { typeKey: void_resonator, quantity: 700, rho: 0.01 }   # 先进材料（复合反应），4300 币
+
+# —— 消耗品 ——
+- { typeKey: scan_probe, quantity: 2000, rho: 0.15 }   # 1500 币
+- { typeKey: energy_cell, quantity: 30000, rho: 0.15 }   # 100 币
+
+# —— 通用舰蓝图原件（标准型，10 种）——
+- { typeKey: shihuang_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: zaobing_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: jubo_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: kuangcheng_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: junu_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: dizhu_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: louchuan_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: pili_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: jukun_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: kaitian_bpo, quantity: 3, rho: 0.03, hubs: core }
+
+# —— 标准型模块蓝图原件（168 种）——
+# m4-01-weapons.yaml
+- { typeKey: rapid_gun_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: long_gun_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: long_gun_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: long_gun_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: pulse_laser_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: pulse_laser_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: pulse_laser_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: beam_laser_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: beam_laser_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: beam_laser_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: missile_cruise_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: missile_torpedo_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: missile_capital_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: siege_cannon_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: superweapon_bpo, quantity: 3, rho: 0.03, hubs: core }
+# m4-02-drones.yaml
+- { typeKey: drone_light_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: drone_medium_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: drone_heavy_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: drone_sentry_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: drone_logistics_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: drone_ewar_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: fighter_bpo, quantity: 3, rho: 0.03, hubs: core }
+# m4-03-defense.yaml
+- { typeKey: hull_reinforcer_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: hull_reinforcer_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: shield_extender_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: armor_plate_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: hull_reinforcer_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: shield_extender_xl_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: armor_plate_xl_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: hull_reinforcer_xl_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: resist_coating_kin_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: resist_coating_therm_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: resist_coating_exp_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: resist_coating_cor_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: shield_booster_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: armor_repairer_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: shield_booster_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: armor_repairer_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: shield_booster_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: armor_repairer_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: shield_booster_xl_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: armor_repairer_xl_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: adaptive_hardener_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: damage_control_bpo, quantity: 3, rho: 0.03, hubs: core }
+# m4-04-propulsion.yaml
+- { typeKey: microwarp_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: microwarp_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: afterburner_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: microwarp_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: inertial_stabilizer_bpo, quantity: 3, rho: 0.03, hubs: core }
+# m4-05-electronic.yaml
+- { typeKey: ecm_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: energy_neutralizer_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: energy_vampire_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: ecm_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: energy_neutralizer_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: energy_vampire_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: ecm_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: energy_neutralizer_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: energy_vampire_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: sensor_dampener_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: tracking_disruptor_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: target_painter_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: webifier_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: warp_scrambler_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: warp_disruptor_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: interdiction_field_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: sensor_booster_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: tracking_computer_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: eccm_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: warp_stabilizer_bpo, quantity: 3, rho: 0.03, hubs: core }
+# m4-06-engineering.yaml
+- { typeKey: remote_shield_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: remote_shield_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: remote_shield_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: remote_shield_xl_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: remote_armor_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: remote_armor_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: remote_armor_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: remote_armor_xl_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: remote_hull_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: remote_hull_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: remote_hull_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: remote_hull_xl_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: remote_energy_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: remote_energy_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: remote_energy_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: remote_energy_xl_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: cap_booster_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: cap_booster_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: cap_booster_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: command_link_offense_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: command_link_shield_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: command_link_armor_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: command_link_mobility_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: command_link_sensor_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: cloak_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: scan_pulse_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: tractor_beam_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: salvager_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: jump_drive_xl_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: jump_drive_xxl_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: jump_beacon_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: kinetic_loader_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: energy_focuser_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: missile_guidance_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: drone_amplifier_bpo, quantity: 3, rho: 0.03, hubs: core }
+# m4-07-harvest-scan.yaml
+- { typeKey: deep_miner_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: ice_harvester_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: gas_harvester_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: mining_upgrade_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: probe_launcher_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: onboard_scanner_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: cargo_scanner_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: ship_scanner_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: hacking_module_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: relic_analyzer_bpo, quantity: 3, rho: 0.03, hubs: core }
+# m4-08-rigs.yaml
+- { typeKey: rig_armor_armor_layering_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_armor_armor_layering_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_armor_armor_layering_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_armor_impact_lining_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_armor_impact_lining_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_armor_impact_lining_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_armor_thermal_lining_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_armor_thermal_lining_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_armor_thermal_lining_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_shield_shield_capacity_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_shield_shield_capacity_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_shield_shield_capacity_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_shield_shield_recharge_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_shield_shield_recharge_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_shield_shield_recharge_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_shield_shield_resist_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_shield_shield_resist_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_shield_shield_resist_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_weapon_barrel_calibration_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_weapon_barrel_calibration_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_weapon_barrel_calibration_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_weapon_range_extension_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_weapon_range_extension_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_weapon_range_extension_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_weapon_tracking_tuning_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_weapon_tracking_tuning_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_weapon_tracking_tuning_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_mobility_thruster_nozzle_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_mobility_thruster_nozzle_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_mobility_thruster_nozzle_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_mobility_light_frame_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_mobility_light_frame_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_mobility_light_frame_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_mobility_inertia_buffer_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_mobility_inertia_buffer_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_mobility_inertia_buffer_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_electronic_lock_extender_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_electronic_lock_extender_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_electronic_lock_extender_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_electronic_scan_amplifier_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_electronic_scan_amplifier_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_electronic_scan_amplifier_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_electronic_signal_compressor_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_electronic_signal_compressor_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_electronic_signal_compressor_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_engineering_energy_circuit_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_engineering_energy_circuit_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_engineering_energy_circuit_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_engineering_cpu_expansion_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_engineering_cpu_expansion_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_engineering_cpu_expansion_l_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_engineering_cargo_expansion_s_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_engineering_cargo_expansion_m_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: rig_engineering_cargo_expansion_l_bpo, quantity: 3, rho: 0.03, hubs: core }

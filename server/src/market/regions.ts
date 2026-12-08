@@ -48,6 +48,13 @@ export function tradeHubOf(map: StarMap, pack: ConfigPack, regionId: number): nu
   return hub;
 }
 
+/** 核心商行星域：四个势力首都所在的星域和万象星域（`NpcMarketEntry.hubs = 'core'` 的物品只在这里挂单）。 */
+export function isCoreHubRegion(map: StarMap, regionId: number): boolean {
+  const r = map.regions[regionId];
+  if (!r) return false;
+  return r.zone === 'wanxiang' || !!map.systems[r.capitalSystemId]?.isCapital;
+}
+
 /** 所有有 NPC 商行站的星域：[星域编号, 商行站]（按星域编号）。 */
 export function tradeHubs(map: StarMap, pack: ConfigPack): [number, number][] {
   const out: [number, number][] = [];

@@ -3,7 +3,7 @@ import { PRICE_SCALE } from '@xj/shared/formulas/economy';
 import type { GameServer } from '../game';
 import type { KeyedQueue } from '../util/keyedQueue';
 import { addOrderQty, createNpcItemsBulk, escrowItems, insertOrdersBulk, npcOrders, supplyIntoItem, type NewOrder } from './orderRepo';
-import { tradeHubs } from './regions';
+import { isCoreHubRegion, tradeHubs } from './regions';
 
 /** NPC 档位：0～2 = 卖档（价格从低到高），3～5 = 买档（价格从高到低）。 */
 export const NPC_BUY_TIER_BASE = 3;
@@ -32,6 +32,7 @@ export interface TierPlan {
  * - 卖档 j：价格 P × sellTiers[j]（可购材料再 × 1.3），目标量 ⌈Q × tierShares[j]⌉；只收购（buyOnly）的物品不挂卖档；
  * - 买档 j：价格 P × buyTiers[j]，目标量同上；
  * - 蓝图原件：只挂 1 档卖单，价格 = 规格价（蓝图物品的基准价，已是产品基准价 × 5 / × 10），目标量 = Q。
+ * - 表里标 hubs: core 的物品（M4 新增蓝图原件）只在核心商行星域（四个势力首都星域、万象星域）挂单。
  * NPC 订单不过期、不托管资金；卖档物品凭空生成（NPC_SUPPLY）并托管在订单上。
  * 每 15 分钟回补：缺口 = 目标量 − 剩余量，补量 = max(1, ⌈缺口 × ρ⌉)；不改挂单时间、不触发撮合。
  */
@@ -74,7 +75,9 @@ export class NpcTrader {
     const have = new Set((await npcOrders(db)).map((o) => `${o.region_id}:${o.type_key}:${o.npc_tier}`));
     const list: NewOrder[] = [];
     for (const [regionId, hub] of tradeHubs(this.game.map, pack)) {
+      const core = isCoreHubRegion(this.game.map, regionId);
       for (const typeKey of Object.keys(pack.npcMarket).sort()) {
+        if (!core && pack.npcMarket[typeKey].hubs === 'core') continue;
         for (const t of this.planOf(typeKey)) {
           if (have.has(`${regionId}:${typeKey}:${t.tier}`)) continue;
           list.push({
@@ -125,6 +128,7 @@ export class NpcTrader {
             const plan = this.planOf(o.type_key).find((t) => t.tier === o.npc_tier);
             const e = pack.npcMarket[o.type_key];
             if (!plan || !e) continue;
+            if (e.hubs === 'core' && !isCoreHubRegion(this.game.map, regionId)) continue;
             const gap = plan.target - o.qty_left;
             if (gap <= 0) continue;
             const add = Math.min(gap, Math.max(1, Math.ceil(gap * e.rho - 1e-9)));

@@ -471,6 +471,8 @@ export interface NpcMarketEntry {
   quantity: number;
   /** 每次回补比例 ρ */
   rho: number;
+  /** 挂单的商行站：all（默认）= 每个有 NPC 商人的星域；core = 只在四个势力首都星域和万象星域（M4 新增蓝图原件，控制开服挂单量） */
+  hubs?: 'all' | 'core';
 }
 
 export type StationService = 'market' | 'fitting' | 'repair' | 'clone' | 'industry' | 'insurance';

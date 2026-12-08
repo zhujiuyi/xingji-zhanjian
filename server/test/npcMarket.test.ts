@@ -10,6 +10,7 @@ import { addBalance, balanceOf } from '../src/db/repos/walletRepo';
 import type { ItemRow } from '../src/db/rows';
 import { GameServer } from '../src/game';
 import { marketOf, tierPrices, tradeHubOf } from '../src/market/index';
+import { isCoreHubRegion } from '../src/market/regions';
 import type { OrderRow } from '../src/market/orderRepo';
 import { DAY_MS, dayOf } from '../src/util/scheduler';
 import { makePlayer, map, TestClient } from './gameHelpers';
@@ -96,9 +97,10 @@ describe('npc market', () => {
     expect(Number(held.s)).toBe(book.sells[0].quantityLeft);
     const [sup] = await g.db.query<{ s: number }>(`select sum(delta)::bigint as s from item_ledger where code = 'NPC_SUPPLY' and to_loc = $1`, [`order:${book.sells[0].id}`]);
     expect(Number(sup.s)).toBe(book.sells[0].quantityLeft);
-    // 21 个星域、每个星域 227 张（矿石 10 × 3 + 其余 30 × 6 + 蓝图 17 × 1）；再开服不重复挂
+    // 21 个星域、每个星域 317 张（M2：矿石 10 × 3 + 其余 30 × 6 + 蓝图 17 × 1；M4：材料和消耗品 15 × 6）；
+    // 5 个核心商行星域（四个势力首都星域 + 万象星域）另挂 M4 蓝图原件 178 × 1；再开服不重复挂
     const [n] = await g.db.query<{ n: number; r: number }>(`select count(*)::int as n, count(distinct region_id)::int as r from market_order where character_id is null`);
-    expect(n).toEqual({ n: 21 * 227, r: 21 });
+    expect(n).toEqual({ n: 21 * 317 + 5 * 178, r: 21 });
     expect(await npc.seedIfEmpty()).toBe(0);
   });
 
@@ -180,6 +182,43 @@ describe('npc market', () => {
     expect(mine.map((m) => [m.quantity, m.location_id])).toEqual([[1, HUB]]);
     expect(await balanceOf(g.db, 'character', p.characterId)).toBe(b0 - 4_037_000);
     expect((await market.query(p.characterId, REGION, 'long_ji_bpo')).sells[0].quantityLeft).toBe(pack.npcMarket.long_ji_bpo.quantity - 1);
+  });
+
+  it('npc sells m4 generic blueprints and recipe materials, not exclusive or improved blueprints', async () => {
+    const { g, market, player } = await setup();
+    const p = await player('新船长');
+    expect(isCoreHubRegion(map, REGION)).toBe(true);
+    // 通用舰蓝图原件（标准型战巡）：核心商行站只挂一档卖单，价格 = 规格价
+    const bpPrice = Math.round(pack.items.junu_bpo.basePrice * 100);
+    const bp = await market.query(p.characterId, REGION, 'junu_bpo');
+    expect(bp.buys).toHaveLength(0);
+    expect(bp.sells.map((o) => [o.price, o.quantityLeft, o.stationId, o.npc])).toEqual([[bpPrice, 3, HUB, true]]);
+    const b0 = await balanceOf(g.db, 'character', p.characterId);
+    expect(ok(await market.instant(p.characterId, { typeKey: 'junu_bpo', isBuy: true, quantity: 1, limitPrice: bpPrice })).filled).toBe(1);
+    // 新增配方材料（精密仪器）：六档，卖价 × 1.3
+    const pi = tierPrices(pack.items.precision_instrument.basePrice, k, { sellMult: k.npc.materialSellMult });
+    const mat = await market.query(p.characterId, REGION, 'precision_instrument');
+    expect(mat.sells.map((o) => o.price)).toEqual(pi.sell);
+    expect(mat.buys).toHaveLength(3);
+    expect(ok(await market.instant(p.characterId, { typeKey: 'precision_instrument', isBuy: true, quantity: 10, limitPrice: pi.sell[0] })).filled).toBe(10);
+    expect(await balanceOf(g.db, 'character', p.characterId)).toBe(b0 - bpPrice / 100 - (pi.sell[0] * 10) / 100);
+    const mine = await g.db.query<ItemRow>(`select * from item where owner_type = 'character' and owner_id = $1 and type_key in ('junu_bpo', 'precision_instrument') order by type_key`, [p.characterId]);
+    expect(mine.map((m) => [m.type_key, m.quantity, m.location_id])).toEqual([
+      ['junu_bpo', 1, HUB],
+      ['precision_instrument', 10, HUB],
+    ]);
+    // 专属舰蓝图、改进型模块蓝图不由 NPC 经营
+    for (const key of ['shuzu_bpo', 'rapid_gun_s_imp_bpo']) {
+      expect(pack.items[key]).toMatchObject({ category: 'blueprint', npcTrade: 'none' });
+      const book = await market.query(p.characterId, REGION, key);
+      expect([book.sells, book.buys]).toEqual([[], []]);
+    }
+    const [{ n }] = await g.db.query<{ n: number }>(`select count(*)::int as n from market_order where character_id is null and type_key in ('shuzu_bpo', 'rapid_gun_s_imp_bpo')`);
+    expect(n).toBe(0);
+    // 非核心商行星域：有新增材料，没有新增蓝图
+    const other = Object.keys(map.regions).map(Number).find((r) => tradeHubOf(map, pack, r) != null && !isCoreHubRegion(map, r))!;
+    expect((await market.query(p.characterId, other, 'junu_bpo')).sells).toHaveLength(0);
+    expect((await market.query(p.characterId, other, 'precision_instrument')).sells).toHaveLength(3);
   });
 
   it('price history daily row has OHLC vwap volume', async () => {
