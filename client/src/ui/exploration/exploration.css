@@ -1,0 +1,14 @@
+/* 探索窗口（M4 任务 18） */
+.ex { padding: 8px 12px; font-size: 13px; overflow: auto; height: 100%; }
+.ex .row { display: flex; align-items: center; gap: 6px; margin: 4px 0; flex-wrap: wrap; }
+.ex .dim { color: var(--text3); font-size: 12px; }
+.ex-site { margin-top: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; }
+.ex-game { margin-top: 8px; padding: 8px; border: 1px solid var(--accent); border-radius: 4px; }
+.ex-rune { width: 32px; height: 32px; font-size: 18px; }
+.ex-grid { display: grid; gap: 2px; margin: 6px 0; }
+.ex-cell { width: 28px; height: 28px; font-family: monospace; font-size: 18px; padding: 0; }
+.ex-cell.on { color: var(--ok); }
+.ex-cell.locked { opacity: 0.6; }
+.ex-cell.damaged { color: var(--warn); }
+.ex-cell.src { background: rgba(48, 164, 108, 0.25); }
+.ex-cell.term { outline: 1px solid var(--info); }
