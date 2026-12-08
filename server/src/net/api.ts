@@ -1,0 +1,119 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { FactionKey } from '@xj/shared/config/types';
+import type { AuthService } from '../auth/authService';
+import { SESSION_TTL_MS } from '../auth/authService';
+import type { BackgroundKey, CharacterService } from '../character/characterService';
+import { BACKGROUND_NAME } from '../character/characterService';
+import type { Db } from '../db/db';
+import { findAccountById } from '../db/repos/accountRepo';
+
+export const COOKIE = 'xj_session';
+
+export function parseCookie(header: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of (header ?? '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+
+async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > 64 * 1024) throw new Error('body too large');
+    chunks.push(c as Buffer);
+  }
+  if (!chunks.length) return {};
+  const v = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  return v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
+}
+
+function json(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', ...headers });
+  res.end(JSON.stringify(body));
+}
+
+const clientIp = (req: IncomingMessage): string =>
+  (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0].trim() || req.socket.remoteAddress || '?';
+
+export interface ApiDeps {
+  db: Db;
+  auth: AuthService;
+  characters: CharacterService;
+  status: () => unknown;
+  /** HTTPS 部署时给 Cookie 加 Secure */
+  secureCookie?: boolean;
+}
+
+/**
+ * HTTP 接口（M1 计划任务 5；《系统流程补遗》第 2 章，《数据与协议规格》2.1）：
+ * 注册、登录、登出、查询本人、建角色、换 WebSocket 票据、状态页。
+ */
+export function makeApiHandler(d: ApiDeps) {
+  const cookie = (token: string, maxAgeS: number) =>
+    `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeS}${d.secureCookie ? '; Secure' : ''}`;
+
+  return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    try {
+      const url = new URL(req.url ?? '/', 'http://x');
+      const path = url.pathname;
+      const token = parseCookie(req.headers.cookie)[COOKIE];
+      if (req.method === 'GET' && path === '/status') return json(res, 200, d.status());
+
+      if (req.method === 'POST' && path === '/api/register') {
+        const b = await readJson(req);
+        const r = await d.auth.register(String(b.email ?? ''), String(b.password ?? ''), String(b.invite ?? ''));
+        return 'code' in r ? json(res, 400, r) : json(res, 200, { ok: true, status: 'pending' });
+      }
+      if (req.method === 'POST' && path === '/api/login') {
+        const b = await readJson(req);
+        const r = await d.auth.login(String(b.email ?? ''), String(b.password ?? ''), clientIp(req));
+        if ('code' in r) return json(res, r.code === 'RATE_LIMITED' ? 429 : 401, r);
+        return json(res, 200, { ok: true }, { 'set-cookie': cookie(r.token, Math.floor(SESSION_TTL_MS / 1000)) });
+      }
+      if (req.method === 'POST' && path === '/api/logout') {
+        if (token) await d.auth.logout(token);
+        return json(res, 200, { ok: true }, { 'set-cookie': cookie('', 0) });
+      }
+
+      // 以下需要登录
+      const s = await d.auth.verifySession(token);
+      if (!s) return json(res, 401, { code: 'NO_PERMISSION' });
+
+      if (req.method === 'GET' && path === '/api/me') {
+        const acc = await findAccountById(d.db, s.accountId);
+        const c = await d.characters.byAccount(s.accountId);
+        return json(res, 200, {
+          account: { id: acc!.id, email: acc!.email, role: acc!.role },
+          character: c
+            ? {
+                id: c.id,
+                name: c.name,
+                faction: c.origin_faction,
+                background: c.background,
+                backgroundName: BACKGROUND_NAME[c.origin_faction as FactionKey]?.[c.background as BackgroundKey] ?? c.background,
+              }
+            : null,
+        });
+      }
+      if (req.method === 'POST' && path === '/api/character') {
+        const b = await readJson(req);
+        const r = await d.characters.create(s.accountId, {
+          name: String(b.name ?? ''),
+          faction: b.faction as FactionKey,
+          background: b.background as BackgroundKey,
+        });
+        return 'code' in r ? json(res, 400, r) : json(res, 200, { ok: true, id: r.id });
+      }
+      if (req.method === 'POST' && path === '/api/ws-ticket') {
+        return json(res, 200, { ticket: d.auth.issueTicket(s.accountId) });
+      }
+      json(res, 404, { code: 'INVALID_INPUT' });
+    } catch {
+      json(res, 400, { code: 'INVALID_INPUT' });
+    }
+  };
+}
