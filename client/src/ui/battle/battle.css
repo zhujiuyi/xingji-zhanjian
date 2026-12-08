@@ -1,0 +1,24 @@
+/* 战报窗口（M3 任务 13，《系统流程补遗》4.4：960×640） */
+.br { display: flex; height: 100%; font-size: 13px; }
+.br-list { width: 300px; flex: none; border-right: 1px solid var(--border); overflow: auto; }
+.br-row { padding: 6px 10px; border-bottom: 1px solid var(--border); cursor: pointer; border-left: 3px solid transparent; }
+.br-row:hover { background: rgba(230, 234, 240, 0.05); }
+.br-row.sel { background: rgba(230, 234, 240, 0.08); }
+.br-row.win { border-left-color: var(--ok); }
+.br-row.loss { border-left-color: var(--danger); }
+.br-detail { flex: 1; overflow: auto; }
+.br-pad { padding: 8px 12px; }
+.br-msg { padding: 24px; color: var(--text2); }
+.br .dim { color: var(--text3); font-size: 12px; }
+.br h4 { margin: 10px 0 4px; font-size: 13px; color: var(--text2); font-weight: normal; }
+.br-head { display: flex; gap: 10px; align-items: center; }
+.br-outcome { font-size: 18px; }
+.br-outcome.win { color: var(--ok); }
+.br-outcome.loss { color: var(--danger); }
+.br-sides { display: flex; gap: 12px; }
+.br-side { flex: 1; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; }
+.br-side.mine { border-color: var(--ok); }
+.br-replay { margin-top: 8px; }
+.br-replay canvas { width: 100%; max-width: 600px; border: 1px solid var(--border); border-radius: 4px; display: block; }
+.br-replay .row { display: flex; align-items: center; gap: 6px; margin-top: 4px; max-width: 600px; }
+.br-events { max-height: 160px; overflow: auto; }
