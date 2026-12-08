@@ -1,0 +1,37 @@
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * 数据库接口（《服务器架构与验收》1.1：所有模块通过仓储层读写，不直接拼 SQL）。
+ * 两个实现：PGlite（本地开发和测试）、pg（正式部署，设置 DATABASE_URL 时使用）。
+ * int8 / numeric 列统一转成 JS number（游戏内数值远小于 2^53）。
+ */
+export interface Queryable {
+  query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
+  exec(sql: string): Promise<void>;
+}
+
+export interface Db extends Queryable {
+  /** 在一个事务里执行；fn 抛错时回滚并把错误继续抛出。 */
+  tx<T>(fn: (q: Queryable) => Promise<T>): Promise<T>;
+  close(): Promise<void>;
+}
+
+export type DbConfig = { kind: 'pglite'; dataDir: string | null } | { kind: 'postgres'; url: string };
+
+export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+
+/** DATABASE_URL → PostgreSQL；否则 PGlite，数据目录取 DATA_DIR，默认 <仓库>/data/pglite。 */
+export function dbConfigFromEnv(env: NodeJS.ProcessEnv = process.env): DbConfig {
+  if (env.DATABASE_URL) return { kind: 'postgres', url: env.DATABASE_URL };
+  return { kind: 'pglite', dataDir: env.DATA_DIR ?? join(REPO_ROOT, 'data', 'pglite') };
+}
+
+export async function openDb(cfg: DbConfig): Promise<Db> {
+  if (cfg.kind === 'postgres') {
+    const { openPostgres } = await import('./postgres');
+    return openPostgres(cfg.url);
+  }
+  const { openPglite } = await import('./pglite');
+  return openPglite(cfg.dataDir);
+}
