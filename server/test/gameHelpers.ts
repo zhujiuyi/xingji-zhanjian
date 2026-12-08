@@ -1,6 +1,7 @@
 process.env.ARGON2_MEMORY_KIB = process.env.ARGON2_MEMORY_KIB ?? '1024';
 
 import WebSocket from 'ws';
+import { skillsOf } from '../src/skills/index';
 import type { FactionKey } from '@xj/shared/config/types';
 import { PROTOCOL_VERSION } from '@xj/shared/index';
 import { decodeFrame, encodeFrame, type Frame } from '@xj/shared/protocol/codec';
@@ -45,12 +46,22 @@ export async function stopGame(g: { game: GameServer; db: Db }): Promise<void> {
 
 let seq = 0;
 /** 直接建好已激活账号和角色（出生在出身势力新手站，座舰「启程」停靠中）。 */
-export async function makePlayer(game: GameServer, name: string, faction: FactionKey = 'xuanqiong') {
+/** M0～M3 测试用到的技能（按 3 级；M2 工程决定 1 / M3 工程决定 1 的口径） */
+export const M3_TEST_SKILLS: Record<string, number> = Object.fromEntries(
+  ['trade', 'wholesale', 'tycoon', 'brokerage', 'taxation', 'remote_trading', 'refining', 'manufacturing', 'remote_management', 'contracting', 'mining', 'offense_command', 'defense_command', 'mobility_command', 'logistics_command', 'tactical_command', 'fleet_coordination'].map((k) => [k, 3]),
+);
+
+export async function makePlayer(game: GameServer, name: string, faction: FactionKey = 'xuanqiong', opts: { skills?: 'm3' | 'starter' } = {}) {
   const email = `p${++seq}_${Date.now()}@test.local`;
   const password = 'password-123';
   const acc = await insertAccount(game.db, { email, passwordHash: await hashPassword(password), status: 'active', role: 'player' });
   const c = await game.characters.create(acc.id, { name, faction, background: 'military' });
   if ('code' in c) throw new Error(c.code);
+  // M4 任务 8：技能改为真实等级；M0～M3 的测试按“技能统一 3 级”写，这里显式设好（M4 的测试用 skills: 'starter' 保留起步技能）
+  if (opts.skills !== 'starter') {
+    const r = await skillsOf(game).service.gmSetLevels(c.id, M3_TEST_SKILLS);
+    if (r && 'code' in r) throw new Error(`设技能失败：${r.code}`);
+  }
   return { email, password, characterId: c.id };
 }
 

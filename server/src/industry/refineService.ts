@@ -1,5 +1,4 @@
 import type { RefineQuoteView } from '@xj/shared/econ/types';
-import { M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
 import { refineFee, refineOutputs, refineYield, sumOutputs } from '@xj/shared/formulas/industry';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { bail } from '../asset/assetService';
@@ -8,6 +7,7 @@ import { lockItems, locKey } from '../db/repos/itemRepo';
 import { addBalance, lockWallets } from '../db/repos/walletRepo';
 import type { ItemRow } from '../db/rows';
 import type { GameServer } from '../game';
+import { skillsOf } from '../skills/index';
 
 /** 一次最多精炼多少堆。 */
 export const REFINE_MAX_STACKS = 200;
@@ -74,7 +74,7 @@ export class RefineService {
       list.push(it);
       byOre.set(it.type_key, list);
     }
-    const rate = refineYield(this.game.pack.economy, M0_SKILL_LEVEL);
+    const rate = refineYield(this.game.pack.economy, await skillsOf(this.game).levelOf(charId, 'refining', q));
     const perOre: Record<string, number>[] = [];
     const take: RefinePlan['take'] = [];
     const leftovers: RefineQuoteView['leftovers'] = [];

@@ -1,7 +1,6 @@
 import type { ConfigPack } from '@xj/shared/config/types';
 import type { OrderRange } from '@xj/shared/econ/types';
 import { coinsOf } from '@xj/shared/formulas/economy';
-import { M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
 import { rangeCovers, rangeFromText, salesTax } from '@xj/shared/formulas/market';
 import type { StarMap } from '@xj/shared/world/starMap';
 import { bail, type AssetService } from '../asset/assetService';
@@ -33,6 +32,8 @@ export interface MatchContext {
   map: StarMap;
   assets: AssetService;
   now: number;
+  /** 卖方的税务学等级（M4 任务 8） */
+  taxLevelOf: (charId: number) => Promise<number>;
 }
 
 /** 进场订单。left、sellItems 在撮合中就地更新。 */
@@ -120,7 +121,7 @@ async function fillOne(ctx: MatchContext, o: Incoming, c: OrderRow, qty: number)
   const sellStation = o.isBuy ? c.station_id : o.stationId!;
   const restingPlayerBuy = c.is_buy && c.character_id != null;
   const amount = restingPlayerBuy ? coinsOf(p, c.qty_left) - coinsOf(p, c.qty_left - qty) : coinsOf(p, qty);
-  const tax = sellerId != null ? salesTax(amount, M0_SKILL_LEVEL, pack.economy) : 0;
+  const tax = sellerId != null ? salesTax(amount, await ctx.taxLevelOf(sellerId), pack.economy) : 0;
   const tradeId = await insertTrade(q, {
     regionId: o.regionId,
     buyOrderId: o.isBuy ? o.orderId : c.id,

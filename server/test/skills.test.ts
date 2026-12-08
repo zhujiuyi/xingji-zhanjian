@@ -37,7 +37,7 @@ async function view(charId: number): Promise<SkillsView> {
 let seq = 0;
 /** 新角色并发放起步技能；old = 创建时间往前挪 31 天（过了新手加速期） */
 async function newChar(o: { old?: boolean; background?: 'military' | 'artisan' | 'wanderer' } = {}): Promise<number> {
-  const p = await makePlayer(game, `技能${++seq}`);
+  const p = await makePlayer(game, `技能${++seq}`, undefined, { skills: 'starter' });
   if (o.background && o.background !== 'military') await db.query(`update character set background = $2 where id = $1`, [p.characterId, o.background]);
   // character.created_at 是真实时间（M1 写的 Date.now()），这里对齐到测试时钟
   await db.query(`update character set created_at = $2 where id = $1`, [p.characterId, o.old ? clock - 31 * DAY_MS : clock]);

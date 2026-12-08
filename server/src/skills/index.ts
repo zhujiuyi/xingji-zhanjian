@@ -28,7 +28,7 @@ export const SKILL_SETTLE_EVERY_MS = 15_000;
  */
 export interface SkillsApi {
   /** 角色某技能的已完成等级（没学为 0）。任务 8 用它替换 M2、M3 的“统一按 3 级”。按“结算到现在”的状态算（不落库） */
-  levelOf(charId: number, skillKey: string): Promise<number>;
+  levelOf(charId: number, skillKey: string, q?: Queryable): Promise<number>;
   /** 角色全部技能等级（key → 等级，没学的或 0 级的不出现） */
   levels(charId: number): Promise<Record<string, number>>;
   /**
@@ -83,7 +83,7 @@ const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSaf
 export function register(game: GameServer): void {
   const svc = new SkillService(game);
   const api: SkillsApi = {
-    levelOf: (c, k) => svc.levelOf(c, k),
+    levelOf: (c, k, q) => svc.levelOf(c, k, q),
     levels: (c) => svc.levels(c),
     grantPoints: (q, c, a, s, r) => svc.grantPoints(q, c, a, s, r),
     effectValue: (c, s, w) => svc.effectValue(c, s, w),

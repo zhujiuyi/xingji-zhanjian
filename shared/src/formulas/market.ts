@@ -55,6 +55,13 @@ export function relistFee(totalCoins: number, k: MarketK): number {
 }
 
 /** 订单数上限 = 5 + 交易学 × 4 + 批发 × 8 + 巨贾 × 16（三项技能同为 lvl；3 级 = 89）。 */
+/** 订单上限（M4：三个交易技能各自的等级）= 基础 + 交易学 × 4 + 批发 × 8 + 巨贾 × 16（每级值取配置）。 */
+export function orderLimitOf(lv: { trade: number; wholesale: number; tycoon: number }, k?: MarketK): number {
+  const m = k?.market ?? DEFAULT_LIMIT;
+  const p = m.orderLimitPerLevel;
+  return m.orderLimitBase + lv.trade * p.trade + lv.wholesale * p.wholesale + lv.tycoon * p.tycoon;
+}
+
 export function orderLimit(lvl: number, k?: MarketK): number {
   const m = k?.market ?? DEFAULT_LIMIT;
   const p = m.orderLimitPerLevel;

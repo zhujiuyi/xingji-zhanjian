@@ -1,6 +1,5 @@
 import type { ContractCreatePayload, ContractType, ContractView, ItemQuantity } from '@xj/shared/econ/types';
 import { contractAmount, contractFee } from '@xj/shared/formulas/contract';
-import { M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { AssetError, bail } from '../asset/assetService';
 import type { Queryable } from '../db/db';
@@ -10,6 +9,7 @@ import type { ItemRow } from '../db/rows';
 import { moveMoney } from '../economy/escrow';
 import { assertNotFrozen } from '../economy/frozen';
 import type { GameServer } from '../game';
+import { skillsOf } from '../skills/index';
 import { KeyedQueue } from '../util/keyedQueue';
 import { placeBid, settleAuction } from './auction';
 import { charWallet, contractWallet, DAY_MS, Effects, returnEscrow, type Ctx } from './common';
@@ -61,9 +61,9 @@ export class ContractService {
     return this.game.pack.economy;
   }
 
-  /** 同时持有（作为发起方且未结束）的合同上限 = 5 + 合同管理 × 3（3 级 = 14）。 */
-  get limit(): number {
-    return this.k.contract.limitBase + this.k.contract.limitPerLevel * M0_SKILL_LEVEL;
+  /** 同时持有（作为发起方且未结束）的合同上限 = 5 + 合同管理 × 3（M4 任务 8：按真实等级）。 */
+  async limitOf(charId: number, q?: Queryable): Promise<number> {
+    return this.k.contract.limitBase + this.k.contract.limitPerLevel * (await skillsOf(this.game).levelOf(charId, 'contracting', q));
   }
 
   /** 在事务里执行：AssetError 转成 Fail；提交后发推送和通知。 */
@@ -160,7 +160,8 @@ export class ContractService {
     }
 
     await assertNotFrozen(q, charId);
-    if ((await countActiveIssued(q, charId)) >= this.limit) bail('INVALID_INPUT', { reason: 'contractLimit', limit: this.limit });
+    const limit = await this.limitOf(charId, q);
+    if ((await countActiveIssued(q, charId)) >= limit) bail('INVALID_INPUT', { reason: 'contractLimit', limit });
 
     // 加锁顺序：钱包 → 物品（编号升序）
     await lockWallets(q, [charWallet(charId)]);

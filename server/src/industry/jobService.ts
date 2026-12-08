@@ -1,5 +1,4 @@
 import type { BlueprintView, IndustryListView, IndustryStartPayload, JobView } from '@xj/shared/econ/types';
-import { M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
 import { canStartRemotely, facilityFee, jobMaterials, jobTimeS, manufacturingLines, maxRunsOf, remoteJumps } from '@xj/shared/formulas/industry';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { jumps } from '@xj/shared/world/route';
@@ -8,6 +7,7 @@ import type { Queryable } from '../db/db';
 import { lockItems, locKey } from '../db/repos/itemRepo';
 import { addBalance, lockWallets } from '../db/repos/walletRepo';
 import type { GameServer } from '../game';
+import { skillsOf } from '../skills/index';
 import {
   activeJobCount,
   blueprintsOf,
@@ -95,8 +95,10 @@ export class JobService {
       const st = this.game.map.stations[stationId];
       const j = pos.systemId == null ? Infinity : jumps(this.game.map, pos.systemId, st.systemId);
       const sameRegion = pos.systemId != null && this.game.map.systems[pos.systemId]?.regionId === this.game.map.systems[st.systemId]?.regionId;
-      if (!canStartRemotely(this.pack.economy, M0_SKILL_LEVEL, { dockedAtStation: pos.docked === stationId, jumps: j, sameRegion })) {
-        bail('OUT_OF_RANGE', { reason: 'remote', jumps: Number.isFinite(j) ? j : null, maxJumps: remoteJumps(this.pack.economy, M0_SKILL_LEVEL) });
+      const lvRemote = await skillsOf(this.game).levelOf(charId, 'remote_management', q);
+      const lvMfg = await skillsOf(this.game).levelOf(charId, 'manufacturing', q);
+      if (!canStartRemotely(this.pack.economy, lvRemote, { dockedAtStation: pos.docked === stationId, jumps: j, sameRegion })) {
+        bail('OUT_OF_RANGE', { reason: 'remote', jumps: Number.isFinite(j) ? j : null, maxJumps: remoteJumps(this.pack.economy, lvRemote) });
       }
 
       // 批数
@@ -106,7 +108,7 @@ export class JobService {
       if (!Number.isInteger(p.runs) || p.runs < 1 || p.runs > capCopy) bail('INVALID_INPUT', { field: 'runs', max: capCopy });
 
       // 制造线
-      const lines = manufacturingLines(M0_SKILL_LEVEL, this.pack.economy);
+      const lines = manufacturingLines(lvMfg, this.pack.economy);
       if ((await activeJobCount(q, charId)) >= lines) bail('INVALID_INPUT', { reason: 'lines', lines });
 
       // 材料
@@ -121,7 +123,7 @@ export class JobService {
 
       // 设施费、时间
       const fee = facilityFee(this.pack.items[product!]?.basePrice ?? 0, p.runs, this.pack.economy);
-      const endsAt = now + jobTimeS(recipe!, p.runs, bpRow.time_level, M0_SKILL_LEVEL, this.pack.economy) * 1000;
+      const endsAt = now + jobTimeS(recipe!, p.runs, bpRow.time_level, lvMfg, this.pack.economy) * 1000;
       const job = await insertJob(q, {
         character_id: charId,
         station_id: stationId,
@@ -190,7 +192,7 @@ export class JobService {
       stationId: r.location_type === 'industry' ? (r.job_station_id ?? 0) : r.location_id,
       locked: r.location_type === 'industry',
     }));
-    return { lines: manufacturingLines(M0_SKILL_LEVEL, this.pack.economy), jobs: jobs.map(jobView), blueprints };
+    return { lines: manufacturingLines(await skillsOf(this.game).levelOf(charId, 'manufacturing'), this.pack.economy), jobs: jobs.map(jobView), blueprints };
   }
 
   /**

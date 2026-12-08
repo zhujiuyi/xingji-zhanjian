@@ -7,8 +7,7 @@ import type {
   TradeResult,
 } from '@xj/shared/econ/types';
 import { coinsOf, PRICE_SCALE } from '@xj/shared/formulas/economy';
-import { M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
-import { brokerFee, isOrderRange, orderLimit, rangeFromText, rangeToText, relistFee, systemJumps } from '@xj/shared/formulas/market';
+import { brokerFee, isOrderRange, orderLimitOf, rangeFromText, rangeToText, relistFee, systemJumps } from '@xj/shared/formulas/market';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { AssetError, bail } from '../asset/assetService';
 import type { Queryable } from '../db/db';
@@ -17,6 +16,7 @@ import type { ItemRow } from '../db/rows';
 import { moveMoney } from '../economy/escrow';
 import { assertNotFrozen } from '../economy/frozen';
 import type { GameServer } from '../game';
+import { skillsOf } from '../skills/index';
 import { DAY_MS } from '../util/scheduler';
 import { KeyedQueue } from '../util/keyedQueue';
 import { matchIncoming, type Fill, type Incoming, type MatchContext } from './matching';
@@ -102,7 +102,7 @@ export class MarketService {
   }
 
   private ctx(q: Queryable, now: number): MatchContext {
-    return { q, pack: this.game.pack, map: this.game.map, assets: this.game.assets, now };
+    return { q, pack: this.game.pack, map: this.game.map, assets: this.game.assets, now, taxLevelOf: (c) => skillsOf(this.game).levelOf(c, 'taxation', q) };
   }
 
   // —— 挂单 ——
@@ -130,13 +130,16 @@ export class MarketService {
       regionId,
       async (q, now, after) => {
         await assertNotFrozen(q, charId);
-        const limit = orderLimit(M0_SKILL_LEVEL, this.k);
+        // M4 任务 8：订单上限、挂单费按角色真实技能等级
+        const sk = skillsOf(this.game);
+        const [lvTrade, lvWholesale, lvTycoon, lvBroker] = await Promise.all(['trade', 'wholesale', 'tycoon', 'brokerage'].map((key) => sk.levelOf(charId, key, q)));
+        const limit = orderLimitOf({ trade: lvTrade, wholesale: lvWholesale, tycoon: lvTycoon }, this.k);
         if ((await countOpenOrders(q, charId)) >= limit) bail('INVALID_INPUT', { reason: 'orderLimit', limit });
         let item: ItemRow | null = null;
         if (!isBuy) {
           item = await this.lockSellItem(q, charId, p.itemId!, p.stationId, p.typeKey, p.quantity);
         } else {
-          const need = coinsOf(p.price, p.quantity) + brokerFee(coinsOf(p.price, p.quantity), M0_SKILL_LEVEL, this.k);
+          const need = coinsOf(p.price, p.quantity) + brokerFee(coinsOf(p.price, p.quantity), lvBroker, this.k);
           if ((await balanceOf(q, 'character', charId)) < need) bail('NOT_ENOUGH_MONEY', { need });
         }
         const o = await insertOrder(q, {
@@ -171,7 +174,7 @@ export class MarketService {
         if (inc.left > 0) {
           // 剩余部分挂在簿上：挂单费按剩余总额（立即成交的部分不收），买单托管 = coinsOf(限价, 剩余)
           const rest = coinsOf(p.price, inc.left);
-          broker = brokerFee(rest, M0_SKILL_LEVEL, this.k);
+          broker = brokerFee(rest, lvBroker, this.k);
           if ((await addBalance(q, 'character', charId, -broker, 'S02', { type: 'order', id: o.id }, now)) == null) bail('NOT_ENOUGH_MONEY', { need: broker });
           if (isBuy) {
             if (!(await moveMoney(q, { ownerType: 'character', ownerId: charId }, { ownerType: 'order', ownerId: o.id }, rest, { type: 'order', id: o.id }, now)))
