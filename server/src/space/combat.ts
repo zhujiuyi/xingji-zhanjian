@@ -7,12 +7,12 @@ import {
   turretHitChance,
 } from '@xj/shared/formulas/combat';
 import { cross, dist, len, norm, sub } from '@xj/shared/math/vec3';
-import type { ModuleRuntime, PendingMissile, ShipEntity } from './entity';
-import { moduleAt, maxRangeOf, needsTarget, refreshFitted, TARGETED_UTILITY } from './modules';
+import type { ModuleRuntime, PendingMissile, ShipEntity, StructureEntity } from './entity';
+import { isStructureWeapon, moduleAt, maxRangeOf, needsTarget, refreshFitted, TARGETED_UTILITY } from './modules';
 import { dropAllLocks } from './targeting';
 import type { ModuleType } from '@xj/shared/config/types';
 import type { StarSystem } from './starSystem';
-import { isLocked } from './targeting';
+import { isLocked, structureTarget } from './targeting';
 import { harvestCycle } from './mining';
 
 /** 超载的武器伤害加成（《舰船装配与战斗设计》5.8），齐射用 */
@@ -66,6 +66,15 @@ export function combatStep(sys: StarSystem, dt: number): void {
       continue;
     }
     const src = sys.ship(p.src);
+    // 打建筑的导弹（M5）：建筑静止，只按信号半径算伤害系数
+    const st = structureTarget(sys, p.dst);
+    if (st) {
+      const spec = p.module.missile!;
+      const factor = missileDamageFactor(st.signature, 0, spec.explosionRadius, spec.explosionVelocity);
+      const dealt = sys.structures.damage(sys, src ?? null, p.src, st, scaleDamage(p.module.damage!, p.damageMult * factor * p.count), damaged);
+      sys.events.push({ kind: 'missileHit', src: p.src, dst: p.dst, dmg: Math.round(dealt) });
+      continue;
+    }
     const dst = sys.ship(p.dst);
     if (!dst || dst.warp) continue; // 目标已消失或跃迁离开：落空
     const spec = p.module.missile!;
@@ -79,6 +88,9 @@ export function combatStep(sys: StarSystem, dt: number): void {
   for (const id of damaged) {
     const s = sys.ship(id);
     if (s) sys.events.push({ kind: 'hp', id, hp: { ...s.hp } });
+    // 玩家建筑（M5）
+    const st = s ? undefined : structureTarget(sys, id);
+    if (st) sys.events.push({ kind: 'hp', id, hp: { ...st.hp } });
   }
 }
 
@@ -102,6 +114,9 @@ function runCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, damaged: 
   const t = m.type;
   let target: ShipEntity | undefined;
   if (needsTarget(t)) {
+    // 目标是玩家建筑（M5）
+    const st = structureTarget(sys, m.targetId);
+    if (st) return structureCycle(sys, ship, m, st, damaged);
     target = sys.ship(m.targetId);
     if (!target || !isLocked(sys, ship, target.id) || dist(ship.pos, target.pos) > maxRangeOf(t)) {
       stop(ship, m);
@@ -157,6 +172,54 @@ function runCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, damaged: 
   }
 }
 
+/**
+ * 打建筑的一个周期（M5）：炮塔按命中率掷骰（建筑静止，角速度只看本舰速度），导弹按飞行时间到达，
+ * 带伤害的无人机直接结算。距离按到建筑外壳。伤害由 StructureSim.damage 结算（抗性 25%）。
+ */
+function structureCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, st: StructureEntity, damaged: Set<number>): void {
+  const t = m.type;
+  const d = Math.max(0, dist(ship.pos, st.pos) - st.radius);
+  if (!isStructureWeapon(t) || !isLocked(sys, ship, st.id) || d > maxRangeOf(t)) {
+    stop(ship, m);
+    return;
+  }
+  const cost = t.energyCost ?? 0;
+  if (ship.energy < cost) {
+    stop(ship, m);
+    return;
+  }
+  ship.energy -= cost;
+  m.cycleStart = sys.time;
+  m.nextCycleAt = sys.time + (t.cycleTime ?? 1);
+  if (ship.owner != null) ship.combatTimerUntil = sys.time + 60;
+  const mult = ship.fitted.weaponDamageMult[t.size] * (ship.buffs?.damageUntil != null && ship.buffs.damageUntil > sys.time ? VOLLEY_DAMAGE : 1);
+  if (t.family === 'turret') {
+    const los = sub(st.pos, ship.pos);
+    const dl = len(los);
+    const ang = dl < 1 ? 0 : len(cross(ship.vel, norm(los))) / dl;
+    const p = turretHitChance({
+      distance: d,
+      optimal: t.optimal!,
+      falloff: t.falloff!,
+      tracking: t.tracking! * ship.fitted.weaponTrackingMult[t.size],
+      weaponSig: t.weaponSig!,
+      targetSig: st.signature,
+      angularVelocity: ang,
+    });
+    const hit = sys.rng() < p;
+    const k = hit ? 0.9 + sys.rng() * 0.2 : 0;
+    const dealt = k > 0 ? sys.structures.damage(sys, ship, ship.id, st, scaleDamage(t.damage!, mult * k), damaged) : 0;
+    sys.events.push({ kind: 'fire', src: ship.id, dst: st.id, weapon: t.key, hit, dmg: Math.round(dealt) });
+  } else if (t.family === 'missile') {
+    const spec = t.missile!;
+    const arriveAt = sys.time + Math.max(1, Math.ceil(dist(ship.pos, st.pos) / spec.speed));
+    sys.combat.missiles.push({ src: ship.id, dst: st.id, arriveAt, count: 1, module: t, damageMult: mult });
+    sys.events.push({ kind: 'missileVolley', src: ship.id, dst: st.id, count: 1, arriveAt });
+  } else if (t.damage) {
+    sys.structures.damage(sys, ship, ship.id, st, scaleDamage(t.damage, 1), damaged);
+  }
+}
+
 /** 悬赏的伤害统计窗口：最近 15 分钟（星系时间 s，M2 工程决定 22）。 */
 export const DAMAGE_WINDOW_S = 15 * 60;
 
@@ -194,6 +257,8 @@ export function dealDamage(
   if (src) src.lastCombatAt = sys.time;
   dst.lastDamagedBy = srcId;
   recordDamage(dst, src, r.dealt, sys.time);
+  // 玩家之间的攻击记录（M5：建筑炮台“攻击过本军团成员”）
+  if (src?.owner != null && dst.owner != null && src.owner !== dst.owner && r.dealt > 0) sys.structures.noteAggression(src.owner, dst.owner, sys.time);
   damaged.add(dst.id);
   if (r.destroyed) destroyShip(sys, dst, src);
   return r.dealt;

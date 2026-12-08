@@ -34,6 +34,7 @@ import { RANK_COUNT } from '@xj/shared/faction/types';
 import type { StarMap } from '@xj/shared/world/starMap';
 import { ConfigError } from '../configBuilder';
 import { nameCapacity } from './content';
+import { fiefZoneCounts, planNobleHoldings, worldInitQuota, type NobleSlot } from '@xj/shared/formulas/territory';
 
 // ———————————————— 约定（给任务 5、6、9、10、11 用）————————————————
 
@@ -462,66 +463,8 @@ function checkNobles(raw: TerritoryRaw, c: Checker, cn: Checker, t: TerritoryCon
 
 // ———————————————— 开服分配可行性（工程决定 6） ————————————————
 
-/** 一个势力封地区的星域、星系、星球数（星球按封地区所有星球计，偏保守） */
-export function fiefZoneCounts(starMap: StarMap, faction: FactionKey): Record<FiefKindKey, number> {
-  const out = { region: 0, system: 0, planet: 0 };
-  for (const r of Object.values(starMap.regions)) {
-    if (r.zone !== 'fief' || r.quadrant !== faction) continue;
-    out.region++;
-    for (const sid of r.systemIds) {
-      out.system++;
-      out.planet += starMap.systems[sid].planetIds.length;
-    }
-  }
-  return out;
-}
-
-/** 开服封给贵族的块数：每种封地 round(数量 × worldInitShare) */
-export function worldInitQuota(counts: Record<FiefKindKey, number>, share: number): Record<FiefKindKey, number> {
-  return { region: Math.round(counts.region * share), system: Math.round(counts.system * share), planet: Math.round(counts.planet * share) };
-}
-
-/** 一名贵族在分配方案里的位置 */
-export interface NobleSlot {
-  rank: number;
-  cap: number;
-  held: Record<FiefKindKey, number>;
-  used: number;
-}
-
-/**
- * 贪心分配：从当量大的封地开始，每块交给“够资格、剩余上限放得下”的贵族里爵位最低的、剩余上限最小的一个
- * （把高爵位和大块余量留给更大的封地）。放不下时返回未放下的块数。只用来校验容量，任务 5 的实际分配可以不同。
- */
-export function planNobleHoldings(
-  t: Pick<TerritoryConfig, 'fiefs' | 'holdingCapBase'>,
-  countByRank: Record<number, number>,
-  quota: Record<FiefKindKey, number>,
-): { slots: NobleSlot[]; unplaced: Record<FiefKindKey, number> } {
-  const slots: NobleSlot[] = [];
-  for (const [rs, cnt] of Object.entries(countByRank)) {
-    const rank = Number(rs);
-    for (let i = 0; i < cnt; i++) slots.push({ rank, cap: t.holdingCapBase[rank] ?? 0, held: { region: 0, system: 0, planet: 0 }, used: 0 });
-  }
-  const unplaced = { region: 0, system: 0, planet: 0 };
-  for (const kind of FIEF_KINDS_DESC) {
-    const f = t.fiefs[kind];
-    for (let i = 0; i < quota[kind]; i++) {
-      let best: NobleSlot | undefined;
-      for (const s of slots) {
-        if (s.rank < f.minRank || s.cap - s.used < f.planetEquiv) continue;
-        if (!best || s.rank < best.rank || (s.rank === best.rank && s.cap - s.used < best.cap - best.used)) best = s;
-      }
-      if (!best) {
-        unplaced[kind]++;
-        continue;
-      }
-      best.held[kind]++;
-      best.used += f.planetEquiv;
-    }
-  }
-  return { slots, unplaced };
-}
+// 公式只写一份：开服分配用 shared/src/formulas/territory.ts 的同名函数（服务器任务 5 也用它）
+export { fiefZoneCounts, planNobleHoldings, worldInitQuota, type NobleSlot };
 
 function checkWorldInit(c: Checker, t: TerritoryConfig, nobles: NobleConfig, starMap: StarMap): void {
   for (const f of FACTIONS) {

@@ -1,4 +1,5 @@
-import type { Modifier, ModuleType, ShipType } from '@xj/shared/config/types';
+import type { Modifier, ModuleType, ShipType, TurretSpec } from '@xj/shared/config/types';
+import type { StructureState, TurretRules } from '@xj/shared/structure/types';
 import type { FittedShip } from '@xj/shared/formulas/fitting';
 import type { LayerHp } from '@xj/shared/formulas/combat';
 import type { Vec3 } from '@xj/shared/math/vec3';
@@ -146,6 +147,45 @@ export interface ShipEntity extends BaseEntity {
   holdUsed: { cargo: number; ore: number };
 }
 
-export type Entity = CelestialEntity | BeaconEntity | ShipEntity | AsteroidEntity;
+/**
+ * 玩家建筑（M5 任务 8，由 structure 模块在星系激活时摆放；实体编号 = 2e12 + 建筑编号）。
+ * 血量以模拟为准（受击后标 dirty，structure 模块定期写库）；炮台由 StructureSim 自动交战。
+ */
+export interface StructureEntity extends BaseEntity {
+  kind: 'structure';
+  structureId: number;
+  ownerCorpId: number;
+  ownerTicker: string;
+  state: StructureState;
+  /** 部署 / 拆除读条结束时刻（UTC 毫秒） */
+  timerEndsAt: number | null;
+  hp: LayerHp;
+  hpMax: LayerHp;
+  /** 全部抗性（0.25） */
+  resist: number;
+  /** 信号半径（锁定时间、命中率用） */
+  signature: number;
+  turrets: StructureTurretRuntime[];
+  rules: TurretRules;
+  /** 攻击过本建筑的角色 → 最近一次的星系时间（s） */
+  aggressors: Map<number, number>;
+  /** 最近一次受到伤害的星系时间（s） */
+  lastDamagedAt: number;
+  /** 血量变化后还没写库 */
+  dirty: boolean;
+  destroyed: boolean;
+}
+
+/** 建筑上的一门炮台（空间站炮台位或独立炮台） */
+export interface StructureTurretRuntime {
+  kind: 'heavy' | 'aa';
+  spec: TurretSpec;
+  /** 当前目标 → 锁定完成的星系时间（s） */
+  locks: Map<number, number>;
+  nextFireAt: number;
+}
+
+export type Entity = CelestialEntity | BeaconEntity | ShipEntity | AsteroidEntity | StructureEntity;
 
 export const isShip = (e: Entity | undefined): e is ShipEntity => !!e && e.kind === 'ship';
+export const isStructure = (e: Entity | undefined): e is StructureEntity => !!e && e.kind === 'structure';

@@ -5,7 +5,7 @@ import type { ModuleType } from '@xj/shared/config/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import type { ModuleRuntime, ShipEntity } from './entity';
 import type { StarSystem } from './starSystem';
-import { isLocked } from './targeting';
+import { isLocked, structureTarget } from './targeting';
 import { activateMiner } from './mining';
 
 /** 交战计时（秒，《操作与界面设计》1.4）。 */
@@ -31,6 +31,9 @@ export function maxRangeOf(t: ModuleType): number {
   if (t.family === 'drone') return 40_000;
   return 0;
 }
+
+/** 能打建筑的模块（M5）：炮塔、导弹、带伤害的无人机 */
+export const isStructureWeapon = (t: ModuleType): boolean => t.family === 'turret' || t.family === 'missile' || (t.family === 'drone' && !!t.damage);
 
 export function moduleAt(ship: ShipEntity, slot: number): ModuleRuntime | undefined {
   return ship.modules.find((m) => m.slot === slot);
@@ -60,16 +63,27 @@ export function activate(
   if (needsTarget(m.type)) {
     tid = targetId ?? ship.activeTarget;
     if (tid == null || !isLocked(sys, ship, tid)) return { code: 'ILLEGAL_TARGET', params: { reason: 'notLocked' } };
-    const target = sys.ship(tid);
-    if (!target) return { code: 'ILLEGAL_TARGET' };
-    const friendly = (FRIENDLY_FAMILIES as readonly string[]).includes(m.type.family);
-    const pvp = !friendly && ship.owner != null && target.owner != null && target.owner !== ship.owner && target.isPlayerShip;
-    // 执法上线前：高安星系禁止对其他玩家的舰船开火（M1 已拍板）
-    if (pvp && sys.layout.band === 'high') return { code: 'ILLEGAL_TARGET', params: { reason: 'highsecNoPvp' } };
-    if (pvp) ship.combatTimerUntil = sys.time + COMBAT_TIMER_S;
-    const d = dist(ship.pos, target.pos);
-    const range = maxRangeOf(m.type);
-    if (d > range) return { code: 'OUT_OF_RANGE', params: { distance: Math.round(d), required: Math.round(range) } };
+    // 玩家建筑（M5）：只有武器（炮塔、导弹、带伤害的无人机）能打；距离按到外壳；算交战
+    const structure = structureTarget(sys, tid);
+    if (structure) {
+      if (!isStructureWeapon(m.type)) return { code: 'ILLEGAL_TARGET' };
+      if (ship.owner != null) ship.combatTimerUntil = sys.time + COMBAT_TIMER_S;
+      const ds = Math.max(0, dist(ship.pos, structure.pos) - structure.radius);
+      const rs = maxRangeOf(m.type);
+      if (ds > rs) return { code: 'OUT_OF_RANGE', params: { distance: Math.round(ds), required: Math.round(rs) } };
+    }
+    const target = structure ? null : sys.ship(tid);
+    if (!structure && !target) return { code: 'ILLEGAL_TARGET' };
+    if (target) {
+      const friendly = (FRIENDLY_FAMILIES as readonly string[]).includes(m.type.family);
+      const pvp = !friendly && ship.owner != null && target.owner != null && target.owner !== ship.owner && target.isPlayerShip;
+      // 执法上线前：高安星系禁止对其他玩家的舰船开火（M1 已拍板）
+      if (pvp && sys.layout.band === 'high') return { code: 'ILLEGAL_TARGET', params: { reason: 'highsecNoPvp' } };
+      if (pvp) ship.combatTimerUntil = sys.time + COMBAT_TIMER_S;
+      const d = dist(ship.pos, target.pos);
+      const range = maxRangeOf(m.type);
+      if (d > range) return { code: 'OUT_OF_RANGE', params: { distance: Math.round(d), required: Math.round(range) } };
+    }
   }
   if ((m.type.energyCost ?? 0) > ship.energy) {
     return { code: 'NOT_ENOUGH_ENERGY', params: { need: m.type.energyCost, have: Math.floor(ship.energy) } };

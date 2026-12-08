@@ -21,6 +21,7 @@ import * as modulesApi from './modules';
 import type { AiHooks } from './hooks';
 import { NpcAi } from '../ai/npcAi';
 import { SiteManager } from './site';
+import { StructureSim, structureInfo } from './structures';
 
 export interface SpawnShipOptions {
   /** 配置装配方案；与 shipType + modules 二选一 */
@@ -130,6 +131,8 @@ export class StarSystem {
   readonly sites = new SiteManager();
   /** 舱位用量还在从库里读的舰船（M2：读完之前采矿循环不出矿，避免按 0 判断满舱） */
   readonly holdsLoading = new Set<number>();
+  /** 玩家建筑（M5 任务 8）：受击、炮台自动交战；建筑实体由 structure 模块在星系激活时摆放 */
+  readonly structures = new StructureSim();
 
   constructor(
     readonly layout: SystemLayout,
@@ -140,7 +143,7 @@ export class StarSystem {
     this.time = opts.startTime ?? 0;
     this.ids = opts.ids ?? new IdAllocator(1);
     this.combat = { missiles: [] };
-    this.hooks.push(this.ai, this.sites);
+    this.hooks.push(this.ai, this.sites, this.structures);
     for (const c of layout.celestials) {
       const e: CelestialEntity = {
         id: this.allocId(),
@@ -159,6 +162,14 @@ export class StarSystem {
       };
       this.entities.set(e.id, e);
     }
+    // M5：玩家建筑（按本宇宙登记的宿主摆放）
+    this.structures.attach(this, this.ids);
+  }
+
+  /** 放一个实体（M5 建筑等）。announce 为真时记入本步出现列表。 */
+  addEntity(e: Entity, announce = true): void {
+    this.entities.set(e.id, e);
+    if (announce) this.spawnedIds.push(e.id);
   }
 
   allocId(): number {
@@ -386,6 +397,11 @@ export class StarSystem {
     if (e.kind === 'asteroid') {
       s.ore = e.ore;
       s.remaining = e.remaining;
+    }
+    if (e.kind === 'structure') {
+      s.structure = structureInfo(e);
+      s.hp = { ...e.hp };
+      s.hpMax = { ...e.hpMax };
     }
     return s;
   }

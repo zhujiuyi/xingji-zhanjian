@@ -38,6 +38,8 @@ export interface ConcentrationMap {
   cells: number[];
   /** 正在被开采的格（所有殖民者的开采头，界面标记） */
   extracting: number[];
+  /** 每格的开服初始浓度（停采只恢复到这个值；M5 任务 7 追加） */
+  initial?: number[];
 }
 
 /** 开采头的状态 */
@@ -107,6 +109,8 @@ export interface ColonyListView {
   colonies: ColonyView[];
   /** 殖民地上限 1 + 行星开发技能等级 */
   max: number;
+  /** NPC 空间站行星加工作业（进行中和最近交付的，M5 任务 7 追加） */
+  stationJobs?: StationProcessJobView[];
 }
 
 /** ColonyEdit（483）请求（《数据与协议规格》2.3 沿用名） */
@@ -117,11 +121,31 @@ export type ColonyEditRequest =
   | { op: 'build'; colonyId: number; kind: Exclude<ColonyFacilityKind, 'command'> }
   | { op: 'demolish'; colonyId: number; facilityId: number }
   | { op: 'setExtractor'; colonyId: number; facilityId: number; resource: string; cell: number; programDays: ExtractionProgramDays }
-  | { op: 'setRecipe'; colonyId: number; facilityId: number; recipeKey: string | null };
+  | { op: 'setRecipe'; colonyId: number; facilityId: number; recipeKey: string | null }
+  /** M5 任务 7 追加：仓储与发射台之间搬运（即时；目标容量不够整笔拒绝） */
+  | { op: 'moveItems'; colonyId: number; to: 'storage' | 'launchpad'; items: Record<string, number> }
+  /** M5 任务 7 追加：NPC 空间站“行星加工”（停靠在有工业服务的 NPC 空间站，投入从本站机库扣；只开放中级、高级品配方） */
+  | { op: 'stationProcess'; recipeKey: string; runs: number };
 
 export interface ColonyEditResult {
-  /** 放弃后为 null */
+  /** 放弃后为 null（stationProcess 也为 null） */
   colony: ColonyView | null;
+  /** stationProcess 开工的作业（M5 任务 7 追加） */
+  stationJob?: StationProcessJobView;
+}
+
+/** NPC 空间站行星加工作业（M5 任务 7 追加；到期产品自动放回本站机库） */
+export interface StationProcessJobView {
+  id: number;
+  stationId: number;
+  recipeKey: string;
+  runs: number;
+  /** 设施费（S03，整币） */
+  fee: number;
+  startedAt: number;
+  endsAt: number;
+  /** 已交付时刻；进行中为 null */
+  deliveredAt: number | null;
 }
 
 /** ColonyScan（484）请求：人在该星系（停靠或太空）就能看本星系星球的浓度图 */
