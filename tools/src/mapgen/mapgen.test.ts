@@ -69,6 +69,31 @@ describe('星图生成', () => {
     }
   });
 
+  it('capital to nearest foreign system is 6-8 jumps', () => {
+    // 4.4：首都 → 邻国（顺邻、逆邻）最近的边境星系 6～8 跳；边境星系 = 对方邻境封地里的星系
+    const g = systemGraph(map);
+    for (const f of FACTIONS) {
+      const cap = systemsOf(map).find((s) => s.faction === f && s.isCapital)!;
+      const d = hopsFrom(g, cap.id);
+      const i = FACTIONS.indexOf(f);
+      for (const nb of [FACTIONS[(i + 1) % 4], FACTIONS[(i + 3) % 4]]) {
+        const near = Math.min(
+          ...systemsOf(map)
+            .filter((s) => s.faction === nb && ['cwBorder', 'ccwBorder'].includes(region(s).role))
+            .map((s) => d.get(s.id)!),
+        );
+        expect(near, `${cap.name} → ${nb}`).toBeGreaterThanOrEqual(6);
+        expect(near, `${cap.name} → ${nb}`).toBeLessThanOrEqual(8);
+      }
+      // 4.4：新手星系 → 本势力最近的无主区星系 8～10 跳
+      const nb = systemsOf(map).find((s) => s.faction === f && s.isNewbie)!;
+      const dn = hopsFrom(g, nb.id);
+      const wild = Math.min(...systemsOf(map).filter((s) => region(s).zone.endsWith('Wild')).map((s) => dn.get(s.id)!));
+      expect(wild).toBeGreaterThanOrEqual(8);
+      expect(wild).toBeLessThanOrEqual(10);
+    }
+  });
+
   it('choke gate counts match 4.3', () => {
     const count: Record<string, number> = {};
     for (const g of gateEdges(map)) if (g.choke !== 'none') count[g.choke] = (count[g.choke] ?? 0) + 1;

@@ -110,7 +110,9 @@ function linksFeasible(params: MapGenParams, nodes: readonly TNode[], role: Temp
         if (L >= lo && L <= hi) pairs.push([a.idx, b.idx]);
       }
     }
-    if (maxMatching(pairs) < rule.count) return false;
+    if (maxMatching(pairs) < rule.count) {
+      return false;
+    }
   }
   return true;
 }
@@ -125,13 +127,17 @@ export function sampleTemplate(params: MapGenParams, placer: Placer): TNode[] | 
   const hi = params.universe.gateLength[1] - 0.002;
   const o = polar(sk.outpost.at[0], sk.outpost.at[1]);
   const nodes: TNode[] = [{ idx: 0, role: 'outpost', pos: { x: o.x, y: o.y, z: placer.z(o.x, o.y) } }];
-  for (const role of TEMPLATE_ROLES) {
+  // 逐个星域撒点；某个星域重撒多次仍不行，就退回上一个星域一起重撒（最多回退 60 次）
+  const starts: number[] = [];
+  let backtracks = 0;
+  for (let ri = 0; ri < TEMPLATE_ROLES.length; ) {
+    const role = TEMPLATE_ROLES[ri];
     const sector = sk.regions[role];
     const n = sector.n;
-    // 整个星域重撒，直到只用合规长度的三角剖分边就能连通（否则星域内连门必然失败）
+    const base = nodes.length;
+    // 整个星域重撒，直到只用合规长度的三角剖分边就能连通、且与已撒星域的 4.2 连接在几何上可行
     let ok = false;
-    for (let t = 0; t < 300 && !ok; t++) {
-      const base = nodes.length;
+    for (let t = 0; t < 60 && !ok; t++) {
       for (let i = 0; i < n; i++) {
         const p = placer.sample(sector, nodes, nodes.slice(base).map((x) => x.pos));
         if (!p) break;
@@ -141,7 +147,14 @@ export function sampleTemplate(params: MapGenParams, placer: Placer): TNode[] | 
       ok = pts.length === n && delaunayConnected(pts, lo, hi) && linksFeasible(params, nodes, role, lo, hi);
       if (!ok) nodes.length = base;
     }
-    if (!ok) return null;
+    if (ok) {
+      starts[ri] = base;
+      ri++;
+      continue;
+    }
+    if (ri === 0 || ++backtracks > 60) return null;
+    ri--;
+    nodes.length = starts[ri];
   }
   return nodes;
 }

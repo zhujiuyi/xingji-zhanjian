@@ -3,7 +3,7 @@
 # 把结果写进 universe.json 并回写下面的 seed。此后 universe.json 是权威数据。
 
 # 通过校验的种子（gen:map 自动回写）
-seed: 14
+seed: 52
 # 从起始种子往后最多试多少个
 maxAttempts: 500
 
@@ -63,6 +63,15 @@ links:
   - [deepA, deepB, 2, none]
   - [nearA, next.nearB, 1, wildRing]
   - [deepA, next.deepB, 1, wildRing]
+
+# 路径跳数（4.4 表里能由星图算出的各项；用时一列取决于舰船模拟，不在这里校验）
+travel:
+  newbieToCapital: 2
+  newbieToHub: 4
+  # 首都 → 顺邻、逆邻最近的边境星系（对方邻境封地里的星系）
+  capitalToForeignBorder: [6, 8]
+  # 新手星系 → 最近的无主区星系
+  newbieToWild: [8, 10]
 
 # 咽喉门全图数量（4.3）
 choke: { trade: 4, border: 8, frontier: 16, wildRing: 8, newbie: 4 }

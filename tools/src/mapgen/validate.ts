@@ -132,9 +132,15 @@ export function validateStarMap(map: StarMap, params: MapGenParams): string[] {
     if (stats[i] !== stats[0]) errs.push(`势力数量不对等：${FACTIONS[0]} ${stats[0]}；${FACTIONS[i]} ${stats[i]}`);
   }
 
-  // ---------- 新手星系与路径对等 ----------
+  // ---------- 新手星系与路径（4.2、4.4、6.3） ----------
+  const T = params.travel;
   const fromHub = hopsFrom(adj, hub);
   const wildHops: number[] = [];
+  const isWild = (s: SystemDef): boolean => zoneOf(s) === 'nearWild' || zoneOf(s) === 'deepWild';
+  const isBorderFief = (s: SystemDef): boolean => {
+    const role = map.regions[s.regionId]?.role;
+    return role === 'cwBorder' || role === 'ccwBorder';
+  };
   for (const f of FACTIONS) {
     const nb = systems.filter((s) => s.faction === f && s.isNewbie);
     const cap = systems.filter((s) => s.faction === f && s.isCapital);
@@ -144,12 +150,26 @@ export function validateStarMap(map: StarMap, params: MapGenParams): string[] {
     }
     const n = nb[0];
     if (n.gateIds.length !== 1) errs.push(`新手星系 ${n.name} 有 ${n.gateIds.length} 座星门，应为 1`);
-    if (fromHub.get(n.id) !== 4) errs.push(`新手星系 ${n.name} 到万象港 ${fromHub.get(n.id)} 跳，应为 4`);
+    if (fromHub.get(n.id) !== T.newbieToHub) errs.push(`新手星系 ${n.name} 到万象港 ${fromHub.get(n.id)} 跳，应为 ${T.newbieToHub}`);
     const d = hopsFrom(adj, n.id);
-    if (d.get(cap[0].id) !== 2) errs.push(`新手星系 ${n.name} 到首都 ${d.get(cap[0].id)} 跳，应为 2`);
+    if (d.get(cap[0].id) !== T.newbieToCapital) {
+      errs.push(`新手星系 ${n.name} 到首都 ${d.get(cap[0].id)} 跳，应为 ${T.newbieToCapital}`);
+    }
     let best = Infinity;
-    for (const s of systems) if ((zoneOf(s) === 'nearWild' || zoneOf(s) === 'deepWild') && d.has(s.id)) best = Math.min(best, d.get(s.id)!);
+    for (const s of systems) if (isWild(s) && d.has(s.id)) best = Math.min(best, d.get(s.id)!);
     wildHops.push(best);
+    if (best < T.newbieToWild[0] || best > T.newbieToWild[1]) {
+      errs.push(`新手星系 ${n.name} 到最近无主星系 ${best} 跳，4.4 要求 ${T.newbieToWild[0]}～${T.newbieToWild[1]}`);
+    }
+    // 首都 → 顺邻、逆邻最近的边境星系（对方邻境封地里的星系）
+    const dc = hopsFrom(adj, cap[0].id);
+    const i = FACTIONS.indexOf(f);
+    for (const g of [FACTIONS[(i + 1) % 4], FACTIONS[(i + 3) % 4]]) {
+      let near = Infinity;
+      for (const s of systems) if (s.faction === g && isBorderFief(s) && dc.has(s.id)) near = Math.min(near, dc.get(s.id)!);
+      const [lo, hi] = T.capitalToForeignBorder;
+      if (near < lo || near > hi) errs.push(`首都 ${cap[0].name} 到 ${g} 最近的边境星系 ${near} 跳，4.4 要求 ${lo}～${hi}`);
+    }
   }
   if (new Set(wildHops).size > 1) errs.push(`新手星系到本势力最近无主星系的跳数不相等：${wildHops.join(' / ')}`);
 

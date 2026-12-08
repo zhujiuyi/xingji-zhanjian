@@ -82,14 +82,50 @@ export function connectTemplate(params: MapGenParams, nodes: TNode[], rng: Rng):
     }
     return false;
   };
-  /** 能否加这条边：不重复、长度合规、不交叉。度数和咽喉限制由调用方检查。 */
+  /** 全图（含旋转副本和万象港）里从模板点 from 出发到模板象限各点的跳数；extra = 假设再加上的连线。 */
+  const hopsFromTemplate = (from: number, extra: readonly Seg[] = []): Map<number, number> => {
+    const adj = new Map<number, number[]>();
+    const link = (x: number, y: number): void => {
+      if (!adj.has(x)) adj.set(x, []);
+      if (!adj.has(y)) adj.set(y, []);
+      adj.get(x)!.push(y);
+      adj.get(y)!.push(x);
+    };
+    for (const sg of segs) link(sg.ka, sg.kb);
+    for (const sg of extra) link(sg.ka, sg.kb);
+    const src = key(0, from);
+    const d = new Map([[src, 0]]);
+    const queue = [src];
+    for (let i = 0; i < queue.length; i++) {
+      for (const v of adj.get(queue[i]) ?? []) {
+        if (!d.has(v)) {
+          d.set(v, d.get(queue[i])! + 1);
+          queue.push(v);
+        }
+      }
+    }
+    const out = new Map<number, number>();
+    for (const n of nodes) out.set(n.idx, d.get(key(0, n.idx)) ?? Infinity);
+    return out;
+  };
+  /** 跳数下限（4.4）：from → to 至少 min 跳；新加的门不能打破。 */
+  const floors: { from: number; to: number; min: number }[] = [];
+  const keepsFloors = (rs: readonly Seg[]): boolean => {
+    const cache = new Map<number, Map<number, number>>();
+    for (const f of floors) {
+      if (!cache.has(f.from)) cache.set(f.from, hopsFromTemplate(f.from, rs));
+      if (cache.get(f.from)!.get(f.to)! < f.min) return false;
+    }
+    return true;
+  };
+  /** 能否加这条边：不重复、长度合规、不交叉、不打破跳数下限。度数和咽喉限制由调用方检查。 */
   const usable = (e: TEdge): boolean => {
     if (e.a === e.b && !e.next) return false;
     const rs = rotations(e);
     if (rs.some((s) => pairs.has(pairKey(s)))) return false;
     const L = length(e);
     if (L < lenMin || L > lenMax) return false;
-    return !crosses(rs);
+    return !crosses(rs) && keepsFloors(rs);
   };
   const add = (e: TEdge): void => {
     edges.push(e);
@@ -258,7 +294,12 @@ export function connectTemplate(params: MapGenParams, nodes: TNode[], rng: Rng):
     if (role !== 'core') connectInside(byRole(role), intraEdgeTarget(byRole(role).length));
   }
 
-  // ④ 星域间连门（4.2 逐条）：候选取最短；数量为 2 时第二对两端都不与第一对重复
+  // ④ 星域间连门（4.2 逐条）：候选默认取最短；数量为 2 时第二对两端都不与第一对重复。
+  //    为满足 4.4 的路径跳数（首都 → 邻国最近边境星系 6～8、新手星系 → 最近无主星系 8～10）：
+  //    - 先连国境门，取两端都尽量靠外（离原点远）的点对，门落在邻境封地远离核心的一端；
+  //    - 核心 ↔ 邻境封地的门不从首都连出（否则经万象港绕到邻国首都再出境只要 4 + 1 跳）；
+  //    - 边疆门的封地一端离新手星系要有 [下限 − 1, 上限 − 1] 跳；
+  //    - 连好的国境门、边疆门记成“跳数下限”，之后每加一条门（含补门）都不能把这些跳数缩短到下限以下。
   const prefMax = (idx: number): number => {
     const r = nodes[idx].role;
     if (idx === capital) return params.content.capital.gates[1];
@@ -266,38 +307,49 @@ export function connectTemplate(params: MapGenParams, nodes: TNode[], rng: Rng):
     if (r === 'nearA' || r === 'nearB' || r === 'deepA' || r === 'deepB') return params.content.wild.gates[1];
     return params.content.fief.gates[1];
   };
-  for (const rule of params.links) {
+  const borderLo = params.travel.capitalToForeignBorder[0];
+  const [wildLo, wildHi] = params.travel.newbieToWild;
+  const FIEF = new Set<string>(['heartland', 'cwBorder', 'ccwBorder', 'frontier']);
+  const radius = (i: number): number => Math.hypot(nodes[i].pos.x, nodes[i].pos.y);
+  for (const rule of [...params.links.filter((r) => r.choke === 'border'), ...params.links.filter((r) => r.choke !== 'border')]) {
     if (rule.b === 'outpost') continue; // 通商门已在 ② 连好
-    const A = byRole(rule.a).filter((i) => i !== newbie);
+    const toBorderFief = rule.a === 'core' && (rule.b === 'cwBorder' || rule.b === 'ccwBorder');
+    const A = byRole(rule.a).filter((i) => i !== newbie && !(toBorderFief && i === capital));
     const B = byRole(rule.b).filter((i) => i !== newbie);
     const usedA = new Set<number>();
     const usedB = new Set<number>();
     for (let k = 0; k < rule.count; k++) {
+      const h = rule.choke === 'frontier' ? hopsFromTemplate(newbie) : null;
+      const hopsOk = (i: number): boolean =>
+        !h || !FIEF.has(nodes[i].role) || (h.get(i)! >= wildLo - 1 && h.get(i)! <= wildHi - 1);
+      // 排序键：国境门取 −min(两端半径)（越靠外越好），其余取长度
+      const score = (e: TEdge): number => (rule.choke === 'border' ? -Math.min(radius(e.a), radius(e.b)) : length(e));
       let best = null as TEdge | null;
-      for (const strict of [true, false]) {
-        let bestLen = Infinity;
+      {
+        let bestScore = Infinity;
         for (const a of A) {
-          if (usedA.has(a) || !chokeOk(a, rule.choke)) continue;
+          if (usedA.has(a) || !chokeOk(a, rule.choke) || !hopsOk(a)) continue;
           for (const b of B) {
-            if (usedB.has(b) || !chokeOk(b, rule.choke)) continue;
-            const limA = strict ? prefMax(a) : U.maxGates;
-            const limB = strict ? prefMax(b) : U.maxGates;
-            if (degOf(a) >= limA || degOf(b) >= limB) continue;
+            if (usedB.has(b) || !chokeOk(b, rule.choke) || !hopsOk(b)) continue;
+            // 2.2 的星门数上限（首都 4、核心 / 封地 4、无主区 4），比 4.2 的硬上限 5 更严
+            if (degOf(a) >= prefMax(a) || degOf(b) >= prefMax(b)) continue;
             const e: TEdge = { a, b, next: rule.next, choke: rule.choke };
-            const L = length(e);
-            if (L >= bestLen || !usable(e)) continue;
+            const sc = score(e);
+            if (sc >= bestScore || !usable(e)) continue;
             best = e;
-            bestLen = L;
+            bestScore = sc;
           }
         }
-        if (best) break;
       }
-      if (!best) {
-        throw new TopologyError(`连不上 ${rule.a} ↔ ${rule.next ? 'next.' : ''}${rule.b}`);
-      }
+      if (!best) throw new TopologyError(`连不上 ${rule.a} ↔ ${rule.next ? 'next.' : ''}${rule.b}`);
       add(best);
       usedA.add(best.a);
       usedB.add(best.b);
+      if (rule.choke === 'border') {
+        floors.push({ from: capital, to: best.a, min: borderLo - 1 }, { from: capital, to: best.b, min: borderLo - 1 });
+      } else if (rule.choke === 'frontier') {
+        for (const i of [best.a, best.b]) if (FIEF.has(nodes[i].role)) floors.push({ from: newbie, to: i, min: wildLo - 1 });
+      }
     }
   }
 

@@ -36,9 +36,16 @@ export function describeStarMap(map: StarMap, params: MapGenParams): string {
   const zone = (id: number): string => map.regions[map.systems[id].regionId].zone;
   const nearestWild = Math.min(...systems.filter((s) => zone(s.id).endsWith('Wild')).map((s) => fromNb.get(s.id)!));
   const nearestForeign = Math.min(...systems.filter((s) => s.faction && s.faction !== 'xuanqiong').map((s) => fromCap.get(s.id)!));
+  const border = (f: string): number =>
+    Math.min(
+      ...systems
+        .filter((s) => s.faction === f && ['cwBorder', 'ccwBorder'].includes(map.regions[s.regionId].role))
+        .map((s) => fromCap.get(s.id)!),
+    );
   lines.push(
     `${nb.name} → ${cap.name} ${fromNb.get(cap.id)} 跳，→ 万象港 ${fromNb.get(hub)} 跳，→ 最近无主星系 ${nearestWild} 跳；` +
-      `${cap.name} → 最近他国星系 ${nearestForeign} 跳`,
+      `${cap.name} → 曜光最近边境星系 ${border('yaoguang')} 跳，→ 奥瑟里亚最近边境星系 ${border('oseria')} 跳，` +
+      `→ 任意他国星系最近 ${nearestForeign} 跳（经万象港到邻国首都）`,
   );
   const wild = FACTIONS.map((f) =>
     systems

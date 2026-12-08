@@ -132,6 +132,7 @@ export interface MapGenParams {
   content: Record<ContentKind, ContentRule>;
   links: LinkRule[];
   choke: Record<Exclude<ChokeKind, 'none'>, number>;
+  travel: { newbieToCapital: number; newbieToHub: number; capitalToForeignBorder: Range; newbieToWild: Range };
   security: {
     newbie: number;
     wanxiang: number;
