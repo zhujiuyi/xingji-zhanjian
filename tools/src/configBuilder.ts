@@ -110,6 +110,8 @@ interface RawItemRow {
   refine?: ItemType['refine'];
   /** 图标文件名，缺省 = 中文名 */
   icon?: string;
+  /** 能否上市场和合同（任务货箱、部署套件为 false，M4 任务 12） */
+  tradable?: boolean;
 }
 
 /** 读取一个表文件夹下所有 .yaml，每个文件是一个数组。 */
@@ -431,7 +433,7 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
       icon: r.icon ?? names[r.key] ?? r.key,
       ...(r.refine ? { refine: r.refine } : {}),
       npcTrade: 'none',
-      tradable: true,
+      tradable: r.tradable ?? true,
     };
     itemFile[r.key] = file;
   }

@@ -1,18 +1,26 @@
 import type {
   AgentsQueryPayload,
   GuideActionPayload,
+  StoryBranchPayload,
+  StorylineQueryPayload,
+  MissionDeployPayload,
   MissionTrackPayload,
 } from '@xj/shared/missions/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { GameServer, Reply } from '../game';
 import { MissionService } from './missionService';
+import { allActiveTasks } from './repo';
+import { Storyline } from './storyline';
+import { deployKit, MissionWatch } from './templates/impls';
 
 export { MissionService } from './missionService';
 export { TEMPLATE_IMPLS, type TemplateImpl, type TemplateOutcome } from './templates/index';
 
 /** 时限扫描间隔 */
 export const MISSION_EXPIRE_EVERY_MS = 10_000;
+/** 任务巡视间隔 */
+export const MISSION_WATCH_EVERY_MS = 5_000;
 
 const mods = new WeakMap<GameServer, MissionService>();
 
@@ -39,7 +47,19 @@ export function register(game: GameServer): void {
   const id = (p: unknown) => Number((p as { missionId?: number })?.missionId);
   game.registerHandler(MsgType.MissionsQuery, async (ss) => reply(await s.missions(ss.characterId)), { readOnly: true });
   game.registerHandler(MsgType.AgentsQuery, async (ss, p) => reply(await s.agents(ss.characterId, (p as unknown as AgentsQueryPayload)?.stationId)));
+  const story = new Storyline(game, s);
+  s.story = story;
+  game.registerHandler(MsgType.StorylineQuery, async (ss, p) => reply(await game.db.tx((q) => story.view(q, ss.characterId, (p as unknown as StorylineQueryPayload)?.faction))), {
+    readOnly: true,
+  });
+  game.registerHandler(MsgType.StoryBranch, async (ss, p) => {
+    const b = p as unknown as StoryBranchPayload;
+    return reply(await s.runOp(ss.characterId, (q, _fx, now) => story.branch(q, ss.characterId, b?.faction, Number(b?.chapter), String(b?.choice), now)));
+  });
   game.registerHandler(MsgType.MissionAccept, async (ss, p) => {
+    // 开始故事线的一章：{ storyChapter }
+    const ch = (p as { storyChapter?: number })?.storyChapter;
+    if (ch != null) return reply(await s.runOp(ss.characterId, async (q, fx, now) => s.view(await story.start(q, fx, ss.characterId, Number(ch), now))));
     const daily = (p as { dailyIndex?: number })?.dailyIndex;
     if (daily != null) {
       const t = await s.takeDaily(ss.characterId, daily);
@@ -56,5 +76,14 @@ export function register(game: GameServer): void {
     const g = p as unknown as GuideActionPayload;
     return reply(await s.guideAction(ss.characterId, g?.template, g?.action));
   });
+  game.registerHandler(MsgType.MissionDeploy, async (ss, p) => {
+    const d = p as unknown as MissionDeployPayload;
+    return reply(await s.runTemplate(ss.characterId, Number(d?.missionId), (q, t) => deployKit(game, q, t, Number(d?.itemId))));
+  });
   game.scheduler.every('missionExpire', MISSION_EXPIRE_EVERY_MS, () => s.expireDue().then(() => undefined));
+  // 任务巡视（M4 任务 12）：刷任务地点、守点范围、护送到站
+  const watch = new MissionWatch(game, { outcome: (c, m, o) => s.applyOutcome(c, m, o), active: () => allActiveTasks(game.db) });
+  s.onEnded = (t) => watch.end(t.id);
+  s.watch = watch;
+  game.scheduler.every('missionWatch', MISSION_WATCH_EVERY_MS, () => watch.tick());
 }

@@ -27,6 +27,7 @@ import {
   agentById,
   agentPlayer,
   agentsAt,
+  cloneStationOf,
   countActiveAgentTasks,
   firstFlag,
   firstFlagsOf,
@@ -79,8 +80,33 @@ const weekStartOf = (at: number) => {
 export class MissionService {
   constructor(private readonly game: GameServer) {}
 
+  /** 任务结束（完成、失败、放弃、超时）后的回调（任务巡视清理任务地点） */
+  onEnded: ((t: TaskRow) => void) | null = null;
+  /** 故事线（index 登记） */
+  story: import('./storyline').Storyline | null = null;
+  /** 任务巡视（index 登记，测试直接调 tick） */
+  watch: import('./templates/impls').MissionWatch | null = null;
+
+  /** 用模板函数推进一个进行中的任务（部署等），结果走 applyOutcome */
+  async runTemplate(charId: number, missionId: number, fn: (q: Queryable, t: TaskRow) => Promise<TemplateOutcome>): Promise<Fail | null> {
+    let out: TemplateOutcome = { result: 'none' };
+    const r = await this.op(charId, async (q) => {
+      const t = await taskById(q, missionId, true);
+      if (!t || t.character_id !== charId || t.status !== 'active') bail('INVALID_INPUT', { field: 'missionId' });
+      out = await fn(q, t!);
+      return null;
+    });
+    if (r && 'code' in r) return r;
+    return this.applyOutcome(charId, missionId, out);
+  }
+
   private get k() {
     return this.game.pack.missionConstants;
+  }
+
+  /** 给 index、故事线用的串行事务入口 */
+  runOp<T>(charId: number, fn: (q: Queryable, fx: Effects, now: number) => Promise<T>): Promise<Fail | T> {
+    return this.op(charId, fn);
   }
 
   private async op<T>(charId: number, fn: (q: Queryable, fx: Effects, now: number) => Promise<T>): Promise<Fail | T> {
@@ -236,6 +262,10 @@ export class MissionService {
     const systemId = this.game.map.stations[o.stationId].systemId;
     const impl = implOf(o.template);
     const made = await impl.create({ game: this.game, q, charId: o.charId, template: o.template, tier, stationId: o.stationId, systemId, rng: o.rng, storyParams: o.story?.params });
+    // 故事线脚本里的波次、目标名覆盖模板默认值
+    if (o.story?.params?.waves != null) made.params.waves = o.story.params.waves;
+    if (typeof o.story?.params?.targetName === 'string') made.target = o.story.params.targetName;
+    if (o.story?.params?.stayS != null) made.params.stayS = o.story.params.stayS;
     const faction = o.faction ?? ((o.agent?.faction_key as FactionKey) || ((await factionOf(this.game).loyaltyOf(o.charId, q)) as FactionKey));
     const dept = (o.agent?.dept as AgentDept) ?? null;
     const rewards = await this.rewardsFor(q, o.charId, o.template, tier, faction, dept, systemId);
@@ -322,17 +352,22 @@ export class MissionService {
         if ((await countActiveAgentTasks(q, charId)) >= this.k.maxAgentMissions) bail('INVALID_INPUT', { reason: 'agentLimit', max: this.k.maxAgentMissions });
       }
       if (t!.deposit > 0 && (await balanceOf(q, 'character', charId)) < t!.deposit) bail('NOT_ENOUGH_MONEY', { need: t!.deposit });
-      const patch = { status: 'active', accepted_at: now, expires_at: now + this.timeLimitS(t!) * 1000 };
-      Object.assign(t!, patch);
-      const extra = (await implOf((t!.params.baseTemplate as string) ?? t!.template).onAccept?.(this.game, q, t!)) ?? {};
-      Object.assign(t!, extra);
-      await updateTask(q, t!.id, { ...patch, ...extra }, now);
-      // 第一次接到这种模板：打开指引卡（4.2）
-      const base = (t!.params.baseTemplate as string) ?? t!.template;
-      if (t!.first_time && !(await firstFlag(q, charId, base))) await upsertFirstFlag(q, { character_id: charId, template: base, guide_state: 'active', guide_step: 0, first_completed_at: null }, now);
-      this.notifyChanged(fx, charId);
+      await this.activateIn(q, fx, t!, now, true);
       return this.view(t!);
     });
+  }
+
+  /** 进入进行中：时限（故事线没有）、模板的接任务动作（发货箱、套件）、第一次的指引卡 */
+  async activateIn(q: Queryable, fx: Effects, t: TaskRow, now: number, withTimeLimit: boolean): Promise<void> {
+    const patch = { status: 'active', accepted_at: now, expires_at: withTimeLimit ? now + this.timeLimitS(t) * 1000 : null };
+    Object.assign(t, patch);
+    const base = (t.params.baseTemplate as string) ?? t.template;
+    const extra = (await implOf(base).onAccept?.(this.game, q, t)) ?? {};
+    Object.assign(t, extra);
+    await updateTask(q, t.id, { ...patch, ...extra }, now);
+    // 第一次接到这种模板：打开指引卡（4.2）
+    if (t.first_time && !(await firstFlag(q, t.character_id, base))) await upsertFirstFlag(q, { character_id: t.character_id, template: base, guide_state: 'active', guide_step: 0, first_completed_at: null }, now);
+    this.notifyChanged(fx, t.character_id);
   }
 
   async decline(charId: number, missionId: number): Promise<Fail | null> {
@@ -371,7 +406,10 @@ export class MissionService {
       } else if (t.dept) await factionOf(this.game).addDeptStanding(q, t.character_id, t.faction_key as FactionKey, t.dept as AgentDept, FAIL_STANDING);
     }
     const impl = implOf((t.params.baseTemplate as string) ?? t.template);
-    fx.after(() => void impl.onEnd?.(this.game, t));
+    fx.after(() => {
+      void impl.onEnd?.(this.game, t);
+      this.onEnded?.(t);
+    });
     this.notifyChanged(fx, t.character_id, { missionId: t.id, title: t.params.title as string, result: status, rewards: null });
   }
 
@@ -406,7 +444,7 @@ export class MissionService {
     const sk = skillsOf(this.game);
     if (r.trainingPoints > 0) await sk.grantPoints(q, charId, r.trainingPoints, 'mission', ref);
     if (r.deptStanding && t.dept) await f.addDeptStanding(q, charId, t.faction_key as FactionKey, t.dept as AgentDept, r.deptStanding);
-    const station = (t.location?.stationId as number) ?? (await this.game.characterOf(charId)).clone_base_station_id;
+    const station = (t.location?.stationId as number) ?? (await cloneStationOf(q, charId));
     for (const it of r.items) await createItem(q, { typeKey: it.typeKey, quantity: it.quantity, ownerId: charId, locationType: 'hangar', locationId: station }, 'MISSION', now);
     // 第一次完成某种模板：训练点 1,000（不计周上限，4.2）
     const base = (t.params.baseTemplate as string) ?? t.template;
@@ -417,8 +455,12 @@ export class MissionService {
     }
     await updateTask(q, t.id, { status: 'completed', ended_at: now, reward_paid_at: now, step: Math.max(t.step, ((t.params.steps as string[]) ?? []).length) }, now);
     await this.onCompletedPeriodic(q, fx, t, now);
+    if (t.source === 'story') await this.story?.onTaskDone(q, fx, t, now);
     const impl = implOf(base);
-    fx.after(() => void impl.onEnd?.(this.game, t));
+    fx.after(() => {
+      void impl.onEnd?.(this.game, t);
+      this.onEnded?.(t);
+    });
     fx.after(() => void sk.pushUpdate(charId));
     fx.push(charId, 'wallet', 'faction', 'inventory');
     this.notifyChanged(fx, charId, { missionId: t.id, title: t.params.title as string, result: 'completed', rewards: r });
@@ -511,7 +553,7 @@ export class MissionService {
       const d = tasks[index];
       if (!row || !d || d.missionId != null) bail('INVALID_INPUT', { field: 'index' });
       const pos = await whereIs(q, charId);
-      const stationId = pos.docked ?? (await this.game.characterOf(charId)).clone_base_station_id;
+      const stationId = pos.docked ?? (await cloneStationOf(q, charId));
       const t = await this.createTask(q, { charId, template: d!.template, tier: d!.tier, source: 'daily', agent: null, stationId, rng: rngOf(charId + now), now, status: 'offered' });
       d!.missionId = t.id;
       await savePeriodic(q, row!, now);

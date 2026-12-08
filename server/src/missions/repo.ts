@@ -74,6 +74,12 @@ const normTask = (r: TaskRow): TaskRow => ({
   rewards: json(r.rewards) ?? {},
 });
 
+/** 克隆空间站（在调用方事务里查，避免 PGlite 单连接卡死） */
+export async function cloneStationOf(q: Queryable, charId: number): Promise<number> {
+  const [r] = await q.query<{ s: number }>(`select clone_base_station_id as s from character where id = $1`, [charId]);
+  return Number(r.s);
+}
+
 // —— 代理人 ——
 
 export async function agentsAt(q: Queryable, stationId: number): Promise<AgentRow[]> {
@@ -164,6 +170,11 @@ export async function openTaskOfAgent(q: Queryable, charId: number, agentId: num
 export async function countActiveAgentTasks(q: Queryable, charId: number): Promise<number> {
   const [r] = await q.query<{ n: number }>(`select count(*)::int as n from task_instance where character_id = $1 and status = 'active' and source = 'agent'`, [charId]);
   return Number(r.n);
+}
+
+/** 全部进行中的任务（任务巡视用） */
+export async function allActiveTasks(q: Queryable): Promise<TaskRow[]> {
+  return (await q.query<TaskRow>(`select * from task_instance where status = 'active' order by id`)).map(normTask);
 }
 
 /** 已到时限的进行中任务 */

@@ -1,0 +1,29 @@
+# 任务物品（M4 任务 12；《NPC 与任务清单》4.3 #6、#7、#10）：势力提供，不能上市场和合同，任务结束时回收。
+# 补给运送的货箱
+- key: mission_supply_crate
+  category: material
+  volume: 20
+  basePrice: 1000
+  icon: 殖民补给箱
+  tradable: false
+# 急件的小件货物
+- key: mission_express_parcel
+  category: material
+  volume: 2
+  basePrice: 500
+  icon: 密封货箱
+  tradable: false
+# 部署任务的监听站套件
+- key: mission_listening_kit
+  category: material
+  volume: 50
+  basePrice: 5000
+  icon: 密封货箱
+  tradable: false
+# 部署任务的信标塔套件
+- key: mission_beacon_kit
+  category: material
+  volume: 50
+  basePrice: 5000
+  icon: 密封货箱
+  tradable: false

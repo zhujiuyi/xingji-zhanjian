@@ -825,6 +825,7 @@ export class GameServer {
   private visibleTo(sys: StarSystem, me: ShipEntity) {
     const out = [];
     for (const e of sys.entities.values()) {
+      if (e.privateTo != null && e.privateTo !== me.owner) continue;
       if (e.kind !== 'ship') out.push(e);
       else if (!e.destroyed && dist(e.pos, me.pos) <= SYNC_RADIUS && (e.id === me.id || !e.protection)) out.push(e);
     }

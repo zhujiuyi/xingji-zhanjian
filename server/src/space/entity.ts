@@ -22,6 +22,8 @@ export interface BaseEntity {
   visual: string;
   pos: Vec3;
   vel: Vec3;
+  /** 只对这个角色可见（任务地点信标，M4 任务 12）；null / 不填 = 所有人可见 */
+  privateTo?: number;
 }
 
 export interface CelestialEntity extends BaseEntity {

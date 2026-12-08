@@ -1,3 +1,4 @@
+import type { SiteWaveEntry } from '@xj/shared/config/types';
 import type { Vec3 } from '@xj/shared/math/vec3';
 import type { AiHooks } from './hooks';
 import type { StarSystem } from './starSystem';
@@ -17,11 +18,56 @@ interface SiteRuntime {
   nextWaveAt: number | null;
   bountyTotal: number;
   clearedAt: number | null;
+  /** 任务地点（M4 任务 12）：自带波次、清完即移除、不重刷 */
+  waves?: SiteWaveEntry[][];
+  once?: boolean;
+  /** 歼灭目标：第一波的第一个中队；被消灭时报告一次 */
+  targetSquadronId?: number | null;
+  targetReported?: boolean;
+}
+
+/** 任务地点的选项 */
+export interface MissionSiteOptions {
+  name: string;
+  waves: SiteWaveEntry[][];
+  privateTo: number;
+  /** 从第几波开始（重启或星系重新加载后按已清的波次重刷） */
+  startWave?: number;
+  /** 第一波第一个中队是歼灭目标 */
+  withTarget?: boolean;
 }
 
 export class SiteManager implements AiHooks {
   private readonly sites = new Map<number, SiteRuntime>();
   private nextId = 1;
+  /** 任务地点事件（任务模块登记）：清完、歼灭目标被消灭、清完一波 */
+  static missionHook: ((sys: StarSystem, siteId: number, kind: 'cleared' | 'targetDown' | 'wave', wave: number) => void) | null = null;
+
+  /** 刷一个任务地点（只对 privateTo 可见，清完即移除），返回站点编号和信标实体编号。 */
+  spawnMissionSite(sys: StarSystem, pos: Vec3, o: MissionSiteOptions): { siteId: number; beaconId: number } {
+    const id = this.nextId++;
+    const beacon = sys.addBeacon(o.name, 'mission_site', pos, id);
+    beacon.privateTo = o.privateTo;
+    this.sites.set(id, {
+      id,
+      templateKey: 'mission_site',
+      pos,
+      beaconId: beacon.id,
+      wave: o.startWave ?? 0,
+      squadronIds: [],
+      nextWaveAt: sys.time,
+      bountyTotal: 0,
+      clearedAt: null,
+      waves: o.waves,
+      once: true,
+      targetSquadronId: o.withTarget ? null : undefined,
+    });
+    return { siteId: id, beaconId: beacon.id };
+  }
+
+  has(siteId: number): boolean {
+    return this.sites.has(siteId);
+  }
 
   /** 在指定位置刷一个异常空间，返回站点编号。 */
   spawnSite(sys: StarSystem, templateKey: string, pos: Vec3): number {
@@ -48,8 +94,13 @@ export class SiteManager implements AiHooks {
   }
 
   afterCombat(sys: StarSystem): void {
-    for (const site of this.sites.values()) {
-      const tpl = sys.pack.sites[site.templateKey];
+    for (const site of [...this.sites.values()]) {
+      const waves = site.waves ?? sys.pack.sites[site.templateKey].waves;
+      // 歼灭目标被消灭（任务地点）
+      if (site.targetSquadronId != null && !site.targetReported && !sys.ai.squadrons.has(site.targetSquadronId)) {
+        site.targetReported = true;
+        SiteManager.missionHook?.(sys, site.id, 'targetDown', site.wave);
+      }
       if (site.clearedAt != null) {
         if (sys.time - site.clearedAt >= RESPAWN_DELAY) {
           site.clearedAt = null;
@@ -65,8 +116,14 @@ export class SiteManager implements AiHooks {
       }
       const alive = site.squadronIds.some((sid) => sys.ai.squadrons.has(sid));
       if (alive) continue;
-      if (site.wave < tpl.waves.length) {
+      if (site.once) SiteManager.missionHook?.(sys, site.id, 'wave', site.wave);
+      if (site.wave < waves.length) {
         site.nextWaveAt = sys.time + WAVE_DELAY;
+      } else if (site.once) {
+        // 任务地点：清完即移除，不重刷
+        this.sites.delete(site.id);
+        sys.removeEntity(site.beaconId);
+        SiteManager.missionHook?.(sys, site.id, 'cleared', site.wave);
       } else {
         site.clearedAt = sys.time;
         sys.events.push({ kind: 'siteCleared', siteId: site.id, bountyTotal: site.bountyTotal });
@@ -75,8 +132,7 @@ export class SiteManager implements AiHooks {
   }
 
   private spawnWave(sys: StarSystem, site: SiteRuntime): void {
-    const tpl = sys.pack.sites[site.templateKey];
-    const wave = tpl.waves[site.wave];
+    const wave = (site.waves ?? sys.pack.sites[site.templateKey].waves)[site.wave];
     site.squadronIds = [];
     wave.forEach((entry, i) => {
       const npc = sys.pack.npcs[entry.npc];
@@ -94,6 +150,7 @@ export class SiteManager implements AiHooks {
         crewGrade: npc.crewGrade,
       });
       site.squadronIds.push(sq.id);
+      if (site.targetSquadronId === null && i === 0) site.targetSquadronId = sq.id;
       site.bountyTotal += npc.bounty * entry.count;
     });
     site.wave++;
