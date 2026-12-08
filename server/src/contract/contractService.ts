@@ -1,4 +1,5 @@
 import type { ContractCreatePayload, ContractType, ContractView, ItemQuantity } from '@xj/shared/econ/types';
+import { contractAmount, contractFee } from '@xj/shared/formulas/contract';
 import { M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { AssetError, bail } from '../asset/assetService';
@@ -40,24 +41,8 @@ export const MAX_WANT_ITEMS = 20;
 const isInt = (v: unknown, min = 0): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= min;
 const badField = (field: string): never => bail('INVALID_INPUT', { field });
 
-/**
- * 发布费（《经济与产业设计》6.1，S04）：公开 = 10,000 + 合同金额 × 0.3%（四舍五入到整币），指定角色 = 2,000。
- * 合同金额（工程决定 21）：交换 = 双方游戏币之和；拍卖 = 一口价（没有则起拍价）；运输 = 报酬。
- */
-export function contractFee(
-  k: { publicFeeBase: number; publicFeeRate: number; privateFee: number },
-  visibility: 'public' | 'private',
-  amount: number,
-): number {
-  if (visibility === 'private') return k.privateFee;
-  return k.publicFeeBase + Math.round(amount * k.publicFeeRate);
-}
-
-export function contractAmount(p: ContractCreatePayload): number {
-  if (p.type === 'exchange') return p.giveCoins + p.wantCoins;
-  if (p.type === 'auction') return p.buyout ?? p.startPrice;
-  return p.reward;
-}
+// 发布费、合同金额：公式在 shared，服务器与客户端共用
+export { contractAmount, contractFee };
 
 /**
  * 合同服务（M2 任务 8；《经济与产业设计》6.1～6.4，M2 工程决定 17、21）。

@@ -10,6 +10,7 @@ import { fitToFirstSlot, normalizeSlots } from '../fitting/fittingLogic';
 import { canStack, planDrop, runDrop, useDrag, type DropTarget } from './dragDrop';
 import { QuantityDialog } from './QuantityDialog';
 import { ConfirmDialog, InfoDialog, PopupMenu, factionName, type MenuEntry, type MenuState } from './widgets';
+import { repairOutcomeText, runRepair } from '../wallet/stationServices';
 
 const pack = loadConfigPack();
 const LATER = '后续版本';
@@ -76,7 +77,7 @@ export async function fitToCurrentShip(item: ItemView): Promise<void> {
 
 type Dialog =
   | { kind: 'qty'; title: string; max: number; initial?: number; okText: string; onOk: (n: number) => void }
-  | { kind: 'confirm'; title: string; text: ReactNode; okText: string; onOk: () => void }
+  | { kind: 'confirm'; title: string; text: ReactNode; okText: string; onOk: () => void; onCancel?: () => void }
   | { kind: 'info'; typeKey: string; skin?: string | null; extra?: [string, ReactNode][] };
 
 /**
@@ -86,6 +87,19 @@ type Dialog =
 export function useItemActions() {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
+
+  /** 维修确认框。ConfirmDialog 点“确认”时先调 onCancel 再调 onOk，所以取消的结果推迟到微任务，确认先落定。 */
+  const confirmRepair = (text: string): Promise<boolean> =>
+    new Promise((resolve) =>
+      setDialog({
+        kind: 'confirm',
+        title: '维修舰船',
+        text: `${text}，确认维修？`,
+        okText: '维修',
+        onOk: () => resolve(true),
+        onCancel: () => queueMicrotask(() => resolve(false)),
+      }),
+    );
 
   /** 放下：按 planDrop 的结果发请求；Shift 拖动先弹数量框。 */
   const drop = async (target: DropTarget, shift: boolean): Promise<void> => {
@@ -233,7 +247,17 @@ export function useItemActions() {
         disabled: ship.active ? null : '先设为当前舰船',
         run: () => openWindow('fitting'),
       },
-      { group: 2, label: '修理', disabled: ro ?? (damaged ? null : '舰船没有受损'), run: () => void act.repairShip(ship.id).then((r) => r.ok && toast('维修完成（M1 免费）')) },
+      {
+        group: 2,
+        label: '修理',
+        disabled: ro ?? (damaged ? null : '舰船没有受损'),
+        // M2 收费维修：先报价，费用 > 0 时确认后扣费（与停靠服务“维修”同一流程）
+        run: () =>
+          void runRepair(act.conn.request.bind(act.conn), ship.id, confirmRepair).then((o) => {
+            const text = repairOutcomeText(o);
+            if (text) toast(text, o.kind === 'error' ? 'error' : 'info');
+          }),
+      },
       {
         group: 2,
         label: '打包',
@@ -266,7 +290,17 @@ export function useItemActions() {
         <QuantityDialog title={dialog.title} max={dialog.max} initial={dialog.initial} okText={dialog.okText} onOk={dialog.onOk} onCancel={() => setDialog(null)} />
       )}
       {dialog?.kind === 'confirm' && (
-        <ConfirmDialog title={dialog.title} text={dialog.text} okText={dialog.okText} danger onOk={dialog.onOk} onCancel={() => setDialog(null)} />
+        <ConfirmDialog
+          title={dialog.title}
+          text={dialog.text}
+          okText={dialog.okText}
+          danger
+          onOk={dialog.onOk}
+          onCancel={() => {
+            dialog.onCancel?.();
+            setDialog(null);
+          }}
+        />
       )}
       {dialog?.kind === 'info' && <InfoDialog typeKey={dialog.typeKey} skin={dialog.skin} extra={dialog.extra} onClose={() => setDialog(null)} />}
     </>

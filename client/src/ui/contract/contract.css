@@ -1,0 +1,66 @@
+/* 合同窗口（M2 任务 13；《系统流程补遗》4.4：860×600） */
+.ctr { position: relative; display: flex; flex-direction: column; height: 100%; font-size: 12px; }
+.ctr-tabs { flex: none; border-bottom: 1px solid var(--border); }
+.ctr-body { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.ctr .hint { color: var(--text3); font-size: 12px; }
+.ctr .hint.warn, .ctr .warn { color: var(--warn); }
+.ctr .dim { color: var(--text3); }
+.ctr .err { color: var(--danger); }
+.ctr input.bad { border-color: var(--danger); }
+.ctr input, .ctr select { height: 24px; font-size: 12px; }
+.ctr-bar { flex: none; display: flex; gap: 4px; align-items: center; padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.ctr-bar button { height: 22px; font-size: 12px; }
+.ctr-bar .t { font-size: 14px; margin-left: 8px; }
+.ctr-bar input { flex: 1; }
+.ctr-list, .ctr-detail, .ctr-wiz, .ctr-bounty { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.ctr-scroll { flex: 1; min-height: 0; overflow: auto; }
+.ctr-msg { padding: 8px 12px; color: var(--text3); text-align: center; }
+
+/* 详情 */
+.ctr-detail-main { flex: 1; min-height: 0; display: flex; overflow: auto; }
+.ctr-kv { width: 55%; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; }
+.ctr-kv .row { display: flex; gap: 8px; line-height: 20px; }
+.ctr-kv .k { width: 80px; flex: none; color: var(--text2); }
+.ctr-kv .v { flex: 1; }
+.ctr-items { width: 45%; padding: 8px 12px; border-left: 1px solid var(--border); }
+.ctr-items .k { color: var(--text2); margin-bottom: 4px; }
+.ctr-actions { flex: none; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid var(--border); }
+.ctr-actions button { height: 28px; min-width: 80px; }
+.ctr-actions .bid { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ctr-actions .bid input { width: 140px; height: 28px; font-family: var(--mono); }
+
+/* 创建向导 */
+.ctr-steps { flex: none; display: flex; gap: 16px; padding: 6px 12px; border-bottom: 1px solid var(--border); color: var(--text3); }
+.ctr-steps .cur { color: var(--text); }
+.ctr-steps .done { color: var(--ok); }
+.ctr-wiz-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.ctr-wiz-body.col .ctr-scroll { border: 1px solid var(--border); border-radius: 4px; }
+.ctr-type { border: 1px solid var(--border); border-radius: 4px; padding: 10px 12px; cursor: pointer; background: #10141a; }
+.ctr-type:hover { border-color: var(--text3); }
+.ctr-type.sel { border-color: var(--accent); background: rgba(178, 58, 58, 0.15); }
+.ctr-type .t { font-size: 14px; margin-bottom: 4px; }
+.ctr-field { display: flex; gap: 8px; align-items: center; }
+.ctr-field.top { align-items: flex-start; }
+.ctr-field .k { width: 80px; flex: none; color: var(--text2); line-height: 24px; }
+.ctr-field input.mono { width: 160px; }
+.ctr-want { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ctr-want .row { display: flex; gap: 6px; align-items: center; }
+.ctr-want .row .nm { min-width: 160px; }
+.ctr-want .row input.mono { width: 100px; }
+.ctr-pick { border: 1px solid var(--border); border-radius: 4px; max-height: 120px; overflow: auto; background: #10141a; }
+.ctr-pick.tall { max-height: 150px; }
+.ctr-pick .item { padding: 3px 8px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+.ctr-pick .item:hover { background: #222936; }
+.ctr-pick .item.sel { background: rgba(62, 142, 208, 0.2); }
+.ctr-pick .item .sub { color: var(--text3); }
+.ctr-sum { color: var(--text2); line-height: 18px; }
+.ctr-fee { border-top: 1px solid var(--border); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; line-height: 18px; }
+.ctr-wiz-nav { flex: none; display: flex; gap: 6px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--border); }
+.ctr-wiz-nav button { height: 28px; min-width: 80px; }
+
+/* 悬赏 */
+.ctr-bounty { flex-direction: row; }
+.ctr-bounty-list { width: 55%; display: flex; flex-direction: column; border-right: 1px solid var(--border); min-height: 0; }
+.ctr-bounty-form { width: 45%; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.ctr-bounty-form .t { font-size: 14px; }
+.ctr-bounty-form > button { height: 30px; align-self: flex-start; min-width: 100px; }

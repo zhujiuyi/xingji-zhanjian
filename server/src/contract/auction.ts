@@ -1,3 +1,4 @@
+import { minNextBid as sharedMinNextBid } from '@xj/shared/formulas/contract';
 import { bail } from '../asset/assetService';
 import { lockWallets } from '../db/repos/walletRepo';
 import { moveMoney } from '../economy/escrow';
@@ -15,9 +16,7 @@ import { insertBid, lockItemsAt, topBid, updateContract, type ContractRow } from
 
 /** 下一次出价的最低金额。 */
 export function minNextBid(c: Pick<ContractRow, 'start_price'>, top: number | null, minIncrement: number): number {
-  if (top == null) return c.start_price ?? 1;
-  // 先按 1e-6 精度取整再向上取整，避免 1000 × 1.05 = 1050.0000000000002 被取成 1051
-  return Math.max(top + 1, Math.ceil(Math.round(top * (1 + minIncrement) * 1e6) / 1e6));
+  return sharedMinNextBid(c.start_price, top, minIncrement);
 }
 
 /** 出价（调用方已锁合同行，并校验过状态、权限、冻结）。返回是否以一口价成交。 */
@@ -39,7 +38,7 @@ export async function placeBid(ctx: Ctx, c: ContractRow, bidderId: number, amoun
     // 退回被超过的出价
     if (!(await moveMoney(ctx.q, contractWallet(c.id), charWallet(top.bidder_id), top.amount, ref, ctx.now))) throw new Error(`拍卖 ${c.id} 退回出价失败`);
     ctx.fx.push(top.bidder_id, 'contracts', 'wallet');
-    if (top.bidder_id !== bidderId) ctx.fx.note(top.bidder_id, 'normal', `你在拍卖合同 #${c.id} 的出价已被超过，${top.amount} 币已退回`);
+    if (top.bidder_id !== bidderId) ctx.fx.note(top.bidder_id, 'important', `你在拍卖合同 #${c.id} 的出价已被超过，${top.amount} 币已退回`);
   }
   await insertBid(ctx.q, { contract_id: c.id, bidder_id: bidderId, amount: price, bid_at: ctx.now });
   ctx.fx.push(bidderId, 'contracts', 'wallet');

@@ -1,0 +1,14 @@
+/* 钱包窗口（M2 任务 13，工程决定 23：640×480） */
+.wal { display: flex; flex-direction: column; height: 100%; }
+.wal-top { flex: none; display: flex; gap: 32px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.wal-top .k { color: var(--text2); font-size: 12px; }
+.wal-top .big { font-size: 20px; margin-top: 2px; }
+.wal-top .esc { display: flex; gap: 14px; font-size: 12px; margin-top: 6px; color: var(--text2); }
+.wal .tabs { flex: none; border-bottom: 1px solid var(--border); }
+.wal-list { flex: 1; overflow: auto; min-height: 0; }
+.wal-list td.amt { text-align: right; }
+.wal-list td.amt.in { color: var(--ok); }
+.wal-list td.amt.out { color: var(--danger); }
+.wal-list td.amt.zero { color: var(--text3); }
+.wal-list td.ref { color: var(--text2); }
+.wal-msg { padding: 8px 12px; color: var(--text3); font-size: 12px; text-align: center; cursor: default; }
