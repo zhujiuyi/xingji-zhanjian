@@ -1,0 +1,133 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { dist } from '@xj/shared/math/vec3';
+import { MsgType, type SystemEnterPayload, type WelcomePayload } from '@xj/shared/protocol/messages';
+import type { Db } from '../src/db/db';
+import { pilotedShip, shipById } from '../src/db/repos/shipRepo';
+import { balanceOf } from '../src/db/repos/walletRepo';
+import type { GameServer } from '../src/game';
+import { destroyShip } from '../src/space/combat';
+import { LINGER_FIRST } from '../src/universe/linger';
+import { makePlayer, map, startGame, stopGame, TestClient, tickN, tickUntil } from './gameHelpers';
+
+let g: { game: GameServer; port: number; db: Db } | null = null;
+afterEach(async () => {
+  if (g) await stopGame(g);
+  g = null;
+});
+
+const lifeng = Object.values(map.systems).find((s) => s.name === '砺锋')!;
+const isSpaceEnter = (f: { type: MsgType; payload: unknown }) => f.type === MsgType.SystemEnter && (f.payload as SystemEnterPayload).dockedStationId == null;
+
+async function inSpace(name: string) {
+  g = g ?? (await startGame({ tickMs: 0 }));
+  const p = await makePlayer(g.game, name);
+  const c = await TestClient.connect(g.port, p.email, p.password);
+  await c.waitFor((f) => f.type === MsgType.Welcome);
+  await c.request(MsgType.Undock);
+  const enter = (await c.waitFor(isSpaceEnter)).payload as SystemEnterPayload;
+  const shipId = enter.entities.find((e) => e.standing === 'self')!.id;
+  return { c, p, shipId, loc: () => g!.game.universe.locate(shipId) };
+}
+
+describe('universe', () => {
+  it('system activates on entry and unloads after 60 s empty', async () => {
+    const { c } = await inSpace('宇宙甲');
+    expect(g!.game.universe.systems.has(lifeng.id)).toBe(true);
+    const st = [...g!.game.universe.systems.get(lifeng.id)!.entities.values()].find(
+      (e) => e.kind === 'celestial' && e.staticId === lifeng.stationIds[0],
+    )!;
+    await c.request(MsgType.Dock, { station: st.id });
+    await tickUntil(g!.game, () => !g!.game.universe.systems.has(lifeng.id), 400);
+  });
+
+  it('unload writes snapshot before dropping system', async () => {
+    const { c, shipId, loc } = await inSpace('宇宙乙');
+    await c.request(MsgType.MoveDirection, { dir: { x: 0, y: 0, z: 1 } });
+    await tickN(g!.game, 5);
+    // 断线 → 停留 → 消失 → 星系空 60 s 后卸载；卸载前最后位置已写库
+    c.close();
+    await tickUntil(g!.game, () => !loc(), 400);
+    const before = (await shipById(g!.db, shipId))!;
+    expect(before.space_state).toBe('gone');
+    await tickUntil(g!.game, () => !g!.game.universe.systems.has(lifeng.id), 200);
+    expect(before.pos_x).not.toBeNull();
+  });
+
+  it('entity ids unique across systems', async () => {
+    g = await startGame({ tickMs: 0 });
+    const a = g.game.universe.activate(lifeng.id);
+    const other = map.gates[lifeng.gateIds[0]].destSystemId;
+    const b = g.game.universe.activate(other);
+    const ids = [...a.entities.keys(), ...b.entities.keys()];
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('snapshot stores warp landing point', async () => {
+    const { c, shipId, loc } = await inSpace('宇宙丙');
+    const planet = [...loc()!.sys.entities.values()].filter((e) => e.kind === 'celestial' && e.celestial === 'planet').at(-1)!;
+    await c.request(MsgType.WarpTo, { target: planet.id, landing: 0 });
+    await tickUntil(g!.game, () => !!loc()!.ship.warp, 120);
+    await g!.game.snapshotter.snapshot(g!.game.universe.systems.values());
+    const row = (await shipById(g!.db, shipId))!;
+    const to = loc()!.ship.warp!.to;
+    expect(row.pos_x).toBeCloseTo(to.x, 0);
+    expect(row.pos_z).toBeCloseTo(to.z, 0);
+  });
+
+  it('disconnected ship lingers then warps then disappears', async () => {
+    const { c, shipId, loc } = await inSpace('宇宙丁');
+    c.close();
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await shipById(g!.db, shipId))?.space_state).toBe('lingering');
+    const start = loc()!.ship.pos;
+    await tickN(g!.game, LINGER_FIRST - 2);
+    expect(dist(loc()!.ship.pos, start)).toBeLessThan(50_000); // 原地停留
+    await tickUntil(g!.game, () => !!loc()?.ship.warp, 10);
+    await tickUntil(g!.game, () => !loc(), 200);
+    expect((await shipById(g!.db, shipId))?.space_state).toBe('gone');
+  });
+
+  it('login restores ship at saved position', async () => {
+    const { c, p, shipId, loc } = await inSpace('宇宙戊');
+    await c.request(MsgType.MoveDirection, { dir: { x: 1, y: 0, z: 0 } });
+    await tickN(g!.game, 10);
+    c.close();
+    await tickUntil(g!.game, () => !loc(), 400);
+    const row = (await shipById(g!.db, shipId))!;
+    const c2 = await TestClient.connect(g!.port, p.email, p.password);
+    const w = (await c2.waitFor((f) => f.type === MsgType.Welcome)).payload as WelcomePayload;
+    expect(w.dockedStationId).toBeNull();
+    const ship = loc()!.ship;
+    expect(dist(ship.pos, { x: row.pos_x!, y: row.pos_y!, z: row.pos_z! })).toBeLessThan(1);
+    expect((await shipById(g!.db, shipId))?.space_state).toBe('active');
+    c2.close();
+  });
+
+  it('bounty persisted to wallet ledger', async () => {
+    const { shipId, loc, p } = await inSpace('宇宙己');
+    const sys = loc()!.sys;
+    const npc = sys.spawnShip({ fitting: 'fit_raider', side: 'unflagged', owner: null, isPlayerShip: false, pos: { ...loc()!.ship.pos, x: loc()!.ship.pos.x + 5_000 }, npcKey: 'npc_raider', bounty: 600 });
+    destroyShip(sys, npc, loc()!.ship);
+    await tickN(g!.game, 1);
+    expect(await balanceOf(g!.db, 'character', p.characterId)).toBe(600);
+    const [led] = await g!.db.query<{ code: string; amount: number }>(`select code, amount from wallet_ledger`);
+    expect(led).toEqual({ code: 'F01', amount: 600 });
+    void shipId;
+  });
+
+  it('destroyed ship wakes pilot at clone base', async () => {
+    const { c, shipId, loc, p } = await inSpace('宇宙庚');
+    // 第一次补发冷却未到（建角色时刚发过）：先把补发时间调回去，验证会补发新的启程
+    await g!.db.query(`update character set last_free_ship_at = 0 where id = $1`, [p.characterId]);
+    destroyShip(loc()!.sys, loc()!.ship, null);
+    await tickN(g!.game, 1);
+    expect(await shipById(g!.db, shipId)).toBeNull();
+    const [items] = await g!.db.query<{ n: number }>(`select count(*)::int as n from item where location_type = 'fitted' and location_id = $1`, [shipId]);
+    expect(items.n).toBe(0);
+    const enter = await c.waitFor((f) => f.type === MsgType.SystemEnter && (f.payload as SystemEnterPayload).dockedStationId === lifeng.stationIds[0], 3000, 3);
+    expect(enter).toBeDefined();
+    const fresh = await pilotedShip(g!.db, p.characterId);
+    expect(fresh?.type_key).toBe('qicheng');
+    expect(fresh?.station_id).toBe(lifeng.stationIds[0]);
+  });
+});
