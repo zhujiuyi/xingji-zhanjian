@@ -284,3 +284,31 @@ export interface CommanderAssignPayload {
   fleetId?: number | null;
   dismiss?: boolean;
 }
+
+// —— 消息负载（M3 任务 5） ——
+
+/** StrategicOrderSet：给一支或多支舰队下战略指令；append 为真时排在队尾（Shift 连续下令）。 */
+export interface StrategicOrderSetPayload {
+  fleetIds: number[];
+  order: StrategicOrder;
+  append?: boolean;
+}
+
+/** StrategicOrderCancel：清空指令队列；行军中的舰队到达下一个星系后停下。 */
+export interface StrategicOrderCancelPayload {
+  fleetIds: number[];
+}
+
+/** RoutePreview：下令前预览路线和到达时间。 */
+export interface RoutePreviewPayload {
+  fleetId: number;
+  order: StrategicOrder;
+}
+
+export interface RoutePreviewResult {
+  path: number[];
+  hops: number;
+  hopMs: number;
+  /** 预计到达时间（UTC 毫秒） */
+  eta: number;
+}

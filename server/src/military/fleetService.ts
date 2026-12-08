@@ -1,4 +1,5 @@
 import { commanderWageOf, dailyRentOf, hullCombatOf, strengthOf } from '@xj/shared/formulas/military';
+import { wanxiangSystems } from '@xj/shared/formulas/strategic';
 import {
   DEFAULT_TACTICS,
   type CommanderInfo,
@@ -89,11 +90,11 @@ export class FleetService {
     return r;
   }
 
-  /** 船坞：NPC 空间站有“工业”服务即可雇佣（M3 工程决定 7）。 */
+  /** 船坞：NPC 空间站有“工业”服务即可雇佣（M3 工程决定 7）；万象星域禁止军队，不能雇佣（工程决定 13）。 */
   hasShipyard(stationId: number): boolean {
     const st = this.game.map.stations[stationId];
     const type = st ? this.game.pack.stations[st.stationType] : undefined;
-    return !!type?.services.includes('industry');
+    return !!type?.services.includes('industry') && !wanxiangSystems(this.game.map).has(st!.systemId);
   }
 
   private squadInfo(s: SquadronRow): SquadronInfo {

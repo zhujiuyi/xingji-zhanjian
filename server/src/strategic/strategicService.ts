@@ -1,0 +1,491 @@
+import { strengthOf } from '@xj/shared/formulas/military';
+import { etaOf, hopMsOf, neighborsOf, strategicDistances, strategicRoute, wanxiangSystems } from '@xj/shared/formulas/strategic';
+import type {
+  BattleMode,
+  RoutePreviewResult,
+  StrategicFleetView,
+  StrategicOrder,
+  StrategicOrderKind,
+  StrategicUpdatePayload,
+} from '@xj/shared/military/types';
+import type { Fail } from '@xj/shared/protocol/errors';
+import { MsgType } from '@xj/shared/protocol/messages';
+import { AssetError, bail } from '../asset/assetService';
+import { Effects } from '../contract/common';
+import type { Queryable } from '../db/db';
+import type { GameServer } from '../game';
+import {
+  allFleets,
+  fleetById,
+  fleetsArriving,
+  fleetsInSystem,
+  fleetsWithStandingOrders,
+  squadronsOf,
+  updateFleet,
+  updateSquadron,
+  type FleetPatch,
+  type FleetRow,
+  type SquadronRow,
+} from '../military/fleetRepo';
+import type { FleetService } from '../military/fleetService';
+
+const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
+const KINDS: StrategicOrderKind[] = ['move', 'attack', 'siege', 'garrison', 'patrol', 'escort', 'follow', 'retreat', 'scout'];
+/** 到达后作为“常驻指令”留在队首的指令（队列里只剩它时）。 */
+const STANDING: StrategicOrderKind[] = ['garrison', 'patrol', 'follow', 'escort', 'scout'];
+/** 推进时一支舰队最多连续补算的跳数（停机很久后开服的追赶上限）。 */
+const MAX_CATCHUP_HOPS = 200;
+
+/** 其他模块挂进来的扩展点（任务 6、8 设置）。 */
+export interface StrategicHooks {
+  /** 能否指挥这支舰队（默认只有所有者；任务 8 加授权） */
+  canCommand(charId: number, f: FleetRow): Promise<boolean>;
+  /** 共享视野、显示为友方的角色（任务 8：授权双方） */
+  friendsOf(charId: number): Promise<number[]>;
+  /** 正在进行的战斗（任务 6） */
+  battles(): { battleId: number; systemId: number; mode: BattleMode }[];
+}
+
+/**
+ * 战略层（M3 任务 5，《舰队指挥与战略层设计》第 4 章、8.2，《宇宙结构与社交设计》4.4）：
+ * 舰队不逐帧模拟，按跳数推进，每跳 60 s × 最慢舰船系数；每 10 s 处理一次到达。寻路绕开万象星域。
+ * 指令队列：队首是当前指令；到达目标后，移动、进攻、撤退出队，驻守、巡逻、跟随、护航、侦察在队列只剩它时作为常驻指令留下。
+ */
+export class StrategicService {
+  hooks: StrategicHooks;
+  /** 观察者 → 舰队 → 最后看到的状态（视野外显示“最后已知位置 + 时间”） */
+  private readonly lastSeen = new Map<number, Map<number, StrategicFleetView>>();
+  private readonly lastSent = new Map<number, string>();
+
+  constructor(
+    private readonly game: GameServer,
+    private readonly fleets: FleetService,
+  ) {
+    this.hooks = {
+      canCommand: async (charId, f) => f.owner_id === charId,
+      friendsOf: async () => [],
+      battles: () => [],
+    };
+  }
+
+  /** 舰队每跳用时（按中队里最慢的舰级）。 */
+  hopMs(squads: SquadronRow[]): number {
+    return hopMsOf(squads.filter((s) => s.count > 0).map((s) => this.game.pack.ships[s.type_key]?.class ?? 'frigate'));
+  }
+
+  private async op<T>(charId: number, fn: (q: Queryable, fx: Effects, now: number) => Promise<T>): Promise<Fail | T> {
+    const fx = new Effects();
+    try {
+      const r = await this.game.assets.queue.run(charId, () => this.game.db.tx((q) => fn(q, fx, this.game.now())));
+      fx.flush(this.game);
+      return r;
+    } catch (e) {
+      if (e instanceof AssetError) return e.fail;
+      throw e;
+    }
+  }
+
+  private async commandable(q: Queryable, charId: number, fleetId: unknown): Promise<FleetRow> {
+    if (!isInt(fleetId)) bail('INVALID_INPUT', { field: 'fleetIds' });
+    const f = await fleetById(q, fleetId as number, true);
+    if (!f || !(await this.hooks.canCommand(charId, f))) bail('NO_PERMISSION', { field: 'fleetIds' });
+    return f!;
+  }
+
+  /** 校验一条指令（目标存在、不进万象星域、高安不能进攻玩家舰队、围攻在 M6）。 */
+  private async checkOrder(q: Queryable, charId: number, o: StrategicOrder): Promise<StrategicOrder> {
+    if (!o || !KINDS.includes(o.kind)) bail('INVALID_INPUT', { field: 'order' });
+    if (o.kind === 'siege') bail('INVALID_INPUT', { reason: 'notYet' });
+    const map = this.game.map;
+    const wx = wanxiangSystems(map);
+    const sys = (id: unknown) => {
+      if (!isInt(id) || !map.systems[id]) bail('INVALID_INPUT', { field: 'systemId' });
+      if (wx.has(id as number)) bail('INVALID_INPUT', { reason: 'wanxiangNoArmies' });
+    };
+    const out: StrategicOrder = { kind: o.kind, route: o.route === 'safest' ? 'safest' : 'fastest' };
+    if (o.arriveAt != null) {
+      if (!isInt(o.arriveAt)) bail('INVALID_INPUT', { field: 'arriveAt' });
+      out.arriveAt = o.arriveAt;
+    }
+    switch (o.kind) {
+      case 'move':
+      case 'scout':
+        sys(o.systemId);
+        out.systemId = o.systemId;
+        break;
+      case 'garrison':
+        sys(o.systemId);
+        out.systemId = o.systemId;
+        if (o.stationId != null) {
+          if (!isInt(o.stationId) || map.stations[o.stationId]?.systemId !== o.systemId) bail('INVALID_INPUT', { field: 'stationId' });
+          out.stationId = o.stationId;
+        }
+        break;
+      case 'attack':
+        if (o.targetFleetId != null) {
+          if (!isInt(o.targetFleetId)) bail('INVALID_INPUT', { field: 'targetFleetId' });
+          const t = await fleetById(q, o.targetFleetId);
+          if (!t || t.owner_id === charId) bail('INVALID_INPUT', { field: 'targetFleetId' });
+          if (map.systems[t!.system_id].band === 'high') bail('ILLEGAL_TARGET', { reason: 'highsec' });
+          out.targetFleetId = t!.id;
+          out.systemId = t!.system_id;
+        } else {
+          sys(o.systemId);
+          out.systemId = o.systemId;
+        }
+        break;
+      case 'patrol':
+        if (!Array.isArray(o.systemIds) || o.systemIds.length < 2 || o.systemIds.length > 10) bail('INVALID_INPUT', { field: 'systemIds' });
+        for (const id of o.systemIds!) sys(id);
+        out.systemIds = [...o.systemIds!];
+        break;
+      case 'follow':
+      case 'escort': {
+        const target = o.targetCharId ?? charId;
+        if (!isInt(target)) bail('INVALID_INPUT', { field: 'targetCharId' });
+        const [c] = await q.query<{ id: number }>(`select id from character where id = $1`, [target]);
+        if (!c) bail('INVALID_INPUT', { field: 'targetCharId' });
+        out.targetCharId = target;
+        break;
+      }
+      case 'retreat':
+        break;
+    }
+    return out;
+  }
+
+  /** 下令：append 为假时替换整个队列并立即执行；为真时排到队尾（舰队空闲时立即执行）。交战中只接受撤退（由战斗模块执行）。 */
+  async setOrders(charId: number, p: { fleetIds: number[]; order: StrategicOrder; append?: boolean }): Promise<Fail | null> {
+    if (!Array.isArray(p?.fleetIds) || p.fleetIds.length === 0 || p.fleetIds.length > 50) return { code: 'INVALID_INPUT', params: { field: 'fleetIds' } };
+    return this.op(charId, async (q, fx, now) => {
+      const order = await this.checkOrder(q, charId, p.order);
+      for (const id of p.fleetIds) {
+        const f = await this.commandable(q, charId, id);
+        if (order.kind === 'attack' && order.targetFleetId === f.id) bail('INVALID_INPUT', { field: 'targetFleetId' });
+        const orders = p.append ? [...f.orders, order] : [order];
+        if (!p.append) this.forgetAttack(f.id);
+        if (f.status === 'combat') {
+          await updateFleet(q, f.id, { orders }, now);
+        } else if (f.status === 'marching' && p.append) {
+          await updateFleet(q, f.id, { orders }, now);
+        } else {
+          // 行军中改令：先走完当前这一跳，到达后按新指令走；没在行军时立即出发
+          const patch = await this.plan(q, { ...f, orders }, now, f.status === 'marching');
+          await updateFleet(q, f.id, { ...patch, orders: patch.orders ?? orders }, now);
+        }
+        fx.push(f.owner_id, 'military');
+        fx.after(() => void this.game.events.emit('fleetChanged', { ownerId: f.owner_id, fleetId: f.id }));
+        if (order.kind === 'attack') fx.after(() => void this.emitEncounterIfHere(f.id));
+      }
+      return null;
+    });
+  }
+
+  /** 清空指令队列（行军中的舰队到达下一个星系后停下驻守）。 */
+  async cancel(charId: number, fleetIds: number[]): Promise<Fail | null> {
+    if (!Array.isArray(fleetIds) || fleetIds.length === 0) return { code: 'INVALID_INPUT', params: { field: 'fleetIds' } };
+    return this.op(charId, async (q, fx, now) => {
+      for (const id of fleetIds) {
+        const f = await this.commandable(q, charId, id);
+        await updateFleet(q, f.id, { orders: [] }, now);
+        fx.push(f.owner_id, 'military');
+        fx.after(() => void this.game.events.emit('fleetChanged', { ownerId: f.owner_id, fleetId: f.id }));
+      }
+      return null;
+    });
+  }
+
+  /** 下令前预览：路线、跳数、每跳用时、到达时间。 */
+  async preview(charId: number, fleetId: number, order: StrategicOrder): Promise<Fail | RoutePreviewResult> {
+    try {
+      const q = this.game.db;
+      const f = await this.commandable(q, charId, fleetId);
+      const o = await this.checkOrder(q, charId, order);
+      const target = await this.targetOf(q, f, o);
+      if (target == null) bail('INVALID_INPUT', { reason: 'noRoute' });
+      const path = strategicRoute(this.game.map, this.fromOf(f), target!.systemId, o.route);
+      if (!path) bail('INVALID_INPUT', { reason: 'noRoute' });
+      const hopMs = this.hopMs(await squadronsOf(q, [f.id]));
+      const now = this.game.now();
+      const start = f.status === 'marching' && f.next_arrive_at != null ? f.next_arrive_at : now;
+      const extra = f.status === 'marching' ? 1 : 0;
+      const hops = path!.length - 1;
+      return { path: f.status === 'marching' ? [f.system_id, ...path!] : path!, hops: hops + extra, hopMs, eta: etaOf(start, hops, hopMs, o.arriveAt).finalArrive };
+    } catch (e) {
+      if (e instanceof AssetError) return e.fail;
+      throw e;
+    }
+  }
+
+  /** 舰队的出发点：行军中为下一跳星系。 */
+  private fromOf(f: FleetRow): number {
+    return f.status === 'marching' && f.next_system_id != null ? f.next_system_id : f.system_id;
+  }
+
+  /** 指令的目标星系（和空间站）；跟随的对象不在线或在万象星域时返回 null（原地等待）。 */
+  private async targetOf(q: Queryable, f: FleetRow, o: StrategicOrder): Promise<{ systemId: number; stationId?: number } | null> {
+    switch (o.kind) {
+      case 'attack':
+        if (o.targetFleetId != null) {
+          const t = await fleetById(q, o.targetFleetId);
+          return t ? { systemId: t.status === 'marching' && t.next_system_id != null ? t.next_system_id : t.system_id } : null;
+        }
+        return { systemId: o.systemId! };
+      case 'patrol':
+        return { systemId: o.systemIds![0] };
+      case 'follow':
+      case 'escort': {
+        const s = this.game.sessions.get(o.targetCharId!);
+        if (!s || !s.systemId || wanxiangSystems(this.game.map).has(s.systemId)) return null;
+        return { systemId: s.systemId };
+      }
+      case 'retreat':
+        return o.stationId != null ? { systemId: this.game.map.stations[o.stationId].systemId, stationId: o.stationId } : this.nearestHaven(q, f);
+      default:
+        return { systemId: o.systemId!, stationId: o.stationId };
+    }
+  }
+
+  /** 撤退目标：最近的、所有者出身势力的有船坞空间站；没有就取最近的任意有船坞空间站。 */
+  private async nearestHaven(q: Queryable, f: FleetRow): Promise<{ systemId: number; stationId: number } | null> {
+    const [c] = await q.query<{ origin_faction: string }>(`select origin_faction from character where id = $1`, [f.owner_id]);
+    const d = strategicDistances(this.game.map, this.fromOf(f));
+    let best: { systemId: number; stationId: number; score: number } | null = null;
+    for (const st of Object.values(this.game.map.stations)) {
+      const hops = d.get(st.systemId);
+      if (hops == null || !this.fleets.hasShipyard(st.id)) continue;
+      const score = hops + (st.ownerFaction === c?.origin_faction ? 0 : 1000);
+      if (!best || score < best.score || (score === best.score && st.id < best.stationId)) best = { systemId: st.systemId, stationId: st.id, score };
+    }
+    return best;
+  }
+
+  /**
+   * 按队首指令安排行军：已在目标就完成（出队或作为常驻指令留下）并看下一条；否则出发走第一跳。
+   * keepHop 为真时（行军中改令）不打断当前这一跳，只换掉后面的计划。返回要写回的字段。
+   */
+  private async plan(q: Queryable, f: FleetRow, now: number, keepHop = false): Promise<FleetPatch> {
+    let orders = [...f.orders];
+    const here = keepHop && f.next_system_id != null ? f.next_system_id : f.system_id;
+    for (let guard = 0; guard < 20 && orders.length; guard++) {
+      const o = orders[0];
+      const target = await this.targetOf(q, f, o);
+      if (!target) {
+        // 跟随对象不在线：原地等待，保留指令
+        return keepHop ? { orders } : { orders, status: f.station_id != null ? 'docked' : 'garrison', next_system_id: null, next_arrive_at: null };
+      }
+      if (target.systemId === here) {
+        if (o.kind === 'patrol') {
+          // 巡逻：转到下一个点
+          const ids = o.systemIds!;
+          orders[0] = { ...o, systemIds: [...ids.slice(1), ids[0]] };
+          continue;
+        }
+        if (keepHop) return { orders };
+        this.noteAttack(f, o);
+        const done = await this.complete(q, f, o, target, now);
+        if (STANDING.includes(o.kind) && orders.length === 1) return { ...done, orders };
+        orders = orders.slice(1);
+        if (!orders.length) return { ...done, orders };
+        Object.assign(f, done);
+        continue;
+      }
+      if (keepHop) return { orders };
+      const path = strategicRoute(this.game.map, here, target.systemId, o.route);
+      if (!path || path.length < 2) {
+        orders = orders.slice(1);
+        continue;
+      }
+      if (o.kind === 'retreat' && o.stationId == null && target.stationId != null) orders[0] = { ...o, stationId: target.stationId };
+      const hopMs = this.hopMs(await squadronsOf(q, [f.id]));
+      const { firstArrive } = etaOf(now, path.length - 1, hopMs, o.arriveAt);
+      return { orders, status: 'marching', station_id: null, next_system_id: path[1], next_arrive_at: firstArrive };
+    }
+    return { orders, status: f.station_id != null ? 'docked' : 'garrison', next_system_id: null, next_arrive_at: null };
+  }
+
+  /** 到达指令目标：撤退在空间站停靠并修好（工程决定 14）；驻守可以驻在空间站；其余在星系里驻守。 */
+  private async complete(q: Queryable, f: FleetRow, o: StrategicOrder, target: { systemId: number; stationId?: number }, now: number): Promise<FleetPatch> {
+    if (o.kind === 'retreat' && target.stationId != null) {
+      for (const s of await squadronsOf(q, [f.id])) if (Object.keys(s.hp_pool).length) await updateSquadron(q, s.id, { hpPool: {} }, now);
+      return { status: 'docked', station_id: target.stationId, next_system_id: null, next_arrive_at: null };
+    }
+    if (o.kind === 'garrison') return { status: 'garrison', station_id: o.stationId ?? null, next_system_id: null, next_arrive_at: null };
+    return { status: 'garrison', station_id: null, next_system_id: null, next_arrive_at: null };
+  }
+
+  /**
+   * 推进一轮（每 10 s）：处理到达（可以连续补算多跳，停机后开服追赶）、常驻指令（跟随对象换了星系就动身）；
+   * 每次到达发 fleetArrived，到达进攻目标发 encounter。返回本轮到达的跳数。
+   */
+  async advance(): Promise<number> {
+    const now = this.game.now();
+    let hops = 0;
+    for (const f0 of await fleetsArriving(this.game.db, now)) {
+      const arrivals: number[] = [];
+      const r = await this.op(f0.owner_id, async (q, fx) => {
+        let f = await fleetById(q, f0.id, true);
+        for (let i = 0; f && f.status === 'marching' && f.next_arrive_at != null && f.next_arrive_at <= now && i < MAX_CATCHUP_HOPS; i++) {
+          const at = f.next_arrive_at;
+          const arrived: FleetRow = { ...f, system_id: f.next_system_id!, next_system_id: null, next_arrive_at: null };
+          arrivals.push(arrived.system_id);
+          const patch = await this.plan(q, arrived, at);
+          await updateFleet(q, f.id, { system_id: arrived.system_id, next_system_id: null, next_arrive_at: null, ...patch }, now);
+          f = await fleetById(q, f.id, true);
+        }
+        fx.push(f0.owner_id, 'military');
+        return arrivals.length;
+      });
+      if (typeof r === 'number') hops += r;
+      for (const systemId of arrivals) await this.game.events.emit('fleetArrived', { fleetId: f0.id, systemId });
+      if (arrivals.length) {
+        await this.game.events.emit('fleetChanged', { ownerId: f0.owner_id, fleetId: f0.id });
+        await this.emitEncounterIfHere(f0.id);
+      }
+    }
+    // 常驻指令：跟随对象换了星系、巡逻到点后继续
+    for (const f0 of await fleetsWithStandingOrders(this.game.db)) {
+      const moved = await this.op(f0.owner_id, async (q) => {
+        const f = await fleetById(q, f0.id, true);
+        if (!f || (f.status !== 'garrison' && f.status !== 'docked')) return false;
+        const patch = await this.plan(q, f, now);
+        if (patch.status !== 'marching') return false;
+        await updateFleet(q, f.id, patch, now);
+        return true;
+      });
+      if (moved === true) await this.game.events.emit('fleetChanged', { ownerId: f0.owner_id, fleetId: f0.id });
+    }
+    return hops;
+  }
+
+  /** 舰队在进攻目标所在星系、且没在行军时，发 encounter（战斗模块决定打谁、实时还是数值结算）。 */
+  private async emitEncounterIfHere(fleetId: number): Promise<void> {
+    const f = await fleetById(this.game.db, fleetId);
+    if (!f || f.status === 'marching' || f.status === 'combat') return;
+    // 进攻指令在到达时已出队（意图记在 attackTarget / attackedSystem）：本星系里有它要打的、或在打它的舰队，或它就是来进攻这个星系的
+    const others = (await fleetsInSystem(this.game.db, f.system_id)).filter((x) => x.id !== f.id && x.owner_id !== f.owner_id && x.status !== 'marching');
+    const targets = others.filter((x) => this.isHostile(f, x) || this.isHostile(x, f)).map((x) => x.id);
+    if (targets.length || this.attackedSystem.get(f.id) === f.system_id) {
+      await this.game.events.emit('encounter', { systemId: f.system_id, fleetIds: [f.id, ...targets] });
+    }
+  }
+
+  /** 进攻指令的目标（舰队编号 → 星系），出队时记下，供到达时判断要不要开战。 */
+  private readonly attackedSystem = new Map<number, number>();
+  /** 进攻某舰队的指令（进攻方舰队 → 目标舰队），到达后仍记着，直到交战。 */
+  private readonly attackTarget = new Map<number, number>();
+
+  /** a 对 b 有敌意：a 正在进攻 b，或 a 在进攻 b 所在的非高安星系。 */
+  isHostile(a: FleetRow, b: FleetRow): boolean {
+    if (a.owner_id === b.owner_id) return false;
+    if (this.attackTarget.get(a.id) === b.id) return true;
+    const sysAttack = this.attackedSystem.get(a.id);
+    return sysAttack === b.system_id && this.game.map.systems[b.system_id]?.band !== 'high';
+  }
+
+  /** 记下进攻意图（plan 里进攻指令出队前调用）。 */
+  noteAttack(f: FleetRow, o: StrategicOrder): void {
+    if (o.kind !== 'attack') return;
+    if (o.targetFleetId != null) this.attackTarget.set(f.id, o.targetFleetId);
+    else this.attackedSystem.set(f.id, o.systemId!);
+  }
+
+  /** 交战结束（战斗模块调用）：忘掉进攻意图。 */
+  forgetAttack(fleetId: number): void {
+    this.attackTarget.delete(fleetId);
+    this.attackedSystem.delete(fleetId);
+  }
+
+  // —— 视野与推送（8.2） ——
+
+  private view(f: FleetRow, squads: SquadronRow[], relation: StrategicFleetView['relation']): StrategicFleetView {
+    const mine = squads.filter((s) => s.fleet_id === f.id);
+    return {
+      fleetId: f.id,
+      ownerId: f.owner_id,
+      relation,
+      systemId: f.system_id,
+      nextSystemId: f.next_system_id,
+      nextArriveAt: f.next_arrive_at,
+      status: f.status,
+      ships: mine.reduce((n, s) => n + s.count, 0),
+      strength: mine.reduce((n, s) => n + strengthOf(this.game.pack.ships[s.type_key]?.class ?? 'frigate') * s.count, 0),
+      lastSeenAt: null,
+    };
+  }
+
+  /**
+   * 某角色在战略地图上能看到的舰队（8.2）：己方和友方（授权双方，共享视野）的舰队都可见；
+   * 己方 / 友方舰队所在星系、本人座舰所在星系全星系可见；有侦察常驻指令的舰队另外看到相邻 1 跳。
+   * 视野外见过的舰队显示最后已知位置和时间。
+   */
+  async visibleFor(charId: number, all?: FleetRow[], squads?: SquadronRow[]): Promise<StrategicUpdatePayload> {
+    const fleets = all ?? (await allFleets(this.game.db));
+    const sq =
+      squads ??
+      (await squadronsOf(
+        this.game.db,
+        fleets.map((f) => f.id),
+      ));
+    const friends = new Set(await this.hooks.friendsOf(charId));
+    const side = new Set([charId, ...friends]);
+    const seeing = new Set<number>();
+    for (const id of side) {
+      const s = this.game.sessions.get(id);
+      if (s?.systemId) seeing.add(s.systemId);
+    }
+    for (const f of fleets) {
+      if (!side.has(f.owner_id)) continue;
+      seeing.add(f.system_id);
+      if (f.orders[0]?.kind === 'scout' && f.status !== 'marching') for (const n of neighborsOf(this.game.map, f.system_id)) seeing.add(n);
+    }
+    const now = this.game.now();
+    const memory = this.lastSeen.get(charId) ?? new Map<number, StrategicFleetView>();
+    this.lastSeen.set(charId, memory);
+    const out: StrategicFleetView[] = [];
+    const present = new Set<number>();
+    for (const f of fleets) {
+      present.add(f.id);
+      const rel: StrategicFleetView['relation'] = f.owner_id === charId ? 'own' : friends.has(f.owner_id) ? 'friendly' : this.hostileTo(f, side, fleets) ? 'hostile' : 'neutral';
+      if (rel === 'own' || rel === 'friendly' || seeing.has(f.system_id) || (f.next_system_id != null && seeing.has(f.next_system_id))) {
+        const v = this.view(f, sq, rel);
+        memory.set(f.id, { ...v, lastSeenAt: now });
+        out.push(v);
+      } else {
+        const m = memory.get(f.id);
+        if (m) out.push(m);
+      }
+    }
+    for (const id of memory.keys()) if (!present.has(id)) memory.delete(id);
+    const shownSystems = new Set(out.map((v) => v.systemId));
+    return { fleets: out, battles: this.hooks.battles().filter((b) => seeing.has(b.systemId) || shownSystems.has(b.systemId)) };
+  }
+
+  private hostileTo(f: FleetRow, side: Set<number>, fleets: FleetRow[]): boolean {
+    return fleets.some((x) => side.has(x.owner_id) && (this.isHostile(f, x) || this.isHostile(x, f)));
+  }
+
+  /** 给在线角色推送战略地图变化（内容没变就不推）。only 指定时只推这些角色。 */
+  async pushUpdates(only?: number[]): Promise<void> {
+    const targets = only ?? [...this.game.sessions.keys()];
+    if (!targets.length) return;
+    const fleets = await allFleets(this.game.db);
+    const squads = await squadronsOf(
+      this.game.db,
+      fleets.map((f) => f.id),
+    );
+    for (const charId of targets) {
+      const s = this.game.sessions.get(charId);
+      if (!s) continue;
+      const payload = await this.visibleFor(charId, fleets, squads);
+      const key = JSON.stringify(payload.fleets.map((v) => [v.fleetId, v.systemId, v.nextSystemId, v.nextArriveAt, v.status, v.ships, v.relation, v.lastSeenAt != null])) + JSON.stringify(payload.battles);
+      if (this.lastSent.get(charId) === key) continue;
+      this.lastSent.set(charId, key);
+      s.send(MsgType.StrategicUpdate, payload);
+    }
+  }
+
+  forgetViewer(charId: number): void {
+    this.lastSent.delete(charId);
+  }
+}

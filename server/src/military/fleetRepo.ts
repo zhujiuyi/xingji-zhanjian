@@ -209,3 +209,26 @@ export async function saveTemplate(
   ]);
   return r.id;
 }
+
+/** 行军中、下一跳已到达时间的舰队（战略层推进用）。 */
+export async function fleetsArriving(q: Queryable, at: number): Promise<FleetRow[]> {
+  return (await q.query<FleetRow>(`select * from fleet where status = 'marching' and next_arrive_at <= $1 order by next_arrive_at, id`, [at])).map(normFleet);
+}
+
+/** 有常驻指令（跟随、护航、巡逻）的舰队：每次推进时检查要不要动身。 */
+export async function fleetsWithStandingOrders(q: Queryable): Promise<FleetRow[]> {
+  return (
+    await q.query<FleetRow>(
+      `select * from fleet where status in ('garrison', 'docked') and jsonb_array_length(orders) > 0 and orders->0->>'kind' in ('follow', 'escort', 'patrol') order by id`,
+    )
+  ).map(normFleet);
+}
+
+export async function fleetsInSystem(q: Queryable, systemId: number): Promise<FleetRow[]> {
+  return (await q.query<FleetRow>(`select * from fleet where system_id = $1 order by id`, [systemId])).map(normFleet);
+}
+
+export async function fleetsByIds(q: Queryable, ids: number[]): Promise<FleetRow[]> {
+  if (!ids.length) return [];
+  return (await q.query<FleetRow>(`select * from fleet where id = any($1) order by id`, [ids])).map(normFleet);
+}
