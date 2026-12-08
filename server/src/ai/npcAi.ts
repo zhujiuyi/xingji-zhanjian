@@ -61,6 +61,8 @@ const CREW_ERROR: Record<string, number> = { recruit: 0.2, regular: 0.1, veteran
 export class NpcAi implements AiHooks {
   /** 谁能实时指挥谁的中队（默认只有所有者；M3 任务 8 加“实时指挥”授权） */
   static canCommand: (by: number, owner: number | null) => boolean = (by, owner) => by === owner;
+  /** 某人的“战术指挥”等级（M4 任务 8：技能模块按缓存提供真实等级；默认按 3 级） */
+  static tacticsLevelOf: (by: number) => number = () => PLAYER_TACTICS_SKILL;
   readonly squadrons = new Map<number, Squadron>();
   private nextId = 1;
   /** 每艘船的环绕距离误差系数（生成时随机一次） */
@@ -184,7 +186,7 @@ export class NpcAi implements AiHooks {
   skillState(sys: StarSystem, by: number): TacticSkillState[] {
     const mine = [...this.squadrons.values()].filter((s) => NpcAi.canCommand(by, s.owner));
     const best = Math.max(0, ...mine.map((s) => (s.commanderLevel != null ? tacticSlotsOf(s.commanderLevel) : 0)));
-    const slots = mine.length ? Math.max(PLAYER_TACTICS_SKILL, best) : 0;
+    const slots = mine.length ? Math.max(Math.min(4, NpcAi.tacticsLevelOf(by)), best) : 0;
     return TACTIC_SKILL_ORDER.map((skill, i) => {
       const until = this.skillActive.get(`${by}:${skill}`) ?? 0;
       return { skill, available: i < slots, readyAt: this.skillReady.get(`${by}:${skill}`) ?? 0, activeUntil: until > sys.time ? until : null };
