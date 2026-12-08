@@ -46,4 +46,4 @@ export interface AssetLocationSummary {
   shipCount: number;
 }
 
-export type DataKind = 'inventory' | 'ships' | 'wallet' | 'fittings' | 'route' | 'orders' | 'contracts' | 'industry';
+export type DataKind = 'inventory' | 'ships' | 'wallet' | 'fittings' | 'route' | 'orders' | 'contracts' | 'industry' | 'military';
