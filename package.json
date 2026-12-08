@@ -14,7 +14,9 @@
     "typecheck": "npm run build:config && tsc -p shared --noEmit && tsc -p server --noEmit && tsc -p client --noEmit && tsc -p tools --noEmit",
     "build:config": "npm run build-config -w tools",
     "gen:map": "tsx tools/src/genMap.ts",
-    "import:assets": "npm run import-assets -w tools"
+    "import:assets": "npm run import-assets -w tools",
+    "gm": "npm run build:config && tsx server/src/tools/gm.ts",
+    "init:world": "npm run build:config && tsx server/src/tools/gm.ts init-world"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
