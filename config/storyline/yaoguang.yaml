@@ -1,5 +1,5 @@
 # 曜光联邦故事线（StoryChapterDef；《故事线任务脚本》第 2 章）。地点类型和字段说明见 xuanqiong.yaml 文件头。
-# 第 1 章的勘测、侦测、取回依赖探索（M4b），M4a 用“前往并停留”代替（simplified，文本带标注）；正式目标参数保留在 params。
+# 第 1 章的探索类任务（侦测、取回、勘测）M4b 起用正式模板（M4a 时的“前往并停留”简化目标已去掉）。
 
 - key: yaoguang_1
   faction: yaoguang
@@ -16,27 +16,18 @@
       location: newbieAdjacent
       line: '“学院的第一堂课是看。”'
       params: { systems: 2, area: newbieAdjacent }
-      simplified: true
-      simplifiedGoal: 前往初光周边星系的观测点并停留 60 秒（简化目标：正式的全向扫描勘测在后续版本开放）
-      simplifiedStayS: 60
     - index: 2
       template: detect
       goal: 定位一处数据站点
       location: core
       line: '“数据会藏起来，你要学会找。”'
       params: { signalTier: 1, band: cyan }
-      simplified: true
-      simplifiedGoal: 前往学院标记的数据站点坐标并停留 60 秒（简化目标：正式的探针定位在后续版本开放）
-      simplifiedStayS: 60
     - index: 3
       template: retrieve
       goal: 取回站点里的遗迹数据
       location: core
       line: '“小心，别把容器弄坏。”'
       params: { siteKind: data, itemName: 遗迹数据 }
-      simplified: true
-      simplifiedGoal: 前往数据站点的容器旁停留 90 秒，下载遗迹数据（简化目标：正式的频谱解码在后续版本开放）
-      simplifiedStayS: 90
     - index: 4
       template: clear
       goal: 清掉骚扰学院船只的无旗者

@@ -322,3 +322,76 @@ export class MissionWatch {
     void this.hooks.outcome(t.character_id, t.id, { result: 'progress', progress: { entityId: r.beaconId }, step: Math.max(1, t.step) });
   }
 }
+
+// —— 探索类：侦测、取回、勘测（M4b，任务 12 下）——
+
+/** 侦测：在目标星系放一个只对本人可见的信号，定位到 100% 即完成 */
+TEMPLATE_IMPLS.detect = {
+  create(ctx) {
+    const sys = targetSystem(ctx);
+    const tiers = (ctx.game.pack.missionTemplates.detect.params?.signalTierByMissionTier as number[] | undefined) ?? [1, 1, 2, 3, 4];
+    const tier = tiers[ctx.tier - 1] ?? 1;
+    const tpl = Object.values(ctx.game.pack.explorationSites).find((t) => t.tier === tier && (t.kind === 'data' || t.kind === 'relic' || t.kind === 'combat')) ?? Object.values(ctx.game.pack.explorationSites)[0];
+    return { params: { siteKey: tpl.key }, location: { systemId: sys.id }, target: `${tpl.names?.[0] ?? '未知'}信号` };
+  },
+  steps: (t, texts) => texts.map((text, i) => ({ text, done: i < t.step })),
+  async onAccept(game, q, t) {
+    const { explorationOf } = await import('../../exploration/index');
+    const id = await explorationOf(game).plantSignal(q, t.location!.systemId as number, t.params.siteKey as string, t.character_id, game.now(), game.now() + 7 * 86_400_000);
+    return { params: { ...t.params, signalId: id } };
+  },
+};
+
+/** 取回：放一个数据或遗迹站点信号，打开其中一个容器即完成 */
+TEMPLATE_IMPLS.retrieve = {
+  create(ctx) {
+    const sys = targetSystem(ctx);
+    const kinds = (ctx.game.pack.missionTemplates.retrieve.params?.siteKinds as string[] | undefined) ?? ['data', 'relic'];
+    const kind = pick(kinds, ctx.rng);
+    const tier = Math.max(1, Math.min(4, ctx.tier - (ctx.tier >= 3 ? 1 : 0)));
+    const tpl = Object.values(ctx.game.pack.explorationSites).find((t) => t.kind === kind && t.tier === tier) ?? Object.values(ctx.game.pack.explorationSites).find((t) => t.kind === kind)!;
+    return { params: { siteKey: tpl.key, item: '任务物品' }, location: { systemId: sys.id }, target: tpl.names?.[0] ?? tpl.key };
+  },
+  steps: (t, texts) => texts.map((text, i) => ({ text, done: i < t.step })),
+  async onAccept(game, q, t) {
+    const { explorationOf } = await import('../../exploration/index');
+    const id = await explorationOf(game).plantSignal(q, t.location!.systemId as number, t.params.siteKey as string, t.character_id, game.now(), game.now() + 7 * 86_400_000);
+    return { params: { ...t.params, signalId: id } };
+  },
+};
+
+/** 勘测：2～4 个无主区星系，各做一次全向扫描 */
+TEMPLATE_IMPLS.survey = {
+  create(ctx) {
+    const cfg = (ctx.game.pack.missionTemplates.survey.params?.systems as { min: number; max: number } | undefined) ?? { min: 2, max: 4 };
+    const n = randInt(cfg.min, cfg.max, ctx.rng);
+    const far = nearbySystems(ctx.game.map, ctx.systemId, ctx.game.pack.missionConstants.highTierJumps + 3, false).filter((s) => ctx.game.map.systems[s.id].band === 'null');
+    const pool = far.length >= n ? far : nearbySystems(ctx.game.map, ctx.systemId, 4, false).filter((s) => s.hops > 0);
+    // 从随机起点顺序取 n 个（不依赖随机数能否取到不同的值）
+    const start = Math.floor(ctx.rng() * pool.length);
+    const ids = Array.from({ length: Math.min(n, pool.length) }, (_, i) => pool[(start + i) % pool.length].id);
+    return { params: { systems: ids, quantity: ids.length }, location: { systemId: ids[0], systemIds: ids }, target: ctx.game.map.systems[ids[0]]?.name ?? '无主区' };
+  },
+  steps: (t, texts) => {
+    const done = ((t.progress.scanned as number[]) ?? []).length;
+    const max = ((t.params.systems as number[]) ?? []).length;
+    return texts.map((text, i) => ({ text, done: i < t.step, ...(i === texts.length - 1 ? { progress: { cur: done, max } } : {}) }));
+  },
+};
+
+/** 探索事件推进任务（missions/index 监听）：返回要推进的任务和结果 */
+export function explorationOutcome(t: TaskRow, e: { kind: 'resolved'; signalId: number } | { kind: 'opened'; signalId: number } | { kind: 'scan'; systemId: number }): TemplateOutcome | null {
+  const base = (t.params.baseTemplate as string) ?? t.template;
+  if (base === 'detect' && e.kind === 'resolved' && Number(t.params.signalId) === e.signalId) return { result: 'complete' };
+  if (base === 'retrieve' && e.kind === 'resolved' && Number(t.params.signalId) === e.signalId) return { result: 'progress', progress: {}, step: 1 };
+  if (base === 'retrieve' && e.kind === 'opened' && Number(t.params.signalId) === e.signalId) return { result: 'complete' };
+  if (base === 'survey' && e.kind === 'scan') {
+    const want = (t.params.systems as number[]) ?? [];
+    const got = new Set(((t.progress.scanned as number[]) ?? []).map(Number));
+    if (!want.includes(e.systemId) || got.has(e.systemId)) return null;
+    got.add(e.systemId);
+    if (want.every((s) => got.has(s))) return { result: 'complete' };
+    return { result: 'progress', progress: { scanned: [...got] }, step: 1 };
+  }
+  return null;
+}

@@ -73,15 +73,19 @@ export class Storyline {
     const def = this.game.pack.storylines[`${faction}_${chapter}`];
     const task = def.tasks[index];
     const stationId = await cloneStationOf(q, charId);
-    const params = { ...(task.params ?? {}), ...(task.simplified ? { stayS: task.simplifiedStayS ?? 30 } : {}) };
+    // M4b：探索类任务改用正式模板（侦测、取回、勘测），不再“前往并停留”
+    const params = { ...(task.params ?? {}) };
     const t = await this.missions.createTask(q, {
       charId,
-      template: task.simplified ? 'escort' : task.template,
+      template: task.template,
       tier: Math.min(5, Math.max(1, def.unlockRank)) as MissionTier,
       source: 'story',
       agent: null,
       stationId,
-      rng: () => ((charId * 131 + chapter * 17 + index * 7) % 997) / 997,
+      rng: (() => {
+        let a = (charId * 131 + chapter * 17 + index * 7) % 2147483647 || 1;
+        return () => ((a = (a * 16807) % 2147483647) - 1) / 2147483646;
+      })(),
       now,
       faction,
       story: { key: def.key, index, params },
@@ -90,9 +94,9 @@ export class Storyline {
     // 故事线任务：标题、步骤用脚本里的目标；简化目标改为“前往并停留”
     t.params = {
       ...t.params,
-      baseTemplate: task.simplified ? 'story_stay' : task.template,
-      title: `${def.title}（${index + 1}/${def.tasks.length}）：${task.simplified ? (task.simplifiedGoal ?? task.goal) : task.goal}`,
-      steps: task.simplified ? [`前往${this.game.map.systems[t.location?.systemId as number]?.name ?? '目标星系'}`, `在那里停留 ${params.stayS} 秒（简化目标，探索开放后换成正式目标）`] : t.params.steps,
+      baseTemplate: task.template,
+      title: `${def.title}（${index + 1}/${def.tasks.length}）：${task.goal}`,
+      steps: t.params.steps,
       line: task.line,
       agentName: def.agent,
     };

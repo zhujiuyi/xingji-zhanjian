@@ -1,5 +1,5 @@
 # 诺摩斯共识体故事线（StoryChapterDef；《故事线任务脚本》第 4 章）。地点类型和字段说明见 xuanqiong.yaml 文件头。
-# 第 1 章的侦测、取回依赖探索（M4b），M4a 用“前往并停留”代替（simplified，文本带标注）；正式目标参数保留在 params。
+# 第 1 章的探索类任务（侦测、取回、勘测）M4b 起用正式模板（M4a 时的“前往并停留”简化目标已去掉）。
 
 - key: nomos_1
   faction: nomos
@@ -16,9 +16,6 @@
       location: newbie
       line: '“校准开始。请定位信号源。”'
       params: { signalTier: 1, band: cyan }
-      simplified: true
-      simplifiedGoal: 前往测试信号的标定坐标并停留 60 秒（简化目标：正式的探针定位在后续版本开放）
-      simplifiedStayS: 60
     - index: 2
       template: deploy
       goal: 部署一座测试信标
@@ -31,9 +28,6 @@
       location: newbieAdjacent
       line: '“中继离线。请恢复。”'
       params: { siteKind: data, itemName: 中继日志 }
-      simplified: true
-      simplifiedGoal: 前往离线的数据中继旁停留 90 秒，完成修复和日志下载（简化目标：正式的频谱解码在后续版本开放）
-      simplifiedStayS: 90
     - index: 4
       template: clear
       goal: 清掉干扰中继的无旗者

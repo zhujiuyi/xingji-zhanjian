@@ -28,9 +28,6 @@
       location: newbieAdjacent
       line: '“找到它们出生的地方。”'
       params: { signalTier: 1, band: red }
-      simplified: true
-      simplifiedGoal: 循着幼体的踪迹前往巢穴附近并停留 60 秒（简化目标：正式的探针定位在后续版本开放）
-      simplifiedStayS: 60
     - index: 4
       template: eliminate
       goal: 摧毁 1 级巢穴

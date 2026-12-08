@@ -13,7 +13,7 @@ import { MissionService } from './missionService';
 import { allActiveTasks } from './repo';
 import { Storyline } from './storyline';
 import { Tutorial } from './tutorial';
-import { deployKit, MissionWatch } from './templates/impls';
+import { deployKit, explorationOutcome, MissionWatch } from './templates/impls';
 
 export { MissionService } from './missionService';
 export { TEMPLATE_IMPLS, type TemplateImpl, type TemplateOutcome } from './templates/index';
@@ -100,4 +100,28 @@ export function register(game: GameServer): void {
   s.onEnded = (t) => watch.end(t.id);
   s.watch = watch;
   game.scheduler.every('missionWatch', MISSION_WATCH_EVERY_MS, () => watch.tick());
+  // 探索类任务（侦测、取回、勘测）和教程第 18～21 步：探索事件推进（M4b 任务 12 下）
+  const onExplore = async (charId: number, e: Parameters<typeof explorationOutcome>[1]) => {
+    for (const t of await allActiveTasks(game.db)) {
+      if (t.character_id !== charId) continue;
+      const o = explorationOutcome(t, e);
+      if (o) await s.applyOutcome(charId, t.id, o);
+    }
+  };
+  game.events.on('scanPerformed', async ({ charId, systemId, kind }) => {
+    if (kind !== 'system') return;
+    await onExplore(charId, { kind: 'scan', systemId });
+    await tutorialEvent(charId, 'scan');
+  });
+  game.events.on('signalResolved', async ({ charId, signalId }) => {
+    await onExplore(charId, { kind: 'resolved', signalId });
+    await tutorialEvent(charId, 'probe');
+  });
+  game.events.on('containerOpened', async ({ charId, siteId, success }) => {
+    if (!success) return;
+    const [row] = await game.db.query<{ signal_id: number; kind: string }>(`select signal_id, kind from site_state where id = $1`, [siteId]);
+    if (!row) return;
+    await onExplore(charId, { kind: 'opened', signalId: Number(row.signal_id) });
+    await tutorialEvent(charId, row.kind === 'relic' ? 'restore' : 'decode');
+  });
 }

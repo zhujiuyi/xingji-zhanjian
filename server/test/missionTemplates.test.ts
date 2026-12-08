@@ -111,6 +111,32 @@ describe('M4 任务模板', () => {
     expect(await status(m.id)).toBe('completed');
   });
 
+  it('detect retrieve and survey complete from exploration events', async () => {
+    const p = await player();
+    const param = async (id: number) => {
+      const [r] = await db.query<{ params: unknown }>(`select params from task_instance where id = $1`, [id]);
+      return (typeof r.params === 'string' ? JSON.parse(r.params) : r.params) as Record<string, unknown>;
+    };
+    const wait = async () => {
+      for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 10));
+    };
+    // 侦测：定位到任务信号即完成
+    const d = await take(p.characterId, 'detect');
+    const sig = Number((await param(d.id)).signalId);
+    const [row] = await db.query<{ owner_character_id: number }>(`select owner_character_id from signal where id = $1`, [sig]);
+    expect(Number(row.owner_character_id)).toBe(p.characterId);
+    await game.events.emit('signalResolved', { charId: p.characterId, signalId: sig, systemId: d.location!.systemId });
+    await wait();
+    expect(await status(d.id)).toBe('completed');
+    // 勘测：每个指定星系全向扫描一次
+    const v = await take(p.characterId, 'survey');
+    const systems = (await param(v.id)).systems as number[];
+    expect(systems.length).toBeGreaterThanOrEqual(2);
+    for (const sys of systems) await game.events.emit('scanPerformed', { charId: p.characterId, systemId: sys, kind: 'system' });
+    await wait();
+    expect(await status(v.id)).toBe('completed');
+  });
+
   it('every faction storyline chapter 1 chains to the end', async () => {
     for (const f of ['xuanqiong', 'yaoguang', 'oseria', 'nomos'] as FactionKey[]) {
       const p = await player(f);

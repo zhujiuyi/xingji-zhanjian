@@ -10,8 +10,8 @@ import type { GameServer } from '../game';
 import { skillsOf } from '../skills/index';
 import { cloneStationOf, periodic, savePeriodic, type PeriodicRow } from './repo';
 
-/** 依赖探索的步骤（M4b 开放）：M4a 走到这里时自动完成并照发奖励（工程决定 10） */
-export const TUTORIAL_LATER_KEYS = ['scan', 'probe', 'decode', 'restore'];
+/** 走到时自动完成的步骤（M4a 时是依赖探索的第 18～21 步；M4b 探索开放后改为正式判定，列表为空） */
+export const TUTORIAL_LATER_KEYS: string[] = [];
 
 /**
  * 新手教程链（M4 任务 14；《成长、探索与 PvE 设计》6.2，拍板 5）：22 步按顺序做，每步完成发贡献（教程来源）、训练点（不计周上限）、

@@ -224,7 +224,6 @@
   failRules: [timeout]
   titles: ['侦测：{target}']
   targets: [不明信号, 异常回波, 隐藏信标, 加密发射源]
-  later: true
   params:
     # 任务阶 → 目标信号的站点等级
     signalTierByMissionTier: [1, 1, 2, 3, 4]
@@ -244,7 +243,6 @@
   failRules: [timeout, containerDestroyed]
   titles: ['取回：{item}']
   targets: [加密档案, 遗迹数据, 旧军档, 织纹拓片, 协议片段]
-  later: true
   params:
     siteKinds: [data, relic]
     # 第一次的容器失败不锁定，可以重来（4.3）
@@ -264,7 +262,6 @@
   failRules: [timeout]
   titles: ['勘测：{target}']
   targets: [边缘星区, 无主星域, 失联航线, 荒野航道]
-  later: true
   params:
     systems: { min: 2, max: 4 }
     area: nullsec
