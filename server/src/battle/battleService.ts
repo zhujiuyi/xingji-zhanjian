@@ -20,6 +20,7 @@ import type { GameServer } from '../game';
 import type { CommanderService } from '../military/commanderService';
 import { deleteFleet, deleteSquadron, fleetById, fleetsByIds, fleetsInSystem, squadronsOf, updateFleet, updateSquadron, type FleetRow } from '../military/fleetRepo';
 import { RESPAWN_DELAY } from '../space/site';
+import { controlOf } from '../territory/control';
 import type { StrategicService } from '../strategic/strategicService';
 import { endBattle, insertBattle, insertReport, reportById, reportsFor, saveBattle, unfinishedBattles, type BattleSaved } from './battleRepo';
 
@@ -336,6 +337,7 @@ export class BattleService {
         continue;
       }
       let ended = false;
+      b.saved.state.allowFields = controlOf(this.game).securityInfo(b.systemId, now).band !== 'high';
       for (let i = 0; i < MAX_CATCHUP_ROUNDS && b.saved.nextRoundAt <= now && !ended; i++) {
         await this.hooks.beforeRound?.(b);
         ended = resolveRound(b.saved.state, rngOf(b.id * 1009 + b.saved.state.round));
@@ -422,7 +424,7 @@ export class BattleService {
       for (const side of st.sides) {
         for (const f of side.forces) {
           if (f.fleetId == null || f.released) continue;
-          await this.writeBack(q, side, f, f.gone || f.withdrawing != null);
+          await this.writeBack(q, side, f, f.gone || f.trapped === true || f.withdrawing != null);
         }
       }
       // 赏金按对 NPC 造成的伤害分给各所有者（F01）

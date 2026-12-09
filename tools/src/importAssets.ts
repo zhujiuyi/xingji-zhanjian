@@ -138,6 +138,13 @@ for (const skin of moduleSkins) {
   if (copy(join(src, '图标/装备', `${skin}.png`), rel)) manifest.icons[`装备外观/${skin}`] = rel;
   else manifest.missing.push(`图标/装备/${skin}.png`);
 }
+const tacticalModels = new Set([...moduleSkins, ...Object.values(pack.modules)
+  .filter((module) => module.family === 'deployable' && module.icon).map((module) => module.icon!)]);
+for (const visual of tacticalModels) {
+  const rel = `models/${visual}.glb`;
+  if (copy(join(src, '场景物体', `${visual}.glb`), rel) || copy(join(src, '舰船', `${visual}.glb`), rel)) manifest.models[visual] = rel;
+  else manifest.missing.push(`舰载战术/${visual}.glb`);
+}
 
 // 物品 PNG 图标（M2：矿石、矿物、材料、蓝图、货箱；建筑套件取 图标/建筑/ 下的建筑图标），图标键 `物品/<物品 key>`
 for (const it of Object.values(pack.items)) {

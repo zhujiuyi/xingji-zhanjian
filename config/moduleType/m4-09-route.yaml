@@ -861,6 +861,7 @@
   params:
     range: 5000
     armorPct: 15
+    biomassYield: 20
   icon: 吞噬器_中型
 
 # 中型共鸣腺
@@ -910,6 +911,7 @@
   params:
     range: 5000
     armorPct: 15
+    biomassYield: 20
   icon: 吞噬器_大型
 
 # 大型共鸣腺

@@ -236,6 +236,11 @@ const SHIP_ATTR_STATS: Record<string, string> = {
   lockRange: 'lockRange',
   cargo: 'cargo',
   'targeting.locks': 'maxLocks',
+  'cloak.speedPenalty': 'cloakSpeedPenalty',
+  'ewar.strength': 'ewarStrength',
+  'fighter.damage': 'fighterDamage',
+  'drone.damage': 'droneDamage',
+  'drone.hp': 'droneHp',
 };
 
 export interface ShipSkillContext {

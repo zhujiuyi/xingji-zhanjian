@@ -6,7 +6,10 @@ import type { Fail } from '@xj/shared/protocol/errors';
 import type { Layer } from '@xj/shared/formulas/combat';
 import { canSeeEntity, isShip, type ShipEntity, type Side, type StructureEntity } from '../space/entity';
 import type { AiHooks } from '../space/hooks';
-import { maxRangeOf, refreshFitted } from '../space/modules';
+import { liveModuleRange, maxRangeOf, refreshFitted } from '../space/modules';
+import { cloaked } from '../space/cloak';
+import { configureNpcCraft, directNpcCraft } from '../space/craft';
+import { braceBlocksTravel, phaseEvade } from '../space/routeMechanics';
 import type { StarSystem } from '../space/starSystem';
 import { isLocked, maxLocksOf, structureTarget } from '../space/targeting';
 import { healthRatio, threatCanEngage, type ThreatState } from '../space/threats';
@@ -67,7 +70,7 @@ const REPAIR_LAYER: Partial<Record<ShipEntity['modules'][number]['type']['family
   remoteShield: 'shield', remoteArmor: 'armor', remoteHull: 'structure',
 };
 const SELF_REPAIR_LAYER = { shieldBooster: 'shield', armorRepairer: 'armor' } as const;
-const OFFENSIVE_UTILITY = new Set(['ecm', 'warpScrambler', 'warpDisruptor', 'webifier', 'energyNeutralizer', 'energyVampire']);
+const OFFENSIVE_UTILITY = new Set(['ecm', 'sensorDampener', 'trackingDisruptor', 'targetPainter', 'intrusionLink', 'resonanceGland', 'warpScrambler', 'warpDisruptor', 'webifier', 'energyNeutralizer', 'energyVampire']);
 
 function preferredTarget(s: ShipEntity, t: ShipEntity): boolean {
   switch (s.threat?.npc.tactics?.priority) {
@@ -159,6 +162,7 @@ export class NpcAi implements AiHooks {
         skillLevel: o.skillLevel ?? 3,
       });
       sq.shipIds.push(s.id);
+      configureNpcCraft(s, fit.bays);
       this.errorK.set(s.id, 1 + (sys.rng() * 2 - 1) * err);
     }
     this.squadrons.set(id, sq);
@@ -396,12 +400,13 @@ export class NpcAi implements AiHooks {
     const threatFlee = fleeBelow != null && healthRatio(s) < fleeBelow;
     const fleeing = sq.order.kind === 'retreat' || (!threat && lowHp && s.npcKey === 'npc_raider') || threatFlee;
     if (fleeing) {
+      directNpcCraft(sys, s, undefined);
       if (s.cmd.kind !== 'warp') {
         const dest = nearestCelestial(sys, s);
         if (dest != null && sys.issueMove(s.id, { kind: 'warp', target: dest, landing: 0 }) === null && threat) threat.retreatRequested = true;
       }
       this.setWeapons(sys, s, null);
-      if (threat) this.setUtility(sys, s);
+      this.setUtility(sys, s);
       return;
     }
     if (threat?.retreatRequested) threat.retreatRequested = false;
@@ -412,10 +417,12 @@ export class NpcAi implements AiHooks {
     }
 
     let target = attackTarget(sys, sq.assign.get(s.id), s);
-    if (isShip(target) && (target.warp || (threat && !threatCanEngage(s, target)))) target = undefined;
+    if (isShip(target) && (target.warp || cloaked(target) || (threat && !threatCanEngage(s, target)))) target = undefined;
 
-    const ally = threat && threat.npc.behavior === 'repair' ? this.repairTarget(sys, s) : undefined;
-    if (threat) this.setUtility(sys, s, isShip(target) ? target : undefined, ally);
+    const ally = this.repairTarget(sys, s);
+    const foe = isShip(target) ? target : undefined;
+    directNpcCraft(sys, s, foe);
+    this.setUtility(sys, s, foe, ally);
     if (ally) {
       const range = Math.min(threat?.npc.tactics?.attackRangeM ?? 8_000, 8_000);
       if (s.cmd.kind !== 'keepRange' || s.cmd.target !== ally.id || s.cmd.range !== range) {
@@ -479,7 +486,8 @@ export class NpcAi implements AiHooks {
   }
 
   private repairTarget(sys: StarSystem, ship: ShipEntity): ShipEntity | undefined {
-    const state = ship.threat!;
+    const state = ship.threat;
+    if (state && state.npc.behavior !== 'repair') return undefined;
     const repairs = ship.modules.flatMap(({ type }) => {
       const layer = REPAIR_LAYER[type.family] ?? (type.family === 'drone' && !type.damage && type.params?.repair ? 'armor' : undefined);
       return layer ? [layer] : [];
@@ -488,8 +496,8 @@ export class NpcAi implements AiHooks {
     let best: ShipEntity | undefined;
     let bestNeed = 0;
     for (const ally of sys.ships()) {
-      if (ally.id === ship.id || ally.side !== ship.side || ally.warp || ally.threat?.siteId !== state.siteId
-        || ally.privateTo !== ship.privateTo || dist(ally.pos, state.home) > (state.npc.tactics?.pursueRangeM ?? Infinity)) continue;
+      if (ally.id === ship.id || ally.side !== ship.side || ally.warp || ally.threat?.siteId !== state?.siteId || ally.privateTo !== ship.privateTo) continue;
+      if (state && dist(ally.pos, state.home) > (state.npc.tactics?.pursueRangeM ?? Infinity)) continue;
       const need = repairs.reduce((total, layer) => total + ally.hpMax[layer] - ally.hp[layer], 0);
       if (need > bestNeed) {
         best = ally;
@@ -500,6 +508,7 @@ export class NpcAi implements AiHooks {
   }
 
   private setUtility(sys: StarSystem, ship: ShipEntity, enemy?: ShipEntity, ally?: ShipEntity): void {
+    if (enemy && ship.shipType.params?.innatePhaseEvadeCooldownS && healthRatio(ship) < 0.65) phaseEvade(sys, ship, null);
     for (const m of ship.modules) {
       const selfRepair = SELF_REPAIR_LAYER[m.type.family as keyof typeof SELF_REPAIR_LAYER];
       if (selfRepair) {
@@ -507,10 +516,37 @@ export class NpcAi implements AiHooks {
         else if (ship.hp[selfRepair] >= ship.hpMax[selfRepair] && m.active && !m.stopping) sys.deactivateModule(ship.id, m.slot);
         continue;
       }
+      if (m.type.family === 'adaptiveHardener' || m.type.family === 'damageControl') {
+        if (enemy && !m.active) sys.activateModule(ship.id, m.slot);
+        else if (!enemy && m.active && !m.stopping) sys.deactivateModule(ship.id, m.slot);
+        continue;
+      }
+      if (m.type.family === 'anchorBrace') {
+        const weapon = mainWeapon(ship);
+        const closeEnough = enemy && weapon && dist(ship.pos, enemy.pos) <= liveModuleRange(sys, ship, weapon);
+        if (closeEnough && !m.active) sys.activateModule(ship.id, m.slot);
+        else if (!closeEnough && braceBlocksTravel(ship)) sys.deactivateModule(ship.id, m.slot);
+        continue;
+      }
+      if (m.type.family === 'shieldOvercharger' || m.type.family === 'phaseEvade') {
+        const ratio = m.type.family === 'phaseEvade' ? healthRatio(ship) : ship.hp.shield / Math.max(1, ship.hpMax.shield);
+        if (enemy && ratio < 0.7 && !m.active) sys.activateModule(ship.id, m.slot);
+        continue;
+      }
+      if (m.type.family === 'interdictionField') {
+        if (enemy && dist(ship.pos, enemy.pos) <= (m.type.params?.radius ?? 20_000) && !m.active) sys.activateModule(ship.id, m.slot);
+        continue;
+      }
+      if (m.type.family === 'scanPulse') {
+        if (!m.active && sys.ships().some((target) => target.side !== ship.side && cloaked(target) && dist(ship.pos, target.pos) <= (m.type.params?.radius ?? 20_000))) {
+          sys.activateModule(ship.id, m.slot, null, true);
+        }
+        continue;
+      }
       const layer = REPAIR_LAYER[m.type.family] ?? (m.type.family === 'drone' && !m.type.damage && m.type.params?.repair ? 'armor' : undefined);
       if (!layer && !OFFENSIVE_UTILITY.has(m.type.family)) continue;
       const target = layer ? ally : enemy;
-      if (!target || (layer && target.hp[layer] >= target.hpMax[layer]) || dist(ship.pos, target.pos) > maxRangeOf(m.type)) {
+      if (!target || (layer && target.hp[layer] >= target.hpMax[layer]) || dist(ship.pos, target.pos) > liveModuleRange(sys, ship, m.type)) {
         if (m.active && !m.stopping) sys.deactivateModule(ship.id, m.slot);
         continue;
       }

@@ -247,6 +247,31 @@ export class WreckService {
     });
   }
 
+  async finishDevour(charId: number, wreckId: number, cycle: SalvageCycle): Promise<{ armor: number; biomass: number } | Fail> {
+    const result = await this.act(charId, wreckId, async (q, row, now) => {
+      if (row.salvaged_at != null || row.reserved_until > now && await this.reservedFor(q, row, charId, now)) return bail('NO_PERMISSION');
+      if ((await R.wreckThreatDrops(q, row.threat_kill_id)).some((drop) => this.threatReservedUntil(row, drop, charId, now))) return bail('NO_PERMISSION');
+      const pilot = this.pilotOf(charId, row.system_id);
+      const module = pilot.ship.modules.find((m) => m.slot === cycle.slot && m.type.key === cycle.moduleKey);
+      if (pilot.ship.id !== cycle.shipId || module?.type.family !== 'devourer') return bail('ILLEGAL_TARGET');
+      this.checkRange(pilot.ship.pos, row, module.type.params?.range ?? 5_000);
+      const ship = await this.lockPilot(q, charId, cycle.shipId, row.system_id);
+      const biomass = module.type.params?.biomassYield ?? 20;
+      await this.game.assets.ensureCargoSpace(q, ship, this.game.assets.unitVolume('biomass') * biomass);
+      const items = await R.wreckItems(q, row.id, true);
+      for (const item of items) await this.game.assets.takeFrom(q, item, item.quantity, 'DESTROY', null, { type: 'wreck', id: row.id });
+      if (row.threat_kill_id != null) await q.query('update threat_drop set taken_at=$2 where kill_id=$1 and taken_at is null', [row.threat_kill_id, now]);
+      await createItem(q, { typeKey: 'biomass', quantity: biomass, ownerId: charId, locationType: 'cargo', locationId: ship.id }, 'SALVAGE', now);
+      await R.deleteWreck(q, row.id);
+      const armor = pilot.ship.hpMax.armor * (module.type.params?.armorPct ?? 15) / 100;
+      return { armor, biomass, crate: items.some((item) => item.type_key === CRATE_KEY) };
+    });
+    if ('code' in result) return result;
+    if (result.crate) await contractsOf(this.game).contracts.handleLostCrates();
+    this.game.push(charId, ['inventory']);
+    return result;
+  }
+
   async expire(now = this.game.now()): Promise<void> {
     let n: number;
     do {

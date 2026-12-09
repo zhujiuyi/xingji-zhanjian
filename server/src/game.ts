@@ -42,7 +42,10 @@ import { registerSecurity } from './security/index';
 import { clearResponse } from './security/repo';
 import type { SecurityRuntime } from './security/runtime';
 import { canSeeEntity, type ShipEntity } from './space/entity';
-import { DEFAULT_KEEP_RANGE, DEFAULT_ORBIT } from './space/movement';
+import { DEFAULT_KEEP_RANGE, DEFAULT_ORBIT, movementMaxSpeed } from './space/movement';
+import { cloaked } from './space/cloak';
+import { warpInterdicted } from './space/interdiction';
+import { braceBlocksTravel, overchargeHp } from './space/routeMechanics';
 import type { KillRecord, StarSystem, StepResult, TransitEvent } from './space/starSystem';
 import { threatOf } from './threat/index';
 import { anomalyOf } from './anomaly/index';
@@ -948,7 +951,7 @@ export class GameServer {
       hpMax: { ...ship.hpMax },
       energy: ship.energy,
       energyMax: ship.fitted.attrs.energyMax,
-      maxSpeed: ship.fitted.attrs.maxSpeed,
+      maxSpeed: movementMaxSpeed(ship, sys.time),
       speedFrac: ship.speedFrac,
       modules: ship.modules.map((m) => ({
         key: m.type.key,
@@ -970,6 +973,7 @@ export class GameServer {
       protection: ship.protection,
       combatTimerUntil: ship.combatTimerUntil > sys.time ? ship.combatTimerUntil : null,
       autopilot: this.autopilot.isOn(s.characterId),
+      tactical: { cloaked: cloaked(ship), warpBlocked: warpInterdicted(sys, ship) || braceBlocksTravel(ship), overShield: overchargeHp(ship) },
       securityMarks: this.security.localMarks(sys, s.known),
       holds: {
         cargo: { used: ship.holdUsed.cargo, cap: ship.fitted.attrs.cargo },

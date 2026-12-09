@@ -20,6 +20,7 @@ import { structureTypeLabel } from './structure/structureLogic';
 import { StructureMenu, StructureSelectedInfo } from './structure/StructureMenu';
 import { dockAtStructure, installStructureUpdates } from './structure/structureState';
 import { activateWreckTools, openWreckPanel } from './WreckPanel';
+import { openTacticalSystems, TacticalSystemsPanel } from './TacticalSystemsPanel';
 import { securityMarkLabel } from './security/SecurityControls';
 
 /** 当前移动指令目标的名字。 */
@@ -46,6 +47,7 @@ export function typeName(id: number): string {
   if (s.kind === 'celestial') return CELESTIAL_NAME[s.celestial ?? ''] ?? '天体';
   if (s.kind === 'beacon') {
     if (s.typeKey === 'world_rift_portal') return '裂隙通道';
+    if (s.typeKey === 'interdictionField') return '跃迁扰断场';
     return s.typeKey === 'threat_spoils' ? '战利品' : '异常空间';
   }
   if (s.kind === 'asteroid') return DEPOSIT_TYPE[asteroidKind(s, pack)];
@@ -320,7 +322,7 @@ export function ShipHud() {
         key={slot}
         className={`mod ${m.active ? 'on' : ''} ${m.stopping ? 'stopping' : ''}`}
         title={pack.names[m.key]}
-        onClick={() => act.toggleModule(slot)}
+        onClick={() => pack.modules[m.key]?.family === 'phaseBlink' ? openTacticalSystems() : act.toggleModule(slot)}
       >
         <svg width={48} height={48}>
           {m.active && (
@@ -384,10 +386,11 @@ export function ShipHud() {
           onWheel={(e) => void act.setSpeed(Math.max(0, Math.min(1, st.speedFrac + (e.deltaY < 0 ? 0.1 : -0.1))))}
         >
           <div className="speed-fill" style={{ width: `${st.speedFrac * 100}%` }} />
-          <div className="speed-cur" style={{ left: `${Math.min(100, (speed / st.maxSpeed) * 100)}%` }} />
+          <div className="speed-cur" style={{ left: `${Math.min(100, (speed / Math.max(1, st.maxSpeed)) * 100)}%` }} />
         </div>
         <div style={{ display: 'flex', gap: 6 }}>
           <button onClick={() => void act.stop()}>停船 X</button>
+          <TacticalSystemsPanel key={st.shipId} ship={st} />
           <span className="mono" style={{ color: 'var(--text2)', lineHeight: '28px' }}>
             上限 {Math.round(st.speedFrac * 100)}% · 最大 {Math.round(st.maxSpeed)} m/s
           </span>

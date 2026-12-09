@@ -6,6 +6,7 @@ import { world } from '../state/world';
 import { applyGroupKey, groupKey } from '../command/selection';
 import type { CameraController } from '../scene/cameraController';
 import { PENDING_KEYS } from './clickAction';
+import { craftShortcut, openTacticalSystems } from '../ui/TacticalSystemsPanel';
 
 const pack = loadConfigPack();
 
@@ -76,7 +77,11 @@ export function installKeybinds(camera: CameraController, focusSquadrons: (ids: 
       const rows = moduleRows();
       const row = e.shiftKey ? rows.active : rows.weapon;
       const slot = row[Number(fm[1]) - 1];
-      if (slot != null) act.toggleModule(slot);
+      if (slot != null) {
+        const module = ui.shipState?.modules.find((entry) => entry.slot === slot);
+        if (module && pack.modules[module.key]?.family === 'phaseBlink') openTacticalSystems();
+        else act.toggleModule(slot);
+      }
       return;
     }
     if (code === 'F10') {
@@ -145,7 +150,14 @@ export function installKeybinds(camera: CameraController, focusSquadrons: (ids: 
         void act.setSpeed(Math.max(0, (ui.shipState?.speedFrac ?? 1) - 0.1));
         break;
       case 'KeyR':
-        if (sel != null) void act.lock(sel);
+        if (e.shiftKey) void craftShortcut('recall');
+        else if (sel != null) void act.lock(sel);
+        break;
+      case 'KeyF':
+        void craftShortcut(e.shiftKey ? 'follow' : 'attack');
+        break;
+      case 'KeyL':
+        if (e.shiftKey) void craftShortcut('launch');
         break;
       case 'KeyG':
         void act.quickOrder(e.shiftKey ? 'followMe' : 'focusMyTarget');

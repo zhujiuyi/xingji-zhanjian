@@ -14,18 +14,18 @@ export interface WreckTarget {
 }
 
 export interface WreckModuleCycle extends SalvageCycle {
-  kind: 'salvage' | 'tractor';
+  kind: 'salvage' | 'tractor' | 'devour';
   targetId: number;
   wreckId: number;
 }
 
 export function isWreckModule(type: ModuleType): boolean {
-  return type.family === 'salvager' || type.family === 'tractorBeam';
+  return type.family === 'salvager' || type.family === 'tractorBeam' || type.family === 'devourer';
 }
 
 function targetError(sys: StarSystem, ship: ShipEntity, module: ModuleRuntime, target: WreckTarget): Fail | null {
   if (!isLocked(sys, ship, target.id)) return { code: 'ILLEGAL_TARGET', params: { reason: 'notLocked' } };
-  if (module.type.family === 'salvager' && !target.salvageable) return { code: 'ALREADY_TAKEN' };
+  if ((module.type.family === 'salvager' || module.type.family === 'devourer') && !target.salvageable) return { code: 'ALREADY_TAKEN' };
   const required = module.type.params?.range ?? 0;
   const distance = dist(ship.pos, target.pos);
   return distance > required ? { code: 'OUT_OF_RANGE', params: { distance: Math.round(distance), required } } : null;
@@ -41,7 +41,7 @@ export function activateWreckModule(sys: StarSystem, ship: ShipEntity, module: M
   module.targetId = target.id;
   module.active = true;
   module.stopping = false;
-  module.once = once;
+  module.once = once || module.type.family === 'devourer';
   module.cycleStart = sys.time;
   module.nextCycleAt = sys.time;
   return null;
@@ -62,7 +62,7 @@ export function advanceWreckModule(sys: StarSystem, ship: ShipEntity, module: Mo
   }
   const first = module.cycleStart === module.nextCycleAt;
   const cycle: WreckModuleCycle | null = first ? null : {
-    kind: module.type.family === 'salvager' ? 'salvage' : 'tractor',
+    kind: module.type.family === 'salvager' ? 'salvage' : module.type.family === 'devourer' ? 'devour' : 'tractor',
     shipId: ship.id,
     slot: module.slot,
     moduleKey: module.type.key,

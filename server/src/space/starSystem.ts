@@ -16,7 +16,11 @@ import type { InsuredShipLossCause } from '@xj/shared/insurance/types';
 import { combatStep, type CombatContext } from './combat';
 import type { AsteroidEntity, BeaconEntity, CelestialEntity, Entity, ShipEntity, Side } from './entity';
 import { isShip, isWreck } from './entity';
-import { moveShips, validateMove } from './movement';
+import { moveShips, movementMaxSpeed, validateMove } from './movement';
+import { maintainCloak } from './cloak';
+import { expireEwar } from './ewar';
+import { expireInterdiction } from './interdiction';
+import { stepRoutes } from './routeMechanics';
 import type { SystemLayout } from '@xj/shared/world/systemLayout';
 import type { SecurityBand } from '@xj/shared/world/starMap';
 import * as targeting from './targeting';
@@ -487,7 +491,7 @@ export class StarSystem {
       cmd: e.cmd,
       state: e.state,
       speedFrac: e.speedFrac,
-      maxSpeed: e.fitted.attrs.maxSpeed,
+      maxSpeed: movementMaxSpeed(e, this.time),
       tau: e.tau,
     };
     if (e.warp) m.warp = { from: e.warp.from, to: e.warp.to, start: e.warp.start, duration: e.warp.duration };
@@ -497,6 +501,9 @@ export class StarSystem {
   /** 推进一个模拟步（顺序见《服务器架构与验收》2.1）。 */
   step(dt: number): StepResult {
     const t0 = performance.now();
+    expireEwar(this);
+    expireInterdiction(this);
+    stepRoutes(this, dt);
     // ② NPC 中队和单舰 AI、异常空间
     for (const h of this.hooks) h.beforeMove?.(this, dt);
     // 弹出保护按本步的战斗时间到期，其余保护仍按移动前的时间到期。
@@ -509,6 +516,7 @@ export class StarSystem {
     // ③ 移动
     moveShips(this, dt);
     this.time += dt;
+    maintainCloak(this);
     // ④⑤⑥⑦ 锁定、模块、伤害、击毁
     targeting.lockStep(this);
     combatStep(this, dt);

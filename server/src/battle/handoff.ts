@@ -6,6 +6,7 @@ import type { SystemLayout } from '@xj/shared/world/systemLayout';
 import type { GameServer } from '../game';
 import { fleetsByIds, type FleetRow } from '../military/fleetRepo';
 import { applySupplyToShip } from '../military/supplyService';
+import { detachBattleCraft, liveBattleCraft, restoreNpcDeployment } from '../space/craft';
 import type { StarSystem } from '../space/starSystem';
 import type { BattleService, LiveBattle } from './battleService';
 
@@ -136,7 +137,8 @@ export class Handoff {
     formation?: 'line' | 'wedge' | 'sphere' | 'spread',
     commanderLevel: number | null = null,
   ): void {
-    const n = alive(q);
+    const combatants = q.hasEvacuated ? q.ships.filter((ship) => !ship.evacuated) : q.ships;
+    const n = combatants.length;
     const fit = fittingOf(this.game, q);
     const f = this.forceOf(side, q);
     if (!n || !fit || f.gone) return;
@@ -164,7 +166,7 @@ export class Handoff {
     const ids = [...sq.shipIds];
     ids.forEach((id, i) => {
       const s = sys.ship(id);
-      const h = q.ships[i];
+      const h = combatants[i];
       if (!s || !h) return;
       s.hp = { shield: Math.min(s.hpMax.shield, h.s / f.hpK), armor: Math.min(s.hpMax.armor, h.a / f.hpK), structure: Math.min(s.hpMax.structure, h.h / f.hpK) };
       if (q.fleetId != null) {
@@ -172,6 +174,11 @@ export class Handoff {
         s.wreckSquadronId = q.id;
       }
       if (h.wreckDamage) s.wreckDamage = new Map(Object.entries(h.wreckDamage).map(([owner, damage]) => [Number(owner), { damage, at: sys.time }]));
+      for (const placements of q.emplacements ?? []) {
+        if (i >= placements.startCount) continue;
+        const hp = placements.ships[i];
+        restoreNpcDeployment(sys, s, placements.typeKey, hp ? { shield: hp.s, armor: hp.a, structure: hp.h } : null);
+      }
     });
     // M6 任务 8：补给与士气修正（伤害、维修量）
     const sk = q.fleetId != null ? this.supplyK.get(q.fleetId) : undefined;
@@ -211,7 +218,7 @@ export class Handoff {
         if (!ids) continue;
         const f = this.forceOf(side, q);
         const keep: number[] = [];
-        const hp: BSquad['ships'] = [];
+        const hp: BSquad['ships'] = q.hasEvacuated ? q.ships.filter((ship) => ship.evacuated) : [];
         ids.forEach((id) => {
           const s = sys.ship(id);
           if (!s) return;
@@ -228,6 +235,12 @@ export class Handoff {
         if (killed && firstLoss) st.events.push({ round: st.round, text: `${side.label}首舰损失` });
         q.taken += Math.max(0, q.ships.reduce((n, h) => n + h.s + h.a + h.h, 0) - hp.reduce((n, h) => n + h.s + h.a + h.h, 0));
         q.ships = hp;
+        if (q.tactics?.hatchLimit || q.emplacements?.length) {
+          const craft = liveBattleCraft(sys, ids);
+          if (q.tactics?.hatchLimit) q.hatched = craft.reduce((sum, unit) => sum + (unit.kind === 'subcraft' ? unit.surviving : 0), 0);
+          for (const placements of q.emplacements ?? []) placements.ships = craft.filter((unit) => unit.typeKey === placements.typeKey)
+            .map((unit) => ({ s: unit.hp.shield, a: unit.hp.armor, h: unit.hp.structure }));
+        }
         info.ships.set(keyOf(si, q), keep);
       }
     });
@@ -248,7 +261,7 @@ export class Handoff {
             }
             continue;
           }
-          if (f.fleetId == null || f.retreatAt >= 1 || f.startPower <= 0) continue;
+          if (f.trapped || f.fleetId == null || f.retreatAt >= 1 || f.startPower <= 0) continue;
           const lost = 1 - forcePower(side, f) / f.startPower;
           if (lost >= f.retreatAt && forcePower(side, f) > 0) {
             f.withdrawing = WITHDRAW_ROUNDS;
@@ -270,7 +283,8 @@ export class Handoff {
       st.replay.push(frameOf(st));
     }
     // 3. 结束？
-    const live = st.sides.map((side) => side.squads.some((q) => alive(q) > 0 && !this.forceOf(side, q).gone && this.forceOf(side, q).withdrawing == null) || side.waves.length > 0);
+    const live = st.sides.map((side) => side.squads.some((q) => q.ships.some((ship) => !ship.evacuated)
+      && !this.forceOf(side, q).gone && this.forceOf(side, q).withdrawing == null) || side.waves.length > 0);
     if (!live[0] || !live[1]) {
       st.ended = { winner: live[0] ? 'a' : live[1] ? 'b' : 'draw' };
       this.despawnAll(sys, b.id);
@@ -288,7 +302,9 @@ export class Handoff {
 
   private despawnForce(sys: StarSystem, info: RtBattle, si: number, side: BSide, f: BForce): void {
     for (const q of side.squads.filter((x) => x.fleetId === f.fleetId && x.ownerId === f.ownerId)) {
-      for (const id of info.ships.get(keyOf(si, q)) ?? []) if (sys.ship(id)) sys.removeEntity(id);
+      const ids = info.ships.get(keyOf(si, q)) ?? [];
+      detachBattleCraft(sys, ids);
+      for (const id of ids) if (sys.ship(id)) sys.removeEntity(id);
       info.ships.delete(keyOf(si, q));
     }
   }
@@ -297,7 +313,9 @@ export class Handoff {
   despawnAll(sys: StarSystem, battleId: number): void {
     const info = this.rt.get(battleId);
     if (!info) return;
-    for (const ids of info.ships.values()) for (const id of ids) if (sys.ship(id)) sys.removeEntity(id);
+    const ids = [...info.ships.values()].flat();
+    detachBattleCraft(sys, ids);
+    for (const id of ids) if (sys.ship(id)) sys.removeEntity(id);
     if (info.beaconId != null && sys.entities.has(info.beaconId)) sys.removeEntity(info.beaconId);
     this.rt.delete(battleId);
   }

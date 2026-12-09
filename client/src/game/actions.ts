@@ -101,7 +101,7 @@ export function showError(r: Reply, type?: MsgType): void {
 
 export async function req(type: MsgType, payload?: unknown): Promise<Reply> {
   let r = await conn.request(type, payload);
-  if (type === MsgType.ModuleActivate && r.params?.reason === 'safetyConfirm') {
+  if ([MsgType.ModuleActivate, MsgType.CraftOrder, MsgType.RouteAbility].includes(type) && r.params?.reason === 'safetyConfirm') {
     if (!window.confirm('攻击会扣除治安值并触发罪犯标记。在高安星系，执法舰队会击毁你的舰船。确认攻击？')) return r;
     r = await conn.request(type, { ...(payload as Record<string, unknown>), target: r.params.target, confirmed: true });
   }

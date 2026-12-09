@@ -5,6 +5,7 @@ import type { FittedShip } from '@xj/shared/formulas/fitting';
 import type { LayerHp } from '@xj/shared/formulas/combat';
 import type { Vec3 } from '@xj/shared/math/vec3';
 import type { WreckEntityInfo } from '@xj/shared/wreck/types';
+import { cloaked } from './cloak';
 import type {
   CelestialKind,
   EntityKind,
@@ -231,4 +232,5 @@ export const isStructure = (e: Entity | undefined): e is StructureEntity => !!e 
 export const isWreck = (e: Entity | undefined): e is WreckEntity => !!e && e.kind === 'wreck';
 export const canSeeEntity = (entity: Entity, characterId: number | null): boolean =>
   (entity.privateTo == null || entity.privateTo === characterId) &&
-  (entity.revealedTo == null || (characterId != null && entity.revealedTo.has(characterId)));
+  (entity.revealedTo == null || (characterId != null && entity.revealedTo.has(characterId))) &&
+  (!isShip(entity) || !cloaked(entity) || (characterId != null && entity.owner === characterId));

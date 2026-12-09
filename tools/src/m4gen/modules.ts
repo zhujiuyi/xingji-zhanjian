@@ -1409,7 +1409,7 @@ export function routeEquipment(): ModDef[] {
         power: s === 'M' ? 60 : 400,
         cycleTime: 20,
         energyCost: s === 'M' ? 40 : 150,
-        params: { range: 5000, armorPct: 15 },
+        params: { range: 5000, armorPct: 15, biomassYield: 20 },
         mechanics: ['devour'],
         icon: `吞噬器_${SIZE_ICON[s]}`,
         note: '对 5 km 内残骸使用，20 s 吞噬一个：恢复装甲最大值 15%，获得生物质；残骸物品销毁',

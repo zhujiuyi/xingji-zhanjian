@@ -149,6 +149,9 @@ export function StatusEffects() {
     items.push({ text: `${label[st.protection.kind]} ${Math.ceil(st.protection.until - now)} s`, color: 'var(--info)' });
   }
   if (st.combatTimerUntil && st.combatTimerUntil > now) items.push({ text: `交战计时 ${Math.ceil(st.combatTimerUntil - now)} s`, color: 'var(--danger)' });
+  if (st.tactical?.cloaked) items.push({ text: '隐身中', color: 'var(--info)' });
+  if (st.tactical?.warpBlocked) items.push({ text: '跃迁受限', color: 'var(--warn)' });
+  if (st.tactical?.overShield) items.push({ text: `超充护盾 ${Math.ceil(st.tactical.overShield)}`, color: 'var(--shield)' });
   if (!items.length) return null;
   return (
     <div className="status-effects">

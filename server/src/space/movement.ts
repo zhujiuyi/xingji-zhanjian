@@ -16,6 +16,10 @@ import { canSeeEntity, type Entity, type ShipEntity } from './entity';
 import type { StarSystem } from './starSystem';
 import { dropAllLocks } from './targeting';
 import { stopTargetedModules } from './modules';
+import { canWarpCloaked, cloakSpeedMultiplier } from './cloak';
+import { ewarMultiplier } from './ewar';
+import { interceptWarp, warpInterdicted } from './interdiction';
+import { braceBlocksTravel, braced } from './routeMechanics';
 
 /** 默认距离（《操作与界面设计》1.1 预设表，暂定）。 */
 export const DEFAULT_ORBIT = 5_000;
@@ -90,6 +94,7 @@ export function validateMove(sys: StarSystem, ship: ShipEntity, cmd: MoveCmd): F
         }
       }
       if (cmd.kind === 'warp') {
+        if (warpInterdicted(sys, ship) || braceBlocksTravel(ship) || !canWarpCloaked(ship)) return { code: 'WARP_SCRAMBLED' };
         if (!(isNum(cmd.landing) && cmd.landing >= 0 && cmd.landing <= 100_000)) {
           return { code: 'INVALID_INPUT', params: { field: 'landing' } };
         }
@@ -118,7 +123,17 @@ export function moveShips(sys: StarSystem, dt: number): void {
     if (ship.warp) {
       const w = ship.warp;
       const elapsed = now - w.start;
-      if (elapsed >= w.duration) {
+      const progress = warpProgress(elapsed, w.duration);
+      const next = elapsed >= w.duration ? w.to : lerp(w.from, w.to, progress);
+      const intercepted = interceptWarp(sys, ship.pos, next, now);
+      if (intercepted) {
+        ship.pos = intercepted;
+        ship.vel = v3();
+        ship.warp = null;
+        ship.afterWarp = null;
+        ship.cmd = { kind: 'stop' };
+        ship.state = 'idle';
+      } else if (elapsed >= w.duration) {
         ship.pos = { ...w.to };
         ship.vel = v3();
         ship.warp = null;
@@ -131,9 +146,8 @@ export function moveShips(sys: StarSystem, dt: number): void {
         }
       } else {
         const p0 = warpProgress(elapsed - dt, w.duration);
-        const p1 = warpProgress(elapsed, w.duration);
-        ship.pos = lerp(w.from, w.to, p1);
-        ship.vel = scale(sub(w.to, w.from), (p1 - p0) / dt);
+        ship.pos = next;
+        ship.vel = scale(sub(w.to, w.from), (progress - p0) / dt);
       }
       continue;
     }
@@ -155,6 +169,7 @@ export function moveShips(sys: StarSystem, dt: number): void {
       continue;
     }
 
+    if (braceBlocksTravel(ship)) { ship.vel = v3(); continue; }
     const tid = targetIdOf(ship.cmd);
     const target = tid == null ? null : targetInfo(sys.get(tid));
     if (tid != null && !target) {
@@ -164,7 +179,7 @@ export function moveShips(sys: StarSystem, dt: number): void {
       ship.warpReady = false;
     }
     if (ship.webbed && ship.webbed.until <= now) ship.webbed = undefined;
-    const maxSpeed = ship.fitted.attrs.maxSpeed * (ship.webbed?.factor ?? 1);
+    const maxSpeed = movementMaxSpeed(ship, now);
     const r = integrate(
       { pos: ship.pos, vel: ship.vel, radius: ship.radius, maxSpeed, speedFrac: ship.speedFrac, tau: ship.tau },
       ship.cmd,
@@ -211,12 +226,16 @@ export function moveShips(sys: StarSystem, dt: number): void {
       const toTarget = sub(target.pos, ship.pos);
       const aligned =
         len(ship.vel) >= WARP_ALIGN_SPEED_RATIO * maxSpeed && angleBetween(ship.vel, toTarget) <= WARP_ALIGN_ANGLE;
-      // 被跃迁扰断（M4 任务 4d）：扰断点数（紧急跃迁撤离豁免 1 点）大于 0 时不能进入跃迁
-      const sc = ship.scrambled && ship.scrambled.until > now ? ship.scrambled.points - (ship.buffs?.alignUntil != null && ship.buffs.alignUntil > now ? 1 : 0) : 0;
-      if (aligned && ship.warpReady && sc <= 0) enterWarp(sys, ship, target, cmd.landing, now);
+      if (aligned && ship.warpReady && canWarpCloaked(ship) && !warpInterdicted(sys, ship, now)) enterWarp(sys, ship, target, cmd.landing, now);
       else ship.warpReady = aligned;
     }
   }
+}
+
+export function movementMaxSpeed(ship: ShipEntity, at: number): number {
+  if (braceBlocksTravel(ship)) return 0;
+  const slow = braced(ship, at) ? 1 : ewarMultiplier(ship, 'speed', at) * (ship.webbed?.factor ?? 1);
+  return ship.fitted.attrs.maxSpeed * cloakSpeedMultiplier(ship) * slow;
 }
 
 /** 进入跃迁：算落点和时长，丢失所有锁定，停止需要目标的模块（1.3）。 */

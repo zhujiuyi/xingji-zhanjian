@@ -37,6 +37,9 @@ export class SpaceScene {
   readonly asteroids: AsteroidField;
   private readonly sun = new THREE.DirectionalLight(0xfff2dd, 2.6);
   private readonly sphere = new THREE.SphereGeometry(1, 64, 32);
+  private readonly interdictionMaterial = new THREE.MeshBasicMaterial({
+    color: 0x618ccf, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false,
+  });
   /** 相机的世界坐标（双精度） */
   camWorld: Vec3 = { x: 0, y: 0, z: 0 };
   backend = '';
@@ -99,6 +102,10 @@ export class SpaceScene {
         glow.scale.setScalar(1.6);
         root.add(glow);
       }
+    } else if (s.typeKey === 'interdictionField') {
+      const field = new THREE.Mesh(this.sphere, this.interdictionMaterial);
+      field.scale.setScalar(s.radius);
+      root.add(field);
     } else {
       // 舰船和场景物体：加载模型，缺失时用占位几何体
       const length = s.kind === 'ship' ? s.radius * 2 : s.radius * 2;

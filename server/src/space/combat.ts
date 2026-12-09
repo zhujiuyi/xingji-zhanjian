@@ -11,8 +11,12 @@ import { scaleRepairParams } from '@xj/shared/formulas/military';
 import type { InsuredShipLossCause } from '@xj/shared/insurance/types';
 import { cross, dist, len, norm, sub } from '@xj/shared/math/vec3';
 import type { ModuleRuntime, PendingMissile, ShipEntity, StructureEntity } from './entity';
-import { isStructureWeapon, moduleAt, maxRangeOf, needsTarget, refreshFitted, TARGETED_UTILITY } from './modules';
-import { dropAllLocks } from './targeting';
+import { isStructureWeapon, liveModuleRange, liveModuleType, moduleAt, maxRangeOf, needsTarget, refreshFitted, TARGETED_UTILITY } from './modules';
+import { cloaked, detectCloaked } from './cloak';
+import { craftCanAttack, craftOwnerShip, craftRecovering, isTacticalCraft, phaseAnchored, stepCraft } from './craft';
+import { applyElectronicCycle, combatSignature, shortScrambled } from './ewar';
+import { emitField } from './interdiction';
+import { energyLocked, moduleDisabled, noteRouteHit, prismAndOvercharge, routeBlocksWeapon, routeEnergyCost, startCorrosion, stepCorrosion } from './routeMechanics';
 import type { ModuleType } from '@xj/shared/config/types';
 import type { StarSystem } from './starSystem';
 import { isLocked, structureTarget } from './targeting';
@@ -28,7 +32,11 @@ export interface CombatContext {
 }
 
 /** 模块生效顺序：电子战 → 防御 → 武器 → 维修（2.1 第 ⑤ 步）。M0 只有推进和武器。 */
-const ORDER: Record<string, number> = { afterburner: 1, shieldExtender: 1, armorPlate: 1, adaptiveHardener: 1, damageControl: 1, turret: 2, missile: 2 };
+const ORDER: Record<string, number> = {
+  ecm: 0, sensorDampener: 0, trackingDisruptor: 0, targetPainter: 0, warpScrambler: 0, warpDisruptor: 0, webifier: 0,
+  afterburner: 1, shieldExtender: 1, armorPlate: 1, adaptiveHardener: 1, damageControl: 1,
+  turret: 2, missile: 2,
+};
 
 /** 角速度 = 相对速度垂直于视线的分量 / 距离（5.4）。 */
 export function angularVelocity(a: ShipEntity, b: ShipEntity): number {
@@ -46,7 +54,7 @@ export function combatStep(sys: StarSystem, dt: number): void {
 
   for (const ship of sys.ships()) {
     const a = ship.fitted.attrs;
-    ship.energy = Math.min(a.energyMax, ship.energy + a.energyRegen * dt);
+    if (!energyLocked(ship, sys.time)) ship.energy = Math.min(a.energyMax, ship.energy + a.energyRegen * dt);
     if (ship.hp.shield < ship.hpMax.shield) {
       ship.hp.shield = Math.min(ship.hpMax.shield, ship.hp.shield + (ship.hpMax.shield / a.shieldRechargeTime) * dt);
     }
@@ -59,7 +67,7 @@ export function combatStep(sys: StarSystem, dt: number): void {
   due.sort((x, y) => (ORDER[x.m.type.family] ?? 9) - (ORDER[y.m.type.family] ?? 9));
 
   for (const { ship, m } of due) {
-    if (ship.destroyed) continue;
+    if (ship.destroyed || !m.active) continue;
     runCycle(sys, ship, m, damaged);
   }
 
@@ -81,12 +89,23 @@ export function combatStep(sys: StarSystem, dt: number): void {
     }
     const dst = sys.ship(p.dst);
     if (!dst || dst.warp) continue; // 目标已消失或跃迁离开：落空
-    const factor = missileDamageFactor(dst.fitted.attrs.signature, len(dst.vel), p.spec.explosionRadius, p.spec.explosionVelocity);
+    const factor = missileDamageFactor(combatSignature(dst, sys.time), len(dst.vel), p.spec.explosionRadius, p.spec.explosionVelocity);
     const dmg = scaleDamage(p.damage, factor * p.count);
     const dealt = dealDamage(sys, src ?? null, p.src, dst, dmg, damaged, p.ownerId);
     sys.events.push({ kind: 'missileHit', src: p.src, dst: p.dst, dmg: Math.round(dealt) });
   }
   sys.combat.missiles = still;
+
+  stepCorrosion(sys, (source, target, amount) => {
+    dealDamage(sys, sys.ship(source.id) ?? null, source.id, target, { kin: 0, therm: 0, exp: 0, cor: amount }, damaged, source.owner);
+  });
+
+  stepCraft(sys, (source, target, damage) => {
+    const parent = craftOwnerShip(sys, source.id);
+    const credited = parent && sys.ship(parent.id) ? parent : source;
+    const dealt = dealDamage(sys, credited, source.id, target, damage, damaged);
+    sys.events.push({ kind: 'fire', src: source.id, dst: target.id, weapon: source.typeKey, hit: dealt > 0, dmg: Math.round(dealt) });
+  }, craftCanAttack);
 
   for (const id of damaged) {
     const s = sys.ship(id);
@@ -106,6 +125,10 @@ function stop(ship: ShipEntity, m: ModuleRuntime): void {
 }
 
 function runCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, damaged: Set<number>): void {
+  if (moduleDisabled(ship, m.slot, sys.time) || cloaked(ship) || m.type.damage && routeBlocksWeapon(ship, sys.time)) {
+    stop(ship, m);
+    return;
+  }
   // 采矿器（M2）：循环结束时出矿，见 mining.ts
   if (m.type.family === 'miner') return harvestCycle(sys, ship, m);
   if (isWreckModule(m.type)) {
@@ -119,19 +142,19 @@ function runCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, damaged: 
     stop(ship, m);
     return;
   }
-  const t = m.type;
+  const t = liveModuleType(sys, ship, m.type);
   let target: ShipEntity | undefined;
   if (needsTarget(t)) {
     // 目标是玩家建筑（M5）
     const st = structureTarget(sys, m.targetId);
     if (st) return structureCycle(sys, ship, m, st, damaged);
     target = sys.ship(m.targetId);
-    if (!target || !isLocked(sys, ship, target.id) || dist(ship.pos, target.pos) > maxRangeOf(t)) {
+    if (!target || cloaked(target) || !isLocked(sys, ship, target.id) || dist(ship.pos, target.pos) > liveModuleRange(sys, ship, m.type)) {
       stop(ship, m);
       return;
     }
   }
-  const cost = t.energyCost ?? 0;
+  const cost = routeEnergyCost(ship, t);
   if (ship.energy < cost) {
     stop(ship, m);
     return;
@@ -142,7 +165,7 @@ function runCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, damaged: 
   if (firstCycle && !needsTarget(t)) refreshFitted(ship);
 
   // 辅助模块（M4 任务 4d）：自身维修、能量注入、远程维修、能量战、电子干扰、跃迁扰断、无人机
-  if (applyUtility(sys, ship, t, target, damaged)) return;
+  if (applyUtility(sys, ship, m, t, target, damaged)) return;
   if (!target) return;
   // 齐射（5.12）：武器进入超载 10 s，伤害 +15%（5.8），不产生热量
   const mult = ship.buffs?.damageUntil != null && ship.buffs.damageUntil > sys.time ? VOLLEY_DAMAGE : 1;
@@ -154,7 +177,7 @@ function runCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, damaged: 
       falloff: t.falloff!,
       tracking: t.tracking! * ship.fitted.weaponTrackingMult[t.size],
       weaponSig: t.weaponSig!,
-      targetSig: target.fitted.attrs.signature,
+      targetSig: combatSignature(target, sys.time),
       angularVelocity: angularVelocity(ship, target),
     });
     // 开火方或目标是玩家势力（玩家和玩家的 NPC）时必须掷骰；NPC 打 NPC 用期望值（5.4 性能优化）
@@ -169,7 +192,11 @@ function runCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, damaged: 
       k = p;
     }
     let dealt = 0;
-    if (k > 0) dealt = dealDamage(sys, ship, ship.id, target, scaleDamage(fittedDamage(ship.fitted, t, t.damage!), mult * k), damaged);
+    if (k > 0) {
+      const damage = scaleDamage(fittedDamage(ship.fitted, t, t.damage!), mult * k);
+      const immediate = t.mechanics?.includes('corrosion') ? startCorrosion(sys, ship, target, damage) : damage;
+      dealt = dealDamage(sys, ship, ship.id, target, immediate, damaged);
+    }
     sys.events.push({ kind: 'fire', src: ship.id, dst: target.id, weapon: t.key, hit, dmg: Math.round(dealt) });
   } else if (t.family === 'missile') {
     const spec = t.missile!;
@@ -185,13 +212,13 @@ function runCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, damaged: 
  * 带伤害的无人机直接结算。距离按到建筑外壳。伤害由 StructureSim.damage 结算（抗性 25%）。
  */
 function structureCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, st: StructureEntity, damaged: Set<number>): void {
-  const t = m.type;
+  const t = liveModuleType(sys, ship, m.type);
   const d = Math.max(0, dist(ship.pos, st.pos) - st.radius);
   if (!isStructureWeapon(t) || !isLocked(sys, ship, st.id) || d > maxRangeOf(t)) {
     stop(ship, m);
     return;
   }
-  const cost = t.energyCost ?? 0;
+  const cost = routeEnergyCost(ship, t);
   if (ship.energy < cost) {
     stop(ship, m);
     return;
@@ -261,8 +288,9 @@ export function dealDamage(
   missileOwnerId?: number | null,
   lossCause?: InsuredShipLossCause,
 ): number {
-  if (dst.securityOfficer || (dst.protection?.kind === 'ejection' && dst.protection.until > sys.time)) return 0;
-  const r = applyDamage(dst.hp, dst.fitted.resists, dmg);
+  if (dst.securityOfficer || craftRecovering(sys, dst.id) || (dst.protection?.kind === 'ejection' && dst.protection.until > sys.time)) return 0;
+  const guard = prismAndOvercharge(sys, dst, dmg, phaseAnchored(sys, dst));
+  const r = applyDamage(dst.hp, guard.resists, guard.damage);
   if (dst.damageFloor != null) {
     const maxDamage = Math.max(0, dst.hp.shield + dst.hp.armor + dst.hp.structure - dst.damageFloor);
     if (r.dealt > 0 && r.dealt + 1e-9 >= maxDamage) dst.damageFloorReached = true;
@@ -277,6 +305,8 @@ export function dealDamage(
       r.destroyed = false;
     }
   }
+  r.dealt += guard.overShieldDamage;
+  noteRouteHit(sys, dst, guard.damage, r.dealt, guard.hitShield);
   dst.hp = r.hp;
   dst.lastCombatAt = sys.time;
   if (src) src.lastCombatAt = sys.time;
@@ -296,6 +326,7 @@ export function destroyShip(sys: StarSystem, ship: ShipEntity, killer: ShipEntit
   if (ship.destroyed || ship.securityOfficer || (ship.protection?.kind === 'ejection' && ship.protection.until > sys.time)) return;
   ship.destroyed = true;
   sys.events.push({ kind: 'explode', id: ship.id });
+  if (isTacticalCraft(sys, ship.id)) { sys.removeEntity(ship.id); return; }
   const wreck = wreckDeath(sys, ship, killer, DAMAGE_WINDOW_S);
   if (ship.threat) sys.threats.recordKill(sys, ship, killer, wreck);
   else sys.kills.push({ shipId: ship.id, attackers: attackersOf(ship, sys.time), wreck, lossCause, finisherOwner: killer?.owner ?? missileOwnerId, combatTimerUntil: ship.combatTimerUntil });
@@ -321,7 +352,7 @@ function rangeFactor(t: ModuleType, d: number): number {
 /**
  * 辅助模块一个周期的效果（M4 任务 4d；参数在 ModuleType.params）。处理了返回 true（不再走武器逻辑）。
  */
-function applyUtility(sys: StarSystem, ship: ShipEntity, t: ModuleType, target: ShipEntity | undefined, damaged: Set<number>): boolean {
+function applyUtility(sys: StarSystem, ship: ShipEntity, module: ModuleRuntime, t: ModuleType, target: ShipEntity | undefined, damaged: Set<number>): boolean {
   // M6 任务 8：补给不足时自身 / 远程维修量按倍率下降（5.13）
   const p = scaleRepairParams(t.params ?? {}, ship.supplyRepairMult ?? 1);
   const cap = (n: number, max: number) => Math.min(max, n);
@@ -337,8 +368,21 @@ function applyUtility(sys: StarSystem, ship: ShipEntity, t: ModuleType, target: 
     case 'capBooster':
       ship.energy = cap(ship.energy + (p.energy ?? 0), ship.fitted.attrs.energyMax);
       return true;
+    case 'scanPulse':
+      detectCloaked(sys, ship, p.radius ?? 20_000, ship.fitted.attrs.scanStrength ?? 10, p.revealS ?? 10);
+      return true;
+    case 'interdictionField':
+      emitField(sys, ship, t);
+      return true;
   }
   if (!target) return (TARGETED_UTILITY as readonly string[]).includes(t.family);
+  if (applyElectronicCycle(sys, ship, module, target)) {
+    if (shortScrambled(target, sys.time)) {
+      const propulsion = target.modules.find((candidate) => candidate.active && candidate.type.family === 'microwarpdrive');
+      if (propulsion) stop(target, propulsion);
+    }
+    return true;
+  }
   const k = rangeFactor(t, dist(ship.pos, target.pos));
   const repair = (layer: Layer, amount: number) => {
     const before = target.hp[layer];
@@ -366,24 +410,6 @@ function applyUtility(sys: StarSystem, ship: ShipEntity, t: ModuleType, target: 
       const take = Math.min(target.energy, (p.drain ?? 0) * k);
       target.energy -= take;
       ship.energy = cap(ship.energy + take, ship.fitted.attrs.energyMax);
-      return true;
-    }
-    case 'ecm': {
-      // 干扰成功率 = 干扰强度 ÷ (干扰强度 + 目标传感器强度，默认 10) × 距离衰减；成功打断目标的全部锁定
-      const strength = (p.jamStrength ?? 0) * (ship.buffs?.ewUntil != null && ship.buffs.ewUntil > sys.time ? 1.4 : 1);
-      const chance = (strength / (strength + (target.fitted.attrs.scanStrength ?? 10))) * k;
-      if (sys.rng() < chance) dropAllLocks(sys, target);
-      return true;
-    }
-    case 'warpScrambler':
-    case 'warpDisruptor':
-      target.scrambled = { until: sys.time + (t.cycleTime ?? 5) + 1, points: Math.max(target.scrambled && target.scrambled.until > sys.time ? target.scrambled.points : 0, p.strength ?? 1) };
-      return true;
-    case 'webifier': {
-      const factor = Math.max(0.05, 1 + (p.maxSpeed ?? 0) * k / 100);
-      if (!target.webbed || target.webbed.until <= sys.time || factor <= target.webbed.factor) {
-        target.webbed = { until: sys.time + (t.cycleTime ?? 5) + 1, factor };
-      }
       return true;
     }
     case 'drone':

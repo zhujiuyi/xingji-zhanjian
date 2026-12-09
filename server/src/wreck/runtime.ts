@@ -44,6 +44,15 @@ export class WreckRuntime {
         step.motions.push(sys.motionOf(target));
         continue;
       }
+      if (cycle.kind === 'devour') {
+        const result = await this.service.finishDevour(ship.owner, cycle.wreckId, cycle);
+        if ('code' in result) continue;
+        ship.hp.armor = Math.min(ship.hpMax.armor, ship.hp.armor + result.armor);
+        this.game.notify(ship.owner, 'normal', `吞噬残骸，获得生物质 ×${result.biomass}。`);
+        step.combat.push({ kind: 'hp', id: ship.id, hp: { ...ship.hp } });
+        await this.scene.sync([sys]);
+        continue;
+      }
       const result = await this.service.finishSalvage(ship.owner, cycle.wreckId, cycle);
       if (!Array.isArray(result)) {
         if (result.code === 'CARGO_FULL') this.game.notify(ship.owner, 'normal', '货舱容量不足，打捞已停止。');

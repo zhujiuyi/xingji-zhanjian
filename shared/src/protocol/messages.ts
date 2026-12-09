@@ -294,6 +294,10 @@ export enum MsgType {
   JumpStructureSettings = 674,
   JumpBridgePair = 675,
   JumpBridgeFuel = 676,
+  // 舰载战斗单位和路线能力（M7c，680～689；负载见 combatSystems/types）
+  CraftQuery = 680,
+  CraftOrder = 681,
+  RouteAbility = 682,
   // 游戏内聊天与邮件（M7c，负载见 social/chat、social/mail）
   ChatSend = 700,
   ChatJoin = 701,
@@ -466,6 +470,7 @@ export interface ShipStatePayload {
   /** 交战计时结束时间 */
   combatTimerUntil: number | null;
   autopilot: boolean;
+  tactical?: import('../combatSystems/types').TacticalShipState;
   securityMarks?: Record<number, import('../security/types').SecurityMark>;
   /** 舱位用量（m³）。只有装有对应专用舱的舰船才有容量。 */
   holds: {

@@ -11,7 +11,8 @@ import type { SecurityService } from './service';
 
 const DAY_MS = 86_400_000;
 const offensive = new Set<ModuleType['family']>([
-  'turret', 'missile', 'energyNeutralizer', 'energyVampire', 'ecm', 'warpScrambler', 'warpDisruptor', 'webifier',
+  'turret', 'missile', 'energyNeutralizer', 'energyVampire', 'ecm', 'sensorDampener', 'trackingDisruptor', 'targetPainter', 'intrusionLink',
+  'warpScrambler', 'warpDisruptor', 'webifier',
 ]);
 const repairs = new Set<ModuleType['family']>(['remoteShield', 'remoteArmor', 'remoteHull']);
 

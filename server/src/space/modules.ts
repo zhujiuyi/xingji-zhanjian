@@ -8,13 +8,19 @@ import type { StarSystem } from './starSystem';
 import { isLocked, structureTarget } from './targeting';
 import { activateMiner } from './mining';
 import { activateWreckModule, isWreckModule } from '../wreck/sim';
+import { isOffensiveEwar } from '@xj/shared/formulas/tacticalSystems';
+import { activateCloak, cloaked, isCloakModule, revealCloak } from './cloak';
+import { combatWeapon, electronicRangeMultiplier, shortScrambled } from './ewar';
+import { validateField } from './interdiction';
+import { activateResonance, beginIntrusion, deployBrace, moduleDisabled, overchargeShield, phaseEvade, retractBrace, routeBlocksWeapon, routeEnergyCost, routeWeapon } from './routeMechanics';
+import type { IntrusionEffect } from '@xj/shared/combatSystems/types';
 
 /** 交战计时（秒，《操作与界面设计》1.4）。 */
 export const COMBAT_TIMER_S = 60;
 
 /** 模块是否需要目标（采矿器的目标是小行星，M2）。 */
 /** 对目标生效的辅助模块（M4 任务 4d）：远程维修、能量战、电子干扰、跃迁扰断、无人机 */
-export const TARGETED_UTILITY = ['remoteShield', 'remoteArmor', 'remoteHull', 'remoteEnergy', 'energyNeutralizer', 'energyVampire', 'ecm', 'warpScrambler', 'warpDisruptor', 'webifier', 'drone'] as const;
+export const TARGETED_UTILITY = ['remoteShield', 'remoteArmor', 'remoteHull', 'remoteEnergy', 'energyNeutralizer', 'energyVampire', 'ecm', 'sensorDampener', 'trackingDisruptor', 'targetPainter', 'warpScrambler', 'warpDisruptor', 'webifier', 'intrusionLink', 'resonanceGland', 'drone'] as const;
 /** 对友方使用、不算交战的模块 */
 export const FRIENDLY_FAMILIES = ['remoteShield', 'remoteArmor', 'remoteHull', 'remoteEnergy'] as const;
 
@@ -30,11 +36,24 @@ export function maxRangeOf(t: ModuleType): number {
   if (p.optimal != null) return p.optimal + 2 * (p.falloff ?? 0);
   if (p.range != null) return p.range;
   if (t.family === 'drone') return 40_000;
+  if (t.family === 'resonanceGland') return 60_000;
   return 0;
 }
 
 /** 能打建筑的模块（M5）：炮塔、导弹、带伤害的无人机 */
 export const isStructureWeapon = (t: ModuleType): boolean => t.family === 'turret' || t.family === 'missile' || (t.family === 'drone' && !!t.damage);
+
+export function liveModuleType(sys: StarSystem, ship: ShipEntity, type: ModuleType): ModuleType {
+  return combatWeapon(ship, routeWeapon(ship, type, sys.time), sys.time);
+}
+
+export function liveModuleRange(sys: StarSystem, ship: ShipEntity, type: ModuleType): number {
+  const range = maxRangeOf(liveModuleType(sys, ship, type));
+  if (isOffensiveEwar(type.family) && type.family !== 'intrusionLink' || type.family === 'warpScrambler' || type.family === 'warpDisruptor' || type.family === 'webifier') {
+    return range * electronicRangeMultiplier(ship, sys.time);
+  }
+  return range;
+}
 
 export function moduleAt(ship: ShipEntity, slot: number): ModuleRuntime | undefined {
   return ship.modules.find((m) => m.slot === slot);
@@ -47,7 +66,7 @@ export function activate(
   slot: number,
   targetId: number | null,
   once: boolean,
-  options: { authorizedPvp?: boolean; preview?: boolean } = {},
+  options: { authorizedPvp?: boolean; preview?: boolean; intrusionEffect?: IntrusionEffect } = {},
 ): Fail | null {
   const ship = sys.ship(shipId);
   if (!ship) return { code: 'INVALID_INPUT', params: { field: 'shipId' } };
@@ -55,6 +74,17 @@ export function activate(
   if (ship.transit) return { code: 'INVALID_INPUT', params: { reason: ship.state } };
   const m = moduleAt(ship, slot);
   if (!m) return { code: 'INVALID_INPUT', params: { field: 'slot' } };
+  const family = m.type.family;
+  if (moduleDisabled(ship, slot, sys.time)) return { code: 'ON_COOLDOWN', params: { reason: 'moduleDisabled' } };
+  if (isCloakModule(m.type)) return activateCloak(sys, ship, m, options.preview);
+  if (cloaked(ship)) return { code: 'INVALID_INPUT', params: { reason: 'cloaked' } };
+  if (family === 'microwarpdrive' && shortScrambled(ship, sys.time)) return { code: 'WARP_SCRAMBLED' };
+  if (m.type.damage && routeBlocksWeapon(ship, sys.time)) return { code: 'ON_COOLDOWN', params: { reason: 'phaseWeaponDelay' } };
+  if (family === 'phaseBlink') return { code: 'INVALID_INPUT', params: { reason: 'phaseDirectionRequired' } };
+  if (family === 'interdictionField') {
+    const error = validateField(sys, ship);
+    if (error) return error;
+  }
   if (m.active) {
     // 循环中再次激活：取消“待停止”
     if (!options.preview) m.stopping = false;
@@ -73,7 +103,7 @@ export function activate(
       if (!isStructureWeapon(m.type)) return { code: 'ILLEGAL_TARGET' };
       startsCombat = ship.owner != null;
       const ds = Math.max(0, dist(ship.pos, structure.pos) - structure.radius);
-      const rs = maxRangeOf(m.type);
+      const rs = liveModuleRange(sys, ship, m.type);
       if (ds > rs) return { code: 'OUT_OF_RANGE', params: { distance: Math.round(ds), required: Math.round(rs) } };
     }
     const target = structure ? null : sys.ship(tid);
@@ -84,14 +114,40 @@ export function activate(
       if (pvp && sys.layout.band === 'high' && !options.authorizedPvp) return { code: 'ILLEGAL_TARGET', params: { reason: 'highsecNoPvp' } };
       startsCombat = pvp;
       const d = dist(ship.pos, target.pos);
-      const range = maxRangeOf(m.type);
+      const range = liveModuleRange(sys, ship, m.type);
       if (d > range) return { code: 'OUT_OF_RANGE', params: { distance: Math.round(d), required: Math.round(range) } };
     }
   }
-  if ((m.type.energyCost ?? 0) > ship.energy) {
-    return { code: 'NOT_ENOUGH_ENERGY', params: { need: m.type.energyCost, have: Math.floor(ship.energy) } };
+  const cost = routeEnergyCost(ship, m.type);
+  if (cost > ship.energy) {
+    return { code: 'NOT_ENOUGH_ENERGY', params: { need: cost, have: Math.floor(ship.energy) } };
   }
   if (options.preview) return null;
+  if (family === 'anchorBrace') return deployBrace(sys, ship, m);
+  if (family === 'resonanceGland') {
+    const target = sys.ship(tid);
+    return target ? activateResonance(sys, ship, m, target) : { code: 'ILLEGAL_TARGET' };
+  }
+  if (family === 'intrusionLink') {
+    const target = sys.ship(tid);
+    if (!target) return { code: 'ILLEGAL_TARGET' };
+    const error = beginIntrusion(sys, ship, m, target, options.intrusionEffect ?? 'disableModules');
+    if (!error) {
+      if (startsCombat) ship.combatTimerUntil = sys.time + COMBAT_TIMER_S;
+      if (ship.protection?.kind !== 'ejection') ship.protection = null;
+    }
+    return error;
+  }
+  if (family === 'shieldOvercharger' || family === 'phaseEvade') {
+    const error = family === 'shieldOvercharger' ? overchargeShield(sys, ship, m.type) : phaseEvade(sys, ship, m.type);
+    if (error) return error;
+    m.active = true;
+    m.stopping = false;
+    m.once = true;
+    m.cycleStart = sys.time;
+    m.nextCycleAt = sys.time + (m.type.params?.cooldownS ?? m.type.cycleTime ?? 1);
+    return null;
+  }
   if (ship.protection?.kind !== 'ejection') ship.protection = null;
   if (startsCombat) ship.combatTimerUntil = sys.time + COMBAT_TIMER_S;
   m.active = true;
@@ -109,6 +165,8 @@ export function deactivate(sys: StarSystem, shipId: number, slot: number): Fail 
   if (!ship) return { code: 'INVALID_INPUT', params: { field: 'shipId' } };
   const m = moduleAt(ship, slot);
   if (!m) return { code: 'INVALID_INPUT', params: { field: 'slot' } };
+  if (isCloakModule(m.type)) { revealCloak(sys, ship); return null; }
+  if (m.type.family === 'anchorBrace') { retractBrace(sys, ship); return null; }
   if (m.active) {
     // 还没开始第一个周期的直接停
     if (m.nextCycleAt <= sys.time && m.cycleStart === m.nextCycleAt) {

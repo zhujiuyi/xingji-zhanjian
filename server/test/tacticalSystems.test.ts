@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import type { CraftStatus } from '@xj/shared/combatSystems/types';
+import { buildSquad, resolveRound, type BForce, type BState } from '@xj/shared/formulas/battle';
+import { dist } from '@xj/shared/math/vec3';
+import { MsgType } from '@xj/shared/protocol/messages';
+import { createItem } from '../src/db/repos/itemRepo';
+import { createFittedShip, pilotedShip, updateShip } from '../src/db/repos/shipRepo';
+import { skillsOf } from '../src/skills/index';
+import { canSeeEntity } from '../src/space/entity';
+import { StarSystem } from '../src/space/starSystem';
+import { makePlayer, startGame, stopGame, TestClient, tickN } from './gameHelpers';
+import { makeSystem, offset, pack, run, seededRng, spawnPlayer } from './helpers';
+
+const force = (id: number): BForce => ({ fleetId: id, ownerId: id, commanderId: null, damageK: 1, hpK: 1, resist: 0,
+  retreatAt: 1, priority: 'large', startPower: 1, withdrawing: null, gone: false });
+
+function battle(a: string, b: string, n: number): BState {
+  return { round: 0, sides: [
+    { label: '甲', forces: [force(1)], squads: [buildSquad(pack, { id: 1, fleetId: 1, ownerId: 1, typeKey: a, count: n })!], waves: [] },
+    { label: '乙', forces: [force(2)], squads: [buildSquad(pack, { id: 2, fleetId: 2, ownerId: 2, typeKey: b, count: n })!], waves: [] },
+  ], events: [], kills: [], replay: [], damageByOwner: {}, ended: null };
+}
+
+describe('M7c tactical systems', () => {
+  it('cloak hides from overview and a sufficient scan pulse reveals the ship', () => {
+    const sys = makeSystem();
+    const scout = sys.spawnShip({ shipType: 'anzhu', modules: ['cloak'], side: 'player', owner: 1, isPlayerShip: true, pos: offset(-7_000) });
+    const observer = sys.spawnShip({ shipType: 'shuttle_spear', modules: ['scan_pulse'], side: 'rival', owner: 2, isPlayerShip: true,
+      skillMods: [{ attr: 'scanStrength', op: 'add', value: 40 }], pos: offset(7_000) });
+    expect(sys.activateModule(scout.id, scout.modules[0].slot)).toBeNull();
+    expect(canSeeEntity(scout, observer.owner)).toBe(false);
+    expect(canSeeEntity(scout, scout.owner)).toBe(true);
+    expect(sys.lock(observer.id, scout.id)).toMatchObject({ code: 'ILLEGAL_TARGET' });
+    expect(sys.activateModule(observer.id, observer.modules[0].slot, null, true)).toBeNull();
+    run(sys, 1);
+    expect(canSeeEntity(scout, observer.owner)).toBe(true);
+    expect(sys.lock(scout.id, observer.id)).toMatchObject({ code: 'ON_COOLDOWN' });
+    expect(sys.activateModule(scout.id, scout.modules[0].slot)).toMatchObject({ code: 'ON_COOLDOWN' });
+  });
+
+  it('bubble stops warp from inside and intercepts a crossing at the boundary', () => {
+    const base = makeSystem();
+    const sys = new StarSystem({ ...base.layout, band: 'low' }, pack, seededRng(4));
+    const emitter = sys.spawnShip({ shipType: 'luowang', modules: ['interdiction_field'], side: 'player', owner: 1, isPlayerShip: true, pos: offset(0) });
+    const traveller = spawnPlayer(sys, 'fit_spear_std', offset(-400_000), 2);
+    const beacon = sys.addBeacon('远处', 'test', offset(400_000), 0);
+    expect(sys.activateModule(emitter.id, emitter.modules[0].slot, null, true)).toBeNull();
+    run(sys, 1);
+    expect(sys.issueMove(emitter.id, { kind: 'warp', target: beacon.id, landing: 0 })).toMatchObject({ code: 'WARP_SCRAMBLED' });
+    expect(sys.issueMove(traveller.id, { kind: 'warp', target: beacon.id, landing: 0 })).toBeNull();
+    run(sys, 18);
+    expect(traveller.warp).toBeNull();
+    expect(dist(traveller.pos, emitter.pos)).toBeCloseTo(20_000, 2);
+  });
+
+  it('fighters launch and recall through the pilot session and preserve surviving inventory', async () => {
+    const g = await startGame({ tickMs: 0 });
+    let client: TestClient | undefined;
+    try {
+      const p = await makePlayer(g.game, '麾下载机', 'xuanqiong', { skills: 'starter' });
+      await skillsOf(g.game).service.gmSetLevels(p.characterId, { fighters: 1 });
+      const original = (await pilotedShip(g.db, p.characterId))!;
+      await updateShip(g.db, original.id, { pilot_character_id: null });
+      const seat = await g.db.tx(async (q) => {
+        const ship = await createFittedShip(q, pack, { typeKey: 'louchuan', skin: 'xuanqiong', ownerId: p.characterId, pilotId: p.characterId,
+          stationId: original.station_id, systemId: original.system_id, code: 'CREATE' });
+        await createItem(q, { typeKey: 'fighter', quantity: 3, ownerId: p.characterId, locationType: 'cargo', locationId: ship.id }, 'CREATE');
+        return ship;
+      });
+      client = await TestClient.connect(g.port, p.email, p.password);
+      await client.waitFor((f) => f.type === MsgType.Welcome);
+      expect((await client.request(MsgType.Undock)).type).toBe(MsgType.Ok);
+      const deploy = await client.request(MsgType.CraftOrder, { kind: 'launch', typeKey: 'fighter', quantity: 3 });
+      expect(deploy.type).toBe(MsgType.Ok);
+      const active = (deploy.payload as CraftStatus).active[0];
+      expect(active).toMatchObject({ kind: 'fighter', count: 3 });
+      expect(g.game.universe.locate(seat.id)!.sys.ship(active.id)).toBeTruthy();
+      expect((await client.request(MsgType.CraftOrder, { kind: 'recall', ids: [active.id] })).type).toBe(MsgType.Ok);
+      for (let i = 0; i < 10; i++) {
+        await tickN(g.game, 1);
+        if (!g.game.universe.locate(seat.id)!.sys.ship(active.id)) break;
+        await new Promise((resolve) => setTimeout(resolve, 15));
+      }
+      const final = (await client.request(MsgType.CraftQuery)).payload as CraftStatus;
+      expect(final.active).toHaveLength(0);
+      expect(final.bay).toContainEqual({ typeKey: 'fighter', kind: 'fighter', quantity: 3 });
+    } finally {
+      client?.close();
+      await stopGame(g);
+    }
+  });
+
+  it('ewar folds into numeric battle from the fitted fleet', () => {
+    const enabled = battle('shuttle_spear', 'ns_01', 8);
+    const disabled = battle('shuttle_spear', 'ns_01', 8);
+    expect(enabled.sides[1].squads[0].tactics?.ewar).toBe(true);
+    disabled.sides[1].squads[0].tactics!.ewar = false;
+    resolveRound(enabled, () => 0.5);
+    resolveRound(disabled, () => 0.5);
+    expect(enabled.sides[0].squads[0].dealt).toBeCloseTo(disabled.sides[0].squads[0].dealt * 0.65);
+  });
+});

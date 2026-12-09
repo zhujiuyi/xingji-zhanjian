@@ -174,6 +174,10 @@ export function computeShipAttributes(
 
   const free: Modifier[] = [];
   for (const b of ship.bonuses) free.push(b.perLevel ? { ...b, value: b.value * skillLevel } : b);
+  if (ship.route === 'tiebi') {
+    free.push({ attr: 'armorResist_exp', op: 'add', value: ship.params?.armorResistExp ?? 15 });
+    free.push({ attr: 'armorResist_cor', op: 'add', value: ship.params?.armorResistCor ?? 15 });
+  }
   free.push(...extraMods);
   const equipment = modules.filter((m) => m.slotType === 'passive' || m.slotType === 'rig');
   equipment.push(...activeModules.filter((m) => m.slotType !== 'passive' && m.slotType !== 'rig'));

@@ -2,7 +2,10 @@ import { lockTime } from '@xj/shared/formulas/combat';
 import { dist } from '@xj/shared/math/vec3';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { ASTEROID_SIGNATURE } from './asteroids';
+import { cloakLockDelay, cloaked, postCloakLockMultiplier } from './cloak';
 import { canSeeEntity, isStructure, type Entity, type ShipEntity, type StructureEntity } from './entity';
+import { canLockWhileJammed, combatLockRange, combatSignature, ewarMultiplier } from './ewar';
+import { routeBlocksLock } from './routeMechanics';
 import type { StarSystem } from './starSystem';
 
 /** 锁定用的距离：舰船按中心距离；小行星按到外壳的距离（M2）。 */
@@ -33,6 +36,9 @@ export function lock(sys: StarSystem, shipId: number, targetId: number): Fail | 
   const ship = sys.ship(shipId);
   if (!ship) return { code: 'INVALID_INPUT', params: { field: 'shipId' } };
   if (ship.warp) return { code: 'INVALID_INPUT', params: { reason: 'warping' } };
+  const delay = cloakLockDelay(ship, sys.time);
+  if (delay) return { code: 'ON_COOLDOWN', params: { until: sys.time + delay } };
+  if (cloaked(ship) || routeBlocksLock(ship, sys.time) || !canLockWhileJammed(ship, targetId, sys.time)) return { code: 'ILLEGAL_TARGET' };
   // 小行星（M2）：可以锁定，不受保护期规则影响；信号半径固定 5,000 m
   const asteroid = sys.asteroid(targetId);
   // 玩家建筑（M5）：可以锁定，按到外壳的距离；信号半径取建筑的 signature
@@ -42,7 +48,7 @@ export function lock(sys: StarSystem, shipId: number, targetId: number): Fail | 
   const entity = asteroid ?? structure ?? wreck ?? target;
   if (entity && !canSeeEntity(entity, ship.owner ?? ship.privateTo ?? null)) return { code: 'ILLEGAL_TARGET' };
   if (!asteroid && !structure && !wreck) {
-    if (!target || target.id === ship.id || target.warp) return { code: 'ILLEGAL_TARGET' };
+    if (!target || target.id === ship.id || target.warp || cloaked(target)) return { code: 'ILLEGAL_TARGET' };
     if (target.securityOfficer) return { code: 'ILLEGAL_TARGET', params: { reason: 'securityOfficer' } };
     if (target.protection || target.transit) return { code: 'ILLEGAL_TARGET', params: { reason: 'protected' } };
   }
@@ -51,10 +57,10 @@ export function lock(sys: StarSystem, shipId: number, targetId: number): Fail | 
     return { code: 'INVALID_INPUT', params: { reason: 'maxLocks', max: maxLocksOf(ship) } };
   }
   const d = lockDistance(ship, entity!);
-  const range = ship.fitted.attrs.lockRange;
+  const range = combatLockRange(ship, sys.time);
   if (d > range) return { code: 'OUT_OF_RANGE', params: { distance: Math.round(d), required: range } };
-  const signature = asteroid ? ASTEROID_SIGNATURE : structure ? structure.signature : wreck ? Math.max(1, wreck.radius) : target!.fitted.attrs.signature;
-  const t = lockTime(ship.fitted.attrs.lockTimeBase, signature);
+  const signature = asteroid ? ASTEROID_SIGNATURE : structure ? structure.signature : wreck ? Math.max(1, wreck.radius) : combatSignature(target!, sys.time);
+  const t = lockTime(ship.fitted.attrs.lockTimeBase, signature) * ewarMultiplier(ship, 'lockTime', sys.time) * postCloakLockMultiplier(ship, sys.time);
   ship.locks.push({ targetId, startedAt: sys.time, doneAt: sys.time + t });
   return null;
 }
@@ -100,7 +106,8 @@ export function lockStep(sys: StarSystem): void {
     for (const l of [...ship.locks]) {
       const fixed = sys.asteroid(l.targetId) ?? structureTarget(sys, l.targetId) ?? sys.wreck(l.targetId);
       const t = fixed ? null : sys.ship(l.targetId);
-      const lost = fixed ? lockDistance(ship, fixed) > ship.fitted.attrs.lockRange : !t || t.warp || t.transit || dist(ship.pos, t.pos) > ship.fitted.attrs.lockRange;
+      const range = combatLockRange(ship, sys.time);
+      const lost = fixed ? lockDistance(ship, fixed) > range : !t || t.warp || t.transit || cloaked(t) || dist(ship.pos, t.pos) > range;
       if (lost) {
         dropLock(ship, l.targetId);
         continue;
@@ -109,6 +116,28 @@ export function lockStep(sys: StarSystem): void {
     }
     if (ship.activeTarget != null && !isLocked(sys, ship, ship.activeTarget)) {
       ship.activeTarget = ship.locks.find((l) => l.doneAt <= sys.time)?.targetId ?? null;
+    }
+  }
+  distributeLocks(sys);
+}
+
+function distributeLocks(sys: StarSystem): void {
+  const members = sys.ships().filter((ship) => ship.shipType.route === 'zhixie' && !cloaked(ship) && !ship.warp);
+  for (const source of members) {
+    if (!source.shipType.mechanics?.includes('distributedSensing')) continue;
+    const sightings = source.locks.filter((candidate) => candidate.doneAt <= sys.time);
+    if (!sightings.length) continue;
+    for (const ally of members) {
+      if (source === ally || source.side !== ally.side || source.owner !== ally.owner || dist(source.pos, ally.pos) > 100_000) continue;
+      const matchingFleet = source.wreckFleetId != null && source.wreckFleetId === ally.wreckFleetId;
+      const matchingSquad = source.squadronId != null && source.squadronId === ally.squadronId;
+      if (!matchingFleet && !matchingSquad) continue;
+      for (const sight of sightings) {
+        if (ally.locks.length >= maxLocksOf(ally)) break;
+        const pending = ally.locks.find((entry) => entry.targetId === sight.targetId);
+        if (pending) { pending.doneAt = Math.min(pending.doneAt, sys.time); continue; }
+        if (!lock(sys, ally.id, sight.targetId)) ally.locks[ally.locks.length - 1].doneAt = sys.time;
+      }
     }
   }
 }
