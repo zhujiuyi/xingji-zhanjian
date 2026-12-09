@@ -81,6 +81,29 @@ export function nationUpkeepPerDay(cfg: Pick<NationConfig, 'upkeep'>, planets: n
   return Math.round(planets * cfg.upkeep.perPlanet * (1 + cfg.upkeep.growth * (planets - 1)));
 }
 
+/** 兵力上限（7.2、工程决定 7）：每颗星球“基础 10 + 人口等级 × 10”之和 */
+export function nationForceCap(popLevels: readonly number[]): number {
+  return popLevels.reduce((a, l) => a + 10 + 10 * Math.max(0, l), 0);
+}
+
+/** 兵力配额 / 借用舰队的规模档（9.2、9.7）：按爵位取可用的最高档兵力点；不到最低档为 0 */
+export function nationTierPoints(cfg: Pick<NationConfig, 'quota'>, rank: number): number {
+  let pts = 0;
+  for (const t of cfg.quota.tiers) if (rank >= t.minRank && t.points > pts) pts = t.points;
+  return pts;
+}
+
+/** 贡献雇佣的日租（工程决定 7）：兵力点 × 10 点 / 天，整支舰队不低于 100 点 / 天 */
+export function contributionHirePerDay(cfg: Pick<NationConfig, 'contributionHire'>, strength: number): number {
+  if (strength <= 0) return 0;
+  return Math.max(cfg.contributionHire.minPerDay, Math.round(strength * cfg.contributionHire.perStrengthPerDay));
+}
+
+/** 玩家势力封地贡赋贡献部分的可设范围（9.7：NPC 标准的 0.5～2 倍，四舍五入到整点） */
+export function tributeContributionRange(cfg: Pick<NationConfig, 'tribute'>, standard: number): { min: number; max: number } {
+  return { min: Math.round(standard * cfg.tribute.contributionMult.min), max: Math.round(standard * cfg.tribute.contributionMult.max) };
+}
+
 /** 默认爵位名称（领袖没改过时）：沿用建国前效忠的 NPC 势力的叫法；没有时用玄穹叫法 */
 export function defaultNationRankNames(rankNames: Record<string, string[]>, origin: string | null): string[] {
   const src = (origin && rankNames[origin]) || rankNames.xuanqiong || [];

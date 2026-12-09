@@ -189,6 +189,26 @@ export async function warehouseStack(q: Queryable, corpId: number, hangarDivisio
   return r ? { ...r, id: num(r.id), quantity: num(r.quantity), owner_id: num(r.owner_id), location_id: num(r.location_id) } : null;
 }
 
+/** 势力仓库（玩家势力核心空间站的 factionHangar）里这些种类的物品行，加锁，按编号（M6 任务 6：直辖星球的维持与开发） */
+export async function factionHangarItems(q: Queryable, factionId: number, stationId: number, keys: string[]): Promise<ItemRow[]> {
+  if (!keys.length) return [];
+  const rows = await q.query<ItemRow>(
+    `select * from item where owner_type = 'playerFaction' and owner_id = $1 and location_type = 'factionHangar' and location_id = $2 and type_key = any($3::text[]) order by id for update`,
+    [factionId, stationId, keys],
+  );
+  return rows.map((r) => ({ ...r, id: num(r.id), quantity: num(r.quantity), owner_id: num(r.owner_id), location_id: num(r.location_id) }));
+}
+
+/** 势力仓库里同类、可合并的堆叠（放研究数据用） */
+export async function factionHangarStack(q: Queryable, factionId: number, stationId: number, typeKey: string): Promise<ItemRow | null> {
+  const [r] = await q.query<ItemRow>(
+    `select * from item where owner_type = 'playerFaction' and owner_id = $1 and location_type = 'factionHangar' and location_id = $2 and type_key = $3
+       and packaged = false and bound = false order by id limit 1 for update`,
+    [factionId, stationId, typeKey],
+  );
+  return r ? { ...r, id: num(r.id), quantity: num(r.quantity), owner_id: num(r.owner_id), location_id: num(r.location_id) } : null;
+}
+
 export async function addToStack(q: Queryable, itemId: number, qty: number, at: number): Promise<void> {
   await q.query(`update item set quantity = quantity + $2, updated_at = $3 where id = $1`, [itemId, qty, at]);
 }

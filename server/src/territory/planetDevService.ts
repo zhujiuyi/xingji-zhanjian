@@ -1,9 +1,11 @@
 import { FACTIONS, type FactionKey } from '@xj/shared/config/types';
+import { isPlayerFactionKey } from '@xj/shared/nation/types';
 import { devCapsOf } from '@xj/shared/formulas/territory';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import {
   DEV_DIRECTIONS,
+  type FiefHolderType,
   type DefenseStatsView,
   type DevDirection,
   type DevLevels,
@@ -18,10 +20,11 @@ import { maintenanceDayOf } from '../audit/daily';
 import type { Queryable } from '../db/db';
 import { createItem, ledger, locKey } from '../db/repos/itemRepo';
 import { addBalance, balanceOf, lockWallets } from '../db/repos/walletRepo';
-import type { ItemRow } from '../db/rows';
+import type { ItemRow, LocationType } from '../db/rows';
 import type { GameServer, Reply } from '../game';
 import type { M5Events } from '../services';
 import { skillsOf } from '../skills/index';
+import { controlOf } from './control';
 import type { FiefService } from './fiefService';
 import {
   defenseStatsOf,
@@ -100,6 +103,22 @@ class WarehouseStock {
 }
 
 /**
+ * 星球的经营方（M6 任务 6）：玩家军团直接持有（钱进军团主账户、物资走领地仓库），
+ * 或玩家势力直辖（钱进势力金库、物资走势力核心空间站的势力仓库；没有核心时 stationId 为 null，维持物资按缺货算）。
+ */
+export type DevKeeper = { type: 'corp'; id: number } | { type: 'playerFaction'; id: number; stationId: number | null };
+
+/** 可替换挂接（M6 任务 6 由玩家势力模块接上；默认没有直辖星球、什么都不做） */
+export interface PlanetDevHooks {
+  /** 玩家势力直辖的星球（玩家势力控制、没有封给军团）：势力、势力仓库空间站、星球与取得时刻 */
+  directRule(q: Queryable): Promise<{ factionId: number; stationId: number | null; planets: { planetId: number; acquiredAt: number }[] }[]>;
+  /** 角色能否开发这颗直辖星球（领袖或“军需”职务）：能则返回经营方 */
+  directDeveloper(q: Queryable, charId: number, planetId: number): Promise<Extract<DevKeeper, { type: 'playerFaction' }> | null>;
+  /** 一次税收入账之后（同一事务）：按星球的税收明细（玩家势力封地的游戏币贡赋、直辖税收抵欠款） */
+  afterTax(q: Queryable, keeper: DevKeeper, byPlanet: Map<number, number>): Promise<void>;
+}
+
+/**
  * 星球开发、维持、税收（M5 任务 10；《经济与产业设计》10.1、10.2，工程决定 8、9，拍板 5）。
  * - PlanetDevelop：要 fief.develop；本军团直接持有的星球；同一颗星球同时只建一个方向；物资从领地仓库、游戏币先扣建设分部（3）不足用主账户（1），
  *   开工时一次扣清（物品流水 PLANET_DEV、钱包 S12）；建设时间 × (1 − 4% × 开工人的领地治理等级)；开工后不能取消。
@@ -112,6 +131,12 @@ class WarehouseStock {
  * - 防御：只计算和显示（9.1 × 星球系数），驻守上限给防御预案校验。
  */
 export class PlanetDevService {
+  readonly hooks: PlanetDevHooks = {
+    directRule: async () => [],
+    directDeveloper: async () => null,
+    afterTax: async () => undefined,
+  };
+
   constructor(
     private readonly game: GameServer,
     private readonly fiefs: FiefService,
@@ -163,13 +188,15 @@ export class PlanetDevService {
   /** 玩家军团直接持有的全部星球（含取得时刻）：军团编号 → 星球 */
   async corpPlanets(q: Queryable): Promise<Map<number, { planetId: number; acquiredAt: number }[]>> {
     const out = new Map<number, { planetId: number; acquiredAt: number }[]>();
+    const ctl = controlOf(this.game);
     for (const f of await R.factionsWithCorpFiefs(q)) {
-      if (!(FACTIONS as readonly string[]).includes(f)) continue;
+      if (!(FACTIONS as readonly string[]).includes(f) && !isPlayerFactionKey(f)) continue;
       const idx = await this.fiefs.indexOfFaction(q, f as FactionKey);
       for (const row of idx.rows) {
         if (row.holder_type !== 'corp') continue;
         const list = out.get(row.holder_id!) ?? [];
-        for (const pid of idx.directPlanetIds(row)) list.push({ planetId: pid, acquiredAt: row.acquired_at ?? 0 });
+        // 只算当前控制者仍是封地所属势力的星球（被攻占的星球不再给原领主发税、扣维持）
+        for (const pid of idx.directPlanetIds(row)) if (ctl.planetController(pid) === f) list.push({ planetId: pid, acquiredAt: row.acquired_at ?? 0 });
         out.set(row.holder_id!, list);
       }
     }
@@ -287,12 +314,16 @@ export class PlanetDevService {
       if (!Number.isSafeInteger(planetId) || !this.map.planets[planetId]) bail('INVALID_INPUT', { field: 'planetId' });
       if (!isDir(p?.direction)) bail('INVALID_INPUT', { field: 'direction' });
       const dir = p.direction as DevDirection;
-      const ctx = await this.fiefs.corpCtx(q, charId);
-      if (!ctx) bail('INVALID_INPUT', { reason: 'noCorp' });
-      const corpId = ctx!.corp.id;
-      if (!ctx!.perms.has('fief.develop')) bail('NO_PERMISSION', { permission: 'fief.develop' });
-      const dh = await this.fiefs.directHolderOfPlanet(q, planetId);
-      if (!dh || dh.holder.type !== 'corp' || dh.holder.id !== corpId) bail('INVALID_INPUT', { field: 'planetId', reason: 'notHeld' });
+      // 玩家势力直辖的星球：领袖或“军需”开工（M6 任务 6）；否则按军团直接持有校验
+      let keeper: DevKeeper | null = await this.hooks.directDeveloper(q, charId, planetId);
+      if (!keeper) {
+        const ctx = await this.fiefs.corpCtx(q, charId);
+        if (!ctx) bail('INVALID_INPUT', { reason: 'noCorp' });
+        if (!ctx!.perms.has('fief.develop')) bail('NO_PERMISSION', { permission: 'fief.develop' });
+        const dh = await this.fiefs.directHolderOfPlanet(q, planetId);
+        if (!dh || dh.holder.type !== 'corp' || dh.holder.id !== ctx!.corp.id) bail('INVALID_INPUT', { field: 'planetId', reason: 'notHeld' });
+        keeper = { type: 'corp', id: ctx!.corp.id };
+      }
 
       // 投入：方向专用高级品 + 中级品任选（合计 = midQty）+ 游戏币
       const { state } = await this.lockForStart(q, planetId, dir);
@@ -309,33 +340,32 @@ export class PlanetDevService {
       }
       if (midSum !== row.midQty) bail('INVALID_INPUT', { field: 'midItems', reason: 'total', need: row.midQty, got: midSum });
 
-      const wh = await this.fiefs.warehouseOf(q, corpId);
-      if (!wh) bail('INVALID_INPUT', { reason: 'noWarehouse' });
+      const items = await this.keeperItems(q, keeper, Object.keys(need));
+      if (!items) bail('INVALID_INPUT', { reason: 'noWarehouse' });
 
-      // 游戏币：建设分部（3）优先，不足用主账户（1）
-      await lockWallets(q, [
-        { ownerType: 'corp', ownerId: corpId, division: 1 },
-        { ownerType: 'corp', ownerId: corpId, division: 3 },
-      ]);
-      const b3 = Number(await balanceOf(q, 'corp', corpId, 3));
-      const b1 = Number(await balanceOf(q, 'corp', corpId, 1));
+      // 游戏币：军团建设分部（3）优先、不足用主账户（1）；玩家势力用金库
+      const owner = keeper.type === 'corp' ? 'corp' : 'playerFaction';
+      const kid = keeper.id;
+      await lockWallets(q, keeper.type === 'corp' ? [{ ownerType: 'corp', ownerId: kid, division: 1 }, { ownerType: 'corp', ownerId: kid, division: 3 }] : [{ ownerType: owner, ownerId: kid, division: 1 }]);
+      const b3 = keeper.type === 'corp' ? Number(await balanceOf(q, 'corp', kid, 3)) : 0;
+      const b1 = Number(await balanceOf(q, owner, kid, 1));
       if (b3 + b1 < row.coins) bail('NOT_ENOUGH_MONEY', { need: row.coins, have: b3 + b1 });
 
-      const stock = new WarehouseStock(await R.warehouseItems(q, wh!.hangarDivisionId, Object.keys(need)));
+      const stock = new WarehouseStock(items!);
       for (const [k, n] of Object.entries(need)) if (stock.have(k) < n) bail('INVALID_INPUT', { reason: 'notEnough', key: k, need: n, have: stock.have(k) });
 
       const now = this.game.now();
       const buildS = devBuildTimeS(this.pd, target, await this.governanceOf(q, charId));
-      const id = await R.insertProject(q, { planetId, direction: dir, targetLevel: target, holder: { type: 'corp', id: corpId }, startedBy: charId, startedAt: now, endsAt: now + buildS * 1000 });
+      const id = await R.insertProject(q, { planetId, direction: dir, targetLevel: target, holder: { type: keeper.type as FiefHolderType, id: kid }, startedBy: charId, startedAt: now, endsAt: now + buildS * 1000 });
       const ref = { type: 'planetDev', id };
       stock.takeAll(need);
       await stock.flush(this.game, q, 'PLANET_DEV', ref);
       const from3 = Math.min(b3, row.coins);
-      if (from3 > 0 && (await addBalance(q, 'corp', corpId, -from3, 'S12', ref, now, 3)) == null) bail('NOT_ENOUGH_MONEY');
-      if (row.coins - from3 > 0 && (await addBalance(q, 'corp', corpId, -(row.coins - from3), 'S12', ref, now, 1)) == null) bail('NOT_ENOUGH_MONEY');
+      if (from3 > 0 && (await addBalance(q, 'corp', kid, -from3, 'S12', ref, now, 3)) == null) bail('NOT_ENOUGH_MONEY');
+      if (row.coins - from3 > 0 && (await addBalance(q, owner, kid, -(row.coins - from3), 'S12', ref, now, 1)) == null) bail('NOT_ENOUGH_MONEY');
       await R.setProjectCost(q, id, row.coins, need);
 
-      const change: PlanetDevChange = { event: { planetId, direction: dir, level: state.levels[dir], reason: 'started' }, corpIds: [corpId] };
+      const change: PlanetDevChange = { event: { planetId, direction: dir, level: state.levels[dir], reason: 'started' }, corpIds: keeper.type === 'corp' ? [kid] : [] };
       after(() => {
         this.publish([change]);
         this.game.push(charId, ['corp', 'territory']);
@@ -445,29 +475,38 @@ export class PlanetDevService {
   async settleTax(now: number): Promise<number> {
     await this.fiefs.ensureInitialized();
     const nowH = floorHour(now);
-    const corps = await this.corpPlanets(this.game.db);
     let total = 0;
-    for (const [corpId, planets] of corps) {
-      const acq = new Map(planets.map((x) => [x.planetId, x.acquiredAt]));
-      const amount = await this.game.db.tx(async (q) => {
-        await lockWallets(q, [{ ownerType: 'corp', ownerId: corpId, division: 1 }]);
-        const states = await R.devStates(q, [...acq.keys()], true);
-        let sum = 0;
-        const moved: number[] = [];
-        for (const s of states) {
-          const start = Math.max(s.tax_settled_at, ceilHour(acq.get(s.planet_id) ?? 0));
-          if (nowH <= start) continue;
-          const perDay = s.short.pop > 0 ? 0 : popTaxPerDay(this.pd, s.levels.pop);
-          sum += taxForHours(perDay, start, nowH);
-          moved.push(s.planet_id);
-        }
-        await R.setTaxSettledAt(q, moved, nowH);
-        if (sum > 0) await addBalance(q, 'corp', corpId, sum, 'F07', { type: 'planetTax', id: nowH / HOUR_MS }, now, 1);
-        return sum;
-      });
-      total += amount;
-    }
+    for (const [corpId, planets] of await this.corpPlanets(this.game.db)) total += await this.taxOne({ type: 'corp', id: corpId }, planets, nowH, now);
+    for (const d of await this.hooks.directRule(this.game.db)) total += await this.taxOne({ type: 'playerFaction', id: d.factionId, stationId: d.stationId }, d.planets, nowH, now);
     return total;
+  }
+
+  /** 一个经营方的税收结算（一个事务）：合并一条 F07 进军团主账户或势力金库，再交给 hooks.afterTax */
+  private async taxOne(keeper: DevKeeper, planets: { planetId: number; acquiredAt: number }[], nowH: number, now: number): Promise<number> {
+    const owner = keeper.type === 'corp' ? 'corp' : 'playerFaction';
+    return this.game.db.tx(async (q) => {
+      await lockWallets(q, [{ ownerType: owner, ownerId: keeper.id, division: 1 }]);
+      const acq = new Map(planets.map((x) => [x.planetId, x.acquiredAt]));
+      const states = await R.devStates(q, [...acq.keys()], true);
+      let sum = 0;
+      const moved: number[] = [];
+      const byPlanet = new Map<number, number>();
+      for (const s of states) {
+        const start = Math.max(s.tax_settled_at, ceilHour(acq.get(s.planet_id) ?? 0));
+        if (nowH <= start) continue;
+        const perDay = s.short.pop > 0 ? 0 : popTaxPerDay(this.pd, s.levels.pop);
+        const t = taxForHours(perDay, start, nowH);
+        sum += t;
+        if (t > 0) byPlanet.set(s.planet_id, t);
+        moved.push(s.planet_id);
+      }
+      await R.setTaxSettledAt(q, moved, nowH);
+      if (sum > 0) {
+        await addBalance(q, owner, keeper.id, sum, 'F07', { type: 'planetTax', id: nowH / HOUR_MS }, now, 1);
+        await this.hooks.afterTax(q, keeper, byPlanet);
+      }
+      return sum;
+    });
   }
 
   // ———————————————— 每日维护：维持、缺货降级、科研数据 ————————————————
@@ -481,64 +520,95 @@ export class PlanetDevService {
     await this.fiefs.ensureInitialized();
     const now = this.game.now();
     const corps = await this.corpPlanets(this.game.db);
+    const direct = await this.hooks.directRule(this.game.db);
     const all: PlanetDevChange[] = [];
-    const upkeepKeys = [...new Set(DEV_DIRECTIONS.flatMap((d) => Object.keys(this.pd.upkeepPerLevel[d])))];
-    for (const [corpId, planets] of corps) {
-      const changes = await this.game.db.tx(async (q) => {
-        const acq = new Map(planets.map((x) => [x.planetId, x.acquiredAt]));
-        const states = await R.devStates(q, [...acq.keys()], true);
-        const wh = await this.fiefs.warehouseOf(q, corpId);
-        const stock = new WarehouseStock(wh ? await R.warehouseItems(q, wh.hangarDivisionId, upkeepKeys) : []);
-        const out: PlanetDevChange[] = [];
-        let data = 0;
-        for (const s of states) {
-          const acqDay = maintenanceDayOf(acq.get(s.planet_id) ?? 0);
-          let from = s.upkeep_day ?? -Infinity;
-          if (from < acqDay) {
-            // 新取得（或重新取得）：从取得那天起算，上一任留下的缺货天数清零
-            from = acqDay;
-            s.short = { pop: 0, ind: 0, res: 0, def: 0 };
-          }
-          const days = Math.min(day - from, MAX_CATCHUP_DAYS);
-          if (days <= 0) continue;
-          for (let i = 0; i < days; i++) {
-            for (const d of DEV_DIRECTIONS) {
-              const lvl = s.levels[d];
-              if (lvl <= 0) {
-                s.short[d] = 0;
-                continue;
-              }
-              if (wh && stock.takeAll(upkeepOf(this.pd, d, lvl))) {
-                s.short[d] = 0;
-                continue;
-              }
-              s.short[d]++;
-              if (s.short[d] >= this.pd.shortageDemoteDays) {
-                s.levels[d] = lvl - 1;
-                s.short[d] = 0;
-                out.push({ event: { planetId: s.planet_id, direction: d, level: lvl - 1, reason: 'demoted' }, corpIds: [corpId] });
-              }
-            }
-            if (wh && s.short.res === 0) data += s.levels.res * this.pd.research.dataPerLevelPerDay;
-          }
-          s.upkeep_day = day;
-          s.research_day = day;
-          await R.saveDevState(q, s, now);
-        }
-        if (wh) {
-          await stock.flush(this.game, q, 'UPKEEP', { type: 'planetUpkeep', id: day });
-          if (data > 0) await this.putIntoWarehouse(q, corpId, wh.hangarDivisionId, this.pd.research.dataItem, data, now, day);
-        }
-        return out;
-      });
-      all.push(...changes);
-    }
-    const keep = [...corps.values()].flatMap((l) => l.map((x) => x.planetId));
+    for (const [corpId, planets] of corps) all.push(...(await this.upkeepOne({ type: 'corp', id: corpId }, planets, day, now)));
+    for (const d of direct) all.push(...(await this.upkeepOne({ type: 'playerFaction', id: d.factionId, stationId: d.stationId }, d.planets, day, now)));
+    const keep = [...[...corps.values()].flatMap((l) => l.map((x) => x.planetId)), ...direct.flatMap((d) => d.planets.map((x) => x.planetId))];
     await this.game.db.tx((q) => R.clearShortsExcept(q, keep, now));
     if (all.length) this.publish(all);
     // 维持扣减、缺货天数变化：给持有星球的军团刷新开发页
     for (const [corpId, planets] of corps) if (planets.length) this.fiefs.pushCorp(corpId, ['planetDev']);
     return all;
+  }
+
+  /** 经营方仓库里这些种类的物品（加锁）：军团领地仓库 / 势力仓库；没有仓库为 null */
+  private async keeperItems(q: Queryable, keeper: DevKeeper, keys: string[]): Promise<ItemRow[] | null> {
+    if (keeper.type === 'corp') {
+      const wh = await this.fiefs.warehouseOf(q, keeper.id);
+      return wh ? R.warehouseItems(q, wh.hangarDivisionId, keys) : null;
+    }
+    return keeper.stationId != null ? R.factionHangarItems(q, keeper.id, keeper.stationId, keys) : null;
+  }
+
+  /** 一个经营方的每日维持与科研（一个事务；见 settleDaily） */
+  private async upkeepOne(keeper: DevKeeper, planets: { planetId: number; acquiredAt: number }[], day: number, now: number): Promise<PlanetDevChange[]> {
+    const upkeepKeys = [...new Set(DEV_DIRECTIONS.flatMap((d) => Object.keys(this.pd.upkeepPerLevel[d])))];
+    const corpIds = keeper.type === 'corp' ? [keeper.id] : [];
+    return this.game.db.tx(async (q) => {
+      const acq = new Map(planets.map((x) => [x.planetId, x.acquiredAt]));
+      const states = await R.devStates(q, [...acq.keys()], true);
+      const items = await this.keeperItems(q, keeper, upkeepKeys);
+      const wh = items != null;
+      const stock = new WarehouseStock(items ?? []);
+      const out: PlanetDevChange[] = [];
+      let data = 0;
+      for (const s of states) {
+        const acqDay = maintenanceDayOf(acq.get(s.planet_id) ?? 0);
+        let from = s.upkeep_day ?? -Infinity;
+        if (from < acqDay) {
+          // 新取得（或重新取得）：从取得那天起算，上一任留下的缺货天数清零
+          from = acqDay;
+          s.short = { pop: 0, ind: 0, res: 0, def: 0 };
+        }
+        const days = Math.min(day - from, MAX_CATCHUP_DAYS);
+        if (days <= 0) continue;
+        for (let i = 0; i < days; i++) {
+          for (const d of DEV_DIRECTIONS) {
+            const lvl = s.levels[d];
+            if (lvl <= 0) {
+              s.short[d] = 0;
+              continue;
+            }
+            if (wh && stock.takeAll(upkeepOf(this.pd, d, lvl))) {
+              s.short[d] = 0;
+              continue;
+            }
+            s.short[d]++;
+            if (s.short[d] >= this.pd.shortageDemoteDays) {
+              s.levels[d] = lvl - 1;
+              s.short[d] = 0;
+              out.push({ event: { planetId: s.planet_id, direction: d, level: lvl - 1, reason: 'demoted' }, corpIds });
+            }
+          }
+          if (wh && s.short.res === 0) data += s.levels.res * this.pd.research.dataPerLevelPerDay;
+        }
+        s.upkeep_day = day;
+        s.research_day = day;
+        await R.saveDevState(q, s, now);
+      }
+      if (wh) {
+        await stock.flush(this.game, q, 'UPKEEP', { type: 'planetUpkeep', id: day });
+        if (data > 0) {
+          if (keeper.type === 'corp') {
+            const w = (await this.fiefs.warehouseOf(q, keeper.id))!;
+            await this.putIntoWarehouse(q, keeper.id, w.hangarDivisionId, this.pd.research.dataItem, data, now, day);
+          } else await this.putIntoFactionHangar(q, keeper.id, keeper.stationId!, this.pd.research.dataItem, data, now, day);
+        }
+      }
+      return out;
+    });
+  }
+
+  /** 放进势力仓库（合并到同类堆叠；物品流水 PLANET_DEV） */
+  private async putIntoFactionHangar(q: Queryable, factionId: number, stationId: number, typeKey: string, qty: number, at: number, day: number): Promise<void> {
+    const same = await R.factionHangarStack(q, factionId, stationId, typeKey);
+    if (same) {
+      await R.addToStack(q, same.id, qty, at);
+      await ledger(q, { itemId: same.id, typeKey, delta: qty, ownerId: factionId, to: locKey('factionHangar', stationId), code: 'PLANET_DEV', refType: 'planetResearch', refId: day, at });
+      return;
+    }
+    await createItem(q, { typeKey, quantity: qty, ownerId: factionId, ownerType: 'playerFaction', locationType: 'factionHangar' as LocationType, locationId: stationId }, 'PLANET_DEV', at);
   }
 
   /** 放进领地仓库（合并到同类堆叠；物品流水 PLANET_DEV） */

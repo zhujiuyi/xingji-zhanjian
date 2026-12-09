@@ -54,6 +54,8 @@ export interface FactionRole {
   posts: string[];
   /** 所在军团（属于该玩家势力时）的权限 */
   corpPerms: Set<CorpPermission>;
+  /** 所在军团（属于该玩家势力时；M6 任务 6 配额招募用） */
+  corpId: number | null;
 }
 
 /**
@@ -67,13 +69,17 @@ export async function factionRoleOf(game: GameServer, q: Queryable, charId: numb
   const pf = await playerFactionById(q, fid);
   if (!pf || pf.status !== 'active') return null;
   let corpPerms = new Set<CorpPermission>();
+  let corpId: number | null = null;
   try {
     const ctx = await territoryOf(game).fiefs.corpCtx(q, charId);
-    if (ctx && ctx.corp.faction_key === playerFactionKey(fid)) corpPerms = ctx.perms;
+    if (ctx && ctx.corp.faction_key === playerFactionKey(fid)) {
+      corpPerms = ctx.perms;
+      corpId = ctx.corp.id;
+    }
   } catch {
     // 领地模块没有登记（只登记 M3 模块的测试）：不计军团权限
   }
-  return { factionId: fid, leader: pf.leader_id === charId, posts: await postsOf(q, fid, charId), corpPerms };
+  return { factionId: fid, leader: pf.leader_id === charId, posts: await postsOf(q, fid, charId), corpPerms, corpId };
 }
 
 /** 能管理势力舰队（补给仓库、俘虏处置）：领袖、军务、军需，或所在军团有 fleet.command / fleet.build */
@@ -359,6 +365,7 @@ export class SupplyService {
    * 每日军饷（工程决定 7；每个玩家势力每天一次，按 player_faction.wage_day 幂等）：
    * 合计各势力舰队的（船体 + 装配包）基准价 × 0.2% × 规模系数，从金库扣（S09）；不足先扣到 0、差额记进欠款，
    * 舰队欠饷天数 +1（付清则清零），按天数设士气，满 7 天解散。返回解散的舰队数。
+   * 配额舰队（quota_corp_id，M6 任务 6）由该附庸军团主账户付；军团付不起只影响它自己的配额舰队，不记势力欠款。
    */
   async settleWages(day: number): Promise<number> {
     let disbanded = 0;
@@ -369,36 +376,46 @@ export class SupplyService {
         const pf = await playerFactionById(q, pf0.id, true);
         if (!pf || pf.status !== 'active' || (pf.wage_day != null && pf.wage_day >= day)) return 0;
         const now = this.game.now();
-        const fleets = await fleetsOfOwner(q, 'playerFaction', -pf.id);
-        const squads = await squadronsOf(
-          q,
-          fleets.map((f) => f.id),
-        );
-        const total = wagesPerDayOf(this.baseValueOf(squads), this.planetsOf(pf.id), this.game.pack.nation.wages);
-        let paid = 0;
-        if (total > 0) {
-          await lockWallets(q, [{ ownerType: 'playerFaction', ownerId: pf.id }]);
-          paid = Math.min(total, await balanceOf(q, 'playerFaction', pf.id));
-          if (paid > 0) await addBalance(q, 'playerFaction', pf.id, -paid, 'S09', { type: 'wages', id: pf.id }, now);
-        }
-        const short = total - paid;
-        await setWageDay(q, pf.id, day, short, now);
+        const all = await fleetsOfOwner(q, 'playerFaction', -pf.id);
+        // 势力直属舰队一组（金库付），各配额军团一组（军团主账户付）
+        const groups = new Map<number | null, SupplyFleetRow[]>();
+        for (const f of all) groups.set(f.quota_corp_id, [...(groups.get(f.quota_corp_id) ?? []), f]);
+        if (!groups.has(null)) groups.set(null, []);
         let gone = 0;
-        for (const f of fleets) {
-          const unpaid = short > 0 ? f.unpaid_days + 1 : 0;
-          const m = moraleOfUnpaid(unpaid, this.game.pack.nation.arrears);
-          if (m === 'disband') {
-            await deleteFleet(q, f.id);
-            await this.notifyOwner(q, fx, f, 'fleetLost', '舰队欠饷解散', `舰队「${f.name}」连续欠饷 ${unpaid} 天，已解散`);
-            fx.after(() => void this.game.events.emit('fleetChanged', { ownerId: f.owner_id, fleetId: f.id }));
-            gone++;
-            continue;
+        let treasuryShort = 0;
+        for (const [corpId, fleets] of groups) {
+          const squads = await squadronsOf(
+            q,
+            fleets.map((f) => f.id),
+          );
+          const total = wagesPerDayOf(this.baseValueOf(squads), this.planetsOf(pf.id), this.game.pack.nation.wages);
+          const payer = corpId == null ? { ownerType: 'playerFaction', ownerId: pf.id } : { ownerType: 'corp', ownerId: corpId };
+          let paid = 0;
+          if (total > 0) {
+            await lockWallets(q, [payer]);
+            paid = Math.min(total, await balanceOf(q, payer.ownerType, payer.ownerId));
+            if (paid > 0) await addBalance(q, payer.ownerType, payer.ownerId, -paid, 'S09', { type: 'wages', id: pf.id }, now);
           }
-          if (unpaid !== f.unpaid_days || m !== f.morale) await updateSupplyState(q, f.id, { unpaid_days: unpaid, morale: m }, now);
+          const short = total - paid;
+          if (corpId == null) treasuryShort = short;
+          for (const f of fleets) {
+            const unpaid = short > 0 ? f.unpaid_days + 1 : 0;
+            const m = moraleOfUnpaid(unpaid, this.game.pack.nation.arrears);
+            if (m === 'disband') {
+              await deleteFleet(q, f.id);
+              await this.notifyOwner(q, fx, f, 'fleetLost', '舰队欠饷解散', `舰队「${f.name}」连续欠饷 ${unpaid} 天，已解散`);
+              fx.after(() => void this.game.events.emit('fleetChanged', { ownerId: f.owner_id, fleetId: f.id }));
+              gone++;
+              continue;
+            }
+            if (unpaid !== f.unpaid_days || m !== f.morale) await updateSupplyState(q, f.id, { unpaid_days: unpaid, morale: m }, now);
+          }
+          if (short > 0 && fleets.length) {
+            const who = corpId == null ? '势力金库' : '本军团主账户';
+            await this.notifyOwner(q, fx, { owner_type: 'playerFaction', owner_id: -pf.id, id: fleets[0].id, system_id: fleets[0].system_id }, 'fundsLow', '军饷不足', `${who}不足以支付今日军饷，欠 ${short.toLocaleString()} 币，部队士气下降`);
+          }
         }
-        if (short > 0 && fleets.length) {
-          await this.notifyOwner(q, fx, { owner_type: 'playerFaction', owner_id: -pf.id, id: fleets[0].id, system_id: fleets[0].system_id }, 'fundsLow', '军饷不足', `势力金库不足以支付今日军饷，欠 ${short.toLocaleString()} 币，部队士气下降`);
-        }
+        await setWageDay(q, pf.id, day, treasuryShort, now);
         return gone;
       });
       fx.flush(this.game);

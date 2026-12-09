@@ -269,6 +269,8 @@ export interface FleetRecruitPayload {
   count: number;
   fleetId?: number | null;
   name?: string;
+  /** M6 任务 6：新建舰队的日租用游戏币（缺省）还是用可用贡献（贡献雇佣，10 点 / 兵力点 / 天）；加进已有舰队时沿用该舰队的方式 */
+  payWith?: 'coins' | 'contribution';
 }
 
 /** FleetDismiss：解雇整支舰队，或某个中队里的若干艘（不退租金）。 */
@@ -491,6 +493,8 @@ export interface ShipyardRecruitRequest {
   count: number;
   /** 招进哪支势力舰队；缺省新建 */
   fleetId?: number;
+  /** M6 任务 6：用本军团的兵力配额招募（招募费与装配包从本军团主账户扣，舰队记为该军团的配额舰队，军饷由该军团付） */
+  quota?: boolean;
 }
 export interface ShipyardJobView {
   id: number;

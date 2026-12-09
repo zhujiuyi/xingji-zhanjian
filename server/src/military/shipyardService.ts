@@ -13,7 +13,7 @@ import type { GameServer } from '../game';
 import { controlOf } from '../territory/index';
 import { insertSquadron, squadronsOf, updateSquadron } from './fleetRepo';
 import { poolOf } from './fleetService';
-import { countFleetsOfOwner, finishJob, insertFactionFleet, insertJob, jobById, jobsDue, pendingJobsOf, type RecruitJobRow } from './shipyardRepo';
+import { countFleetsOfOwner, finishJob, insertFactionFleet, insertJob, jobById, jobsDue, pendingJobsOf, setQuotaCorp, type RecruitJobRow } from './shipyardRepo';
 import { depotStacks, fleetsOfOwner, hangarStacks, playerFactionById, structureById, supplyFleetById } from './supplyRepo';
 import { factionRoleOf, type FactionRole, type SupplyService } from './supplyService';
 
@@ -37,10 +37,11 @@ export const canRecruit = (r: FactionRole | null): boolean => !!r && (r.leader |
  */
 export class ShipyardService {
   /**
-   * 可替换钩子：玩家势力的兵力上限（7.2，任务 6 提供）；返回 null = 不校验。
-   * 已用 = 势力舰队兵力点 + 进行中的招募。
+   * 可替换钩子：玩家势力的兵力上限与已用（7.2，任务 6 提供）；返回 null = 不校验。
+   * quotaCorpId = null：势力直属招募（上限 = 兵力上限 − 分出的配额，已用 = 直属舰队 + 进行中的直属招募）；
+   * 否则是该附庸军团的配额招募（上限 = 它的配额，已用 = 它的配额舰队 + 进行中的配额招募）。
    */
-  forceCapOf: (q: Queryable, factionId: number) => Promise<number | null> = async () => null;
+  forceLimitOf: (q: Queryable, factionId: number, quotaCorpId: number | null) => Promise<{ cap: number; used: number } | null> = async () => null;
 
   constructor(
     private readonly game: GameServer,
@@ -80,9 +81,10 @@ export class ShipyardService {
   }
 
   /** 从势力仓库、再从个人机库取 count 艘打包船体（RECRUIT 流水，去向 recruit:<作业号>） */
-  private async takeHulls(q: Queryable, factionId: number, charId: number, stationId: number, typeKey: string, count: number, jobId: number): Promise<void> {
+  private async takeHulls(q: Queryable, factionId: number, charId: number, stationId: number, typeKey: string, count: number, jobId: number, useDepot = true): Promise<void> {
     const stacks: ItemRow[] = [
-      ...(await depotStacks(q, factionId, stationId, typeKey)).filter((it) => it.packaged),
+      // 配额招募（任务 6）不动势力仓库，只用下单人自己的船体
+      ...(useDepot ? (await depotStacks(q, factionId, stationId, typeKey)).filter((it) => it.packaged) : []),
       ...(await hangarStacks(q, charId, stationId, typeKey, true)),
     ];
     const have = stacks.reduce((n, it) => n + Number(it.quantity), 0);
@@ -110,32 +112,28 @@ export class ShipyardService {
         const now = this.game.now();
         const role = await factionRoleOf(this.game, q, charId);
         if (!role) bail('NO_PERMISSION', { reason: 'notMember' });
-        if (!canRecruit(role)) bail('NO_PERMISSION', { permission: 'fleet.build' });
+        // 配额招募（任务 6）：本军团有 fleet.build，钱从本军团主账户出；否则是势力直属招募
+        const quotaCorp = p.quota ? role!.corpId : null;
+        if (p.quota ? quotaCorp == null || !role!.corpPerms.has('fleet.build') : !canRecruit(role)) bail('NO_PERMISSION', { permission: 'fleet.build' });
         const fid = role!.factionId;
         const pf = await playerFactionById(q, fid, true);
         if (!pf || pf.status !== 'active') bail('NO_PERMISSION', { reason: 'notMember' });
         const systemId = await this.checkStation(q, p.stationId, fid);
         if (p.fleetId != null) {
           const f = await supplyFleetById(q, p.fleetId);
-          if (!f || f.owner_type !== 'playerFaction' || f.owner_id !== -fid || f.station_id !== p.stationId) bail('INVALID_INPUT', { field: 'fleetId' });
+          if (!f || f.owner_type !== 'playerFaction' || f.owner_id !== -fid || f.station_id !== p.stationId || f.quota_corp_id !== quotaCorp) bail('INVALID_INPUT', { field: 'fleetId' });
         }
         // 兵力上限（任务 6 的钩子；null = 不校验）
-        const cap = await this.forceCapOf(q, fid);
-        if (cap != null) {
-          const fleets = await fleetsOfOwner(q, 'playerFaction', -fid);
-          const squads = await squadronsOf(
-            q,
-            fleets.map((f) => f.id),
-          );
-          const str = (key: string, n: number) => strengthOf(this.game.pack.ships[key]?.class ?? 'frigate') * n;
-          const used = squads.reduce((n, s) => n + str(s.type_key, s.count), 0) + (await pendingJobsOf(q, fid)).reduce((n, j) => n + str(j.type_key, j.count), 0);
-          const add = str(p.typeKey, p.count);
-          if (used + add > cap) bail('INVALID_INPUT', { reason: 'forceCap', used, add, cap });
+        const lim = await this.forceLimitOf(q, fid, quotaCorp);
+        if (lim) {
+          const add = strengthOf(this.game.pack.ships[p.typeKey]?.class ?? 'frigate') * p.count;
+          if (lim.used + add > lim.cap) bail('INVALID_INPUT', { reason: 'forceCap', used: lim.used, add, cap: lim.cap });
         }
         const fee = recruitFeeOf(ship.basePrice, this.k.feeRate) * p.count;
         const packCost = npcPackPriceOf(ship.basePrice) * p.count;
-        await lockWallets(q, [{ ownerType: 'playerFaction', ownerId: fid }]);
-        const bal = await balanceOf(q, 'playerFaction', fid);
+        const payer = quotaCorp != null ? { ownerType: 'corp', ownerId: quotaCorp } : { ownerType: 'playerFaction', ownerId: fid };
+        await lockWallets(q, [payer]);
+        const bal = await balanceOf(q, payer.ownerType, payer.ownerId);
         if (bal < fee + packCost) bail('NOT_ENOUGH_MONEY', { need: fee + packCost, have: bal });
         const buildS = this.game.pack.recipes[p.typeKey]?.timeS ?? DEFAULT_BUILD_S;
         const job = await insertJob(q, {
@@ -150,10 +148,11 @@ export class ShipyardService {
           orderedBy: charId,
           at: now,
           endsAt: now + recruitTimeSOf(buildS, p.count, this.k.timeRatio) * 1000,
+          quotaCorpId: quotaCorp,
         });
-        await this.takeHulls(q, fid, charId, p.stationId, p.typeKey, p.count, job.id);
-        if (fee > 0) await addBalance(q, 'playerFaction', fid, -fee, 'S09', { type: 'recruit', id: job.id }, now);
-        if (packCost > 0) await addBalance(q, 'playerFaction', fid, -packCost, 'S09', { type: 'recruitPack', id: job.id }, now);
+        await this.takeHulls(q, fid, charId, p.stationId, p.typeKey, p.count, job.id, quotaCorp == null);
+        if (fee > 0) await addBalance(q, payer.ownerType, payer.ownerId, -fee, 'S09', { type: 'recruit', id: job.id }, now);
+        if (packCost > 0) await addBalance(q, payer.ownerType, payer.ownerId, -packCost, 'S09', { type: 'recruitPack', id: job.id }, now);
         fx.push(charId, 'inventory', 'military');
         return this.jobView(job);
       });
@@ -176,11 +175,12 @@ export class ShipyardService {
         let fleetId: number | null = null;
         if (j.fleet_id != null) {
           const f = await supplyFleetById(q, j.fleet_id, true);
-          if (f && f.owner_type === 'playerFaction' && f.owner_id === -j.faction_id && f.station_id === j.station_id) fleetId = f.id;
+          if (f && f.owner_type === 'playerFaction' && f.owner_id === -j.faction_id && f.station_id === j.station_id && f.quota_corp_id === j.quota_corp_id) fleetId = f.id;
         }
         if (fleetId == null) {
           const n = (await countFleetsOfOwner(q, 'playerFaction', -j.faction_id)) + 1;
           fleetId = await insertFactionFleet(q, { factionId: j.faction_id, name: `势力第 ${n} 舰队`, systemId: j.system_id, stationId: j.station_id, at: now });
+          if (j.quota_corp_id != null) await setQuotaCorp(q, fleetId, j.quota_corp_id, now);
         }
         await this.addShips(q, fleetId, j.type_key, j.count, now);
         await finishJob(q, j.id, fleetId, now);

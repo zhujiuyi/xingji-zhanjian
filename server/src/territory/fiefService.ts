@@ -4,7 +4,7 @@ import { CORP_PERMISSIONS, type CorpPermission } from '@xj/shared/corp/types';
 import type { RankLevel } from '@xj/shared/faction/types';
 import { DAY_MS, WEEK_MS, weekStartOf } from '@xj/shared/formulas/faction';
 import { coreDistances, devCapsOf, devTotal, fiefEquiv, holdingCapOf, nthMultiplier } from '@xj/shared/formulas/territory';
-import { isNpcFactionKey } from '@xj/shared/nation/types';
+import { isNpcFactionKey, playerFactionIdOf } from '@xj/shared/nation/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type {
@@ -45,7 +45,7 @@ export type FiefChange = M5Events['fiefChanged'];
 /** 失去封地的原因（releaseFief） */
 export type FiefReleaseReason = 'revoked' | 'returned' | 'corpDissolved' | 'gm';
 /** 取得封地的原因（assignFief） */
-export type FiefAssignReason = 'auction' | 'gm';
+export type FiefAssignReason = 'auction' | 'gm' | 'enfeoff';
 
 const sameHolder = (a: { holder_type: string | null; holder_id: number | null }, b: { holder_type: string | null; holder_id: number | null }) =>
   a.holder_type != null && a.holder_type === b.holder_type && a.holder_id === b.holder_id;
@@ -404,8 +404,13 @@ export class FiefService {
       out.set(lordKey('corp', c.id, c.faction_key), { type: 'corp', id: c.id, name: c.name, ticker: c.ticker, faction: c.faction_key, rank: rank >= 0 ? (rank as RankLevel) : undefined });
     }
     for (const n of await R.noblesByIds(q, nobleIds)) out.set(lordKey('noble', n.id, n.faction_key), { type: 'noble', id: n.id, name: n.name, faction: n.faction_key, rank: n.rank as RankLevel });
+    // 玩家势力的名字（M6：势力键 pf:<编号>）
+    const pfNames = await R.playerFactionNames(q, keys.filter((k) => k.type === 'faction').map((k) => playerFactionIdOf(k.faction)).filter((x): x is number => x != null));
     for (const k of keys) {
-      if (k.type === 'faction') out.set(lordKey('faction', 0, k.faction), { type: 'faction', id: 0, name: FACTION_NAME[k.faction], faction: k.faction });
+      if (k.type === 'faction') {
+        const pid = playerFactionIdOf(k.faction);
+        out.set(lordKey('faction', 0, k.faction), { type: 'faction', id: 0, name: pid != null ? (pfNames.get(pid) ?? `势力 #${pid}`) : FACTION_NAME[k.faction], faction: k.faction });
+      }
       else if (!out.has(lordKey(k.type, k.id, k.faction))) out.set(lordKey(k.type, k.id, k.faction), { type: k.type, id: k.id, name: k.type === 'corp' ? `军团 #${k.id}` : `贵族 #${k.id}`, faction: k.faction });
     }
     return out;

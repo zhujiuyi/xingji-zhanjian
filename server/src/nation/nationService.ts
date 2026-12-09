@@ -28,6 +28,7 @@ import { controlOf } from '../territory/control';
 import { playerStationsOf } from '../universe/playerStations';
 import { warOf } from '../war/index';
 import { territoryOf, type FiefChange } from '../territory/index';
+import { quotasOf } from './fiefRepo';
 import * as FR from './foundingRepo';
 import * as R from './nationServiceRepo';
 import { insertTreasuryLog } from './treasuryRepo';
@@ -35,6 +36,10 @@ import type { M6Events } from '../services';
 import type { FoundingService } from './founding';
 import type { OrgService } from './org';
 import type { TreasuryService } from './treasury';
+import type { NationFiefs } from './fief';
+import type { NationLoan } from './loan';
+import type { NationQuota } from './quota';
+import type { NationUpkeep } from './upkeep';
 
 /** 流亡军团（势力瓦解、附庸退出后不效忠任何势力）的 corp.faction_key（6.6；不是势力键，没有角色效忠它） */
 export const EXILE_FACTION_KEY = 'exile';
@@ -118,6 +123,11 @@ export class NationService {
   founding!: FoundingService;
   org!: OrgService;
   treasury!: TreasuryService;
+  // —— 任务 6 ——
+  fiefs!: NationFiefs;
+  upkeep!: NationUpkeep;
+  quota!: NationQuota;
+  loan!: NationLoan;
   private readonly running = new Set<Promise<unknown>>();
 
   constructor(readonly game: GameServer) {
@@ -401,6 +411,7 @@ export class NationService {
   private async corpViews(q: Queryable, f: R.PlayerFactionRow): Promise<NationView['corps']> {
     const key = playerFactionKey(f.id);
     const rows = await R.corpsOfFaction(q, f.id, key);
+    const quotas = new Map((await quotasOf(q, f.id)).map((x) => [x.corp_id, x.points]));
     const out: NationView['corps'] = [];
     for (const r of rows) {
       const rr = await rankRecord(q, r.leader_id, key as FactionKey);
@@ -414,7 +425,7 @@ export class NationService {
         leaderRank: (rr?.rank ?? 0) as RankLevel,
         memberCount: r.member_count,
         joinedAt: r.joined_at,
-        quotaPoints: 0,
+        quotaPoints: quotas.get(r.corp_id) ?? 0,
       });
     }
     return out;

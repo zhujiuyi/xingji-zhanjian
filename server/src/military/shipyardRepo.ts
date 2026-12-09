@@ -18,12 +18,15 @@ export interface RecruitJobRow {
   status: 'pending' | 'done' | 'cancelled';
   done_fleet_id: number | null;
   done_at: number | null;
+  /** 配额招募的附庸军团（M6 任务 6；势力直属招募为 null） */
+  quota_corp_id: number | null;
 }
 
 const n = (v: unknown): number | null => (v == null ? null : Number(v));
 const norm = (r: RecruitJobRow): RecruitJobRow => ({
   ...r,
   id: Number(r.id),
+  quota_corp_id: n(r.quota_corp_id),
   faction_id: Number(r.faction_id),
   station_id: Number(r.station_id),
   system_id: Number(r.system_id),
@@ -40,14 +43,32 @@ const norm = (r: RecruitJobRow): RecruitJobRow => ({
 
 export async function insertJob(
   q: Queryable,
-  j: { factionId: number; stationId: number; systemId: number; typeKey: string; count: number; fee: number; packCost: number; fleetId: number | null; orderedBy: number; at: number; endsAt: number },
+  j: {
+    factionId: number;
+    stationId: number;
+    systemId: number;
+    typeKey: string;
+    count: number;
+    fee: number;
+    packCost: number;
+    fleetId: number | null;
+    orderedBy: number;
+    at: number;
+    endsAt: number;
+    quotaCorpId?: number | null;
+  },
 ): Promise<RecruitJobRow> {
   const [r] = await q.query<RecruitJobRow>(
-    `insert into shipyard_recruit (faction_id, station_id, system_id, type_key, count, fee, pack_cost, fleet_id, ordered_by, started_at, ends_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning *`,
-    [j.factionId, j.stationId, j.systemId, j.typeKey, j.count, j.fee, j.packCost, j.fleetId, j.orderedBy, j.at, j.endsAt],
+    `insert into shipyard_recruit (faction_id, station_id, system_id, type_key, count, fee, pack_cost, fleet_id, ordered_by, started_at, ends_at, quota_corp_id)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning *`,
+    [j.factionId, j.stationId, j.systemId, j.typeKey, j.count, j.fee, j.packCost, j.fleetId, j.orderedBy, j.at, j.endsAt, j.quotaCorpId ?? null],
   );
   return norm(r);
+}
+
+/** 新建的势力舰队记为某附庸军团的配额舰队（M6 任务 6） */
+export async function setQuotaCorp(q: Queryable, fleetId: number, corpId: number, at: number): Promise<void> {
+  await q.query(`update fleet set quota_corp_id = $2, updated_at = $3 where id = $1`, [fleetId, corpId, at]);
 }
 
 export async function jobById(q: Queryable, id: number, lock = false): Promise<RecruitJobRow | null> {

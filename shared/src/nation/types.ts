@@ -129,6 +129,29 @@ export interface NationView {
   abdicate?: { toCharId: number; toName: string; expiresAt: number } | null;
   /** 核心被毁后的限制（6.6）：不能宣战、不能新分封、不能建造超级旗舰，直到在本势力星球上重建 */
   restricted?: boolean;
+  // —— M6 任务 6 追加 ——
+  /** 本势力控制的领土与分封状态（星球、首府被控制的星系、首府星系被控制的星域） */
+  fiefs?: NationFiefEntry[];
+}
+
+/** 分封页签的一行（M6 任务 6） */
+export interface NationFiefEntry {
+  kind: FiefKind;
+  targetId: number;
+  name: string;
+  /** 封地行编号（从没分封过的为 null） */
+  fiefId: number | null;
+  holder: { corpId: number; name: string; ticker: string } | null;
+  /** 每周贡献部分（领袖设定；没设 = 标准值）、标准值与可设范围 */
+  tributeContribution: number;
+  standard: number;
+  range: { min: number; max: number };
+  /** 游戏币部分 = 该封地星球税收的比例（0～0.5） */
+  coinShare: number;
+  /** 领袖收回的生效时刻（24 小时后；null = 没有发起） */
+  revokeAt: number | null;
+  /** 受封需要的军团长爵位 */
+  minRank: number;
 }
 
 // ———————————————— 请求 ————————————————
@@ -254,6 +277,15 @@ export interface FleetLoanView {
   status: 'active' | 'returned' | 'expired';
 }
 
+/** FleetLoan（507）的回应（M6 任务 6）：借用记录、可借的势力直属舰队、我的可借上限（兵力点）与单价 */
+export interface FleetLoanListView {
+  loans: FleetLoanView[];
+  fleets: { fleetId: number; name: string; systemId: number; strength: number }[];
+  maxPoints: number;
+  pricePerDay: number;
+  maxDays: number;
+}
+
 // ———————————————— 推送 ————————————————
 
 /** NationUpdate（250）的变化种类 */
@@ -301,7 +333,7 @@ export interface NationMembershipView {
 }
 
 /** 金库流水的种类：存款、取款、捐献进金库的一半、兑换的游戏币部分、瓦解或解散时转入主体军团 */
-export type NationTreasuryLogKind = 'deposit' | 'withdraw' | 'donation' | 'exchange' | 'closing';
+export type NationTreasuryLogKind = 'deposit' | 'withdraw' | 'donation' | 'exchange' | 'closing' | 'tribute' | 'quotaRecruit' | 'quotaWages';
 export interface NationTreasuryLogEntry {
   id: number;
   kind: NationTreasuryLogKind;

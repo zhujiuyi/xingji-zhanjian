@@ -1,4 +1,6 @@
 import { commanderWageOf, dailyRentOf, hullCombatOf, strengthOf } from '@xj/shared/formulas/military';
+import { contributionHirePerDay } from '@xj/shared/formulas/nation';
+import { isNpcFactionKey } from '@xj/shared/nation/types';
 import { wanxiangSystems } from '@xj/shared/formulas/strategic';
 import {
   DEFAULT_TACTICS,
@@ -251,12 +253,28 @@ export class FleetService {
     }
   }
 
-  /** 雇佣：扣首日租金（S10），船出现在停靠的空间站。 */
+  /**
+   * 给舰队加船时付首日租金（M6 任务 6）：游戏币舰队按 M3 日租（S10）；贡献雇佣的舰队付“加船后日租 − 加船前日租”
+   * （10 点 / 兵力点 / 天，整支舰队最低 100 点，来源 hire）。付不起返回 false 且不改动。
+   */
+  private async payFirstDay(q: Queryable, charId: number, fleet: FleetRow, add: { typeKey: string; count: number }[], now: number): Promise<{ ok: boolean; cost: number }> {
+    if (fleet.rent_currency === 'contribution') {
+      const before = this.totals((await squadronsOf(q, [fleet.id])).map((s) => ({ typeKey: s.type_key, count: s.count }))).strength;
+      const after = before + this.totals(add).strength;
+      const cost = contributionHirePerDay(this.game.pack.nation, after) - contributionHirePerDay(this.game.pack.nation, before);
+      return { ok: cost <= 0 || (await factionOf(this.game).spendAvailable(q, charId, cost, 'hire', { type: 'fleet', id: fleet.id })), cost };
+    }
+    const cost = add.reduce((n, a) => n + (this.offerOf(a.typeKey)?.dailyRent ?? 0) * a.count, 0);
+    return { ok: (await addBalance(q, 'character', charId, -cost, RENT_CODE, { type: 'fleet', id: fleet.id }, now)) != null, cost };
+  }
+
+  /** 雇佣：扣首日租金（S10；贡献雇佣扣可用贡献），船出现在停靠的空间站。 */
   async recruit(charId: number, p: FleetRecruitPayload): Promise<Fail | FleetInfo> {
     const offer = typeof p?.typeKey === 'string' ? this.offerOf(p.typeKey) : null;
     if (!offer) return { code: 'INVALID_INPUT', params: { field: 'typeKey' } };
     if (!isInt(p.count) || p.count < 1 || p.count > this.cfg.limits.ships) return { code: 'INVALID_INPUT', params: { field: 'count' } };
     if (p.fleetId == null && p.name != null && !validName(p.name)) return { code: 'INVALID_INPUT', params: { field: 'name' } };
+    if (p.payWith != null && p.payWith !== 'coins' && p.payWith !== 'contribution') return { code: 'INVALID_INPUT', params: { field: 'payWith' } };
     return this.op(charId, async (q, fx, now) => {
       const { docked } = await whereIs(q, charId);
       if (docked == null) bail('NOT_DOCKED');
@@ -266,6 +284,8 @@ export class FleetService {
         fleet = await this.ownFleet(q, charId, p.fleetId);
         if (fleet.station_id !== docked || fleet.status !== 'docked') bail('INVALID_INPUT', { reason: 'fleetNotHere' });
       } else {
+        // 贡献雇佣（工程决定 7）：只给 NPC 势力效忠者
+        if (p.payWith === 'contribution' && !isNpcFactionKey(await factionOf(this.game).loyaltyOf(charId, q))) bail('NO_PERMISSION', { reason: 'contributionHireNpcOnly' });
         const n = (await fleetsOf(q, charId)).length + 1;
         fleet = await insertFleet(q, {
           ownerId: charId,
@@ -275,14 +295,16 @@ export class FleetService {
           at: now,
           rentPaidUntil: now + DAY_MS,
         });
+        if (p.payWith === 'contribution') {
+          await updateFleet(q, fleet.id, { rent_currency: 'contribution' }, now);
+          fleet.rent_currency = 'contribution';
+        }
       }
       await this.checkLimits(q, charId, [{ typeKey: p.typeKey, count: p.count }]);
-      const cost = offer.dailyRent * p.count;
-      if ((await addBalance(q, 'character', charId, -cost, RENT_CODE, { type: 'fleet', id: fleet.id }, now)) == null) {
-        bail('NOT_ENOUGH_MONEY', { need: cost });
-      }
+      const pay = await this.payFirstDay(q, charId, fleet, [{ typeKey: p.typeKey, count: p.count }], now);
+      if (!pay.ok) bail(fleet.rent_currency === 'contribution' ? 'NOT_ENOUGH_CONTRIBUTION' : 'NOT_ENOUGH_MONEY', { need: pay.cost });
       await this.addShips(q, fleet.id, p.typeKey, p.count, now);
-      fx.push(charId, 'military', 'wallet');
+      fx.push(charId, 'military', fleet.rent_currency === 'contribution' ? 'faction' : 'wallet');
       this.changed(fx, charId, fleet.id);
       return (await this.fleetInfoById(q, fleet.id))!;
     });
@@ -411,15 +433,15 @@ export class FleetService {
       } else {
         await this.checkLimits(q, charId, [{ typeKey: want.typeKey, count: need }]);
       }
-      const cost = offer.dailyRent * need;
-      if ((await addBalance(q, 'character', charId, -cost, RENT_CODE, { type: 'fleet', id: fleet.id }, now)) == null) {
-        if (strict) bail('NOT_ENOUGH_MONEY', { need: cost });
+      const pay = await this.payFirstDay(q, charId, fleet, [{ typeKey: want.typeKey, count: need }], now);
+      if (!pay.ok) {
+        if (strict) bail(fleet.rent_currency === 'contribution' ? 'NOT_ENOUGH_CONTRIBUTION' : 'NOT_ENOUGH_MONEY', { need: pay.cost });
         continue;
       }
       await this.addShips(q, fleet.id, want.typeKey, need, now);
       added += need;
     }
-    if (added) fx.push(charId, 'wallet');
+    if (added) fx.push(charId, fleet.rent_currency === 'contribution' ? 'faction' : 'wallet');
     return added;
   }
 
@@ -454,16 +476,23 @@ export class FleetService {
         const fleet = await fleetById(q, f.id, true);
         if (!fleet || fleet.rent_paid_until > now) return 0;
         const squads = await squadronsOf(q, [fleet.id]);
-        const rent = this.totals(squads.map((s) => ({ typeKey: s.type_key, count: s.count }))).rent;
-        const paid = rent === 0 || (await addBalance(q, 'character', fleet.owner_id, -rent, RENT_CODE, { type: 'fleet', id: fleet.id }, now)) != null;
+        const t = this.totals(squads.map((s) => ({ typeKey: s.type_key, count: s.count })));
+        // 贡献雇佣的舰队（M6 任务 6）：按兵力点扣可用贡献（来源 hire）
+        const byContribution = fleet.rent_currency === 'contribution';
+        const rent = byContribution ? contributionHirePerDay(this.game.pack.nation, t.strength) : t.rent;
+        const paid =
+          rent === 0 ||
+          (byContribution
+            ? await factionOf(this.game).spendAvailable(q, fleet.owner_id, rent, 'hire', { type: 'fleet', id: fleet.id })
+            : (await addBalance(q, 'character', fleet.owner_id, -rent, RENT_CODE, { type: 'fleet', id: fleet.id }, now)) != null);
         if (paid) {
           await updateFleet(q, fleet.id, { rent_paid_until: fleet.rent_paid_until + DAY_MS }, now);
-          if (rent) fx.push(fleet.owner_id, 'wallet');
+          if (rent) fx.push(fleet.owner_id, byContribution ? 'faction' : 'wallet');
           return 0;
         }
         await deleteFleet(q, fleet.id);
         fx.push(fleet.owner_id, 'military');
-        fx.note(fleet.owner_id, 'important', `余额不足以支付「${fleet.name}」的日租 ${rent.toLocaleString()} 币，舰队已解雇`);
+        fx.note(fleet.owner_id, 'important', byContribution ? `可用贡献不足以支付「${fleet.name}」的日租 ${rent.toLocaleString()} 点，舰队已解雇` : `余额不足以支付「${fleet.name}」的日租 ${rent.toLocaleString()} 币，舰队已解雇`);
         this.changed(fx, fleet.owner_id, fleet.id);
         return 1;
       });

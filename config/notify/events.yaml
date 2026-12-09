@@ -38,6 +38,7 @@ amnestyOffered: { level: important, channels: [inApp, email, push], name: NPC �
 commanderFate: { level: important, channels: [inApp, push], name: 指挥官阵亡或被俘 }
 nationFounded: { level: important, channels: [inApp, email, push], name: 建国完成、失败或势力瓦解 }
 rebellionAlert: { level: important, channels: [inApp, email, push], name: 带地叛乱警报, mergeKey: "planet:{planetId}" }
+fiefRevoke: { level: important, channels: [inApp, email], name: 封地将被收回 }
 
 # —— 普通（12.1）——
 skillTrained: { level: normal, channels: [inApp], name: 技能训练完成 }

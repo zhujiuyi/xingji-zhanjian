@@ -133,7 +133,7 @@ export interface M5Events {
     faction: FactionKey;
     from: { type: FiefHolderType; id: number } | null;
     to: { type: FiefHolderType; id: number } | null;
-    reason: 'auction' | 'revoked' | 'returned' | 'corpDissolved' | 'worldInit' | 'gm' | 'amnesty';
+    reason: 'auction' | 'revoked' | 'returned' | 'corpDissolved' | 'worldInit' | 'gm' | 'amnesty' | 'enfeoff';
   };
   auctionClosed: {
     auctionId: number;

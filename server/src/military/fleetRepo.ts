@@ -21,6 +21,12 @@ export interface FleetRow {
   rent_paid_until: number;
   created_at: number;
   updated_at: number;
+  // —— M6 ——
+  owner_type: 'character' | 'playerFaction' | 'npcFaction';
+  /** 日租用游戏币还是可用贡献（贡献雇佣，M6 任务 6） */
+  rent_currency: 'coins' | 'contribution';
+  /** 配额舰队：在兵力配额内由该附庸军团出钱招募和养的势力舰队（M6 任务 6） */
+  quota_corp_id: number | null;
 }
 
 /** 中队剩余血量（数值结算、交接用；空对象 = 满血）。值为整个中队的合计。 */
@@ -52,6 +58,7 @@ export interface TemplateRow {
 const json = <T>(v: unknown): T => (typeof v === 'string' ? (JSON.parse(v) as T) : (v as T));
 
 function normFleet(r: FleetRow): FleetRow {
+  r.quota_corp_id = r.quota_corp_id == null ? null : Number(r.quota_corp_id);
   r.orders = json<StrategicOrder[]>(r.orders) ?? [];
   r.tactics = json<Partial<FleetTactics>>(r.tactics) ?? {};
   return r;
@@ -115,6 +122,7 @@ const FLEET_COLS = [
   'owner_only',
   'template_id',
   'rent_paid_until',
+  'rent_currency',
 ] as const;
 export type FleetPatch = Partial<Pick<FleetRow, (typeof FLEET_COLS)[number]>>;
 

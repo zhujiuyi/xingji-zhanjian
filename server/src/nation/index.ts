@@ -1,4 +1,6 @@
 import type {
+  FleetLoanRequest,
+  ForceQuotaApplyRequest,
   NationFoundPreviewRequest,
   NationMembershipRequest,
   NationQueryRequest,
@@ -9,18 +11,28 @@ import type {
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { GameServer, Reply } from '../game';
+import { militaryOf } from '../military/index';
 import { structuresOf } from '../structure/index';
 import { territoryOf } from '../territory/index';
 import { warOf } from '../war/index';
+import { NationFiefs, REVOKE_SCAN_MS } from './fief';
+import * as FR6 from './fiefRepo';
 import { FoundingService } from './founding';
+import { NationLoan } from './loan';
 import { NationService } from './nationService';
 import { OrgService } from './org';
+import { NationQuota } from './quota';
 import { TreasuryService } from './treasury';
+import { NationUpkeep } from './upkeep';
 
 export { EXILE_FACTION_KEY, NationService, POOL_OWNER, TREASURY_OWNER, type FiefActionRequest, type GuardState, type NationHooks, type NationMemberCtx, type RebellionAlert, type RebellionWarRequest } from './nationService';
 export { FoundingService, type MemberConversion } from './founding';
 export { OrgService, polityName } from './org';
 export { TreasuryService } from './treasury';
+export { NationFiefs } from './fief';
+export { NationUpkeep, type ForceUsage } from './upkeep';
+export { NationQuota } from './quota';
+export { NationLoan } from './loan';
 export type { PlayerFactionRow, NationSettings } from './nationServiceRepo';
 export { FACTION_HANGAR, FACTION_OWNER } from './treasuryRepo';
 
@@ -34,6 +46,11 @@ export interface NationModule {
   founding: FoundingService;
   org: OrgService;
   treasury: TreasuryService;
+  /** 任务 6：分封与贡赋、维持费与兵力、兵力配额、借用舰队 */
+  fiefs: NationFiefs;
+  upkeep: NationUpkeep;
+  quota: NationQuota;
+  loan: NationLoan;
   /** 可替换挂接（startRebellionWar、rebellionAlert、guardState、fiefAction、onNationEnd、onVassalLeave、viewExtras） */
   hooks: NationService['hooks'];
 }
@@ -68,7 +85,43 @@ export function register(game: GameServer): void {
   service.founding = founding;
   service.org = org;
   service.treasury = treasury;
-  mods.set(game, { service, founding, org, treasury, hooks: service.hooks });
+  const fiefs = (service.fiefs = new NationFiefs(service));
+  const upkeep = (service.upkeep = new NationUpkeep(service));
+  const quota = (service.quota = new NationQuota(service));
+  const loan = (service.loan = new NationLoan(service));
+  mods.set(game, { service, founding, org, treasury, fiefs, upkeep, quota, loan, hooks: service.hooks });
+
+  // —— 任务 6 挂接：分封 / 收回 / 贡赋费率、附庸退出与势力结束的清理、势力窗口补充字段 ——
+  const hooks = service.hooks;
+  hooks.fiefAction = (charId, req) => fiefs.action(charId, req);
+  const defaultVassalLeave = hooks.onVassalLeave;
+  hooks.onVassalLeave = async (q, factionId, key, corpId) => {
+    const done = await defaultVassalLeave(q, factionId, key, corpId);
+    await FR6.deleteQuota(q, factionId, corpId);
+    await FR6.clearQuotaFleets(q, factionId, corpId, game.now());
+    return () => {
+      done?.();
+      service.push(factionId, ['quota']);
+    };
+  };
+  const defaultNationEnd = hooks.onNationEnd;
+  hooks.onNationEnd = async (q, factionId, key, reason) => {
+    const done = await defaultNationEnd(q, factionId, key, reason);
+    await FR6.deleteQuotasOfFaction(q, factionId);
+    await FR6.clearQuotaFleets(q, factionId, null, game.now());
+    await FR6.endLoansOfFaction(q, factionId, game.now());
+    return done;
+  };
+  hooks.viewExtras = (q, factionId) => upkeep.viewExtras(q, factionId);
+  // 星球开发：势力直辖星球（税收进金库、维持物资走势力仓库、领袖 / 军需开发）、封臣游戏币贡赋随税收转金库
+  const dev = territoryOf(game).planetDev;
+  if (dev) {
+    dev.hooks.directRule = (q) => fiefs.directRule(q);
+    dev.hooks.directDeveloper = (q, charId, planetId) => fiefs.directDeveloper(q, charId, planetId);
+    dev.hooks.afterTax = (q, keeper, byPlanet) => fiefs.afterTax(q, keeper, byPlanet);
+  }
+  // 船坞招募的兵力上限（直属 = 上限 − 配额；配额招募 = 该军团的配额）
+  militaryOf(game).shipyard.forceLimitOf = (q, factionId, quotaCorpId) => upkeep.limitOf(q, factionId, quotaCorpId);
 
   // 势力核心的建国专属条件（建筑模块已先登记）
   founding.attach();
@@ -95,6 +148,8 @@ export function register(game: GameServer): void {
   });
   game.registerHandler(MsgType.NationTreasury, async (ss, p) => reply(await treasury.treasury(ss.characterId, p as unknown as NationTreasuryRequest)));
   game.registerHandler(MsgType.NationWarehouse, async (ss, p) => reply(await treasury.warehouse(ss.characterId, p as unknown as NationWarehouseRequest)));
+  game.registerHandler(MsgType.ForceQuotaApply, async (ss, p) => reply(await quota.handle(ss.characterId, p as unknown as ForceQuotaApplyRequest)));
+  game.registerHandler(MsgType.FleetLoan, async (ss, p) => reply(await loan.handle(ss.characterId, p as unknown as FleetLoanRequest)));
 
   game.events.on('structureChanged', (e) => service.track(founding.onStructureChanged(e)).then(() => undefined));
   // 别的模块结束了玩家势力（招安并入，任务 9）：刷新缓存
@@ -115,5 +170,14 @@ export function register(game: GameServer): void {
   game.scheduler.every('nationTick', NATION_TICK_MS, async () => {
     await founding.scan();
     await org.shipyardsDue(game.now());
+  });
+  // 任务 6：领袖收回到期、配额周费、借用日费
+  game.scheduler.every('nationFief', REVOKE_SCAN_MS, async () => {
+    await fiefs.revokesDue(game.now());
+    await quota.renewDue(game.now());
+    await loan.renewDue(game.now());
+  });
+  game.events.on('daily', async ({ day }) => {
+    await upkeep.settle(day);
   });
 }

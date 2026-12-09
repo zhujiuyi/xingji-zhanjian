@@ -1,4 +1,5 @@
 import { FACTIONS, type FactionKey } from "@xj/shared/config/types";
+import { isPlayerFactionKey, playerFactionIdOf } from "@xj/shared/nation/types";
 import { WEEK_MS, weekStartOf } from "@xj/shared/formulas/faction";
 import { nthMultiplier } from "@xj/shared/formulas/territory";
 import type { Fail } from "@xj/shared/protocol/errors";
@@ -40,6 +41,8 @@ export interface TributeFlow {
   >;
   /** 到势力一级（或 NPC 贵族留存、无仓库）销毁的量 */
   destroyed: { contribution: number; resources: Record<string, number> };
+  /** 到玩家势力一级进公共贡献库的贡献（M6 任务 6；NPC 势力为 0） */
+  pooled: number;
 }
 
 /** 一次每周结算的结果 */
@@ -109,13 +112,25 @@ export class TributeService {
     return this.game.pack.territory;
   }
 
-  /** 一张账单的应缴（9.8 × 第 n 块系数，四舍五入到整数） */
+  /**
+   * 一张账单的应缴（9.8 × 第 n 块系数，四舍五入到整数）。玩家势力的封地（M6 任务 6，工程决定 6）：贡献部分取领袖设定的
+   * fief.tribute_contribution（没设 = 标准值），不收资源（游戏币部分随税收即时转金库）。
+   */
   dueOf(
     kind: FiefRow["kind"],
     multiplier: number,
+    fief?: Pick<FiefRow, "faction_key" | "tribute_contribution">,
   ): { contribution: number; resources: T.BillResources } {
     const cfg = this.t.fiefs[kind];
     const resources: T.BillResources = {};
+    if (fief && isPlayerFactionKey(fief.faction_key)) {
+      return {
+        contribution: Math.round(
+          (fief.tribute_contribution ?? cfg.tributeContribution) * multiplier,
+        ),
+        resources,
+      };
+    }
     for (const [k, qty] of Object.entries(cfg.tributeResources))
       resources[k] = { due: Math.round(qty * multiplier), paid: 0 };
     return {
@@ -157,7 +172,12 @@ export class TributeService {
       return report;
     }
     const corps = new Set<number>();
-    for (const faction of FACTIONS) {
+    // 四个 NPC 势力，再加有已封出封地的玩家势力（M6 任务 6）
+    const polities = [
+      ...FACTIONS,
+      ...(await T.playerPolitiesWithHeldFiefs(this.game.db)),
+    ] as FactionKey[];
+    for (const faction of polities) {
       const changes: FiefChange[] = [];
       await this.game.db.tx(async (q) => {
         const r = await this.settleFaction(q, faction, week, corps, changes);
@@ -235,7 +255,7 @@ export class TributeService {
       list.forEach((f, i) => {
         if (f.tribute_from == null || f.tribute_from > week) return;
         const multiplier = nthMultiplier(i + 1, this.t.nthMultiplierStep);
-        const due = this.dueOf(f.kind, multiplier);
+        const due = this.dueOf(f.kind, multiplier, f);
         const noble = f.holder_type === "noble";
         if (noble) for (const r of Object.values(due.resources)) r.paid = r.due;
         rows.push({
@@ -367,7 +387,13 @@ export class TributeService {
     resources: Record<string, number>,
   ): Promise<TributeFlow> {
     const now = this.game.now();
-    const ratio = this.t.retainRatio;
+    const pf = lords.length
+      ? playerFactionIdOf(lords[lords.length - 1].faction)
+      : null;
+    const ratio =
+      pf != null
+        ? this.game.pack.nation.tribute.retainRatio
+        : this.t.retainRatio;
     const ref = BILL_REF(billId);
     const flow: TributeFlow = {
       billId,
@@ -375,6 +401,7 @@ export class TributeService {
       resources: { ...resources },
       retained: new Map(),
       destroyed: { contribution: 0, resources: {} },
+      pooled: 0,
     };
     const destroy = (c: number, res: Record<string, number>) => {
       flow.destroyed.contribution += c;
@@ -387,6 +414,21 @@ export class TributeService {
     for (const lord of lords) {
       if (amt <= 0 && Object.values(res).every((v) => v <= 0)) break;
       if (lord.type === "faction") {
+        // 玩家势力：贡献进公共贡献库（累计、可用同加，流水 factionPool），支出时才销毁（9.7）
+        if (pf != null && amt > 0) {
+          await addContribution(q, {
+            ownerType: "factionPool",
+            ownerId: pf,
+            faction: lord.faction,
+            deltaCumulative: amt,
+            deltaAvailable: amt,
+            source: "factionPool",
+            ref,
+            at: now,
+          });
+          flow.pooled += amt;
+          amt = 0;
+        }
         destroy(amt, res);
         amt = 0;
         res = {};

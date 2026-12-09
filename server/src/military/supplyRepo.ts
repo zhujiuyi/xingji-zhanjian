@@ -28,6 +28,7 @@ function norm(r: SupplyFleetRow): SupplyFleetRow {
   r.system_id = Number(r.system_id);
   r.station_id = numOrNull(r.station_id);
   r.commander_id = numOrNull(r.commander_id);
+  r.quota_corp_id = numOrNull(r.quota_corp_id);
   r.orders = json(r.orders) ?? [];
   r.tactics = json(r.tactics) ?? {};
   r.supply = Number(r.supply);

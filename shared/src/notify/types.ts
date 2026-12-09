@@ -42,6 +42,7 @@ export const NOTIFY_EVENT_TYPES = [
   'commanderFate', // 指挥官阵亡、被俘、逃脱
   'nationFounded', // 建国完成 / 失败、势力瓦解
   'rebellionAlert', // 带地叛乱：封地星球上开始部署势力核心（原势力的封臣收到）
+  'fiefRevoke', // 玩家势力领袖下令收回封地（24 小时后生效，M6 任务 6）
   // 普通
   'skillTrained', // 技能训练完成
   'jobCompleted', // 生产、研究完成

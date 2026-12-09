@@ -157,9 +157,16 @@ export interface FiefRow {
   tribute_from: number | null;
   pending_source: AuctionSource | null;
   released_at: number | null;
+  // —— M6 任务 6（玩家势力封地；NPC 势力的封地为 null / 0）——
+  /** 每周贡献部分（领袖设定；null = 标准值） */
+  tribute_contribution: number | null;
+  /** 游戏币部分 = 该封地星球税收的比例（0～0.5） */
+  coin_share: number;
+  /** 领袖收回的生效时刻（24 小时后） */
+  revoke_at: number | null;
 }
 
-const FIEF_COLS = 'id, kind, target_id, faction_key, holder_type, holder_id, acquired_at, overdue_weeks, tribute_from, pending_source, released_at';
+const FIEF_COLS = 'id, kind, target_id, faction_key, holder_type, holder_id, acquired_at, overdue_weeks, tribute_from, pending_source, released_at, tribute_contribution, coin_share, revoke_at';
 const normFief = (r: FiefRow): FiefRow => ({
   ...r,
   id: num(r.id),
@@ -169,6 +176,9 @@ const normFief = (r: FiefRow): FiefRow => ({
   overdue_weeks: num(r.overdue_weeks),
   tribute_from: numOrNull(r.tribute_from),
   released_at: numOrNull(r.released_at),
+  tribute_contribution: numOrNull(r.tribute_contribution),
+  coin_share: Number(r.coin_share ?? 0),
+  revoke_at: numOrNull(r.revoke_at),
 });
 
 export interface NewFief {
@@ -245,12 +255,12 @@ export async function setFiefHolder(
 ): Promise<void> {
   if (holder) {
     await q.query(
-      `update fief set holder_type = $2, holder_id = $3, acquired_at = $4, tribute_from = $5, overdue_weeks = 0, pending_source = null, updated_at = $4 where id = $1`,
+      `update fief set holder_type = $2, holder_id = $3, acquired_at = $4, tribute_from = $5, overdue_weeks = 0, pending_source = null, revoke_at = null, updated_at = $4 where id = $1`,
       [id, holder.type, holder.id, o.at, o.tributeFrom ?? null],
     );
   } else {
     await q.query(
-      `update fief set holder_type = null, holder_id = null, acquired_at = null, tribute_from = null, overdue_weeks = 0, pending_source = $2, released_at = $3, updated_at = $3 where id = $1`,
+      `update fief set holder_type = null, holder_id = null, acquired_at = null, tribute_from = null, overdue_weeks = 0, pending_source = $2, released_at = $3, revoke_at = null, updated_at = $3 where id = $1`,
       [id, o.pendingSource ?? null, o.at],
     );
   }
@@ -368,4 +378,11 @@ export async function corpsByIds(q: Queryable, ids: number[]): Promise<CorpBrief
 /** 军团在线推送用：成员角色编号 */
 export async function memberIdsOf(q: Queryable, corpId: number): Promise<number[]> {
   return (await q.query<{ character_id: number }>(`select character_id from corp_member where corp_id = $1`, [corpId])).map((r) => num(r.character_id));
+}
+
+/** 玩家势力名（M6；星图、贡赋上级显示用） */
+export async function playerFactionNames(q: Queryable, ids: number[]): Promise<Map<number, string>> {
+  if (!ids.length) return new Map();
+  const rows = await q.query<{ id: number; name: string }>(`select id, name from player_faction where id = any($1::bigint[])`, [[...new Set(ids)]]);
+  return new Map(rows.map((r) => [num(r.id), r.name]));
 }

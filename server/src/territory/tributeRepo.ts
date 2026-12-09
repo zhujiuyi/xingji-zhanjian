@@ -107,6 +107,15 @@ export async function openBillsBefore(
   ).map(normBill);
 }
 
+/** 有已封出封地的玩家势力键（M6 任务 6：每周贡赋结算在四个 NPC 势力之后逐个结算它们） */
+export async function playerPolitiesWithHeldFiefs(q: Queryable): Promise<string[]> {
+  return (
+    await q.query<{ faction_key: string }>(
+      `select distinct faction_key from fief where faction_key like 'pf:%' and holder_type is not null order by faction_key`,
+    )
+  ).map((r) => r.faction_key);
+}
+
 export interface NewBill {
   fiefId: number;
   holderType: FiefHolderType;
