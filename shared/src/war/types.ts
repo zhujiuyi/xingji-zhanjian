@@ -9,15 +9,22 @@ import type { PolityKey } from '../nation/types';
 // ———————————————— 关系与战争 ————————————————
 
 /**
- * 外交的一方：势力键（NPC 势力或 `pf:<编号>`），或军团宣战用的 `corp:<军团编号>`（5.2，只影响合法目标和颜色）。
+ * 外交的一方：势力，或宣战用的军团、联盟。
  * diplomacy 表按 (side_a, side_b) 存一对，约定 side_a < side_b（字符串序）。
  */
-export type WarPartyKey = PolityKey | `corp:${number}`;
+export type OrganizationWarParty = `corp:${number}` | `alliance:${number}`;
+export type WarPartyKey = PolityKey | OrganizationWarParty;
 export function corpPartyKey(corpId: number): `corp:${number}` {
   return `corp:${corpId}`;
 }
 export function corpIdOfParty(key: string | null | undefined): number | null {
   return typeof key === 'string' && /^corp:[1-9]\d*$/.test(key) ? Number(key.slice(5)) : null;
+}
+export function alliancePartyKey(id: number): `alliance:${number}` {
+  return `alliance:${id}`;
+}
+export function allianceIdOfParty(key: string | null | undefined): number | null {
+  return typeof key === 'string' && /^alliance:[1-9]\d*$/.test(key) ? Number(key.slice(9)) : null;
 }
 /** 一对关系的规范顺序（side_a < side_b） */
 export function partyPair(x: WarPartyKey, y: WarPartyKey): [WarPartyKey, WarPartyKey] {
@@ -92,6 +99,7 @@ export interface WarView {
   /** 宣战方 */
   attacker: WarPartyKey;
   status: WarStatus;
+  viewerSide?: 'a' | 'b';
   /** 军团战争近一小时有交战记录的星系，供前线图层使用。 */
   combatSystemIds?: number[];
   declaredAt: number;

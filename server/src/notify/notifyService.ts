@@ -56,6 +56,7 @@ const HOUR_MS = 3_600_000;
  */
 export class NotifyService {
   private readonly watched = new WeakSet<PlayerSession>();
+  allianceMembers?: (q: Queryable, allianceId: number, at: number) => Promise<number[]>;
   unreadMailOf: (charId: number) => Promise<number> = async () => 0;
 
   constructor(private readonly game: GameServer) {}
@@ -84,6 +85,7 @@ export class NotifyService {
     for (const r of recipients) {
       if (r.kind === 'character') ids.add(Number(r.id));
       else if (r.kind === 'corp') for (const m of await membersOf(q, r.id)) ids.add(Number(m.character_id));
+      else if (r.kind === 'alliance') for (const id of await this.allianceMembers?.(q, r.id, at) ?? []) ids.add(id);
       else if (r.kind === 'polity') for (const id of await repo.polityMembers(q, r.key)) ids.add(id);
       else if (r.kind === 'delegates') for (const id of await repo.delegatesOf(q, r.ownerId, at)) ids.add(id);
     }

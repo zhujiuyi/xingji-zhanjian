@@ -7,7 +7,7 @@ import type { TransferRefType } from './ledgerCodes';
  * order = 订单号，contract = 合同号，bounty = 对象角色号。
  */
 export interface WalletKey {
-  ownerType: 'character' | 'order' | 'contract' | 'bounty';
+  ownerType: 'character' | 'order' | 'contract' | 'bounty' | 'corp' | 'alliance' | 'playerFaction';
   ownerId: number;
 }
 

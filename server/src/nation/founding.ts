@@ -70,6 +70,8 @@ type LeaveFaction = (q: Queryable, fx: Effects, charId: number, from: FactionKey
 export class FoundingService {
   /** 已发过叛乱警报的建国记录（本进程） */
   private readonly alerted = new Set<number>();
+  /** 整团转入同一事务内同步联盟关系、记录集体独立窗口。 */
+  onCorpConverted?: (q: Queryable, fx: Effects, corp: CorpRow, factionId: number, main: boolean, now: number) => Promise<void>;
 
   constructor(private readonly n: NationService) {}
 
@@ -280,6 +282,7 @@ export class FoundingService {
     }
     if (moved > 0) await this.n.addPool(q, factionId, moved, 'founding', { type: 'corp', id: corp.id });
     await R.setCorpFaction(q, corp.id, key, now);
+    await this.onCorpConverted?.(q, fx, corp, factionId, leaderTier === 'leader', now);
     return list;
   }
 

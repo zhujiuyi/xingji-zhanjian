@@ -9,7 +9,7 @@ export type StandingTag = 'friendly' | 'neutral' | 'hostile';
 export const STANDING_TAG_NAME: Record<StandingTag, string> = { friendly: '友好', neutral: '中立', hostile: '敌对' };
 /** 标记对象 */
 export type ContactTargetType = 'character' | 'corp' | 'alliance' | 'playerFaction';
-/** 标记层级（个人 > 军团 > 联盟）；联盟在 M6 */
+/** 标记层级（个人 > 军团 > 联盟） */
 export type ContactOwnerType = 'character' | 'corp' | 'alliance';
 /** 每人最多 1,000 个联系人 */
 export const CONTACT_MAX = 1000;
@@ -31,12 +31,13 @@ export interface ContactsView {
   contacts: ContactView[];
   /** 我所在军团的军团标记（有 diplo.standing 的人可改） */
   corpTags: ContactView[];
+  alliance?: { name: string; canEdit: boolean; tags: ContactView[] };
   blocked: { charId: number; name: string }[];
   max: number;
 }
 /** ContactEdit：添加 / 修改 / 删除联系人或声望标记；owner = corp 时改军团标记（需要 diplo.standing） */
 export interface ContactEditPayload {
-  owner: 'self' | 'corp';
+  owner: 'self' | 'corp' | 'alliance';
   targetType: ContactTargetType;
   targetId: number;
   tag?: StandingTag;

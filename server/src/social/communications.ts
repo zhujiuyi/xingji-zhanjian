@@ -10,10 +10,14 @@ import { MailService } from './mail';
 import { pruneMail } from './mailRepo';
 
 const reply = <T extends object>(value: T | Fail): Reply => 'code' in value ? { err: value as Fail } : { err: null, payload: value };
+const chatServices = new WeakMap<GameServer, ChatService>();
+
+export const chatOf = (game: GameServer): ChatService | undefined => chatServices.get(game);
 
 export function registerCommunications(game: GameServer): void {
   const mail = new MailService(game, (id, payload) => game.sendTo(id, MsgType.MailArrived, payload));
   const chat = new ChatService(game, mail, (session, payload) => session.send(MsgType.ChatMessage, payload));
+  chatServices.set(game, chat);
   game.registerHandler(MsgType.ChatQuery, async (s, p) => reply(await chat.query(s, p as ChatQueryRequest)), { readOnly: true });
   game.registerHandler(MsgType.ChatJoin, async (s, p) => reply(await chat.join(s, p?.channel)));
   game.registerHandler(MsgType.ChatLeave, async (s, p) => reply(await chat.leave(s, p?.channel)));

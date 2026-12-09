@@ -74,6 +74,7 @@ export class MarketService {
   private readonly notes = new Map<number, { since: number; lines: string[] }>();
   npcStock?: MerchantStock;
   npcTaxBasisPoints?: (q: Queryable, faction: FactionKey, now: number) => Promise<number>;
+  tariffForSale?: (q: Queryable, stationId: number, sellerId: number, amount: number, now: number) => Promise<{ factionId: number; amount: number } | null>;
 
   constructor(private readonly game: GameServer) {}
 
@@ -116,6 +117,7 @@ export class MarketService {
 
   private ctx(q: Queryable, now: number): MatchContext {
     const stock = this.npcStock;
+    const tariffForSale = this.tariffForSale;
     const levels = new Map<number, Promise<number>>();
     const taxLevelOf = (charId: number) => {
       let level = levels.get(charId);
@@ -134,6 +136,7 @@ export class MarketService {
       ...(stock ? { receiveNpcStock: (regionId: number, typeKey: string, qty: number) => stock.credit(q, regionId, typeKey, qty, now) } : {}),
       taxLevelOf,
       sellerFees: (stationId, sellerId, amount, baseTax) => this.sellerFees(q, stationId, amount, baseTax, now, () => taxLevelOf(sellerId)),
+      ...(tariffForSale ? { sellerTariff: (stationId: number, sellerId: number, amount: number) => tariffForSale(q, stationId, sellerId, amount, now) } : {}),
     };
   }
 
@@ -539,6 +542,8 @@ function fmtPrice(p: number): string {
 function result(fills: Fill[], charId: number, restingOrderId: number | null, broker: number): TradeResult {
   const filled = fills.reduce((s, f) => s + f.qty, 0);
   const value = fills.reduce((s, f) => s + f.qty * f.price, 0);
-  const tax = fills.filter((f) => f.sellerId === charId).reduce((s, f) => s + f.tax + f.surcharge, 0);
-  return { filled, avgPrice: filled ? Math.round(value / filled) : 0, restingOrderId, fees: { tax, broker } };
+  const sales = fills.filter((f) => f.sellerId === charId);
+  const tariff = sales.reduce((s, f) => s + (f.tariff ?? 0), 0);
+  const tax = sales.reduce((s, f) => s + f.tax + f.surcharge, tariff);
+  return { filled, avgPrice: filled ? Math.round(value / filled) : 0, restingOrderId, fees: { tax, broker, ...(tariff > 0 ? { tariff } : {}) } };
 }

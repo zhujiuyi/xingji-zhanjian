@@ -1,4 +1,5 @@
-import { CONTACT_MAX, type ContactEditPayload, type ContactsView, type ContactSearchResult, type ContactTargetType, type ContactView, type StandingTag } from '@xj/shared/social/types';
+import { playerFactionIdOf } from '@xj/shared/nation/types';
+import { CONTACT_MAX, type ContactEditPayload, type ContactOwnerType, type ContactsView, type ContactSearchResult, type ContactTargetType, type ContactView, type StandingTag } from '@xj/shared/social/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
@@ -14,17 +15,26 @@ interface ContactRow {
 }
 
 const TAGS: StandingTag[] = ['friendly', 'neutral', 'hostile'];
+const TARGETS: ContactTargetType[] = ['character', 'corp', 'alliance', 'playerFaction'];
+type ContactRef = { type: ContactTargetType; id: number };
 
 /**
  * 通讯录与声望标记（M4 任务 13；《宇宙结构与社交设计》10.4）：个人标记和军团标记（需要 diplo.standing），屏蔽名单；
  * 授权前提（第 11 章）：同军团，或双方互相标为友好（个人标记优先，其次所在军团的标记）。取消友好时两人之间的托管授权撤销。
  */
 export class SocialService {
+  alliance?: {
+    scope(q: Queryable, charId: number, lock?: boolean): Promise<{ id: number; name: string; leaderId: number | null } | null>;
+    name(q: Queryable, allianceId: number): Promise<string | null>;
+    search(q: Queryable, term: string): Promise<{ id: number; name: string }[]>;
+    members(q: Queryable, allianceId: number): Promise<number[]>;
+  };
+
   constructor(
     private readonly game: GameServer,
     private readonly hooks: {
       corpOf: (q: Queryable, charId: number) => Promise<number | null>;
-      canCorpTag: (charId: number) => Promise<boolean>;
+      canCorpTag: (q: Queryable, charId: number) => Promise<boolean>;
       onUnfriend: (a: number, b: number) => Promise<void>;
     },
   ) {}
@@ -34,7 +44,8 @@ export class SocialService {
   }
 
   private async nameOf(q: Queryable, type: ContactTargetType, id: number): Promise<string | null> {
-    const table = type === 'corp' ? 'corp' : 'character';
+    if (type === 'alliance') return (await this.alliance?.name(q, id)) ?? null;
+    const table = type === 'corp' ? 'corp' : type === 'playerFaction' ? 'player_faction' : 'character';
     const [r] = await q.query<{ name: string }>(`select name from ${table} where id = $1`, [id]);
     return r?.name ?? null;
   }
@@ -54,6 +65,7 @@ export class SocialService {
   async query(charId: number): Promise<ContactsView> {
     const q = this.game.db;
     const corp = await this.hooks.corpOf(q, charId);
+    const alliance = await this.alliance?.scope(q, charId);
     const blocked = await q.query<{ target_id: number; name: string }>(
       `select b.target_id, c.name from contact_block b join character c on c.id = b.target_id where b.character_id = $1 order by b.target_id`,
       [charId],
@@ -61,22 +73,41 @@ export class SocialService {
     return {
       contacts: await Promise.all((await this.rows(q, 'character', charId)).map((r) => this.view(q, r))),
       corpTags: corp != null ? await Promise.all((await this.rows(q, 'corp', corp)).map((r) => this.view(q, r))) : [],
+      ...(alliance ? { alliance: { name: alliance.name, canEdit: alliance.leaderId === charId,
+        tags: await Promise.all((await this.rows(q, 'alliance', alliance.id)).map((r) => this.view(q, r))) } } : {}),
       blocked: blocked.map((b) => ({ charId: Number(b.target_id), name: b.name })),
       max: CONTACT_MAX,
     };
   }
 
   async edit(charId: number, p: ContactEditPayload): Promise<Fail | null> {
-    const q = this.game.db;
-    if (!['character', 'corp'].includes(p?.targetType) || !Number.isSafeInteger(p?.targetId)) return { code: 'INVALID_INPUT', params: { field: 'target' } };
+    if (!TARGETS.includes(p?.targetType) || !Number.isSafeInteger(p?.targetId) || p.targetId <= 0) return { code: 'INVALID_INPUT', params: { field: 'target' } };
     if (p.tag != null && !TAGS.includes(p.tag)) return { code: 'INVALID_INPUT', params: { field: 'tag' } };
-    let ownerType: 'character' | 'corp' = 'character';
+    if (!['self', 'corp', 'alliance'].includes(p.owner)) return { code: 'INVALID_INPUT', params: { field: 'owner' } };
+    const result = await this.game.db.tx((q) => this.editTx(q, charId, p));
+    if ('code' in result) return result;
+    if (result.ownerType === 'character' && p.targetType === 'character' && result.oldTag === 'friendly' && result.tag !== 'friendly'
+      && !(await this.relationOk(charId, p.targetId))) await this.hooks.onUnfriend(charId, p.targetId);
+    for (const id of result.members) this.game.push(id, ['contacts']);
+    void this.game.events.emit('contactChanged', { ownerType: result.ownerType, ownerId: result.ownerId, targetType: p.targetType, targetId: p.targetId, tag: result.tag });
+    return null;
+  }
+
+  private async editTx(q: Queryable, charId: number, p: ContactEditPayload): Promise<Fail | {
+    ownerType: ContactOwnerType; ownerId: number; oldTag: StandingTag | null; tag: StandingTag | null; members: number[];
+  }> {
+    let ownerType: ContactOwnerType = 'character';
     let ownerId = charId;
     if (p.owner === 'corp') {
       const corp = await this.hooks.corpOf(q, charId);
-      if (corp == null || !(await this.hooks.canCorpTag(charId))) return { code: 'NO_PERMISSION', params: { permission: 'diplo.standing' } };
+      if (corp == null || !(await this.hooks.canCorpTag(q, charId))) return { code: 'NO_PERMISSION', params: { permission: 'diplo.standing' } };
       ownerType = 'corp';
       ownerId = corp;
+    } else if (p.owner === 'alliance') {
+      const alliance = await this.alliance?.scope(q, charId, true);
+      if (!alliance || alliance.leaderId !== charId) return { code: 'NO_PERMISSION', params: { reason: 'allianceLeaderOnly' } };
+      ownerType = 'alliance';
+      ownerId = alliance.id;
     }
     if (p.targetType === 'character' && p.targetId === charId) return { code: 'INVALID_INPUT', params: { field: 'targetId' } };
     if ((await this.nameOf(q, p.targetType, p.targetId)) == null) return { code: 'INVALID_INPUT', params: { field: 'targetId' } };
@@ -97,14 +128,8 @@ export class SocialService {
         [ownerType, ownerId, p.targetType, p.targetId, p.tag ?? old?.tag ?? 'neutral', String(p.note ?? old?.note ?? '').slice(0, 200), String(p.group ?? old?.group_name ?? '').slice(0, 20), now],
       );
     }
-    const newTag = p.remove ? null : (p.tag ?? old?.tag ?? 'neutral');
-    // 个人对某角色取消友好：两人之间的托管授权撤销（同军团的不受影响）
-    if (ownerType === 'character' && p.targetType === 'character' && old?.tag === 'friendly' && newTag !== 'friendly' && !(await this.sameCorp(q, charId, p.targetId))) {
-      await this.hooks.onUnfriend(charId, p.targetId);
-    }
-    this.game.push(charId, ['contacts']);
-    void this.game.events.emit('contactChanged', { ownerType, ownerId, targetType: p.targetType, targetId: p.targetId, tag: newTag });
-    return null;
+    const members = ownerType === 'alliance' ? await this.alliance?.members(q, ownerId) : null;
+    return { ownerType, ownerId, oldTag: old?.tag ?? null, tag: p.remove ? null : (p.tag ?? old?.tag ?? 'neutral'), members: members ?? [charId] };
   }
 
   async block(charId: number, target: number, blocked: boolean): Promise<Fail | null> {
@@ -125,10 +150,14 @@ export class SocialService {
       `%${t}%`,
       t.toUpperCase(),
     ]);
+    const alliances = await this.alliance?.search(q, t) ?? [];
+    const factions = await q.query<{ id: number; name: string }>("select id, name from player_faction where status = 'active' and name like $1 order by id limit 10", [`%${t}%`]);
     return {
       results: [
         ...chars.map((c) => ({ targetType: 'character' as const, targetId: Number(c.id), name: c.name })),
         ...corps.map((c) => ({ targetType: 'corp' as const, targetId: Number(c.id), name: c.name })),
+        ...alliances.map((a) => ({ targetType: 'alliance' as const, targetId: a.id, name: a.name })),
+        ...factions.map((f) => ({ targetType: 'playerFaction' as const, targetId: f.id, name: f.name })),
       ],
     };
   }
@@ -138,22 +167,26 @@ export class SocialService {
     return ca != null && ca === (await this.hooks.corpOf(q, b));
   }
 
-  /** a 眼中 b 的标记：个人对 b、个人对 b 的军团、a 的军团对 b、a 的军团对 b 的军团，按顺序取第一个 */
+  /** 标记优先级：个人、军团、联盟；同一层取最具体的目标。 */
   async tagOf(q: Queryable, a: number, b: number): Promise<StandingTag> {
     const ca = await this.hooks.corpOf(q, a);
     const cb = await this.hooks.corpOf(q, b);
-    const look: [string, number | null, string, number | null][] = [
-      ['character', a, 'character', b],
-      ['character', a, 'corp', cb],
-      ['corp', ca, 'character', b],
-      ['corp', ca, 'corp', cb],
-    ];
-    for (const [ot, oi, tt, ti] of look) {
-      if (oi == null || ti == null) continue;
-      const [r] = await q.query<{ tag: StandingTag }>(`select tag from contact where owner_type = $1 and owner_id = $2 and target_type = $3 and target_id = $4`, [ot, oi, tt, ti]);
-      if (r) return r.tag;
-    }
-    return 'neutral';
+    const aa = await this.alliance?.scope(q, a);
+    const ab = await this.alliance?.scope(q, b);
+    const [character] = await q.query<{ loyalty: string | null }>('select loyalty from character where id = $1', [b]);
+    const faction = playerFactionIdOf(character?.loyalty);
+    const owners: ContactRef[] = [{ type: 'character', id: a }];
+    const targets: ContactRef[] = [{ type: 'character', id: b }];
+    if (ca != null) owners.push({ type: 'corp', id: ca });
+    if (aa) owners.push({ type: 'alliance', id: aa.id });
+    if (cb != null) targets.push({ type: 'corp', id: cb });
+    if (ab) targets.push({ type: 'alliance', id: ab.id });
+    if (faction != null) targets.push({ type: 'playerFaction', id: faction });
+    const [r] = await q.query<{ tag: StandingTag }>(`select c.tag from contact c
+      join unnest($1::text[], $2::bigint[]) with ordinality as o(type, id, precedence) on o.type = c.owner_type and o.id = c.owner_id
+      join unnest($3::text[], $4::bigint[]) with ordinality as t(type, id, precedence) on t.type = c.target_type and t.id = c.target_id
+      order by o.precedence, t.precedence limit 1`, [owners.map((v) => v.type), owners.map((v) => v.id), targets.map((v) => v.type), targets.map((v) => v.id)]);
+    return r?.tag ?? 'neutral';
   }
 
   /** 授权前提：同军团，或双方互标友好 */

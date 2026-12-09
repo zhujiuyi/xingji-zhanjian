@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { CaptiveView } from '@xj/shared/military/types';
-import type { DiplomacyQueryResult, WarQueryResult, WarView } from '@xj/shared/war/types';
+import { allianceIdOfParty, type DiplomacyQueryResult, type WarQueryResult, type WarView } from '@xj/shared/war/types';
 import * as act from '../../game/actions';
 import { useUi } from '../../state/store';
 import { systemName } from '../battle/battleLogic';
@@ -49,7 +49,8 @@ export function WarTab() {
       ))}
       {!wars.length && <div className="fc-msg">没有进行中的战争</div>}
       {wars.map((w) => {
-        const side = sideOf(w, self);
+        const side = w.viewerSide ?? sideOf(w, self);
+        const kind = allianceIdOfParty(w.a) != null || allianceIdOfParty(w.b) != null ? '联盟宣战' : KIND_NAME[w.kind];
         const mine = side === 'a' ? w.scoreA : w.scoreB;
         const theirs = side === 'a' ? w.scoreB : w.scoreA;
         const t = terms[w.id] ?? { truce: '14', pay: '0' };
@@ -60,7 +61,7 @@ export function WarTab() {
                 {name(w.a, w.aName)} vs {name(w.b, w.bName)}
               </b>
               <span className="dim">
-                {KIND_NAME[w.kind]} · {STATUS_NAME[w.status]}
+                {kind} · {STATUS_NAME[w.status]}
                 {w.status === 'preparing' && `（${countdown(w.startsAt, now)}后开战）`}
                 {w.fullWar && ' · 全面战争'}
               </span>

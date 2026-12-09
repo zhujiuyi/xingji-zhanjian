@@ -7,6 +7,7 @@ import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
 import { toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
+import { AllianceTab } from './AllianceTab';
 import { CorpRoles } from './CorpRoles';
 import './corp.css';
 
@@ -16,7 +17,7 @@ const fmt = (n: number | null) => (n == null ? '—' : Math.round(n).toLocaleStr
 /** 权限键的显示（后续版本的权限标灰） */
 export const permText = (p: string) => ((CORP_PERMISSIONS_LATER as readonly string[]).includes(p) ? `${p}（后续版本）` : p);
 
-type Tab = 'overview' | 'members' | 'roles' | 'wallet' | 'hangar' | 'recruit' | 'directory';
+type Tab = 'overview' | 'members' | 'roles' | 'wallet' | 'hangar' | 'recruit' | 'directory' | 'alliance';
 
 /** 军团窗口（M4 任务 19；Alt + O，960×640）：概况与设置、成员与职位、钱包与贡献池、仓库、招募与申请、军团名录 / 创建。 */
 export function CorpWindow() {
@@ -34,6 +35,7 @@ export function CorpWindow() {
         ['hangar', '仓库'],
         ['recruit', '招募'],
         ['directory', '名录'],
+        ['alliance', '联盟'],
       ]
     : [['directory', '名录与创建']];
   const cur = v?.corp ? tab : 'directory';
@@ -61,6 +63,7 @@ export function CorpWindow() {
           {v && cur === 'hangar' && <Hangar v={v} />}
           {v && cur === 'recruit' && <Recruit v={v} reload={load} />}
           {v && cur === 'directory' && <Directory v={v} reload={load} />}
+          {v?.corp && cur === 'alliance' && <AllianceTab corpId={v.corp.id} version={ver} />}
         </div>
       </div>
     </Window>

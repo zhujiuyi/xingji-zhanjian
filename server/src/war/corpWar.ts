@@ -1,6 +1,6 @@
 import { DAY_MS } from '@xj/shared/formulas/war';
 import type { Fail } from '@xj/shared/protocol/errors';
-import { corpPartyKey, type CorpWarActionRequest } from '@xj/shared/war/types';
+import { allianceIdOfParty, corpIdOfParty, corpPartyKey, partyPair, type CorpWarActionRequest, type OrganizationWarParty } from '@xj/shared/war/types';
 import { bail } from '../asset/assetService';
 import { corpById, memberOf, rolesOf } from '../corp/corpRepo';
 import type { Queryable } from '../db/db';
@@ -8,7 +8,7 @@ import { addBalance } from '../db/repos/walletRepo';
 import type { GameServer } from '../game';
 import * as D from './diplomacyRepo';
 import type { DiplomacyService } from './diplomacy';
-import type { WarStateService } from './warState';
+import type { WarFx, WarStateService } from './warState';
 import * as W from './warStateRepo';
 
 /** 军团钱包主账户（宣战费从这里扣，S15） */
@@ -61,43 +61,66 @@ export class CorpWarService {
       const mine = await this.myCorp(q, charId);
       const target = await D.corpBrief(q, targetCorpId);
       if (!target || target.disbanded_at != null || Number(target.id) === mine) return bail('ILLEGAL_TARGET', { reason: 'corp' });
-      const a = corpPartyKey(mine);
-      const b = corpPartyKey(Number(target.id));
-      const [x, y] = a < b ? [a, b] : [b, a];
-      if (await W.openWarBetween(q, x, y, true)) bail('ALREADY_TAKEN', { reason: 'atWar' });
-      const startsAt = now + this.cfg.prepareS * 1000;
-      const w = await this.state.createWar(q, fx, { kind: 'corp', attacker: a, defender: b, declaredAt: now, startsAt, fee: this.cfg.fee, expiresAt: startsAt + this.cfg.durationDays * DAY_MS });
-      if ((await addBalance(q, 'corp', mine, -this.cfg.fee, 'S15', { type: 'war', id: Number(w.id) }, now, CORP_MASTER_DIVISION)) == null) bail('NOT_ENOUGH_MONEY', { need: this.cfg.fee });
-      const names = await this.state.namesOf(q, [a, b]);
-      this.state.notifyParties(fx, 'warDeclared', [b], '军团宣战', `${names.get(a)}向你的军团宣战，24 小时后生效`, { warId: Number(w.id) }, 'window:corp');
-      return { warId: Number(w.id), startsAt, expiresAt: w.expires_at == null ? null : Number(w.expires_at) };
+      return this.declareOrganization(q, fx, corpPartyKey(mine), corpPartyKey(Number(target.id)), now);
     });
   }
 
   /** 续期：再付 50 万，到期时刻顺延 7 天 */
   async renew(charId: number, warId: number): Promise<Fail | { warId: number; expiresAt: number }> {
     return this.dip.op(charId, async (q, fx, now) => {
-      const mine = await this.myCorp(q, charId);
-      const w = await W.warById(q, warId, true);
-      if (!w || w.kind !== 'corp' || w.status === 'ended' || w.attacker !== corpPartyKey(mine)) return bail('INVALID_INPUT', { field: 'warId' });
-      if ((await addBalance(q, 'corp', mine, -this.cfg.fee, 'S15', { type: 'war', id: Number(w.id) }, now, CORP_MASTER_DIVISION)) == null) bail('NOT_ENOUGH_MONEY', { need: this.cfg.fee });
-      const expiresAt = Math.max(Number(w.expires_at ?? now), now) + this.cfg.durationDays * DAY_MS;
-      await W.updateWar(q, w.id, { expires_at: expiresAt, fee: Number(w.fee) + this.cfg.fee }, now);
-      if (w.status === 'active') await this.state.writeRelation(q, fx, w.side_a as `corp:${number}`, w.side_b as `corp:${number}`, { state: 'war', until: expiresAt, warId: Number(w.id) }, now);
-      fx.wars.set(Number(w.id), { id: Number(w.id), kind: 'corp', a: w.side_a as `corp:${number}`, b: w.side_b as `corp:${number}`, attacker: w.attacker as `corp:${number}`, status: w.status, startsAt: Number(w.starts_at), expiresAt });
-      fx.push([w.side_a, w.side_b], ['corpWar', 'wars'], [Number(w.id)]);
-      return { warId, expiresAt };
+      return this.renewOrganization(q, fx, corpPartyKey(await this.myCorp(q, charId)), warId, now);
     });
   }
 
   /** 撤回（发起方；费用不退） */
   async cancel(charId: number, warId: number): Promise<Fail | { warId: number }> {
     return this.dip.op(charId, async (q, fx, now) => {
-      const mine = await this.myCorp(q, charId);
-      const w = await W.warById(q, warId, true);
-      if (!w || w.kind !== 'corp' || w.status === 'ended' || w.attacker !== corpPartyKey(mine)) return bail('INVALID_INPUT', { field: 'warId' });
-      await this.state.endWar(q, fx, warId, 'cancelled', now, { state: 'neutral' });
-      return { warId };
+      return this.cancelOrganization(q, fx, corpPartyKey(await this.myCorp(q, charId)), warId, now);
     });
+  }
+
+  /** 调用方在同一事务校验机构权限和目标。军团、联盟共用相同的费用和时间表。 */
+  async declareOrganization(q: Queryable, fx: WarFx, attacker: OrganizationWarParty, defender: OrganizationWarParty, now: number): Promise<{ warId: number; startsAt: number; expiresAt: number | null }> {
+    const [a, b] = partyPair(attacker, defender);
+    if (await W.openWarBetween(q, a, b, true)) bail('ALREADY_TAKEN', { reason: 'atWar' });
+    const startsAt = now + this.cfg.prepareS * 1000;
+    const w = await this.state.createWar(q, fx, { kind: 'corp', attacker, defender, declaredAt: now, startsAt, fee: this.cfg.fee, expiresAt: startsAt + this.cfg.durationDays * DAY_MS });
+    await this.charge(q, attacker, w.id, now);
+    const names = await this.state.namesOf(q, [a, b]);
+    const kind = allianceIdOfParty(attacker) != null ? '联盟宣战' : '军团宣战';
+    this.state.notifyParties(fx, 'warDeclared', [defender], kind, `${names.get(attacker)}向${names.get(defender)}宣战，${this.cfg.prepareS / 3600} 小时后生效`, { warId: w.id }, 'window:faction:war');
+    return { warId: w.id, startsAt, expiresAt: w.expires_at };
+  }
+
+  async renewOrganization(q: Queryable, fx: WarFx, attacker: OrganizationWarParty, warId: number, now: number): Promise<{ warId: number; expiresAt: number }> {
+    const w = await this.ownOrganizationWar(q, attacker, warId);
+    await this.charge(q, attacker, w.id, now);
+    const expiresAt = Math.max(w.expires_at ?? now, now) + this.cfg.durationDays * DAY_MS;
+    await W.updateWar(q, w.id, { expires_at: expiresAt, fee: w.fee + this.cfg.fee }, now);
+    const a = w.side_a as OrganizationWarParty;
+    const b = w.side_b as OrganizationWarParty;
+    if (w.status === 'active') await this.state.writeRelation(q, fx, a, b, { state: 'war', until: expiresAt, warId: w.id }, now);
+    fx.wars.set(w.id, { id: w.id, kind: 'corp', a, b, attacker, status: w.status, startsAt: w.starts_at, expiresAt });
+    fx.push([a, b], ['corpWar', 'wars'], [w.id]);
+    return { warId, expiresAt };
+  }
+
+  async cancelOrganization(q: Queryable, fx: WarFx, attacker: OrganizationWarParty, warId: number, now: number): Promise<{ warId: number }> {
+    await this.ownOrganizationWar(q, attacker, warId);
+    await this.state.endWar(q, fx, warId, 'cancelled', now, { state: 'neutral' });
+    return { warId };
+  }
+
+  private async ownOrganizationWar(q: Queryable, attacker: OrganizationWarParty, warId: number): Promise<W.WarRow & { status: 'preparing' | 'active' }> {
+    const war = await W.warById(q, warId, true);
+    if (!war || war.kind !== 'corp' || war.status === 'ended' || war.attacker !== attacker) return bail('INVALID_INPUT', { field: 'warId' });
+    return { ...war, status: war.status };
+  }
+
+  private async charge(q: Queryable, party: OrganizationWarParty, warId: number, now: number): Promise<void> {
+    const corpId = corpIdOfParty(party);
+    const balance = await addBalance(q, corpId != null ? 'corp' : 'alliance', corpId ?? allianceIdOfParty(party)!, -this.cfg.fee,
+      'S15', { type: 'war', id: warId }, now, CORP_MASTER_DIVISION);
+    if (balance == null) bail('NOT_ENOUGH_MONEY', { need: this.cfg.fee });
   }
 }

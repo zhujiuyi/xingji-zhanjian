@@ -16,6 +16,8 @@ import { isNpcFactionKey, isPlayerFactionKey, playerFactionIdOf, type PolityKey 
 import type { NotifyEventType, NotifyGoto } from '@xj/shared/notify/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import {
+  allianceIdOfParty,
+  alliancePartyKey,
   corpIdOfParty,
   partyPair,
   type DiplomacyState,
@@ -133,6 +135,10 @@ export type WarScoredEvent = M6Events['warScored'];
  * 准备期与停战期扫描、按事件累计分数（controlChanged 攻占、battleEnded 与 shipDestroyed 击毁）。
  */
 export class WarStateService {
+  alliances?: {
+    characterParties(q: Queryable, charIds: number[], now: number): Promise<{ id: number; loyalty: string | null; corp_id: number | null; alliance_id: number | null }[]>;
+    namesOf(q: Queryable, allianceIds: number[]): Promise<Map<number, string>>;
+  };
   private readonly relations = new Map<string, RelationEntry>();
   /** 附庸 → 宗主 */
   private readonly suzerains = new Map<string, WarPartyKey>();
@@ -273,13 +279,17 @@ export class WarStateService {
 
   // ———————————————— 身份解析 ————————————————
 
-  /** 角色的外交身份：效忠的势力键 + 所在军团 `corp:<编号>` */
+  /** 角色的外交身份：效忠的势力、军团和当前参战的联盟。 */
   async partiesOfCharacters(q: Queryable, charIds: number[]): Promise<Map<number, WarPartyKey[]>> {
     const out = new Map<number, WarPartyKey[]>();
-    for (const r of await D.charParties(q, [...new Set(charIds)])) {
+    const ids = [...new Set(charIds)];
+    const rows: { id: number; loyalty: string | null; corp_id: number | null; alliance_id?: number | null }[] =
+      await (this.alliances?.characterParties(q, ids, this.game.now()) ?? D.charParties(q, ids));
+    for (const r of rows) {
       const l: WarPartyKey[] = [];
       if (r.loyalty && (isNpcFactionKey(r.loyalty) || isPlayerFactionKey(r.loyalty))) l.push(r.loyalty);
       if (r.corp_id != null) l.push(`corp:${Number(r.corp_id)}`);
+      if (r.alliance_id != null) l.push(alliancePartyKey(r.alliance_id));
       out.set(Number(r.id), l);
     }
     return out;
@@ -302,6 +312,8 @@ export class WarStateService {
   async namesOf(q: Queryable, parties: readonly string[]): Promise<Map<string, string>> {
     const nids = parties.map((p) => playerFactionIdOf(p)).filter((x): x is number => x != null);
     const cids = parties.map((p) => corpIdOfParty(p)).filter((x): x is number => x != null);
+    const allianceIds = parties.map(allianceIdOfParty).filter((id): id is number => id != null);
+    const alliances = await this.alliances?.namesOf(q, allianceIds);
     const n = await D.namesOf(q, nids, cids);
     const out = new Map<string, string>();
     for (const p of parties) {
@@ -309,7 +321,8 @@ export class WarStateService {
       else if (isPlayerFactionKey(p)) out.set(p, n.nations.get(playerFactionIdOf(p)!) ?? p);
       else {
         const c = corpIdOfParty(p);
-        out.set(p, c != null ? (n.corps.get(c) ?? p) : p);
+        const a = allianceIdOfParty(p);
+        out.set(p, c != null ? (n.corps.get(c) ?? p) : a != null ? (alliances?.get(a) ?? p) : p);
       }
     }
     return out;
@@ -537,6 +550,8 @@ export class WarStateService {
       if (isPlayerFactionKey(p)) recipients.push({ kind: 'polity', key: p });
       const c = corpIdOfParty(p);
       if (c != null) recipients.push({ kind: 'corp', id: c });
+      const a = allianceIdOfParty(p);
+      if (a != null) recipients.push({ kind: 'alliance', id: a });
     }
     if (recipients.length) fx.notifies.push({ type, recipients, title, text, goto, data });
   }
@@ -549,8 +564,8 @@ export class WarStateService {
     const payload: WarUpdatePayload = { changed: changed.length ? changed : ['relations'], ...(warIds.length ? { warIds } : {}) };
     void this.track(
       (async () => {
-        for (const r of await D.charParties(this.game.db, online)) {
-          if ((r.loyalty && set.has(r.loyalty)) || (r.corp_id != null && set.has(`corp:${Number(r.corp_id)}`))) this.game.sendTo(Number(r.id), MsgType.WarUpdate, payload);
+        for (const [charId, parties] of await this.partiesOfCharacters(this.game.db, online)) {
+          if (parties.some((party) => set.has(party))) this.game.sendTo(charId, MsgType.WarUpdate, payload);
         }
       })(),
     );

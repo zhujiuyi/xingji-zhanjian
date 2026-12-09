@@ -73,6 +73,10 @@ export const TRANSFER_REF_TYPES = [
   'vassalFaction',
   'reparation',
   'ransom',
+  'allianceTreasury',
+  'allianceTax',
+  'allianceDissolve',
+  'tradeTariff',
 ] as const;
 export type TransferRefType = (typeof TRANSFER_REF_TYPES)[number];
 

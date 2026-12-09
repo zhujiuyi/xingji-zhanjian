@@ -18,6 +18,11 @@ export const WALLET_GROUPS: { key: LedgerGroup | null; label: string }[] = [
 const REF_NAME: Record<string, string> = {
   order: '订单',
   trade: '成交',
+  tradeTariff: '贸易关税',
+  allianceCreate: '创建联盟',
+  allianceTreasury: '联盟金库',
+  allianceTax: '联盟税',
+  allianceDissolve: '联盟解散结算',
   contract: '合同',
   bid: '拍卖出价 · 合同',
   bounty: '悬赏 · 对象',

@@ -2,6 +2,7 @@ import { DAY_MS, difficultyOf } from '@xj/shared/formulas/war';
 import { isNpcFactionKey, isPlayerFactionKey, playerFactionIdOf, playerFactionKey, type PolityKey } from '@xj/shared/nation/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import {
+  allianceIdOfParty,
   corpIdOfParty,
   type DiplomacyActionRequest,
   type DiplomacyQueryRequest,
@@ -322,11 +323,14 @@ export class DiplomacyService {
 
   // ———————————————— 查询 ————————————————
 
-  /** 我的外交身份：效忠的玩家势力（或 NPC 势力）+ 所在军团 */
-  async selfParties(q: Queryable, charId: number): Promise<{ nation: WarPartyKey | null; corp: WarPartyKey | null }> {
-    const [r] = await D.charParties(q, [charId]);
-    const nation = r?.loyalty && (isPlayerFactionKey(r.loyalty) || isNpcFactionKey(r.loyalty)) ? (r.loyalty as WarPartyKey) : null;
-    return { nation, corp: r?.corp_id != null ? (`corp:${Number(r.corp_id)}` as WarPartyKey) : null };
+  /** 我的外交身份：效忠势力、军团和联盟。 */
+  async selfParties(q: Queryable, charId: number): Promise<{ nation: WarPartyKey | null; corp: WarPartyKey | null; alliance: WarPartyKey | null }> {
+    const parties = (await this.state.partiesOfCharacters(q, [charId])).get(charId) ?? [];
+    return {
+      nation: parties.find((p) => isNpcFactionKey(p) || isPlayerFactionKey(p)) ?? null,
+      corp: parties.find((p) => corpIdOfParty(p) != null) ?? null,
+      alliance: parties.find((p) => allianceIdOfParty(p) != null) ?? null,
+    };
   }
 
   /** DiplomacyQuery（510） */
@@ -335,7 +339,7 @@ export class DiplomacyService {
     const q = this.game.db;
     const me = await this.selfParties(q, charId);
     const self = (p?.party as WarPartyKey | undefined) ?? (me.nation && isPlayerFactionKey(me.nation) ? me.nation : me.corp);
-    const parties = p?.party ? [p.party as WarPartyKey] : ([me.nation && isPlayerFactionKey(me.nation) ? me.nation : null, me.corp].filter(Boolean) as WarPartyKey[]);
+    const parties = p?.party ? [p.party as WarPartyKey] : ([me.nation && isPlayerFactionKey(me.nation) ? me.nation : null, me.corp, me.alliance].filter(Boolean) as WarPartyKey[]);
     const now = this.game.now();
     const rows = (await Promise.all(parties.map((x) => D.relationsOf(q, x)))).flat();
     const others = rows.map((r) => (parties.includes(r.side_a as WarPartyKey) ? r.side_b : r.side_a));
@@ -354,7 +358,7 @@ export class DiplomacyService {
     await this.state.ensureLoaded();
     const q = this.game.db;
     const me = await this.selfParties(q, charId);
-    const parties = [me.nation, me.corp].filter(Boolean) as WarPartyKey[];
+    const parties = [me.nation, me.corp, me.alliance].filter(Boolean) as WarPartyKey[];
     let rows: W.WarRow[];
     if (p?.warId != null) {
       const w = await W.warById(q, Number(p.warId));
@@ -364,7 +368,12 @@ export class DiplomacyService {
     const actor = await this.nationOf(q, charId);
     const diplomat = actor ? actor.leader || (await D.hasPost(q, actor.nation.id, charId, 'diplomacy')) : false;
     const wars: WarView[] = [];
-    for (const w of rows) wars.push(await this.warView(q, w, actor && diplomat ? actor.key : null));
+    for (const w of rows) {
+      const view = await this.warView(q, w, actor && diplomat ? actor.key : null);
+      if (parties.includes(view.a)) view.viewerSide = 'a';
+      else if (parties.includes(view.b)) view.viewerSide = 'b';
+      wars.push(view);
+    }
     const out: WarQueryResult = { wars };
     if (p?.warId != null) {
       const page = Math.max(0, Math.floor(Number(p.page ?? 0)) || 0);
@@ -464,5 +473,5 @@ function eventView(e: W.WarEventRow): WarEventView {
 
 /** 势力键 / 军团键是否可作外交一方 */
 export function isWarParty(k: string): k is WarPartyKey {
-  return isNpcFactionKey(k) || isPlayerFactionKey(k) || corpIdOfParty(k) != null;
+  return isNpcFactionKey(k) || isPlayerFactionKey(k) || corpIdOfParty(k) != null || allianceIdOfParty(k) != null;
 }

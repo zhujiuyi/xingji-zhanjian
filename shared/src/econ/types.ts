@@ -103,7 +103,7 @@ export interface TradeResult {
   /** 剩余挂在簿上的订单（立即买卖恒为 null） */
   restingOrderId: number | null;
   /** 本次扣的交易税、挂单费（整币） */
-  fees: { tax: number; broker: number };
+  fees: { tax: number; broker: number; tariff?: number };
 }
 
 /** PriceHistoryQuery = 326：7d 返回 5 分钟桶，90d 返回日线。 */

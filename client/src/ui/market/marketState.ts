@@ -566,7 +566,9 @@ export function tradeResultText(r: TradeResult, side: 'buy' | 'sell', mode: 'ins
   const verb = side === 'buy' ? '买入' : '卖出';
   const parts: string[] = [];
   if (r.filled > 0) parts.push(`${verb} ${name} ×${r.filled.toLocaleString('en-US')}，均价 ${fmtPrice(r.avgPrice)}`);
-  if (r.fees.tax > 0) parts.push(`交易税 ${fmtCoins(r.fees.tax)}`);
+  const tariff = r.fees.tariff ?? 0;
+  if (r.fees.tax > tariff) parts.push(`交易税 ${fmtCoins(r.fees.tax - tariff)}`);
+  if (tariff > 0) parts.push(`关税 ${fmtCoins(tariff)}`);
   if (mode === 'place') {
     if (r.restingOrderId != null) parts.push(`剩余已挂${side === 'buy' ? '买' : '卖'}单${r.fees.broker > 0 ? `（挂单费 ${fmtCoins(r.fees.broker)}）` : ''}`);
   } else if (r.filled === 0) parts.push('没有符合限价的订单，未成交');

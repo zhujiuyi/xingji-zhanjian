@@ -316,6 +316,12 @@ export enum MsgType {
   MailQuery = 712,
   MailRead = 713,
   MailArrived = 714,
+  // 军团联盟与玩家势力贸易协定（M7c，720～739；负载见 alliance/types）
+  AllianceQuery = 720,
+  AllianceAction = 721,
+  TradeAgreementQuery = 722,
+  TradeAgreementAction = 723,
+  AllianceWarAction = 724,
   // 外观、竞技场与档案（M7c，740～759）
   AppearanceQuery = 740,
   SkinBuy = 741,

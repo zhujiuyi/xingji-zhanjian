@@ -161,6 +161,8 @@ export class StructureService {
   readonly deployHooks = new Map<string, StructureDeployHook>();
   /** 额外的每小时燃料（M6 任务 5：势力核心加装超级船坞后 +30）；同步读，按建筑行返回 */
   extraFuelPerHour: ((row: R.StructureRow) => number) | null = null;
+  /** 贸易协定授予的互惠停靠权限，只扩展势力级别的权限。 */
+  factionTransit?: (visitorFaction: string, hostFaction: string) => boolean;
 
   constructor(private readonly game: GameServer) {
     this.host = {
@@ -1139,8 +1141,10 @@ export class StructureService {
         return true;
       case 'corpFriendly':
         return !!this.friendlyChars.get(corp)?.has(charId) || (myCorp != null && !!this.friendlyCorps.get(corp)?.has(myCorp));
-      case 'faction':
-        return loyalty != null && loyalty === this.cache.get(s.structureId)!.corp_faction;
+      case 'faction': {
+        const host = this.cache.get(s.structureId)!.corp_faction;
+        return loyalty != null && (loyalty === host || this.factionTransit?.(loyalty, host) === true);
+      }
       default:
         return false;
     }

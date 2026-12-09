@@ -7,6 +7,7 @@ import { DIPLOMACY_STATE_NAME, type DiplomacyQueryResult, type TreatyTerm, type 
 import * as act from '../../game/actions';
 import { useUi } from '../../state/store';
 import { countdown } from './NationTab';
+import { TradeAgreementPanel } from './TradeAgreementPanel';
 
 const pack = loadConfigPack();
 const fmt = (n: number) => Math.round(n).toLocaleString('zh-CN');
@@ -122,6 +123,7 @@ export function DiplomacyTab() {
           )}
         </>
       )}
+      {nationSelf && <TradeAgreementPanel version={ver} />}
       <h4>军团宣战</h4>
       <div className="dim">
         需要 diplo.war 权限；准备金 {fmt(pack.war.declare.corp.fee)} 币（军团主账户），准备期 {pack.war.declare.corp.prepareS / 3600} 小时，持续 {pack.war.declare.corp.durationDays} 天可续期。只影响合法目标和颜色。

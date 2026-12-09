@@ -46,6 +46,7 @@ import { registerCombatSystems } from './combatSystems/index';
 import { register as registerAppearance } from './appearance/index';
 import { register as registerArena } from './arena/index';
 import { register as registerProfile } from './profile/index';
+import { register as registerAlliance } from './alliance/index';
 import type { FoundingKind, NationChange, PolityKey } from '@xj/shared/nation/types';
 import type { DiplomacyState, WarEndKind, WarPartyKey, WarScoreReason } from '@xj/shared/war/types';
 import type { CaptureState, ControlChangeReason, ControlLevel } from '@xj/shared/siege/types';
@@ -125,7 +126,7 @@ export interface M4Events {
   siteCompleted: { charId: number; siteId: number; systemId: number; kind: SiteKind; tier: number };
   containerOpened: { charId: number; siteId: number; containerId: number; success: boolean };
   corpChanged: { corpId: number; charIds: number[] };
-  contactChanged: { ownerType: 'character' | 'corp'; ownerId: number; targetType: string; targetId: number; tag: string | null };
+  contactChanged: { ownerType: 'character' | 'corp' | 'alliance'; ownerId: number; targetType: string; targetId: number; tag: string | null };
 }
 
 /**
@@ -179,6 +180,7 @@ export interface M5Events {
 export type NotifyRecipient =
   | { kind: 'character'; id: number }
   | { kind: 'corp'; id: number }
+  | { kind: 'alliance'; id: number }
   | { kind: 'polity'; key: PolityKey }
   | { kind: 'delegates'; ownerId: number };
 
@@ -240,6 +242,7 @@ export function registerPveContent(game: GameServer): void {
   registerAppearance(game);
   registerArena(game);
   registerProfile(game);
+  registerAlliance(game);
 }
 
 /**

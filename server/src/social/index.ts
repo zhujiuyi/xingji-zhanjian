@@ -32,7 +32,7 @@ export function register(game: GameServer): void {
   };
   const s = new SocialService(game, {
     corpOf: corpIdOf,
-    canCorpTag: async (charId) => (await corpOf(game).myView(game.db, charId, game.now())).myPermissions.includes('diplo.standing'),
+    canCorpTag: async (q, charId) => (await corpOf(game).myView(q, charId, game.now())).myPermissions.includes('diplo.standing'),
     onUnfriend: async (a, b) => {
       await militaryOf(game).delegation.revokeBetween(a, b);
     },

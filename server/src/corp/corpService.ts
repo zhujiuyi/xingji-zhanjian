@@ -29,7 +29,8 @@ import { Effects } from '../contract/common';
 import type { Queryable } from '../db/db';
 import type { ItemRow } from '../db/rows';
 import { createItem } from '../db/repos/itemRepo';
-import { addBalance, balanceOf, walletKeyOf } from '../db/repos/walletRepo';
+import { addBalance, balanceOf, lockWallets, walletKeyOf } from '../db/repos/walletRepo';
+import { moveMoney } from '../economy/escrow';
 import { factionOf } from '../faction/index';
 import { addContribution } from '../faction/factionRepo';
 import type { GameServer } from '../game';
@@ -53,6 +54,13 @@ export class CorpService {
   dissolveHooks: {
     blocker?: (q: Queryable, corpId: number) => Promise<string | null>;
     onDissolve?: (q: Queryable, corpId: number) => Promise<(() => void) | void>;
+  } = {};
+
+  /** 事务内的联盟名称保留、解散清理与成员税分账。 */
+  readonly allianceHooks: {
+    reservedLabel?: (q: Queryable, name: string, ticker: string) => Promise<boolean>;
+    onDissolve?: (q: Queryable, fx: Effects, corpId: number, now: number) => Promise<void>;
+    taxShare?: (q: Queryable, corpId: number, revenue: number, now: number) => Promise<{ allianceId: number; amount: number } | null>;
   } = {};
 
   /**
@@ -126,7 +134,9 @@ export class CorpService {
       if ((await f.rankOf(charId, q)) < this.k.minRank) bail('NO_PERMISSION', { reason: 'rank', need: this.k.minRank });
       const station = (await whereIs(q, charId)).docked;
       if (station == null) bail('NOT_DOCKED');
-      if (await R.corpByName(q, name, ticker)) bail('INVALID_INPUT', { reason: 'nameTaken' });
+      if ((await this.allianceHooks.reservedLabel?.(q, name, ticker)) || await R.corpByName(q, name, ticker)) {
+        bail('INVALID_INPUT', { reason: 'nameTaken' });
+      }
       if ((await addBalance(q, 'character', charId, -this.k.createFee, 'S15', { type: 'corpCreate', id: charId }, now)) == null) bail('NOT_ENOUGH_MONEY', { need: this.k.createFee });
       const corp = await R.insertCorp(q, { name, ticker, faction: faction!, leaderId: charId, description: String(p?.description ?? '').slice(0, 500), at: now });
       await R.updateCorp(q, corp.id, { tax_rate: this.k.tax.default }, now);
@@ -347,9 +357,16 @@ export class CorpService {
     if (!corp || corp.tax_rate <= 0) return 0;
     const tax = Math.floor(amount * corp.tax_rate);
     if (tax <= 0) return 0;
+    const share = await this.allianceHooks.taxShare?.(q, corp.id, tax, now);
+    const corpWallet = { ownerType: 'corp', ownerId: corp.id } as const;
+    const allianceWallet = share ? { ownerType: 'alliance', ownerId: share.allianceId } as const : null;
+    if (allianceWallet) await lockWallets(q, [allianceWallet, corpWallet, { ownerType: 'character', ownerId: charId }]);
     const ref = { type: 'corp', id: await R.insertTransfer(q, { corpId: corp.id, charId, kind: 'tax', from: null, to: 1, amount: tax, at: now }) };
     if ((await addBalance(q, 'character', charId, -tax, 'T', ref, now)) == null) return 0;
     await addBalance(q, 'corp', corp.id, tax, 'T', ref, now, 1);
+    if (share && allianceWallet && !(await moveMoney(q, corpWallet, allianceWallet, share.amount, { type: 'allianceTax', id: share.allianceId }, now))) {
+      throw new Error(`联盟 ${share.allianceId} 的税收未能入账`);
+    }
     return tax;
   }
 
@@ -545,6 +562,7 @@ export class CorpService {
           fx.push(corp.leader_id, 'corp');
           return;
         }
+        await this.allianceHooks.onDissolve?.(q, fx, corp.id, now);
         if (this.dissolveHooks.onDissolve) post.fn = await this.dissolveHooks.onDissolve(q, corp.id);
         for (const d of WALLET_DIVISIONS) {
           const bal = await balanceOf(q, 'corp', corp.id, d);

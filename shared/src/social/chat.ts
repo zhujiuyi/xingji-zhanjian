@@ -4,7 +4,7 @@ export const CHAT_LIMIT = 500;
 export const REPORT_LIMIT = 300;
 
 export type ChatChannel =
-  | { kind: 'local' | 'system' | 'corp' | 'faction' }
+  | { kind: 'local' | 'system' | 'corp' | 'faction' | 'alliance' }
   | { kind: 'private'; peerId: number };
 
 export interface ChatMember {

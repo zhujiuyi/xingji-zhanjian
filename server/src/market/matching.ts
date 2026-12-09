@@ -42,6 +42,7 @@ export interface MatchContext {
    * 缺省 = 交易税全额回收（S01）。
    */
   sellerFees?: (stationId: number, sellerId: number, amount: number, baseTax: number) => Promise<{ tax: number; lord: { corpId: number; amount: number; refType?: string } | null }>;
+  sellerTariff?: (stationId: number, sellerId: number, amount: number) => Promise<{ factionId: number; amount: number } | null>;
 }
 
 /** 进场订单。left、sellItems 在撮合中就地更新。 */
@@ -72,6 +73,7 @@ export interface Fill {
   tax: number;
   /** 领主交易附加税（卖方付，T 转给领主军团；M5 任务 12） */
   surcharge: number;
+  tariff?: number;
   buyerId: number | null;
   sellerId: number | null;
   /** 交割地 = 卖方空间站 */
@@ -140,6 +142,7 @@ async function fillOne(ctx: MatchContext, o: Incoming, c: OrderRow, qty: number)
     tax = f.tax;
     lordFee = f.lord && f.lord.amount > 0 ? f.lord : null;
   }
+  const tariff = sellerId == null ? null : await ctx.sellerTariff?.(sellStation, sellerId, amount);
   const tradeId = await insertTrade(q, {
     regionId: o.regionId,
     buyOrderId: o.isBuy ? o.orderId : c.id,
@@ -180,6 +183,8 @@ async function fillOne(ctx: MatchContext, o: Incoming, c: OrderRow, qty: number)
     if ((await addBalance(q, 'character', sellerId!, -lordFee.amount, 'T', fref, now)) == null) bail('NOT_ENOUGH_MONEY', { need: lordFee.amount });
     await addBalance(q, 'corp', lordFee.corpId, lordFee.amount, 'T', fref, now, 1);
   }
+  if (tariff && !(await moveMoney(q, charKey(sellerId!), { ownerType: 'playerFaction', ownerId: tariff.factionId },
+    tariff.amount, { type: 'tradeTariff', id: tradeId }, now))) bail('NOT_ENOUGH_MONEY', { need: tariff.amount });
 
   // —— 物品 ——
   const rows = o.isBuy ? await escrowItems(q, c.id) : o.sellItems;
@@ -189,5 +194,6 @@ async function fillOne(ctx: MatchContext, o: Incoming, c: OrderRow, qty: number)
   const left = c.qty_left - qty;
   await setOrderLeft(q, c.id, left, left === 0 && c.character_id != null ? 'filled' : undefined);
   c.qty_left = left;
-  return { tradeId, qty, price: p, amount, tax, surcharge: lordFee?.amount ?? 0, buyerId, sellerId, stationId: sellStation, counterOrderId: c.id };
+  return { tradeId, qty, price: p, amount, tax, surcharge: lordFee?.amount ?? 0,
+    ...(tariff ? { tariff: tariff.amount } : {}), buyerId, sellerId, stationId: sellStation, counterOrderId: c.id };
 }

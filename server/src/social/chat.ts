@@ -23,7 +23,7 @@ import type { MailService } from './mail';
 
 const DAY = 86_400_000;
 const PAGE_SIZE = 40;
-const RETENTION: Record<ChatChannel['kind'], number> = { local: DAY, system: DAY, corp: 7 * DAY, faction: 3 * DAY, private: 30 * DAY };
+const RETENTION: Record<ChatChannel['kind'], number> = { local: DAY, system: DAY, corp: 7 * DAY, faction: 3 * DAY, alliance: 7 * DAY, private: 30 * DAY };
 const COOLDOWN: Partial<Record<ChatChannel['kind'], number>> = { local: 2000, system: 2000, faction: 5000 };
 const LOCAL: ChatChannel = { kind: 'local' };
 
@@ -37,7 +37,7 @@ interface RoomState {
 function channelOf(value: unknown): ChatChannel | null {
   if (!value || typeof value !== 'object' || !('kind' in value)) return null;
   const kind = value.kind;
-  if (kind === 'local' || kind === 'system' || kind === 'corp' || kind === 'faction') return { kind };
+  if (kind === 'local' || kind === 'system' || kind === 'corp' || kind === 'faction' || kind === 'alliance') return { kind };
   if (kind === 'private' && 'peerId' in value && positiveId(value.peerId)) return { kind, peerId: value.peerId };
   return null;
 }
@@ -56,6 +56,10 @@ function message(row: R.ChatRow): ChatMessageView {
 }
 
 export class ChatService {
+  alliance?: {
+    allianceIdOf(q: Queryable, charId: number): Promise<number | null>;
+    allianceMemberIds(q: Queryable, allianceId: number): Promise<number[]>;
+  };
   private readonly work = new KeyedQueue();
   private readonly sessions = new WeakMap<PlayerSession, RoomState>();
   private readonly lastSend = new Map<number, Partial<Record<ChatChannel['kind'], number>>>();
@@ -79,7 +83,7 @@ export class ChatService {
     if (!channel) return Promise.resolve(fail('INVALID_INPUT'));
     return this.work.run(s.characterId, async () => {
       const people = await this.roomPeople(this.game.db, s, channel);
-      const room = this.room(s, channel, people);
+      const room = await this.room(this.game.db, s, channel, people);
       if (!room) return fail('NO_PERMISSION');
       const state = this.state(s);
       state.left.add(room.key);
@@ -100,7 +104,7 @@ export class ChatService {
       if (wait > 0) return fail('RATE_LIMITED', { retryAfterMs: wait });
       const result = await this.game.db.tx(async (q) => {
         const people = await this.roomPeople(q, s, channel, channel.kind === 'private');
-        const room = this.room(s, channel, people);
+        const room = await this.room(q, s, channel, people);
         if (!room || !this.active(s) || this.state(s).left.has(room.key) || (this.locationScoped(channel) && s.systemVisit !== visit)) return fail('NO_PERMISSION');
         const author = people.get(s.characterId)!;
         if (channel.kind === 'private' && (await blockedRecipients(q, author.charId, [channel.peerId], true)).size) return fail('NO_PERMISSION');
@@ -152,7 +156,7 @@ export class ChatService {
       const channel = channelOf(kind === 'private' ? { kind, peerId: Number(a) === s.characterId ? Number(b) : Number(a) } : { kind });
       if (!channel) return fail('NO_PERMISSION');
       const people = await this.roomPeople(this.game.db, s, channel);
-      if (this.room(s, channel, people)?.key !== row.channel_key) return fail('NO_PERMISSION');
+      if ((await this.room(this.game.db, s, channel, people))?.key !== row.channel_key) return fail('NO_PERMISSION');
     }
     const evidence = { channel: row.channel_key, body: row.body, at: row.sent_at, sender: row.author_name };
     return { reported: await recordCommunicationReport(this.game.db, s.characterId, 'chat', id, row.author_id, reason, evidence, now) };
@@ -197,7 +201,7 @@ export class ChatService {
     return new Map((await communicationMembers(q, ids, lock)).map((p) => [p.charId, p]));
   }
 
-  private room(s: PlayerSession, channel: ChatChannel, people: ReadonlyMap<number, CommunicatingCharacter>): ChatRoom | null {
+  private async room(q: Queryable, s: PlayerSession, channel: ChatChannel, people: ReadonlyMap<number, CommunicatingCharacter>): Promise<ChatRoom | null> {
     const self = people.get(s.characterId);
     if (!self) return null;
     switch (channel.kind) {
@@ -205,6 +209,10 @@ export class ChatService {
       case 'system': return s.systemId > 0 && !this.game.universe.riftLayouts.has(s.systemId) ? { key: `system:${s.systemId}`, channel, name: '星系' } : null;
       case 'corp': return self.corpId != null ? { key: `corp:${self.corpId}`, channel, name: '军团' } : null;
       case 'faction': return self.faction ? { key: `faction:${self.faction}`, channel, name: '势力' } : null;
+      case 'alliance': {
+        const id = await this.alliance?.allianceIdOf(q, s.characterId);
+        return id != null ? { key: `alliance:${id}`, channel, name: '联盟' } : null;
+      }
       case 'private': {
         const other = people.get(channel.peerId);
         return other && other.charId !== s.characterId ? privateRoom(s.characterId, other) : null;
@@ -227,6 +235,11 @@ export class ChatService {
     if (channel.kind === 'private') return live.filter((p) => p.characterId === s.characterId || p.characterId === channel.peerId);
     if (channel.kind === 'local') return live.filter((p) => this.near(s, p));
     if (channel.kind === 'system') return live.filter((p) => p.systemId === s.systemId);
+    if (channel.kind === 'alliance') {
+      const [, id] = room.key.split(':');
+      const members = new Set(await this.alliance?.allianceMemberIds(q, Number(id)));
+      return live.filter((p) => members.has(p.characterId));
+    }
     const self = people.get(s.characterId)!;
     const members = await communicationMembers(q, live.map((p) => p.characterId));
     const same = new Set(members.filter((p) => channel.kind === 'corp' ? p.corpId === self.corpId : p.faction === self.faction).map((p) => p.charId));
@@ -245,12 +258,11 @@ export class ChatService {
     const peers = new Set([...state.peers, ...recent.map((r) => r.peer_id)]);
     if (selected.channel.kind === 'private') peers.add(selected.channel.peerId);
     for (const p of await communicationMembers(this.game.db, [...peers].filter((id) => !people.has(id)))) people.set(p.charId, p);
-    const scope: ChatChannel[] = [LOCAL, { kind: 'system' }, { kind: 'corp' }, { kind: 'faction' }, ...[...peers].map((peerId) => ({ kind: 'private' as const, peerId }))];
-    return scope.flatMap((channel) => {
-      const room = this.room(s, channel, people);
-      if (!room || (channel.kind === 'private' && room.key !== selected.key && state.left.has(room.key))) return [];
-      return [room];
-    });
+    const scope: ChatChannel[] = [LOCAL, { kind: 'system' }, { kind: 'corp' }, { kind: 'faction' }, { kind: 'alliance' },
+      ...[...peers].map((peerId) => ({ kind: 'private' as const, peerId }))];
+    const rooms = await Promise.all(scope.map((channel) => this.room(this.game.db, s, channel, people)));
+    return rooms.filter((room): room is ChatRoom => room != null
+      && (room.channel.kind !== 'private' || room.key === selected.key || !state.left.has(room.key)));
   }
 
   private async view(s: PlayerSession, channel: ChatChannel, before?: number, join = false): Promise<ChatView | Fail> {
@@ -258,7 +270,7 @@ export class ChatService {
     const now = this.game.now();
     const visit = s.systemVisit;
     const people = await this.roomPeople(q, s, channel);
-    const room = this.room(s, channel, people);
+    const room = await this.room(q, s, channel, people);
     if (!room || !this.active(s)) return fail('NO_PERMISSION');
     const state = this.state(s);
     const blocked = channel.kind === 'private' && (await blockedRecipients(q, s.characterId, [channel.peerId], true)).size > 0;
