@@ -5,6 +5,8 @@ import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type {
   AmnestyRespondRequest,
+  ConscriptionQueryRequest,
+  ConscriptionRespondRequest,
   CorpWarActionRequest,
   DiplomacyActionRequest,
   DiplomacyQueryRequest,
@@ -18,6 +20,7 @@ import { systemGraph } from '@xj/shared/world/starMap';
 import type { Queryable } from '../db/db';
 import type { GameServer, Reply } from '../game';
 import { controlOf } from '../territory/control';
+import { ConscriptionService } from './conscription';
 import { CorpWarService } from './corpWar';
 import { DiplomacyService } from './diplomacy';
 import { TreatyService } from './treaty';
@@ -42,6 +45,8 @@ export interface WarModule {
   diplomacy: DiplomacyService;
   treaty: TreatyService;
   corpWar: CorpWarService;
+  /** 征召（任务 19） */
+  conscription: ConscriptionService;
 
   // —— 同步判定（任务 7、11） ——
   /** 两方是否交战（准备期已过；含附庸势力随宗主参战）。WarPartyKey = NPC 势力 key / `pf:<编号>` / `corp:<编号>` */
@@ -117,6 +122,7 @@ export function register(game: GameServer): void {
   const diplomacy = new DiplomacyService(game, state);
   const treaty = new TreatyService(game, state, diplomacy);
   const corpWar = new CorpWarService(game, state, diplomacy);
+  const conscription = new ConscriptionService(game);
   let graph: Map<number, number[]> | null = null;
 
   const mod: WarModule = {
@@ -124,6 +130,7 @@ export function register(game: GameServer): void {
     diplomacy,
     treaty,
     corpWar,
+    conscription,
     atWar: (a, b, now) => state.atWar(a, b, now),
     isHostile: (a, b, now) => state.isHostile(a, b, now),
     isHostileParties: (as, bs, now) => state.isHostileParties(as, bs, now),
@@ -216,6 +223,12 @@ export function register(game: GameServer): void {
     return reply(await treaty.respondAmnesty(ss.characterId, Number(r.treatyId), !!r.accept));
   });
   game.registerHandler(MsgType.CorpWarAction, async (ss, p) => reply(await corpWar.action(ss.characterId, p as unknown as CorpWarActionRequest)));
+  // —— 征召（任务 19） ——
+  game.registerHandler(MsgType.ConscriptionRespond, async (ss, p) => reply(await conscription.respond(ss.characterId, (p ?? {}) as unknown as ConscriptionRespondRequest)));
+  game.registerHandler(MsgType.ConscriptionQuery, async (ss, p) => reply(await conscription.query(ss.characterId, !!(p as ConscriptionQueryRequest | undefined)?.history)), { readOnly: true });
+  game.scheduler.every('conscriptionScan', 60_000, async (at) => {
+    await conscription.scan(at);
+  });
 
   // —— 计分监听（提交后的事件；监听幂等：同一来源每场战争只计一次） ——
   game.events.on('controlChanged', (e) => void state.track(state.onControlChanged(e)));

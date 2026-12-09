@@ -323,6 +323,8 @@ export class StrategyAiService {
     });
     await strategicOf(this.game).setOrders(owner, { fleetIds, order: { kind: 'attack', systemId: target.systemId, arriveAt: etaAt } });
     await warOf(this.game).recordPunitive(warId, 'sent');
+    // 征召（4.9）：讨伐时向本势力的玩家封臣发征召令，集结在同一星系
+    await warOf(this.game).conscription.issue({ issuer: f, reason: 'punitive', musterSystemId: muster, fullWar: w.full_war });
     void this.game.events.emit('notifyEvent', {
       type: 'punitiveMustering',
       recipients: [{ kind: 'polity', key: pf }],
@@ -380,6 +382,15 @@ export class StrategyAiService {
         ctl.publish(u);
         flipped = target;
       }
+    }
+    // 征召（4.9）：边境战役向本势力在这条国境的玩家封臣发征召令
+    const front = ctl
+      .systemsOf(f)
+      .filter((sid) => (this.graph ?? systemGraph(this.map)).get(sid)?.some((n) => ctl.systemController(n) === rival))
+      .sort((a, b) => a - b)[0];
+    if (front != null) {
+      const st = await R.stateOf(this.game.db, f);
+      await warOf(this.game).conscription.issue({ issuer: f, reason: 'borderCampaign', musterSystemId: front, fullWar: st?.full_war_since != null, regionIds: [this.map.systems[front].regionId] });
     }
     await this.game.db.tx(async (q) => {
       await this.log(q, f, 'campaign', `对${FACTION_NAME[rival]}的边境战役${win ? '获胜' : '失利'}${flipped != null ? `，夺得星球 #${flipped}` : ''}`, { rival, win, streak, flipped });
