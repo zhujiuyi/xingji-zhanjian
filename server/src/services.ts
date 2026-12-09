@@ -4,6 +4,7 @@ import { register as registerAudit } from './audit/index';
 import { register as registerContract } from './contract/index';
 import { register as registerEconomyCore } from './economy/index';
 import { register as registerIndustry } from './industry/index';
+import { register as registerReaction } from './reaction/index';
 import { register as registerMarket } from './market/index';
 import { register as registerMining } from './mining/index';
 import { register as registerMilitary } from './military/index';
@@ -280,6 +281,7 @@ export function registerEconomy(game: GameServer): void {
   registerInsurance(game);
   registerMining(game);
   registerIndustry(game);
+  registerReaction(game);
   registerMarket(game);
   registerContract(game);
   registerAudit(game);

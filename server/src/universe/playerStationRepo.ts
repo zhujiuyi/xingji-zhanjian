@@ -1,3 +1,4 @@
+import { SHIP_HOLD_LOCATIONS } from '@xj/shared/asset/types';
 import type { Queryable } from '../db/db';
 import { ledger, locKey } from '../db/repos/itemRepo';
 import type { ItemRow, LocationType } from '../db/rows';
@@ -34,7 +35,7 @@ export async function officeCountAt(q: Queryable, stationId: number): Promise<nu
   return Number(r?.n ?? 0);
 }
 
-/** 停在站里的舰船：装配、货舱、矿舱物品销毁，删舰船（同座舰被毁的写法）。返回受影响的角色（驾驶员或所有者） */
+/** 销毁停在站里的舰船和所有舱位物品。返回受影响的驾驶员或所有者。 */
 export async function destroyDockedShips(
   q: Queryable, stationId: number, structureId: number, at: number, cancelPolicy?: (shipId: number) => Promise<void>,
 ): Promise<number[]> {
@@ -45,7 +46,7 @@ export async function destroyDockedShips(
   const chars = new Set<number>();
   for (const s of ships) {
     const id = Number(s.id);
-    const items = await q.query<ItemRow>(`select * from item where location_type in ('fitted', 'cargo', 'oreHold') and location_id = $1 order by id for update`, [id]);
+    const items = await q.query<ItemRow>(`select * from item where location_type=any($2::text[]) and location_id=$1 order by id for update`, [id, ['fitted', ...SHIP_HOLD_LOCATIONS]]);
     await q.query(`delete from ship_fitting where ship_id = $1`, [id]);
     for (const it of items) await destroyItem(q, it, structureId, at);
     await cancelPolicy?.(id);

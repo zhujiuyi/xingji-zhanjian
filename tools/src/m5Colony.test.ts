@@ -72,14 +72,16 @@ describe('M5 planetary products and colony config', () => {
     expect(pack.npcMarket.prefab_module.hubs).toBe('core');
   });
 
-  it('fuel rod is NPC-sold at about 240 and its 4.7 recipe derives within 5%', () => {
+  it('fuel rods can be manufactured from ice products and are still NPC-sold at about 240', () => {
     const rod = pack.items[FUEL_ROD_KEY];
-    expect(rod).toMatchObject({ category: 'material', basePrice: 240 });
-    expect(pack.recipes[FUEL_ROD_KEY]).toBeUndefined();
+    expect(rod.category).toBe('material');
     const { fuelRod } = loadColonyRaw(configDir);
-    expect(fuelRod.outputQuantity).toBe(40);
-    const price = derivedUnitPrice(fuelRod.inputs, fuelRod.outputQuantity, (k) => pack.items[k]?.basePrice ?? fuelRod.pendingItems![k].basePrice, PROCESS_PREMIUM);
+    expect(pack.recipes[FUEL_ROD_KEY]).toMatchObject({ ...fuelRod, outputQuantity: 40, timeS: 600 });
+    expect(pack.items.fuel_rod_bpo.blueprintOf).toBe(FUEL_ROD_KEY);
+    expect(pack.npcMarket.fuel_rod_bpo.hubs).toBe('core');
+    const price = derivedUnitPrice(fuelRod.inputs, fuelRod.outputQuantity, (k) => pack.items[k].basePrice, PROCESS_PREMIUM);
     expect(Math.abs(price - 240) / 240).toBeLessThanOrEqual(MAX_PRICE_DEVIATION);
+    expect(rod.basePrice).toBe(Math.round(price));
   });
 
   it('colony facilities, programs and depletion per 2.5 and 7.1', () => {

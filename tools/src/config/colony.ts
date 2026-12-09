@@ -2,7 +2,7 @@
  * M5 任务 3：行星产品、燃料棒与殖民地配置的读取与校验。
  *
  * 目录：`config/colony/constants.yaml`（殖民地常数）、`config/colony/recipes.yaml`（行星加工配方）、
- * `config/colony/fuelRod.yaml`（燃料棒配方，冰产物随后续版本，只做校验）；物品在 `config/itemType/planetary.yaml`，
+ * `config/colony/fuelRod.yaml`（燃料棒制造配方）；物品在 `config/itemType/planetary.yaml`，
  * NPC 商人在 `config/npcMarket/m5.yaml`。
  *
  * 规格：《经济与产业设计》1.6（行星资源与四级产品）、1.9（孢质）、2.5（殖民地）、3.2（行星加工链）、4.7（燃料棒）、5.6；
@@ -19,7 +19,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { FACTIONS } from '@xj/shared/config/types';
-import type { ColonyConfig, ColonyFacilityDef, ConfigPack, ItemType, NpcMarketEntry, PlanetaryRecipeDef, SkillDef } from '@xj/shared/config/types';
+import type { ColonyConfig, ColonyFacilityDef, ConfigPack, ItemType, NpcMarketEntry, PlanetaryRecipeDef, RecipeDef, SkillDef } from '@xj/shared/config/types';
 import { PLANET_KIND_NAME, type PlanetKind } from '@xj/shared/world/celestialKinds';
 import { ConfigError } from '../configBuilder';
 import { MAX_PRICE_DEVIATION, PROCESS_PREMIUM } from '../recipes';
@@ -48,13 +48,12 @@ const CONSTANTS_FILE = 'colony/constants.yaml';
 const RECIPES_FILE = 'colony/recipes.yaml';
 const FUEL_FILE = 'colony/fuelRod.yaml';
 
-/** 燃料棒配方（4.7）：冰产物还不是物品，写在 pendingItems 里（名称、基准价） */
+/** 燃料棒配方（4.7）。 */
 export interface FuelRodRecipeRaw {
   product: string;
   outputQuantity: number;
   timeS: number;
   inputs: Record<string, number>;
-  pendingItems?: Record<string, { name: string; basePrice: number }>;
 }
 
 /** 从 config/ 读出的原始数据（未校验） */
@@ -96,11 +95,6 @@ export function loadColonyRaw(configDir: string): ColonyRaw {
   };
 }
 
-/** 读取并校验殖民地配置（configBuilder 调用） */
-export function readColonyConfig(configDir: string, ctx: ColonyContext): ColonyContent {
-  return buildColonyConfig(loadColonyRaw(configDir), ctx);
-}
-
 const isPosNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
 const isPosInt = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0;
 const isRatio = (v: unknown): v is number => typeof v === 'number' && v > 0 && v < 1;
@@ -110,6 +104,30 @@ export function derivedUnitPrice(inputs: Record<string, number>, outputQuantity:
   let sum = 0;
   for (const [k, q] of Object.entries(inputs)) sum += q * price(k);
   return (sum * premium) / outputQuantity;
+}
+
+/** 燃料棒（4.7）沿用殖民地原料表，通过普通蓝图制造。 */
+export function fuelRodRecipe(raw: FuelRodRecipeRaw, items: Record<string, ItemType>): RecipeDef {
+  const { product, outputQuantity, timeS, inputs } = raw;
+  if (product !== FUEL_ROD_KEY) throw new ConfigError(FUEL_FILE, 'product', `燃料棒 key 约定为 ${FUEL_ROD_KEY}`);
+  const rod = items[product];
+  if (!rod) throw new ConfigError(FUEL_FILE, 'product', `燃料棒 “${product}” 不存在`);
+  if (rod.category !== 'material') throw new ConfigError(FUEL_FILE, 'product', '燃料棒的类别是 material');
+  if (!isPosInt(outputQuantity)) throw new ConfigError(FUEL_FILE, 'outputQuantity', '每批产量必须是正整数');
+  if (!isPosInt(timeS)) throw new ConfigError(FUEL_FILE, 'timeS', '生产时间必须是正整数');
+  if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs) || !Object.keys(inputs).length) {
+    throw new ConfigError(FUEL_FILE, 'inputs', '材料不能为空');
+  }
+  for (const [key, quantity] of Object.entries(inputs)) {
+    if (!Object.hasOwn(items, key)) throw new ConfigError(FUEL_FILE, `inputs.${key}`, '材料物品不存在');
+    if (!isPosInt(quantity)) throw new ConfigError(FUEL_FILE, `inputs.${key}`, '数量必须是正整数');
+  }
+  const rodPrice = derivedUnitPrice(inputs, outputQuantity, (key) => items[key].basePrice, PROCESS_PREMIUM);
+  const deviation = Math.abs(rodPrice - rod.basePrice) / rod.basePrice;
+  if (deviation > MAX_PRICE_DEVIATION) {
+    throw new ConfigError(FUEL_FILE, 'inputs', `配方推导的基准价 ${rodPrice.toFixed(1)} 与燃料棒 ${rod.basePrice} 偏差 ${(deviation * 100).toFixed(1)}%，超过 5%`);
+  }
+  return { key: product, product, outputQuantity, timeS, inputs };
 }
 
 /** 校验并整理殖民地配置；给行星产品写入 planetaryTier。 */
@@ -255,31 +273,9 @@ export function buildColonyConfig(raw: ColonyRaw, ctx: ColonyContext): ColonyCon
     items[key].planetaryTier = t;
   }
 
-  // —— 燃料棒（4.7）：配方材料里的冰产物随后续版本；本阶段只靠 NPC 商人 ——
-  const fr = raw.fuelRod;
-  const FR = FUEL_FILE;
-  const rod = items[fr?.product];
-  if (!rod) throw new ConfigError(FR, 'product', `燃料棒 “${fr?.product}” 不存在`);
-  if (fr.product !== FUEL_ROD_KEY) throw new ConfigError(FR, 'product', `燃料棒 key 约定为 ${FUEL_ROD_KEY}`);
-  if (rod.category !== 'material') throw new ConfigError(FR, 'product', '燃料棒的类别是 material');
-  if (!ctx.npcMarket[fr.product]) throw new ConfigError(FR, 'product', '燃料棒暂时只有 NPC 商人出售，必须进 NPC 商人表（拍板 1）');
-  if (!isPosInt(fr.outputQuantity)) throw new ConfigError(FR, 'outputQuantity', '每批产量必须是正整数');
-  if (!isPosNum(fr.timeS)) throw new ConfigError(FR, 'timeS', '生产时间必须是正数');
-  const pending = fr.pendingItems ?? {};
-  for (const [k, p] of Object.entries(pending)) {
-    if (items[k]) throw new ConfigError(FR, `pendingItems.${k}`, '已经是物品了，从 pendingItems 删掉');
-    if (!p?.name || !isPosNum(p.basePrice)) throw new ConfigError(FR, `pendingItems.${k}`, '缺少名称或基准价');
-  }
-  if (!fr.inputs || !Object.keys(fr.inputs).length) throw new ConfigError(FR, 'inputs', '材料不能为空');
-  for (const [k, q] of Object.entries(fr.inputs)) {
-    if (!items[k] && !pending[k]) throw new ConfigError(FR, `inputs.${k}`, '材料既不是物品也不在 pendingItems 里');
-    if (!isPosInt(q)) throw new ConfigError(FR, `inputs.${k}`, '数量必须是正整数');
-  }
-  const rodPrice = derivedUnitPrice(fr.inputs, fr.outputQuantity, (k) => items[k]?.basePrice ?? pending[k].basePrice, PROCESS_PREMIUM);
-  const rodDev = Math.abs(rodPrice - rod.basePrice) / rod.basePrice;
-  if (rodDev > MAX_PRICE_DEVIATION) {
-    throw new ConfigError(FR, 'inputs', `配方推导的基准价 ${rodPrice.toFixed(1)} 与燃料棒 ${rod.basePrice} 偏差 ${(rodDev * 100).toFixed(1)}%，超过 5%`);
-  }
+  // —— 燃料棒（4.7）：验证制造配方与 NPC 市场 ————
+  const { product } = fuelRodRecipe(raw.fuelRod, items);
+  if (!ctx.npcMarket[product]) throw new ConfigError(FUEL_FILE, 'product', '燃料棒必须保留 NPC 商人卖单（M5 拍板 1）');
 
   const colony: ColonyConfig = {
     planetResources,

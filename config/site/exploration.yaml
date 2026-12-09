@@ -153,7 +153,7 @@
     - [ { npc: npc_keeper_gatekeeper, count: 2 }, { npc: npc_keeper_mender, count: 1 }, { npc: npc_keeper_weave_turret, count: 1 } ]
 
 # —— 隐藏资源点（绿段，采矿；30% 带守卫；采空或 72 小时后消失）——
-# 占位：稀有冰、气云待物品补齐后加入
+# 冰带与气云的模板由资源配置器按这些绿段等级扩展。
 - key: resource_t1
   kind: resource
   tier: 1

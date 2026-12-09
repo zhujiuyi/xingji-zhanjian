@@ -29,7 +29,9 @@ import type { Queryable } from '../db/db';
 import { shipById } from '../db/repos/shipRepo';
 import { awardSiteLoot } from './loot';
 import type { GameServer } from '../game';
+import { ResourceSites } from '../resource/sites';
 import { skillsOf } from '../skills/index';
+import { canSeeEntity } from '../space/entity';
 import type { KillRecord, StarSystem } from '../space/starSystem';
 import { awardThreatLoot } from '../threat/rewards';
 import { nativeThreatsIn } from './nativeThreats';
@@ -118,9 +120,13 @@ export class ExplorationService {
   private readonly pendingBossDefeats = new Map<number, BossDefeat>();
   private nextProbe = 1;
   private nextSession = 1;
+  readonly resources: ResourceSites;
 
   private readonly neighbors: Map<number, number[]>;
-  constructor(private readonly game: GameServer) { this.neighbors = systemGraph(game.map); }
+  constructor(private readonly game: GameServer) {
+    this.neighbors = systemGraph(game.map);
+    this.resources = new ResourceSites(game, (systemId, signalId) => this.forgetSignals(systemId, [signalId]));
+  }
 
   private get k() {
     return this.game.pack.signals;
@@ -231,7 +237,7 @@ export class ExplorationService {
     for (const r of await this.clueRows(charId)) {
       if (current?.layout.systemId === r.system_id && !this.spawned.get(current)?.has(r.site_id)) {
         const [row] = await this.game.db.query<SiteRow>('select * from site_state where id=$1', [r.site_id]);
-        if (row) this.spawnInSim(this.normSite(row), r);
+        if (row) await this.spawnInSim(this.normSite(row), r);
       }
       clues.push({ signalId: r.id, systemId: r.system_id, sourceSystemId: r.source_system_id, depth: r.depth,
         tier: r.tier, name: this.signalView(r, 100).name ?? r.site_key, pos: this.posOf(r), expiresAt: r.expires_at,
@@ -320,7 +326,7 @@ export class ExplorationService {
     const hits: DirectionalHit[] = [];
     for (const e of h.sys.entities.values()) {
       if (e.id === h.shipId || (e.kind !== 'ship' && e.kind !== 'beacon' && e.kind !== 'structure')) continue;
-      if (e.privateTo != null && e.privateTo !== charId) continue;
+      if (!canSeeEntity(e, charId)) continue;
       const v = sub(e.pos, h.shipPos);
       const r = len(v);
       if (r > range || (angle < 360 && r > 0 && dot(norm(v), dir) < cosHalf)) continue;
@@ -444,7 +450,7 @@ export class ExplorationService {
       await skillsOf(this.game).grantPoints(q, charId, 100, 'scan', { type: 'signal', id: Number(s.id) });
       return s.kind === 'mission' || s.kind === 'riftEntry' ? null : this.ensureSite(q, s, now);
     });
-    if (site?.status === 'active') this.spawnInSim(site, s);
+    if (site?.status === 'active') await this.spawnInSim(site, s, charId);
     if (s.kind === 'riftEntry') {
       await worldEventOf(this.game).rifts.reveal(Number(s.id), s.system_id, charId);
       this.game.sendTo(charId, MsgType.WorldEventUpdate, {});
@@ -460,7 +466,7 @@ export class ExplorationService {
   }
 
   private async ensureSite(q: Queryable, s: SignalRow, now: number): Promise<SiteRow | null> {
-    const [signal] = await q.query(`select id from signal where id = $1 for update`, [s.id]);
+    const [signal] = await q.query(`select id from signal where id = $1 and expires_at > $2 for update`, [s.id, now]);
     if (!signal) return null;
     const [have] = await q.query<SiteRow>(`select * from site_state where signal_id = $1`, [s.id]);
     if (have) return this.normSite(have);
@@ -486,17 +492,32 @@ export class ExplorationService {
 
   /** 站点在实时模拟里的信标（星系载入时），战斗点和带守卫的站点刷波次 */
   private readonly spawned = new WeakMap<StarSystem, Map<number, number>>();
+  private readonly resourceViewers = new WeakMap<StarSystem, Map<number, Set<number>>>();
   private readonly missionSites = new Map<number, { systemId: number; beaconId: number; siteId?: number }>();
-  private spawnInSim(site: SiteRow, s: SignalRow): void {
+  private async spawnInSim(site: SiteRow, s: SignalRow, discoverer?: number): Promise<void> {
     const sys = this.game.universe.systems.get(site.system_id);
-    if (!sys) return;
+    if (!sys || s.expires_at <= this.game.now()) return;
     const set = this.spawned.get(sys) ?? new Map<number, number>();
     this.spawned.set(sys, set);
-    if (set.has(site.id)) return;
     const tpl = this.game.pack.explorationSites[site.site_key];
+    let viewers: Set<number> | undefined;
+    const resource = site.kind === 'resource' && tpl && this.game.pack.resourceCatalog;
+    if (resource) {
+      const bySignal = this.resourceViewers.get(sys) ?? new Map<number, Set<number>>();
+      const signalId = Number(s.id);
+      const have = bySignal.get(signalId);
+      viewers = have ?? new Set([...this.known.keys()].filter((charId) => this.resolvedSignalOf(charId, signalId, site.system_id)));
+      if (discoverer != null) viewers.add(discoverer);
+      bySignal.set(signalId, viewers);
+      this.resourceViewers.set(sys, bySignal);
+    }
+    if (set.has(site.id)) return;
+    const rows = resource ? await this.resources.deposits(sys, Number(s.id), tpl, this.posOf(s)) : [];
+    if (set.has(site.id) || s.expires_at <= this.game.now() || (resource && !rows.length)) return;
     const name = tpl?.names?.[Number(s.id) % (tpl.names?.length || 1)] ?? site.site_key;
     const waves = tpl?.guards && (tpl.kind === 'combat' || rngOf(site.id)() < (tpl.guardChance ?? 1)) ? tpl.guards : null;
     const privateTo = s.owner_character_id != null ? Number(s.owner_character_id) : undefined;
+    let deployed: ReturnType<StarSystem['sites']['spawnMissionSite']> | undefined;
     if (waves?.length) {
       const boss = tpl.boss;
       const created = sys.sites.spawnMissionSite(sys, this.posOf(s), {
@@ -506,6 +527,7 @@ export class ExplorationService {
         privateTo,
         boss: boss ? { npc: boss.npc, escorts: boss.escorts, onDefeated: (kill) => this.recordBossDefeat(site.id, sys, kill) } : undefined,
       });
+      deployed = created;
       set.set(site.id, created.beaconId);
       if (s.code.startsWith('TSK-') && privateTo != null) this.missionSites.set(Number(s.id), { systemId: s.system_id, ...created });
     } else {
@@ -513,6 +535,17 @@ export class ExplorationService {
       beacon.privateTo = privateTo;
       set.set(site.id, beacon.id);
       if (s.code.startsWith('TSK-') && privateTo != null) this.missionSites.set(Number(s.id), { systemId: s.system_id, beaconId: beacon.id });
+    }
+    if (viewers) {
+      const beaconId = set.get(site.id)!;
+      const beacon = sys.get(beaconId);
+      if (beacon) beacon.revealedTo = viewers;
+      this.resources.show(sys, Number(s.id), s.expires_at, rows, viewers, () => {
+        if (deployed) sys.sites.removeMissionSite(sys, deployed.siteId);
+        else sys.removeEntity(beaconId);
+        set.delete(site.id);
+        this.resourceViewers.get(sys)?.delete(Number(s.id));
+      });
     }
   }
 
@@ -617,7 +650,7 @@ export class ExplorationService {
     // 星系重新载入后补刷信标
     for (const r of rows) {
       const [sig] = await this.game.db.query<SignalRow>(`select * from signal where id = $1`, [r.signal_id]);
-      if (sig) this.spawnInSim(r, sig);
+      if (sig) await this.spawnInSim(r, sig);
     }
     return Promise.all(rows.map((r) => this.siteView(r)));
   }

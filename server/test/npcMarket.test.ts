@@ -104,8 +104,8 @@ describe('npc market', () => {
     // M6 任务 2（config/npcMarket/m6.yaml）：标准弹药箱 1 × 6（347 → 353）；核心商行星域另挂占领装置 1 × 6
     // 和 4 种蓝图原件（占领装置、标准弹药箱、势力核心套件、超级船坞套件）× 1（203 → 203 + 6 + 4 = 213）
     const [n] = await g.db.query<{ n: number; r: number }>(`select count(*)::int as n, count(distinct region_id)::int as r from market_order where character_id is null`);
-    // M7：各商行星域另有 3 档走私货买单，核心商行星域另有运算核心蓝图原件卖单。
-    expect(n).toEqual({ n: 21 * (353 + 3) + 5 * (213 + 1), r: 21 });
+    // M7：各商行星域另有 3 档走私货买单，核心商行星域另有运算核心、燃料棒蓝图原件卖单。
+    expect(n).toEqual({ n: 21 * (353 + 3) + 5 * (213 + 2), r: 21 });
     expect(await npc.seedIfEmpty()).toBe(0);
   });
 

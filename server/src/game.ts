@@ -1,8 +1,9 @@
 import { createServer, type Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { DataKind, LocationRef } from '@xj/shared/asset/types';
+import { SHIP_HOLD_LOCATIONS, type DataKind, type LocationRef } from '@xj/shared/asset/types';
 import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
 import { SLOT_KINDS, type SlotRef } from '@xj/shared/formulas/fitting';
+import { harvestCycleSeconds } from '@xj/shared/formulas/harvesting';
 import { PROTOCOL_VERSION } from '@xj/shared/index';
 import { add, dist, norm, scale, type Vec3 } from '@xj/shared/math/vec3';
 import { decodeFrame } from '@xj/shared/protocol/codec';
@@ -36,7 +37,7 @@ import { FittingService } from './fitting/fittingService';
 import { insuranceOf } from './insurance/index';
 import { makeApiHandler } from './net/api';
 import { PlayerSession } from './net/session';
-import type { ShipEntity } from './space/entity';
+import { canSeeEntity, type ShipEntity } from './space/entity';
 import { DEFAULT_KEEP_RANGE, DEFAULT_ORBIT } from './space/movement';
 import type { KillRecord, StarSystem, StepResult, TransitEvent } from './space/starSystem';
 import { threatOf } from './threat/index';
@@ -789,8 +790,8 @@ export class GameServer {
     const settle = async (q: Queryable, row: ShipRow | null) => {
       if (!row) return null;
       const items = await q.query<ItemRow>(
-        `select * from item where location_type in ('fitted', 'cargo', 'oreHold') and location_id = $1 order by id for update`,
-        [shipId],
+        `select * from item where location_type=any($2::text[]) and location_id=$1 order by id for update`,
+        [shipId, ['fitted', ...SHIP_HOLD_LOCATIONS]],
       );
       await q.query(`delete from ship_fitting where ship_id = $1`, [shipId]);
       const fallback = this.universe.layoutFor(systemId).spawn;
@@ -917,7 +918,7 @@ export class GameServer {
   private visibleTo(sys: StarSystem, me: ShipEntity) {
     const out = [];
     for (const e of sys.entities.values()) {
-      if (e.privateTo != null && e.privateTo !== me.owner) continue;
+      if (!canSeeEntity(e, me.owner)) continue;
       if (sys.rift && e.id!==me.id && dist(e.pos,me.pos)>this.pack.worldEvent.rift.sensorRangeM) continue;
       if (e.kind !== 'ship') out.push(e);
       else if (!e.destroyed && dist(e.pos, me.pos) <= SYNC_RADIUS && (e.id === me.id || !e.protection)) out.push(e);
@@ -941,7 +942,7 @@ export class GameServer {
         active: m.active,
         stopping: m.stopping,
         cycleStart: m.cycleStart,
-        cycleTime: m.type.cycleTime ?? 0,
+        cycleTime: m.type.family === 'miner' && this.pack.resourceCatalog ? harvestCycleSeconds(m.type, ship.shipType, ship.skillLevel) : m.type.cycleTime ?? 0,
         targetId: m.targetId,
       })),
       locks: ship.locks.map((l) => ({
@@ -958,6 +959,8 @@ export class GameServer {
       holds: {
         cargo: { used: ship.holdUsed.cargo, cap: ship.fitted.attrs.cargo },
         ore: ship.shipType.holds?.ore ? { used: ship.holdUsed.ore, cap: ship.shipType.holds.ore } : null,
+        ice: ship.shipType.holds?.ice ? { used: ship.holdUsed.ice ?? 0, cap: ship.shipType.holds.ice } : null,
+        gas: ship.shipType.holds?.gas ? { used: ship.holdUsed.gas ?? 0, cap: ship.shipType.holds.gas } : null,
       },
     };
   }

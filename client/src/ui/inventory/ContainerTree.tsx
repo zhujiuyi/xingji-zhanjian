@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import type { LocationRef, ShipView } from '@xj/shared/asset/types';
+import { HOLD_RESOURCE, SHIP_HOLD_LOCATIONS, type LocationRef, type ShipView } from '@xj/shared/asset/types';
 import type { ConfigPack } from '@xj/shared/config/types';
+import type { DepositKind } from '@xj/shared/resource/config';
 import { locKey } from '../../state/inventory';
 import { useDrag } from './dragDrop';
+import { HOLD_LABELS } from './holdLabels';
 
 export interface ContainerNode {
   /** 为空 = 分组标题或不可用的节点（例如军团仓库） */
@@ -17,40 +19,38 @@ export interface ContainerNode {
   special?: string;
 }
 
-/**
- * 节点的唯一键。矿舱和货舱是同一艘船的两个容器，必须区分（`locKey` 目前把两者都记成 `c:舰船`，见任务 10 回复）。
- */
-export const nodeKey = (l: LocationRef): string => (l.kind === 'oreHold' ? `o:${l.shipId}` : locKey(l));
+const RESOURCE_HOLDS = SHIP_HOLD_LOCATIONS.filter((kind) => kind !== 'cargo');
+type HoldCapacity = (shipId: number, resource: DepositKind) => number;
 
-/**
- * 在每个舰船货舱节点下面插入该船的“矿舱”节点（M2 计划任务 10；只给有矿舱的船加）。
- * oreCapOf：舰船编号 → 矿舱容量 m³（没有矿舱返回 0 或 null）。已有的矿舱节点不重复加。
- */
-export function withOreHoldNodes(nodes: ContainerNode[], oreCapOf: (shipId: number) => number | null | undefined): ContainerNode[] {
+/** 在货舱下显示该舰船有容量的矿舱、冰舱和气舱。 */
+export function withResourceHoldNodes(nodes: ContainerNode[], capOf: HoldCapacity): ContainerNode[] {
   const out: ContainerNode[] = [];
-  const has = new Set(nodes.filter((n) => n.loc?.kind === 'oreHold').map((n) => (n.loc as { shipId: number }).shipId));
+  const existing = new Set(nodes.flatMap((n) => (n.loc ? [locKey(n.loc)] : [])));
   for (const n of nodes) {
     out.push(n);
-    if (n.loc?.kind !== 'cargo' || has.has(n.loc.shipId)) continue;
-    const cap = oreCapOf(n.loc.shipId) ?? 0;
-    if (cap > 0) out.push({ loc: { kind: 'oreHold', shipId: n.loc.shipId }, label: '矿舱', depth: n.depth + 1 });
+    if (n.loc?.kind !== 'cargo') continue;
+    const { shipId } = n.loc;
+    for (const kind of RESOURCE_HOLDS) {
+      const loc = { kind, shipId };
+      if (capOf(shipId, HOLD_RESOURCE[kind]) > 0 && !existing.has(locKey(loc))) {
+        out.push({ loc, label: HOLD_LABELS[kind], depth: n.depth + 1 });
+      }
+    }
   }
   return out;
 }
 
-/**
- * 矿舱容量查询（给 withOreHoldNodes 用）：停靠时按机库里舰船的舰型（`ShipType.holds.ore`），
- * 太空中按当前座舰的 ShipState（`holds.ore.cap`）。
- */
-export function oreCapLookup(
+/** 停靠时读舰型的专用舱配置，太空中读当前座舰的实时舱位。 */
+export function holdCapLookup(
   pack: Pick<ConfigPack, 'ships'>,
   ships: Pick<ShipView, 'id' | 'typeKey'>[],
-  current: { shipId: number; holds: { ore: { cap: number } | null } } | null,
-): (shipId: number) => number {
-  return (shipId) => {
-    const s = ships.find((x) => x.id === shipId);
-    if (s) return pack.ships[s.typeKey]?.holds?.ore ?? 0;
-    if (current && current.shipId === shipId) return current.holds.ore?.cap ?? 0;
+  current: { shipId: number; holds: Partial<Record<DepositKind, { cap: number } | null>> } | null,
+): HoldCapacity {
+  const docked = new Map(ships.map((s) => [s.id, s.typeKey]));
+  return (shipId, resource) => {
+    const shipType = docked.get(shipId);
+    if (shipType != null) return pack.ships[shipType]?.holds?.[resource] ?? 0;
+    if (current?.shipId === shipId) return current.holds[resource]?.cap ?? 0;
     return 0;
   };
 }
@@ -71,8 +71,8 @@ export function ContainerTree(p: {
   return (
     <div className="inv-tree">
       {p.nodes.map((n, i) => {
-        const key = n.loc ? nodeKey(n.loc) : n.special ? `s:${n.special}` : `g${i}`;
-        const sel = n.special ? p.selectedSpecial === n.special : !p.selectedSpecial && n.loc && p.selected && nodeKey(p.selected) === key;
+        const key = n.loc ? locKey(n.loc) : n.special ? `s:${n.special}` : `g${i}`;
+        const sel = n.special ? p.selectedSpecial === n.special : !p.selectedSpecial && n.loc && p.selected && locKey(p.selected) === key;
         const usable = (n.loc || n.special) && !n.disabled;
         return (
           <div
@@ -80,10 +80,18 @@ export function ContainerTree(p: {
             className={`inv-node${sel ? ' sel' : ''}${!usable ? ' off' : ''}${dragging && over === key && usable ? ' drop' : ''}`}
             style={{ paddingLeft: 8 + n.depth * 14 }}
             title={n.disabled ?? n.label}
+            role={usable ? 'button' : undefined}
+            tabIndex={usable ? 0 : undefined}
+            aria-pressed={usable ? !!sel : undefined}
             onClick={() => {
               if (!usable) return;
               if (n.special) p.onSpecial?.(n.special);
               else p.onSelect(n.loc!);
+            }}
+            onKeyDown={(e) => {
+              if (!usable || (e.key !== 'Enter' && e.key !== ' ')) return;
+              e.preventDefault();
+              e.currentTarget.click();
             }}
             onDragOver={(e) => {
               if (!usable || !useDrag.getState().drag) return;

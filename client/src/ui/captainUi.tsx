@@ -12,7 +12,8 @@ import { iconUrl } from '../scene/assets';
 import { STANDING_COLOR } from '../scene/overlay';
 import { formatDistance, overviewRows, type OverviewTab } from './overviewRows';
 import { flightStateText } from './shellLogic';
-import { asteroidMenu, asteroidOre, formatReserve, mineCheck, miningErrorText, oreHoldBar, type AsteroidMenuEntry } from './mining';
+import { asteroidKind, asteroidMenu, asteroidOre, formatReserve, harvestHoldBar, mineCheck, RESOURCE_ACTION, type AsteroidMenuEntry } from './mining';
+import { holdRestrictionText } from './inventory/holdLabels';
 import type { MoveCmd } from '@xj/shared/protocol/messages';
 import { isStationType } from '@xj/shared/formulas/structure';
 import { structureTypeLabel } from './structure/structureLogic';
@@ -31,6 +32,8 @@ const pack = loadConfigPack();
 // M5：建筑推送（StructureUpdate）与实体快照记名在启动时就接上
 installStructureUpdates();
 const CELESTIAL_NAME: Record<string, string> = { star: '恒星', planet: '行星', stargate: '星门', asteroidBelt: '小行星带', station: '空间站' };
+const DEPOSIT_TYPE = { ore: '小行星', ice: '冰山', gas: '气云' };
+const RESOURCE_LABEL = { ore: '矿种', ice: '冰块', gas: '气体' };
 const ORBIT_PRESETS = [500, 1_000, 2_500, 5_000, 10_000, 20_000, 30_000, 50_000];
 const KEEP_PRESETS = [1_000, 2_500, 5_000, 10_000, 20_000, 30_000, 50_000];
 const WARP_PRESETS = [0, 10_000, 20_000, 30_000, 50_000, 70_000, 100_000];
@@ -44,7 +47,7 @@ export function typeName(id: number): string {
     if (s.typeKey === 'world_rift_portal') return '裂隙通道';
     return s.typeKey === 'threat_spoils' ? '战利品' : '异常空间';
   }
-  if (s.kind === 'asteroid') return '小行星';
+  if (s.kind === 'asteroid') return DEPOSIT_TYPE[asteroidKind(s, pack)];
   if (s.kind === 'wreck') return s.wreck?.salvageable ? '舰船残骸' : '货柜';
   if (s.kind === 'structure') return pack.npcs[s.typeKey] ? '原住威胁建筑' : structureTypeLabel(s, pack);
   return pack.names[s.typeKey] ?? s.typeKey;
@@ -64,12 +67,12 @@ function overviewIcon(s: { kind: string; visual: string; ore?: string; typeKey: 
   return null;
 }
 
-/** 开采（3.7）：把小行星设为当前目标，再一次激活所有空闲采矿器；只提示第一条错误。 */
+/** 开采（3.7）：选中资源点后激活匹配且空闲的采集器。 */
 export async function mineAsteroid(id: number): Promise<void> {
   const ui = useUi.getState();
   const e = world.entities.get(id);
   if (!e) return;
-  const chk = mineCheck(ui.shipState, e.snap, pack);
+  const chk = mineCheck(ui.shipState, e.snap, pack, ui.skillLevels);
   if (chk.disabled) {
     ui.toast(chk.disabled);
     return;
@@ -77,10 +80,7 @@ export async function mineAsteroid(id: number): Promise<void> {
   await act.conn.request(MsgType.SetActiveTarget, { target: id });
   const replies = await Promise.all(chk.slots.map((slot) => act.conn.request(MsgType.ModuleActivate, { slot, target: id })));
   const bad = replies.find((r) => !r.ok);
-  if (!bad) return;
-  const text = miningErrorText(bad.code, bad.params);
-  if (text) ui.toast(text);
-  else act.showError(bad);
+  if (bad) act.showError(bad);
 }
 
 /** 总览（3.2）：页签、按距离排序；单击选中、Ctrl + 单击锁定、双击接近。 */
@@ -217,7 +217,7 @@ export function SelectedItem() {
     e && me
       ? dist(renderPos(me.pred), e.snap.kind === 'ship' || e.snap.kind === 'wreck' ? renderPos(e.pred) : e.snap.motion.pos) - (e.snap.kind === 'celestial' || e.snap.kind === 'asteroid' || e.snap.kind === 'structure' ? e.snap.radius : 0)
       : 0;
-  const ore = e?.snap.kind === 'asteroid' ? asteroidOre(e.snap) : null;
+  const resource = e?.snap.kind === 'asteroid' ? { key: asteroidOre(e.snap), kind: asteroidKind(e.snap, pack) } : null;
   return (
     <Window id="selected" title="选中项" def={{ x: -12, y: 120, w: 420, h: 170 }}>
       {!e ? (
@@ -233,9 +233,9 @@ export function SelectedItem() {
           </div>
           {(e.snap.kind === 'ship' || e.snap.kind === 'structure') && <HpBars hp={e.hp ?? e.snap.hp} max={e.snap.hpMax ?? e.hpMax} />}
           {e.snap.kind === 'structure' && !pack.npcs[e.snap.typeKey] && <StructureSelectedInfo id={e.snap.id} />}
-          {ore && (
+          {resource && (
             <div style={{ color: 'var(--text2)' }}>
-              矿种 {pack.names[ore] ?? ore} · 储量 <span className="mono">{formatReserve(e.snap.remaining)}</span> 单位 · 每单位 {pack.items[ore]?.volume ?? '?'} m³ · 直径{' '}
+              {RESOURCE_LABEL[resource.kind]} {pack.names[resource.key] ?? resource.key} · 储量 <span className="mono">{formatReserve(e.snap.remaining)}</span> 单位 · 每单位 {pack.items[resource.key]?.volume ?? '?'} m³ · 直径{' '}
               {formatDistance(e.snap.radius * 2)}
             </div>
           )}
@@ -267,7 +267,7 @@ export function SelectedItem() {
               ))}
             </select>
             {(e.snap.kind === 'ship' || e.snap.kind === 'asteroid' || e.snap.kind === 'structure' || e.snap.kind === 'wreck') && <button onClick={() => void act.lock(e.snap.id)}>锁定 R</button>}
-            {e.snap.kind === 'asteroid' && <button onClick={() => void mineAsteroid(e.snap.id)}>开采</button>}
+            {resource && <button onClick={() => void mineAsteroid(e.snap.id)}>{RESOURCE_ACTION[resource.kind]}</button>}
             {e.snap.kind === 'wreck' && <button onClick={() => openWreckPanel(e.snap.id)}>打开货物</button>}
             {e.snap.wreck?.salvageable && <button onClick={() => void activateWreckTools(e.snap.id, 'salvager')}>打捞</button>}
           </div>
@@ -303,7 +303,6 @@ export function ShipHud() {
     );
   };
   const rows = moduleRows();
-  const oreBar = oreHoldBar(st.holds);
   const state = me.pred.motion.state;
   const autopilot = st.autopilot;
   const now = world.serverNow();
@@ -349,17 +348,21 @@ export function ShipHud() {
         <div className="hud-state">{flightStateText(state, me.pred.motion.cmd, cmdTargetName(me.pred.motion.cmd), autopilot)}</div>
       </div>
       <div className="speed">
-        {oreBar && (
-          <div title="矿舱（只放矿石）" style={{ width: 360, marginBottom: 6 }}>
-            <div className="mono" style={{ fontSize: 11, color: oreBar.warn ? oreBar.color : 'var(--text2)', textAlign: 'left' }}>
-              {oreBar.text}
-              {oreBar.warn ? (oreBar.frac >= 1 ? ' · 已满' : ' · 将满') : ''}
+        {(['ore', 'ice', 'gas'] as const).map((kind) => {
+          const hold = harvestHoldBar(st.holds, kind);
+          if (!hold) return null;
+          return (
+            <div key={kind} title={holdRestrictionText(`${kind}Only`)} style={{ width: 360, marginBottom: 6 }}>
+              <div className="mono" style={{ fontSize: 11, color: hold.warn ? hold.color : 'var(--text2)', textAlign: 'left' }}>
+                {hold.text}
+                {hold.warn ? (hold.frac >= 1 ? ' · 已满' : ' · 将满') : ''}
+              </div>
+              <div style={{ height: 6, background: '#2a313b', borderRadius: 2 }}>
+                <div style={{ width: `${hold.frac * 100}%`, height: '100%', background: hold.color, borderRadius: 2 }} />
+              </div>
             </div>
-            <div style={{ height: 6, background: '#2a313b', borderRadius: 2 }}>
-              <div style={{ width: `${oreBar.frac * 100}%`, height: '100%', background: oreBar.color, borderRadius: 2 }} />
-            </div>
-          </div>
-        )}
+          );
+        })}
         <div className="rack">
           {rows.weapon.map((s, i) => modBtn(s, `F${i + 1}`))}
         </div>
@@ -574,6 +577,7 @@ export function ContextMenu() {
 function AsteroidMenu({ id, name, close }: { id: number; name: string; close: () => void }) {
   useUi((s) => s.tick);
   const st = useUi((s) => s.shipState);
+  const skillLevels = useUi((s) => s.skillLevels);
   const [open, setOpen] = useState(false);
   const e = world.entities.get(id);
   if (!e) return null;
@@ -603,7 +607,7 @@ function AsteroidMenu({ id, name, close }: { id: number; name: string; close: ()
   return (
     <>
       <div className="title">{name}</div>
-      {asteroidMenu(e.snap, st, pack).map((x) =>
+      {asteroidMenu(e.snap, st, pack, skillLevels).map((x) =>
         x.sub ? (
           <div key={x.label}>
             <div className="item" onClick={() => setOpen(!open)}>

@@ -4,6 +4,7 @@
 .inv-tree { flex: 1; border-right: 1px solid var(--border); overflow: auto; padding: 4px 0; min-width: 0; }
 .inv-node { height: 24px; line-height: 24px; padding-right: 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; display: flex; gap: 6px; }
 .inv-node:hover { background: rgba(230, 234, 240, 0.05); }
+.inv-node:focus-visible { outline: 1px solid var(--info); outline-offset: -1px; }
 .inv-node.sel { background: rgba(230, 234, 240, 0.1); }
 .inv-node.off { color: var(--text3); cursor: default; }
 .inv-node.drop, .inv-scroll.drop { outline: 1px dashed var(--info); outline-offset: -1px; background: rgba(62, 142, 208, 0.12); }

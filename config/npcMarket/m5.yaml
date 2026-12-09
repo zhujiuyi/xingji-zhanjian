@@ -5,8 +5,8 @@
 #   行星高级品 5.6 写“每日限量”，用 0.01 的慢回补近似。
 # hubs：燃料棒、口粮、医疗包是贡赋和开发维持的必需品，所有商行站都挂；新增高级品只挂核心商行站（hubs: core，控制开服挂单量）。
 
-# —— 燃料棒（只有 NPC 出售，S07）——
-- { typeKey: fuel_rod, quantity: 13000, rho: 0.15 }   # 240 币
+# —— 燃料棒（保留 NPC 供给，S07）——
+- { typeKey: fuel_rod, quantity: 13000, rho: 0.15 }
 
 # —— 行星中级品 ——
 - { typeKey: ration, quantity: 7500, rho: 0.08 }   # 口粮，400 币

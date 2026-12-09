@@ -32,7 +32,7 @@ export function register(game: GameServer): void {
   game.universe.resourceYieldOf = (systemId) => worldEventOf(game).resourceMultiplier(systemId);
   game.universe.onShipPlaced = (sys, ship, row) => {
     const pilot = row.pilot_character_id;
-    if (pilot != null) bindMiningSkill(ship, () => skillsOf(game).service.levelCache.get(pilot)?.mining ?? 0);
+    if (pilot != null) bindMiningSkill(ship, () => skillsOf(game).service.levelCache.get(pilot) ?? {});
     svc.loadHolds(sys, ship);
   };
   const prevUnload = game.universe.onBeforeUnload;

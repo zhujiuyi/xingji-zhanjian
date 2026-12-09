@@ -3,11 +3,13 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { loadConfigPack, oreTextureName } from '@xj/shared/config/pack';
 import { MsgType, type AsteroidUpdatePayload } from '@xj/shared/protocol/messages';
 import type { Vec3 } from '@xj/shared/math/vec3';
+import { baseOreKey, depositKind } from '@xj/shared/resource/config';
 import { conn } from '../game/actions';
 import type { World, WorldEntity } from '../state/world';
 import { world as globalWorld } from '../state/world';
 import { applyAsteroidUpdates, asteroidFade, asteroidOre, asteroidRotation } from '../ui/mining';
 import { loadModel, loadTexture } from './assets';
+import { gasCloudParts } from './resourceAssets';
 
 const pack = loadConfigPack();
 
@@ -59,12 +61,15 @@ const ID = new THREE.Matrix4();
 
 /** 矿种材质：矿种贴图（矿种_<名>），缺图时用岩石灰；法线贴图沿用模型自带的。 */
 function oreMaterial(ore: string, base?: THREE.Material): THREE.Material {
-  const tex = loadTexture(oreTextureName(pack, ore));
+  const resources = pack.resourceCatalog;
+  const kind = resources ? depositKind(resources, ore) : 'ore';
+  if (kind === 'ice' && base) return base;
+  const tex = kind === 'ore' ? loadTexture(oreTextureName(pack, resources ? baseOreKey(resources, ore) : ore)) : null;
   const b = base as THREE.MeshStandardMaterial | undefined;
   return new THREE.MeshStandardMaterial({
     map: tex ?? b?.map ?? undefined,
     normalMap: b?.normalMap ?? undefined,
-    color: tex || b?.map ? 0xffffff : 0x7d7468,
+    color: tex || b?.map ? 0xffffff : kind === 'ice' ? 0xb5e0f6 : 0x7d7468,
     roughness: 0.95,
     metalness: 0.05,
   });
@@ -151,8 +156,10 @@ export class AsteroidField {
   }
 
   private createBatch(visual: string, ore: string): Batch {
-    const b: Batch = { visual, ore, ids: [], parts: [{ geometry: this.placeholder, material: oreMaterial(ore), local: ID.clone() }], meshes: [], capacity: 0 };
+    const gas = pack.resourceCatalog ? gasCloudParts(pack.resourceCatalog, ore) : null;
+    const b: Batch = { visual, ore, ids: [], parts: gas ?? [{ geometry: this.placeholder, material: oreMaterial(ore), local: ID.clone() }], meshes: [], capacity: 0 };
     this.rebuild(b, 16);
+    if (gas) return b;
     void loadModel(visual).then((g) => {
       if (!g) return;
       const parts = partsOf(g, ore);

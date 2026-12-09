@@ -1,3 +1,4 @@
+import { SHIP_HOLD_LOCATIONS } from '@xj/shared/asset/types';
 import type { FactionKey } from '@xj/shared/config/types';
 import type { Queryable } from '../db/db';
 import type { ItemRow, ShipRow } from '../db/rows';
@@ -277,11 +278,11 @@ export async function shipsOfTypes(q: Queryable, charId: number, typeKeys: strin
   return q.query<ShipRow>(`select * from ship where owner_character_id = $1 and type_key = any($2::text[]) order by id for update`, [charId, typeKeys]);
 }
 
-/** 舰船上的装配、货舱、矿舱物品（加锁） */
+/** 舰船上的装配及所有舱位物品（加锁） */
 export async function itemsInShip(q: Queryable, shipId: number): Promise<ItemRow[]> {
   return q.query<ItemRow>(
-    `select * from item where location_type in ('fitted', 'cargo', 'oreHold') and location_id = $1 order by id for update`,
-    [shipId],
+    `select * from item where location_type=any($2::text[]) and location_id=$1 order by id for update`,
+    [shipId, ['fitted', ...SHIP_HOLD_LOCATIONS]],
   );
 }
 

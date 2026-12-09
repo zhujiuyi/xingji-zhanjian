@@ -276,6 +276,11 @@ export enum MsgType {
   CloneBaseSet = 621,
   JumpCloneInstall = 622,
   JumpCloneSwitch = 623,
+  // 资源与反应（M7b，650～659；负载见 resource/reactions）
+  ReactionQuery = 650,
+  ReactionQuote = 651,
+  ReactionStart = 652,
+  ReactionCancel = 653,
   // 开发
   DevCommand = 190,
   // 服务器 → 客户端
@@ -436,8 +441,13 @@ export interface ShipStatePayload {
   /** 交战计时结束时间 */
   combatTimerUntil: number | null;
   autopilot: boolean;
-  /** 舱位用量（m³，M2）：货舱；矿舱（没有矿舱的船为 null） */
-  holds: { cargo: { used: number; cap: number }; ore: { used: number; cap: number } | null };
+  /** 舱位用量（m³）。只有装有对应专用舱的舰船才有容量。 */
+  holds: {
+    cargo: { used: number; cap: number };
+    ore: { used: number; cap: number } | null;
+    ice?: { used: number; cap: number } | null;
+    gas?: { used: number; cap: number } | null;
+  };
 }
 
 export type CombatEvent =

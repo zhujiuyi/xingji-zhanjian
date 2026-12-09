@@ -3,6 +3,7 @@ import type { RiftTraverseRequest } from '@xj/shared/pve/worldEventView';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
 import { marketOf } from '../market/index';
+import { seedRiftResourceSignals } from '../resource/signals';
 import type { StarSystem, StepResult } from '../space/starSystem';
 import { InvasionService } from './invasion';
 import { RiftService } from './rifts';
@@ -14,6 +15,8 @@ class WorldEventService {
   constructor(readonly game: GameServer) {
     this.invasions = new InvasionService(game);
     this.rifts = new RiftService(game);
+    const catalog = game.pack.resourceCatalog;
+    if (catalog) this.rifts.seedResources = (q, seed, now) => seedRiftResourceSignals(q, catalog, game.pack.signals, seed, now, game.universe.rng);
   }
 
   query(charId = 0, systemId = 0) {

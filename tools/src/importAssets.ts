@@ -3,6 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { factionModuleIcon, ITEM_ICON_DIR, itemIconPath, loadConfigPack, oreTextureName } from '@xj/shared/config/pack';
 import { FACTIONS, FACTION_NAME } from '@xj/shared/config/types';
+import { baseOreKey, depositKind, iceVisualName } from '@xj/shared/resource/config';
 import type { StarMap } from '@xj/shared/world/starMap';
 import { starVisual } from '@xj/shared/world/systemLayout';
 
@@ -60,6 +61,7 @@ for (const npc of Object.values(pack.npcs)) {
 // 场景物体和贴图：从星图收集（恒星、行星、天空盒、星门、空间站、小行星带、信标）
 const sceneModels = new Set<string>(['信号点信标', '小行星_圆', '小行星_尖', '小行星_长', '星门', '星门_激活中']);
 const textures = new Set<string>();
+const resources = pack.resourceCatalog;
 const map = JSON.parse(readFileSync(join(root, 'shared/generated/starMap.json'), 'utf8')) as StarMap;
 for (const sys of Object.values(map.systems)) {
   textures.add(sys.skybox);
@@ -68,7 +70,15 @@ for (const sys of Object.values(map.systems)) {
 for (const environment of Object.values(pack.worldEvent.rift.environments)) textures.add(environment.skybox);
 for (const p of Object.values(map.planets)) textures.add(p.visual);
 // 小行星矿种贴图（M2）：矿种_<矿石中文名>
-for (const it of Object.values(pack.items)) if (it.category === 'ore') textures.add(oreTextureName(pack, it.key));
+for (const it of Object.values(pack.items)) {
+  if (it.category === 'ore' && (!resources || depositKind(resources, it.key) === 'ore')) {
+    textures.add(oreTextureName(pack, resources ? baseOreKey(resources, it.key) : it.key));
+  }
+}
+if (resources) {
+  for (const key of Object.keys(resources.ice.types)) sceneModels.add(iceVisualName(pack.names[key]));
+  for (const gas of Object.values(resources.gas.types)) textures.add(gas.texture);
+}
 for (const st of Object.values(pack.stations)) sceneModels.add(st.model);
 // 玩家建筑（M5/M6）：模型 <model>_<势力中文名>（服务器快照 visual，见 structureService），图标同名在 素材/图标/建筑/
 const factionNames = Object.values(FACTION_NAME);

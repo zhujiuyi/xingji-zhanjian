@@ -19,6 +19,8 @@ import type {
   StationType,
 } from '@xj/shared/config/types';
 import { HARVEST_ONLY_FAMILIES, moduleSizeAllowed } from '@xj/shared/formulas/fitting';
+import { baseOreKey, depositKind } from '@xj/shared/resource/config';
+import { buildResourceTemplates } from '@xj/shared/resource/templates';
 import type { StarMap } from '@xj/shared/world/starMap';
 import { computeMapVersion } from './mapgen/generate';
 import { loadMapGenParams } from './mapgen/params';
@@ -29,13 +31,14 @@ import { readSkillConfig } from './config/skills';
 import { readStructureConfig } from './config/structures';
 import { readM4Content } from './config/content';
 import { readTerritoryContent } from './config/territory';
-import { readColonyConfig } from './config/colony';
+import { buildColonyConfig, fuelRodRecipe, loadColonyRaw } from './config/colony';
 import { readNpcWorldConfig } from './config/npcWorld';
-import { readNationWarConfig, readWarRecipes } from './config/nationWar';
+import { buildWarRecipes, readNationWarConfig, readWarRecipes } from './config/nationWar';
 import { validateThreats } from './config/threat';
 import { readAnomalyConfig } from './config/anomaly';
 import { readWorldEventConfig } from './config/worldEvents';
 import { readRaidConfig } from './config/raid';
+import { readReactionConfig, readResourceCatalog } from './config/resources';
 import { readWreckConfig } from './config/wreck';
 import { readCloneConfig, readInsuranceConfig } from './config/medical';
 import { readFusionConfig } from './config/fusion';
@@ -458,6 +461,11 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     items[m.key] = { key: m.key, category: 'module', volume: MODULE_VOLUME[m.size], basePrice: m.basePrice, stackable: true, icon: moduleIconName(names[m.key] ?? m.key), npcTrade: 'none', tradable: true };
     itemFile[m.key] = productFile[m.key];
   }
+  const resources = readResourceCatalog(configDir, { items, names }, opts.assetDir);
+  const resourceCatalog = resources.catalog;
+  for (const key of Object.keys(resources.items)) itemFile[key] = 'resource/catalog.yaml';
+  Object.assign(items, resources.items);
+  Object.assign(names, resources.names);
 
   // —— 配方：generated.yaml 先读，fixed.yaml 同 key 覆盖（工程决定 5）——
   const recipes: Record<string, RecipeDef> = {};
@@ -534,6 +542,13 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   const { structureTypes, structure } = readStructureConfig(configDir, { items, itemFile, recipes, names, skills, assetDir: opts.assetDir });
   // ⑧ 战争物品（占领装置、标准弹药箱）的配方和配方蓝图（M6 任务 2，tools/src/config/nationWar.ts；NPC 商人表引用蓝图，所以放在它前面）
   readWarRecipes(configDir, { items, itemFile, recipes, names, skills, economy });
+  const chemistry = readReactionConfig(configDir, { items, names, skills }, opts.assetDir);
+  const reactions = chemistry.reactions;
+  for (const key of Object.keys(chemistry.items)) itemFile[key] = 'resource/reactions.yaml';
+  Object.assign(items, chemistry.items);
+  Object.assign(names, chemistry.names);
+  const colonyRaw = loadColonyRaw(configDir);
+  buildWarRecipes([fuelRodRecipe(colonyRaw.fuelRod, items)], { items, itemFile, recipes, names, skills, economy }, 'colony/fuelRod.yaml');
   validateThreats({ npcs, fittings, ships, modules, items, economy }, (key) => fileOf(npcRows, key), opts.assetDir);
   const anomaly = readAnomalyConfig(configDir, { npcs, sites, training }, (key) => fileOf(siteRows, key));
   const worldEvent = readWorldEventConfig(configDir, { npcs, items }, opts.assetDir);
@@ -570,8 +585,8 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
       if (!existsSync(join(opts.assetDir, rel))) throw new ConfigError(itemFile[it.key] ?? '?', it.key, `找不到图标 ${rel}`);
     }
     for (const it of Object.values(items)) {
-      if (it.category !== 'ore') continue;
-      const rel = `贴图/矿种_${names[it.key]}.png`;
+      if (it.category !== 'ore' || depositKind(resourceCatalog, it.key) === 'ice') continue;
+      const rel = `贴图/矿种_${names[baseOreKey(resourceCatalog, it.key)]}.png`;
       if (!existsSync(join(opts.assetDir, rel))) throw new ConfigError(itemFile[it.key], it.key, `找不到矿种贴图 ${rel}`);
     }
   }
@@ -604,10 +619,11 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     skillBooks,
     starMap,
   });
+  Object.assign(explorationSites, buildResourceTemplates(explorationSites));
   // M5 配置由任务 2（领地、开发、防御、贵族）、任务 3（行星配方、殖民地）、任务 4（建筑类型与常数）换成真实读取和校验
   const { territory, planetDev, defenseDev, nobles } = readTerritoryContent(configDir, { items, skills, starMap });
   // 行星加工配方、殖民地常数，给行星产品写 planetaryTier（M5 任务 3，tools/src/config/colony.ts）
-  const { planetaryRecipes, colony } = readColonyConfig(configDir, { items, npcMarket, skills });
+  const { planetaryRecipes, colony } = buildColonyConfig(colonyRaw, { items, npcMarket, skills });
   // M6 配置由任务 2（玩家势力、战争、攻占、补给、指挥官命运、通知，M6a）、任务 3（NPC 军队、战略 AI、经济大类，M6b）换成真实读取和校验
   // 玩家势力、战争、攻占、补给、指挥官命运、通知（M6 任务 2，tools/src/config/nationWar.ts）
   const { nation, war, siege, supply, commanderFate, notify } = readNationWarConfig(configDir, { items, ships, recipes, npcMarket, structureTypes, structure, defenseDev, planetDev, explorationSites });
@@ -622,6 +638,8 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     anomaly,
     worldEvent,
     raid,
+    resourceCatalog,
+    reactions,
     wreck,
     insurance,
     clones,

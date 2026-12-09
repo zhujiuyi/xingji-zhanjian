@@ -1,0 +1,2 @@
+# 燃料棒蓝图沿用核心商行蓝图原件挂单口径（M4 拍板 7）。
+- { typeKey: fuel_rod_bpo, quantity: 3, rho: 0.03, hubs: core }

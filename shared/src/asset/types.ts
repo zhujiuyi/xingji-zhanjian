@@ -1,10 +1,13 @@
 import type { LayerHp } from '../formulas/combat';
 
-/** 资产容器：空间站个人机库、舰船货舱，或舰船矿舱（M2，只放矿石）。 */
+export const SHIP_HOLD_LOCATIONS = ['cargo', 'oreHold', 'iceHold', 'gasHold'] as const;
+export type ShipHoldLocation = typeof SHIP_HOLD_LOCATIONS[number];
+export const HOLD_RESOURCE = { oreHold: 'ore', iceHold: 'ice', gasHold: 'gas' } as const;
+
+/** 资产容器：空间站个人机库或舰船舱位。 */
 export type LocationRef =
   | { kind: 'hangar'; stationId: number }
-  | { kind: 'cargo'; shipId: number }
-  | { kind: 'oreHold'; shipId: number };
+  | { [K in ShipHoldLocation]: { kind: K; shipId: number } }[ShipHoldLocation];
 
 export interface ItemView {
   id: number;

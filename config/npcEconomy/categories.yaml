@@ -14,6 +14,18 @@ categories:
   shade_palladium: { name: 影钯, group: mineral }
   void_crystal: { name: 虚晶, group: mineral }
 
+  # —— 冰产物和气云（M7 任务 12；冰块按价值最高的精炼产物自动归类）——
+  ice_marrow: { name: 冰髓液, group: ice }
+  oxygen_crystal: { name: 氧晶, group: ice }
+  condensed_salt: { name: 冷凝盐, group: ice }
+  deuterium_crystal: { name: 氘晶, group: ice }
+  gas_amber_mist: { name: 琥珀雾, group: gas, items: [gas_amber_mist] }
+  gas_emerald_mist: { name: 翠雾, group: gas, items: [gas_emerald_mist] }
+  gas_crimson_mist: { name: 绯雾, group: gas, items: [gas_crimson_mist] }
+  gas_ink_cloud: { name: 墨云, group: gas, items: [gas_ink_cloud] }
+  gas_silver_cloud: { name: 银云, group: gas, items: [gas_silver_cloud] }
+  gas_void_embers: { name: 寂灭余烬, group: gas, items: [gas_void_embers] }
+
   # —— 行星产品：原料 1 类、初级品 11 类、中级品 2 类、高级品 3 类 ——
   pl_raw: { name: 行星原料, group: planetaryBasic, items: [rock_salt, silica_sand, heavy_metal_sludge, lava_sulfur, rare_earth_sand, microbial_mat, algae_slurry, raw_water, frozen_methane, helium_hydrogen, ion_wind] }
   spore: { name: 孢子, group: planetaryBasic, items: [spore] }
@@ -83,6 +95,7 @@ categories:
   research: { name: 研究数据, group: civil, items: [research_data, research_data_xuanqiong, research_data_yaoguang, research_data_nomos, research_data_oseria] }
   decryptor: { name: 解码器, group: civil, items: [decryptor_stable, decryptor_lean, decryptor_mass] }
   probe: { name: 探针, group: civil, items: [scan_probe] }
+  attribute_booster: { name: 强化剂, group: civil, items: [attribute_booster] }
   siege_device: { name: 占领装置, group: civil, military: true, items: [capture_device] }
   civil_blueprint: { name: 蓝图, group: civil }
   civil_skillbook: { name: 技能书, group: civil }

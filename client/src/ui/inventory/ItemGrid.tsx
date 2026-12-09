@@ -3,11 +3,12 @@ import type { ItemView, ShipView } from '@xj/shared/asset/types';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { useDrag } from './dragDrop';
 import { nameOf, shipLabel } from './ItemActions';
+import { rawResourceLabel } from './itemInfo';
 import { ItemIcon } from './widgets';
 
 const pack = loadConfigPack();
 const CAT: Record<string, string> = { ship: '舰船', weapon: '武器', active: '主动模块', passive: '被动模块' };
-const catOf = (k: string) => (pack.ships[k] ? CAT.ship : pack.modules[k] ? CAT[pack.modules[k].slotType] : '其他');
+const catOf = (k: string) => (pack.ships[k] ? CAT.ship : pack.modules[k] ? CAT[pack.modules[k].slotType] : rawResourceLabel(k, pack) ?? '其他');
 const vol = (n: number) => (n >= 100 ? Math.round(n).toLocaleString() : (Math.round(n * 10) / 10).toLocaleString());
 
 export interface ItemGridProps {

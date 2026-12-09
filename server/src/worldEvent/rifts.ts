@@ -50,8 +50,8 @@ export class RiftService {
   private readonly beacons = new WeakMap<StarSystem, Map<number, Map<number, number>>>();
   // 同一条裂隙的通行、闭合和信标更新按数据库提交顺序发布到模拟。
   private readonly lifecycle = new KeyedQueue();
-  /** 任务12可写入该裂隙的真实气体信号，复用生成时的事务和到期时刻。 */
-  seedGas: ((q: Queryable, seed: RiftGasSeed) => Promise<void>) | null = null;
+  /** 写入气云及富矿，与裂隙共用生成事务和到期时刻。 */
+  seedResources: ((q: Queryable, seed: RiftGasSeed, now: number) => Promise<number>) | null = null;
 
   constructor(private readonly game: GameServer) {}
 
@@ -110,7 +110,10 @@ export class RiftService {
     const relic = riftTemplates('relic');
     const hiddenness = this.game.pack.signals.hiddennessByTier;
     const siteHiddenness = (hiddenness[tier - 1] ?? hiddenness[hiddenness.length - 1]) + this.game.pack.signals.riftInnerBonus;
-    for (let i = 0; i < count - Number(this.seedGas != null); i++) {
+    const resourceCount = this.seedResources ? await this.seedResources(q, {
+      systemId: space.system_id, depth: space.depth, environment: space.environment, expiresAt: space.expires_at, pos: this.randomPos(rng),
+    }, now) : 0;
+    for (let i = 0; i < count - resourceCount; i++) {
       const preferred = i % 5 === 0 ? data : i % 5 === 1 ? (rng() < 0.2 && swarm.length ? swarm : keeper) : relic;
       const pool = preferred.length ? preferred : [...data, ...relic];
       const t = choose(pool, rng);
@@ -120,7 +123,6 @@ export class RiftService {
         [space.system_id, 'RFS-' + (i + 100), t.kind, tier, t.band, siteHiddenness, p.x, p.y, p.z, t.key, space.expires_at, now],
       );
     }
-    await this.seedGas?.(q, { systemId: space.system_id, depth: space.depth, environment: space.environment, expiresAt: space.expires_at, pos: this.randomPos(rng) });
   }
 
   private async create(q: Queryable, outside: number, origin: number, depth: RiftDepth, now: number, parentUntil?: number): Promise<void> {

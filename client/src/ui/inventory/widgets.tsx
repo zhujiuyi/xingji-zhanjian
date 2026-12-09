@@ -3,7 +3,7 @@ import { factionModuleIcon, loadConfigPack } from '@xj/shared/config/pack';
 import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
 import { iconUrl } from '../../scene/assets';
 import { useUi } from '../../state/store';
-import { CATEGORY_NAME, itemInfoSections, SHIP_CLASS_NAME } from './itemInfo';
+import { CATEGORY_NAME, itemInfoSections, rawResourceLabel, SHIP_CLASS_NAME } from './itemInfo';
 import './inventory.css';
 
 const pack = loadConfigPack();
@@ -151,6 +151,7 @@ export function ConfirmDialog(props: { title: string; text: ReactNode; okText: s
 export function InfoDialog(props: { typeKey: string; skin?: string | null; extra?: [string, ReactNode][]; onClose: () => void }) {
   const k = props.typeKey;
   const sections = itemInfoSections(k, pack);
+  const category = rawResourceLabel(k, pack) ?? CATEGORY_NAME[pack.items[k]?.category ?? ''];
   const tabs: { key: string; title: string; rows: [string, ReactNode][] }[] = [
     ...(props.extra?.length ? [{ key: 'self', title: '本件', rows: props.extra }] : []),
     ...sections,
@@ -163,7 +164,7 @@ export function InfoDialog(props: { typeKey: string; skin?: string | null; extra
         <ItemIcon typeKey={k} skin={props.skin} size={48} />
         <div>
           <div>{pack.names[k] ?? k}</div>
-          <div style={{ color: 'var(--text2)', fontSize: 12 }}>{[CATEGORY_NAME[pack.items[k]?.category ?? ''], pack.ships[k] ? SHIP_CLASS_NAME[pack.ships[k].class] : null].filter(Boolean).join(' · ')}</div>
+          <div style={{ color: 'var(--text2)', fontSize: 12 }}>{[category, pack.ships[k] ? SHIP_CLASS_NAME[pack.ships[k].class] : null].filter(Boolean).join(' · ')}</div>
         </div>
       </div>
       {tabs.length > 1 && (

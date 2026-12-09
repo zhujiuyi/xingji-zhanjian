@@ -5,7 +5,7 @@ import { locKey, sameLoc, useInventory } from '../../state/inventory';
 import { useUi } from '../../state/store';
 import { Window } from '../Window';
 import { CorpHangarPane, depositable, depositToCorp } from './CorpHangarPane';
-import { ContainerTree, oreCapLookup, withOreHoldNodes, type ContainerNode } from './ContainerTree';
+import { ContainerTree, holdCapLookup, withResourceHoldNodes, type ContainerNode } from './ContainerTree';
 import { capacityRatio, clickSelect, filterItems, ITEM_FILTERS, selectAll, useDrag, type ItemFilter, type Selection } from './dragDrop';
 import { shipLabel, useContainer, useItemActions } from './ItemActions';
 import { ItemGrid, ShipStrip } from './ItemGrid';
@@ -60,8 +60,7 @@ export function InventoryWindow() {
     nodes.push({ loc: hangarLoc, label: '本站机库', depth: 0 });
     for (const s of ships.filter((x) => !x.active)) nodes.push({ loc: { kind: 'cargo', shipId: s.id }, label: `${shipLabel(s)} · 货舱`, depth: 1 });
   }
-  // 有矿舱的船：货舱节点下插入“矿舱”节点（M2 任务 10）
-  nodes = withOreHoldNodes(nodes, oreCapLookup(pack, ships, shipState));
+  nodes = withResourceHoldNodes(nodes, holdCapLookup(pack, ships, shipState));
   for (const n of nodes) if (n.loc) n.sub = subOf(n.loc);
   nodes.push(stationId != null ? { loc: null, special: 'corp', label: '军团仓库', depth: 0 } : { loc: null, label: '军团仓库', depth: 0, disabled: '需要停靠在空间站' });
   const usable = nodes.filter((n) => n.loc && !n.disabled).map((n) => n.loc!);

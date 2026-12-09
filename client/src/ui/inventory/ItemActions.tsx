@@ -10,6 +10,7 @@ import { fitToFirstSlot, normalizeSlots } from '../fitting/fittingLogic';
 import { canStack, planDrop, runDrop, useDrag, type DropTarget } from './dragDrop';
 import { QuantityDialog } from './QuantityDialog';
 import { ConfirmDialog, InfoDialog, PopupMenu, factionName, type MenuEntry, type MenuState } from './widgets';
+import { HOLD_LABELS } from './holdLabels';
 import { repairOutcomeText, runRepair } from '../wallet/stationServices';
 import { itemRepairTarget } from './itemRepair';
 import { DeployDialog } from '../structure/DeployDialog';
@@ -250,6 +251,7 @@ export function useItemActions() {
             extra: [
               ['数量', item.quantity.toLocaleString()],
               ['总体积', `${(item.quantity * item.unitVolume).toLocaleString()} m³`],
+              ['位置', item.location.kind === 'hangar' ? '个人机库' : HOLD_LABELS[item.location.kind]],
               ['状态', [item.packaged ? '打包' : '', item.bound ? '绑定（不能交易）' : ''].filter(Boolean).join('、') || '—'],
             ],
           }),
@@ -259,7 +261,7 @@ export function useItemActions() {
         (a): MenuEntry => ({ group: 3, label: a.label, disabled: a.label === '查看市场详情' ? null : (ro ?? a.disabled), run: () => runItemWindowAction(a) }),
       ),
       ((): MenuEntry => {
-        // 物品本身没有耐久：修理物品所在的舰船（货舱 / 矿舱）或本站的当前舰船，走停靠服务的收费维修流程
+        // 物品本身没有耐久：修理物品所在的舰船或本站的当前舰船，走停靠服务的收费维修流程
         const t = itemRepairTarget(item.location, useUi.getState().location?.stationId != null, activeShipHere()?.id ?? null);
         if ('disabled' in t) return { group: 3, label: '修理', disabled: t.disabled };
         return {

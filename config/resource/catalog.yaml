@@ -1,0 +1,37 @@
+# 《经济与产业设计》1.3～1.5、2.2～2.4（暂定）。
+oreGrades:
+  enriched: { prefix: 富集, yieldMultiplier: 1.05 }
+  pure: { prefix: 高纯, yieldMultiplier: 1.10 }
+rareOres: [ore_amethyst, ore_stareater, ore_void]
+richOre:
+  regions: [low, 'null', rift]
+  reserveMultiplier: { min: 5, max: 10 }
+  variantChance: 0.50
+  riftWeights: { ore_amethyst: 30, ore_stareater: 30, ore_void: 40 }
+ice:
+  volume: 100
+  nodeCount: { min: 10, max: 20 }
+  unitsPerNode: { min: 300, max: 1000 }
+  # 冰产物体积沿用精炼材料的 0.01 m³/单位（暂定）。
+  productVolume: 0.01
+  products:
+    ice_marrow: { name: 冰髓液, basePrice: 50 }
+    oxygen_crystal: { name: 氧晶, basePrice: 15 }
+    condensed_salt: { name: 冷凝盐, basePrice: 40 }
+    deuterium_crystal: { name: 氘晶, basePrice: 120 }
+  types:
+    ice_blue: { name: 蓝冰, regions: [high], basePrice: 7950, outputs: { ice_marrow: 50, oxygen_crystal: 300, deuterium_crystal: 30 } }
+    ice_whitefrost: { name: 白霜冰, regions: [high, low], basePrice: 6300, outputs: { oxygen_crystal: 400, condensed_salt: 60 } }
+    ice_dark: { name: 暗冰, regions: [low], basePrice: 12300, outputs: { ice_marrow: 120, condensed_salt: 80, deuterium_crystal: 60 } }
+    ice_starmarrow: { name: 星髓冰, regions: ['null'], basePrice: 16500, outputs: { ice_marrow: 80, deuterium_crystal: 150 } }
+gas:
+  volume: 5
+  unitsPerCloud: { min: 2000, max: 6000 }
+  riftCloudCount: { min: 1, max: 2 }
+  types:
+    gas_amber_mist: { name: 琥珀雾, regions: [high, low], basePrice: 30 }
+    gas_emerald_mist: { name: 翠雾, regions: [low], basePrice: 60 }
+    gas_crimson_mist: { name: 绯雾, regions: [low, 'null'], basePrice: 90 }
+    gas_ink_cloud: { name: 墨云, regions: ['null'], basePrice: 200 }
+    gas_silver_cloud: { name: 银云, regions: ['null'], basePrice: 250 }
+    gas_void_embers: { name: 寂灭余烬, regions: [rift], basePrice: 1000 }

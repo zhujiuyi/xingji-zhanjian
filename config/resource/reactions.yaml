@@ -1,0 +1,20 @@
+# 《经济与产业设计》3.3、4.6（暂定）。反应炉以批作业，无需蓝图。
+highSecurityNpcTimeMultiplier: 1.2
+tiers:
+  simple: { timeS: 3600, outputQuantity: 200, requiredSkill: { skill: reactions, level: 1 } }
+  complex: { timeS: 7200, outputQuantity: 100, requiredSkill: { skill: complex_reactions, level: 1 } }
+recipes:
+  carbon_fiber: { tier: simple, inputs: { gas_ink_cloud: 100, oxygen_crystal: 200, grey_iron: 2000 } }
+  conductive_gel: { tier: simple, inputs: { gas_emerald_mist: 100, ice_marrow: 40, silicon_crystal: 200 } }
+  ceramic_matrix: { tier: simple, inputs: { silicon_crystal: 400, condensed_salt: 50, gas_amber_mist: 50 } }
+  magnetic_fluid: { tier: simple, inputs: { gas_silver_cloud: 100, deuterium_crystal: 40, cobalt_silver: 100 } }
+  bio_medium: { tier: simple, inputs: { gas_crimson_mist: 100, biomass: 200, ice_marrow: 20 } }
+  dense_tungsten: { tier: simple, inputs: { iridium_tungsten: 100, gas_ink_cloud: 50, condensed_salt: 30 } }
+  phase_lattice: { tier: complex, inputs: { carbon_fiber: 200, ceramic_matrix: 200, condensed_salt: 50 } }
+  superconducting_matrix: { tier: complex, inputs: { conductive_gel: 200, magnetic_fluid: 200, shade_palladium: 20 } }
+  selfheal_armor: { tier: complex, inputs: { bio_medium: 200, dense_tungsten: 200, glow_titanium: 20 } }
+  void_resonator: { tier: complex, inputs: { void_crystal: 20, magnetic_fluid: 200, gas_void_embers: 50 } }
+  attribute_booster: { tier: simple, inputs: { gas_amber_mist: 50, bio_medium: 20, swarm_tissue: 5 }, outputQuantity: 20 }
+# 强化剂的体积取小型消耗品，基准价按材料成本加 10% 工序溢价取整（暂定）。
+products:
+  attribute_booster: { name: 强化剂, volume: 0.1, basePrice: 248 }

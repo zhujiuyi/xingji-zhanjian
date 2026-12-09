@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { ITEM_ICON_DIR as SHARED_ICON_DIR } from '@xj/shared/config/pack';
 import { validateFitting } from '@xj/shared/formulas/fitting';
 import { isReplicaModuleKey } from '@xj/shared/nation/fusion';
+import { baseOreKey, depositKind } from '@xj/shared/resource/config';
 import { buildConfigPack, ConfigError, ITEM_ICON_DIR, readTargets } from './configBuilder';
 import { deriveBasePrices, generateRecipes } from './recipes';
 
@@ -51,7 +52,8 @@ const ORE_TABLE: Record<string, { name: string; volume: number; outputs: Record<
 
 describe('M2 config', () => {
   it('ore refine table matches 1.3', () => {
-    const ores = Object.values(pack.items).filter((i) => i.category === 'ore');
+    const catalog = pack.resourceCatalog!;
+    const ores = Object.values(pack.items).filter((i) => i.category === 'ore' && depositKind(catalog, i.key) === 'ore' && baseOreKey(catalog, i.key) === i.key);
     expect(ores.map((o) => o.key).sort()).toEqual(Object.keys(ORE_TABLE).sort());
     for (const [key, spec] of Object.entries(ORE_TABLE)) {
       const ore = pack.items[key];

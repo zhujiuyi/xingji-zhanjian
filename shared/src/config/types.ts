@@ -14,6 +14,8 @@ import type { FoundingRoleTier, NationPost } from '../nation/types';
 import type { NotifyEventType, NotifyLevel } from '../notify/types';
 import type { EconCategoryGroup, EconomyEventKind } from '../npcEconomy/types';
 import type { WorldEventConfig } from '../pve/worldEventConfig';
+import type { ResourceCatalog } from '../resource/config';
+import type { ReactionConfig } from '../resource/reactions';
 import type { RaidConfig } from '../pve/raidConfig';
 import type { WreckConfig } from '../wreck/config';
 
@@ -1649,6 +1651,9 @@ export interface ConfigPack {
   anomaly: AnomalyConfig;
   worldEvent: WorldEventConfig;
   raid: RaidConfig;
+  /** 任务 12 接通后由配置构建工具装入。 */
+  resourceCatalog?: ResourceCatalog;
+  reactions?: ReactionConfig;
   wreck: WreckConfig;
   /** M7b 的舰体保险与克隆服务配置。 */
   insurance: import('../insurance/types').InsuranceConfig;

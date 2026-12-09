@@ -1,9 +1,10 @@
-import type { AssetLocationSummary, InventoryView, ItemView, LocationRef, ShipView } from '@xj/shared/asset/types';
+import { HOLD_RESOURCE, SHIP_HOLD_LOCATIONS, type AssetLocationSummary, type InventoryView, type ItemView, type LocationRef, type ShipHoldLocation, type ShipView } from '@xj/shared/asset/types';
 import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
 import { computeShipAttributes, M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
 import { mountedReplicaEquipment, replicaHullSpec } from '@xj/shared/formulas/fusion';
 import { shipSkillContext } from '@xj/shared/formulas/skills';
 import type { Fail } from '@xj/shared/protocol/errors';
+import { depositKind } from '@xj/shared/resource/config';
 import type { Db, Queryable } from '../db/db';
 import type { ItemRow, LocationType, ShipRow } from '../db/rows';
 import { createItem, ledger, locKey, lockItems } from '../db/repos/itemRepo';
@@ -25,6 +26,10 @@ export type AssetCode = ItemLedgerCode;
 export type EscrowLoc = { type: 'order' | 'contract' | 'crate' | 'industry'; id: number };
 /** NPC 一方物品的 owner_id（owner_type = 'npc'）。 */
 export const NPC_OWNER_ID = 0;
+
+function noHoldReason(kind: Exclude<ShipHoldLocation, 'cargo'>): string {
+  return { oreHold: 'noOreHold', iceHold: 'noIceHold', gasHold: 'noGasHold' }[kind];
+}
 
 /** 容器引用 → item 表的 location_type / location_id。 */
 export function locParts(loc: LocationRef): { lt: LocationType; lid: number } {
@@ -75,11 +80,11 @@ export class AssetService {
     return this.pack.items[typeKey]?.stackable ?? true;
   }
 
-  /** 货舱用装配后的容量，矿舱按舰型的专用舱容量。 */
-  async holdCapacity(q: Queryable, ship: ShipRow, kind: 'cargo' | 'oreHold'): Promise<number> {
+  /** 货舱用装配后的容量，专用舱按舰型配置。 */
+  async holdCapacity(q: Queryable, ship: ShipRow, kind: ShipHoldLocation): Promise<number> {
     const type = this.pack.ships[ship.type_key];
     if (!type) return 0;
-    if (kind === 'oreHold') return type.holds?.ore ?? 0;
+    if (kind !== 'cargo') return type.holds?.[HOLD_RESOURCE[kind]] ?? 0;
     const modules = (await fittingOf(q, ship.id)).filter((row) => row.online).map((row) => this.pack.modules[row.type_key]).filter(Boolean);
     const levels = await skillLevelsOf(q, ship.pilot_character_id ?? ship.owner_character_id);
     const { bonusLevel, mods } = shipSkillContext(this.pack, levels, ship.type_key);
@@ -124,8 +129,8 @@ export class AssetService {
 
   locOfItem(it: ItemRow): LocationRef | null {
     if (it.location_type === 'hangar') return { kind: 'hangar', stationId: it.location_id };
-    if (it.location_type === 'cargo') return { kind: 'cargo', shipId: it.location_id };
-    if (it.location_type === 'oreHold') return { kind: 'oreHold', shipId: it.location_id };
+    const hold = SHIP_HOLD_LOCATIONS.find((kind) => kind === it.location_type);
+    if (hold) return { kind: hold, shipId: it.location_id };
     return null;
   }
 
@@ -149,7 +154,7 @@ export class AssetService {
     return r.type_key === CRATE_KEY ? this.crateVolume(q, r.id) : this.unitVolume(r.type_key);
   }
 
-  private async usedVolume(q: Queryable, shipId: number, lt: 'cargo' | 'oreHold' = 'cargo'): Promise<number> {
+  private async usedVolume(q: Queryable, shipId: number, lt: ShipHoldLocation = 'cargo'): Promise<number> {
     const rows = await q.query<ItemRow>(`select * from item where location_type = $2 and location_id = $1`, [shipId, lt]);
     let sum = 0;
     for (const r of rows) sum += r.quantity * (await this.rowUnitVolume(q, r));
@@ -224,19 +229,21 @@ export class AssetService {
     if (used + addVolume > cap + 1e-9) bail('CARGO_FULL', { need: addVolume, free: Math.max(0, cap - used) });
   }
 
-  /**
-   * 往舰船的货舱或矿舱放 qty 件 typeKey 之前的校验：矿舱只收矿石（INVALID_INPUT {reason: 'oreOnly'}），
-   * 没有矿舱的船回 INVALID_INPUT {reason: 'noOreHold'}；超出容量回 CARGO_FULL。机库不限。
-   */
+  /** 专用舱只接收对应资源；机库不限，舰船舱位按实际容量验证。 */
   async ensureRoom(q: Queryable, ship: ShipRow, loc: LocationRef, typeKey: string, qty: number, itemId?: number): Promise<void> {
     if (loc.kind === 'hangar') return;
     const vol = qty * (typeKey === CRATE_KEY && itemId != null ? await this.crateVolume(q, itemId) : this.unitVolume(typeKey));
     if (loc.kind === 'cargo') return this.ensureCargoSpace(q, ship, vol);
-    if (this.pack.items[typeKey]?.category !== 'ore') bail('INVALID_INPUT', { reason: 'oreOnly' });
-    const cap = await this.holdCapacity(q, ship, 'oreHold');
-    if (cap <= 0) bail('INVALID_INPUT', { reason: 'noOreHold' });
-    const used = await this.usedVolume(q, ship.id, 'oreHold');
-    if (used + vol > cap + 1e-9) bail('CARGO_FULL', { need: vol, free: Math.max(0, cap - used) });
+    const targetKind = HOLD_RESOURCE[loc.kind];
+    const catalog = this.pack.resourceCatalog;
+    const resourceKind = catalog ? depositKind(catalog, typeKey) : 'ore';
+    if (resourceKind !== targetKind || (targetKind === 'ore' && this.pack.items[typeKey]?.category !== 'ore')) {
+      bail('INVALID_INPUT', { reason: `${targetKind}Only` });
+    }
+    const cap = await this.holdCapacity(q, ship, loc.kind);
+    if (cap <= 0) bail('INVALID_INPUT', { reason: noHoldReason(loc.kind) });
+    const used = await this.usedVolume(q, ship.id, loc.kind);
+    if (used + vol > cap + 1e-9) bail('CARGO_FULL', { reason: loc.kind, need: vol, free: Math.max(0, cap - used) });
   }
 
   // —— 托管与 NPC（M2）——
@@ -377,7 +384,7 @@ export class AssetService {
         const [s] = await this.db.query<ShipRow>(`select * from ship where id = $1`, [loc.shipId]);
         if (!s || s.owner_character_id !== charId) return { code: 'NO_PERMISSION' };
         capacity = await this.holdCapacity(this.db, s, loc.kind);
-        if (loc.kind === 'oreHold' && capacity <= 0) return { code: 'INVALID_INPUT', params: { reason: 'noOreHold' } };
+        if (loc.kind !== 'cargo' && capacity <= 0) return { code: 'INVALID_INPUT', params: { reason: noHoldReason(loc.kind) } };
       }
       const { lt, lid } = locParts(loc);
       const rows = await this.db.query<ItemRow>(
@@ -538,7 +545,7 @@ export class AssetService {
       if (s.pilot_character_id != null) bail('INVALID_INPUT', { reason: 'activeShip' });
       const [fit] = await q.query(`select 1 from ship_fitting where ship_id = $1 limit 1`, [shipId]);
       if (fit) bail('INVALID_INPUT', { reason: 'fitted' });
-      const [cargo] = await q.query(`select 1 from item where location_type in ('cargo', 'oreHold') and location_id = $1 limit 1`, [shipId]);
+      const [cargo] = await q.query(`select 1 from item where location_type=any($2::text[]) and location_id=$1 limit 1`, [shipId, SHIP_HOLD_LOCATIONS]);
       if (cargo) bail('INVALID_INPUT', { reason: 'cargoNotEmpty' });
       const max = this.hpMax(s);
       const full = s.shield_hp >= max.shield - 1e-6 && s.armor_hp >= max.armor - 1e-6 && s.structure_hp >= max.structure - 1e-6;

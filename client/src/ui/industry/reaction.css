@@ -1,0 +1,12 @@
+.reaction-field {
+  flex-wrap: wrap;
+}
+
+.reaction-field select {
+  flex: 1;
+  min-width: 0;
+}
+
+.reaction-field .ind-note {
+  margin-left: auto;
+}

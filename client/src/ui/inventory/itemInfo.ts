@@ -1,5 +1,6 @@
 import type { ConfigPack, Modifier, ShipAttributes } from '@xj/shared/config/types';
 import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
+import { depositKind } from '@xj/shared/resource/config';
 
 /**
  * “查看信息”窗口的内容（《操作与界面设计》3.7、3.11 查看信息）：按页签分组的属性表，纯函数，测试直接用。
@@ -13,7 +14,7 @@ export interface InfoSection {
   rows: [string, string][];
 }
 
-type Pack = Pick<ConfigPack, 'items' | 'modules' | 'ships' | 'names' | 'recipes' | 'skills'>;
+type Pack = Pick<ConfigPack, 'items' | 'modules' | 'ships' | 'names' | 'recipes' | 'skills' | 'resourceCatalog'>;
 
 export const CATEGORY_NAME: Record<string, string> = {
   ship: '舰船',
@@ -28,6 +29,14 @@ export const CATEGORY_NAME: Record<string, string> = {
   planetary: '行星产品',
   structureKit: '建筑套件',
 };
+
+export function rawResourceLabel(typeKey: string, p: Pick<ConfigPack, 'resourceCatalog'>): string | undefined {
+  if (!p.resourceCatalog) return undefined;
+  const kind = depositKind(p.resourceCatalog, typeKey);
+  if (kind === 'ice') return '冰块';
+  if (kind === 'gas') return '气体';
+  return undefined;
+}
 
 export const SHIP_CLASS_NAME: Record<string, string> = {
   frigate: '护卫舰',
@@ -117,7 +126,7 @@ export function itemInfoSections(typeKey: string, p: Pack): InfoSection[] {
   // —— 概况 ——
   const basic: [string, string][] = [];
   if (it) {
-    basic.push(['类别', CATEGORY_NAME[it.category] ?? it.category]);
+    basic.push(['类别', rawResourceLabel(typeKey, p) ?? CATEGORY_NAME[it.category] ?? it.category]);
     basic.push(['单件体积', `${num(it.volume)} m³${it.category === 'ship' ? '（打包）' : ''}`]);
     basic.push(['基准价', `${num(it.basePrice)} 币`]);
     basic.push(['可堆叠', it.stackable ? '是' : '否']);

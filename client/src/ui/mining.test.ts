@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import type { EntitySnapshot, ModuleState, ShipStatePayload } from '@xj/shared/protocol/messages';
-import { oreCapLookup, withOreHoldNodes, type ContainerNode } from './inventory/ContainerTree';
+import { holdCapLookup, withResourceHoldNodes, type ContainerNode } from './inventory/ContainerTree';
 import {
   applyAsteroidUpdates,
   asteroidFade,
   asteroidMenu,
+  harvestHoldBar,
+  mineCheck,
+  miningErrorText,
   ORE_BAR_COLOR,
   ORE_BAR_WARN_COLOR,
-  oreHoldBar,
 } from './mining';
 import { overviewRows, type OverviewInput } from './overviewRows';
 
@@ -75,11 +77,46 @@ describe('client mining (M2 task 10)', () => {
   });
 
   it('hud shows ore hold usage and warning color', () => {
-    expect(oreHoldBar({ cargo: { used: 0, cap: 150 }, ore: null })).toBeNull();
-    const half = oreHoldBar({ cargo: { used: 0, cap: 150 }, ore: { used: 2_500, cap: 5_000 } })!;
+    expect(harvestHoldBar({ cargo: { used: 0, cap: 150 }, ore: null }, 'ore')).toBeNull();
+    const half = harvestHoldBar({ cargo: { used: 0, cap: 150 }, ore: { used: 2_500, cap: 5_000 } }, 'ore')!;
     expect(half).toMatchObject({ frac: 0.5, warn: false, color: ORE_BAR_COLOR, text: '矿舱 2,500 / 5,000 m³' });
-    const nearFull = oreHoldBar({ cargo: { used: 0, cap: 150 }, ore: { used: 4_500, cap: 5_000 } })!;
+    const nearFull = harvestHoldBar({ cargo: { used: 0, cap: 150 }, ore: { used: 4_500, cap: 5_000 } }, 'ore')!;
     expect(nearFull).toMatchObject({ frac: 0.9, warn: true, color: ORE_BAR_WARN_COLOR });
+  });
+
+  it('ice and gas menus select only their own harvesters and check the matching hold', () => {
+    const ice = { id: 11, typeKey: 'ice_blue' };
+    const gas = { id: 12, typeKey: 'gas_amber_mist' };
+    const st = shipState({
+      modules: [miner(0), { ...miner(1), key: 'ice_harvester' }, { ...miner(2), key: 'gas_harvester' }],
+      locks: [ice, gas].map(({ id }) => ({ targetId: id, progress: 1, doneAt: 0 })),
+      holds: { cargo: { used: 150, cap: 150 }, ore: null, ice: { used: 0, cap: 20_000 }, gas: { used: 7_999, cap: 8_000 } },
+    });
+    const mine = (target: typeof ice) => asteroidMenu(target, st, pack).find((entry) => entry.action === 'mine');
+    expect(mine(ice)).toMatchObject({ label: '采冰', disabled: null, slots: [1] });
+    expect(mine(gas)).toMatchObject({ label: '采气', disabled: '气舱已满', slots: [] });
+    expect(harvestHoldBar(st.holds, 'gas')).toMatchObject({ warn: true, text: '气舱 7,999 / 8,000 m³' });
+    expect(miningErrorText('CARGO_FULL', { reason: 'iceHold' })).toBe('冰舱已满，无法开采');
+    expect(miningErrorText('INVALID_INPUT', { reason: 'gasOnly' })).toBe('气舱只能存放气体');
+
+    st.holds.gas = null;
+    expect(mine(gas)?.disabled).toBe('货舱已满');
+    st.holds.cargo.used = 0;
+    expect(mine(gas)).toMatchObject({ disabled: null, slots: [2] });
+    st.modules = [miner(0)];
+    expect(mine(ice)).toMatchObject({ disabled: '没有装配适用的采冰器', slots: [] });
+  });
+
+  it('deep mining obeys the resource grade and trained skill', () => {
+    const rare = { id: 12, typeKey: 'ore_amethyst_pure' };
+    const common = { id: 13, typeKey: 'ore_greyrock_enriched' };
+    const st = shipState({
+      modules: [miner(0), { ...miner(1), key: 'deep_miner' }],
+      locks: [rare, common].map(({ id }) => ({ targetId: id, progress: 1, doneAt: 0 })),
+    });
+    expect(mineCheck(st, rare, pack, {}).disabled).toBe('需要深层采矿 1 级');
+    expect(mineCheck(st, rare, pack, { deep_mining: 3 })).toEqual({ slots: [0, 1], disabled: null });
+    expect(mineCheck(st, common, pack, { deep_mining: 3 })).toEqual({ slots: [0], disabled: null });
   });
 
   it('asteroid update changes reserve only and fade runs to completion', () => {
@@ -95,18 +132,21 @@ describe('client mining (M2 task 10)', () => {
     expect(asteroidFade(10).done).toBe(true);
   });
 
-  it('container tree adds ore hold node under ships that have one', () => {
+  it('container tree shows the specialized holds of docked and undocked ships', () => {
     const nodes: ContainerNode[] = [
       { loc: { kind: 'cargo', shipId: 7 }, label: '掘蚁 · 货舱', depth: 0 },
       { loc: { kind: 'hangar', stationId: 1 }, label: '本站机库', depth: 0 },
       { loc: { kind: 'cargo', shipId: 8 }, label: '启程 · 货舱', depth: 1 },
+      { loc: { kind: 'cargo', shipId: 9 }, label: '凿冰 · 货舱', depth: 1 },
+      { loc: { kind: 'cargo', shipId: 10 }, label: '拾雾 · 货舱', depth: 1 },
     ];
-    const cap = oreCapLookup(pack, [{ id: 7, typeKey: 'mining_ant' }, { id: 8, typeKey: 'shuttle_start' }], null);
-    const out = withOreHoldNodes(nodes, cap);
-    expect(out.map((n) => n.label)).toEqual(['掘蚁 · 货舱', '矿舱', '本站机库', '启程 · 货舱']);
+    const ships = [{ id: 7, typeKey: 'mining_ant' }, { id: 8, typeKey: 'qicheng' }, { id: 9, typeKey: 'zaobing' }, { id: 10, typeKey: 'shiwu' }];
+    const out = withResourceHoldNodes(nodes, holdCapLookup(pack, ships, null));
+    expect(out.map((n) => n.label)).toEqual(['掘蚁 · 货舱', '矿舱', '本站机库', '启程 · 货舱', '凿冰 · 货舱', '冰舱', '拾雾 · 货舱', '气舱']);
     expect(out[1]).toMatchObject({ loc: { kind: 'oreHold', shipId: 7 }, depth: 1 });
-    // 太空中按 ShipState 的矿舱容量
-    const inSpace = oreCapLookup(pack, [], { shipId: 7, holds: { ore: { cap: 5_000 } } });
-    expect(withOreHoldNodes([nodes[0]], inSpace).map((n) => n.loc)).toEqual([{ kind: 'cargo', shipId: 7 }, { kind: 'oreHold', shipId: 7 }]);
+    expect(out[5]).toMatchObject({ loc: { kind: 'iceHold', shipId: 9 }, depth: 2 });
+    expect(out[7]).toMatchObject({ loc: { kind: 'gasHold', shipId: 10 }, depth: 2 });
+    const inSpace = holdCapLookup(pack, [], { shipId: 7, holds: { ore: { cap: 5_000 }, ice: { cap: 20_000 }, gas: { cap: 0 } } });
+    expect(withResourceHoldNodes([nodes[0]], inSpace).map((n) => n.loc?.kind)).toEqual(['cargo', 'oreHold', 'iceHold']);
   });
 });

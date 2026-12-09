@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { AssetLocationSummary, InventoryView, LocationRef } from '@xj/shared/asset/types';
+import type { AssetLocationSummary, InventoryView, LocationRef, ShipHoldLocation } from '@xj/shared/asset/types';
 import { ERROR_TEXT, type ErrorCode } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 
@@ -12,9 +12,11 @@ export interface SendReply {
 }
 export type Send = (type: MsgType, payload?: unknown) => Promise<SendReply>;
 
-/** 容器的缓存键：`h:空间站` / `c:舰船`。 */
+const HOLD_PREFIX: Record<ShipHoldLocation, string> = { cargo: 'c', oreHold: 'o', iceHold: 'i', gasHold: 'g' };
+
+/** 机库按空间站区分，舰船舱位同时按舱位类型和舰船区分。 */
 export const locKey = (l: LocationRef): string =>
-  l.kind === 'hangar' ? `h:${l.stationId}` : l.kind === 'oreHold' ? `o:${l.shipId}` : `c:${l.shipId}`;
+  l.kind === 'hangar' ? `h:${l.stationId}` : `${HOLD_PREFIX[l.kind]}:${l.shipId}`;
 export const sameLoc = (a: LocationRef, b: LocationRef): boolean => locKey(a) === locKey(b);
 
 /** 查询失败时显示在窗口里的中文原因。 */

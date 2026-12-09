@@ -74,11 +74,13 @@ export interface HarvestEvent {
   asteroidId: number;
   beltId: number;
   idx: number;
+  signalId?: number;
   /** 矿石物品 key */
   typeKey: string;
   units: number;
   /** 本循环后舱位已满（模块已停止，mining 模块据此通知“矿舱已满”） */
   holdFull?: boolean;
+  hold?: import('@xj/shared/formulas/harvesting').HarvestHold;
 }
 
 /** 本步被击毁的舰船和最近 15 分钟内对它造成伤害的玩家角色（M2，悬赏分配用）。 */

@@ -1,6 +1,7 @@
 import { securityBandOf } from '@xj/shared/formulas/control';
 import type { ExplorationSiteTemplate, NpcGroup } from '@xj/shared/config/types';
 import type { SignalBand } from '@xj/shared/exploration/types';
+import { resourceTemplateAllowed } from '@xj/shared/resource/templates';
 import type { GameServer } from '../game';
 import { controlOf } from '../territory/control';
 
@@ -16,7 +17,10 @@ export function nativeThreatsIn(game: GameServer, systemId: number, tier: number
 
 /** 先选站点类别，避免新增同类模板改变各频段在公开信号中的占比。 */
 export function pickExplorationSite(game: GameServer, systemId: number, tier: number, rng: () => number, band?: SignalBand): ExplorationSiteTemplate | undefined {
-  const pool = Object.values(game.pack.explorationSites).filter((site) => !site.riftOnly && site.tier === tier && (band == null || site.band === band));
+  const catalog = game.pack.resourceCatalog;
+  const region = securityBandOf(controlOf(game).securityOf(systemId));
+  const pool = Object.values(game.pack.explorationSites).filter((site) => !site.riftOnly && site.tier === tier && (band == null || site.band === band)
+    && (!catalog || resourceTemplateAllowed(catalog, site, region)));
   const kinds = [...new Set(pool.map((site) => site.kind))];
   if (kinds.length === 0) return undefined;
   const kind = kinds[Math.floor(rng() * kinds.length)];

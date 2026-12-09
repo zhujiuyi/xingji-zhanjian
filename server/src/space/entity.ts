@@ -27,6 +27,8 @@ export interface BaseEntity {
   vel: Vec3;
   /** 只对这个角色可见（任务地点信标，M4 任务 12）；null / 不填 = 所有人可见 */
   privateTo?: number;
+  /** 扫描定位后可见的角色。 */
+  revealedTo?: ReadonlySet<number>;
 }
 
 export interface CelestialEntity extends BaseEntity {
@@ -54,6 +56,8 @@ export interface AsteroidEntity extends BaseEntity {
   ore: string;
   /** 剩余储量（单位） */
   remaining: number;
+  /** 隐藏资源点结点；公开小行星继续使用带编号。 */
+  deposit?: { signalId: number; expiresAt: number };
 }
 
 export interface WreckEntity extends BaseEntity, WreckEntityInfo {
@@ -165,7 +169,7 @@ export interface ShipEntity extends BaseEntity {
   /** 探索战斗点首领，其伤害记录包含玩家雇佣的 NPC。 */
   explorationBoss?: boolean;
   /** 舱位用量（m³，M2）：上舰时从库读，采矿时同步更新 */
-  holdUsed: { cargo: number; ore: number };
+  holdUsed: { cargo: number; ore: number; ice?: number; gas?: number };
 }
 
 /**
@@ -225,4 +229,5 @@ export const isShip = (e: Entity | undefined): e is ShipEntity => !!e && e.kind 
 export const isStructure = (e: Entity | undefined): e is StructureEntity => !!e && e.kind === 'structure';
 export const isWreck = (e: Entity | undefined): e is WreckEntity => !!e && e.kind === 'wreck';
 export const canSeeEntity = (entity: Entity, characterId: number | null): boolean =>
-  entity.privateTo == null || entity.privateTo === characterId;
+  (entity.privateTo == null || entity.privateTo === characterId) &&
+  (entity.revealedTo == null || (characterId != null && entity.revealedTo.has(characterId)));

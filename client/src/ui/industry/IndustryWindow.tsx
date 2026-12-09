@@ -9,18 +9,20 @@ import { ColonyPanel } from './ColonyPanel';
 import { clearIndustryBadge, industryErrorText } from './industryState';
 import { JobQueue } from './JobQueue';
 import { NewJobPanel } from './NewJobPanel';
+import { ReactionTab } from './ReactionTab';
 import { RefinePanel } from './RefinePanel';
 import { SciencePanel } from './SciencePanel';
 import './industry.css';
 
 const pack = loadConfigPack();
 
-type Tab = 'manufacture' | 'research' | 'invention' | 'refine' | 'colony';
+type Tab = 'manufacture' | 'research' | 'invention' | 'refine' | 'reaction' | 'colony';
 const TABS: { key: Tab; label: string; later?: boolean }[] = [
   { key: 'manufacture', label: '生产' },
   { key: 'research', label: '研究' },
   { key: 'invention', label: '发明' },
   { key: 'refine', label: '精炼' },
+  ...(pack.reactions ? [{ key: 'reaction' as const, label: '反应' }] : []),
   { key: 'colony', label: '殖民地' },
 ];
 
@@ -103,6 +105,8 @@ export function IndustryWindow() {
               <SciencePanel key={tab} mode={tab} data={list.data} onStarted={list.reload} />
             </div>
           </div>
+        ) : tab === 'reaction' && pack.reactions ? (
+          <ReactionTab config={pack.reactions} />
         ) : tab === 'colony' ? (
           <ColonyPanel planetId={colonyPlanet} onPreselectUsed={() => setColonyPlanet(null)} />
         ) : (

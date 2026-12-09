@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AssetLocationSummary, ItemView, LocationRef } from '@xj/shared/asset/types';
+import { loadConfigPack } from '@xj/shared/config/pack';
 import { MsgType } from '@xj/shared/protocol/messages';
+import { clearInventory, loadContainer, locKey } from '../../state/inventory';
 import { buildAssetTree, type MapLike } from './assetTree';
 import { clampQuantity, planDrop, runDrop } from './dragDrop';
+import { itemInfoSections } from './itemInfo';
+import { itemRepairTarget } from './itemRepair';
 
 const hangar: LocationRef = { kind: 'hangar', stationId: 60_000_001 };
 const cargo: LocationRef = { kind: 'cargo', shipId: 7 };
@@ -68,6 +72,31 @@ describe('inventory window', () => {
     expect(clampQuantity('007', 50)).toMatchObject({ value: 7, text: '7' });
     // 拆分的上限是堆叠数 − 1
     expect(clampQuantity('10', 10 - 1).value).toBe(9);
+  });
+
+  it('keeps ice and gas inventories separate and sends the hold selected for a transfer', async () => {
+    const iceHold = { kind: 'iceHold', shipId: 7 } as const;
+    const gasHold = { kind: 'gasHold', shipId: 7 } as const;
+    const oreHold = { kind: 'oreHold', shipId: 7 } as const;
+    expect(new Set([cargo, oreHold, iceHold, gasHold].map(locKey)).size).toBe(4);
+    const ice = item(14, 'ice_blue', 5, iceHold);
+    const gas = item(15, 'gas_amber_mist', 5, gasHold);
+    const [a, b] = await Promise.all([
+      loadContainer(iceHold, 1, async () => ({ ok: true, payload: { items: [ice] } })),
+      loadContainer(gasHold, 1, async () => ({ ok: true, payload: { items: [gas] } })),
+    ]);
+    expect(a.view?.items).toEqual([ice]);
+    expect(b.view?.items).toEqual([gas]);
+    clearInventory();
+    const send = vi.fn(async () => ({ ok: true }));
+    const fromCargo = { ...gas, location: cargo };
+    const moving = planDrop({ kind: 'items', items: [fromCargo], from: cargo, shift: false }, { kind: 'container', loc: gasHold });
+    await runDrop(moving, send);
+    expect(send).toHaveBeenCalledWith(MsgType.ItemMove, { itemId: gas.id, to: gasHold });
+    expect(itemRepairTarget(iceHold, true, 9)).toMatchObject({ shipId: 7 });
+    const pack = loadConfigPack();
+    expect(itemInfoSections(ice.typeKey, pack).find(({ key }) => key === 'basic')?.rows).toContainEqual(['类别', '冰块']);
+    expect(itemInfoSections(gas.typeKey, pack).find(({ key }) => key === 'basic')?.rows).toContainEqual(['类别', '气体']);
   });
 
   it('asset tree groups by region system station', () => {
