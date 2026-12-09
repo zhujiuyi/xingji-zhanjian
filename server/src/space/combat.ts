@@ -253,6 +253,20 @@ export function dealDamage(
   missileOwnerId?: number | null,
 ): number {
   const r = applyDamage(dst.hp, dst.fitted.resists, dmg);
+  if (dst.damageFloor != null) {
+    const maxDamage = Math.max(0, dst.hp.shield + dst.hp.armor + dst.hp.structure - dst.damageFloor);
+    if (r.dealt > 0 && r.dealt + 1e-9 >= maxDamage) dst.damageFloorReached = true;
+    if (r.dealt > maxDamage) {
+      let excess = r.dealt - maxDamage;
+      for (const layer of ['structure', 'armor', 'shield'] as const) {
+        const restore = Math.min(excess, dst.hp[layer] - r.hp[layer]);
+        r.hp[layer] += restore;
+        excess -= restore;
+      }
+      r.dealt = maxDamage;
+      r.destroyed = false;
+    }
+  }
   dst.hp = r.hp;
   dst.lastCombatAt = sys.time;
   if (src) src.lastCombatAt = sys.time;

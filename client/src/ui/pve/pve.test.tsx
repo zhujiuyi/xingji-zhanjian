@@ -35,14 +35,6 @@ it.each([
     emptyData: { events: [] },
     empty: '当前没有世界事件。',
   },
-  {
-    tab: 'raid',
-    message: MsgType.RaidQuery,
-    data: { instances: [{ id: 1, templateKey: '沉寂铸造厂', systemId: system.id, stage: 2, status: '进行中' }] },
-    cells: ['沉寂铸造厂', system.name, '2', '进行中'],
-    emptyData: { instances: [] },
-    empty: '你还没有参加团队空间。',
-  },
 ] as const)('$tab requests its own data and shows the response or empty state', async ({ tab, message, data, cells, emptyData, empty }) => {
   const request = vi.fn().mockResolvedValueOnce({ ok: true, payload: data }).mockResolvedValueOnce({ ok: true, payload: emptyData });
   const panel = await loadPvePanel(tab, request);

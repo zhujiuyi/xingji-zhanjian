@@ -257,8 +257,13 @@ export enum MsgType {
   RiftQuery = 581,
   RiftTraverse = 582,
   WorldEventUpdate = 583,
-  // 团队空间（M7，590～599；负载见 pve/types）
+  // 团队空间（M7，590～599；负载见 pve/raidTypes）
   RaidQuery = 590,
+  RaidOpen = 591,
+  RaidJoin = 592,
+  RaidTraverse = 593,
+  RaidClaim = 594,
+  RaidUpdate = 595,
   // 开发
   DevCommand = 190,
   // 服务器 → 客户端
@@ -494,6 +499,7 @@ export interface ErrorPayload {
 export interface SystemEnterPayload {
   systemId: number;
   rift?: boolean;
+  raid?: boolean;
   systemName: string;
   regionName: string;
   security: number;

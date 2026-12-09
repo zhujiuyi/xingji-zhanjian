@@ -117,6 +117,7 @@ export class StrategicService {
     if (!isInt(fleetId)) bail('INVALID_INPUT', { field: 'fleetIds' });
     const f = await fleetById(q, fleetId as number, true);
     if (!f || !(await this.hooks.canCommand(charId, f, kind))) bail('NO_PERMISSION', { field: 'fleetIds' });
+    if (this.game.universe.raidLayouts.has(f!.system_id)) bail('COMBAT_TIMER');
     return f!;
   }
 
@@ -153,7 +154,7 @@ export class StrategicService {
         if (o.targetFleetId != null) {
           if (!isInt(o.targetFleetId)) bail('INVALID_INPUT', { field: 'targetFleetId' });
           const t = await fleetById(q, o.targetFleetId);
-          if (!t || t.owner_id === charId) bail('INVALID_INPUT', { field: 'targetFleetId' });
+          if (!t || t.owner_id === charId || !map.systems[t.system_id]) bail('INVALID_INPUT', { field: 'targetFleetId' });
           if (map.systems[t!.system_id].band === 'high') bail('ILLEGAL_TARGET', { reason: 'highsec' });
           out.targetFleetId = t!.id;
           out.systemId = t!.system_id;

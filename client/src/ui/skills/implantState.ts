@@ -91,6 +91,7 @@ export const SOURCE_NAME: Record<TrainingSource, string> = {
   daily: '每日委托',
   weekly: '每周军令',
   anomaly: '异常空间',
+  raid: '团队空间',
   site: '探索站点',
   scan: '扫描定位',
   mining: '采矿',

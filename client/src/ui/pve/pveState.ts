@@ -1,7 +1,7 @@
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { INVASION_LABEL, INVASION_STAGE_LABEL } from '@xj/shared/formulas/worldEvent';
 import type { ENEMY_GROUPS } from '@xj/shared/missions/types';
-import type { AnomalyQueryResult, RaidQueryResult, ThreatDropView, ThreatQueryResult, WorldEventQueryResult } from '@xj/shared/pve/types';
+import type { AnomalyQueryResult, ThreatDropView, ThreatQueryResult, WorldEventQueryResult } from '@xj/shared/pve/types';
 import type { WorldEventPrizeView } from '@xj/shared/pve/worldEventView';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { loadStarMap } from '@xj/shared/world/starMap';
@@ -28,13 +28,12 @@ export const PVE_TABS = {
   },
   raid: {
     label: '团队空间',
-    message: MsgType.RaidQuery,
-    columns: ['团队空间', '星系', '阶段', '状态'],
     empty: '你还没有参加团队空间。',
   },
 } as const;
 
 export type PveTab = keyof typeof PVE_TABS;
+export type PveTableTab = Exclude<PveTab, 'raid'>;
 export interface PveRow {
   key: string | number;
   cells: string[];
@@ -68,7 +67,7 @@ export const formatPveTime = (time: number): string => time > 0
   : '—';
 
 /** 每个页签独立查询服务器，网络错误与服务器返回的空列表分别显示。 */
-export async function loadPvePanel(tab: PveTab, request: Connection['request']): Promise<PvePanelData | null> {
+export async function loadPvePanel(tab: PveTableTab, request: Connection['request']): Promise<PvePanelData | null> {
   const result = await request(PVE_TABS[tab].message);
   if (!result.ok) return null;
   switch (tab) {
@@ -105,10 +104,5 @@ export async function loadPvePanel(tab: PveTab, request: Connection['request']):
         prizes,
       };
     }
-    case 'raid':
-      return { rows: (result.payload as RaidQueryResult).instances.map((raid) => ({
-        key: raid.id,
-        cells: [nameOf(raid.templateKey), systemName(raid.systemId), String(raid.stage), nameOf(raid.status)],
-      })) };
   }
 }

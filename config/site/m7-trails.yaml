@@ -11,7 +11,9 @@
   boss:
     npc: npc_ember_deacon
     clueChance: 0
-    loot: [{ typeKey: rapid_gun_m_adv_bpo, weight: 1, quantity: { min: 1, max: 1 }, runs: 2 }]
+    loot:
+      - { typeKey: rapid_gun_m_adv_bpo, weight: 5, quantity: { min: 1, max: 1 }, runs: 2 }
+      - { typeKey: coordinate_key, weight: 1, quantity: { min: 1, max: 1 } }
 - key: trail_keeper_t5
   kind: combat
   tier: 5
@@ -24,7 +26,9 @@
   boss:
     npc: npc_keeper_ruin_guardian
     clueChance: 0
-    loot: [{ typeKey: relic_pristine, weight: 1, quantity: { min: 1, max: 1 } }]
+    loot:
+      - { typeKey: relic_pristine, weight: 5, quantity: { min: 1, max: 1 } }
+      - { typeKey: coordinate_key, weight: 1, quantity: { min: 1, max: 1 } }
 - key: trail_swarm_t5
   kind: combat
   tier: 5
@@ -37,4 +41,6 @@
   boss:
     npc: npc_swarm_splitjaw
     clueChance: 0
-    loot: [{ typeKey: appearance_collectible, weight: 1, quantity: { min: 1, max: 1 } }]
+    loot:
+      - { typeKey: appearance_collectible, weight: 5, quantity: { min: 1, max: 1 } }
+      - { typeKey: coordinate_key, weight: 1, quantity: { min: 1, max: 1 } }

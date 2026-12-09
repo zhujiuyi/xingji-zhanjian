@@ -108,6 +108,7 @@ export interface StarSystemOptions {
   ids?: IdAllocator;
   /** 深空裂隙实例由创建者标记。 */
   rift?: boolean;
+  raid?: boolean;
   environmentMods?: (owner: number | null) => Modifier[];
   resourceYieldMultiplier?: () => number;
   rewardBand?: () => SecurityBand;
@@ -156,6 +157,7 @@ export class StarSystem {
   readonly sites = new SiteManager();
   readonly threats = new ThreatSim();
   readonly rift: boolean;
+  readonly raid: boolean;
   private readonly environmentMods?: (owner: number | null) => Modifier[];
   readonly resourceYieldMultiplier: () => number;
   readonly rewardBand: () => SecurityBand;
@@ -174,6 +176,7 @@ export class StarSystem {
   ) {
     this.time = opts.startTime ?? 0;
     this.rift = opts.rift ?? false;
+    this.raid = opts.raid ?? false;
     this.environmentMods = opts.environmentMods;
     this.resourceYieldMultiplier = opts.resourceYieldMultiplier ?? (() => 1);
     this.rewardBand = opts.rewardBand ?? (() => layout.band);

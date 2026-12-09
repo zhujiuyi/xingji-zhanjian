@@ -41,6 +41,7 @@ import type { StarSystem, StepResult, TransitEvent } from './space/starSystem';
 import { threatOf } from './threat/index';
 import { anomalyOf } from './anomaly/index';
 import { worldEventOf } from './worldEvent/index';
+import { raidOf } from './raid/index';
 import { maxLocksOf } from './space/targeting';
 import { Autopilot } from './universe/autopilot';
 import { LingerManager } from './universe/linger';
@@ -224,6 +225,7 @@ export class GameServer {
   async start(): Promise<number> {
     await runMigrations(this.db);
     await worldEventOf(this).rifts.load();
+    await raidOf(this).load();
     const rep = await recoverOnBoot(this.db, this);
     if (rep.lingering) this.log(`恢复：${rep.lingering} 艘太空中的舰船按掉线处理放回模拟`);
     // M2：读上次存活时间 → 开服任务 → 立即写一次存活时间，之后每 60 s 一次
@@ -420,18 +422,21 @@ export class GameServer {
   private systemEnterPayload(systemId: number, dockedStationId: number | null, s: PlayerSession): SystemEnterPayload {
     const sysDef = this.map.systems[systemId];
     const rift = this.universe.riftLayouts.get(systemId)?.layout;
+    const raid = this.universe.raidLayouts.get(systemId)?.layout;
+    const instance = rift ?? raid;
     return {
       systemId,
       ...(rift ? { rift: true } : {}),
-      systemName: rift?.name ?? sysDef.name,
-      regionName: rift?.regionName ?? this.map.regions[sysDef.regionId]?.name ?? '',
+      ...(raid ? { raid: true } : {}),
+      systemName: instance?.name ?? sysDef.name,
+      regionName: instance?.regionName ?? this.map.regions[sysDef.regionId]?.name ?? '',
       // M6 领土控制层：安全等级随星系控制者变化（《宇宙结构与社交设计》5.6）
-      security: rift ? 0 : controlOf(this).securityOf(systemId),
-      band: rift ? 'null' : controlOf(this).securityInfo(systemId).band,
+      security: instance ? 0 : controlOf(this).securityOf(systemId),
+      band: instance ? 'null' : controlOf(this).securityInfo(systemId).band,
       dockedStationId,
       shipId: s.shipId,
       wallet: s.wallet,
-      skybox: rift?.skybox ?? sysDef.skybox,
+      skybox: instance?.skybox ?? sysDef.skybox,
       time: this.universe.time,
       entities: [],
     };
@@ -450,6 +455,7 @@ export class GameServer {
     s.shipId = ship.id;
     s.known.clear();
     const sys = this.universe.activate(systemId);
+    if (sys.raid) raidOf(this).pilotEntered(sys);
     const visible = this.visibleTo(sys, ship);
     for (const e of visible) s.known.add(e.id);
     const p = this.systemEnterPayload(systemId, null, s);
@@ -699,6 +705,7 @@ export class GameServer {
       this.stepTimes.push(r.durationMs);
       if (this.stepTimes.length > 600) this.stepTimes.splice(0, 300);
       for (const [systemId, step] of r.perSystem) await this.afterStep(systemId, step);
+      await raidOf(this).maintain();
       for (const shipId of this.linger.tick(this.universe.time, (id) => this.universe.locate(id), this.universe.rng)) {
         await this.retireLingering(shipId);
       }
@@ -715,10 +722,12 @@ export class GameServer {
 
   /** 处理一个星系的步结果：赏金入账、座舰被毁、过境事件；采矿产出交给 harvest 事件（不等写库，不阻塞模拟步）。 */
   private async afterStep(systemId: number, step: StepResult): Promise<void> {
-    await threatOf(this).settle(systemId, step.kills);
-    await anomalyOf(this).settle(step.anomalyProgress);
     const sys = this.universe.systems.get(systemId);
-    if (sys) await worldEventOf(this).afterStep(sys, step);
+    if (!sys?.raid) {
+      await threatOf(this).settle(systemId, step.kills);
+      await anomalyOf(this).settle(step.anomalyProgress);
+      if (sys) await worldEventOf(this).afterStep(sys, step);
+    }
     for (const e of step.combat) {
       if (e.kind === 'bounty' && e.victimId == null) await this.creditBounty(e.shipId, e.amount);
       if (e.kind === 'explode') {
@@ -728,6 +737,7 @@ export class GameServer {
     }
     for (const t of step.transits) await this.handleTransit(systemId, t);
     if (step.harvests.length) void this.events.emit('harvest', { systemId, events: step.harvests });
+    if (sys?.raid) await raidOf(this).afterStep(sys);
   }
 
   sessionByShip(shipId: number): PlayerSession | undefined {

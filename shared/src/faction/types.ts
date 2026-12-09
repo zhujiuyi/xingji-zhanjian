@@ -30,6 +30,7 @@ export type ContributionSource =
   | 'weekly' // 每周军令
   | 'tutorial' // 教程链
   | 'anomaly' // 本势力领土内的异常空间
+  | 'raid' // 本势力领土附近的团队空间每周首领奖
   | 'war' // 边境战争
   | 'defense' // 防御事件
   | 'donation' // 物资捐献

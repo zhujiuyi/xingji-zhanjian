@@ -18,7 +18,7 @@ export async function recoverOnBoot(db: Db, game: GameServer): Promise<RecoveryR
   const rows = await db.query<ShipRow>(`select * from ship where station_id is null and space_state in ('active', 'lingering')`);
   for (const row of rows) {
     const rift = game.universe.riftLayouts.has(row.system_id);
-    if (!rift && !game.map.systems[row.system_id]) continue;
+    if (!rift && !game.universe.raidLayouts.has(row.system_id) && !game.map.systems[row.system_id]) continue;
     if (rift && row.pilot_character_id != null) await worldEventOf(game).rifts.loadPilotSkills(row.pilot_character_id);
     const modules = await game.loadModules(row.id);
     const ent = game.universe.placeShip(row, modules);

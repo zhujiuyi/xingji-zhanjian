@@ -34,6 +34,7 @@ export type TrainingSource =
   | 'daily' // 每日委托 3 个全完成
   | 'weekly' // 每周军令
   | 'anomaly' // 异常空间清理完毕
+  | 'raid' // 团队空间每周首领奖
   | 'site' // 探索站点完成
   | 'scan' // 扫描定位信号
   | 'mining'

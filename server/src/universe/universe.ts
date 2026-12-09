@@ -32,6 +32,7 @@ export class Universe {
   time = 0;
   readonly systems = new Map<number, StarSystem>();
   readonly riftLayouts = new Map<number, { layout: SystemLayout; modsFor: (owner: number | null) => Modifier[] }>();
+  readonly raidLayouts = new Map<number, { layout: SystemLayout; attach: (sys: StarSystem) => void; rewardBand: () => SecurityBand }>();
   readonly ids = new IdAllocator(1e12);
   /** 星系最后一次有玩家舰船的时刻 */
   private readonly lastOccupied = new Map<number, number>();
@@ -57,29 +58,38 @@ export class Universe {
    * 并按小行星带种子放小行星：剩余 = 储量 − 已采，≤ 0 的不放（M2 工程决定 8）。
    */
   layoutFor(systemId: number): SystemLayout {
-    return this.riftLayouts.get(systemId)?.layout ?? layoutFromMap(this.map, this.pack, systemId);
+    return this.riftLayouts.get(systemId)?.layout ?? this.raidLayouts.get(systemId)?.layout ?? layoutFromMap(this.map, this.pack, systemId);
   }
 
   activate(systemId: number): StarSystem {
     let sys = this.systems.get(systemId);
     if (sys) return sys;
     const rift = this.riftLayouts.get(systemId);
+    const raid = this.raidLayouts.get(systemId);
     const layout = this.layoutFor(systemId);
     sys = new StarSystem(layout, this.pack, this.rng, {
       rift: !!rift,
+      raid: !!raid,
       environmentMods: rift?.modsFor,
       resourceYieldMultiplier: () => this.resourceYieldOf(systemId),
       startTime: this.time,
       ids: this.ids,
-      rewardBand: () => rift ? layout.band : (this.rewardBandOf?.(systemId) ?? layout.band),
+      rewardBand: raid?.rewardBand ?? (() => rift ? layout.band : (this.rewardBandOf?.(systemId) ?? layout.band)),
     });
-    if (!rift) {
+    if (!rift && !raid) {
       this.populateAnomalies?.(sys);
       populateAsteroids(sys, this.map, this.pack, this.minedOf, false);
     }
     this.systems.set(systemId, sys);
     this.lastOccupied.set(systemId, this.time);
+    raid?.attach(sys);
     return sys;
+  }
+
+  /** 到期的临时星系在移走舰船后释放。 */
+  removeRaid(systemId: number): void {
+    this.removeSystem(systemId);
+    this.raidLayouts.delete(systemId);
   }
 
   /** 把数据库里的舰船放进它所在星系的模拟（已在就直接返回）。 */

@@ -31,7 +31,4 @@ export interface WorldEventQueryResult {
   prizes?: WorldEventPrizeView[];
 }
 
-/** RaidQuery（590）：当前角色已参加的团队空间实例。 */
-export interface RaidQueryResult {
-  instances: { id: number; templateKey: string; systemId: number; stage: number; status: string }[];
-}
+export type { RaidQueryResult } from './raidTypes';

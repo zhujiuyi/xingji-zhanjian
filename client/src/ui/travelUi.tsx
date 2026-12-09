@@ -3,7 +3,7 @@ import { loadStarMap } from '@xj/shared/world/starMap';
 import { dist } from '@xj/shared/math/vec3';
 import * as act from '../game/actions';
 import { renderPos } from '../net/prediction';
-import { useUi } from '../state/store';
+import { openWindowIntent, useUi } from '../state/store';
 import { world } from '../state/world';
 import { BAND_NAME, securityText, systemColor } from './shellLogic';
 
@@ -43,24 +43,23 @@ export function SystemInfoBar() {
   return (
     <div className="sysinfo">
       <div>
-        <span className="name" style={{ cursor: 'pointer' }} onClick={openMap} title="打开星图">
-          {loc.systemName}
-        </span>{' '}
-        <span className="mono" style={{ color }}>
-          {securityText(loc.security)}
-        </span>{' '}
-        <span style={{ color }}>{loc.rift ? '裂隙' : wanxiang ? '中立港' : BAND_NAME[loc.band]}</span>
-        {owner && <span style={{ color: 'var(--text2)' }}> · {owner}</span>}
+        {loc.raid ? <span className="name">{loc.systemName}</span> : <>
+          <span className="name" style={{ cursor: 'pointer' }} onClick={openMap} title="打开星图">{loc.systemName}</span>{' '}
+          <span className="mono" style={{ color }}>{securityText(loc.security)}</span>{' '}
+          <span style={{ color }}>{loc.rift ? '裂隙' : wanxiang ? '中立港' : BAND_NAME[loc.band]}</span>
+          {owner && <span style={{ color: 'var(--text2)' }}> · {owner}</span>}
+        </>}
       </div>
       <div style={{ color: 'var(--text2)' }}>
         {loc.regionName}
-        {loc.rift && <button className="sysinfo-rift" onClick={() => {
+        {loc.rift && <button className="sysinfo-activity" onClick={() => {
           const { windows, set } = useUi.getState();
           if (!windows.exploration) set({ windows: { ...windows, exploration: true } });
         }}>查看裂隙通道</button>}
+        {loc.raid && <button type="button" className="sysinfo-activity" onClick={() => openWindowIntent('pve', { tab: 'raid' })}>查看团队进度</button>}
         {loc.stationId == null && Number.isFinite(nearest) && <span> · 最近空间站 {nearest > 1.496e10 ? `${(nearest / 1.496e11).toFixed(1)} AU` : `${Math.round(nearest / 1000).toLocaleString()} km`}</span>}
       </div>
-      {!loc.rift && route.destination != null && (
+      {!loc.rift && !loc.raid && route.destination != null && (
         <div className="routebar">
           {route.systems.slice(1).map((id) => {
             const s = map.systems[id];
@@ -128,12 +127,12 @@ export function ArrivalBanner() {
   return (
     <div className="arrival">
       <div style={{ fontSize: 20 }}>{b.name}</div>
-      <div>
+      {loc.raid ? <div>团队空间</div> : <div>
         <span className="mono" style={{ color }}>
           {securityText(b.security)} {loc.rift ? '裂隙' : wanxiang ? '中立港' : BAND_NAME[b.band]}
         </span>
         <span style={{ color: 'var(--text2)' }}> · {owner}</span>
-      </div>
+      </div>}
     </div>
   );
 }

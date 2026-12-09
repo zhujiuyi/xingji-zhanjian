@@ -1,36 +1,8 @@
+import type { RaidClaimRequest, RaidJoinRequest, RaidOpenRequest, RaidTraverseRequest } from '@xj/shared/pve/raidTypes';
+import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
-import type { RaidQueryResult } from '@xj/shared/pve/types';
-import type { GameServer } from '../game';
-
-interface RaidRow {
-  id: number;
-  template_key: string;
-  system_id: number;
-  stage: number;
-  status: string;
-}
-
-class RaidService {
-  constructor(private readonly game: GameServer) {}
-
-  async query(charId: number): Promise<RaidQueryResult> {
-    const rows = await this.game.db.query<RaidRow>(
-      `select id, template_key, system_id, stage, status from raid_instance
-        where participants @> jsonb_build_array($1::bigint)
-        order by id`,
-      [charId],
-    );
-    return {
-      instances: rows.map((row) => ({
-        id: Number(row.id),
-        templateKey: row.template_key,
-        systemId: Number(row.system_id),
-        stage: row.stage,
-        status: row.status,
-      })),
-    };
-  }
-}
+import type { GameServer, Reply } from '../game';
+import { RaidService } from './service';
 
 const modules = new WeakMap<GameServer, RaidService>();
 
@@ -43,5 +15,10 @@ export function raidOf(game: GameServer): RaidService {
 export function register(game: GameServer): void {
   const service = new RaidService(game);
   modules.set(game, service);
-  game.registerHandler(MsgType.RaidQuery, async (session) => ({ err: null, payload: await service.query(session.characterId) }), { readOnly: true });
+  const reply = (r: Fail | { id: number } | { systemId: number }): Reply => 'code' in r ? { err: r } : { err: null, payload: r };
+  game.registerHandler(MsgType.RaidQuery, async (s) => ({ err: null, payload: await service.query(s.characterId) }), { readOnly: true });
+  game.registerHandler(MsgType.RaidOpen, async (s, p) => reply(await service.open(s.characterId, p as unknown as RaidOpenRequest)));
+  game.registerHandler(MsgType.RaidJoin, async (s, p) => reply(await service.join(s.characterId, (p as unknown as RaidJoinRequest | undefined)?.id)));
+  game.registerHandler(MsgType.RaidTraverse, async (s, p) => reply(await service.traverse(s.characterId, p as unknown as RaidTraverseRequest)));
+  game.registerHandler(MsgType.RaidClaim, async (s, p) => reply(await service.claim(s.characterId, (p as unknown as RaidClaimRequest | undefined)?.id)));
 }

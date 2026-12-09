@@ -5,13 +5,14 @@ import { MsgType } from '@xj/shared/protocol/messages';
 import { THREAT_LOOT_RANGE_M } from '@xj/shared/pve/types';
 import { takeWindowIntent, toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
+import { RaidPanel } from './RaidPanel';
 import { WorldEventDetails, WorldEventPrizes } from './WorldEventDetails';
-import { loadPvePanel, PVE_TABS, type PvePanelData, type PveRow, type PveTab } from './pveState';
+import { loadPvePanel, PVE_TABS, type PvePanelData, type PveRow, type PveTab, type PveTableTab } from './pveState';
 import './pve.css';
 
 const tabs = Object.keys(PVE_TABS) as PveTab[];
 
-export function PveRows({ tab, rows }: { tab: PveTab; rows: PveRow[] }) {
+export function PveRows({ tab, rows }: { tab: PveTableTab; rows: PveRow[] }) {
   const { columns, empty } = PVE_TABS[tab];
   if (!rows.length) return <div className="pve-status" role="status">{empty}</div>;
   return (
@@ -34,7 +35,7 @@ export function PveRows({ tab, rows }: { tab: PveTab; rows: PveRow[] }) {
   );
 }
 
-function PvePanel({ tab }: { tab: PveTab }) {
+function PvePanel({ tab }: { tab: PveTableTab }) {
   const [data, setData] = useState<PvePanelData | null>();
   const [requestId, setRequestId] = useState(0);
   const version = useUi((s) => s.dataVersion.pve);
@@ -86,7 +87,6 @@ export function PveWindow() {
   }, [intent]);
   const systemId = useUi((s) => s.location?.systemId ?? null);
   const stationId = useUi((s) => s.location?.stationId ?? null);
-  const panelKey = tab === 'raid' ? tab : `${tab}:${systemId}:${stationId}`;
   return (
     <Window
       id="pve"
@@ -108,7 +108,7 @@ export function PveWindow() {
             </button>
           ))}
         </div>
-        <PvePanel key={panelKey} tab={tab} />
+        {tab === 'raid' ? <RaidPanel /> : <PvePanel key={`${tab}:${systemId}:${stationId}`} tab={tab} />}
       </div>
     </Window>
   );

@@ -1,0 +1,93 @@
+# 《成长、探索与 PvE 设计》4.3
+keyItem: coordinate_key
+missionKey: { minTier: 4, chance: 0.15 }
+lifetimeS: 5400
+maxPlayers: 5
+maxNpcShips: 6
+trainingPoints: 8000
+contribution: 1500
+templates:
+  silent_foundry:
+    key: silent_foundry
+    name: 沉寂铸造厂
+    group: keeper
+    classes: &combatHulls [frigate, destroyer, cruiser, battlecruiser, battleship]
+    stages:
+      - name: 外围炮阵
+        guidance: 击毁第一个护盾节点后，必须在 60 秒内击毁其余节点。
+        resetAfterS: 60
+        waves:
+          - [{ npc: npc_keeper_weave_turret, count: 4, name: 护盾节点, fixed: true, hpMultiplier: 0.38 }]
+      - name: 装配线
+        guidance: 优先摧毁维修无人机，再清除守卫。
+        waves:
+          - [{ npc: npc_keeper_mender, count: 2, name: 维修无人机 }, { npc: npc_keeper_gatekeeper, count: 3 }]
+          - [{ npc: npc_keeper_mender, count: 2, name: 维修无人机 }, { npc: npc_keeper_inscriber, count: 2 }]
+      - name: 铸造监工
+        guidance: 每 90 秒离开首领身边 10 公里。首领半血时优先击毁修复节点，四分之一血时首领伤害增加 30%。
+        boss: { npc: npc_keeper_foundry_overseer, count: 1, fixed: true }
+        repairNodes:
+          hpBelow: 0.5
+          healPerS: 0.008
+          unit: { npc: npc_keeper_awakening_beacon, count: 4, name: 修复节点, fixed: true, hpMultiplier: 0.2 }
+        enrage: { hpBelow: 0.25, damageMultiplier: 1.3 }
+    loot:
+      - { item: relic_pristine, weight: 4 }
+      - { item: beam_laser_m_adv_bpo, weight: 31, runs: 3 }
+      - { item: implant_jianbi_superior, weight: 25 }
+      - { item: implant_set_shouwang_core, weight: 10 }
+      - { item: implant_set_shouwang_3, weight: 22 }
+      - { item: raid_appearance, weight: 8 }
+  corrupt_hive_abyss:
+    key: corrupt_hive_abyss
+    name: 腐巢深渊
+    group: swarm
+    classes: *combatHulls
+    stages:
+      - name: 孢雾通道
+        guidance: 孢雾使锁定距离缩短 40%。保持队形，处理靠近的荒巢舰群。
+        lockPenaltyPct: 40
+        waves:
+          - [{ npc: npc_swarm_spore, count: 9 }, { npc: npc_swarm_bonegnawer, count: 3 }]
+          - [{ npc: npc_swarm_spore, count: 8 }, { npc: npc_swarm_carapace, count: 3 }, { npc: npc_swarm_acidspitter, count: 1 }]
+      - name: 孵化室
+        guidance: 摧毁全部三个卵囊。
+        waves:
+          - [{ npc: npc_swarm_nest_t2, count: 3, name: 卵囊, fixed: true, hpMultiplier: 0.55 }]
+      - name: 巢母
+        guidance: 巢母每 60 秒产出子舰，攻击会持续腐蚀装甲。用远程维修维持装甲。
+        boss: { npc: npc_swarm_mother, count: 1, fixed: true }
+        hatch: { intervalS: 60, unit: { npc: npc_swarm_spore, count: 10, name: 巢母子舰 } }
+    loot:
+      - { item: relic_pristine, weight: 4 }
+      - { item: armor_repairer_s_adv_bpo, weight: 32, runs: 3 }
+      - { item: implant_qingzhou_superior, weight: 27 }
+      - { item: implant_set_shouwang_4, weight: 29 }
+      - { item: raid_appearance, weight: 8 }
+  black_anchor_berth:
+    key: black_anchor_berth
+    name: 黑锚泊地
+    group: unflagged
+    classes: *combatHulls
+    stages:
+      - name: 雷区突破
+        guidance: 远距离击毁感应水雷。接近水雷 5 公里时会触发爆炸。
+        mines: { radiusM: 5000, damage: { kin: 0, therm: 0, exp: 2400, cor: 0 } }
+        waves:
+          - [{ npc: npc_unflagged_turret, count: 4, name: 感应水雷, fixed: true, hpMultiplier: 0.22 }]
+      - name: 码头混战
+        guidance: 毒舌舰会干扰锁定，优先击毁电子战舰。
+        waves:
+          - [{ npc: npc_venom_tongue, count: 3 }, { npc: npc_cargo_taker, count: 3 }]
+          - [{ npc: npc_venom_tongue, count: 2 }, { npc: npc_anvil, count: 2 }]
+      - name: 锚头
+        guidance: 首领剩余 20% 血量时尝试跃迁。先用跃迁扰断将它拦住，再击毁首领。
+        boss: { npc: npc_anchor_head, count: 1, fixed: true }
+        escape: { hpBelow: 0.2, delayS: 12 }
+    loot:
+      - { item: relic_pristine, weight: 4 }
+      - { item: rapid_gun_m_adv_bpo, weight: 29, runs: 3 }
+      - { item: implant_jihuo_kin_superior, weight: 24 }
+      - { item: implant_set_shouwang_2, weight: 20 }
+      - { item: implant_set_shouwang_5, weight: 15 }
+      - { item: raid_appearance, weight: 8 }

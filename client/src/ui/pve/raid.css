@@ -1,0 +1,77 @@
+.raid-pane h3,
+.raid-pane p {
+  margin: 0;
+}
+
+.raid-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.raid-toolbar {
+  justify-content: space-between;
+}
+
+.raid-card {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  margin-top: 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.raid-note {
+  color: var(--text2);
+}
+
+.raid-toolbar + .raid-note {
+  margin-top: 8px;
+}
+
+.raid-reward {
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.raid-open {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+  padding-top: 8px;
+}
+
+.raid-open summary {
+  cursor: pointer;
+  color: var(--text2);
+}
+
+.raid-open ol {
+  margin: 4px 0 0;
+  padding-left: 24px;
+}
+
+.raid-open form {
+  margin-top: 6px;
+}
+
+.raid-players {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.raid-open-action {
+  align-items: baseline;
+}
+
+.raid-pane button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

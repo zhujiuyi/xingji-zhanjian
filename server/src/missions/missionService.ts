@@ -307,11 +307,13 @@ export class MissionService {
     const cat = MISSION_CATEGORY_OF[template];
     const deptMult = dept ? await factionOf(this.game).deptRewardMultOf(charId, faction, dept, q) : 1;
     const nullsec = this.game.map.systems[systemId]?.band === 'null';
+    const { keyItem, missionKey } = this.game.pack.raid;
+    const items = tier >= missionKey.minTier && this.game.universe.rng() < missionKey.chance ? [{ typeKey: keyItem, quantity: 1 }] : [];
     return {
       coins: Math.round(base.coins * (this.k.typeMult[cat] ?? 1) * deptMult * (nullsec ? 1 + this.k.nullsecCoinBonus : 1)),
       contribution: Math.round(base.contribution * (nullsec ? 1 + this.k.nullsecContributionBonus : 1)),
       trainingPoints: base.trainingPoints,
-      items: [],
+      items,
       deptStanding: dept ? COMPLETE_STANDING : 0,
       factionStanding: 0,
     };

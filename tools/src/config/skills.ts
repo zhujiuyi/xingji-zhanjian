@@ -159,6 +159,7 @@ const TRAINING_SOURCE_SET: Record<TrainingSource, true> = {
   daily: true,
   weekly: true,
   anomaly: true,
+  raid: true,
   site: true,
   scan: true,
   mining: true,

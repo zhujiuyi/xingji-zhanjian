@@ -179,7 +179,10 @@ export async function startGame(): Promise<void> {
       world.enterSystem(e);
       const station = e.dockedStationId;
       useUi.getState().set({
-        location: { systemId: e.systemId, systemName: e.systemName, regionName: e.regionName, band: e.band, security: e.security, stationId: station, rift: e.rift },
+        location: {
+          systemId: e.systemId, systemName: e.systemName, regionName: e.regionName,
+          band: e.band, security: e.security, stationId: station, rift: e.rift, raid: e.raid,
+        },
         shipId: e.shipId,
         wallet: e.wallet,
         jumping: false,
@@ -245,10 +248,12 @@ export async function startGame(): Promise<void> {
       useUi.getState().set({ dataVersion: v });
       if (d.kinds.includes('skills')) void refreshSkills();
     });
-    conn.on(MsgType.WorldEventUpdate, () => {
+    const refreshPve = () => {
       const { dataVersion, set } = useUi.getState();
       set({ dataVersion: { ...dataVersion, pve: dataVersion.pve + 1 } });
-    });
+    };
+    conn.on(MsgType.WorldEventUpdate, refreshPve);
+    conn.on(MsgType.RaidUpdate, refreshPve);
     conn.on(MsgType.SkillUpdate, (p) => {
       if ((p as { completed?: unknown[] })?.completed?.length) void refreshSkills();
     });
