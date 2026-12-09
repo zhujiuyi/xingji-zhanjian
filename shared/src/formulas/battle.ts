@@ -57,6 +57,8 @@ export interface LayerHp {
   s: number;
   a: number;
   h: number;
+  /** 数值结算中各所有者对这艘船造成的实际伤害，留给残骸归属。 */
+  wreckDamage?: Record<string, number>;
 }
 
 /** 结算里的一个中队。 */
@@ -66,6 +68,7 @@ export interface BSquad {
   fleetId: number | null;
   ownerId: number | null;
   typeKey: string;
+  npcKey?: string;
   col: HullClassCol;
   family: WeaponFamilyRow;
   /** 单舰面板 DPS */
@@ -121,12 +124,24 @@ export interface BEvent {
   text: string;
 }
 
+export interface BattleKill {
+  round: number;
+  side: 0 | 1;
+  typeKey: string;
+  squadId: number;
+  byOwner: number | null;
+  bounty: number;
+  wreck?: { ownerId: number | null; fleetId: number | null; victimOwnerId: number | null; npcKey?: string };
+  /** 实时落地时由实际击毁位置生成残骸。 */
+  realtime?: boolean;
+}
+
 export interface BState {
   round: number;
   sides: [BSide, BSide];
   events: BEvent[];
   /** 击毁记录：哪一方哪个中队的哪个型号被谁（所有者）打掉 */
-  kills: { round: number; side: 0 | 1; typeKey: string; squadId: number; byOwner: number | null; bounty: number }[];
+  kills: BattleKill[];
   /** 每轮一帧（7.5 回放） */
   replay: { t: number; squads: { side: 'a' | 'b'; typeKey: string; x: number; y: number; hp: number; count: number }[] }[];
   /** 对 NPC 造成的伤害（按所有者，分赏金用） */
@@ -153,23 +168,41 @@ export function forcePower(side: BSide, f: BForce): number {
 const forceOf = (side: BSide, q: BSquad) => side.forces.find((f) => f.fleetId === q.fleetId && f.ownerId === q.ownerId)!;
 const active = (side: BSide, q: BSquad) => alive(q) > 0 && !forceOf(side, q).gone;
 
+interface WreckAttribution {
+  ownerId: number | null;
+  onKill(owner: number | null): void;
+}
+
+function wreckOwner(damage: Record<string, number>): number | null {
+  const attackers = Object.entries(damage).map(([id, dealt]) => ({ id: Number(id), dealt }));
+  attackers.sort((a, b) => Number(b.id > 0) - Number(a.id > 0) || b.dealt - a.dealt || a.id - b.id);
+  return attackers[0]?.id || null;
+}
+
 /** 把伤害打给中队：先打血量最低的那艘，打死后溢出给下一艘（7.3 第 3 步）。返回打掉的艘数。 */
-export function applyToSquad(q: BSquad, dmg: number): number {
+export function applyToSquad(q: BSquad, dmg: number, attribution?: WreckAttribution): number {
   q.taken += dmg;
   q.ships.sort((x, y) => totalHp(x) - totalHp(y));
   let killed = 0;
   let left = dmg;
   while (left > 0 && q.ships.length) {
     const s = q.ships[0];
+    const before = left;
     for (const k of ['s', 'a', 'h'] as const) {
       const d = Math.min(s[k], left);
       s[k] -= d;
       left -= d;
       if (left <= 0) break;
     }
+    if (attribution && left < before) {
+      const hits = (s.wreckDamage ??= {});
+      const key = String(attribution.ownerId ?? 0);
+      hits[key] = (hits[key] ?? 0) + before - left;
+    }
     if (s.h <= 1e-6) {
       q.ships.shift();
       killed++;
+      attribution?.onKill(wreckOwner(s.wreckDamage ?? {}));
     } else break;
   }
   return killed;
@@ -219,8 +252,13 @@ export function resolveRound(st: BState, rand: () => number): boolean {
       hit.from.dealt += dmg;
       if (t.fleetId == null && hit.from.ownerId != null) st.damageByOwner[hit.from.ownerId] = (st.damageByOwner[hit.from.ownerId] ?? 0) + dmg;
       const firstLoss = !st.kills.some((k) => k.side === sideIdx);
-      const killed = applyToSquad(t, dmg);
-      for (let i = 0; i < killed; i++) st.kills.push({ round: st.round, side: sideIdx as 0 | 1, typeKey: t.typeKey, squadId: t.id, byOwner: hit.from.ownerId, bounty: t.bounty });
+      const killed = applyToSquad(t, dmg, {
+        ownerId: hit.from.ownerId,
+        onKill: (ownerId) => st.kills.push({
+          round: st.round, side: sideIdx as 0 | 1, typeKey: t.typeKey, squadId: t.id, byOwner: hit.from.ownerId, bounty: t.bounty,
+          wreck: { ownerId, fleetId: t.fleetId, victimOwnerId: t.ownerId, ...(t.npcKey ? { npcKey: t.npcKey } : {}) },
+        }),
+      });
       if (killed && firstLoss) st.events.push({ round: st.round, text: `${side.label}首舰损失` });
     }
   }
@@ -279,7 +317,7 @@ export function frameOf(st: BState): BState['replay'][number] {
  */
 export function buildSquad(
   pack: ConfigPack,
-  o: { id: number; fleetId: number | null; ownerId: number | null; typeKey: string; count: number; hpK?: number; pool?: { shield?: number; armor?: number; hull?: number }; bounty?: number },
+  o: { id: number; fleetId: number | null; ownerId: number | null; typeKey: string; npcKey?: string; count: number; hpK?: number; pool?: { shield?: number; armor?: number; hull?: number }; bounty?: number },
 ): BSquad | null {
   const hull = hullCombatOf(pack, o.typeKey);
   const ship = pack.ships[o.typeKey];
@@ -297,6 +335,7 @@ export function buildSquad(
     fleetId: o.fleetId,
     ownerId: o.ownerId,
     typeKey: o.typeKey,
+    ...(o.npcKey ? { npcKey: o.npcKey } : {}),
     col: hullCol(ship.class),
     family: weaponFamilyOf(hull.weaponFamily, hull.weaponSize),
     dps: hull.dps,

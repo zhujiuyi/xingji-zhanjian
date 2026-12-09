@@ -2,6 +2,7 @@ import { alive, forcePower, frameOf, ROUND_S, WITHDRAW_ROUNDS, type BForce, type
 import { hullCombatOf } from '@xj/shared/formulas/military';
 import { DEFAULT_TACTICS } from '@xj/shared/military/types';
 import { add, type Vec3 } from '@xj/shared/math/vec3';
+import type { SystemLayout } from '@xj/shared/world/systemLayout';
 import type { GameServer } from '../game';
 import { fleetsByIds, type FleetRow } from '../military/fleetRepo';
 import { applySupplyToShip } from '../military/supplyService';
@@ -12,6 +13,10 @@ import type { BattleService, LiveBattle } from './battleService';
 export const NO_PLAYER_MS = 60_000;
 /** 实时战斗的地点：异常空间旁 150 km（与异常空间本身的 NPC 分开，M3 工程决定 23） */
 const ANCHOR_OFFSET = 150_000;
+
+export function battleAnchor(layout: SystemLayout): Vec3 {
+  return add(layout.anomalies[0]?.pos ?? layout.spawn, { x: ANCHOR_OFFSET, y: 0, z: 0 });
+}
 
 interface RtBattle {
   /** 结算中队键（side:id）→ 实时舰船编号（与 BSquad.ships 一一对应） */
@@ -83,8 +88,7 @@ export class Handoff {
 
   /** 战场位置：本星系异常空间旁 150 km；交战距离 = 双方主力中队射程的平均（5～40 km）。 */
   private placeOf(sys: StarSystem, b: LiveBattle): { anchor: Vec3; gap: number } {
-    const base = sys.layout.anomalies[0]?.pos ?? sys.layout.spawn;
-    const anchor = add(base, { x: ANCHOR_OFFSET, y: 0, z: 0 });
+    const anchor = battleAnchor(sys.layout);
     const ranges = b.saved.state.sides.flatMap((s) => s.squads.filter((q) => alive(q) > 0).map((q) => hullCombatOf(this.game.pack, q.typeKey)?.range ?? 0));
     const avg = ranges.length ? ranges.reduce((x, y) => x + y, 0) / ranges.length : 10_000;
     return { anchor, gap: Math.max(5_000, Math.min(40_000, avg)) };
@@ -163,6 +167,11 @@ export class Handoff {
       const h = q.ships[i];
       if (!s || !h) return;
       s.hp = { shield: Math.min(s.hpMax.shield, h.s / f.hpK), armor: Math.min(s.hpMax.armor, h.a / f.hpK), structure: Math.min(s.hpMax.structure, h.h / f.hpK) };
+      if (q.fleetId != null) {
+        s.wreckFleetId = q.fleetId;
+        s.wreckSquadronId = q.id;
+      }
+      if (h.wreckDamage) s.wreckDamage = new Map(Object.entries(h.wreckDamage).map(([owner, damage]) => [Number(owner), { damage, at: sys.time }]));
     });
     // M6 任务 8：补给与士气修正（伤害、维修量）
     const sk = q.fleetId != null ? this.supplyK.get(q.fleetId) : undefined;
@@ -207,12 +216,13 @@ export class Handoff {
           const s = sys.ship(id);
           if (!s) return;
           keep.push(id);
-          hp.push({ s: s.hp.shield * f.hpK, a: s.hp.armor * f.hpK, h: s.hp.structure * f.hpK });
+          const wreckDamage = s.wreckDamage && Object.fromEntries([...s.wreckDamage].map(([id, hit]) => [id, hit.damage]));
+          hp.push({ s: s.hp.shield * f.hpK, a: s.hp.armor * f.hpK, h: s.hp.structure * f.hpK, ...(wreckDamage ? { wreckDamage } : {}) });
         });
         const killed = ids.length - keep.length;
         const firstLoss = !st.kills.some((k) => k.side === si);
         for (let i = 0; i < killed; i++) {
-          st.kills.push({ round: st.round, side: si as 0 | 1, typeKey: q.typeKey, squadId: q.id, byOwner: foeOwner, bounty: q.bounty });
+          st.kills.push({ round: st.round, side: si as 0 | 1, typeKey: q.typeKey, squadId: q.id, byOwner: foeOwner, bounty: q.bounty, realtime: true });
           if (q.fleetId == null && foeOwner != null) st.damageByOwner[foeOwner] = (st.damageByOwner[foeOwner] ?? 0) + q.max.s + q.max.a + q.max.h;
         }
         if (killed && firstLoss) st.events.push({ round: st.round, text: `${side.label}首舰损失` });

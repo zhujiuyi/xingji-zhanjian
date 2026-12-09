@@ -18,6 +18,7 @@ import { strategicOf } from '../strategic/index';
 import { controlOf } from '../territory/control';
 import { devStates } from '../territory/planetDevRepo';
 import { warOf } from '../war/index';
+import { tagPunitiveFleet } from '../wreck/repo';
 import * as R from './aiRepo';
 
 const DAY_MS = 86_400_000;
@@ -327,6 +328,7 @@ export class StrategyAiService {
     await this.game.db.tx(async (q) => {
       const make = async (fk: 'main' | 'standard', k: number) => {
         const id = await insertNpcFleet(q, { ownerId: owner, name: `${FACTION_NAME[f]}讨伐舰队 ${n}-${k}`, systemId: muster, stationId: null, at: now });
+        await tagPunitiveFleet(q, id, n);
         for (const x of this.game.pack.npcArmy.formations[f][fk]) await insertSquadron(q, { fleetId: id, typeKey: x.typeKey, count: x.count, crewGrade: this.game.pack.npcArmy.crewGrade[fk], at: now });
         fleetIds.push(id);
       };

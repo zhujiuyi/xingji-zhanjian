@@ -143,7 +143,7 @@ export class SpaceScene {
     let starRel: Vec3 | null = null;
     for (const o of this.objects.values()) {
       const s = o.entity.snap;
-      const wp = s.kind === 'ship' ? renderPos(o.entity.pred) : s.motion.pos;
+      const wp = s.kind === 'ship' || s.kind === 'wreck' ? renderPos(o.entity.pred) : s.motion.pos;
       const rel = sub(wp, camWorld);
       const d = len(rel);
       if (s.celestial === 'star') starRel = rel;

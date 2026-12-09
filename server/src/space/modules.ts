@@ -7,6 +7,7 @@ import type { ModuleRuntime, ShipEntity } from './entity';
 import type { StarSystem } from './starSystem';
 import { isLocked, structureTarget } from './targeting';
 import { activateMiner } from './mining';
+import { activateWreckModule, isWreckModule } from '../wreck/sim';
 
 /** 交战计时（秒，《操作与界面设计》1.4）。 */
 export const COMBAT_TIMER_S = 60;
@@ -18,7 +19,7 @@ export const TARGETED_UTILITY = ['remoteShield', 'remoteArmor', 'remoteHull', 'r
 export const FRIENDLY_FAMILIES = ['remoteShield', 'remoteArmor', 'remoteHull', 'remoteEnergy'] as const;
 
 export const needsTarget = (t: ModuleType): boolean =>
-  t.family === 'turret' || t.family === 'missile' || t.family === 'miner' || (TARGETED_UTILITY as readonly string[]).includes(t.family);
+  t.family === 'turret' || t.family === 'missile' || t.family === 'miner' || isWreckModule(t) || (TARGETED_UTILITY as readonly string[]).includes(t.family);
 
 /** 武器的最远有效射程：炮塔 = 最佳 + 2 × 衰减（命中率降到 0），导弹 = 飞行速度 × 飞行时间。 */
 export function maxRangeOf(t: ModuleType): number {
@@ -58,6 +59,7 @@ export function activate(
     return null;
   }
   if (m.type.family === 'miner') return activateMiner(sys, ship, m, targetId, once);
+  if (isWreckModule(m.type)) return activateWreckModule(sys, ship, m, sys.wreck(targetId ?? ship.activeTarget), once);
   let tid: number | null = null;
   ship.protection = null; // 激活任何模块立即解除保护（1.4）
   if (needsTarget(m.type)) {

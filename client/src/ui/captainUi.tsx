@@ -18,6 +18,7 @@ import { isStationType } from '@xj/shared/formulas/structure';
 import { structureTypeLabel } from './structure/structureLogic';
 import { StructureMenu, StructureSelectedInfo } from './structure/StructureMenu';
 import { dockAtStructure, installStructureUpdates } from './structure/structureState';
+import { activateWreckTools, openWreckPanel } from './WreckPanel';
 
 /** 当前移动指令目标的名字。 */
 function cmdTargetName(cmd: MoveCmd): string | null {
@@ -44,6 +45,7 @@ export function typeName(id: number): string {
     return s.typeKey === 'threat_spoils' ? '战利品' : '异常空间';
   }
   if (s.kind === 'asteroid') return '小行星';
+  if (s.kind === 'wreck') return s.wreck?.salvageable ? '舰船残骸' : '货柜';
   if (s.kind === 'structure') return pack.npcs[s.typeKey] ? '原住威胁建筑' : structureTypeLabel(s, pack);
   return pack.names[s.typeKey] ?? s.typeKey;
 }
@@ -93,7 +95,7 @@ export function Overview() {
   const rows = overviewRows(
     [...world.entities.values()].map((e) => ({
       snap: e.snap,
-      pos: e.snap.kind === 'ship' ? renderPos(e.pred) : e.snap.motion.pos,
+      pos: e.snap.kind === 'ship' || e.snap.kind === 'wreck' ? renderPos(e.pred) : e.snap.motion.pos,
       vel: e.pred.vel,
       typeName: typeName(e.snap.id),
       icon: overviewIcon(e.snap),
@@ -213,7 +215,7 @@ export function SelectedItem() {
   const me = world.me();
   const d =
     e && me
-      ? dist(renderPos(me.pred), e.snap.kind === 'ship' ? renderPos(e.pred) : e.snap.motion.pos) - (e.snap.kind === 'celestial' || e.snap.kind === 'asteroid' || e.snap.kind === 'structure' ? e.snap.radius : 0)
+      ? dist(renderPos(me.pred), e.snap.kind === 'ship' || e.snap.kind === 'wreck' ? renderPos(e.pred) : e.snap.motion.pos) - (e.snap.kind === 'celestial' || e.snap.kind === 'asteroid' || e.snap.kind === 'structure' ? e.snap.radius : 0)
       : 0;
   const ore = e?.snap.kind === 'asteroid' ? asteroidOre(e.snap) : null;
   return (
@@ -264,8 +266,10 @@ export function SelectedItem() {
                 </option>
               ))}
             </select>
-            {(e.snap.kind === 'ship' || e.snap.kind === 'asteroid' || e.snap.kind === 'structure') && <button onClick={() => void act.lock(e.snap.id)}>锁定 R</button>}
+            {(e.snap.kind === 'ship' || e.snap.kind === 'asteroid' || e.snap.kind === 'structure' || e.snap.kind === 'wreck') && <button onClick={() => void act.lock(e.snap.id)}>锁定 R</button>}
             {e.snap.kind === 'asteroid' && <button onClick={() => void mineAsteroid(e.snap.id)}>开采</button>}
+            {e.snap.kind === 'wreck' && <button onClick={() => openWreckPanel(e.snap.id)}>打开货物</button>}
+            {e.snap.wreck?.salvageable && <button onClick={() => void activateWreckTools(e.snap.id, 'salvager')}>打捞</button>}
           </div>
         </div>
       )}
@@ -531,13 +535,16 @@ export function ContextMenu() {
         <>
           <div className="title">{e.snap.name}</div>
           {e.snap.typeKey === 'threat_spoils' && item('查看战利品', () => openWindowIntent('pve', { tab: 'threat' }))}
+          {e.snap.kind === 'wreck' && item('打开货物', () => openWreckPanel(e.snap.id))}
+          {e.snap.wreck?.salvageable && item('打捞', () => void activateWreckTools(e.snap.id, 'salvager'))}
+          {e.snap.kind === 'wreck' && item('牵引', () => void activateWreckTools(e.snap.id, 'tractorBeam'))}
           {item('接近', () => void act.approach(e.snap.id), 'Q')}
           {ORBIT_PRESETS.filter((v) => v >= 1000 && v <= 30_000).map((v) => item(`环绕 ${km(v)}`, () => void act.orbit(e.snap.id, v)))}
           {item('保持距离 10 km', () => void act.keepRange(e.snap.id, 10_000), 'E')}
           {item('对准', () => void act.align(e.snap.id), 'A')}
           {WARP_PRESETS.slice(0, 4).map((v) => item(`跃迁至 ${v === 0 ? '0 km' : km(v)}`, () => void act.warpTo(e.snap.id, v), v === 0 ? 'S' : ''))}
-          {(e.snap.kind === 'ship' || e.snap.kind === 'structure') && item('锁定', () => void act.lock(e.snap.id), 'Ctrl+左键')}
-          {(e.snap.kind === 'ship' || e.snap.kind === 'structure') && item('解锁', () => void act.unlock(e.snap.id))}
+          {(e.snap.kind === 'ship' || e.snap.kind === 'structure' || e.snap.kind === 'wreck') && item('锁定', () => void act.lock(e.snap.id), 'Ctrl+左键')}
+          {(e.snap.kind === 'ship' || e.snap.kind === 'structure' || e.snap.kind === 'wreck') && item('解锁', () => void act.unlock(e.snap.id))}
           {e.snap.celestial === 'station' && item('停靠', () => void act.dock(e.snap.id), 'D')}
           {e.snap.celestial === 'stargate' && item('跳跃', () => void act.jumpGate(e.snap.id), 'D')}
           {e.snap.celestial === 'station' && e.snap.staticId != null && item('设为目的地', () => void act.setDestination(e.snap.staticId!))}

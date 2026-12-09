@@ -40,6 +40,7 @@ import { NotifyBell } from './ui/notify/NotifyBell';
 import { NotificationCenter } from './ui/notify/NotificationCenter';
 import { OfflineSummaryCard } from './ui/notify/OfflineSummary';
 import { consumeUrlGoto } from './ui/notify/goto';
+import { WreckPanel } from './ui/WreckPanel';
 
 function focusSquadrons(ids: number[]) {
   const ships = useUi
@@ -80,6 +81,7 @@ function Game() {
               <LockedTargets />
               <FleetQuickBar />
               <SelectedItem />
+              <WreckPanel />
               <Overview />
               <ShipHud />
               <StatusEffects />

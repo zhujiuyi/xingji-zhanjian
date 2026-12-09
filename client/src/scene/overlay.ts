@@ -70,7 +70,7 @@ export class Overlay {
 
     for (const e of world.entities.values()) {
       const s = e.snap;
-      const wp = s.kind === 'ship' ? renderPos(e.pred) : s.motion.pos;
+      const wp = s.kind === 'ship' || s.kind === 'wreck' ? renderPos(e.pred) : s.motion.pos;
       const p = scene.project(wp, w, h);
       if (!p) continue;
       if (s.kind === 'ship' && o.command && squadOf.has(s.id)) continue; // 指挥视角下按中队画

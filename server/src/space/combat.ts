@@ -16,6 +16,8 @@ import type { ModuleType } from '@xj/shared/config/types';
 import type { StarSystem } from './starSystem';
 import { isLocked, structureTarget } from './targeting';
 import { harvestCycle } from './mining';
+import { noteWreckDamage, wreckDeath } from '../wreck/loss';
+import { advanceWreckModule, isWreckModule } from '../wreck/sim';
 
 /** 超载的武器伤害加成（《舰船装配与战斗设计》5.8），齐射用 */
 export const VOLLEY_DAMAGE = 1.15;
@@ -105,6 +107,11 @@ function stop(ship: ShipEntity, m: ModuleRuntime): void {
 function runCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, damaged: Set<number>): void {
   // 采矿器（M2）：循环结束时出矿，见 mining.ts
   if (m.type.family === 'miner') return harvestCycle(sys, ship, m);
+  if (isWreckModule(m.type)) {
+    const cycle = advanceWreckModule(sys, ship, m, sys.wreck(m.targetId));
+    if (cycle) sys.wreckCycles.push(cycle);
+    return;
+  }
   // 上一轮已结束：待停止或只激活一轮的，现在停
   const firstCycle = m.cycleStart === m.nextCycleAt;
   if (!firstCycle && (m.stopping || m.once)) {
@@ -272,6 +279,7 @@ export function dealDamage(
   if (src) src.lastCombatAt = sys.time;
   dst.lastDamagedBy = srcId;
   recordDamage(dst, src, r.dealt, sys.time);
+  noteWreckDamage(dst, src?.owner ?? missileOwnerId, r.dealt, sys.time, DAMAGE_WINDOW_S);
   sys.threats.noteDamage(sys, dst, srcId, r.dealt, missileOwnerId);
   // 玩家之间的攻击记录（M5：建筑炮台“攻击过本军团成员”）
   if (src?.owner != null && dst.owner != null && src.owner !== dst.owner && r.dealt > 0) sys.structures.noteAggression(src.owner, dst.owner, sys.time);
@@ -280,13 +288,14 @@ export function dealDamage(
   return r.dealt;
 }
 
-/** 击毁（第 8 章的 M0 简化版：不生成残骸和逃生舱）。赏金全额给击杀者所属玩家（带 NPC 不扣减）。 */
+/** 记录舰船击毁的位置与残骸归属，由宿主在模拟步后结算。 */
 export function destroyShip(sys: StarSystem, ship: ShipEntity, killer: ShipEntity | null): void {
   if (ship.destroyed) return;
   ship.destroyed = true;
   sys.events.push({ kind: 'explode', id: ship.id });
-  if (ship.threat) sys.threats.recordKill(sys, ship, killer);
-  else sys.kills.push({ shipId: ship.id, attackers: attackersOf(ship, sys.time) });
+  const wreck = wreckDeath(sys, ship, killer, DAMAGE_WINDOW_S);
+  if (ship.threat) sys.threats.recordKill(sys, ship, killer, wreck);
+  else sys.kills.push({ shipId: ship.id, attackers: attackersOf(ship, sys.time), wreck });
   if (!ship.threat && ship.bounty > 0 && killer?.owner != null) {
     const owner = killer.owner;
     sys.wallets.set(owner, (sys.wallets.get(owner) ?? 0) + ship.bounty);

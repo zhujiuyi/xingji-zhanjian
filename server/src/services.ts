@@ -36,6 +36,7 @@ import { register as registerThreat } from './threat/index';
 import { register as registerAnomaly } from './anomaly/index';
 import { register as registerWorldEvent } from './worldEvent/index';
 import { register as registerRaid } from './raid/index';
+import { register as registerWreck } from './wreck/index';
 import type { FoundingKind, NationChange, PolityKey } from '@xj/shared/nation/types';
 import type { DiplomacyState, WarEndKind, WarPartyKey, WarScoreReason } from '@xj/shared/war/types';
 import type { CaptureState, ControlChangeReason, ControlLevel } from '@xj/shared/siege/types';
@@ -223,6 +224,7 @@ export function registerPveContent(game: GameServer): void {
   registerAnomaly(game);
   registerWorldEvent(game);
   registerRaid(game);
+  registerWreck(game);
 }
 
 /**

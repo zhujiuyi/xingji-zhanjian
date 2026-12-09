@@ -5,6 +5,7 @@ import { splitThreatBounty, threatRewardMultiplier } from '@xj/shared/formulas/t
 import { cross, dist, len, norm, sub, type Vec3 } from '@xj/shared/math/vec3';
 import { dealDamage } from './combat';
 import { canSeeEntity, isShip, isStructure, type ShipEntity, type StructureEntity } from './entity';
+import type { WreckDeath } from '../wreck/loss';
 import type { AiHooks } from './hooks';
 import type { AnomalyUnitIdentity } from './anomalyProgress';
 import { maxRangeOf } from './modules';
@@ -191,7 +192,7 @@ export class ThreatSim implements AiHooks {
     }
   }
 
-  recordKill(sys: StarSystem, entity: Combatant, lastShooter: ShipEntity | null): void {
+  recordKill(sys: StarSystem, entity: Combatant, lastShooter: ShipEntity | null, wreck?: WreckDeath): void {
     const state = entity.threat!;
     const attackers: KillRecord['attackers'] = [...state.contributions]
       .filter(([, contribution]) => sys.time - contribution.at <= CONTRIBUTION_WINDOW_S)
@@ -201,7 +202,7 @@ export class ThreatSim implements AiHooks {
     const bounties = splitThreatBounty(state.bounty, rewardMultiplier, attackers);
     if (state.anomaly) sys.sites.defeatAnomalyUnit(state.anomaly);
     sys.kills.push({
-      shipId: entity.id, attackers,
+      shipId: entity.id, attackers, ...(wreck ? { wreck } : {}),
       threat: {
         npcKey: state.npc.key, tier: state.tier, siteId: state.siteId, pos: { ...entity.pos }, elite: state.elite ?? false,
         explorationBoss: state.explorationBoss ?? false, bounties, rewardMultiplier,

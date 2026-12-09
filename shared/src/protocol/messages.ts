@@ -2,6 +2,7 @@ import type { Vec3 } from '../math/vec3';
 import type { LayerHp } from '../formulas/combat';
 import type { StructureEntityInfo } from '../structure/types';
 import type { NpcGroup } from '../config/types';
+import type { WreckEntityInfo } from '../wreck/types';
 
 /** 消息类型（帧头 uint16，《数据与协议规格》2.2～2.4）。数值一旦发布不再改动。 */
 export enum MsgType {
@@ -264,6 +265,9 @@ export enum MsgType {
   RaidTraverse = 593,
   RaidClaim = 594,
   RaidUpdate = 595,
+  // 残骸与打捞（M7b，600～609；负载见 wreck/types）
+  WreckQuery = 600,
+  WreckTake = 601,
   // 开发
   DevCommand = 190,
   // 服务器 → 客户端
@@ -383,6 +387,7 @@ export interface EntitySnapshot {
   remaining?: number;
   /** 玩家建筑（kind = structure，M5）：类型、状态、业主军团 */
   structure?: StructureEntityInfo;
+  wreck?: WreckEntityInfo;
 }
 
 export interface ModuleState {

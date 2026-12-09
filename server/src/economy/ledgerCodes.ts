@@ -104,7 +104,7 @@ export const ITEM_CODES_M5 = ['TRIBUTE', 'PLANET_DEV', 'UPKEEP', 'COLONY', 'COLO
  * NATION 势力仓库进出（捐献物资、兑换给成员、建国时转入）、RECRUIT 船坞招募消耗船体与装配包。
  */
 export const ITEM_CODES_M6 = ['SIEGE', 'SUPPLY', 'NATION', 'RECRUIT'] as const;
-export const ITEM_CODES_M7 = ['NPC_LOOT', 'RAID_KEY', 'RAID_LOOT'] as const;
+export const ITEM_CODES_M7 = ['NPC_LOOT', 'RAID_KEY', 'RAID_LOOT', 'SALVAGE'] as const;
 export type ItemLedgerCode =
   | (typeof ITEM_CODES_M1)[number]
   | (typeof ITEM_CODES_M2)[number]

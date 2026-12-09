@@ -13,6 +13,9 @@ import { grantCargoDrop } from '../exploration/loot';
 import type { KillRecord, StarSystem } from '../space/starSystem';
 import { rollThreatLoot } from './rewards';
 import type { GameServer } from '../game';
+import type { Queryable } from '../db/db';
+import type { WreckDeath } from '../wreck/loss';
+import type { LegacyThreatKill, WreckRow } from '../wreck/repo';
 
 const HOUR = 3600000;
 const PRIVATE_LOOT_MS = 15 * 60000;
@@ -28,6 +31,12 @@ const dropSelect = `select d.id,d.kill_id,d.owner_id,d.type_key,d.quantity,d.run
 const position = (r: DropRow): Vec3 => ({ x: r.pos_x, y: r.pos_y, z: r.pos_z });
 
 class ThreatService {
+  readonly wrecks: {
+    created?: (q: Queryable, kill: LegacyThreatKill, death?: WreckDeath) => Promise<WreckRow | null>;
+    committed?: (wreck: WreckRow) => void;
+    marker?: (sys: StarSystem, killId: number) => number | null;
+    take?: (charId: number, dropId: number) => Promise<Fail | null | undefined>;
+  } = {};
   private readonly epoch = randomUUID();
   private readonly pending = new Map<number, { systemId: number; kill: KillRecord; at: number; seed: number }>();
   private readonly markers = new WeakMap<StarSystem, Map<number, number>>();
@@ -55,6 +64,15 @@ class ThreatService {
 
   /** 击毁时即生成战利品；星系卸载后再次进入时从数据库重建可接近的信标。 */
   private marker(sys: StarSystem, row: DropRow): number {
+    const wreck = this.wrecks.marker?.(sys, row.kill_id);
+    if (wreck != null) {
+      const old = this.markers.get(sys)?.get(row.kill_id);
+      if (old != null) {
+        sys.removeEntity(old);
+        this.markers.get(sys)?.delete(row.kill_id);
+      }
+      return wreck;
+    }
     let byKill = this.markers.get(sys);
     if (!byKill) { byKill = new Map(); this.markers.set(sys, byKill); }
     const existing = byKill.get(row.kill_id);
@@ -88,6 +106,8 @@ class ThreatService {
 
   async collect(charId: number, id: number): Promise<Fail | null> {
     if (!Number.isSafeInteger(id) || id <= 0) return { code: 'INVALID_INPUT' };
+    const wreckResult = await this.wrecks.take?.(charId, id);
+    if (wreckResult !== undefined) return wreckResult;
     try {
       const result = await this.game.assets.queue.run(charId, () => this.game.db.tx(async (q): Promise<Fail | null> => {
         const now = this.game.now();
@@ -125,11 +145,16 @@ class ThreatService {
       try {
         const paid = await this.game.db.tx(async (q) => {
           if (!await recordAnomalyKill(q, death.systemId, kill, at)) return false;
+          const expiresAt = at + 2 * HOUR;
           const [record] = await q.query<{ id: number }>(`insert into threat_kill
             (spawn_epoch,entity_id,npc_key,system_id,tier,participants,pos_x,pos_y,pos_z,expires_at,at)
             values ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11) on conflict (spawn_epoch,entity_id) do nothing returning id`,
-            [this.epoch, entityId, t.npcKey, death.systemId, t.tier, JSON.stringify(kill.attackers), t.pos.x,t.pos.y,t.pos.z, at+2*HOUR, at]);
+            [this.epoch, entityId, t.npcKey, death.systemId, t.tier, JSON.stringify(kill.attackers), t.pos.x,t.pos.y,t.pos.z, expiresAt, at]);
           if (!record) return false;
+          const wreck = await this.wrecks.created?.(q, {
+            id: record.id, npc_key: t.npcKey, system_id: death.systemId, participants: kill.attackers,
+            pos_x: t.pos.x, pos_y: t.pos.y, pos_z: t.pos.z, at, expires_at: expiresAt,
+          }, kill.wreck);
           for (const b of [...t.bounties].sort((a,b) => a.charId-b.charId)) {
             await addBalance(q, 'character', b.charId, b.amount, 'F01', { type: 'threatKill', id: record.id }, at);
             if (this.game.incomeTax) await this.game.incomeTax(q, b.charId, b.amount);
@@ -144,13 +169,14 @@ class ThreatService {
               recipientsWithLoot.add(drop.charId);
             }
           }
-          return recipientsWithLoot;
+          return { recipientsWithLoot, wreck };
         });
         this.pending.delete(entityId);
         if (paid) {
+          if (paid.wreck) this.wrecks.committed?.(paid.wreck);
           if (t.anomaly) anomalyOf(this.game).rememberDefeat(kill, at);
-          for (const b of t.bounties) this.game.push(b.charId, paid.has(b.charId) ? ['wallet', 'pve'] : ['wallet']);
-          for (const id of paid) if (!t.bounties.some((b) => b.charId === id)) this.game.push(id, ['pve']);
+          for (const b of t.bounties) this.game.push(b.charId, paid.recipientsWithLoot.has(b.charId) ? ['wallet', 'pve'] : ['wallet']);
+          for (const id of paid.recipientsWithLoot) if (!t.bounties.some((b) => b.charId === id)) this.game.push(id, ['pve']);
         }
       } catch (err) {
         this.game.log(`原住威胁 ${entityId} 的奖励等待重试：${String(err)}`);

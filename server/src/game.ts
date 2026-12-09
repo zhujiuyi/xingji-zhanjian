@@ -28,7 +28,6 @@ import { AuthService } from './auth/authService';
 import { CharacterService } from './character/characterService';
 import type { Db, Queryable } from './db/db';
 import { runMigrations } from './db/migrate';
-import { ledger, locKey } from './db/repos/itemRepo';
 import { createFittedShip, pilotedShip, shipById, updateShip } from './db/repos/shipRepo';
 import { addBalance, balanceOf } from './db/repos/walletRepo';
 import type { CharacterRow, ItemRow, ShipRow } from './db/rows';
@@ -37,11 +36,13 @@ import { makeApiHandler } from './net/api';
 import { PlayerSession } from './net/session';
 import type { ShipEntity } from './space/entity';
 import { DEFAULT_KEEP_RANGE, DEFAULT_ORBIT } from './space/movement';
-import type { StarSystem, StepResult, TransitEvent } from './space/starSystem';
+import type { KillRecord, StarSystem, StepResult, TransitEvent } from './space/starSystem';
 import { threatOf } from './threat/index';
 import { anomalyOf } from './anomaly/index';
 import { worldEventOf } from './worldEvent/index';
 import { raidOf } from './raid/index';
+import { wreckOf } from './wreck/index';
+import { wreckOwnerOfDamage } from './wreck/loot';
 import { maxLocksOf } from './space/targeting';
 import { Autopilot } from './universe/autopilot';
 import { LingerManager } from './universe/linger';
@@ -728,11 +729,12 @@ export class GameServer {
       await anomalyOf(this).settle(step.anomalyProgress);
       if (sys) await worldEventOf(this).afterStep(sys, step);
     }
+    if (sys) await wreckOf(this).afterStep(sys, step);
     for (const e of step.combat) {
       if (e.kind === 'bounty' && e.victimId == null) await this.creditBounty(e.shipId, e.amount);
       if (e.kind === 'explode') {
         const kill = step.kills.find((k) => k.shipId === e.id);
-        if (!kill?.threat) await this.onShipExplode(systemId, e.id, kill?.attackers ?? []);
+        if (!kill?.threat && kill?.wreck?.player !== false) await this.onShipExplode(systemId, e.id, kill?.attackers ?? [], kill);
       }
     }
     for (const t of step.transits) await this.handleTransit(systemId, t);
@@ -765,10 +767,11 @@ export class GameServer {
   }
 
   /**
-   * 座舰被毁（M1 工程决定 12）：删舰船、装配、货舱和矿舱物品（流水 DESTROY），角色在克隆基地醒来。
+   * 座舰被毁时未损坏的货物和模块放入残骸，其余写销毁流水。角色在克隆基地醒来。
    * M2：事务提交后发 shipDestroyed（悬赏支付、运输委托货箱检查）。
    */
-  private async onShipExplode(systemId: number, shipId: number, attackers: { charId: number; damage: number }[]): Promise<void> {
+  private async onShipExplode(systemId: number, shipId: number, attackers: { charId: number; damage: number }[], kill?: KillRecord): Promise<void> {
+    const at = this.now();
     const loss = await this.db.tx(async (q) => {
       const row = await shipById(q, shipId, true);
       if (!row) return null;
@@ -777,17 +780,19 @@ export class GameServer {
         [shipId],
       );
       await q.query(`delete from ship_fitting where ship_id = $1`, [shipId]);
-      for (const it of items) {
-        await q.query(`delete from item where id = $1`, [it.id]);
-        await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -it.quantity, ownerId: it.owner_id, from: locKey(it.location_type, it.location_id), code: 'DESTROY', at: this.now() });
-      }
+      const fallback = this.universe.layoutFor(systemId).spawn;
+      const position = kill?.wreck?.position ?? { x: row.pos_x ?? fallback.x, y: row.pos_y ?? fallback.y, z: row.pos_z ?? fallback.z };
+      const owner = kill?.wreck?.owner ?? wreckOwnerOfDamage(attackers, null);
+      const seed = (Math.imul(shipId, 104729) ^ at) >>> 0;
+      const wreck = await wreckOf(this).service.losePlayerShip(q, row, items, { systemId, position, owner, at }, seed);
       await q.query(`delete from ship where id = $1`, [shipId]);
       await q.query(`insert into player_ship_loss (ship_id, owner_id, type_key, system_id, destroyed_at) values ($1,$2,$3,$4,$5)`,
-        [shipId, row.owner_character_id, row.type_key, systemId, this.now()]);
-      return { row, fitted: items.filter((it) => it.location_type === 'fitted').flatMap((it) => Array<string>(it.quantity).fill(it.type_key)) };
+        [shipId, row.owner_character_id, row.type_key, systemId, at]);
+      return { row, wreck, fitted: items.filter((it) => it.location_type === 'fitted').flatMap((it) => Array<string>(it.quantity).fill(it.type_key)) };
     });
     if (!loss) return;
-    const { row, fitted } = loss;
+    const { row, fitted, wreck } = loss;
+    if (wreck) wreckOf(this).publish(wreck);
     const charId = row.pilot_character_id ?? row.owner_character_id;
     void this.events.emit('shipDestroyed', { shipId, ownerId: row.owner_character_id, typeKey: row.type_key, fitted, systemId, attackers });
     this.linger.cancel(shipId);

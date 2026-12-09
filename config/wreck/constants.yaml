@@ -1,0 +1,34 @@
+# M7b 任务 8，暂定。《舰船装配与战斗设计》8.1、《经济与产业设计》2.6、《技能与配方全表》3、4 章。
+lifetimeS: 7200
+reservedS: 900
+suspectS: 900
+lootRangeM: 2500
+numericBattleSpreadM: 30000
+intactDropChance: 0.50
+salvageChancePerLevel: 0.05
+sizes:
+  small: { model: 舰船残骸_小, chance: 0.40, rolls: { min: 1, max: 2 }, quantity: { min: 1, max: 3 }, commonWeight: 1, specialtyWeight: 0, fireControlWeight: 0, npcLootRolls: 1 }
+  medium: { model: 舰船残骸_中, chance: 0.30, rolls: { min: 1, max: 3 }, quantity: { min: 2, max: 5 }, commonWeight: 0.70, specialtyWeight: 20, fireControlWeight: 10, npcLootRolls: 2 }
+  large: { model: 舰船残骸_大, chance: 0.20, rolls: { min: 2, max: 3 }, quantity: { min: 4, max: 8 }, commonWeight: 0.70, specialtyWeight: 20, fireControlWeight: 20, npcLootRolls: 4 }
+  capital: { model: 舰船残骸_旗舰, chance: 0.10, rolls: { min: 3, max: 3 }, quantity: { min: 10, max: 25 }, commonWeight: 0.70, specialtyWeight: 20, fireControlWeight: 20, npcLootRolls: 4 }
+commonSalvage:
+  - { typeKey: salvage_armor_shard, weight: 45 }
+  - { typeKey: salvage_fused_circuit, weight: 35 }
+  - { typeKey: salvage_thruster_remnant, weight: 20 }
+specialtySalvage: { energy: salvage_ablated_cable, shield: salvage_shield_emitter, fireControl: salvage_fire_control }
+nativeSalvage:
+  keeper:
+    rolls: { min: 1, max: 3 }
+    pool:
+      - { typeKey: weaver_alloy_shard, weight: 50 }
+      - { typeKey: salvage_fused_circuit, weight: 30 }
+      - { typeKey: salvage_fire_control, weight: 20 }
+  swarm:
+    rolls: { min: 1, max: 2 }
+    pool:
+      - { typeKey: swarm_tissue, weight: 60 }
+      - { typeKey: biomass, weight: 40 }
+research:
+  items: { xuanqiong: research_data_xuanqiong, yaoguang: research_data_yaoguang, nomos: research_data_nomos, oseria: research_data_oseria }
+  amount: { min: 5, max: 20 }
+npcLoot: { ammo: standard_ammo_box, ammoWeight: 50, standardWeight: 40, improvedWeight: 10 }

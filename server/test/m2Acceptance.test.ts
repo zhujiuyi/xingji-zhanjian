@@ -481,13 +481,16 @@ describe('M2 验收', () => {
     expect(d1).toBeGreaterThan(d2);
     expect(Math.abs((await bal(k1.id)) / total - d1 / (d1 + d2))).toBeLessThan(0.01);
     expect(await balanceOf(db, 'bounty', target.id)).toBe(1_000_000 - total);
-    // 赏金流水是悬赏池 → 击毁方的成对 T；被毁舰船的装配物品 DESTROY 流水时间 = 注入时钟
+    // 赏金流水是悬赏池 → 击毁方的成对 T；被毁舰船的装配物品离船流水使用注入时钟。
     const t = await db.query<{ amount: number }>(`select amount from wallet_ledger where code = 'T' and ref_type = 'bounty' and ref_id = $1 and wallet_key = $2`, [
       target.id,
       `character:${k1.id}:1`,
     ]);
     expect(t.map((r) => Number(r.amount))).toEqual([split.find((x) => x.charId === k1.id)!.amount]);
-    const destroyLed = await db.query<{ at: number }>(`select at from item_ledger where code = 'DESTROY' and from_loc = $1`, [`fitted:${target.shipId}`]);
+    const destroyLed = await db.query<{ at: number }>(
+      `select at from item_ledger where from_loc = $1 and delta < 0 and (code = 'DESTROY' or (code = 'ESCROW_IN' and ref_type = 'wreck'))`,
+      [`fitted:${target.shipId}`],
+    );
     expect(destroyLed.length).toBe(pack.fittings.fit_qicheng.modules.length);
     for (const r of destroyLed) expect(Number(r.at)).toBe(killedAt);
     // 目标的舰船和装配已删除

@@ -228,12 +228,12 @@ describe('M2 skeleton', () => {
     // 击毁时记下攻击方，随步结果交出
     destroyShip(sys, b, a);
     const r = sys.step(1);
-    expect(r.kills).toEqual([{ shipId: b.id, attackers: att }]);
+    expect(r.kills).toMatchObject([{ shipId: b.id, attackers: att }]);
     expect(r.combat.some((e) => e.kind === 'explode' && e.id === b.id)).toBe(true);
     expect(r.harvests).toEqual([]);
   });
 
-  it('ship explode destroys items in all ship holds', async () => {
+  it('ship explode clears all ship holds and accounts for every item', async () => {
     const { loc, shipId, p } = await inSpace('毁舱甲');
     const add = (locationType: string, typeKey: string, quantity: number) =>
       createItem(g!.db, { typeKey, quantity, ownerId: p.characterId, locationType: locationType as LocationType, locationId: shipId }, 'GM');
@@ -257,10 +257,13 @@ describe('M2 skeleton', () => {
       [shipId],
     );
     expect(left[0].n).toBe(0);
-    const destroyed = await g!.db.query<{ item_id: number; delta: number }>(`select item_id, delta from item_ledger where code = 'DESTROY' order by item_id`);
     const ids = [cargo.id, ore.id, ...fittedRows.map((r) => r.id)].sort((x, y) => x - y);
-    expect(destroyed.map((r) => r.item_id)).toEqual(ids);
-    expect(destroyed.find((r) => r.item_id === ore.id)?.delta).toBe(-2);
+    const losses = await g!.db.query<{ item_id: number; delta: number }>(
+      `select item_id, delta from item_ledger where item_id = any($1::bigint[]) and delta < 0
+       and (code = 'DESTROY' or (code = 'ESCROW_IN' and ref_type = 'wreck')) order by item_id`, [ids],
+    );
+    expect(losses.map((r) => r.item_id)).toEqual(ids);
+    expect(losses.find((r) => r.item_id === ore.id)?.delta).toBe(-2);
     const [hangarAfter] = await g!.db.query<{ n: number }>(`select count(*)::int as n from item where location_type = 'hangar' and owner_id = $1`, [p.characterId]);
     expect(hangarAfter.n).toBe(hangarBefore.n);
 

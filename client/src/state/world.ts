@@ -121,7 +121,7 @@ export class World {
   frame(frameDt: number): void {
     const now = this.serverNow();
     for (const e of this.entities.values()) {
-      if (e.snap.kind !== 'ship') continue;
+      if (e.snap.kind !== 'ship' && e.snap.kind !== 'wreck') continue;
       advance(e.pred, now, this.lookup);
       decayOffset(e.pred, frameDt);
     }

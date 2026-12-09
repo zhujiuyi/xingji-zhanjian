@@ -15,6 +15,7 @@ import type { NotifyEventType, NotifyLevel } from '../notify/types';
 import type { EconCategoryGroup, EconomyEventKind } from '../npcEconomy/types';
 import type { WorldEventConfig } from '../pve/worldEventConfig';
 import type { RaidConfig } from '../pve/raidConfig';
+import type { WreckConfig } from '../wreck/config';
 
 export type DamageType = 'kin' | 'therm' | 'exp' | 'cor';
 export type DamageVector = Record<DamageType, number>;
@@ -1648,6 +1649,7 @@ export interface ConfigPack {
   anomaly: AnomalyConfig;
   worldEvent: WorldEventConfig;
   raid: RaidConfig;
+  wreck: WreckConfig;
   items: Record<string, ItemType>;
   stations: Record<string, StationType>;
   names: Record<string, string>;

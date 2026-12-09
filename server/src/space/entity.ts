@@ -4,6 +4,7 @@ import type { StructureState, TurretRules } from '@xj/shared/structure/types';
 import type { FittedShip } from '@xj/shared/formulas/fitting';
 import type { LayerHp } from '@xj/shared/formulas/combat';
 import type { Vec3 } from '@xj/shared/math/vec3';
+import type { WreckEntityInfo } from '@xj/shared/wreck/types';
 import type {
   CelestialKind,
   EntityKind,
@@ -53,6 +54,11 @@ export interface AsteroidEntity extends BaseEntity {
   ore: string;
   /** 剩余储量（单位） */
   remaining: number;
+}
+
+export interface WreckEntity extends BaseEntity, WreckEntityInfo {
+  kind: 'wreck';
+  wreckId: number;
 }
 
 export interface ModuleRuntime {
@@ -153,6 +159,9 @@ export interface ShipEntity extends BaseEntity {
    * 只记玩家座舰造成的伤害（NPC、僚舰不算），超过 15 分钟的记录丢弃。
    */
   damageBy: Map<number, { damage: number; at: number }>;
+  wreckDamage?: Map<number, { damage: number; at: number }>;
+  wreckFleetId?: number;
+  wreckSquadronId?: number;
   /** 探索战斗点首领，其伤害记录包含玩家雇佣的 NPC。 */
   explorationBoss?: boolean;
   /** 舱位用量（m³，M2）：上舰时从库读，采矿时同步更新 */
@@ -210,9 +219,10 @@ export interface StructureTurretRuntime {
   nextFireAt: number;
 }
 
-export type Entity = CelestialEntity | BeaconEntity | ShipEntity | AsteroidEntity | StructureEntity;
+export type Entity = CelestialEntity | BeaconEntity | ShipEntity | AsteroidEntity | StructureEntity | WreckEntity;
 
 export const isShip = (e: Entity | undefined): e is ShipEntity => !!e && e.kind === 'ship';
 export const isStructure = (e: Entity | undefined): e is StructureEntity => !!e && e.kind === 'structure';
+export const isWreck = (e: Entity | undefined): e is WreckEntity => !!e && e.kind === 'wreck';
 export const canSeeEntity = (entity: Entity, characterId: number | null): boolean =>
   entity.privateTo == null || entity.privateTo === characterId;

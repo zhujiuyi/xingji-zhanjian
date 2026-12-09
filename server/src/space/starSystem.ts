@@ -13,7 +13,7 @@ import type {
 import type { Fail } from '@xj/shared/protocol/errors';
 import { combatStep, type CombatContext } from './combat';
 import type { AsteroidEntity, BeaconEntity, CelestialEntity, Entity, ShipEntity, Side } from './entity';
-import { isShip } from './entity';
+import { isShip, isWreck } from './entity';
 import { moveShips, validateMove } from './movement';
 import type { SystemLayout } from '@xj/shared/world/systemLayout';
 import type { SecurityBand } from '@xj/shared/world/starMap';
@@ -26,6 +26,8 @@ import { SiteManager } from './site';
 import { StructureSim, structureInfo } from './structures';
 import { SiegeSim } from './siegeSim';
 import { ThreatSim, type ThreatState, type WorldEventThreat } from './threats';
+import type { WreckDeath } from '../wreck/loss';
+import type { WreckModuleCycle } from '../wreck/sim';
 
 export interface SpawnShipOptions {
   /** 配置装配方案；与 shipType + modules 二选一 */
@@ -80,6 +82,7 @@ export interface HarvestEvent {
 export interface KillRecord {
   shipId: number;
   attackers: { charId: number; damage: number; repair?: number }[];
+  wreck?: WreckDeath;
   threat?: {
     npcKey: string;
     tier: number;
@@ -125,6 +128,7 @@ export interface StepResult {
   harvests: HarvestEvent[];
   /** 本步击毁的舰船及其攻击方（M2） */
   kills: KillRecord[];
+  wreckCycles?: WreckModuleCycle[];
   anomalyProgress: AnomalyProgress[];
   durationMs: number;
 }
@@ -145,6 +149,7 @@ export class StarSystem {
   /** 本步的采矿产出、击毁记录（step 结束时取走） */
   readonly harvests: HarvestEvent[] = [];
   readonly kills: KillRecord[] = [];
+  readonly wreckCycles: WreckModuleCycle[] = [];
   readonly anomalyProgress: AnomalyProgress[] = [];
   readonly combat: CombatContext;
   /** NPC AI、异常空间等挂在这里，每步调用（任务 7、8） */
@@ -219,6 +224,11 @@ export class StarSystem {
 
   get(id: number | null | undefined): Entity | undefined {
     return id == null ? undefined : this.entities.get(id);
+  }
+
+  wreck(id: number | null | undefined) {
+    const e = this.get(id);
+    return isWreck(e) ? e : undefined;
   }
 
   ship(id: number | null | undefined): ShipEntity | undefined {
@@ -443,6 +453,7 @@ export class StarSystem {
       s.ore = e.ore;
       s.remaining = e.remaining;
     }
+    if (e.kind === 'wreck') s.wreck = { size: e.size, expiresAt: e.expiresAt, salvageable: e.salvageable };
     if (e.kind === 'structure') {
       s.structure = structureInfo(e);
       s.hp = { ...e.hp };
@@ -498,6 +509,7 @@ export class StarSystem {
       transits: this.transits.splice(0),
       harvests: this.harvests.splice(0),
       kills: this.kills.splice(0),
+      wreckCycles: this.wreckCycles.splice(0),
       anomalyProgress: this.anomalyProgress.splice(0),
       spawned,
       despawned: this.despawnedIds.splice(0),
