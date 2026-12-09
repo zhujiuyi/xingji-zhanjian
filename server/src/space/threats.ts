@@ -6,6 +6,7 @@ import { cross, dist, len, norm, sub, type Vec3 } from '@xj/shared/math/vec3';
 import { dealDamage } from './combat';
 import { canSeeEntity, isShip, isStructure, type ShipEntity, type StructureEntity } from './entity';
 import type { AiHooks } from './hooks';
+import type { AnomalyUnitIdentity } from './anomalyProgress';
 import { maxRangeOf } from './modules';
 import type { KillRecord, StarSystem } from './starSystem';
 
@@ -18,6 +19,7 @@ export interface ThreatSpawn {
   home: Vec3;
   privateTo?: number;
   elite?: boolean;
+  anomaly?: { id: number; wave: number; keys: readonly string[]; reinforcement: boolean };
 }
 
 type Combatant = ShipEntity | StructureEntity;
@@ -30,7 +32,7 @@ interface StaticGun {
   nextShotAt: number;
 }
 
-export interface ThreatState extends ThreatSpawn {
+export interface ThreatState extends Omit<ThreatSpawn, 'anomaly'> {
   npc: NpcType;
   bounty: number;
   contributions: Map<number, Contribution>;
@@ -43,6 +45,7 @@ export interface ThreatState extends ThreatSpawn {
   alert: number;
   alerted: boolean;
   fixed?: { fitting: FittedShip; guns: StaticGun[] };
+  anomaly?: AnomalyUnitIdentity;
 }
 
 export function healthRatio(entity: Combatant): number {
@@ -80,28 +83,44 @@ export class ThreatSim implements AiHooks {
     const grade = Math.max(GRADES.indexOf(npc.crewGrade), tierGrade);
     const bounty = npc.bounty * (grade === 3 && npc.crewGrade !== 'elite' && !npc.boss ? 2 : 1);
     const label = name ?? sys.pack.names[npcKey] ?? npcKey;
+    const anomaly = spawn.anomaly;
+    const slots = Array.from({ length: count }, (_, index) =>
+      anomaly ? { id: anomaly.id, wave: anomaly.wave, key: anomaly.keys[index] } : undefined)
+      .filter((identity) => !identity || sys.sites.shouldSpawnAnomalyUnit(identity));
+    if (!slots.length) return [];
     const ids = npc.kind === 'structure'
-      ? Array.from({ length: count }, (_, index) => this.spawnStructure(sys, npc, { x: pos.x + index * 600, y: pos.y, z: pos.z }, spawn, bounty, grade + 2, label).id)
+      ? slots.map((identity, index) => this.spawnStructure(
+          sys, npc, { x: pos.x + index * 600, y: pos.y, z: pos.z },
+          this.runtime(sys, npc, spawn, bounty, identity), grade + 2, label,
+        ).id)
       : sys.ai.createSquadron(sys, {
-          name: label, owner: null, side: npc.group, fitting: npc.fitting, count, pos,
+          name: label, owner: null, side: npc.group, fitting: npc.fitting, count: slots.length, pos,
           npcKey, bounty, skillLevel: grade + 2, crewGrade: GRADES[grade], visual: npc.visual, privateTo: spawn.privateTo,
-          threat: () => this.runtime(sys, npc, spawn, bounty),
+          threat: (index) => this.runtime(sys, npc, spawn, bounty, slots[index]),
         }).shipIds;
-    for (const id of ids) this.ids.add(id);
+    for (const [index, id] of ids.entries()) {
+      this.ids.add(id);
+      const identity = slots[index];
+      if (!identity) continue;
+      const reinforcement = anomaly?.reinforcement ? {
+        key: identity.key, npcKey, pos: { ...sys.get(id)!.pos }, elite: spawn.elite ?? false,
+      } : undefined;
+      sys.sites.trackAnomalyUnit(identity, id, reinforcement);
+    }
     if (spawn.siteId != null) sys.sites.trackThreats(spawn.siteId, ids);
     return ids;
   }
 
-  private runtime(sys: StarSystem, npc: NpcType, spawn: ThreatSpawn, bounty: number): ThreatState {
+  private runtime(sys: StarSystem, npc: NpcType, spawn: ThreatSpawn, bounty: number, anomaly?: AnomalyUnitIdentity): ThreatState {
     const { summon, pulse } = npc.tactics ?? {};
     return {
-      ...spawn, npc, bounty, contributions: new Map(), summonCount: 0, alert: 0, alerted: false,
+      ...spawn, anomaly, npc, bounty, contributions: new Map(), summonCount: 0, alert: 0, alerted: false,
       nextSummonAt: summon?.intervalS == null ? null : sys.time + summon.intervalS,
       nextPulseAt: pulse == null ? null : sys.time + pulse.intervalS,
     };
   }
 
-  private spawnStructure(sys: StarSystem, npc: NpcType, pos: Vec3, spawn: ThreatSpawn, bounty: number, grade: number, name: string): StructureEntity {
+  private spawnStructure(sys: StarSystem, npc: NpcType, pos: Vec3, threat: ThreatState, grade: number, name: string): StructureEntity {
     const fit = sys.pack.fittings[npc.fitting];
     const ship = sys.pack.ships[fit.shipType];
     const modules = fit.modules.map((key) => sys.pack.modules[key]);
@@ -109,7 +128,6 @@ export class ThreatSim implements AiHooks {
     const a = fitting.attrs;
     const hp = { shield: a.shieldHp, armor: a.armorHp, structure: a.structureHp };
     const id = sys.allocId();
-    const threat = this.runtime(sys, npc, spawn, bounty);
     threat.fixed = {
       fitting,
       guns: modules.filter((m) => m.family === 'turret' && m.damage).map((module) => ({
@@ -119,7 +137,7 @@ export class ThreatSim implements AiHooks {
     const entity: StructureEntity = {
       id, kind: 'structure', structureId: -id, ownerCorpId: 0, ownerTicker: '', state: 'online', timerEndsAt: null,
       name, typeKey: npc.key, radius: ship.lengthM / 2, visual: npc.visual, pos, vel: { x: 0, y: 0, z: 0 },
-      privateTo: spawn.privateTo, hp, hpMax: { ...hp }, resist: 0, signature: a.signature, turrets: [],
+      privateTo: threat.privateTo, hp, hpMax: { ...hp }, resist: 0, signature: a.signature, turrets: [],
       rules: { aggressors: false, hostileTagged: false, hostileNpc: false }, aggressors: new Map(),
       lastDamagedAt: -Infinity, dirty: false, destroyed: false, threat,
     };
@@ -173,11 +191,13 @@ export class ThreatSim implements AiHooks {
       .sort((a, b) => b.damage + (b.repair ?? 0) - a.damage - (a.repair ?? 0) || a.charId - b.charId);
     const rewardMultiplier = threatRewardMultiplier(sys.rewardBand(), sys.rift);
     const bounties = splitThreatBounty(state.bounty, rewardMultiplier, attackers);
+    if (state.anomaly) sys.sites.defeatAnomalyUnit(state.anomaly);
     sys.kills.push({
       shipId: entity.id, attackers,
       threat: {
         npcKey: state.npc.key, tier: state.tier, siteId: state.siteId, pos: { ...entity.pos }, elite: state.elite ?? false,
         explorationBoss: state.explorationBoss ?? false, bounties, rewardMultiplier,
+        ...(state.anomaly ? { anomaly: state.anomaly } : {}),
       },
     });
     for (const { charId, amount } of bounties) {
@@ -213,16 +233,23 @@ export class ThreatSim implements AiHooks {
       if (!alert || state.alerted || !canSeeEntity(entity, charId) || dist(state.home, pos) > alert.radiusM) continue;
       if (++state.alert < alert.threshold) continue;
       state.alerted = true;
-      this.reinforce(sys, entity, alert.wave);
+      this.reinforce(sys, entity, alert.wave, 'alert');
     }
   }
 
-  private reinforce(sys: StarSystem, entity: Combatant, wave: readonly SiteWaveEntry[]): void {
+  private reinforce(sys: StarSystem, entity: Combatant, wave: readonly SiteWaveEntry[], source: string): void {
     const state = entity.threat!;
     wave.forEach((entry, i) => {
       const a = (i / wave.length) * Math.PI * 2;
       const pos = { x: entity.pos.x + Math.cos(a) * 2_000, y: entity.pos.y, z: entity.pos.z + Math.sin(a) * 2_000 };
-      this.spawn(sys, entry.npc, entry.count, pos, { siteId: state.siteId, tier: state.tier, home: state.home, privateTo: state.privateTo, elite: entry.elite });
+      const parent = state.anomaly;
+      this.spawn(sys, entry.npc, entry.count, pos, {
+        siteId: state.siteId, tier: state.tier, home: state.home, privateTo: state.privateTo, elite: entry.elite,
+        anomaly: parent && {
+          id: parent.id, wave: parent.wave, reinforcement: true,
+          keys: Array.from({ length: entry.count }, (_, index) => `${parent.key}/${source}:${i}:${index}`),
+        },
+      });
     });
   }
 
@@ -276,7 +303,7 @@ export class ThreatSim implements AiHooks {
       if (summon && state.summonCount < (summon.limit ?? Infinity)
         && ((state.nextSummonAt != null && sys.time >= state.nextSummonAt && (isStructure(entity) || nearEnemy()))
           || (summon.hpBelow != null && state.summonCount === 0 && healthRatio(entity) <= summon.hpBelow))) {
-        this.reinforce(sys, entity, summon.wave);
+        this.reinforce(sys, entity, summon.wave, `summon${state.summonCount}`);
         state.summonCount++;
         if (summon.intervalS != null) state.nextSummonAt = sys.time + summon.intervalS;
       }

@@ -1,4 +1,9 @@
 import type { ExplorationSiteTemplate } from '@xj/shared/config/types';
+import { systemGraph } from '@xj/shared/world/starMap';
+import type { ExplorationIntel, TrackingClueView } from '@xj/shared/exploration/types';
+import { readArchive, recordExplorationFind } from './archive';
+import { anomalyOf } from '../anomaly/index';
+import { maintainSignalRegion } from './regionalSignals';
 import type {
   CircuitPuzzle,
   ContainerView,
@@ -28,7 +33,7 @@ import { skillsOf } from '../skills/index';
 import type { KillRecord, StarSystem } from '../space/starSystem';
 import { awardThreatLoot } from '../threat/rewards';
 import { layoutFromMap } from '@xj/shared/world/systemLayout';
-import { pickExplorationSite } from './nativeThreats';
+import { nativeThreatsIn } from './nativeThreats';
 
 interface SignalRow {
   id: number;
@@ -114,7 +119,8 @@ export class ExplorationService {
   private nextProbe = 1;
   private nextSession = 1;
 
-  constructor(private readonly game: GameServer) {}
+  private readonly neighbors: Map<number, number[]>;
+  constructor(private readonly game: GameServer) { this.neighbors = systemGraph(game.map); }
 
   private get k() {
     return this.game.pack.signals;
@@ -135,7 +141,9 @@ export class ExplorationService {
 
   /** 补足一个星系的信号（到期的删除），返回当前信号 */
   async ensureSignals(q: Queryable, systemId: number, now: number): Promise<SignalRow[]> {
-    await q.query(`delete from signal where system_id = $1 and expires_at <= $2`, [systemId, now]);
+    const regionId = this.game.map.systems[systemId]?.regionId;
+    if (regionId != null) await this.maintainRegion(q, regionId, now);
+    await q.query(`delete from signal where system_id=$1 and owner_character_id is not null and expires_at<=$2`, [systemId, now]);
     const current = await q.query<SignalRow & { combat_completed: boolean }>(
       `select s.*, exists (
          select 1 from site_state x where x.system_id = $1 and x.signal_id = s.id and x.kind = 'combat' and x.status = 'completed'
@@ -143,37 +151,93 @@ export class ExplorationService {
       [systemId],
     );
     // 已完成的战斗点立即从扫描中消失，原信号寿命结束后才补位。
-    const all: SignalRow[] = current.filter((r) => !r.combat_completed);
-    let publicCount = current.filter((r) => r.owner_character_id == null).length;
-    const area = this.k.perSystem[this.areaOf(systemId)];
-    const rng = rngOf(systemId * 131 + Math.floor(now / 3_600_000));
-    const target = area.min + Math.floor(rng() * (area.max - area.min + 1));
-    for (; publicCount < target; publicCount++) {
-      const tier = pickOf(area.tiers, rng);
-      const tpl = pickExplorationSite(this.game, systemId, tier, rng);
-      if (!tpl) break;
-      const pos = this.randomPos(systemId, rng);
-      const code = `${String.fromCharCode(65 + Math.floor(rng() * 26))}${String.fromCharCode(65 + Math.floor(rng() * 26))}${String.fromCharCode(65 + Math.floor(rng() * 26))}-${100 + Math.floor(rng() * 900)}`;
-      const life = (this.k.lifetimeH.min + rng() * (this.k.lifetimeH.max - this.k.lifetimeH.min)) * 3_600_000;
-      const [r] = await q.query<SignalRow>(
-        `insert into signal (system_id, code, kind, tier, band, hiddenness, pos_x, pos_y, pos_z, site_key, expires_at, created_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning *`,
-        [systemId, code, tpl.kind, tier, tpl.band, this.k.hiddennessByTier[tier - 1] ?? 5, pos.x, pos.y, pos.z, tpl.key, Math.round(now + life), now],
-      );
-      all.push(r);
-    }
-    return all;
+    return current.filter((r) => !r.combat_completed && r.expires_at > now);
+  }
+
+  private maintainRegion(q: Queryable, regionId: number, now: number): Promise<void> {
+    return maintainSignalRegion(this.game, q, regionId, now, (id) => this.k.perSystem[this.areaOf(id)], (id, rng) => this.randomPos(id, rng));
+  }
+
+  async refillDue(now: number): Promise<void> {
+    const regions = await this.game.db.query<{ region_id: number }>('select region_id from signal_region_pool where next_due_at<=$1 order by region_id', [now]);
+    for (const r of regions) await this.game.db.tx((q) => this.maintainRegion(q, r.region_id, now));
+  }
+
+  private async scheduleSiteRemoval(q: Queryable, site: SiteRow, now: number): Promise<void> {
+    const end = now + this.k.completedLingerS * 1000;
+    await q.query('update signal set expires_at=least(expires_at,$2) where id=$1', [site.signal_id, end]);
+    const regionId = this.game.map.systems[site.system_id]?.regionId;
+    if (regionId != null) await q.query('update signal_region_pool set next_due_at=least(next_due_at,$2) where region_id=$1', [regionId, end]);
   }
 
   /** 任务信号（侦测、取回）：在指定星系放一个只对某角色可见的信号，返回信号编号 */
-  async plantSignal(q: Queryable, systemId: number, siteKey: string, ownerId: number, now: number, expiresAt: number, revealOnly = false): Promise<number> {
+  async plantSignal(q: Queryable, systemId: number, siteKey: string, ownerId: number, now: number, expiresAt: number, revealOnly = false, tracking = false): Promise<number> {
     const tpl = this.game.pack.explorationSites[siteKey];
-    const rng = rngOf(ownerId * 31 + Math.floor(now / 1000));
+    const rng = tracking ? this.game.universe.rng : rngOf(ownerId * 31 + Math.floor(now / 1000));
     const pos = this.randomPos(systemId, rng);
     const [r] = await q.query<{ id: number }>(
       `insert into signal (system_id, code, kind, tier, band, hiddenness, pos_x, pos_y, pos_z, site_key, owner_character_id, expires_at, created_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
-      [systemId, `TSK-${100 + Math.floor(rng() * 900)}`, revealOnly ? 'mission' : tpl.kind, tpl.tier, tpl.band, this.k.hiddennessByTier[tpl.tier - 1] ?? 5, pos.x, pos.y, pos.z, siteKey, ownerId, expiresAt, now],
+      [systemId, `${tracking ? 'TRC' : 'TSK'}-${100 + Math.floor(rng() * 900)}`, revealOnly ? 'mission' : tpl.kind, tpl.tier, tpl.band, this.k.hiddennessByTier[tpl.tier - 1] ?? 5, pos.x, pos.y, pos.z, siteKey, ownerId, expiresAt, now],
     );
     return Number(r.id);
+  }
+
+  /** 公开异常的第一次追踪坐标，清场事务已判定是否产出线索。 */
+  async grantAnomalyClue(q: Queryable, charId: number, systemId: number, tier: number, now: number): Promise<number | null> {
+    return this.grantClue(q, charId, systemId, tier, 1, now);
+  }
+
+  async advanceCombatClue(q: Queryable, charId: number, sourceId: number, now: number, rng: () => number): Promise<number | null> {
+    const [source] = await q.query<SignalRow & { depth: number | null }>(`select s.*,c.depth from signal s
+      left join tracking_clue c on c.signal_id=s.id where s.id=$1 for update of s`, [sourceId]);
+    if (!source || (source.owner_character_id != null && source.owner_character_id !== charId)) return null;
+    const [existing] = await q.query<{ signal_id: number }>('select signal_id from tracking_clue where previous_signal_id=$1', [sourceId]);
+    if (existing) return existing.signal_id;
+    const boss = this.game.pack.explorationSites[source.site_key]?.boss;
+    const depth = (source.depth ?? 0) + 1;
+    if (!boss || depth > 3 || rng() >= boss.clueChance) return null;
+    return this.grantClue(q, charId, source.system_id, source.tier + 1, depth, now, sourceId);
+  }
+
+  private async grantClue(q: Queryable, charId: number, origin: number, tier: number, depth: number, now: number, previousSignalId: number | null = null): Promise<number | null> {
+    if (depth > 3 || tier > 5) return null;
+    const destinations = this.neighbors.get(origin) ?? [];
+    const templates = Object.values(this.game.pack.explorationSites).filter((s) => s.kind === 'combat' && s.tier === tier);
+    if (!destinations.length || !templates.length) return null;
+    const rng = rngOf(charId * 23 + origin + now + depth);
+    const systemId = pickOf(destinations, rng);
+    const groups = nativeThreatsIn(this.game, systemId, tier).filter((group) => templates.some((t) => t.boss && this.game.pack.npcs[t.boss.npc]?.group === group));
+    const native = groups.length ? pickOf(groups, rng) : null;
+    const tpl = pickOf(native ? templates.filter((t) => t.boss && this.game.pack.npcs[t.boss.npc]?.group === native) : templates, rng);
+    const expiresAt = now + this.k.lifetimeH.min * 3_600_000;
+    const signalId = await this.plantSignal(q, systemId, tpl.key, charId, now, expiresAt, false, true);
+    await q.query('insert into tracking_clue (signal_id,source_system_id,depth,previous_signal_id) values ($1,$2,$3,$4)', [signalId, origin, depth, previousSignalId]);
+    const [signal] = await q.query<SignalRow>('select * from signal where id=$1', [signalId]);
+    await this.ensureSite(q, signal, now);
+    return signalId;
+  }
+
+  private async clueRows(charId: number, systemId?: number) {
+    return this.game.db.query<SignalRow & { depth: number; source_system_id: number; site_id: number }>(
+      `select s.*,c.depth,c.source_system_id,x.id as site_id from tracking_clue c join signal s on s.id=c.signal_id
+       join site_state x on x.signal_id=s.id where s.owner_character_id=$1 and s.expires_at>$2 and x.status='active'
+       and ($3::bigint is null or s.system_id=$3) order by s.expires_at,s.id`, [charId,this.game.now(),systemId ?? null]);
+  }
+
+  async intel(charId: number): Promise<ExplorationIntel> {
+    const session = this.game.sessions.get(charId);
+    const current = session?.shipId != null ? this.game.universe.locate(session.shipId)?.sys : undefined;
+    const clues: TrackingClueView[] = [];
+    for (const r of await this.clueRows(charId)) {
+      if (current?.layout.systemId === r.system_id && !this.spawned.get(current)?.has(r.site_id)) {
+        const [row] = await this.game.db.query<SiteRow>('select * from site_state where id=$1', [r.site_id]);
+        if (row) this.spawnInSim(this.normSite(row), r);
+      }
+      clues.push({ signalId: r.id, systemId: r.system_id, sourceSystemId: r.source_system_id, depth: r.depth,
+        tier: r.tier, name: this.signalView(r, 100).name ?? r.site_key, pos: this.posOf(r), expiresAt: r.expires_at,
+        beaconId: current?.layout.systemId === r.system_id ? this.spawned.get(current)?.get(r.site_id) : undefined });
+    }
+    return { clues, archive: await readArchive(this.game.db, charId) };
   }
 
   /** 某角色能看到的信号（公共的 + 自己的任务信号） */
@@ -416,28 +480,32 @@ export class ExplorationService {
   }
 
   /** 站点在实时模拟里的信标（星系载入时），战斗点和带守卫的站点刷波次 */
-  private readonly spawned = new WeakMap<StarSystem, Set<number>>();
+  private readonly spawned = new WeakMap<StarSystem, Map<number, number>>();
   private spawnInSim(site: SiteRow, s: SignalRow): void {
     const sys = this.game.universe.systems.get(site.system_id);
     if (!sys) return;
-    const set = this.spawned.get(sys) ?? new Set<number>();
+    const set = this.spawned.get(sys) ?? new Map<number, number>();
     this.spawned.set(sys, set);
     if (set.has(site.id)) return;
-    set.add(site.id);
     const tpl = this.game.pack.explorationSites[site.site_key];
     const name = tpl?.names?.[Number(s.id) % (tpl.names?.length || 1)] ?? site.site_key;
     const waves = tpl?.guards && (tpl.kind === 'combat' || rngOf(site.id)() < (tpl.guardChance ?? 1)) ? tpl.guards : null;
     const privateTo = s.owner_character_id != null ? Number(s.owner_character_id) : undefined;
     if (waves?.length) {
       const boss = tpl.boss;
-      sys.sites.spawnMissionSite(sys, this.posOf(s), {
+      const created = sys.sites.spawnMissionSite(sys, this.posOf(s), {
         name,
         waves,
         tier: site.tier,
         privateTo,
         boss: boss ? { npc: boss.npc, escorts: boss.escorts, onDefeated: (kill) => this.recordBossDefeat(site.id, sys, kill) } : undefined,
       });
-    } else sys.addBeacon(name, `site_${site.kind}`, this.posOf(s), -site.id).privateTo = privateTo;
+      set.set(site.id, created.beaconId);
+    } else {
+      const beacon = sys.addBeacon(name, `site_${site.kind}`, this.posOf(s), -site.id);
+      beacon.privateTo = privateTo;
+      set.set(site.id, beacon.id);
+    }
   }
 
   private recordBossDefeat(siteId: number, sys: StarSystem, kill: KillRecord): void {
@@ -479,12 +547,14 @@ export class ExplorationService {
         now,
         siteLoot: boss.loot,
       }) : [];
+      const clueId = winner ? await this.advanceCombatClue(q, winner.charId, site.signal_id, now, rng) : null;
       await q.query(
         `update site_state set status = 'completed', completed_at = $2, updated_at = $2
            where signal_id = $1 and kind = 'combat' and status = 'active'`,
         [site.signal_id, now],
       );
-      return { site, winner, loot };
+      await this.scheduleSiteRemoval(q, site, now);
+      return { site, winner, loot, clueId };
     });
   }
 
@@ -494,7 +564,11 @@ export class ExplorationService {
         const result = await this.settleBossDefeat(siteId, defeat, this.game.now());
         this.pendingBossDefeats.delete(siteId);
         if (!result) continue;
-        const { site, winner, loot } = result;
+        const { site, winner, loot, clueId } = result;
+        if (winner && clueId != null) {
+          this.game.notify(winner.charId, 'important', '发现通向相邻星系的追踪线索，可在探索窗口查看坐标。');
+          this.game.push(winner.charId, ['exploration', 'pve']);
+        }
         if (winner && loot.length > 0) {
           this.game.push(winner.charId, ['inventory']);
           const items = loot.map((drop) => `${this.game.pack.names[drop.typeKey] ?? drop.typeKey} × ${drop.quantity}`).join('、');
@@ -526,10 +600,12 @@ export class ExplorationService {
 
   private async siteView(r: SiteRow): Promise<SiteView> {
     const [s] = await this.game.db.query<SignalRow>(`select * from signal where id = $1`, [r.signal_id]);
+    const sys = this.game.universe.systems.get(r.system_id);
     const tpl = this.game.pack.explorationSites[r.site_key];
     return {
       id: Number(r.id),
       signalId: Number(r.signal_id),
+      beaconId: sys ? this.spawned.get(sys)?.get(r.id) : undefined,
       kind: r.kind,
       tier: r.tier,
       name: tpl?.names?.[Number(r.signal_id) % (tpl.names?.length || 1)] ?? r.site_key,
@@ -552,6 +628,9 @@ export class ExplorationService {
   }
 
   private async buildSignalView(charId: number, systemId: number, signals: SignalView[]): Promise<SignalsView> {
+    const known = new Map(signals.map((s) => [s.id, s]));
+    for (const clue of await this.clueRows(charId, systemId)) known.set(clue.id, { ...this.signalView(clue, 100), band: clue.band });
+    signals = [...known.values()];
     const resolved = new Set(signals.filter((s) => s.resolved).map((s) => s.id));
     const sites = (await this.sitesIn(systemId)).filter((s) => resolved.has(s.signalId));
     const cur = this.probes.get(charId);
@@ -559,6 +638,7 @@ export class ExplorationService {
     return {
       systemId,
       signals,
+      anomalies: anomalyOf(this.game).query(systemId).sites,
       probes: cur?.systemId === systemId ? cur.list.filter((p) => p.expiresAt > now) : [],
       sites,
     };
@@ -699,7 +779,12 @@ export class ExplorationService {
       if (share > 0 && tpl?.containers) {
         c.state = 'open';
         const rng = rngOf(sess.state.seed + 1);
-        if (h) loot = await awardSiteLoot(q, tpl.containers.loot, tpl.containers.rolls, share, rng, charId, h.shipId, now);
+        if (h) {
+          loot = await awardSiteLoot(q, tpl.containers.loot, tpl.containers.rolls, share, rng, charId, h.shipId, now);
+          const totals = new Map<string, number>();
+          for (const drop of loot) totals.set(drop.typeKey, (totals.get(drop.typeKey) ?? 0) + drop.quantity);
+          for (const [key, count] of totals) await recordExplorationFind(q, charId, key, count, `site:${site.id}:${c.id}`, now);
+        }
       } else {
         c.failures++;
         if (circuit || c.failures >= this.game.pack.signals.minigames.spectrum.destroyAfterFailures) c.state = 'destroyed';
@@ -718,6 +803,7 @@ export class ExplorationService {
         now,
       ]);
       if (siteDone) {
+        await this.scheduleSiteRemoval(q, site, now);
         const tp = [500, 1000, 2000, 3500][Math.max(1, Math.min(4, site.tier)) - 1];
         await skillsOf(this.game).grantPoints(q, charId, tp, 'site', { type: 'site', id: site.id });
       }

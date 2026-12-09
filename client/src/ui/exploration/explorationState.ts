@@ -42,6 +42,7 @@ export function applySignalUpdate(view: SignalsView | null, u: SignalUpdatePaylo
       signals: u.complete ? (u.signals ?? []) : mergeSignals(base.signals, u.signals ?? [], u.removed ?? []),
       probes: u.probes ?? base.probes,
       sites: u.sites ?? base.sites,
+      ...(u.anomalies ? { anomalies: u.anomalies } : {}),
     },
     needsRefetch: false,
   };

@@ -251,6 +251,7 @@ export enum MsgType {
   ThreatLootClaim = 561,
   // 异常空间（M7，570～579；负载见 pve/types）
   AnomalyQuery = 570,
+  ExplorationIntelQuery = 571,
   // 世界事件（M7，580～589；负载见 pve/types）
   WorldEventQuery = 580,
   // 团队空间（M7，590～599；负载见 pve/types）

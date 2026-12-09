@@ -1,0 +1,40 @@
+# 守墓者以长射程与护盾互修区分各波。高阶按同等名义赏金换出修补者。
+- key: anomaly_keeper_t2
+  group: keeper
+  tier: 2
+  eliteNpc: npc_keeper_gatekeeper
+  waves:
+    - [{ npc: npc_keeper_sentry, count: 3 }, { npc: npc_keeper_mender, count: 3 }, { npc: npc_keeper_gatekeeper, count: 1 }]
+    - [{ npc: npc_keeper_gatekeeper, count: 2 }, { npc: npc_keeper_mender, count: 2 }]
+    - [{ npc: npc_keeper_gatekeeper, count: 2 }, { npc: npc_keeper_mender, count: 2 }]
+
+- key: anomaly_keeper_t3
+  group: keeper
+  tier: 3
+  eliteNpc: npc_keeper_inscriber
+  waves:
+    - [{ npc: npc_keeper_gatekeeper, count: 2 }, { npc: npc_keeper_mender, count: 2 }]
+    - [{ npc: npc_keeper_gatekeeper, count: 3 }, { npc: npc_keeper_inscriber, count: 2 }, { npc: npc_keeper_mender, count: 1 }]
+    - [{ npc: npc_keeper_gatekeeper, count: 2 }, { npc: npc_keeper_inscriber, count: 2 }, { npc: npc_keeper_mender, count: 1 }]
+    - [{ npc: npc_keeper_gatekeeper, count: 2 }, { npc: npc_keeper_inscriber, count: 3 }, { npc: npc_keeper_mender, count: 1 }]
+
+- key: anomaly_keeper_t4
+  group: keeper
+  tier: 4
+  eliteNpc: npc_keeper_pillar
+  waves:
+    - [{ npc: npc_keeper_pillar, count: 2 }, { npc: npc_keeper_inscriber, count: 1 }, { npc: npc_keeper_gatekeeper, count: 1 }, { npc: npc_keeper_mender, count: 2 }]
+    - [{ npc: npc_keeper_pillar, count: 2 }, { npc: npc_keeper_inscriber, count: 2 }, { npc: npc_keeper_gatekeeper, count: 2 }, { npc: npc_keeper_mender, count: 1 }]
+    - [{ npc: npc_keeper_pillar, count: 2 }, { npc: npc_keeper_inscriber, count: 2 }, { npc: npc_keeper_gatekeeper, count: 3 }, { npc: npc_keeper_mender, count: 1 }]
+    - [{ npc: npc_keeper_pillar, count: 2 }, { npc: npc_keeper_inscriber, count: 2 }, { npc: npc_keeper_gatekeeper, count: 3 }, { npc: npc_keeper_mender, count: 1 }]
+
+- key: anomaly_keeper_t5
+  group: keeper
+  tier: 5
+  eliteNpc: npc_keeper_pillar
+  waves:
+    - [{ npc: npc_keeper_pillar, count: 2 }, { npc: npc_keeper_inscriber, count: 2 }, { npc: npc_keeper_gatekeeper, count: 2 }, { npc: npc_keeper_mender, count: 1 }]
+    - [{ npc: npc_keeper_pillar, count: 3 }, { npc: npc_keeper_inscriber, count: 2 }, { npc: npc_keeper_gatekeeper, count: 2 }, { npc: npc_keeper_mender, count: 1 }]
+    - [{ npc: npc_keeper_pillar, count: 3 }, { npc: npc_keeper_inscriber, count: 2 }, { npc: npc_keeper_gatekeeper, count: 2 }, { npc: npc_keeper_mender, count: 1 }]
+    - [{ npc: npc_keeper_pillar, count: 3 }, { npc: npc_keeper_inscriber, count: 3 }, { npc: npc_keeper_gatekeeper, count: 1 }, { npc: npc_keeper_mender, count: 1 }]
+    - [{ npc: npc_keeper_pillar, count: 3 }, { npc: npc_keeper_inscriber, count: 3 }, { npc: npc_keeper_gatekeeper, count: 2 }, { npc: npc_keeper_mender, count: 1 }]

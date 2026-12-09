@@ -8,6 +8,10 @@ import { MsgType } from '@xj/shared/protocol/messages';
 import { openDb, type Db } from '../src/db/db';
 import { explorationOf } from '../src/exploration/index';
 import { awardSiteLoot } from '../src/exploration/loot';
+import { recordExplorationFind } from '../src/exploration/archive';
+import { systemGraph } from '@xj/shared/world/starMap';
+import type { ExplorationIntel } from '@xj/shared/exploration/types';
+import { WEAVER_RECORD } from '@xj/shared/exploration/archive';
 import { pickExplorationSite } from '../src/exploration/nativeThreats';
 import { GameServer } from '../src/game';
 import { dealDamage, destroyShip } from '../src/space/combat';
@@ -58,6 +62,29 @@ async function plantSignal(systemId: number, siteKey: string, pos: { x: number; 
 }
 
 describe('M4 探索', () => {
+  it('keeps the regional hidden-signal quota and replaces an expired signal with the same kind after the configured wait', async () => {
+    const region = Object.values(map.regions).find((r) => r.zone === 'deepWild')!;
+    const config = pack.signals.perSystem.deepWild;
+    const ids = region.systemIds;
+    await db.tx((q) => E().ensureSignals(q, ids[0], clock));
+    const natural = await db.query<{ id: number; system_id: number; kind: string }>(
+      'select id,system_id,kind from signal where system_id=any($1::int[]) and owner_character_id is null order by id', [ids]);
+    expect(natural.length).toBe(Math.round(ids.length * (config.min + config.max) / 2));
+    const original = natural.find((s) => natural.filter((r) => r.system_id === s.system_id).length > config.min)!;
+    const end = clock + 3_600_000;
+    await db.query('update signal set expires_at=$2 where id=$1', [original.id, end]);
+    await db.query('update signal_region_pool set next_due_at=$2 where region_id=$1', [region.id, end]);
+    await E().refillDue(end);
+    const [gap] = await db.query<{ due_at: number }>('select due_at from signal_refill where source_id=$1', [original.id]);
+    expect(gap.due_at - end).toBeGreaterThanOrEqual(pack.signals.respawnDelayH.min * 3_600_000);
+    expect(gap.due_at - end).toBeLessThanOrEqual(pack.signals.respawnDelayH.max * 3_600_000);
+    await E().refillDue(gap.due_at);
+    const [replacement] = await db.query<{ system_id: number; kind: string }>(
+      'select system_id,kind from signal where system_id=any($1::int[]) and created_at=$2', [ids, gap.due_at]);
+    expect(replacement.kind).toBe(original.kind);
+    expect(replacement.system_id).not.toBe(original.system_id);
+  });
+
   it('unresolved signal hides true position and probes resolve it', async () => {
     const x = await explorer('探索甲');
     const pos = { x: x.ship.pos.x + 2 * AU_M, y: x.ship.pos.y, z: x.ship.pos.z };
@@ -154,7 +181,8 @@ describe('M4 探索', () => {
     const template = table[key];
     const npc = template.boss!.npc;
     const typeKey = 'afterburner_s_imp_bpo';
-    table[key] = { ...template, boss: { ...template.boss!, loot: [{ typeKey, weight: 1, quantity: { min: 1, max: 1 }, runs: 2 }] } };
+    expect(template.boss!.clueChance).toBe(0.2);
+    table[key] = { ...template, boss: { ...template.boss!, clueChance: 1, loot: [{ typeKey, weight: 1, quantity: { min: 1, max: 1 }, runs: 2 }] } };
     try {
       const systemId = x.sys.layout.systemId;
       const pos = { ...x.ship.pos, x: x.ship.pos.x + 5 * AU_M };
@@ -194,6 +222,14 @@ describe('M4 探索', () => {
         [x.id, x.ship.id, typeKey],
       );
       expect(await copies()).toEqual([{ is_original: false, runs_left: 2 }]);
+      const intel = (await x.c.request(MsgType.ExplorationIntelQuery)).payload as ExplorationIntel;
+      const first = intel.clues[0];
+      expect(first).toMatchObject({ depth: 1, tier: 2, sourceSystemId: systemId });
+      expect(systemGraph(map).get(systemId)).toContain(first.systemId);
+      const second = await db.tx((q) => E().advanceCombatClue(q, x.id, first.signalId, clock, () => 0));
+      const third = await db.tx((q) => E().advanceCombatClue(q, x.id, second!, clock, () => 0));
+      expect(await db.tx((q) => E().advanceCombatClue(q, x.id, third!, clock, () => 0))).toBeNull();
+      expect((await E().intel(x.id)).clues.map((r) => [r.depth,r.tier])).toEqual([[1,2],[2,3],[3,4]]);
       expect((await db.query(`select status from site_state where id = $1`, [persisted.id]))[0]).toMatchObject({ status: 'completed' });
       const refreshed = ok<SignalsView>(await E().signalsView(x.id));
       expect(refreshed.signals.some((signal) => signal.id === signalId)).toBe(false);
@@ -306,6 +342,34 @@ describe('M4 探索', () => {
     const cargo = await db.query(`select id from item where owner_id = $1 and location_type = 'cargo'`, [x.id]);
     expect(cargo.length).toBeGreaterThan(0);
     x.c.close();
+  });
+
+  it('flies to an anomaly tracking coordinate without scanning and keeps recovered archive pages', async () => {
+    const x = await explorer('织网追踪员');
+    try {
+      const origin = x.sys.layout.systemId;
+      const clueId = await db.tx((q) => E().grantAnomalyClue(q, x.id, origin, 5, clock));
+      const clue = (await E().intel(x.id)).clues.find((r) => r.signalId === clueId)!;
+      expect(clue).toMatchObject({ tier: 5, depth: 1 });
+      expect(systemGraph(map).get(origin)).toContain(clue.systemId);
+      expect((await x.c.request(MsgType.SetDestination, { destination: clue.systemId })).type).toBe(MsgType.Ok);
+      expect((await x.c.request(MsgType.AutopilotToggle, { on: true })).type).toBe(MsgType.Ok);
+      await tickUntil(game, () => game.sessions.get(x.id)?.systemId === clue.systemId, 900);
+      const signals = (await x.c.request(MsgType.SignalsQuery)).payload as SignalsView;
+      expect(signals.signals.find((s) => s.id === clueId)).toMatchObject({ resolved: true, strength: 100, pos: clue.pos });
+      const site = signals.sites!.find((s) => s.signalId === clueId)!;
+      expect(site.beaconId).toEqual(expect.any(Number));
+      await tickUntil(game, () => !game.universe.locate(x.ship.id)?.ship.transit, 35);
+      expect((await x.c.request(MsgType.WarpTo, { target: site.beaconId, landing: 0 })).type).toBe(MsgType.Ok);
+      await tickUntil(game, () => dist(game.universe.locate(x.ship.id)!.ship.pos, clue.pos) < 5000, 200);
+      await db.tx(async (q) => {
+        for (let i = 0; i < WEAVER_RECORD.pages.length; i++) await recordExplorationFind(q, x.id, 'story_fragment', 1, `test-site:${i}`, clock);
+        await recordExplorationFind(q, x.id, 'appearance_collectible', 1, 'test-site:final', clock);
+      });
+      const archive = ((await x.c.request(MsgType.ExplorationIntelQuery)).payload as ExplorationIntel).archive;
+      expect(archive).toMatchObject({ title: WEAVER_RECORD.title, firstDiscoverer: '织网追踪员', appearances: 1 });
+      expect(archive.pages).toHaveLength(WEAVER_RECORD.pages.length);
+    } finally { x.c.close(); }
   });
 
   it('circuit restore succeeds by rotating to the solution', async () => {

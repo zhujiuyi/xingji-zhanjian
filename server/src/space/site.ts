@@ -1,6 +1,7 @@
 import type { SiteWaveEntry } from '@xj/shared/config/types';
 import type { Vec3 } from '@xj/shared/math/vec3';
 import type { AiHooks } from './hooks';
+import type { AnomalyReinforcement, AnomalyUnitIdentity } from './anomalyProgress';
 import type { KillRecord, StarSystem } from './starSystem';
 
 /** 异常空间：清完一波 5 s 后刷下一波；全部清完 10 分钟后同一信标重新刷新（M0 规则）。 */
@@ -26,6 +27,31 @@ interface SiteRuntime {
   /** 歼灭目标是首波首个条目的所有实体。 */
   target?: { name?: string; ids?: Set<number>; reported?: boolean };
   boss?: { shipId: number | null; onDefeated: (kill: KillRecord) => void };
+  anomaly?: {
+    id: number;
+    wave: number;
+    keys: Set<string>;
+    living: Map<number, string>;
+    defeats: Set<string>;
+    restore: AnomalyReinforcement[];
+    arrivals: AnomalyReinforcement[];
+    escaped: string[];
+    draining: boolean;
+  };
+}
+
+export interface PublicAnomalyState {
+  id: number;
+  templateKey: string;
+  tier: number;
+  pos: Vec3;
+  waves: SiteWaveEntry[][];
+  wave: number;
+  waitS: number;
+  cleared: boolean;
+  ended: readonly string[];
+  defeated: readonly string[];
+  reinforcements: AnomalyReinforcement[];
 }
 
 /** 任务地点的选项 */
@@ -47,6 +73,7 @@ export interface MissionSiteOptions {
 export class SiteManager implements AiHooks {
   private readonly sites = new Map<number, SiteRuntime>();
   private nextId = 1;
+  private readonly publicSites = new Map<number, SiteRuntime>();
   /** 任务地点事件（任务模块登记）：清完、歼灭目标被消灭、清完一波 */
   static missionHook: ((sys: StarSystem, siteId: number, kind: 'cleared' | 'targetDown' | 'targetEscaped' | 'wave', wave: number) => void) | null = null;
 
@@ -109,6 +136,57 @@ export class SiteManager implements AiHooks {
     if (site) for (const id of ids) site.enemies.add(id);
   }
 
+  /** 公开实例用持久编号定位，波次切换时仍使用同一个信标。 */
+  showAnomaly(sys: StarSystem, state: PublicAnomalyState): number {
+    let site = this.publicSites.get(state.id);
+    if (site?.anomaly?.wave === state.wave && (site.clearedAt != null) === state.cleared) return site.beaconId;
+    if (!site) {
+      const id = this.nextId++;
+      const beacon = sys.addBeacon(sys.pack.names[state.templateKey] ?? state.templateKey, state.templateKey, state.pos, id);
+      site = {
+        id, templateKey: state.templateKey, beaconId: beacon.id, pos: state.pos, enemies: new Set(),
+        wave: state.wave, tier: state.tier, nextWaveAt: null, clearedAt: null, bountyTotal: 0, waves: state.waves,
+      };
+      this.sites.set(id, site);
+      this.publicSites.set(state.id, site);
+    }
+    site.wave = state.wave;
+    site.nextWaveAt = state.cleared ? null : sys.time + state.waitS;
+    site.clearedAt = state.cleared ? sys.time : null;
+    site.anomaly = {
+      id: state.id, wave: state.wave, keys: new Set(state.ended), living: new Map(),
+      defeats: new Set(state.defeated), restore: state.reinforcements, arrivals: [], escaped: [], draining: false,
+    };
+    return site.beaconId;
+  }
+
+  hideAnomaly(sys: StarSystem, instanceId: number): void {
+    const site = this.publicSites.get(instanceId);
+    if (!site) return;
+    this.publicSites.delete(instanceId);
+    this.sites.delete(site.id);
+    sys.removeEntity(site.beaconId);
+    for (const id of site.enemies) sys.removeEntity(id);
+  }
+
+  shouldSpawnAnomalyUnit(identity: AnomalyUnitIdentity): boolean {
+    const site = this.publicSites.get(identity.id)?.anomaly;
+    return site?.wave === identity.wave && !site.keys.has(identity.key);
+  }
+
+  trackAnomalyUnit(identity: AnomalyUnitIdentity, entityId: number, reinforcement?: AnomalyReinforcement): void {
+    const state = this.publicSites.get(identity.id)?.anomaly;
+    if (!state || state.wave !== identity.wave) return;
+    state.keys.add(identity.key);
+    state.living.set(entityId, identity.key);
+    if (reinforcement) state.arrivals.push(reinforcement);
+  }
+
+  defeatAnomalyUnit(identity: AnomalyUnitIdentity): void {
+    const state = this.publicSites.get(identity.id)?.anomaly;
+    if (state?.wave === identity.wave) state.defeats.add(identity.key);
+  }
+
   removeMissionSite(sys: StarSystem, siteId: number): void {
     const site = this.sites.get(siteId);
     if (!site?.once) return;
@@ -123,6 +201,10 @@ export class SiteManager implements AiHooks {
 
   afterCombat(sys: StarSystem): void {
     for (const site of [...this.sites.values()]) {
+      if (site.anomaly) {
+        this.stepAnomaly(sys, site);
+        continue;
+      }
       const waves = site.waves ?? sys.pack.sites[site.templateKey].waves;
       const boss = site.boss;
       if (boss?.shipId != null) {
@@ -175,6 +257,34 @@ export class SiteManager implements AiHooks {
     }
   }
 
+  private stepAnomaly(sys: StarSystem, site: SiteRuntime): void {
+    const state = site.anomaly!;
+    if (site.clearedAt != null || state.draining) return;
+    if (site.nextWaveAt != null) {
+      if (sys.time < site.nextWaveAt) return;
+      this.spawnWave(sys, site);
+      for (const unit of state.restore.splice(0)) {
+        sys.threats.spawn(sys, unit.npcKey, 1, unit.pos, {
+          siteId: site.id, tier: site.tier, home: site.pos, elite: unit.elite,
+          anomaly: { id: state.id, wave: state.wave, keys: [unit.key], reinforcement: false },
+        });
+      }
+    }
+    for (const [id, key] of state.living) {
+      if (sys.get(id)) continue;
+      state.living.delete(id);
+      site.enemies.delete(id);
+      if (!state.defeats.has(key)) state.escaped.push(key);
+    }
+    const drained = !state.living.size;
+    if (!drained && !state.arrivals.length && !state.escaped.length) return;
+    sys.anomalyProgress.push({
+      id: state.id, wave: state.wave, reinforcements: state.arrivals.splice(0), escaped: state.escaped.splice(0),
+      ...(drained ? { defeats: [...state.defeats] } : {}),
+    });
+    state.draining = drained;
+  }
+
   private spawnWave(sys: StarSystem, site: SiteRuntime): void {
     const waves = site.waves ?? sys.pack.sites[site.templateKey].waves;
     const wave = waves[site.wave];
@@ -187,6 +297,10 @@ export class SiteManager implements AiHooks {
       const name = boss ? `首领 · ${sys.pack.names[entry.npc] ?? entry.npc}` : tracked?.name;
       const ids = sys.threats.spawn(sys, entry.npc, entry.count, pos, {
         siteId: site.id, tier: site.tier, home: site.pos, privateTo: site.privateTo, elite: entry.elite,
+        anomaly: site.anomaly && {
+          id: site.anomaly.id, wave: site.anomaly.wave, reinforcement: false,
+          keys: Array.from({ length: entry.count }, (_, index) => `w${site.anomaly!.wave}:${i}:${index}`),
+        },
       }, name);
       if (tracked) tracked.ids = new Set(ids);
       if (boss) {

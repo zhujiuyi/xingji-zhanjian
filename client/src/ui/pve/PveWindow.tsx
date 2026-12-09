@@ -16,12 +16,13 @@ export function PveRows({ tab, rows }: { tab: PveTab; rows: PveRow[] }) {
   return (
     <table className="grid pve-table">
       <thead>
-        <tr>{columns.map((column) => <th key={column} scope="col">{column}</th>)}</tr>
+        <tr>{columns.map((column) => <th key={column} scope="col">{column}</th>)}{tab === 'anomaly' && <th scope="col">导航</th>}</tr>
       </thead>
       <tbody>
         {rows.map((row) => (
           <tr key={row.key}>
             {row.cells.map((cell, index) => <td key={columns[index]}>{cell}</td>)}
+            {tab === 'anomaly' && <td>{row.beaconId == null ? '离站后可跃迁' : <button onClick={() => void warpTo(row.beaconId!, 0)}>跃迁至信标</button>}</td>}
           </tr>
         ))}
       </tbody>
@@ -80,7 +81,8 @@ export function PveWindow() {
     if (intent) { takeWindowIntent('pve'); setTab(intent.tab); }
   }, [intent]);
   const systemId = useUi((s) => s.location?.systemId ?? null);
-  const panelKey = tab === 'anomaly' || tab === 'threat' ? `${tab}:${systemId}` : tab;
+  const stationId = useUi((s) => s.location?.stationId ?? null);
+  const panelKey = tab === 'anomaly' || tab === 'threat' ? `${tab}:${systemId}:${stationId}` : tab;
   return (
     <Window
       id="pve"

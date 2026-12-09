@@ -5,6 +5,8 @@ import { THREAT_LOOT_RANGE_M, type ThreatDropView, type ThreatQueryResult } from
 import { dist, type Vec3 } from '@xj/shared/math/vec3';
 import { mulberry32 } from '@xj/shared/world/systemLayout';
 import { AssetError } from '../asset/assetService';
+import { anomalyOf } from '../anomaly/index';
+import { recordAnomalyKill } from '../anomaly/repo';
 import { shipById } from '../db/repos/shipRepo';
 import { addBalance } from '../db/repos/walletRepo';
 import { grantCargoDrop } from '../exploration/loot';
@@ -122,6 +124,7 @@ class ThreatService {
       const t = kill.threat!;
       try {
         const paid = await this.game.db.tx(async (q) => {
+          if (!await recordAnomalyKill(q, death.systemId, kill, at)) return false;
           const [record] = await q.query<{ id: number }>(`insert into threat_kill
             (spawn_epoch,entity_id,npc_key,system_id,tier,participants,pos_x,pos_y,pos_z,expires_at,at)
             values ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11) on conflict (spawn_epoch,entity_id) do nothing returning id`,
@@ -145,6 +148,7 @@ class ThreatService {
         });
         this.pending.delete(entityId);
         if (paid) {
+          if (t.anomaly) anomalyOf(this.game).rememberDefeat(kill, at);
           for (const b of t.bounties) this.game.push(b.charId, paid.has(b.charId) ? ['wallet', 'pve'] : ['wallet']);
           for (const id of paid) if (!t.bounties.some((b) => b.charId === id)) this.game.push(id, ['pve']);
         }

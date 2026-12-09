@@ -1,0 +1,40 @@
+# 荒巢以五只孢虫组成一群。高级站点由巢卫孵化增援，名义赏金只计配置波次。
+- key: anomaly_swarm_t2
+  group: swarm
+  tier: 2
+  eliteNpc: npc_swarm_carapace
+  waves:
+    - [{ npc: npc_swarm_spore, count: 5 }, { npc: npc_swarm_spore, count: 5 }, { npc: npc_swarm_spore, count: 5 }, { npc: npc_swarm_bonegnawer, count: 3 }, { npc: npc_swarm_carapace, count: 1 }]
+    - [{ npc: npc_swarm_carapace, count: 2 }, { npc: npc_swarm_bonegnawer, count: 2 }]
+    - [{ npc: npc_swarm_carapace, count: 2 }, { npc: npc_swarm_bonegnawer, count: 2 }]
+
+- key: anomaly_swarm_t3
+  group: swarm
+  tier: 3
+  eliteNpc: npc_swarm_acidspitter
+  waves:
+    - [{ npc: npc_swarm_carapace, count: 2 }, { npc: npc_swarm_bonegnawer, count: 2 }, { npc: npc_swarm_spore, count: 5 }]
+    - [{ npc: npc_swarm_carapace, count: 3 }, { npc: npc_swarm_acidspitter, count: 2 }, { npc: npc_swarm_bonegnawer, count: 1 }, { npc: npc_swarm_spore, count: 5 }]
+    - [{ npc: npc_swarm_carapace, count: 2 }, { npc: npc_swarm_acidspitter, count: 2 }, { npc: npc_swarm_bonegnawer, count: 1 }]
+    - [{ npc: npc_swarm_carapace, count: 2 }, { npc: npc_swarm_acidspitter, count: 3 }]
+
+- key: anomaly_swarm_t4
+  group: swarm
+  tier: 4
+  eliteNpc: npc_swarm_hive_guard
+  waves:
+    - [{ npc: npc_swarm_hive_guard, count: 2 }, { npc: npc_swarm_acidspitter, count: 1 }, { npc: npc_swarm_carapace, count: 2 }]
+    - [{ npc: npc_swarm_hive_guard, count: 2 }, { npc: npc_swarm_acidspitter, count: 2 }, { npc: npc_swarm_carapace, count: 2 }]
+    - [{ npc: npc_swarm_hive_guard, count: 2 }, { npc: npc_swarm_acidspitter, count: 2 }, { npc: npc_swarm_carapace, count: 3 }]
+    - [{ npc: npc_swarm_hive_guard, count: 2 }, { npc: npc_swarm_acidspitter, count: 2 }, { npc: npc_swarm_carapace, count: 3 }]
+
+- key: anomaly_swarm_t5
+  group: swarm
+  tier: 5
+  eliteNpc: npc_swarm_hive_guard
+  waves:
+    - [{ npc: npc_swarm_hive_guard, count: 3 }, { npc: npc_swarm_acidspitter, count: 2 }]
+    - [{ npc: npc_swarm_hive_guard, count: 3 }, { npc: npc_swarm_acidspitter, count: 2 }]
+    - [{ npc: npc_swarm_hive_guard, count: 3 }, { npc: npc_swarm_acidspitter, count: 2 }]
+    - [{ npc: npc_swarm_hive_guard, count: 3 }, { npc: npc_swarm_acidspitter, count: 2 }]
+    - [{ npc: npc_swarm_hive_guard, count: 4 }, { npc: npc_swarm_acidspitter, count: 2 }]

@@ -7,7 +7,7 @@ import type { AgentDept } from '../faction/types';
 import type { MissionCategory, MissionTemplateKey, MissionTier } from '../missions/types';
 import type { MinigameKind, SignalBand, SiteKind } from '../exploration/types';
 import type { CorpPermission } from '../corp/types';
-import type { PlanetKind } from '../world/starMap';
+import type { PlanetKind, SecurityBand, ZoneKind } from '../world/starMap';
 import type { StructureFunction, StructurePlacement, StructureSize } from '../structure/types';
 import type { FiefKind } from '../territory/types';
 import type { FoundingRoleTier, NationPost } from '../nation/types';
@@ -587,8 +587,35 @@ export interface SiteWaveEntry {
 
 export interface SiteTemplate {
   key: string;
+  group: NpcGroup;
   tier: number;
   waves: SiteWaveEntry[][];
+  /** 精英判定命中时，将最后一波的这一种 NPC 晋升一艘。 */
+  eliteNpc: string;
+}
+
+export type AnomalyZone = 'newbie' | ZoneKind;
+
+export interface AnomalyTierReward {
+  /** 普通配置波次的名义赏金，区域和指定精英另计。 */
+  nominalBounty: number;
+  trainingPoints: number;
+  contribution: number;
+}
+
+export interface AnomalyConfig {
+  countByBand: Record<SecurityBand, NumRange>;
+  distribution: Record<AnomalyZone, { tiers: Partial<Record<number, number>>; groups: Partial<Record<NpcGroup, number>> }>;
+  swarmQuadrantWeightMultiplier: number;
+  keeperRelicWeightMultiplier: number;
+  waveDelayS: number;
+  despawnDelayS: number;
+  /** 从清理完毕开始计时，随机选择同一星域的补点时刻。 */
+  respawnDelayS: NumRange;
+  eliteChance: number;
+  clueChance: number;
+  /** 下标 0 对应一级。 */
+  rewardsByTier: AnomalyTierReward[];
 }
 
 /** M3 军队配置（《舰船装配与战斗设计》5.12，M3 拍板 1、2）；数据由任务 2 补齐 */
@@ -1608,6 +1635,7 @@ export interface ConfigPack {
   fittings: Record<string, Fitting>;
   npcs: Record<string, NpcType>;
   sites: Record<string, SiteTemplate>;
+  anomaly: AnomalyConfig;
   items: Record<string, ItemType>;
   stations: Record<string, StationType>;
   names: Record<string, string>;

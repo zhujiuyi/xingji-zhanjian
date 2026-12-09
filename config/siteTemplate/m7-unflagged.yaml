@@ -1,0 +1,40 @@
+# 二阶至五阶无旗者异常。靠夺货者拦截、毒舌扰乱，重舰在后续波次登场。
+- key: anomaly_unflagged_t2
+  group: unflagged
+  tier: 2
+  eliteNpc: npc_cargo_taker
+  waves:
+    - [{ npc: npc_raider, count: 2 }, { npc: npc_waylayer, count: 1 }, { npc: npc_blade_tooth, count: 3 }, { npc: npc_cargo_taker, count: 1 }]
+    - [{ npc: npc_cargo_taker, count: 2 }, { npc: npc_blade_tooth, count: 2 }]
+    - [{ npc: npc_cargo_taker, count: 1 }, { npc: npc_venom_tongue, count: 1 }, { npc: npc_blade_tooth, count: 2 }]
+
+- key: anomaly_unflagged_t3
+  group: unflagged
+  tier: 3
+  eliteNpc: npc_butcher
+  waves:
+    - [{ npc: npc_cargo_taker, count: 2 }, { npc: npc_venom_tongue, count: 1 }]
+    - [{ npc: npc_cargo_taker, count: 2 }, { npc: npc_venom_tongue, count: 1 }, { npc: npc_butcher, count: 2 }]
+    - [{ npc: npc_cargo_taker, count: 1 }, { npc: npc_venom_tongue, count: 1 }, { npc: npc_butcher, count: 2 }]
+    - [{ npc: npc_cargo_taker, count: 1 }, { npc: npc_venom_tongue, count: 1 }, { npc: npc_butcher, count: 3 }]
+
+- key: anomaly_unflagged_t4
+  group: unflagged
+  tier: 4
+  eliteNpc: npc_anvil
+  waves:
+    - [{ npc: npc_anvil, count: 2 }, { npc: npc_butcher, count: 1 }, { npc: npc_cargo_taker, count: 2 }]
+    - [{ npc: npc_anvil, count: 2 }, { npc: npc_butcher, count: 2 }, { npc: npc_venom_tongue, count: 2 }]
+    - [{ npc: npc_anvil, count: 2 }, { npc: npc_butcher, count: 2 }, { npc: npc_cargo_taker, count: 2 }, { npc: npc_venom_tongue, count: 1 }]
+    - [{ npc: npc_anvil, count: 2 }, { npc: npc_butcher, count: 2 }, { npc: npc_cargo_taker, count: 1 }, { npc: npc_venom_tongue, count: 2 }]
+
+- key: anomaly_unflagged_t5
+  group: unflagged
+  tier: 5
+  eliteNpc: npc_anvil
+  waves:
+    - [{ npc: npc_anvil, count: 3 }, { npc: npc_butcher, count: 2 }]
+    - [{ npc: npc_anvil, count: 3 }, { npc: npc_butcher, count: 2 }]
+    - [{ npc: npc_anvil, count: 3 }, { npc: npc_butcher, count: 2 }]
+    - [{ npc: npc_anvil, count: 3 }, { npc: npc_butcher, count: 2 }]
+    - [{ npc: npc_anvil, count: 4 }, { npc: npc_butcher, count: 2 }]

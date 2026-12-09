@@ -1,0 +1,4 @@
+# 探索与故事线的收藏物，物品基准价为暂定参考价。
+- { key: star_chart_intel, category: material, volume: 0.1, basePrice: 1000, icon: 星图残片 }
+- { key: story_fragment, category: material, volume: 0.01, basePrice: 500, icon: 寂灭档案页, tradable: false }
+- { key: appearance_collectible, category: material, volume: 0.1, basePrice: 5000, icon: 涂装 }

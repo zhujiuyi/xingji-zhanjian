@@ -1,6 +1,9 @@
-# 一级异常空间：约 6 护卫 + 4 驱逐，赏金合计约 0.8 万（《NPC 与任务清单》1.1）。
+# 一级异常空间：沿用原有 6 艘护卫和 4 艘驱逐，拆成三波，名义赏金 8,400。
 - key: anomaly_unflagged_t1
+  group: unflagged
   tier: 1
+  eliteNpc: npc_blade_tooth
   waves:
-    - [ { npc: npc_raider, count: 4 }, { npc: npc_waylayer, count: 2 } ]
-    - [ { npc: npc_blade_tooth, count: 4 } ]
+    - [{ npc: npc_raider, count: 3 }, { npc: npc_waylayer, count: 1 }]
+    - [{ npc: npc_raider, count: 1 }, { npc: npc_waylayer, count: 1 }, { npc: npc_blade_tooth, count: 1 }]
+    - [{ npc: npc_blade_tooth, count: 3 }]

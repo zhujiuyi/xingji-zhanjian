@@ -1,4 +1,5 @@
 import type { NpcBehavior } from '../config/types';
+import type { Vec3 } from '../math/vec3';
 
 /** ThreatQuery（560）：当前配置中的威胁单位。 */
 export interface ThreatQueryResult {
@@ -17,9 +18,9 @@ export interface ThreatDropView {
 
 export const THREAT_LOOT_RANGE_M = 2500;
 
-/** AnomalyQuery（570）：当前星系中尚未清理的公开异常空间。条目 id 是星系内站点编号。 */
+/** AnomalyQuery（570）：当前星系未清理的公共实例。停靠期间可能尚未加载信标。 */
 export interface AnomalyQueryResult {
-  sites: { id: number; systemId: number; name: string; tier: number }[];
+  sites: { id: number; systemId: number; name: string; tier: number; beaconId?: number; pos?: Vec3 }[];
 }
 
 /** WorldEventQuery（580）：已经开始且未完成的世界事件。stageEndsAt 为 UTC 毫秒。 */

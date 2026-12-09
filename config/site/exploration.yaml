@@ -4,7 +4,7 @@
 # 掉落按 3.3 的“主要产出”：数据站点 = 通用研究数据 + 推演芯片（稳健 / 精益 / 量产）；遗迹站点 = 未鉴定遗物（残损为主，
 # 四级起有完好，3.7 / 物品表注释）+ 遗迹零件 + 织星者合金碎片；战斗点首领 = 改进型装备、植入体（基础，四级站点出精制，2.2）、
 # 残损遗物。数量和权重暂定。
-# 星图情报、剧情碎片、外观收藏待对应物品接入；蓝图条目的 runs 为每份拷贝的制造次数。
+# 情报、档案碎片和外观收藏随容器奖励入库。蓝图条目的 runs 为每份拷贝的制造次数。
 # 稀有冰与裂隙气体随资源系统接入。守卫和首领的原住势力随 M7a 接入。
 
 # —— 数据站点（青段，破译模块 + 频谱解码；2～5 个容器，个别站点有少量守卫）——
@@ -18,7 +18,9 @@
     minigame: spectrum
     rolls: 2
     loot:
-      - { typeKey: research_data, weight: 97, quantity: { min: 1, max: 3 } }
+      - { typeKey: research_data, weight: 94, quantity: { min: 1, max: 3 } }
+      - { typeKey: story_fragment, weight: 2, quantity: { min: 1, max: 1 } }
+      - { typeKey: star_chart_intel, weight: 1, quantity: { min: 1, max: 1 } }
       - { typeKey: decryptor_stable, weight: 1, quantity: { min: 1, max: 1 } }
       - { typeKey: decryptor_lean, weight: 1, quantity: { min: 1, max: 1 } }
       - { typeKey: decryptor_mass, weight: 1, quantity: { min: 1, max: 1 } }
@@ -32,7 +34,9 @@
     minigame: spectrum
     rolls: 2
     loot:
-      - { typeKey: research_data, weight: 92, quantity: { min: 2, max: 6 } }
+      - { typeKey: research_data, weight: 89, quantity: { min: 2, max: 6 } }
+      - { typeKey: story_fragment, weight: 2, quantity: { min: 1, max: 1 } }
+      - { typeKey: star_chart_intel, weight: 1, quantity: { min: 1, max: 1 } }
       - { typeKey: afterburner_s_imp_bpo, runs: 2, weight: 2, quantity: { min: 1, max: 1 } }
       - { typeKey: decryptor_stable, weight: 2, quantity: { min: 1, max: 1 } }
       - { typeKey: decryptor_lean, weight: 2, quantity: { min: 1, max: 1 } }
@@ -47,7 +51,9 @@
     minigame: spectrum
     rolls: 3
     loot:
-      - { typeKey: research_data, weight: 84, quantity: { min: 4, max: 10 } }
+      - { typeKey: research_data, weight: 81, quantity: { min: 4, max: 10 } }
+      - { typeKey: story_fragment, weight: 2, quantity: { min: 1, max: 1 } }
+      - { typeKey: star_chart_intel, weight: 1, quantity: { min: 1, max: 1 } }
       - { typeKey: afterburner_s_imp_bpo, runs: 3, weight: 4, quantity: { min: 1, max: 1 } }
       - { typeKey: decryptor_stable, weight: 4, quantity: { min: 1, max: 1 } }
       - { typeKey: decryptor_lean, weight: 4, quantity: { min: 1, max: 1 } }
@@ -65,7 +71,9 @@
     minigame: spectrum
     rolls: 3
     loot:
-      - { typeKey: research_data, weight: 77, quantity: { min: 8, max: 20 } }
+      - { typeKey: research_data, weight: 74, quantity: { min: 8, max: 20 } }
+      - { typeKey: story_fragment, weight: 2, quantity: { min: 1, max: 1 } }
+      - { typeKey: star_chart_intel, weight: 1, quantity: { min: 1, max: 1 } }
       - { typeKey: afterburner_s_imp_bpo, runs: 3, weight: 4, quantity: { min: 1, max: 1 } }
       - { typeKey: afterburner_s_adv_bpo, runs: 1, weight: 1, quantity: { min: 1, max: 1 } }
       - { typeKey: decryptor_stable, weight: 6, quantity: { min: 1, max: 2 } }
@@ -86,7 +94,9 @@
     minigame: circuit
     rolls: 2
     loot:
-      - { typeKey: relic_parts, weight: 60, quantity: { min: 1, max: 2 } }
+      - { typeKey: relic_parts, weight: 57, quantity: { min: 1, max: 2 } }
+      - { typeKey: story_fragment, weight: 2, quantity: { min: 1, max: 1 } }
+      - { typeKey: appearance_collectible, weight: 1, quantity: { min: 1, max: 1 } }
       - { typeKey: weaver_alloy_shard, weight: 35, quantity: { min: 1, max: 1 } }
       - { typeKey: relic_damaged, weight: 5, quantity: { min: 1, max: 1 } }
 - key: relic_t2
@@ -99,7 +109,9 @@
     minigame: circuit
     rolls: 2
     loot:
-      - { typeKey: relic_parts, weight: 55, quantity: { min: 1, max: 3 } }
+      - { typeKey: relic_parts, weight: 52, quantity: { min: 1, max: 3 } }
+      - { typeKey: story_fragment, weight: 2, quantity: { min: 1, max: 1 } }
+      - { typeKey: appearance_collectible, weight: 1, quantity: { min: 1, max: 1 } }
       - { typeKey: weaver_alloy_shard, weight: 35, quantity: { min: 1, max: 2 } }
       - { typeKey: relic_damaged, weight: 10, quantity: { min: 1, max: 1 } }
 - key: relic_t3
@@ -112,7 +124,9 @@
     minigame: circuit
     rolls: 3
     loot:
-      - { typeKey: relic_parts, weight: 50, quantity: { min: 2, max: 5 } }
+      - { typeKey: relic_parts, weight: 47, quantity: { min: 2, max: 5 } }
+      - { typeKey: story_fragment, weight: 2, quantity: { min: 1, max: 1 } }
+      - { typeKey: appearance_collectible, weight: 1, quantity: { min: 1, max: 1 } }
       - { typeKey: weaver_alloy_shard, weight: 35, quantity: { min: 1, max: 3 } }
       - { typeKey: relic_damaged, weight: 15, quantity: { min: 1, max: 1 } }
   guardChance: 0.3
@@ -128,7 +142,9 @@
     minigame: circuit
     rolls: 3
     loot:
-      - { typeKey: relic_parts, weight: 45, quantity: { min: 3, max: 8 } }
+      - { typeKey: relic_parts, weight: 42, quantity: { min: 3, max: 8 } }
+      - { typeKey: story_fragment, weight: 2, quantity: { min: 1, max: 1 } }
+      - { typeKey: appearance_collectible, weight: 1, quantity: { min: 1, max: 1 } }
       - { typeKey: weaver_alloy_shard, weight: 30, quantity: { min: 2, max: 5 } }
       - { typeKey: relic_damaged, weight: 20, quantity: { min: 1, max: 1 } }
       - { typeKey: relic_intact, weight: 5, quantity: { min: 1, max: 1 } }

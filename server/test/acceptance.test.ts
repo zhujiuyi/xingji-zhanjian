@@ -4,6 +4,7 @@ import { lifengLayout } from '@xj/shared/world/systemLayout';
 
 const LIFENG = lifengLayout();
 import { STEP_BUDGET_MS } from '../src/game';
+import { isLocked } from '../src/space/targeting';
 import { makeSystem, offset, pack, seededRng, spawnPlayer } from './helpers';
 
 describe('M0 验收', () => {
@@ -43,10 +44,12 @@ describe('M0 验收', () => {
     const sys = makeSystem(seededRng(11));
     const anomaly = LIFENG.anomalies[0].pos;
     sys.sites.spawnSite(sys, 'anomaly_unflagged_t1', anomaly);
-    // 长戟带跃迁扰断器和两个僚舰中队，从 30 km 外接近。
+    // 长戟和两个中队从 30 km 外接近，四个主动槽用于同时牵制本波敌人。
     const fit = pack.fittings.fit_longji_std;
     const me = sys.spawnShip({
-      shipType: fit.shipType, modules: [...fit.modules, 'warp_disruptor'], owner: 1, side: 'player', isPlayerShip: true,
+      shipType: fit.shipType,
+      modules: [...fit.modules.filter((key) => key !== 'afterburner_m'), ...Array<string>(4).fill('warp_disruptor')],
+      owner: 1, side: 'player', isPlayerShip: true,
       pos: { x: anomaly.x - 30_000, y: anomaly.y, z: anomaly.z },
     });
     for (const [fit, count, name] of [
@@ -69,14 +72,18 @@ describe('M0 验收', () => {
     for (let i = 0; i < 900 && !cleared; i++) {
       // 玩家锁敌并阻止撤退，再和僚舰集火。
       const enemies = sys.ships().filter((s) => s.side === 'unflagged').sort((a, b) => dist(a.pos, me.pos) - dist(b.pos, me.pos));
-      const t = enemies[0];
-      if (t && !me.locks.some((l) => l.targetId === t.id)) sys.lock(me.id, t.id);
+      for (const enemy of enemies) if (!me.locks.some((lock) => lock.targetId === enemy.id)) sys.lock(me.id, enemy.id);
+      const disruptors = me.modules.filter((module) => module.type.family === 'warpDisruptor');
+      const disrupted = new Set(disruptors.filter((module) => module.active).map((module) => module.targetId));
+      for (const module of disruptors) {
+        if (module.active) continue;
+        const target = enemies.find((enemy) => isLocked(sys, me, enemy.id) && !disrupted.has(enemy.id));
+        if (target && sys.activateModule(me.id, module.slot, target.id) === null) disrupted.add(target.id);
+      }
       if (me.activeTarget != null) {
-        for (const m of me.modules) {
-          if (!m.active && (m.type.slotType === 'weapon' || m.type.family === 'warpDisruptor')) sys.activateModule(me.id, m.slot);
-        }
+        for (const m of me.modules) if (!m.active && m.type.slotType === 'weapon') sys.activateModule(me.id, m.slot);
         if (i % 10 === 0) sys.ai.quickOrder(sys, 1, 'focusMyTarget');
-        if (me.cmd.kind !== 'orbit') sys.issueMove(me.id, { kind: 'orbit', target: me.activeTarget, radius: 5_000 });
+        if (me.cmd.kind !== 'orbit' || me.cmd.target !== me.activeTarget) sys.issueMove(me.id, { kind: 'orbit', target: me.activeTarget, radius: 5_000 });
       }
       const r = sys.step(1);
       heldEscape ||= enemies.some((enemy) => enemy.cmd.kind === 'warp' && (enemy.scrambled?.until ?? 0) > sys.time);

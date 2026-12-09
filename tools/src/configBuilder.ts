@@ -33,6 +33,7 @@ import { readColonyConfig } from './config/colony';
 import { readNpcWorldConfig } from './config/npcWorld';
 import { readNationWarConfig, readWarRecipes } from './config/nationWar';
 import { validateThreats } from './config/threat';
+import { readAnomalyConfig } from './config/anomaly';
 
 /** 物品体积（《经济与产业设计》7.1）：小 / 中型模块 5 / 10 m³，通用模块规格没写，取 5 m³；打包舰船按舰级。 */
 export const MODULE_VOLUME = { S: 5, M: 10, U: 5, L: 25, XL: 1_000, XXL: 10_000 } as const;
@@ -390,15 +391,6 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     if (cpu > ship.attributes.cpu) throw new ConfigError(file, fit.key, `CPU ${cpu} 超过上限 ${ship.attributes.cpu}`);
     if (power > ship.attributes.power) throw new ConfigError(file, fit.key, `能源 ${power} 超过上限 ${ship.attributes.power}`);
   }
-  for (const site of Object.values(sites)) {
-    for (const wave of site.waves) {
-      for (const e of wave) {
-        if (!npcs[e.npc]) {
-          throw new ConfigError(fileOf(siteRows, site.key), site.key, `引用了不存在的 npcType “${e.npc}”`);
-        }
-      }
-    }
-  }
   // 模型文件校验
   if (opts.assetDir) {
     for (const st of Object.values(stations)) {
@@ -537,6 +529,7 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   // ⑧ 战争物品（占领装置、标准弹药箱）的配方和配方蓝图（M6 任务 2，tools/src/config/nationWar.ts；NPC 商人表引用蓝图，所以放在它前面）
   readWarRecipes(configDir, { items, itemFile, recipes, names, skills, economy });
   validateThreats({ npcs, fittings, ships, modules, items, economy }, (key) => fileOf(npcRows, key), opts.assetDir);
+  const anomaly = readAnomalyConfig(configDir, { npcs, sites, training }, (key) => fileOf(siteRows, key));
 
   // —— NPC 商人表（工程决定 15）：经营方向由类别决定（矿石只收购，其余可买可卖；蓝图只挂卖档由任务 7 处理）——
   const npcMarket: Record<string, NpcMarketEntry> = {};
@@ -615,6 +608,7 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     fittings,
     npcs,
     sites,
+    anomaly,
     items,
     stations,
     names,

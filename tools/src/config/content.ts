@@ -154,7 +154,7 @@ export function loadM4Raw(configDir: string): M4Raw {
     shop: readArray(configDir, 'factionShop/shop.yaml'),
     shopRules: readObject(configDir, 'factionShop/rules.yaml'),
     storylines: readDirArrays(configDir, 'storyline'),
-    sites: readArray(configDir, 'site/exploration.yaml'),
+    sites: readDirArrays(configDir, 'site'),
     signals: readObject(configDir, 'signal/constants.yaml'),
     corp: readObject(configDir, 'corp/constants.yaml'),
   };
@@ -1000,7 +1000,7 @@ function checkSites(rows: Row<ExplorationSiteTemplate>[], ctx: M4Context, signal
     if (out[key]) c.fail(key, 'key 重复');
     c.keys(key, s, ['key', 'kind', 'tier', 'band', 'names'], ['containers', 'guards', 'guardChance', 'resources', 'boss']);
     const kind = c.oneOf(`${key}.kind`, s.kind, ['data', 'relic', 'resource', 'combat', 'riftEntry'] as const);
-    c.int(`${key}.tier`, s.tier, 1, n);
+    c.int(`${key}.tier`, s.tier, 1, s.kind === 'combat' ? Math.max(5, n) : n);
     if (s.band !== SITE_BAND[kind]) c.fail(`${key}.band`, `${kind} 站点的频段必须是 ${SITE_BAND[kind]}（3.2）`);
     c.strs(`${key}.names`, s.names);
     if (kind === 'data' || kind === 'relic') {

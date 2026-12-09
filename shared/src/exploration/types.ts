@@ -9,6 +9,8 @@
  * 位置单位 m（星系坐标），探针半径单位 AU（1 AU = formulas/motion 的 AU）。字段只追加不改名。
  */
 import type { Vec3 } from '../math/vec3';
+import type { ArchiveView } from './archive';
+import type { AnomalyQueryResult } from '../pve/types';
 
 /** 频段（3.2）：赤 战斗点、青 数据、金 遗迹、绿 资源点、紫 裂隙入口 / 漂移出口 */
 export type SignalBand = 'red' | 'cyan' | 'gold' | 'green' | 'purple';
@@ -109,6 +111,7 @@ export interface ScanProbesResult {
 /** SignalsQuery：本星系我已知的信号和我的探针 */
 export interface SignalsView {
   systemId: number;
+  anomalies?: AnomalyQueryResult['sites'];
   signals: SignalView[];
   probes: ProbeView[];
   /** 本星系里我能看到的探索站点（已定位并有人进入过的） */
@@ -130,6 +133,8 @@ export interface ContainerView {
 export interface SiteView {
   id: number;
   signalId: number;
+  /** 当前已加载的站点信标，可作为正常跃迁指令的目标。 */
+  beaconId?: number;
   kind: SiteKind;
   tier: number;
   name: string;
@@ -137,6 +142,23 @@ export interface SiteView {
   pos: Vec3;
   containers: ContainerView[];
   expiresAt: number;
+}
+
+export interface TrackingClueView {
+  signalId: number;
+  systemId: number;
+  sourceSystemId: number;
+  name: string;
+  tier: number;
+  depth: number;
+  pos: Vec3;
+  expiresAt: number;
+  beaconId?: number;
+}
+
+export interface ExplorationIntel {
+  clues: TrackingClueView[];
+  archive: ArchiveView;
 }
 
 /** 小游戏 */
@@ -211,6 +233,7 @@ export interface MinigameQuitPayload {
 
 /** SignalUpdate 推送：探针扫描结果、信号出现 / 消失、探针过期 */
 export interface SignalUpdatePayload {
+  anomalies?: AnomalyQueryResult['sites'];
   systemId: number;
   signals?: SignalView[];
   /** 消失的信号编号 */

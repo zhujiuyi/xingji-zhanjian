@@ -18,8 +18,8 @@ describe('M7a PvE 骨架', () => {
       client = await TestClient.connect(g.port, actor.email, actor.password);
       await client.waitFor((f) => f.type === MsgType.Welcome);
       const sysId = g.game.sessions.get(actor.characterId)!.systemId;
-      const sys = g.game.universe.activate(sysId);
-      sys.sites.spawnSite(sys, 'anomaly_unflagged_t1', { x: 30000, y: 0, z: 0 });
+      expect((await client.request(MsgType.Undock)).type).toBe(MsgType.Ok);
+      const sys = g.game.universe.systems.get(sysId)!;
       const now = g.game.now();
       const [event] = await g.db.query<{ id: number }>(
         `insert into world_event (kind,stage,system_ids,starts_at,stage_ends_at) values ('awakening','signal',$1,$2,$3) returning id`,
@@ -40,7 +40,9 @@ describe('M7a PvE 骨架', () => {
         return frame.payload;
       };
       expect(await request(MsgType.ThreatQuery)).toMatchObject({ units: expect.arrayContaining([expect.objectContaining({ key: 'npc_raider' })]) });
-      expect(await request(MsgType.AnomalyQuery)).toMatchObject({ sites: expect.arrayContaining([expect.objectContaining({ systemId: sysId, tier: 1 })]) });
+      const { sites } = await request(MsgType.AnomalyQuery) as { sites: { beaconId: number; systemId: number; tier: number }[] };
+      expect(sites).toEqual(expect.arrayContaining([expect.objectContaining({ systemId: sysId, tier: 1, beaconId: expect.any(Number) })]));
+      for (const site of sites) expect(sys.get(site.beaconId)?.kind).toBe('beacon');
       expect(await request(MsgType.WorldEventQuery)).toMatchObject({ events: expect.arrayContaining([{ id: event.id, kind: 'awakening', stage: 'signal', systemIds: [sysId], stageEndsAt: now + 60000 }]) });
       expect(await request(MsgType.RaidQuery)).toMatchObject({ instances: [{ id: raid.id, templateKey: 'silent_foundry', systemId: sysId, stage: 1, status: 'active' }] });
     } finally {

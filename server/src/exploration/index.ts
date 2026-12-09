@@ -23,6 +23,7 @@ const reply = <T>(r: Fail | T): Reply =>
  */
 export function register(game: GameServer): void {
   const s = new ExplorationService(game);
+  game.scheduler.every('signalRegionRefill', 60000, () => s.refillDue(game.now()));
   mods.set(game, s);
   const id = (ss: { characterId: number }) => ss.characterId;
   game.registerHandler(MsgType.ScanSystem, async (ss) => reply(await s.scanSystem(id(ss))));
@@ -32,6 +33,7 @@ export function register(game: GameServer): void {
   game.registerHandler(MsgType.ScanProbes, async (ss, p) => reply(await s.scanProbes(id(ss), (p as unknown as ScanProbesPayload)?.band ?? 'wide')));
   game.registerHandler(MsgType.ProbeRecall, async (ss) => reply(s.recallProbes(id(ss))));
   game.registerHandler(MsgType.SignalsQuery, async (ss) => reply(await s.signalsView(id(ss))), { readOnly: true });
+  game.registerHandler(MsgType.ExplorationIntelQuery, async (ss) => reply(await s.intel(id(ss))), { readOnly: true });
   game.registerHandler(MsgType.MinigameStart, async (ss, p) => {
     const m = p as { siteId?: number; containerId?: number };
     return reply(await s.startMinigame(id(ss), Number(m?.siteId), Number(m?.containerId)));

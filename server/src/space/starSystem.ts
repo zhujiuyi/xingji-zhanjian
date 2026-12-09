@@ -20,6 +20,7 @@ import type { SecurityBand } from '@xj/shared/world/starMap';
 import * as targeting from './targeting';
 import * as modulesApi from './modules';
 import type { AiHooks } from './hooks';
+import type { AnomalyProgress, AnomalyUnitIdentity } from './anomalyProgress';
 import { NpcAi } from '../ai/npcAi';
 import { SiteManager } from './site';
 import { StructureSim, structureInfo } from './structures';
@@ -88,6 +89,7 @@ export interface KillRecord {
     explorationBoss: boolean;
     bounties: { charId: number; amount: number }[];
     rewardMultiplier: number;
+    anomaly?: AnomalyUnitIdentity;
   };
 }
 
@@ -119,6 +121,7 @@ export interface StepResult {
   harvests: HarvestEvent[];
   /** 本步击毁的舰船及其攻击方（M2） */
   kills: KillRecord[];
+  anomalyProgress: AnomalyProgress[];
   durationMs: number;
 }
 
@@ -138,6 +141,7 @@ export class StarSystem {
   /** 本步的采矿产出、击毁记录（step 结束时取走） */
   readonly harvests: HarvestEvent[] = [];
   readonly kills: KillRecord[] = [];
+  readonly anomalyProgress: AnomalyProgress[] = [];
   readonly combat: CombatContext;
   /** NPC AI、异常空间等挂在这里，每步调用（任务 7、8） */
   readonly hooks: AiHooks[] = [];
@@ -484,6 +488,7 @@ export class StarSystem {
       transits: this.transits.splice(0),
       harvests: this.harvests.splice(0),
       kills: this.kills.splice(0),
+      anomalyProgress: this.anomalyProgress.splice(0),
       spawned,
       despawned: this.despawnedIds.splice(0),
       durationMs: 0,

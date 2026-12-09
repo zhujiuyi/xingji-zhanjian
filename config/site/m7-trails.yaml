@@ -1,0 +1,40 @@
+# 五级隐藏战斗点只通过追踪线索或裂隙进入；常规星系仍按区域档位刷新。
+- key: trail_ash_t5
+  kind: combat
+  tier: 5
+  band: red
+  names: [灰烬舰队锚地]
+  guards:
+    - [{ npc: npc_ash_waylayer, count: 3 }, { npc: npc_ash_venom_tongue, count: 1 }]
+    - [{ npc: npc_ash_butcher, count: 2 }, { npc: npc_anvil, count: 1 }]
+    - [{ npc: npc_ash_butcher_elite, count: 1 }, { npc: npc_anvil, count: 2 }]
+  boss:
+    npc: npc_ember_deacon
+    clueChance: 0
+    loot: [{ typeKey: rapid_gun_m_adv_bpo, weight: 1, quantity: { min: 1, max: 1 }, runs: 2 }]
+- key: trail_keeper_t5
+  kind: combat
+  tier: 5
+  band: red
+  names: [深层遗迹门廊]
+  guards:
+    - [{ npc: npc_keeper_sentry, count: 4 }, { npc: npc_keeper_mender, count: 1 }]
+    - [{ npc: npc_keeper_gatekeeper, count: 3 }, { npc: npc_keeper_inscriber, count: 2 }]
+    - [{ npc: npc_keeper_pillar, count: 2 }, { npc: npc_keeper_mender, count: 2 }]
+  boss:
+    npc: npc_keeper_ruin_guardian
+    clueChance: 0
+    loot: [{ typeKey: relic_pristine, weight: 1, quantity: { min: 1, max: 1 } }]
+- key: trail_swarm_t5
+  kind: combat
+  tier: 5
+  band: red
+  names: [荒巢游猎群巢室]
+  guards:
+    - [{ npc: npc_swarm_bonegnawer, count: 5 }, { npc: npc_swarm_carapace, count: 2 }]
+    - [{ npc: npc_swarm_acidspitter, count: 3 }, { npc: npc_swarm_hive_guard, count: 1 }]
+    - [{ npc: npc_swarm_hive_guard, count: 2 }, { npc: npc_swarm_acidspitter, count: 2 }]
+  boss:
+    npc: npc_swarm_splitjaw
+    clueChance: 0
+    loot: [{ typeKey: appearance_collectible, weight: 1, quantity: { min: 1, max: 1 } }]

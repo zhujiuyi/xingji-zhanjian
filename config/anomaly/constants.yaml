@@ -1,0 +1,30 @@
+# 《成长探索与 PvE 设计》4.1、4.2、4.5。刷新时刻从清完开始计时。
+waveDelayS: 5
+despawnDelayS: 600
+respawnDelayS: { min: 600, max: 1800 }
+eliteChance: 0.10
+clueChance: 0.05
+
+countByBand:
+  high: { min: 1, max: 2 }
+  low: { min: 2, max: 4 }
+  'null': { min: 3, max: 6 }
+
+# 分别按区域的等级、族群权重挑选模板。实际安全档只决定数量。
+distribution:
+  newbie: { tiers: { 1: 1 }, groups: { unflagged: 1 } }
+  core: { tiers: { 1: 70, 2: 30 }, groups: { unflagged: 1 } }
+  wanxiang: { tiers: { 1: 70, 2: 30 }, groups: { unflagged: 1 } }
+  fief: { tiers: { 2: 65, 3: 35 }, groups: { unflagged: 80, keeper: 10, swarm: 10 } }
+  nearWild: { tiers: { 3: 60, 4: 40 }, groups: { unflagged: 40, keeper: 30, swarm: 30 } }
+  deepWild: { tiers: { 4: 55, 5: 45 }, groups: { unflagged: 10, keeper: 45, swarm: 45 } }
+swarmQuadrantWeightMultiplier: 1.5
+keeperRelicWeightMultiplier: 1.5
+
+# 训练点沿用 skill/training.yaml 的 sources.anomaly.perTier。赏金按普通波次各船合计。
+rewardsByTier:
+  - { nominalBounty: 8400, contribution: 5 }
+  - { nominalBounty: 40200, contribution: 15 }
+  - { nominalBounty: 200000, contribution: 40 }
+  - { nominalBounty: 600000, contribution: 80 }
+  - { nominalBounty: 2000000, contribution: 150 }

@@ -11,14 +11,13 @@ describe('anomaly site', () => {
     const id = sys.sites.spawnSite(sys, 'anomaly_unflagged_t1', offset(0));
     run(sys, 1);
     expect(sys.sites.list().find((s) => s.id === id)?.wave).toBe(1);
-    expect(sys.ships().filter((s) => s.side === 'unflagged')).toHaveLength(6);
+    expect(sys.ships().filter((s) => s.side === 'unflagged')).toHaveLength(4);
     for (const s of sys.ships().filter((x) => x.side === 'unflagged')) dealDamage(sys, me, me.id, s, lethalDamage, new Set());
     run(sys, 2);
     expect(sys.ships().filter((s) => s.side === 'unflagged')).toHaveLength(0);
     run(sys, 6);
     const wave2 = sys.ships().filter((s) => s.side === 'unflagged');
-    expect(wave2).toHaveLength(4);
-    expect(wave2.every((s) => s.npcKey === 'npc_blade_tooth')).toBe(true);
+    expect(wave2.map((ship) => ship.npcKey).sort()).toEqual(['npc_blade_tooth', 'npc_raider', 'npc_waylayer']);
   });
 
   it('clearing site credits 8400 bounty', () => {

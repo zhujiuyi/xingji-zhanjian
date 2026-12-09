@@ -39,6 +39,7 @@ import type { ShipEntity } from './space/entity';
 import { DEFAULT_KEEP_RANGE, DEFAULT_ORBIT } from './space/movement';
 import type { StarSystem, StepResult, TransitEvent } from './space/starSystem';
 import { threatOf } from './threat/index';
+import { anomalyOf } from './anomaly/index';
 import { maxLocksOf } from './space/targeting';
 import { Autopilot } from './universe/autopilot';
 import { LingerManager } from './universe/linger';
@@ -709,6 +710,7 @@ export class GameServer {
   /** 处理一个星系的步结果：赏金入账、座舰被毁、过境事件；采矿产出交给 harvest 事件（不等写库，不阻塞模拟步）。 */
   private async afterStep(systemId: number, step: StepResult): Promise<void> {
     await threatOf(this).settle(systemId, step.kills);
+    await anomalyOf(this).settle(step.anomalyProgress);
     for (const e of step.combat) {
       if (e.kind === 'bounty' && e.victimId == null) await this.creditBounty(e.shipId, e.amount);
       if (e.kind === 'explode') {

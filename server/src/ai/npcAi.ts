@@ -108,7 +108,7 @@ export class NpcAi implements AiHooks {
       npcKey?: string;
       visual?: string;
       privateTo?: number;
-      threat?: () => ThreatState;
+      threat?: (index: number) => ThreatState;
       bounty?: number;
       skillLevel?: number;
       crewGrade?: string;
@@ -150,7 +150,7 @@ export class NpcAi implements AiHooks {
         npcKey: o.npcKey ?? null,
         visual: o.visual,
         privateTo: o.privateTo,
-        threat: o.threat?.(),
+        threat: o.threat?.(i),
         name: o.threat ? o.name : undefined,
         bounty: o.bounty ?? 0,
         squadronId: id,

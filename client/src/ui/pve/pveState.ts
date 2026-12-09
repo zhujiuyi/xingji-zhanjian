@@ -36,6 +36,7 @@ export type PveTab = keyof typeof PVE_TABS;
 export interface PveRow {
   key: string | number;
   cells: string[];
+  beaconId?: number;
 }
 
 const names = loadConfigPack().names;
@@ -67,6 +68,7 @@ export async function loadPveRows(tab: PveTab, request: Connection['request']): 
       return (result.payload as AnomalyQueryResult).sites.map((site) => ({
         key: site.id,
         cells: [site.name, systemName(site.systemId), `${site.tier} 级`],
+        ...(site.beaconId == null ? {} : { beaconId: site.beaconId }),
       }));
     case 'worldEvent':
       return (result.payload as WorldEventQueryResult).events.map((event) => ({

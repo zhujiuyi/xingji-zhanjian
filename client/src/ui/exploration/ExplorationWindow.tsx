@@ -10,6 +10,7 @@ import { world } from '../../state/world';
 import { Window } from '../Window';
 import { directionalPayload, moveProbesTo, refreshSignals, scaleProbesTo, signalCenter, useExploration } from './explorationState';
 import './exploration.css';
+import { ExplorationIntelPane } from './ExplorationIntelPane';
 
 const pack = loadConfigPack();
 const DIR_ANGLES = [5, 15, 30, 60, 90, 180, 360];
@@ -41,7 +42,9 @@ export function ExplorationWindow() {
   const v = useExploration((s) => s.view);
   const setV = (f: SignalsView | null | ((cur: SignalsView | null) => SignalsView | null)) =>
     useExploration.setState((s) => ({ view: typeof f === 'function' ? f(s.view) : f }));
-  useEffect(() => void refreshSignals(), []);
+  const systemId = useUi((s) => s.location?.systemId);
+  const stationId = useUi((s) => s.location?.stationId);
+  useEffect(() => void refreshSignals(), [systemId, stationId]);
   const [radius, setRadius] = useState(8);
   const [formation, setFormation] = useState<ProbeFormation>('cross');
   const [band, setBand] = useState<'wide' | SignalBand>('wide');
@@ -63,6 +66,11 @@ export function ExplorationWindow() {
   return (
     <Window id="exploration-m4" title="探索" def={{ x: 240, y: 100, w: 520, h: 600 }} extra={<button onClick={() => toggleWindowKey('exploration')}>×</button>}>
       <div className="ex">
+        <ExplorationIntelPane />
+        {(v?.anomalies ?? []).map((a) => <div className="row" key={a.id}>
+          <b>{a.name}</b><span>{a.tier} 级公开异常空间</span>
+          {a.beaconId != null && <button onClick={() => void act.warpTo(a.beaconId!, 0)}>跃迁至异常空间</button>}
+        </div>)}
         <div className="row">
           <button className="primary" onClick={() => void act.req(MsgType.ScanSystem, {})}>
             全向扫描
@@ -121,6 +129,7 @@ export function ExplorationWindow() {
         {(v?.sites ?? []).map((site) => (
           <div key={site.id} className="ex-site">
             <b>{site.name}</b> <span className="dim">{KIND_NAME[site.kind]} · {site.tier} 级</span>
+            {site.beaconId != null && <button onClick={() => void act.warpTo(site.beaconId!, 0)}>跃迁至站点</button>}
             {site.containers.map((c) => (
               <div key={c.id} className="row">
                 {c.name} · {{ sealed: '未打开', open: '已打开', locked: '锁定中', destroyed: '已损毁' }[c.state]}

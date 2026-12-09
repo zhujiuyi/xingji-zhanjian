@@ -26,6 +26,8 @@ export type ModuleLoader = (shipId: number) => string[];
  * 所有星系共用一个宇宙时钟；实体编号全局唯一（玩家舰船 = 数据库编号，其余从 1e12 起）。
  */
 export class Universe {
+  /** 公共异常由持久化模块在星系激活时挂入。 */
+  populateAnomalies?: (sys: StarSystem) => void;
   time = 0;
   readonly systems = new Map<number, StarSystem>();
   readonly ids = new IdAllocator(1e12);
@@ -61,7 +63,7 @@ export class Universe {
       ids: this.ids,
       rewardBand: () => this.rewardBandOf?.(systemId) ?? layout.band,
     });
-    for (const a of layout.anomalies) sys.sites.spawnSite(sys, 'anomaly_unflagged_t1', a.pos);
+    this.populateAnomalies?.(sys);
     populateAsteroids(sys, this.map, this.pack, this.minedOf, false);
     this.systems.set(systemId, sys);
     this.lastOccupied.set(systemId, this.time);
