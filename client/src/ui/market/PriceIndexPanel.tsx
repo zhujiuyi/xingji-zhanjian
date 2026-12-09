@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
+import { loadConfigPack } from '@xj/shared/config/pack';
 import type { PriceIndexQueryResult } from '@xj/shared/npcEconomy/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
+
+const pack = loadConfigPack();
 
 /** 折线的点（SVG 坐标）：x 按时间、y 按指数（上下各留 2 的余量，至少覆盖 90～110） */
 export function indexPolyline(points: { at: number; value: number }[], w: number, h: number): string {
@@ -56,7 +59,7 @@ export function PriceIndexPanel({ regionId }: { regionId: number | null }) {
       )}
       {r && (
         <div className="dim" style={{ marginTop: 6 }}>
-          篮子：{Object.keys(r.basket).join('、')}
+          篮子：{Object.keys(r.basket).map((k) => pack.names[k] ?? k).join('、')}
         </div>
       )}
     </div>
