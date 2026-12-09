@@ -85,7 +85,8 @@ describe('M6 NPC 势力军队（任务 16）', () => {
     const [row] = await db.query<{ target: string; count: number }>(`select target, count from npc_replenish order by id limit 1`);
     const pid = Number(row.target.split(':')[1]);
     const before = (await garrisonOf(db, pid))!.strength;
-    // 物资库拿不到：补不了，需求留着
+    // 物资库拿不到（库存为 0）：补不了，需求留着
+    A().hooks.takeFromDepot = async () => 0;
     expect(await A().replenish()).toBe(0);
     expect((await garrisonOf(db, pid))!.strength).toBe(before);
     // 物资库有货：补回到目标，需求清掉

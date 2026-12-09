@@ -225,6 +225,33 @@ describe('M3 压测', () => {
     }
   }, 120_000);
 
+  it('npc economy hourly under budget', async () => {
+    const { openDb } = await import('../src/db/db');
+    const { GameServer } = await import('../src/game');
+    const { npcEconomyOf } = await import('../src/npcEconomy/index');
+    const { seededRng } = await import('./helpers');
+    let clock = Date.UTC(2026, 11, 16, 12, 0, 0);
+    const db = await openDb({ kind: 'pglite', dataDir: null });
+    const game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(9), log: () => {}, now: () => clock });
+    await game.start();
+    try {
+      const E = npcEconomyOf(game);
+      await E.ensureInitialized();
+      let worst = 0;
+      for (let i = 0; i < 3; i++) {
+        clock += 3_600_000;
+        const t0 = performance.now();
+        expect(await E.settle(clock)).toBe(1);
+        worst = Math.max(worst, performance.now() - t0);
+      }
+      console.log(`NPC 经济压测：${E.depots().length} 个物资库，每小时结算最长 ${worst.toFixed(1)} ms`);
+      expect(worst).toBeLessThan(1_500);
+    } finally {
+      await game.shutdown();
+      await db.close();
+    }
+  }, 120_000);
+
   it('numeric battles 50 concurrent under budget', async () => {
     const { openDb } = await import('../src/db/db');
     const { GameServer } = await import('../src/game');
