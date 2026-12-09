@@ -7,6 +7,8 @@ import type {
   AmnestyRespondRequest,
   ConscriptionQueryRequest,
   ConscriptionRespondRequest,
+  TaskBoardJoinRequest,
+  TaskBoardQueryRequest,
   CorpWarActionRequest,
   DiplomacyActionRequest,
   DiplomacyQueryRequest,
@@ -21,6 +23,7 @@ import type { Queryable } from '../db/db';
 import type { GameServer, Reply } from '../game';
 import { controlOf } from '../territory/control';
 import { ConscriptionService } from './conscription';
+import { TaskBoardService, TASK_BOARD_SCAN_MS } from './taskBoard';
 import { CorpWarService } from './corpWar';
 import { DiplomacyService } from './diplomacy';
 import { TreatyService } from './treaty';
@@ -47,6 +50,8 @@ export interface WarModule {
   corpWar: CorpWarService;
   /** 征召（任务 19） */
   conscription: ConscriptionService;
+  /** 势力任务板与战争贡献（任务 20） */
+  taskBoard: TaskBoardService;
 
   // —— 同步判定（任务 7、11） ——
   /** 两方是否交战（准备期已过；含附庸势力随宗主参战）。WarPartyKey = NPC 势力 key / `pf:<编号>` / `corp:<编号>` */
@@ -123,6 +128,7 @@ export function register(game: GameServer): void {
   const treaty = new TreatyService(game, state, diplomacy);
   const corpWar = new CorpWarService(game, state, diplomacy);
   const conscription = new ConscriptionService(game);
+  const taskBoard = new TaskBoardService(game);
   let graph: Map<number, number[]> | null = null;
 
   const mod: WarModule = {
@@ -131,6 +137,7 @@ export function register(game: GameServer): void {
     treaty,
     corpWar,
     conscription,
+    taskBoard,
     atWar: (a, b, now) => state.atWar(a, b, now),
     isHostile: (a, b, now) => state.isHostile(a, b, now),
     isHostileParties: (as, bs, now) => state.isHostileParties(as, bs, now),
@@ -228,6 +235,13 @@ export function register(game: GameServer): void {
   game.registerHandler(MsgType.ConscriptionQuery, async (ss, p) => reply(await conscription.query(ss.characterId, !!(p as ConscriptionQueryRequest | undefined)?.history)), { readOnly: true });
   game.scheduler.every('conscriptionScan', 60_000, async (at) => {
     await conscription.scan(at);
+  });
+  // —— 势力任务板与战争贡献（任务 20） ——
+  game.registerHandler(MsgType.TaskBoardQuery, async (ss, p) => reply(await taskBoard.query(ss.characterId, (p ?? {}) as TaskBoardQueryRequest)), { readOnly: true });
+  game.registerHandler(MsgType.TaskBoardJoin, async (ss, p) => reply(await taskBoard.join(ss.characterId, (p ?? {}) as unknown as TaskBoardJoinRequest)));
+  game.events.on('battleEnded', (e) => void taskBoard.onBattleEnded(e));
+  game.scheduler.every('taskBoardGenerate', TASK_BOARD_SCAN_MS, async (at) => {
+    await taskBoard.generate(at);
   });
 
   // —— 计分监听（提交后的事件；监听幂等：同一来源每场战争只计一次） ——

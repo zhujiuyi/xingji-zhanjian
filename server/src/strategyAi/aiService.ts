@@ -391,6 +391,8 @@ export class StrategyAiService {
     if (front != null) {
       const st = await R.stateOf(this.game.db, f);
       await warOf(this.game).conscription.issue({ issuer: f, reason: 'borderCampaign', musterSystemId: front, fullWar: st?.full_war_since != null, regionIds: [this.map.systems[front].regionId] });
+      const bc = this.cfg.borderCampaign;
+      await warOf(this.game).taskBoard.openCampaign(f, rival, front, now, Math.round((bc.durationH.min + (bc.durationH.max - bc.durationH.min) * seededRand(f, rival, this.round, 'dur')) * HOUR_MS));
     }
     await this.game.db.tx(async (q) => {
       await this.log(q, f, 'campaign', `对${FACTION_NAME[rival]}的边境战役${win ? '获胜' : '失利'}${flipped != null ? `，夺得星球 #${flipped}` : ''}`, { rival, win, streak, flipped });

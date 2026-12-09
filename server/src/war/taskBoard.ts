@@ -1,0 +1,301 @@
+import { FACTION_NAME, FACTIONS, type FactionKey, type ShipClassKey } from '@xj/shared/config/types';
+import type { ContributionSource } from '@xj/shared/faction/types';
+import { punitiveRewardMult } from '@xj/shared/formulas/war';
+import { NPC_FACTION_CODE, NPC_FLEET_OWNER_BASE, encodeFleetOwner } from '@xj/shared/military/types';
+import { isPlayerFactionKey, type PolityKey } from '@xj/shared/nation/types';
+import { fail, type Fail } from '@xj/shared/protocol/errors';
+import type { TaskBoardEntryView, TaskBoardJoinRequest, TaskBoardKind, TaskBoardQueryRequest, WarPartyKey } from '@xj/shared/war/types';
+import { reportById } from '../battle/battleRepo';
+import type { Queryable } from '../db/db';
+import { addBalance } from '../db/repos/walletRepo';
+import { factionOf } from '../faction/index';
+import type { GameServer } from '../game';
+import { siegeOf } from '../siege/index';
+import { controlOf } from '../territory/control';
+import { TREASURY } from './diplomacy';
+import * as R from './taskBoardRepo';
+
+const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+/** 系统任务各阶的贡献（暂定，按 5.3 的量级：一～五阶） */
+export const TIER_CONTRIBUTION = [0, 100, 300, 800, 2_000, 5_000];
+/** 防御事件的基础贡献（4.4 的上限 3,000；打退讨伐按次数递减） */
+export const DEFENSE_BASE = 3_000;
+
+const SOURCE: Record<TaskBoardKind, ContributionSource> = {
+  borderCampaign: 'war',
+  defense: 'defense',
+  procurement: 'mission',
+  expansion: 'capture',
+  restore: 'restoreNation',
+  nationTask: 'mission',
+};
+
+/**
+ * 势力任务板与战争贡献（M6 任务 20，工程决定 20；《成长、探索与 PvE 设计》5.5、5.8）：
+ * - 战争贡献：交战双方之间的战斗结束后，按对方损失的舰级（护卫 5、驱逐 10、巡洋 20、战巡 40、战列 80、旗舰级 500）给本方参战玩家平分，
+ *   另发游戏币奖金 200 币 / 点（F08）；玩家势力成员同一标准，进本势力账户。
+ * - 任务板条目：边境战役（AI 开战役时开）、防御事件（星球遭攻占）、玩家势力系统任务（每小时按需要生成：防御、前线补给、物资交付；
+ *   每天上限 10 + 2 × 成员 + 星球，封顶 80；同一需要只开一条）。参加后共享进度，完成时按份额分奖励；
+ *   玩家势力条目的游戏币从金库 × 领袖设的比例支付（金库不够只发贡献）。打退讨伐的防御奖励按次数递减（punitiveRewardMult）。
+ */
+export class TaskBoardService {
+  constructor(private readonly game: GameServer) {}
+
+  private get cfg() {
+    return this.game.pack.war.contribution;
+  }
+
+  // ———————————————— 战争贡献 ————————————————
+
+  /** 击毁敌舰的贡献点（按舰级；民用舰不计） */
+  killPoints(losses: { typeKey: string; count: number }[]): number {
+    return losses.reduce((a, l) => a + (this.cfg.killByClass[this.game.pack.ships[l.typeKey]?.class as ShipClassKey] ?? 0) * l.count, 0);
+  }
+
+  /** 给一名角色发战争贡献和游戏币奖金（F08） */
+  async award(q: Queryable, charId: number, points: number, source: ContributionSource, ref?: { type: string; id: number }): Promise<void> {
+    if (points <= 0) return;
+    await factionOf(this.game).service.grantContribution(q, charId, points, source, ref);
+    await addBalance(q, 'character', charId, points * this.cfg.coinsPerPoint, 'F08', ref, this.game.now());
+  }
+
+  /** 舰队所有者 → 外交身份（NPC 势力、玩家势力；角色另查） */
+  private partyOfOwner(ownerId: number): WarPartyKey | null {
+    if (ownerId <= -NPC_FLEET_OWNER_BASE) return FACTIONS.find((f) => NPC_FACTION_CODE[f] === -ownerId - NPC_FLEET_OWNER_BASE) ?? null;
+    if (ownerId < 0) return `pf:${-ownerId}`;
+    return null;
+  }
+
+  /** 战斗结束：交战双方之间的战斗，按对方损失给本方参战角色平分贡献（battleEnded 监听） */
+  async onBattleEnded(e: { reportId: number }): Promise<number> {
+    const r = await reportById(this.game.db, e.reportId);
+    if (!r) return 0;
+    const sides = r.payload.sides;
+    const W = (await import('./index')).warOf(this.game);
+    let awarded = 0;
+    await this.game.db.tx(async (q) => {
+      const parties = async (owners: number[]) => {
+        const chars = owners.filter((o) => o > 0);
+        const m = await W.partiesOfCharacters(q, chars);
+        return [...owners.map((o) => this.partyOfOwner(o)).filter((x): x is WarPartyKey => !!x), ...chars.flatMap((c) => m.get(c) ?? [])];
+      };
+      const pa = await parties(sides[0].ownerIds);
+      const pb = await parties(sides[1].ownerIds);
+      if (!pa.length || !pb.length || !W.isHostileParties(pa, pb)) return;
+      for (const [mine, theirs] of [
+        [sides[0], sides[1]],
+        [sides[1], sides[0]],
+      ] as const) {
+        const chars = [...new Set(mine.ownerIds.filter((o) => o > 0))];
+        const pts = this.killPoints(theirs.losses);
+        if (!chars.length || !pts) continue;
+        const each = Math.floor(pts / chars.length);
+        for (const c of chars) await this.award(q, c, each, 'war', { type: 'battle', id: e.reportId });
+        awarded += each * chars.length;
+      }
+    });
+    return awarded;
+  }
+
+  /** 打退第 n 支讨伐舰队的防御奖励（递减到下限） */
+  defenseReward(n: number): number {
+    return Math.round(DEFENSE_BASE * punitiveRewardMult(this.game.pack.war, n));
+  }
+
+  // ———————————————— 条目 ————————————————
+
+  async open(e: R.NewEntry): Promise<number | null> {
+    return this.game.db.tx((q) => R.insertEntry(q, e));
+  }
+
+  /** TaskBoardJoin（531）：参加 / 退出本势力的条目 */
+  async join(charId: number, p: TaskBoardJoinRequest): Promise<Fail | TaskBoardEntryView> {
+    return this.game.db.tx(async (q) => {
+      const e = await R.entryById(q, Number(p.entryId));
+      if (!e || e.status !== 'open') return fail('INVALID_INPUT', { what: 'entry' });
+      if ((await R.loyaltyOf(q, charId)) !== e.polity) return fail('NO_PERMISSION', { reason: 'notMember' });
+      if (p.leave) await R.leave(q, e.id, charId);
+      else await R.join(q, e.id, charId, this.game.now());
+      return (await this.views(q, [e], charId))[0];
+    });
+  }
+
+  /** 推进共享进度（charId 给了就记它的份额）；满了结算奖励。返回是否完成 */
+  async addProgress(entryId: number, amount: number, charId: number | null = null): Promise<boolean> {
+    return this.game.db.tx(async (q) => {
+      const e = await R.entryById(q, entryId, true);
+      if (!e || e.status !== 'open') return false;
+      const now = this.game.now();
+      if (charId != null) await R.addShare(q, e.id, charId, amount, now);
+      const progress = Math.min(e.goal, e.progress + amount);
+      await R.setProgress(q, e.id, progress);
+      if (progress < e.goal) return false;
+      await this.complete(q, { ...e, progress }, now);
+      return true;
+    });
+  }
+
+  /** 完成：按份额分贡献和游戏币（没有份额记录的参加者平分） */
+  private async complete(q: Queryable, e: R.EntryRow, now: number): Promise<void> {
+    await R.closeEntry(q, e.id, 'done', now);
+    const ps = await R.participants(q, e.id);
+    if (!ps.length) return;
+    const total = ps.reduce((a, p) => a + p.share, 0);
+    const ref = { type: 'taskBoard', id: e.id };
+    const pf = isPlayerFactionKey(e.polity) ? Number(e.polity.slice(3)) : null;
+    let coinPool = e.reward_coins;
+    if (pf != null && coinPool > 0) {
+      // 玩家势力：游戏币从金库付（转移），金库不够只发贡献
+      if ((await addBalance(q, TREASURY, pf, -coinPool, 'T', { type: 'treasury', id: pf }, now)) == null) coinPool = 0;
+    }
+    for (const p of ps) {
+      const w = total > 0 ? p.share / total : 1 / ps.length;
+      const pts = Math.floor(e.reward_contribution * w);
+      if (pts > 0) await factionOf(this.game).service.grantContribution(q, p.character_id, pts, SOURCE[e.kind as TaskBoardKind] ?? 'mission', ref);
+      const coins = Math.floor(coinPool * w);
+      if (coins > 0) await addBalance(q, 'character', p.character_id, coins, pf != null ? 'T' : 'F08', pf != null ? { type: 'treasury', id: pf } : ref, now);
+    }
+  }
+
+  // ———————————————— 系统生成 ————————————————
+
+  /** 玩家势力每天能生成的系统任务数（5.8） */
+  dailyCap(members: number, planets: number): number {
+    const t = this.game.pack.nation.tasks;
+    return Math.min(t.cap, t.base + t.perMember * members + t.perPlanet * planets);
+  }
+
+  /** 每小时：玩家势力按需要生成系统任务；NPC 势力星球遭攻占开防御事件；过期关闭 */
+  async generate(now: number = this.game.now()): Promise<number> {
+    const ctl = controlOf(this.game);
+    const S = siegeOf(this.game);
+    let n = 0;
+    await this.game.db.tx(async (q) => {
+      await R.expireEntries(q, now);
+      // 防御事件（NPC 势力与玩家势力都有）
+      for (const [pid, cap] of S.captures) {
+        const owner = ctl.planetController(pid);
+        if (!owner || cap.state === 'completed') continue;
+        const p = this.game.map.planets[pid];
+        const isPf = isPlayerFactionKey(owner);
+        const contribution = isPf ? TIER_CONTRIBUTION[4] : DEFENSE_BASE;
+        const id = await R.insertEntry(q, {
+          polity: owner,
+          kind: isPf ? 'nationTask' : 'defense',
+          title: `防御：${p.name} 遭到攻占`,
+          systemId: p.systemId,
+          planetId: pid,
+          rewardContribution: contribution,
+          rewardCoins: isPf ? 0 : contribution * this.cfg.coinsPerPoint,
+          needKey: `defense:planet:${pid}`,
+          params: { need: 'defense', attacker: cap.attacker },
+          at: now,
+          expiresAt: now + DAY_MS,
+        });
+        if (id) n++;
+      }
+      // 玩家势力的其余需要
+      const pfs = new Set<string>();
+      for (const pid of Object.keys(this.game.map.planets)) {
+        const c = ctl.planetController(Number(pid));
+        if (c && isPlayerFactionKey(c)) pfs.add(c);
+      }
+      const dayStart = Math.floor(now / DAY_MS) * DAY_MS;
+      for (const key of pfs) {
+        const id = Number(key.slice(3));
+        const cap = this.dailyCap(await R.pfMemberCount(q, key), ctl.planetsOf(key as PolityKey).length);
+        let left = cap - (await R.createdSince(q, key, dayStart));
+        if (left <= 0) continue;
+        const ratio = await R.pfTaskRewardRatio(q, id);
+        const coinsOf = (c: number) => Math.round(c * this.cfg.coinsPerPoint * ratio);
+        const owner = encodeFleetOwner({ type: 'playerFaction', id }).ownerId;
+        const fleets = await R.pfFleetsSupply(q, owner);
+        // 前线补给：远征舰队补给低于 50%
+        for (const f of fleets) {
+          if (left <= 0 || f.supply >= 0.5) continue;
+          const c = TIER_CONTRIBUTION[3];
+          if (await R.insertEntry(q, { polity: key, kind: 'nationTask', title: `前线补给：给舰队 #${f.id} 运燃料棒和弹药`, systemId: f.system_id, rewardContribution: c, rewardCoins: coinsOf(c), needKey: `supply:fleet:${f.id}`, params: { need: 'supply', fleetId: f.id }, at: now, expiresAt: now + DAY_MS })) {
+            n++;
+            left--;
+          }
+        }
+        // 物资交付：势力仓库的燃料棒 / 标准弹药箱低于 7 天消耗（舰队每兵力点每天燃料棒 2、弹药 10 发）
+        const str = fleets.length;
+        const needs: [string, number][] = [
+          ['fuel_rod', 7 * 2 * Math.max(1, str) * 10],
+          ['standard_ammo_box', Math.ceil((7 * 10 * Math.max(1, str) * 10) / 100)],
+        ];
+        for (const [typeKey, want] of needs) {
+          if (left <= 0) break;
+          const have = await R.pfHangarQty(q, id, typeKey);
+          if (have >= want) continue;
+          const c = TIER_CONTRIBUTION[2];
+          if (
+            await R.insertEntry(q, {
+              polity: key,
+              kind: 'nationTask',
+              title: `物资交付：势力仓库的${this.game.pack.names[typeKey] ?? typeKey}不足（${have} / ${want}）`,
+              goal: want - have,
+              rewardContribution: c,
+              rewardCoins: coinsOf(c),
+              needKey: `deliver:${typeKey}`,
+              params: { need: 'deliver', typeKey, want },
+              at: now,
+              expiresAt: now + DAY_MS,
+            })
+          ) {
+            n++;
+            left--;
+          }
+        }
+      }
+    });
+    return n;
+  }
+
+  /** 边境战役条目（AI 开战役时调用） */
+  async openCampaign(f: FactionKey, rival: FactionKey, systemId: number, now: number, durationMs: number): Promise<number | null> {
+    return this.open({
+      polity: f,
+      kind: 'borderCampaign',
+      title: `边境战役：对${FACTION_NAME[rival]}`,
+      systemId,
+      rewardContribution: this.game.pack.war.contribution.outpost,
+      rewardCoins: this.game.pack.war.contribution.outpost * this.cfg.coinsPerPoint,
+      needKey: `campaign:${rival}`,
+      params: { rival },
+      at: now,
+      expiresAt: now + durationMs,
+    });
+  }
+
+  // ———————————————— 查询 ————————————————
+
+  async views(q: Queryable, rows: R.EntryRow[], charId: number): Promise<TaskBoardEntryView[]> {
+    const counts = await R.participantCounts(q, rows.map((r) => r.id), charId);
+    return rows.map((r) => ({
+      id: r.id,
+      polity: r.polity as PolityKey,
+      kind: r.kind as TaskBoardKind,
+      title: r.title,
+      systemId: r.system_id,
+      planetId: r.planet_id,
+      progress: r.goal > 0 ? r.progress / r.goal : 0,
+      participants: counts.get(r.id)?.n ?? 0,
+      joined: counts.get(r.id)?.mine ?? false,
+      reward: { contribution: r.reward_contribution, coins: r.reward_coins },
+      expiresAt: r.expires_at,
+      params: r.params,
+    }));
+  }
+
+  /** TaskBoardQuery（530）：我效忠势力的任务板 */
+  async query(charId: number, p: TaskBoardQueryRequest): Promise<{ entries: TaskBoardEntryView[] }> {
+    const polity = p.polity ?? (await R.loyaltyOf(this.game.db, charId));
+    if (!polity) return { entries: [] };
+    return { entries: await this.views(this.game.db, await R.openEntries(this.game.db, polity, p.kind), charId) };
+  }
+}
+
+export { HOUR_MS as TASK_BOARD_SCAN_MS };
