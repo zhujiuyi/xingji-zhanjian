@@ -280,6 +280,69 @@ describe('M3 压测', () => {
     }
   }, 120_000);
 
+  it('siege tick 50 planets under budget', async () => {
+    const { openDb } = await import('../src/db/db');
+    const { GameServer } = await import('../src/game');
+    const { siegeOf } = await import('../src/siege/index');
+    const { upsertCapture } = await import('../src/siege/repo');
+    const { territoryOf, controlOf } = await import('../src/territory/index');
+    const { seededRng } = await import('./helpers');
+    let clock = Date.UTC(2026, 11, 16, 12, 0, 0);
+    const db = await openDb({ kind: 'pglite', dataDir: null });
+    const game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(13), log: () => {}, now: () => clock });
+    await game.start();
+    try {
+      await territoryOf(game).ensureInitialized();
+      // 50 颗封地区星球同时处于攻占进度推进中（装置已部署完毕）
+      const planets = Object.values(map.planets).filter((p) => map.regions[map.systems[p.systemId].regionId].zone === 'fief' && controlOf(game).planetController(p.id) != null).slice(0, 50);
+      await db.tx(async (q) => {
+        for (const p of planets)
+          await upsertCapture(q, { planet_id: p.id, attacker: 'pf:901', corp_id: null, war_id: null, progress: 0.1, duration_s: 36_000, state: 'advancing', device_entity_id: null, device_hp: { shield: 1000, armor: 1000, structure: 1000 }, deployed_at: clock - 600_000, last_tick_at: clock, completed_at: null, participants: {}, created_at: clock, updated_at: clock });
+      });
+      const S = siegeOf(game);
+      await S.reload();
+      expect(S.captures.size).toBe(50);
+      let worst = 0;
+      for (let i = 0; i < 6; i++) {
+        clock += 10_000;
+        const t0 = performance.now();
+        await S.tick(clock);
+        worst = Math.max(worst, performance.now() - t0);
+      }
+      console.log(`攻占压测：50 颗星球，每 10 秒一轮最长 ${worst.toFixed(1)} ms`);
+      expect(worst).toBeLessThan(STRATEGIC_BUDGET_MS);
+    } finally {
+      await game.shutdown();
+      await db.close();
+    }
+  }, 120_000);
+
+  it('notify fanout 1000 events under budget', async () => {
+    const { openDb } = await import('../src/db/db');
+    const { GameServer } = await import('../src/game');
+    const { notifyOf } = await import('../src/notify/index');
+    const { seededRng } = await import('./helpers');
+    const clock = Date.UTC(2026, 11, 16, 12, 0, 0);
+    const db = await openDb({ kind: 'pglite', dataDir: null });
+    const game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(17), log: () => {}, now: () => clock });
+    await game.start();
+    try {
+      const chars: number[] = [];
+      for (let i = 0; i < 20; i++) chars.push((await makePlayer(game, `通知压测${i}`)).characterId);
+      const N = notifyOf(game);
+      const t0 = performance.now();
+      for (let i = 0; i < 1000; i++) {
+        await N.emit(i % 3 ? 'structureAttacked' : 'controlChanged', [{ kind: 'character', id: chars[i % chars.length] }], { title: '压测', text: `第 ${i} 条`, data: { i } }, `stress:${i % 50}`);
+      }
+      const ms = performance.now() - t0;
+      console.log(`通知压测：1000 条事件、20 名收件人，共 ${ms.toFixed(0)} ms（每条 ${(ms / 1000).toFixed(2)} ms）`);
+      expect(ms / 1000).toBeLessThan(20);
+    } finally {
+      await game.shutdown();
+      await db.close();
+    }
+  }, 120_000);
+
   it('numeric battles 50 concurrent under budget', async () => {
     const { openDb } = await import('../src/db/db');
     const { GameServer } = await import('../src/game');
