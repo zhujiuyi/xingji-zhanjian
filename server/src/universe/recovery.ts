@@ -1,6 +1,7 @@
 import type { Db } from '../db/db';
 import type { ShipRow } from '../db/rows';
 import type { GameServer } from '../game';
+import { worldEventOf } from '../worldEvent/index';
 
 export interface RecoveryReport {
   lingering: number;
@@ -16,10 +17,11 @@ export interface RecoveryReport {
 export async function recoverOnBoot(db: Db, game: GameServer): Promise<RecoveryReport> {
   const rows = await db.query<ShipRow>(`select * from ship where station_id is null and space_state in ('active', 'lingering')`);
   for (const row of rows) {
-    if (!game.map.systems[row.system_id]) continue;
-    await game.loadModules(row.id);
-    const ent = game.placeInSpace(row);
-    // placeInSpace 会把状态记成 active；这里按掉线处理
+    const rift = game.universe.riftLayouts.has(row.system_id);
+    if (!rift && !game.map.systems[row.system_id]) continue;
+    if (rift && row.pilot_character_id != null) await worldEventOf(game).rifts.loadPilotSkills(row.pilot_character_id);
+    const modules = await game.loadModules(row.id);
+    const ent = game.universe.placeShip(row, modules);
     const st = game.linger.start(ent.id, game.universe.time, false);
     await db.query(`update ship set space_state = 'lingering', linger_until = $2 where id = $1`, [row.id, Date.now() + (st.until - game.universe.time) * 1000]);
   }

@@ -30,7 +30,7 @@ function fmtDistance(m: unknown): string {
 }
 
 /** 把错误回应显示在屏幕中上方（《操作与界面设计》2.2）。 */
-export function showError(r: Reply): void {
+export function showError(r: Reply, type?: MsgType): void {
   if (r.ok || !r.code) return;
   let text = ERROR_TEXT[r.code] ?? r.code;
   const p = r.params ?? {};
@@ -62,12 +62,19 @@ export function showError(r: Reply): void {
   if (r.code === 'INVALID_INPUT' && p.reason === 'contractReserved') text = '剩余采购份额已被预留';
   if (r.code === 'INVALID_INPUT' && p.reason === 'contractClosed') text = '采购合同已结束';
   if (r.code === 'INVALID_INPUT' && p.field === 'destination') text = '目的地不可达';
+  if (p.reason === 'riftClosed') text = '裂隙通道已关闭';
+  if (p.reason === 'riftStability') text = `裂隙稳定度不足，穿越需要 ${p.need} 点，当前剩余 ${p.have} 点`;
+  if (p.reason === 'riftSkill') text = `穿越此通道需要裂隙航行 ${p.level} 级`;
+  if (p.reason === 'riftShipClass') text = '当前舰级无法穿越此裂隙通道';
+  if (p.reason === 'riftNeedsScan') text = '请先用探针扫描定位裂隙通道';
+  if (type === MsgType.RiftTraverse && r.code === 'OUT_OF_RANGE') text = `请接近通道至 ${fmtDistance(p.required)} 以内`;
+  if (type === MsgType.RiftTraverse && r.code === 'COMBAT_TIMER') text = '跃迁或交战计时期间无法穿越裂隙通道';
   useUi.getState().toast(text);
 }
 
 export async function req(type: MsgType, payload?: unknown): Promise<Reply> {
   const r = await conn.request(type, payload);
-  showError(r);
+  showError(r, type);
   return r;
 }
 
@@ -172,7 +179,7 @@ export async function startGame(): Promise<void> {
       world.enterSystem(e);
       const station = e.dockedStationId;
       useUi.getState().set({
-        location: { systemId: e.systemId, systemName: e.systemName, regionName: e.regionName, band: e.band, security: e.security, stationId: station },
+        location: { systemId: e.systemId, systemName: e.systemName, regionName: e.regionName, band: e.band, security: e.security, stationId: station, rift: e.rift },
         shipId: e.shipId,
         wallet: e.wallet,
         jumping: false,
@@ -237,6 +244,10 @@ export async function startGame(): Promise<void> {
       for (const k of d.kinds) v[k] = (v[k] ?? 0) + 1;
       useUi.getState().set({ dataVersion: v });
       if (d.kinds.includes('skills')) void refreshSkills();
+    });
+    conn.on(MsgType.WorldEventUpdate, () => {
+      const { dataVersion, set } = useUi.getState();
+      set({ dataVersion: { ...dataVersion, pve: dataVersion.pve + 1 } });
     });
     conn.on(MsgType.SkillUpdate, (p) => {
       if ((p as { completed?: unknown[] })?.completed?.length) void refreshSkills();

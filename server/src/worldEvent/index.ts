@@ -1,6 +1,8 @@
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { RiftTraverseRequest } from '@xj/shared/pve/worldEventView';
+import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
+import { marketOf } from '../market/index';
 import type { StarSystem, StepResult } from '../space/starSystem';
 import { InvasionService } from './invasion';
 import { RiftService } from './rifts';
@@ -40,13 +42,12 @@ class WorldEventService {
   }
 
   /** 异常空间模块保留自己的持久化结算；只有无旗者公共异常影响所在星域的威胁度。 */
-  async anomalyCleared(systemId: number, group: string): Promise<void> {
-    if (group === 'unflagged') await this.invasions.natives.reduce(this.game.db,systemId,this.game.pack.worldEvent.pirates.anomalyReduction);
+  async anomalyCleared(systemId: number, group: string, q: Queryable = this.game.db): Promise<void> {
+    if (group === 'unflagged') await this.invasions.natives.reduce(q, systemId, this.game.pack.worldEvent.pirates.anomalyReduction);
   }
 
   async afterStep(sys: StarSystem, step: StepResult): Promise<void> {
     if (sys.rift) return;
-    this.invasions.sync(sys);
     this.invasions.natives.sync(sys);
     await this.invasions.afterStep(sys,step,this.game.now());
     await this.invasions.natives.kills(sys,step.kills,this.game.now());
@@ -55,6 +56,7 @@ class WorldEventService {
   async tick(now = this.game.now()): Promise<void> {
     await this.invasions.tick(now);
     await this.rifts.tick(now);
+    await marketOf(this.game).npc.applyRaidModifiers();
   }
 }
 
@@ -77,6 +79,10 @@ export function register(game: GameServer): void {
   });
   game.onBoot('worldEvents',({now})=>svc.tick(now));
   game.scheduler.every('worldEvents',game.pack.worldEvent.tickS*1000,()=>svc.tick());
+  game.events.on('characterOnline', ({ charId }) => {
+    const session = game.sessions.get(charId);
+    if (session) svc.rifts.warnPilot(charId, session.systemId);
+  });
   game.events.on('controlChanged',(e)=>{
     if(e.level==='planet' && e.from==null && e.to!=null && e.reason==='expansion') return svc.invasions.restorePlanet(e.targetId,e.to,e.at);
   });

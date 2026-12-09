@@ -217,26 +217,55 @@ export class DefenseService {
       const involved = fleetIds.some((id) => plan.garrison_fleet_ids.includes(id) || plan.protect_fleet_ids.includes(id));
       if (!involved) continue;
       this.triggered.add(key);
-      const reinforce = (await fleetsByIds(this.game.db, plan.reinforce_fleet_ids)).filter((f) => f.owner_id === plan.owner_id && f.status !== 'combat' && f.system_id !== systemId);
-      if (!reinforce.length) continue;
-      const r = await this.strategic().setOrders(plan.owner_id, { fleetIds: reinforce.map((f) => f.id), order: { kind: 'garrison', systemId, stationId: plan.station_id ?? undefined } });
-      if (r == null) {
-        moved += reinforce.length;
-        const text = `${this.game.map.systems[systemId]?.name ?? ''}遭到攻击，防御预案已调动 ${reinforce.length} 支舰队增援`;
-        if (plan.owner_id > 0) this.game.notify(plan.owner_id, 'urgent', text);
-        // 离线通知（M6 任务 11）：个人预案通知本人，玩家势力预案通知本势力
-        void this.game.events.emit('notifyEvent', {
-          type: 'defensePlanTriggered',
-          recipients: [plan.owner_id > 0 ? { kind: 'character', id: plan.owner_id } : { kind: 'polity', key: `pf:${-plan.owner_id}` }],
-          title: '防御预案触发',
-          text,
-          goto: `system:${systemId}`,
-          mergeKey: `defensePlan:${plan.id}`,
-          data: { systemId, planId: plan.id },
-        });
-      }
+      moved += await this.reinforce(plan);
     }
     return moved;
+  }
+
+  /** 行星围困直接触发仍归当前持有者的预案；已经出发的增援继续按原航路前进。 */
+  async onPlanetSiege(planetId: number): Promise<number> {
+    const systemId = this.game.map.planets[planetId]?.systemId;
+    const controller = controlOf(this.game).planetController(planetId);
+    if (systemId == null || controller == null) return 0;
+    const plans = (await plansIn(this.game.db, systemId)).filter((plan) => plan.planet_id === planetId);
+    if (!plans.length) return 0;
+    const fiefs = territoryOf(this.game).fiefs;
+    const holder = await fiefs.directHolderOfPlanet(this.game.db, planetId);
+    let moved = 0;
+    for (const plan of plans) {
+      if (plan.owner_id < 0) {
+        if (controller !== `pf:${-plan.owner_id}`) continue;
+      } else {
+        const context = await fiefs.corpCtx(this.game.db, plan.owner_id);
+        if (holder?.holder.type !== 'corp' || context?.corp.id !== holder.holder.id || !context.perms.has('fief.defense')) continue;
+      }
+      moved += await this.reinforce(plan);
+    }
+    return moved;
+  }
+
+  private async reinforce(plan: PlanRow): Promise<number> {
+    const systemId = plan.system_id;
+    const reinforce = (await fleetsByIds(this.game.db, plan.reinforce_fleet_ids)).filter((f) => {
+      const order = f.orders[0];
+      return f.owner_id === plan.owner_id && f.status !== 'combat' && f.system_id !== systemId
+        && !(order?.kind === 'garrison' && order.systemId === systemId);
+    });
+    if (!reinforce.length) return 0;
+    const result = await this.strategic().setOrders(plan.owner_id, { fleetIds: reinforce.map((f) => f.id), order: { kind: 'garrison', systemId, stationId: plan.station_id ?? undefined } });
+    if (result != null) return 0;
+    const text = `${this.game.map.systems[systemId]?.name ?? ''}遭到攻击，防御预案已调动 ${reinforce.length} 支舰队增援`;
+    if (plan.owner_id > 0) this.game.notify(plan.owner_id, 'urgent', text);
+    void this.game.events.emit('notifyEvent', {
+      type: 'defensePlanTriggered',
+      recipients: [plan.owner_id > 0 ? { kind: 'character', id: plan.owner_id } : { kind: 'polity', key: `pf:${-plan.owner_id}` }],
+      title: '防御预案触发',
+      text,
+      goto: `system:${systemId}`,
+      mergeKey: `defensePlan:${plan.id}`,
+      data: { systemId, planId: plan.id },
+    });
+    return reinforce.length;
   }
 
   forgetBattle(battleId: number): void {

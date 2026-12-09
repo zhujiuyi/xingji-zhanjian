@@ -1,10 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import { alive, buildSquad, resolveRound, type BForce, type BSide, type BState } from '@xj/shared/formulas/battle';
+import { strengthOf } from '@xj/shared/formulas/military';
+import { buildPlanetSquad, defensePower, planetDefenseFire, readPlanetSquad } from '@xj/shared/formulas/siege';
 import { INVASION_LABEL, INVASION_STAGE_LABEL, worldEventRanks } from '@xj/shared/formulas/worldEvent';
-import { FACTIONS, type FactionKey } from '@xj/shared/config/types';
+import type { FactionKey } from '@xj/shared/config/types';
 import type { InvasionKind, InvasionStage } from '@xj/shared/pve/worldEventConfig';
 import type { WorldEventFrontView, WorldEventTargetView } from '@xj/shared/pve/worldEventView';
 import type { WorldEventQueryResult } from '@xj/shared/pve/types';
-import type { PolityKey } from '@xj/shared/nation/types';
+import { isNpcFactionKey, type PolityKey } from '@xj/shared/nation/types';
 import { type Vec3, dist } from '@xj/shared/math/vec3';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { createItem } from '../db/repos/itemRepo';
@@ -12,20 +15,28 @@ import { addBalance } from '../db/repos/walletRepo';
 import type { Queryable } from '../db/db';
 import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
+import { militaryOf } from '../military/index';
 import { garrisonOf, upsertGarrison } from '../npcArmy/armyRepo';
+import type { NotifyRecipient } from '../services';
+import { siegeOf } from '../siege/index';
+import { saveDefense, setGuards } from '../siege/repo';
 import { skillsOf } from '../skills/index';
-import type { StarSystem, StepResult } from '../space/starSystem';
+import { isShip, isStructure } from '../space/entity';
+import type { KillRecord, StarSystem, StepResult } from '../space/starSystem';
 import { controlOf, type ControlUpdate } from '../territory/control';
 import { devState, saveDevState } from '../territory/planetDevRepo';
+import { KeyedQueue } from '../util/keyedQueue';
 import { NativePressure } from './native';
-import { DAY, HOUR, SEC, addTarget, saveFront, saveState, stateOf, type EventRow, type FrontRow, type TargetRow } from './repo';
+import { DAY, SEC, addTarget, recordEventKill, saveFront, saveState, stateOf, type EventRow, type FrontRow, type TargetRow } from './repo';
 
 const STAGES: InvasionStage[] = ['omen','outbreak','invaded','siege','lost','spreading','won','failed'];
 const INVASION_STAGES = new Set<InvasionStage>(['invaded','siege','lost','spreading']);
 const FINISHED_STAGES = new Set<InvasionStage>(['won','failed']);
 const AU = 149597870700;
 type Track = { target: TargetRow; ids: number[]; arrival?: Vec3 };
-type DefenderFight = { front: FrontRow; ids: number[] };
+type DefenderFight = { front: FrontRow; planetId: number; faction: FactionKey; ships: Map<number, number>; losses: number };
+type ConvoyResult = { target: TargetRow; chars: number[]; at: number; success: boolean };
+type Notice = { systemId?: number; planetId?: number; defender?: PolityKey; corpId?: number; stage: InvasionStage; info: string };
 type Participant = { character_id: number; points: number; domestic: boolean };
 type Holder = { holder_type: string | null; holder_id: number | null };
 
@@ -38,11 +49,16 @@ export class InvasionService {
   private events = new Map<number, EventRow>();
   private readonly live = new WeakMap<StarSystem, Map<number, Track>>();
   private readonly resistance = new WeakMap<StarSystem, Map<number, DefenderFight>>();
+  private readonly spawnEpoch = randomUUID();
+  private readonly queue = new KeyedQueue();
+  private readonly pendingKills = new WeakMap<StarSystem, Map<number, KillRecord>>();
+  private readonly pendingConvoys = new WeakMap<StarSystem, Map<number, ConvoyResult>>();
   private advancing: Promise<void> | null = null;
   readonly natives: NativePressure;
 
   constructor(private readonly game: GameServer) {
     this.natives = new NativePressure(game);
+    siegeOf(game).hooks.nativeGuardWaves = (planetId) => this.lostGuards(planetId);
   }
   private get cfg() { return this.game.pack.worldEvent; }
   private get ctl() { return controlOf(this.game); }
@@ -72,17 +88,21 @@ export class InvasionService {
     this.events=new Map(events.map((e)=>[Number(e.id),e]));
   }
 
-  private asynchronousAnnouncement(e: EventRow, info: string, systemId?: number): void {
+  private asynchronousAnnouncement(e: EventRow, notice: Notice): void {
     const title = INVASION_LABEL[e.kind];
+    const { info, systemId, planetId } = notice;
     for (const c of this.game.sessions.values()) {
       this.game.notify(c.characterId,'important',title+'：'+info);
       c.send(MsgType.WorldEventUpdate,{});
     }
     const targetIds = systemId==null ? e.system_ids : [systemId];
-    const parties = [...new Set(targetIds.map((id)=>this.ctl.systemController(id)).filter((p):p is PolityKey=>p!=null))];
-    if (parties.length) void this.game.events.emit('notifyEvent',{
-      type:'system', recipients:parties.map((key)=>({kind:'polity',key})),
-      title, text:info, goto: `system:${targetIds[0]}`, banner:false, mergeKey:'worldEvent:'+e.id+':'+(systemId??'all')+':'+e.stage,
+    const parties = new Set(targetIds.map((id) => this.ctl.systemController(id)).filter((key): key is PolityKey => key != null));
+    if (notice.defender) parties.add(notice.defender);
+    const recipients: NotifyRecipient[] = [...parties].map((key) => ({ kind: 'polity', key }));
+    if (notice.corpId != null) recipients.push({ kind: 'corp', id: notice.corpId });
+    if (recipients.length) void this.game.events.emit('notifyEvent',{
+      type:'system', recipients,
+      title, text:info, goto: `system:${targetIds[0]}`, banner:false, mergeKey: `worldEvent:${e.id}:${planetId ?? systemId ?? 'all'}:${notice.stage}`,
     });
   }
 
@@ -115,7 +135,7 @@ export class InvasionService {
       if(originRegionId!=null) await q.query('update world_pirate_region set raid_at=$2 where region_id=$1',[originRegionId,now]);
       return e;
     });
-    this.asynchronousAnnouncement(event,ids.map((id)=>this.label(id)).join('、')+' 将在 '+new Date(startsAt).toISOString()+' 爆发');
+    this.asynchronousAnnouncement(event, { stage: 'omen', info: ids.map((id) => this.label(id)).join('、') + ' 将在 ' + new Date(startsAt).toISOString() + ' 爆发' });
     return Number(event.id);
   }
 
@@ -161,7 +181,7 @@ export class InvasionService {
   }
 
   tick(now=this.game.now()): Promise<void> {
-    if(!this.advancing) this.advancing=this.advance(now).finally(()=>{this.advancing=null;});
+    if (!this.advancing) this.advancing = this.queue.run(0, () => this.advance(now)).finally(() => { this.advancing = null; });
     return this.advancing;
   }
 
@@ -173,97 +193,209 @@ export class InvasionService {
       if (e.starts_at>now || !Array.isArray(e.system_ids)) continue;
       await this.advanceEvent(e,now);
     }
-    await this.refresh();
+    await Promise.all([this.refresh(), this.natives.refresh()]);
   }
 
-  private async remainingSources(q: Queryable, eventId: number, systemId: number): Promise<number> {
-    const [r]=await q.query<{n:number}>("select count(*)::int as n from world_event_target where event_id=$1 and system_id=$2 and role in ('source','convoy') and defeated<count",[eventId,systemId]);
-    return Number(r?.n??0);
+  private async objectives(q: Queryable, f: FrontRow): Promise<TargetRow[]> {
+    return q.query<TargetRow>(`select * from world_event_target where event_id=$1 and system_id=$2 and role in ('source','convoy','siege','occupation')`,
+      [f.event_id, f.system_id]);
   }
 
   private async advanceEvent(e: EventRow, now: number): Promise<void> {
-    const updates: ControlUpdate[]=[];
-    const notices: { systemId?: number; info: string }[]=[];
-    const dueResistance: FrontRow[]=[];
-    const settled=await this.game.db.tx(async(q)=>{
-      const [locked]=await q.query<EventRow>('select * from world_event where id=$1 and completed_at is null for update',[e.id]);
-      if (!locked) return false;
-      const fronts=await q.query<FrontRow>('select * from world_event_front where event_id=$1 order by system_id for update',[e.id]);
-      if (!fronts.length) return false;
-      if(locked.stage==='omen') notices.push({info:'入侵目标已经出现'});
+    const updates: ControlUpdate[] = [];
+    const notices: Notice[] = [];
+    const dueResistance: FrontRow[] = [];
+    const winners = await this.game.db.tx(async (q) => {
+      const [locked] = await q.query<EventRow>('select * from world_event where id=$1 and completed_at is null for update', [e.id]);
+      if (!locked) return [];
+      const fronts = await q.query<FrontRow>('select * from world_event_front where event_id=$1 order by system_id for update', [e.id]);
+      if (!fronts.length) return [];
+      if (locked.stage === 'omen') notices.push({ stage: 'outbreak', info: '入侵目标已经出现' });
       for (const f of fronts) {
         if (FINISHED_STAGES.has(f.stage)) continue;
-        if (await this.remainingSources(q,e.id,f.system_id)===0) {
-          f.stage='won';
-          f.since_at=now;
-          f.due_at=now;
-          await saveFront(q,f);
-          notices.push({systemId:f.system_id,info:this.label(f.system_id)+' 的入侵已解除'});
-          continue;
+        const previous = f.stage;
+        const previousPhase = f.siege_phase;
+        const formerPlanet = f.occupation_planet_id;
+        if (INVASION_STAGES.has(previous)) f.invaded_at ??= f.since_at;
+        const objectives = await this.objectives(q, f);
+        const convoy = objectives.find((target) => target.role === 'convoy');
+        if (convoy && convoy.defeated < convoy.count && e.starts_at + delay(this.cfg.stagesS.outbreak) <= now) {
+          await this.recordConvoy(q, { target: convoy, chars: [], at: now, success: false });
+          convoy.defeated = convoy.count;
+          convoy.failed_at = now;
         }
-        const old=f.stage;
-        if (f.due_at<=now) await this.advanceFront(q,e,f,now,updates);
-        if (f.stage==='lost' && old==='lost') f.stage='spreading';
-        if (f.stage!==old) notices.push({systemId:f.system_id,info:this.label(f.system_id)+' 进入'+INVASION_STAGE_LABEL[f.stage]});
-        if (!FINISHED_STAGES.has(f.stage) && f.resistance_due_at<=now) {
-          f.resistance_due_at=now+delay(this.cfg.resistanceS);
-          dueResistance.push({...f});
+        if (objectives.every((target) => (target.role !== 'source' && target.role !== 'convoy') || target.defeated >= target.count)) {
+          this.finishFront(f, convoy?.failed_at == null ? 'won' : 'failed', now);
+        } else if (previous === 'siege') {
+          await this.advanceSiege(q, e, f, objectives, now, updates);
+        } else if (f.due_at <= now) {
+          await this.advanceFront(q, e, f, now);
+        } else if (previous === 'lost' && now > f.since_at) {
+          f.stage = 'spreading';
         }
-        await saveFront(q,f);
+        if (f.stage !== previous || f.siege_phase !== previousPhase) {
+          const planetId = f.occupation_planet_id ?? formerPlanet ?? undefined;
+          const [holder] = planetId == null ? [] : f.stage === 'lost'
+            ? await q.query<Holder>(`select original_holder_type as holder_type,original_holder_id as holder_id
+              from world_event_lost_planet where event_id=$1 and planet_id=$2`, [f.event_id, planetId])
+            : await q.query<Holder>("select holder_type,holder_id from fief where kind='planet' and target_id=$1", [planetId]);
+          const name = planetId == null ? this.label(f.system_id) : this.game.map.planets[planetId].name;
+          const info = f.stage === 'won' ? `${name} 的入侵已解除` : `${name} 进入${f.siege_phase === 'contest' ? '围困争夺' : INVASION_STAGE_LABEL[f.stage]}`;
+          notices.push({ systemId: f.system_id, planetId, defender: (f.defender_key ?? undefined) as PolityKey | undefined,
+            corpId: holder?.holder_type === 'corp' ? Number(holder.holder_id) : undefined, stage: f.stage, info });
+        }
+        if (!FINISHED_STAGES.has(f.stage) && f.resistance_due_at <= now) {
+          f.resistance_due_at = now + delay(this.cfg.resistanceS);
+          dueResistance.push({ ...f });
+        }
+        if (previous === 'siege' && f.stage !== 'siege') await this.retireSiege(q, f);
+        await saveFront(q, f);
       }
-      const running=fronts.filter((f)=>!FINISHED_STAGES.has(f.stage));
+      const running = fronts.filter((f) => !FINISHED_STAGES.has(f.stage));
       if (!running.length) {
-        const failed=fronts.some(f=>f.stage==='failed');
-        await this.settle(q,locked,failed,now);
-        notices.push({info:failed?'行动结束，未能守住全部战区':'行动胜利，参与奖励已结算'});
-        return true;
+        const failed = fronts.some((f) => f.stage === 'failed');
+        const stage = failed ? 'failed' : 'won';
+        notices.push({ stage, info: failed ? '行动结束，未能完成全部目标' : '行动胜利，参与奖励已结算' });
+        return this.settle(q, locked, failed, now);
       }
-      const stage=running.reduce((a,f)=>rank(f.stage)>rank(a)?f.stage:a,'outbreak' as InvasionStage);
-      await q.query('update world_event set stage=$2,stage_ends_at=$3 where id=$1',[e.id,stage,Math.min(...running.map(f=>Number(f.due_at)))]);
-      return false;
+      const stage = running.reduce((a, f) => rank(f.stage) > rank(a) ? f.stage : a, 'outbreak' as InvasionStage);
+      await q.query('update world_event set stage=$2,stage_ends_at=$3 where id=$1', [e.id, stage, Math.min(...running.map((f) => f.due_at))]);
+      return [];
     });
-    for(const change of updates) this.ctl.publish(change);
-    for(const n of notices) this.asynchronousAnnouncement(e,n.info,n.systemId);
-    if(settled) return;
-    for(const front of dueResistance) await this.resist(e,front,now);
-  }
-
-  private nextPlanet(systemId: number): number | null {
-    const s=this.game.map.systems[systemId];
-    const zone=this.game.map.regions[s.regionId]?.zone;
-    if (s.isNewbie || zone==='core' || zone==='wanxiang') return null;
-    const ids=s.planetIds.filter((id)=>this.ctl.planetController(id)!=null);
-    ids.sort((a,b) => Number(a===s.capitalPlanetId)-Number(b===s.capitalPlanetId) || this.game.map.planets[a].defenseBase-this.game.map.planets[b].defenseBase || a-b);
-    return ids[0]??null;
-  }
-
-  private async advanceFront(q: Queryable,e:EventRow,f:FrontRow,now:number,updates:ControlUpdate[]): Promise<void> {
-    const stages=this.cfg.stagesS;
-    f.since_at=now;
-    if(f.stage==='outbreak') {
-      f.stage='invaded'; f.due_at=now+delay(stages.invaded);
-    } else if(f.stage==='invaded' || f.stage==='spreading' || f.stage==='lost') {
-      const p=this.nextPlanet(f.system_id);
-      if (p==null) {
-        f.stage='failed'; f.due_at=now;
-        if(e.kind==='raid') await this.marketPenalty(q,f.system_id,now);
-        if(e.kind==='awakening') await this.spreadAwakening(q,f.system_id,now);
-      } else {
-        f.stage='siege'; f.due_at=now+delay(stages.siege); f.occupation_planet_id=p;
-        f.defender_key=this.ctl.planetController(p);
-      }
-    } else if(f.stage==='siege') {
-      const p=f.occupation_planet_id;
-      if(p!=null) await this.losePlanet(q,e,f,p,now,updates);
-      f.stage='lost'; f.due_at=now+delay(stages.spreading); f.occupation_planet_id=null;
-      if(e.kind==='raid') await this.marketPenalty(q,f.system_id,now);
-      if(e.kind==='awakening') await this.spreadAwakening(q,f.system_id,now);
+    this.ctl.publish(updates);
+    for (const notice of notices) this.asynchronousAnnouncement(e, notice);
+    for (const charId of winners) {
+      this.game.push(charId, ['wallet', 'inventory', 'faction', 'pve']);
+      void this.game.track(skillsOf(this.game).pushUpdate(charId));
+    }
+    if (dueResistance.length) await this.refresh();
+    for (const front of dueResistance) {
+      if (front.occupation_planet_id != null) await militaryOf(this.game).defense.onPlanetSiege(front.occupation_planet_id);
+      await this.resist(e, front, now);
     }
   }
 
+  private async nextPlanet(q: Queryable, systemId: number, now: number): Promise<{ id: number; controller: PolityKey } | undefined> {
+    const system = this.game.map.systems[systemId];
+    const zone = this.game.map.regions[system.regionId]?.zone;
+    if (system.isNewbie || zone === 'core' || zone === 'wanxiang') return;
+    const planets: { id: number; controller: PolityKey; power: number }[] = [];
+    for (const id of system.planetIds) {
+      const controller = (await this.ctl.planetQ(q, id))?.controller;
+      if (controller == null) continue;
+      const defense = siegeOf(this.game).defenseOf(id, now);
+      const orbit = defense ? defensePower(defense.state, defense.max, this.game.pack.siege) : 0;
+      const garrison = await garrisonOf(q, id);
+      planets.push({ id, controller, power: orbit + (garrison?.faction_key === controller ? garrison.power : 0) });
+    }
+    return planets.sort((a, b) => Number(a.id === system.capitalPlanetId) - Number(b.id === system.capitalPlanetId)
+      || a.power - b.power || this.game.map.planets[a.id].defenseBase - this.game.map.planets[b.id].defenseBase || a.id - b.id)[0];
+  }
+
+  private finishFront(f: FrontRow, stage: 'won' | 'failed', now: number): void {
+    f.stage = stage;
+    f.since_at = f.due_at = now;
+    f.occupation_planet_id = f.siege_phase = null;
+  }
+
+  private invade(f: FrontRow, now: number): void {
+    f.stage = 'invaded';
+    f.invaded_at ??= now;
+    f.since_at = now;
+    f.due_at = now + delay(this.cfg.stagesS.invaded);
+    f.occupation_planet_id = f.siege_phase = null;
+  }
+
+  private async advanceFront(q: Queryable, e: EventRow, f: FrontRow, now: number): Promise<void> {
+    if (f.stage === 'outbreak') {
+      this.invade(f, now);
+      return;
+    }
+    const planet = await this.nextPlanet(q, f.system_id, now);
+    if (!planet) {
+      this.finishFront(f, 'failed', now);
+      await this.applyFailure(q, e, f, now);
+      return;
+    }
+    f.stage = 'siege';
+    f.since_at = f.resistance_due_at = now;
+    f.occupation_planet_id = planet.id;
+    f.defender_key = planet.controller;
+    await this.startSiege(q, e, f, now);
+  }
+
+  private orbit(planetId: number, now: number) {
+    const defense = siegeOf(this.game).defenseOf(planetId, now);
+    return defense && buildPlanetSquad(planetId, defense.state, defense.max, this.game.pack.siege);
+  }
+
+  private async startSiege(q: Queryable, e: EventRow, f: FrontRow, now: number): Promise<void> {
+    const force = this.cfg.forces[e.kind];
+    for (const unit of force.guards) await addTarget(q, e.id, f.system_id, 'siege', unit.npc, unit.count);
+    if (f.siege_phase === 'contest' || this.orbit(f.occupation_planet_id!, now) == null) {
+      await this.beginContest(q, e, f, now, f.siege_phase === 'contest');
+    } else {
+      f.siege_phase = 'suppression';
+      f.due_at = now + delay(this.cfg.resistanceS);
+    }
+  }
+
+  private async beginContest(q: Queryable, e: EventRow, f: FrontRow, now: number, keepDeadline = false): Promise<void> {
+    f.siege_phase = 'contest';
+    if (!keepDeadline) f.due_at = now + delay(this.cfg.stagesS.siege);
+    await addTarget(q, e.id, f.system_id, 'occupation', this.cfg.forces[e.kind].source, 1);
+  }
+
+  private async advanceSiege(q: Queryable, e: EventRow, f: FrontRow, objectives: TargetRow[], now: number, updates: ControlUpdate[]): Promise<void> {
+    const planetId = f.occupation_planet_id;
+    const controller = planetId == null ? null : (await this.ctl.planetQ(q, planetId))?.controller;
+    if (planetId == null || controller == null || controller !== f.defender_key) {
+      this.invade(f, now);
+      return;
+    }
+    const troops = objectives.filter((target) => target.role === 'siege');
+    if (!troops.length) {
+      await this.startSiege(q, e, f, now);
+      return;
+    }
+    if (troops.every((target) => target.defeated >= target.count)
+      || objectives.some((target) => target.role === 'occupation' && target.defeated >= target.count && target.failed_at == null)) {
+      this.invade(f, now);
+      return;
+    }
+    if (f.siege_phase === 'suppression') {
+      if (!this.orbit(planetId, now)) await this.beginContest(q, e, f, now);
+      else if (f.due_at <= now) f.due_at = now + delay(this.cfg.resistanceS);
+      return;
+    }
+    if (f.due_at > now) return;
+    const lost = await this.losePlanet(q, e, f, planetId, now, updates);
+    if (!lost) {
+      this.invade(f, now);
+      return;
+    }
+    f.stage = 'lost';
+    f.since_at = now;
+    f.due_at = now + delay(this.cfg.stagesS.spreading);
+    f.occupation_planet_id = f.siege_phase = null;
+    await this.applyFailure(q, e, f, now);
+  }
+
+  private async retireSiege(q: Queryable, f: FrontRow): Promise<void> {
+    await q.query(`update world_event_target set defeated=count,failed_at=$3 where event_id=$1 and system_id=$2
+      and role in ('siege','occupation') and failed_at is null`, [f.event_id, f.system_id, f.since_at]);
+  }
+
+  private async applyFailure(q: Queryable, e: EventRow, f: FrontRow, now: number): Promise<void> {
+    if (e.kind === 'raid') await this.marketPenalty(q, f.system_id, now);
+    if (e.kind === 'awakening') await this.spreadAwakening(q, f.system_id, now);
+  }
+
   private async marketPenalty(q: Queryable, systemId: number, now: number) {
-    const reg=this.game.map.systems[systemId].regionId;
-    await q.query('update world_pirate_region set penalties_until=greatest(coalesce(penalties_until,0),$2) where region_id=$1',[reg,now+this.cfg.raidFailure.days*DAY]);
+    const regionId = this.game.map.systems[systemId].regionId;
+    await q.query(`insert into world_pirate_region(region_id,threat,day,penalties_until) values($1,0,$2,$3)
+      on conflict(region_id) do update set penalties_until=greatest(world_pirate_region.penalties_until,excluded.penalties_until)`,
+    [regionId, Math.floor(now / DAY), now + this.cfg.raidFailure.days * DAY]);
   }
 
   private async spreadAwakening(q: Queryable, systemId: number, now: number) {
@@ -275,48 +407,59 @@ export class InvasionService {
     }
   }
 
-  private async losePlanet(q:Queryable,e:EventRow,f:FrontRow,planetId:number,now:number,updates:ControlUpdate[]) {
-    const original=this.ctl.planetController(planetId);
-    if(!original || original!==f.defender_key) return;
-    const [holder]=await q.query<Holder>("select holder_type,holder_id from fief where kind='planet' and target_id=$1 for update",[planetId]);
-    const [record]=await q.query('insert into world_event_lost_planet(event_id,planet_id,original_key,original_holder_type,original_holder_id,restore_until) values($1,$2,$3,$4,$5,$6) on conflict do nothing returning planet_id',
-      [e.id,planetId,original,holder?.holder_type??null,holder?.holder_id??null,now+this.cfg.recoveryDays*DAY]);
-    if(!record) return;
-    updates.push(await this.ctl.setPlanetController(q,planetId,null,'invasion',now));
+  private async losePlanet(q: Queryable, e: EventRow, f: FrontRow, planetId: number, now: number, updates: ControlUpdate[]): Promise<boolean> {
+    const original = (await this.ctl.planetQ(q, planetId, true))?.controller;
+    if (!original || original !== f.defender_key) return false;
+    const [holder] = await q.query<Holder>("select holder_type,holder_id from fief where kind='planet' and target_id=$1 for update", [planetId]);
+    await q.query(`insert into world_event_lost_planet(event_id,planet_id,original_key,original_holder_type,original_holder_id,restore_until,lost_at)
+      values($1,$2,$3,$4,$5,$6,$7) on conflict(event_id,planet_id) do update set original_key=excluded.original_key,
+      original_holder_type=excluded.original_holder_type,original_holder_id=excluded.original_holder_id,
+      restore_until=excluded.restore_until,lost_at=excluded.lost_at`,
+    [e.id, planetId, original, holder?.holder_type ?? null, holder?.holder_id ?? null, now + this.cfg.recoveryDays * DAY, now]);
+    updates.push(await this.ctl.setPlanetController(q, planetId, null, 'invasion', now));
     await q.query("update fief set holder_type=null,holder_id=null,acquired_at=null,overdue_weeks=0,updated_at=$2 where kind='planet' and target_id=$1",[planetId,now]);
-    const state=await devState(q,planetId,true);
-    if(state) {
-      for(const dir of ['pop','ind','res','def'] as const) state.levels[dir]=Math.floor(state.levels[dir]*this.cfg.neutral.developmentMultiplier);
-      await saveDevState(q,state,now);
+    await setGuards(q, planetId, null, null, now);
+    const state = await devState(q, planetId, true);
+    if (state) {
+      for (const dir of ['pop', 'ind', 'res', 'def'] as const) state.levels[dir] = Math.floor(state.levels[dir] * this.cfg.neutral.developmentMultiplier);
+      await saveDevState(q, state, now);
     }
-    if(e.kind==='swarm') {
-      await q.query('insert into world_native_system(system_id,swarm_level,swarm_at) values($1,4,$2) on conflict(system_id) do update set swarm_level=greatest(world_native_system.swarm_level,4),swarm_at=$2',[f.system_id,now+this.cfg.natives.nestHours*HOUR]);
-    }
+    if (e.kind === 'swarm') await this.natives.establishNest(q, f.system_id, Math.min(4, this.cfg.natives.maxNestTier), now);
+    return true;
+  }
+
+  private async lostGuards(planetId: number) {
+    const [occupation] = await this.game.db.query<{ kind: InvasionKind }>(`select e.kind from world_event_lost_planet l
+      join world_event e on e.id=l.event_id join planet_state p on p.planet_id=l.planet_id
+      where l.planet_id=$1 and p.controller_key is null and p.controlled_at=l.lost_at order by l.event_id desc limit 1`, [planetId]);
+    if (!occupation) return null;
+    const force = this.cfg.forces[occupation.kind];
+    return [force.guards, [{ npc: force.source, count: 1 }]];
   }
 
   /** 收复时恢复原封地持有者；恢复期过后沿用常规占领和竞拍。 */
   async restorePlanet(planetId:number, to:PolityKey, now:number):Promise<void> {
     await this.game.db.tx(async(q)=>{
-      const [lost]=await q.query<{original_holder_type:string|null;original_holder_id:number|null}>(
-        'select original_holder_type, original_holder_id from world_event_lost_planet where planet_id=$1 and original_key=$2 and restore_until>=$3 order by restore_until desc limit 1',
-        [planetId,to,now],
+      const [lost] = await q.query<{ event_id: number; original_key: string; original_holder_type: string | null; original_holder_id: number | null; restore_until: number }>(
+        'select * from world_event_lost_planet where planet_id=$1 order by lost_at desc,event_id desc limit 1 for update', [planetId],
       );
-      if(!lost?.original_holder_type) return;
+      if (!lost?.original_holder_type || lost.original_key !== to || lost.restore_until <= now) return;
       await q.query("update fief set holder_type=$2,holder_id=$3,acquired_at=$4,updated_at=$4 where kind='planet' and target_id=$1 and faction_key=$5",
         [planetId,lost.original_holder_type,lost.original_holder_id,now,to]);
-      await q.query('update world_event_lost_planet set restore_until=$2 where planet_id=$1 and restore_until>$2',[planetId,now]);
+      await q.query('update world_event_lost_planet set restore_until=$3 where event_id=$1 and planet_id=$2',[lost.event_id,planetId,now]);
     });
   }
 
-  private async settle(q:Queryable,e:EventRow,failed:boolean,now:number):Promise<void> {
+  private async settle(q:Queryable,e:EventRow,failed:boolean,now:number):Promise<number[]> {
     const [locked]=await q.query("update world_event set stage=$2,stage_ends_at=$3,completed_at=$3,result=$2 where id=$1 and completed_at is null returning id",
       [e.id,failed?'failed':'won',now]);
-    if(!locked) return;
+    if (!locked || failed) return [];
     const points=await q.query<Participant>('select * from world_event_participant where event_id=$1',[e.id]);
     const training=this.game.pack.training.sources.worldEvent?.perTier??[2000,5000,8000];
     const ranked=worldEventRanks(points.map((p)=>({charId:Number(p.character_id),points:Number(p.points),domestic:p.domestic})),this.cfg.scoring);
     const ref={type:'worldEvent',id:Number(e.id)};
-    for(const p of ranked) {
+    const awarded: number[] = [];
+    for (const p of ranked.sort((a, b) => a.charId - b.charId)) {
       const title=p.rank===3?INVASION_LABEL[e.kind]+'·首功':null;
       const [claim]=await q.query('insert into world_event_prize(event_id,character_id,rank,title) values($1,$2,$3,$4) on conflict do nothing returning character_id',
         [e.id,p.charId,p.rank,title]);
@@ -327,7 +470,9 @@ export class InvasionService {
       if(p.domestic) await factionOf(this.game).service.grantContribution(q,p.charId,prize.contribution,'defense',ref);
       const [c]=await q.query<{clone_base_station_id:number}>('select clone_base_station_id from character where id=$1',[p.charId]);
       await createItem(q,{typeKey:prize.item,quantity:1,ownerId:p.charId,locationType:'hangar',locationId:Number(c.clone_base_station_id),bound:!this.game.pack.items[prize.item].tradable},'MISSION',now);
+      awarded.push(p.charId);
     }
+    return awarded;
   }
 
   private phaseFront(systemId:number,eventId:number):FrontRow|undefined {
@@ -335,11 +480,18 @@ export class InvasionService {
   }
 
   private location(sys:StarSystem,target:TargetRow):Vec3 {
-    const front=this.phaseFront(sys.layout.systemId,Number(target.event_id));
-    const p=front?.occupation_planet_id == null?null:sys.layout.celestials.find((c)=>c.staticId===Number(front.occupation_planet_id));
+    const front = this.phaseFront(sys.layout.systemId, Number(target.event_id));
+    const planetId = target.role === 'siege' || target.role === 'occupation' ? front?.occupation_planet_id : null;
+    const p = planetId == null ? null : sys.layout.celestials.find((c) => c.staticId === planetId);
+    const objective = target.role === 'siege' && planetId != null ? this.orbitTarget(sys, planetId) : undefined;
+    if (objective) return { ...objective.pos, x: objective.pos.x + 16_000, z: objective.pos.z + target.id % 7 * 1_600 };
     const center=p?.pos??sys.layout.spawn;
-    const radius=p? p.radius+300000:AU*(0.10+Number(target.event_id)%4*0.06);
+    const radius=p? p.radius+20_000:AU*(0.10+Number(target.event_id)%4*0.06);
     return {x:center.x+radius,y:center.y,z:center.z+Number(target.id)%7*1600};
+  }
+
+  private orbitTarget(sys: StarSystem, planetId: number) {
+    return sys.siege.generator(sys, planetId) ?? sys.siege.of(sys, planetId, 'turret')[0];
   }
 
   sync(sys:StarSystem):void {
@@ -356,9 +508,23 @@ export class InvasionService {
       for(const entityId of t.ids) sys.removeEntity(entityId);
       tracked.delete(id);
     }
+    for (const entity of sys.entities.values()) {
+      if (!isShip(entity) && !isStructure(entity)) continue;
+      const identity = entity.threat?.worldEvent;
+      if (!identity || identity.targetId != null) continue;
+      const front = this.phaseFront(sys.layout.systemId, identity.eventId);
+      if (!front || FINISHED_STAGES.has(front.stage) || (identity.siegePlanetId != null && front.occupation_planet_id !== identity.siegePlanetId)) {
+        sys.removeEntity(entity.id);
+      }
+    }
     for(const t of active) {
       const key=Number(t.id);
-      if(tracked.has(key)) continue;
+      const previous = tracked.get(key);
+      if (previous) {
+        for (const id of previous.ids.splice(t.count - t.defeated)) sys.removeEntity(id);
+        previous.target = t;
+        continue;
+      }
       const e=this.events.get(Number(t.event_id))!;
       const p=this.location(sys,t);
       if(t.role==='convoy') {
@@ -368,147 +534,303 @@ export class InvasionService {
         tracked.set(key,{target:t,ids:[ship.id],arrival});
         continue;
       }
-      const f=this.phaseFront(sys.layout.systemId,Number(t.event_id));
-      const tier=t.role==='boss'?5:f?.stage==='outbreak'?3:4;
-      const ids=sys.threats.spawn(sys,t.npc_key,t.count-t.defeated,p,{siteId:null,tier,home:p},t.role==='source'&&e.kind==='raid'?'劫掠队前进基地':undefined);
+      const f = this.phaseFront(sys.layout.systemId, Number(t.event_id));
+      const tier = t.role === 'boss' ? 5 : f?.stage === 'outbreak' ? 3 : 4;
+      const siegePlanetId = t.role === 'siege' || t.role === 'occupation' ? f?.occupation_planet_id ?? undefined : undefined;
+      const ids = sys.threats.spawn(sys, t.npc_key, t.count - t.defeated, p, {
+        siteId: null, tier, home: p, worldEvent: { eventId: t.event_id, spawnEpoch: this.spawnEpoch, targetId: key, siegePlanetId },
+      }, this.targetName(e, t));
       if(t.role==='source'&&e.kind==='raid') for(const id of ids) {
         const entity=sys.get(id);
         if(entity) entity.visual='无旗者据点';
       }
       tracked.set(key,{target:t,ids});
     }
-  }
-
-  async afterStep(sys:StarSystem, step:StepResult, now:number):Promise<void> {
-    const tracked=this.live.get(sys);
-    if(!tracked?.size) return;
-    const defs=this.resistance.get(sys);
-    if(defs) for(const [id,reply] of defs) if(!reply.ids.some((entity)=>sys.get(entity))) {
-      defs.delete(id);
-      await this.resistanceResult(reply.front,false,now);
-    }
-    const deaths=new Map(step.kills.map((k)=>[k.shipId,k]));
-    for (const [id,t] of tracked) {
-      const hits=t.ids.flatMap((entity)=>deaths.get(entity)??[]);
-      if(t.arrival) {
-        const ship=sys.ship(t.ids[0]);
-        if(ship && dist(ship.pos,t.arrival)<700) {
-          const near=sys.ships().filter((x)=>x.owner!=null && x.isPlayerShip && dist(x.pos,ship.pos)<100000);
-          await this.escorted(t.target,near.map((x)=>x.owner!),now,true);
-          sys.removeEntity(ship.id);
-          tracked.set(id,{...t,ids:[]});
-        } else if(hits.length || step.combat.some((x)=>x.kind==='explode'&&x.id===t.ids[0])) {
-          await this.escorted(t.target,[],now,false);
-          tracked.set(id,{...t,ids:[]});
+    for (const { target, ids } of tracked.values()) {
+      if (target.role !== 'siege') continue;
+      const front = this.phaseFront(sys.layout.systemId, target.event_id);
+      if (!front || front.occupation_planet_id == null) continue;
+      const orbit = front.siege_phase === 'suppression' ? this.orbitTarget(sys, front.occupation_planet_id) : undefined;
+      const ship = ids.map((id) => sys.ship(id)).find((entity) => entity != null);
+      const group = ship?.squadronId == null ? undefined : sys.ai.squadrons.get(ship.squadronId);
+      if (!group || !ship) continue;
+      if (orbit && (group.order.kind !== 'attack' || group.order.targetId !== orbit.id)) {
+        group.order = { kind: 'attack', targetId: orbit.id };
+        group.nextDecisionAt = sys.time;
+        if (dist(ship.pos, orbit.pos) > 150_000) {
+          for (const id of group.shipIds) sys.issueMove(id, { kind: 'warp', target: orbit.id, landing: 16_000 });
         }
-      } else if(hits.length) {
-        await this.game.db.tx(async(q)=>{
-          const [open]=await q.query('select id from world_event where id=$1 and completed_at is null for update',[t.target.event_id]);
-          if(!open) return;
-          await q.query('update world_event_target set defeated=least(count,defeated+$2) where id=$1',[id,hits.length]);
-          for(const k of hits) {
-            for(const a of k.attackers) {
-              const score=a.damage+(a.repair??0)*this.cfg.scoring.repairWeight+(t.target.role==='source'?this.cfg.scoring.objective/Math.max(1,k.attackers.length):0);
-              await this.addScore(q,t.target.event_id,sys.layout.systemId,a.charId,score);
-            }
-          }
-        });
-        tracked.set(id,{...t,ids:t.ids.filter((entity)=>!deaths.has(entity))});
+      } else if (!orbit && group.order.kind === 'attack') {
+        group.order = { kind: 'idle' };
+        group.nextDecisionAt = sys.time;
       }
     }
   }
 
-  private async escorted(t:TargetRow, chars:number[], now:number, success:boolean) {
-    await this.game.db.tx(async(q)=>{
-      const [done]=await q.query('update world_event_target set defeated=count where id=$1 and defeated<count returning id',[t.id]);
-      if(!done) return;
-      if(!success) await this.marketPenalty(q,t.system_id,now);
-      for(const char of new Set(chars)) await this.addScore(q,t.event_id,t.system_id,char,this.cfg.scoring.objective);
+  async afterStep(sys: StarSystem, step: StepResult, now: number): Promise<void> {
+    const systemId = sys.layout.systemId;
+    if (!this.targets.has(systemId) && !this.live.get(sys)?.size && !this.resistance.get(sys)?.size
+      && !this.pendingKills.has(sys) && !this.pendingConvoys.has(sys) && !step.kills.some((kill) => kill.threat?.worldEvent)) return;
+    await this.queue.run(0, async () => {
+      const { changed, participants } = await this.settleStep(sys, step, now);
+      this.sync(sys);
+      if (changed) {
+        for (const session of this.game.sessions.values()) {
+          if (session.systemId === systemId || participants.has(session.characterId)) session.send(MsgType.WorldEventUpdate, {});
+        }
+      }
     });
   }
 
-  private async addScore(q:Queryable,eventId:number,systemId:number,charId:number,points:number) {
-    if(points<=0 || !Number.isFinite(points) || charId<=0) return;
-    const control=this.ctl.systemController(systemId);
-    const domestic=control!=null&&control===await factionOf(this.game).service.loyaltyOf(charId,q);
-    await q.query('insert into world_event_participant(event_id,character_id,points,domestic) values($1,$2,$3,$4) on conflict(event_id,character_id) do update set points=world_event_participant.points+excluded.points,domestic=world_event_participant.domestic or excluded.domestic',
-      [eventId,charId,points,domestic]);
-  }
-
-  private force():BForce {
-    return {fleetId:null,ownerId:null,commanderId:null,damageK:1,hpK:1,resist:0,retreatAt:1,priority:'large',startPower:1,withdrawing:null,gone:false};
-  }
-
-  private async resist(e:EventRow,f:FrontRow,now:number):Promise<void> {
-    const system=Number(f.system_id);
-    const p=f.occupation_planet_id??this.game.map.systems[system].capitalPlanetId;
-    const g=await garrisonOf(this.game.db,p);
-    const faction=g?.faction_key as FactionKey | undefined;
-    if(!g || g.strength<=0 || !faction || !FACTIONS.includes(faction)) return;
-    const formation=this.game.pack.npcArmy.formations[faction].patrol;
-    const sys=this.game.universe.systems.get(system);
-    const active=sys&&sys.ships().some((ship)=>ship.isPlayerShip&&ship.owner!=null);
-    const targets=this.targets.get(system)?.filter((t)=>Number(t.event_id)===Number(e.id)&&t.role!=='convoy');
-    if(active && sys) {
-      const map=this.resistance.get(sys)??new Map<number,DefenderFight>();
-      this.resistance.set(sys,map);
-      if(map.has(Number(e.id))) return;
-      const ids:number[]=[];
-      const host=this.live.get(sys)?.get(Number(targets?.[0]?.id));
-      const target=host?.ids.find((id)=>sys.get(id));
-      const at=target==null?undefined:sys.get(target)?.pos;
-      if(target==null||!at) return;
-      for(const unit of formation) {
-        const fit=Object.values(this.game.pack.fittings).find((fit)=>fit.shipType===unit.typeKey);
-        if(!fit) continue;
-        const q=sys.ai.createSquadron(sys,{name:'事件抵抗驻军',owner:null,side:'player',pos:{x:at.x+40000,y:at.y,z:at.z},
-          count:Math.max(1,Math.min(unit.count,Math.floor(g.strength))),fitting:fit.key,order:{kind:'attack',targetId:target}});
-        ids.push(...q.shipIds);
+  private async settleStep(sys: StarSystem, step: StepResult, now: number) {
+    const tracked = this.live.get(sys);
+    const kills = this.pendingKills.get(sys) ?? new Map<number, KillRecord>();
+    const convoys = this.pendingConvoys.get(sys) ?? new Map<number, ConvoyResult>();
+    const explosions = new Set(step.combat.flatMap((event) => event.kind === 'explode' ? [event.id] : []));
+    for (const kill of step.kills) if (kill.threat?.worldEvent && !kills.has(kill.shipId)) kills.set(kill.shipId, kill);
+    if (kills.size) this.pendingKills.set(sys, kills);
+    for (const [id, { target, ids, arrival }] of tracked ?? []) {
+      if (!arrival || convoys.has(id)) continue;
+      const ship = sys.ship(ids[0]);
+      if (ship && dist(ship.pos, arrival) < 700) {
+        const escorts = sys.ships().filter((other) => other.owner != null && other.isPlayerShip && dist(other.pos, ship.pos) < 100_000);
+        convoys.set(id, { target, chars: escorts.map((other) => other.owner!), at: now, success: true });
+        sys.removeEntity(ship.id);
+      } else if (explosions.has(ids[0])) {
+        convoys.set(id, { target, chars: [], at: now, success: false });
       }
-      if(ids.length) map.set(Number(e.id),{front:f,ids});
+    }
+    if (convoys.size) this.pendingConvoys.set(sys, convoys);
+    let changed = false;
+    let marketChanged = false;
+    const participants = new Set<number>();
+    for (const [id, kill] of kills) {
+      try {
+        const result = await this.game.db.tx((q) => this.recordDefeat(q, sys.layout.systemId, kill));
+        kills.delete(id);
+        const identity = kill.threat!.worldEvent!;
+        const target = identity.spawnEpoch === this.spawnEpoch ? tracked?.get(identity.targetId ?? -1) : undefined;
+        if (target) target.ids = target.ids.filter((entity) => entity !== id);
+        if (!result) continue;
+        for (const attacker of kill.attackers) participants.add(attacker.charId);
+        changed = true;
+      } catch (error) {
+        this.game.log(`入侵单位 ${id} 的击毁等待重试：${String(error)}`);
+      }
+    }
+    for (const [id, convoy] of convoys) {
+      try {
+        const result = await this.game.db.tx((q) => this.recordConvoy(q, convoy));
+        convoys.delete(id);
+        const target = tracked?.get(id);
+        if (target) target.ids = [];
+        if (!result) continue;
+        convoy.chars.forEach((charId) => participants.add(charId));
+        changed = true;
+        marketChanged ||= !convoy.success;
+      } catch (error) {
+        this.game.log(`入侵商队 ${id} 的进度等待重试：${String(error)}`);
+      }
+    }
+    if (!kills.size) this.pendingKills.delete(sys);
+    if (!convoys.size) this.pendingConvoys.delete(sys);
+    await this.updateResistance(sys, explosions, now);
+    if (marketChanged) await this.natives.refresh();
+    if (changed) await this.refresh();
+    return { changed, participants };
+  }
+
+  private async lockOpenFront(q: Queryable, eventId: number, systemId: number): Promise<FrontRow | undefined> {
+    const [front] = await q.query<FrontRow>(`select f.* from world_event_front f join world_event e on e.id=f.event_id
+      where f.event_id=$1 and f.system_id=$2 and e.completed_at is null and f.stage not in ('won','failed') for update of e`,
+    [eventId, systemId]);
+    return front;
+  }
+
+  private async recordDefeat(q: Queryable, systemId: number, kill: KillRecord): Promise<boolean> {
+    const identity = kill.threat!.worldEvent!;
+    const front = await this.lockOpenFront(q, identity.eventId, systemId);
+    if (!front || (identity.siegePlanetId != null && front.occupation_planet_id !== identity.siegePlanetId)) return false;
+    if (!await recordEventKill(q, identity.eventId, identity.spawnEpoch, kill.shipId)) return false;
+    const [target] = identity.targetId == null ? [] : await q.query<Pick<TargetRow, 'role'>>(`update world_event_target set defeated=defeated+1
+      where id=$1 and event_id=$2 and system_id=$3 and defeated<count returning role`, [identity.targetId, identity.eventId, systemId]);
+    if (identity.targetId != null && !target) return false;
+    const objective = target?.role === 'source' || target?.role === 'occupation' ? this.cfg.scoring.objective / Math.max(1, kill.attackers.length) : 0;
+    for (const attacker of [...kill.attackers].sort((a, b) => a.charId - b.charId)) {
+      const score = attacker.damage + (attacker.repair ?? 0) * this.cfg.scoring.repairWeight + objective;
+      await this.addScore(q, front, attacker.charId, score);
+    }
+    return true;
+  }
+
+  private async recordConvoy(q: Queryable, result: ConvoyResult): Promise<boolean> {
+    const { target, at, success } = result;
+    const front = await this.lockOpenFront(q, target.event_id, target.system_id);
+    if (!front) return false;
+    const [done] = await q.query(`update world_event_target set defeated=count,failed_at=$2
+      where id=$1 and defeated<count returning id`, [target.id, success ? null : at]);
+    if (!done) return false;
+    if (!success) await this.marketPenalty(q, target.system_id, at);
+    for (const charId of [...new Set(result.chars)].sort((a, b) => a - b)) {
+      await this.addScore(q, front, charId, this.cfg.scoring.objective);
+    }
+    return true;
+  }
+
+  private async addScore(q: Queryable, front: FrontRow, charId: number, points: number) {
+    if (points <= 0 || !Number.isFinite(points) || charId <= 0) return;
+    const domestic = isNpcFactionKey(front.defender_key) && front.defender_key === await factionOf(this.game).loyaltyOf(charId, q);
+    await q.query(`insert into world_event_participant(event_id,character_id,points,domestic) values($1,$2,$3,$4)
+      on conflict(event_id,character_id) do update set points=world_event_participant.points+excluded.points,domestic=world_event_participant.domestic or excluded.domestic`,
+    [front.event_id, charId, points, domestic]);
+  }
+
+  private force(): BForce {
+    return { fleetId: null, ownerId: null, commanderId: null, damageK: 1, hpK: 1, resist: 0, retreatAt: 1, priority: 'large', startPower: 1, withdrawing: null, gone: false };
+  }
+
+  private resistanceTargets(f: FrontRow): TargetRow[] {
+    return (this.targets.get(f.system_id) ?? []).filter((target) => target.event_id === f.event_id
+      && (f.stage === 'siege' ? target.role === 'siege' : target.role === 'source' || target.role === 'guard' || target.role === 'boss'));
+  }
+
+  private async resist(e: EventRow, f: FrontRow, now: number): Promise<void> {
+    const planetId = f.occupation_planet_id ?? this.game.map.systems[f.system_id].capitalPlanetId;
+    const controller = this.ctl.planetController(planetId);
+    const garrison = isNpcFactionKey(controller) ? await garrisonOf(this.game.db, planetId) : null;
+    const faction = garrison?.faction_key === controller ? controller : null;
+    const formation = (isNpcFactionKey(faction) ? this.game.pack.npcArmy.formations[faction].patrol : []).map((unit) => ({
+      ...unit, fitting: Object.values(this.game.pack.fittings).find((fit) => fit.shipType === unit.typeKey)?.key,
+      strength: strengthOf(this.game.pack.ships[unit.typeKey].class),
+    }));
+    let available = garrison?.strength ?? 0;
+    const defenders = formation.flatMap((unit) => {
+      const count = Math.min(unit.count, Math.floor(available / unit.strength));
+      available -= count * unit.strength;
+      return count > 0 ? [{ ...unit, count }] : [];
+    });
+    const targets = this.resistanceTargets(f);
+    if (!targets.length) return;
+    const sys = this.game.universe.systems.get(f.system_id);
+    if (sys?.ships().some((ship) => ship.isPlayerShip && ship.owner != null)) {
+      if (!isNpcFactionKey(faction) || !defenders.length) return;
+      this.sync(sys);
+      const fights = this.resistance.get(sys) ?? new Map<number, DefenderFight>();
+      if (fights.has(e.id)) return;
+      const target = this.resistanceTarget(sys, f);
+      if (!target) return;
+      const ships = new Map<number, number>();
+      for (const unit of defenders) {
+        if (!unit.fitting) continue;
+        const squadron = sys.ai.createSquadron(sys, {
+          name: '事件抵抗驻军', owner: null, side: 'player', pos: { ...target.pos, x: target.pos.x + 40_000 },
+          count: unit.count, fitting: unit.fitting, order: { kind: 'attack', targetId: target.id },
+        });
+        for (const id of squadron.shipIds) ships.set(id, unit.strength);
+      }
+      if (ships.size) {
+        fights.set(e.id, { front: f, planetId, faction, ships, losses: 0 });
+        this.resistance.set(sys, fights);
+      }
       return;
     }
-    if (!targets?.length) return;
-    const side=(label:string): BSide=>({label,forces:[this.force()],squads:[],waves:[]});
-    const defenders=side('势力驻军'), attackers=side(INVASION_LABEL[e.kind]);
-    let id=0;
-    for(const unit of formation) {
-      const sq=buildSquad(this.game.pack,{id:++id,fleetId:null,ownerId:null,typeKey:unit.typeKey,count:Math.min(unit.count,Math.floor(g.strength))});
-      if(sq) defenders.squads.push(sq);
+
+    const orbital = f.stage === 'siege' ? this.orbit(planetId, now) : null;
+    const side = (label: string): BSide => ({ label, forces: [this.force()], squads: [], waves: [] });
+    const a = side('势力驻军'), b = side(INVASION_LABEL[e.kind]);
+    for (const [index, unit] of defenders.entries()) {
+      const squad = buildSquad(this.game.pack, { id: index + 1, fleetId: null, ownerId: null, typeKey: unit.typeKey, count: unit.count });
+      if (squad) a.squads.push(squad);
     }
-    for(const t of targets) {
-      const fit=this.game.pack.fittings[this.game.pack.npcs[t.npc_key]?.fitting];
-      if(!fit) continue;
-      const sq=buildSquad(this.game.pack,{id:Number(t.id),fleetId:null,ownerId:null,typeKey:fit.shipType,count:t.count-t.defeated});
-      if(sq) attackers.squads.push(sq);
+    if (orbital) a.squads.push(orbital);
+    for (const t of targets) {
+      const fit = this.game.pack.fittings[this.game.pack.npcs[t.npc_key]?.fitting];
+      if (!fit) continue;
+      const squad = buildSquad(this.game.pack, { id: t.id, fleetId: null, ownerId: null, typeKey: fit.shipType, count: t.count - t.defeated });
+      if (squad) b.squads.push(squad);
     }
-    if(!defenders.squads.length||!attackers.squads.length) return;
-    const state:BState={round:0,sides:[defenders,attackers],events:[],kills:[],replay:[],damageByOwner:{},ended:null};
-    const initial=defenders.squads.reduce((n,s)=>n+alive(s),0);
-    while (!resolveRound(state,this.game.universe.rng) && state.round<120);
-    const losses=initial-defenders.squads.reduce((n,s)=>n+alive(s),0);
-    await this.game.db.tx(async(q)=>{
-      const current=await garrisonOf(q,p,true);
-      if(current && losses>0) {
-        const strength=Math.max(0,current.strength-losses);
-        await upsertGarrison(q,{...current,strength,power:current.power*strength/Math.max(1,current.strength)},now);
+    if (!a.squads.length || !b.squads.length) return;
+    const state: BState = { round: 0, sides: [a, b], events: [], kills: [], replay: [], damageByOwner: {}, ended: null };
+    for (let round = 0; round < 120; round++) {
+      if (orbital) planetDefenseFire(state, 0, orbital, this.game.pack.siege);
+      if (resolveRound(state, this.game.universe.rng)) break;
+    }
+    const losses = a.squads.reduce((sum, squad) => {
+      if (squad === orbital) return sum;
+      return sum + (squad.startCount - alive(squad)) * strengthOf(this.game.pack.ships[squad.typeKey].class);
+    }, 0);
+    const nextDefense = orbital && readPlanetSquad(orbital, this.game.pack.siege, now);
+    await this.game.db.tx(async (q) => {
+      await this.recordGarrisonLosses(q, planetId, faction, losses, now);
+      for (const squad of b.squads) {
+        await q.query('update world_event_target set defeated=greatest(defeated,count-$2) where id=$1', [squad.id, alive(squad)]);
       }
-      for(const s of attackers.squads) {
-        const left=alive(s);
-        await q.query('update world_event_target set defeated=greatest(defeated,count-$2) where id=$1',[s.id,left]);
-      }
+      if (nextDefense) await saveDefense(q, planetId, nextDefense, now);
+      if (state.ended?.winner === 'b') await this.expediteOutbreak(q, f, now);
     });
-    if(state.ended) await this.resistanceResult(f,state.ended.winner==='a',now);
+    if (nextDefense) siegeOf(this.game).publishDefense(planetId, nextDefense);
   }
 
-  private async resistanceResult(f:FrontRow, won:boolean, now:number) {
-    if(won && f.stage==='siege') {
-      await this.game.db.query("update world_event_front set stage='invaded',since_at=$3,due_at=$4,occupation_planet_id=null where event_id=$1 and system_id=$2 and stage='siege'",
-        [f.event_id,f.system_id,now,now+delay(this.cfg.stagesS.invaded)]);
-    } else if(!won && f.stage==='outbreak') {
-      await this.game.db.query("update world_event_front set due_at=least(due_at,$3) where event_id=$1 and system_id=$2 and stage='outbreak'",
-        [f.event_id,f.system_id,now]);
+  private resistanceTarget(sys: StarSystem, front: FrontRow) {
+    const targets = this.resistanceTargets(front);
+    const tracked = this.live.get(sys);
+    for (const target of targets) {
+      for (const id of tracked?.get(target.id)?.ids ?? []) {
+        const entity = sys.get(id);
+        if (entity) return entity;
+      }
     }
+  }
+
+  private async updateResistance(sys: StarSystem, explosions: Set<number>, now: number): Promise<void> {
+    const fights = this.resistance.get(sys);
+    if (!fights) return;
+    for (const [id, fight] of fights) {
+      for (const [shipId, strength] of fight.ships) if (explosions.has(shipId)) {
+        fight.losses += strength;
+        fight.ships.delete(shipId);
+      }
+      const front = this.phaseFront(sys.layout.systemId, id);
+      const target = front && front.stage === fight.front.stage ? this.resistanceTarget(sys, front) : undefined;
+      if (!target || !fight.ships.size || !sys.ships().some((ship) => ship.isPlayerShip && ship.owner != null)) {
+        await this.game.db.tx(async (q) => {
+          await this.recordGarrisonLosses(q, fight.planetId, fight.faction, fight.losses, now);
+          if (!fight.ships.size) await this.expediteOutbreak(q, fight.front, now);
+        });
+        fights.delete(id);
+        for (const shipId of fight.ships.keys()) sys.removeEntity(shipId);
+        continue;
+      }
+      for (const shipId of fight.ships.keys()) {
+        const groupId = sys.ship(shipId)?.squadronId;
+        const group = groupId == null ? undefined : sys.ai.squadrons.get(groupId);
+        if (!group || (group.order.kind === 'attack' && group.order.targetId === target.id)) continue;
+        group.order = { kind: 'attack', targetId: target.id };
+        group.nextDecisionAt = sys.time;
+      }
+    }
+  }
+
+  private async recordGarrisonLosses(q: Queryable, planetId: number, faction: string | null, losses: number, now: number): Promise<void> {
+    if (losses <= 0 || faction == null) return;
+    const garrison = await garrisonOf(q, planetId, true);
+    if (!garrison || garrison.faction_key !== faction) return;
+    const strength = Math.max(0, garrison.strength - losses);
+    await upsertGarrison(q, { ...garrison, strength, power: garrison.power * strength / Math.max(1, garrison.strength) }, now);
+  }
+
+  private async expediteOutbreak(q: Queryable, f: FrontRow, now: number): Promise<void> {
+    if (f.stage !== 'outbreak') return;
+    await q.query("update world_event_front set due_at=least(due_at,$3) where event_id=$1 and system_id=$2 and stage='outbreak'",
+      [f.event_id, f.system_id, now]);
+  }
+
+  private targetName(e: EventRow, target: TargetRow): string {
+    const name = this.game.pack.names[target.npc_key] ?? target.npc_key;
+    if (target.role === 'convoy') return '商会补给队';
+    if (target.role === 'source' && e.kind === 'raid') return '劫掠队前进基地';
+    if (target.role === 'occupation') return '围困装置';
+    return name;
   }
 
   async query(charId:number,systemId:number):Promise<WorldEventQueryResult> {
@@ -526,12 +848,12 @@ export class InvasionService {
       for(const system of e.system_ids) {
         const f=this.phaseFront(system,id);
         if(f) fronts.push({systemId:system,stage:f.stage,dueAt:Number(f.due_at),...(f.occupation_planet_id==null?{}:{planetId:Number(f.occupation_planet_id)})});
-        if(e.stage==='omen') continue;
+        if (e.stage === 'omen' || (f && FINISHED_STAGES.has(f.stage))) continue;
         for(const t of this.targets.get(system)??[]) {
           if(Number(t.event_id)!==id) continue;
           const sys=system===systemId?this.game.universe.systems.get(system):undefined;
-          const entityId=sys?this.live.get(sys)?.get(Number(t.id))?.ids[0]:undefined;
-          targets.push({id:Number(t.id),systemId:system,name:t.role==='convoy'?'商会补给队':t.role==='source'&&e.kind==='raid'?'劫掠队前进基地':this.game.pack.names[t.npc_key]??t.npc_key,remaining:t.count-t.defeated, ...(entityId==null?{}:{entityId})});
+          const entityId = sys ? this.live.get(sys)?.get(Number(t.id))?.ids.find((id) => sys.get(id) != null) : undefined;
+          targets.push({id:Number(t.id),systemId:system,name:this.targetName(e,t),remaining:t.count-t.defeated, ...(entityId==null?{}:{entityId})});
         }
       }
       const view={id,kind:e.kind,stage:e.stage,systemIds:e.system_ids,stageEndsAt:Number(e.stage_ends_at)};

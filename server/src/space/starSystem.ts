@@ -25,7 +25,7 @@ import { NpcAi } from '../ai/npcAi';
 import { SiteManager } from './site';
 import { StructureSim, structureInfo } from './structures';
 import { SiegeSim } from './siegeSim';
-import { ThreatSim, type ThreatState } from './threats';
+import { ThreatSim, type ThreatState, type WorldEventThreat } from './threats';
 
 export interface SpawnShipOptions {
   /** 配置装配方案；与 shipType + modules 二选一 */
@@ -90,6 +90,7 @@ export interface KillRecord {
     bounties: { charId: number; amount: number }[];
     rewardMultiplier: number;
     anomaly?: AnomalyUnitIdentity;
+    worldEvent?: WorldEventThreat;
   };
 }
 
@@ -108,6 +109,7 @@ export interface StarSystemOptions {
   /** 深空裂隙实例由创建者标记。 */
   rift?: boolean;
   environmentMods?: (owner: number | null) => Modifier[];
+  resourceYieldMultiplier?: () => number;
   rewardBand?: () => SecurityBand;
 }
 
@@ -155,6 +157,7 @@ export class StarSystem {
   readonly threats = new ThreatSim();
   readonly rift: boolean;
   private readonly environmentMods?: (owner: number | null) => Modifier[];
+  readonly resourceYieldMultiplier: () => number;
   readonly rewardBand: () => SecurityBand;
   /** 舱位用量还在从库里读的舰船（M2：读完之前采矿循环不出矿，避免按 0 判断满舱） */
   readonly holdsLoading = new Set<number>();
@@ -172,6 +175,7 @@ export class StarSystem {
     this.time = opts.startTime ?? 0;
     this.rift = opts.rift ?? false;
     this.environmentMods = opts.environmentMods;
+    this.resourceYieldMultiplier = opts.resourceYieldMultiplier ?? (() => 1);
     this.rewardBand = opts.rewardBand ?? (() => layout.band);
     this.ids = opts.ids ?? new IdAllocator(1);
     this.combat = { missiles: [] };

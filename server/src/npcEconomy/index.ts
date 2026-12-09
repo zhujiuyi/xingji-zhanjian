@@ -76,7 +76,7 @@ export function register(game: GameServer): void {
     { readOnly: true },
   );
   game.onBoot('npcEconomyInit', async () => {
-    await svc.ensureInitialized();
+    if ((await svc.ensureInitialized()) === 0) await svc.loadShortages();
   });
   game.scheduler.every('npcEconomyHourly', ECONOMY_SCAN_MS, async () => {
     if ((await svc.settle(game.now())) > 0) await marketOf(game).npc.reprice((regionId, typeKey) => svc.priceMultOf(regionId, typeKey));

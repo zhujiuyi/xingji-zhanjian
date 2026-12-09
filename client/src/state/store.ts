@@ -12,6 +12,7 @@ export interface LocationState {
   security: number;
   /** 停靠中的空间站（太空中为 null） */
   stationId: number | null;
+  rift?: boolean;
 }
 
 export interface RouteStateUi {

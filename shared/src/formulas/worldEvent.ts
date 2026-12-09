@@ -29,7 +29,7 @@ export function riftModifiers(config: WorldEventConfig['rift'], environment: Rif
     magnetic: ['shieldHp', 'scanStrength'],
     gravity: ['maxSpeed', 'armorHp'],
     entropy: ['energyRegen', 'weaponDamage'],
-    silence: ['lockRange', 'stealthEffect'],
+    silence: ['lockRange', 'cloakStrength'],
   };
   const [bad, good] = attrs[environment];
   const { penalty, bonus } = config.environments[environment];

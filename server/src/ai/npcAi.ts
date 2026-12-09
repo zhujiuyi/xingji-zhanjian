@@ -57,9 +57,11 @@ const OVERKILL = 1.3;
 /** 船员行为误差（6.2）：环绕距离误差。 */
 const CREW_ERROR: Record<string, number> = { recruit: 0.2, regular: 0.1, veteran: 0.05, elite: 0 };
 type CombatTarget = ShipEntity | StructureEntity;
-function attackTarget(sys: StarSystem, id: number | undefined): CombatTarget | undefined {
+function attackTarget(sys: StarSystem, id: number | undefined, attacker?: ShipEntity): CombatTarget | undefined {
   const target = sys.ship(id) ?? structureTarget(sys, id);
-  return target?.kind === 'ship' || target?.threat ? target : undefined;
+  if (target?.kind === 'ship' || target?.threat) return target;
+  if (target?.siege && target.siege.planetId === attacker?.threat?.worldEvent?.siegePlanetId) return target;
+  return undefined;
 }
 const REPAIR_LAYER: Partial<Record<ShipEntity['modules'][number]['type']['family'], Layer>> = {
   remoteShield: 'shield', remoteArmor: 'armor', remoteHull: 'structure',
@@ -284,13 +286,13 @@ export class NpcAi implements AiHooks {
         this.squadrons.delete(sq.id);
         continue;
       }
-      if (sq.order.kind === 'attack' && !attackTarget(sys, sq.order.targetId)) {
+      if (sq.order.kind === 'attack' && !attackTarget(sys, sq.order.targetId, sys.ship(sq.shipIds[0]))) {
         sq.order = { kind: 'idle' };
         sq.nextDecisionAt = sys.time;
       }
       // 指派的目标没了，或空闲时发现了敌人：立即重新决策
-      const lost = [...sq.assign.values()].some((id) => {
-        const target = attackTarget(sys, id);
+      const lost = [...sq.assign].some(([shipId, targetId]) => {
+        const target = attackTarget(sys, targetId, sys.ship(shipId));
         return !target || (isShip(target) && !!target.warp);
       });
       const idleWithEnemy =
@@ -336,8 +338,10 @@ export class NpcAi implements AiHooks {
     const ships = sq.shipIds.map((id) => sys.ship(id)!).filter((s) => !s.warp);
     if (sq.order.kind === 'retreat' || sq.order.kind === 'moveTo') return;
     if (sq.order.kind === 'attack') {
-      const target = attackTarget(sys, sq.order.targetId);
-      if (target) for (const ship of ships) if (canSeeEntity(target, ship.owner ?? ship.privateTo ?? null)) sq.assign.set(ship.id, target.id);
+      for (const ship of ships) {
+        const target = attackTarget(sys, sq.order.targetId, ship);
+        if (target && canSeeEntity(target, ship.owner ?? ship.privateTo ?? null)) sq.assign.set(ship.id, target.id);
+      }
       return;
     }
     const candidates = this.enemiesNear(sys, sq, ENGAGE_RADIUS);
@@ -384,7 +388,7 @@ export class NpcAi implements AiHooks {
 
   /** 单舰层：锁定、走位、开火、推进器、撤退。 */
   private actShip(sys: StarSystem, sq: Squadron, s: ShipEntity): void {
-    if (s.warp) return;
+    if (s.warp || (s.cmd.kind === 'warp' && s.threat?.worldEvent?.siegePlanetId != null)) return;
     // 撤退：跃迁到 150 km 以外最近的天体（M0 没有己方据点）
     const lowHp = s.hp.structure < 0.3 * s.hpMax.structure;
     const threat = s.threat;
@@ -407,7 +411,7 @@ export class NpcAi implements AiHooks {
       return;
     }
 
-    let target = attackTarget(sys, sq.assign.get(s.id));
+    let target = attackTarget(sys, sq.assign.get(s.id), s);
     if (isShip(target) && (target.warp || (threat && !threatCanEngage(s, target)))) target = undefined;
 
     const ally = threat && threat.npc.behavior === 'repair' ? this.repairTarget(sys, s) : undefined;

@@ -58,6 +58,8 @@ import type { GameServer } from '../game';
 import { controlOf } from '../territory/control';
 import { hasIndustry } from '../industry/refineService';
 import { skillsOf } from '../skills/index';
+import { worldEventOf } from '../worldEvent/index';
+import { invasionDuration, invasionPeriods } from '../worldEvent/repo';
 import * as R from './colonyRepo';
 
 /** 星球的领主口径（出口税和准入；工程决定 11） */
@@ -258,7 +260,16 @@ export class ColonyService {
       settledAt: r.settled_at,
       extractedUntil: Number(r.extracted_until ?? 0),
     }));
-    settlePlanetSim({ colonies: states, cells, target: t, cfg: this.cfg, recipes: this.pack.planetaryRecipes, unitVolume: this.vol, industryBonus: bonus });
+    const systemId = this.planet(planetId).systemId;
+    const invasion = colDue.length
+      ? (await invasionPeriods(q, [systemId], Math.min(...colDue.map((colony) => colony.settled_at)), t)).get(systemId) ?? []
+      : [];
+    const loss = 1 - this.pack.worldEvent.invaded.resourceMultiplier;
+    settlePlanetSim({
+      colonies: states, cells, target: t, cfg: this.cfg, recipes: this.pack.planetaryRecipes,
+      unitVolume: this.vol, industryBonus: bonus,
+      resourceYieldMultiplier: invasion.length ? (from, to) => 1 - loss * invasionDuration(invasion, from, to) / (to - from) : undefined,
+    });
 
     const now = this.game.now();
     for (let i = 0; i < cells.length; i++) {
@@ -337,6 +348,7 @@ export class ColonyService {
     const transfers = await R.pendingTransfersOf(q, [c.id]);
     const lord = await this.hooks.planetLord(q, c.planet_id);
     const bonus = await this.hooks.industryBonus(q, c.planet_id);
+    const resourceYieldMultiplier = worldEventOf(this.game).invasions.activeInvasion(p.systemId) ? this.pack.worldEvent.invaded.resourceMultiplier : 1;
     const cellRows = await R.cellsOf(q, c.planet_id);
     const conc = (res: string, cell: number) => Number(cellRows.find((r) => r.resource === res && r.cell === cell)?.concentration ?? 0);
     const now = this.game.now();
@@ -350,7 +362,7 @@ export class ColonyService {
           programDays: (f.program_days ?? 1) as 1 | 3 | 7 | 14,
           startedAt: f.started_at,
           endsAt: f.ends_at ?? f.started_at,
-          ratePerHour: active ? Math.round(extractionPerHour(this.cfg, conc(f.resource, f.cell ?? 0), f.program_days ?? 0, bonus) * 100) / 100 : 0,
+          ratePerHour: active ? Math.round(extractionPerHour(this.cfg, conc(f.resource, f.cell ?? 0), f.program_days ?? 0, bonus) * resourceYieldMultiplier * 100) / 100 : 0,
         };
       }
       if (isPlant(f.kind)) {

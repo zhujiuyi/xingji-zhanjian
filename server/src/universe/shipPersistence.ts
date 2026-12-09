@@ -10,8 +10,8 @@ export function persistPos(ship: ShipEntity) {
 export async function saveShipState(q: Queryable, systemId: number, ship: ShipEntity): Promise<void> {
   const p = persistPos(ship);
   await q.query(
-    `update ship set system_id = $2, pos_x = $3, pos_y = $4, pos_z = $5, shield_hp = $6, armor_hp = $7, structure_hp = $8, updated_at = $9
-     where id = $1 and station_id is null`,
+    `update ship set pos_x = $3, pos_y = $4, pos_z = $5, shield_hp = $6, armor_hp = $7, structure_hp = $8, updated_at = $9
+     where id = $1 and system_id = $2 and station_id is null`,
     [ship.id, systemId, p.x, p.y, p.z, ship.hp.shield, ship.hp.armor, ship.hp.structure, Date.now()],
   );
 }

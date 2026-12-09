@@ -202,7 +202,7 @@ export class ExplorationService {
   private async grantClue(q: Queryable, charId: number, origin: number, tier: number, depth: number, now: number, previousSignalId: number | null = null): Promise<number | null> {
     if (depth > 3 || tier > 5) return null;
     const destinations = this.neighbors.get(origin) ?? [];
-    const templates = Object.values(this.game.pack.explorationSites).filter((s) => s.kind === 'combat' && s.tier === tier);
+    const templates = Object.values(this.game.pack.explorationSites).filter((s) => !s.riftOnly && s.kind === 'combat' && s.tier === tier);
     if (!destinations.length || !templates.length) return null;
     const rng = rngOf(charId * 23 + origin + now + depth);
     const systemId = pickOf(destinations, rng);
@@ -656,6 +656,15 @@ export class ExplorationService {
     return row?.systemId === systemId && row.resolved === true;
   }
 
+  forgetSignals(systemId: number, ids: readonly number[]): void {
+    for (const [charId, known] of this.known) {
+      const removed = ids.filter((id) => known.get(id)?.systemId === systemId && known.delete(id));
+      if (removed.length && this.game.sessions.get(charId)?.systemId === systemId) {
+        this.game.sendTo(charId, MsgType.SignalUpdate, { systemId, removed });
+      }
+    }
+  }
+
   private async buildSignalView(charId: number, systemId: number, signals: SignalView[]): Promise<SignalsView> {
     const known = new Map(signals.map((s) => [s.id, s]));
     for (const clue of await this.clueRows(charId, systemId)) known.set(clue.id, { ...this.signalView(clue, 100), band: clue.band });
@@ -834,7 +843,8 @@ export class ExplorationService {
       if (siteDone) {
         await this.scheduleSiteRemoval(q, site, now);
         const tp = [500, 1000, 2000, 3500][Math.max(1, Math.min(4, site.tier)) - 1];
-        await skillsOf(this.game).grantPoints(q, charId, tp, 'site', { type: 'site', id: site.id });
+        const points = this.game.universe.riftLayouts.has(site.system_id) ? tp * 1.5 : tp;
+        await skillsOf(this.game).grantPoints(q, charId, points, 'site', { type: 'site', id: site.id });
       }
     });
     sess.state.loot = loot;

@@ -191,6 +191,8 @@ export interface ColonySimCtx {
   unitVolume: (key: string) => number;
   /** 本星球的产业加成（小数） */
   industryBonus: number;
+  /** 结算区间内受到星系事件影响的实际开采倍率。 */
+  resourceYieldMultiplier?: (from: number, to: number) => number;
   /** 当前（这一小时）某格浓度 */
   concentration: (resource: string, cell: number) => number;
 }
@@ -227,9 +229,11 @@ export function stepColonyHour(s: ColonySimState, ctx: ColonySimCtx): void {
   const h1 = h0 + HOUR_MS;
   // 1. 开采（仓储满了停产，小数余量清零）
   for (const x of [...s.extractors].sort((a, b) => a.id - b.id)) {
-    const overlap = Math.max(0, Math.min(x.endsAt, h1) - Math.max(x.startedAt, h0)) / HOUR_MS;
-    if (overlap <= 0) continue;
-    const amount = extractionPerHour(ctx.cfg, ctx.concentration(x.resource, x.cell), x.programDays, ctx.industryBonus) * overlap + x.frac;
+    const from = Math.max(x.startedAt, h0);
+    const to = Math.min(x.endsAt, h1);
+    if (to <= from) continue;
+    const rate = extractionPerHour(ctx.cfg, ctx.concentration(x.resource, x.cell), x.programDays, ctx.industryBonus);
+    const amount = rate * (ctx.resourceYieldMultiplier?.(from, to) ?? 1) * (to - from) / HOUR_MS + x.frac;
     let n = Math.floor(amount + EPS);
     x.frac = Math.max(0, amount - n);
     const vol = ctx.unitVolume(x.resource);
@@ -277,6 +281,7 @@ export interface PlanetSimInput {
   recipes: Record<string, PlanetaryRecipeDef>;
   unitVolume: (key: string) => number;
   industryBonus: number;
+  resourceYieldMultiplier?: ColonySimCtx['resourceYieldMultiplier'];
 }
 
 /** 这一格在维护时刻 b 之前的一天里是否在开采（所有殖民者的开采头共用浓度图） */
@@ -297,6 +302,7 @@ export function settlePlanetSim(inp: PlanetSimInput): number {
     recipes: inp.recipes,
     unitVolume: inp.unitVolume,
     industryBonus: inp.industryBonus,
+    resourceYieldMultiplier: inp.resourceYieldMultiplier,
     concentration: (r, i) => cellMap.get(`${r}:${i}`)?.concentration ?? 0,
   };
   const extractors = inp.colonies.flatMap((c) => c.extractors);

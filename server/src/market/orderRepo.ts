@@ -250,7 +250,7 @@ export async function supplyIntoItem(q: Queryable, it: ItemRow, qty: number, at:
   await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: qty, ownerId: it.owner_id, to: locKey(it.location_type, it.location_id), code: 'NPC_SUPPLY', at });
 }
 
-/** NPC 回补：剩余量 + n（卖档同时加总量）。 */
+/** NPC 调整挂单量：剩余量 + n（卖档同时调整总量）。 */
 export async function addOrderQty(q: Queryable, id: number, n: number, alsoTotal: boolean): Promise<void> {
   if (alsoTotal) await q.query(`update market_order set qty_left = qty_left + $2, qty_total = qty_total + $2 where id = $1`, [id, n]);
   else await q.query(`update market_order set qty_left = qty_left + $2 where id = $1`, [id, n]);

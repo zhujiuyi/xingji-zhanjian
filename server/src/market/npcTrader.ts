@@ -1,8 +1,11 @@
 import type { EconomyConstants } from '@xj/shared/config/types';
 import { PRICE_SCALE } from '@xj/shared/formulas/economy';
+import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
+import { npcEconomyOf } from '../npcEconomy/index';
 import type { KeyedQueue } from '../util/keyedQueue';
-import { addOrderQty, createNpcItemsBulk, escrowItems, insertOrdersBulk, npcOrders, setNpcOrderPrice, supplyIntoItem, type NewOrder } from './orderRepo';
+import { worldEventOf } from '../worldEvent/index';
+import { addOrderQty, createNpcItemsBulk, escrowItems, insertOrdersBulk, npcOrders, setNpcOrderPrice, supplyIntoItem, type NewOrder, type OrderRow } from './orderRepo';
 import { isCoreHubRegion, tradeHubs } from './regions';
 
 /** NPC 档位：0～2 = 卖档（价格从低到高），3～5 = 买档（价格从高到低）。 */
@@ -26,6 +29,13 @@ export interface TierPlan {
   target: number;
 }
 
+interface RaidModifiers {
+  price: number;
+  stock: number;
+}
+
+const targetQty = (plan: TierPlan, stockMult: number) => Math.floor(plan.target * stockMult + 1e-9);
+
 /**
  * NPC 商人（M2 任务 7；《经济与产业设计》5.6 固定价版本，工程决定 14～16）：
  * 每个有商行站的星域、`npcMarket` 表里的每个物品挂最多六档订单（在商行站；买档范围全星域）：
@@ -38,6 +48,7 @@ export interface TierPlan {
  */
 export class NpcTrader {
   private readonly plans = new Map<string, TierPlan[]>();
+  private readonly appliedRaidModifiers = new Map<number, RaidModifiers>();
 
   constructor(
     private readonly game: GameServer,
@@ -70,14 +81,22 @@ export class NpcTrader {
     return out;
   }
 
+  private priceOf(typeKey: string, plan: TierPlan, shortageMult: number, raidMult: number): number {
+    const shortage = this.game.pack.items[typeKey]?.category === 'blueprint' ? 1 : shortageMult;
+    return Math.max(1, Math.round(plan.price * shortage * raidMult));
+  }
+
   /** 开服首次挂单：缺哪一档就新建哪一档（数量直接 = 目标量）。返回新建的订单数。 */
   async seedIfEmpty(): Promise<number> {
     const { db, pack } = this.game;
     const now = this.game.now();
+    const worldEvent = worldEventOf(this.game);
+    const economy = npcEconomyOf(this.game);
     const have = new Set((await npcOrders(db)).map((o) => `${o.region_id}:${o.type_key}:${o.npc_tier}`));
     const list: NewOrder[] = [];
     for (const [regionId, hub] of tradeHubs(this.game.map, pack)) {
       const core = isCoreHubRegion(this.game.map, regionId);
+      const raid = worldEvent.marketModifiers(regionId);
       for (const typeKey of Object.keys(pack.npcMarket).sort()) {
         if (!core && pack.npcMarket[typeKey].hubs === 'core') continue;
         for (const t of this.planOf(typeKey)) {
@@ -88,8 +107,8 @@ export class NpcTrader {
             characterId: null,
             typeKey,
             isBuy: t.isBuy,
-            price: t.price,
-            qty: t.target,
+            price: this.priceOf(typeKey, t, economy.priceMultOf(regionId, typeKey), raid.price),
+            qty: targetQty(t, raid.stock),
             range: t.isBuy ? 'region' : 'station',
             minQty: 1,
             npcTier: t.tier,
@@ -104,7 +123,7 @@ export class NpcTrader {
       const rows = await insertOrdersBulk(q, list);
       const items: { typeKey: string; qty: number; orderId: number; packaged: boolean }[] = [];
       for (const o of rows) {
-        if (o.is_buy) continue;
+        if (o.is_buy || o.qty_left === 0) continue;
         const it = pack.items[o.type_key];
         const packaged = it.category === 'ship';
         if (it.stackable) items.push({ typeKey: o.type_key, qty: o.qty_left, orderId: o.id, packaged });
@@ -117,27 +136,67 @@ export class NpcTrader {
 
   /**
    * 按短缺率改价（M6 任务 17 的接入点，《经济与产业设计》5.6：常态价 P = B × k × (1 + 0.6 × s)）：每个商行星域的 NPC 订单价格 =
-   * 档位计划价 × mult(星域, 物品)；蓝图原件不改。返回改了价的订单数。由 NPC 经济每小时结算后调用。
+   * 档位计划价 × mult(星域, 物品) × 劫掠倍率；蓝图原件不随短缺率变化。返回改了价的订单数。由 NPC 经济每小时结算后调用。
    */
   async reprice(mult: (regionId: number, typeKey: string) => number): Promise<number> {
     let n = 0;
     for (const [regionId] of tradeHubs(this.game.map, this.game.pack)) {
       n += await this.queue.run(regionId, () =>
-        this.game.db.tx(async (q) => {
-          let c = 0;
-          for (const o of await npcOrders(q, regionId)) {
-            const plan = this.planOf(o.type_key).find((t) => t.tier === o.npc_tier);
-            if (!plan || this.game.pack.items[o.type_key]?.category === 'blueprint') continue;
-            const price = Math.max(1, Math.round(plan.price * mult(regionId, o.type_key)));
-            if (price === Number(o.price)) continue;
-            await setNpcOrderPrice(q, o.id, price);
-            c++;
-          }
-          return c;
-        }),
+        this.reconcileOrders(regionId, worldEventOf(this.game).marketModifiers(regionId), mult),
       );
     }
     return n;
+  }
+
+  /** 开服和劫掠倍率变化时调整已有订单，卖单撤下的货品放回 NPC 物资库。 */
+  async applyRaidModifiers(): Promise<void> {
+    const worldEvent = worldEventOf(this.game);
+    const economy = npcEconomyOf(this.game);
+    for (const [regionId] of tradeHubs(this.game.map, this.game.pack)) {
+      const raid = worldEvent.marketModifiers(regionId);
+      const prior = this.appliedRaidModifiers.get(regionId);
+      if (prior?.price === raid.price && prior.stock === raid.stock) continue;
+      await this.queue.run(regionId, async () => {
+        const current = worldEvent.marketModifiers(regionId);
+        await this.reconcileOrders(regionId, current, (id, typeKey) => economy.priceMultOf(id, typeKey));
+        this.appliedRaidModifiers.set(regionId, current);
+      });
+    }
+  }
+
+  /** 在星域队列内一次提交改价、挂单量和托管品移动。 */
+  private async reconcileOrders(regionId: number, raid: RaidModifiers, mult: (regionId: number, typeKey: string) => number): Promise<number> {
+    return this.game.db.tx(async (q) => {
+      let repriced = 0;
+      for (const order of await npcOrders(q, regionId)) {
+        const plan = this.planOf(order.type_key).find((t) => t.tier === order.npc_tier);
+        if (!plan) continue;
+        const price = this.priceOf(order.type_key, plan, mult(regionId, order.type_key), raid.price);
+        if (price !== order.price) {
+          await setNpcOrderPrice(q, order.id, price);
+          repriced++;
+        }
+        if (raid.stock < 1) {
+          const excess = order.qty_left - targetQty(plan, raid.stock);
+          if (excess > 0) await this.withdraw(q, order, excess);
+        }
+      }
+      return repriced;
+    });
+  }
+
+  private async withdraw(q: Queryable, order: OrderRow, quantity: number): Promise<void> {
+    if (!order.is_buy) {
+      let left = quantity;
+      for (const item of await escrowItems(q, order.id)) {
+        const moved = Math.min(left, item.quantity);
+        await this.game.assets.toNpcStock(q, item, moved, order.region_id, 'ESCROW_OUT');
+        left -= moved;
+        if (left === 0) break;
+      }
+      if (left !== 0) throw new Error(`NPC 卖单 ${order.id} 的托管库存不足`);
+    }
+    await addOrderQty(q, order.id, -quantity, !order.is_buy);
   }
 
   /** 回补（每 15 分钟）：orders = 补过的订单数，created = 卖档新生成的物品件数。 */
@@ -151,12 +210,13 @@ export class NpcTrader {
         this.game.db.tx(async (q) => {
           let n = 0;
           let c = 0;
+          const { stock } = worldEventOf(this.game).marketModifiers(regionId);
           for (const o of await npcOrders(q, regionId)) {
             const plan = this.planOf(o.type_key).find((t) => t.tier === o.npc_tier);
             const e = pack.npcMarket[o.type_key];
             if (!plan || !e) continue;
             if (e.hubs === 'core' && !isCoreHubRegion(this.game.map, regionId)) continue;
-            const gap = plan.target - o.qty_left;
+            const gap = targetQty(plan, stock) - o.qty_left;
             if (gap <= 0) continue;
             const add = Math.min(gap, Math.max(1, Math.ceil(gap * e.rho - 1e-9)));
             if (!o.is_buy) {

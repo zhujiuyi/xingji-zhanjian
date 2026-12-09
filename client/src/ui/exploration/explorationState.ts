@@ -20,6 +20,7 @@ export interface ExplorationState {
 }
 
 export const useExploration = create<ExplorationState>(() => ({ view: null, scanningUntil: null }));
+let systemEntry = 0;
 
 /** 合并一批信号（同编号替换，新的追加；按编号排序） */
 export function mergeSignals(cur: readonly SignalView[], next: readonly SignalView[], removed: readonly number[] = []): SignalView[] {
@@ -100,7 +101,9 @@ export const auText = (m: number): string => `${(m / AU_M).toFixed(2)} AU`;
 
 /** 重新读本星系的信号、探针和站点（不在太空时清空） */
 export async function refreshSignals(): Promise<void> {
+  const entry = systemEntry;
   const r = await act.conn.request(MsgType.SignalsQuery);
+  if (entry !== systemEntry) return;
   if (r.ok) useExploration.setState({ view: r.payload as SignalsView });
   else if (r.code === 'MUST_BE_IN_SPACE') useExploration.setState({ view: null });
 }
@@ -116,4 +119,7 @@ export function onSignalUpdate(u: SignalUpdatePayload): void {
 
 act.conn.on(MsgType.SignalUpdate, (p) => onSignalUpdate(p as SignalUpdatePayload));
 // 换星系时旧星系的信号作废
-act.conn.on(MsgType.SystemEnter, () => useExploration.setState({ view: null, scanningUntil: null }));
+act.conn.on(MsgType.SystemEnter, () => {
+  systemEntry++;
+  useExploration.setState({ view: null, scanningUntil: null });
+});

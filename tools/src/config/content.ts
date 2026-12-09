@@ -1027,9 +1027,10 @@ function checkSites(rows: Row<ExplorationSiteTemplate>[], ctx: M4Context, signal
     const c: Checker = new Checker(file);
     const key = c.str('-', s?.key);
     if (out[key]) c.fail(key, 'key 重复');
-    c.keys(key, s, ['key', 'kind', 'tier', 'band', 'names'], ['containers', 'guards', 'guardChance', 'resources', 'boss']);
+    c.keys(key, s, ['key', 'kind', 'tier', 'band', 'names'], ['containers', 'guards', 'guardChance', 'resources', 'boss', 'riftOnly']);
     const kind = c.oneOf(`${key}.kind`, s.kind, ['data', 'relic', 'resource', 'combat', 'riftEntry'] as const);
-    c.int(`${key}.tier`, s.tier, 1, s.kind === 'combat' ? Math.max(5, n) : n);
+    if (s.riftOnly !== undefined) c.bool(`${key}.riftOnly`, s.riftOnly);
+    c.int(`${key}.tier`, s.tier, 1, kind === 'combat' || s.riftOnly ? Math.max(5, n) : n);
     if (s.band !== SITE_BAND[kind]) c.fail(`${key}.band`, `${kind} 站点的频段必须是 ${SITE_BAND[kind]}（3.2）`);
     c.strs(`${key}.names`, s.names);
     if (kind === 'data' || kind === 'relic') {
@@ -1072,7 +1073,7 @@ function checkSites(rows: Row<ExplorationSiteTemplate>[], ctx: M4Context, signal
   const tiers = new Set(Object.values(signals.perSystem).flatMap((z) => z.tiers));
   for (const kind of ['data', 'relic', 'resource', 'combat'] as const) {
     for (const t of tiers) {
-      if (!Object.values(out).some((s) => s.kind === kind && s.tier === t)) throw new ConfigError('site/exploration.yaml', `${kind} ${t} 级`, '缺少站点模板（信号刷新会用到）');
+      if (!Object.values(out).some((s) => !s.riftOnly && s.kind === kind && s.tier === t)) throw new ConfigError('site/exploration.yaml', `${kind} ${t} 级`, '缺少站点模板（信号刷新会用到）');
     }
   }
   return out;

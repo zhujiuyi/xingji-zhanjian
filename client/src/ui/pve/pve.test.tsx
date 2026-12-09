@@ -1,11 +1,14 @@
 import { MsgType } from '@xj/shared/protocol/messages';
+import type { WorldEventQueryResult } from '@xj/shared/pve/types';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { PveRows } from './PveWindow';
-import { loadPveRows } from './pveState';
+import { WorldEventPrizes } from './WorldEventDetails';
+import { loadPvePanel } from './pveState';
 
-const system = Object.values(loadStarMap().systems)[0];
+const map = loadStarMap();
+const system = Object.values(map.systems)[0];
 
 it.each([
   {
@@ -42,14 +45,60 @@ it.each([
   },
 ] as const)('$tab requests its own data and shows the response or empty state', async ({ tab, message, data, cells, emptyData, empty }) => {
   const request = vi.fn().mockResolvedValueOnce({ ok: true, payload: data }).mockResolvedValueOnce({ ok: true, payload: emptyData });
-  const rows = await loadPveRows(tab, request);
+  const panel = await loadPvePanel(tab, request);
   expect(request).toHaveBeenNthCalledWith(1, message);
-  expect(rows).toHaveLength(1);
-  for (const [index, cell] of cells.entries()) expect(rows![0].cells[index]).toContain(cell);
-  expect(renderToStaticMarkup(<PveRows tab={tab} rows={rows!} />)).toContain(cells[0]);
+  expect(panel?.rows).toHaveLength(1);
+  for (const [index, cell] of cells.entries()) expect(panel!.rows[0].cells[index]).toContain(cell);
+  expect(renderToStaticMarkup(<PveRows tab={tab} rows={panel!.rows} />)).toContain(cells[0]);
 
-  const emptyRows = await loadPveRows(tab, request);
+  const emptyPanel = await loadPvePanel(tab, request);
   expect(request).toHaveBeenNthCalledWith(2, message);
-  expect(emptyRows).toEqual([]);
-  expect(renderToStaticMarkup(<PveRows tab={tab} rows={emptyRows!} />)).toContain(empty);
+  expect(emptyPanel?.rows).toEqual([]);
+  expect(renderToStaticMarkup(<PveRows tab={tab} rows={emptyPanel!.rows} />)).toContain(empty);
+});
+
+it('renders an announced event and an active siege with their fronts and personal score', async () => {
+  const planet = map.planets[system.planetIds[0]];
+  const dueAt = Date.UTC(2031, 5, 2, 10);
+  const payload: WorldEventQueryResult = {
+    events: [
+      {
+        id: 10, kind: 'raid', stage: 'omen', systemIds: [system.id], stageEndsAt: dueAt, startsAt: dueAt,
+        fronts: [{ systemId: system.id, stage: 'outbreak', dueAt }], targets: [], score: 0,
+      },
+      {
+        id: 11, kind: 'awakening', stage: 'siege', systemIds: [system.id], stageEndsAt: dueAt,
+        fronts: [{ systemId: system.id, stage: 'siege', dueAt, planetId: planet.id }],
+        targets: [{ id: 1, name: '苏醒信标', systemId: system.id, remaining: 3, entityId: 70 }], score: 12500.25,
+      },
+    ],
+  };
+  const panel = await loadPvePanel('worldEvent', vi.fn().mockResolvedValue({ ok: true, payload }));
+  const html = renderToStaticMarkup(<PveRows tab="worldEvent" rows={panel!.rows} />);
+
+  expect(html).toContain('大劫掠');
+  expect(html).toContain('预兆');
+  expect(html).toContain('待爆发');
+  expect(html).toContain('预计爆发');
+  expect(html).toContain('守墓者苏醒');
+  expect(html).toContain(`围困 ${planet.name}`);
+  expect(html).toContain('截止');
+  expect(html).toContain(`苏醒信标 · ${system.name} · 剩余 3`);
+  expect(html).toContain('12,500.25');
+});
+
+it('shows earned tiers and titles when the last active event ends', async () => {
+  const payload: WorldEventQueryResult = {
+    events: [],
+    prizes: [
+      { eventId: 11, kind: 'swarm', rank: 3, title: '荒巢潮·首功' },
+      { eventId: 10, kind: 'raid', rank: 1, title: null },
+    ],
+  };
+  const panel = await loadPvePanel('worldEvent', vi.fn().mockResolvedValue({ ok: true, payload }));
+  expect(panel?.rows).toEqual([]);
+  const html = renderToStaticMarkup(<WorldEventPrizes prizes={panel!.prizes!} />);
+  expect(html).toContain('荒巢潮 #11 · 首功');
+  expect(html).toContain('称号「荒巢潮·首功」');
+  expect(html).toContain('大劫掠 #10 · 参与');
 });

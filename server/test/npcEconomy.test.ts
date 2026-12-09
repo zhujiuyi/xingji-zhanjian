@@ -2,10 +2,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openDb, type Db } from '../src/db/db';
 import { GameServer } from '../src/game';
 import { marketOf } from '../src/market/index';
+import { npcOrders } from '../src/market/orderRepo';
 import { tradeHubs } from '../src/market/regions';
 import { depotCell, saveDepot, contractsIn } from '../src/npcEconomy/depotRepo';
 import { npcEconomyOf } from '../src/npcEconomy/index';
 import { territoryOf } from '../src/territory/index';
+import { DAY_MS } from '../src/util/scheduler';
+import { worldEventOf } from '../src/worldEvent/index';
 import { map } from './gameHelpers';
 import { pack, seededRng } from './helpers';
 
@@ -105,4 +108,46 @@ describe('M6 NPC 经济（任务 17）', () => {
     const pts = await E().priceIndex(r, 7);
     expect(pts.points.length).toBeGreaterThan(2);
   }, 180_000);
+
+  it('failed raid changes local NPC prices and stock until expiry', async () => {
+    const region = tradeHubs(map, pack).find(([id]) => map.regions[id].zone === 'fief')![0];
+    const other = tradeHubs(map, pack).find(([id]) => id !== region)![0];
+    const npc = marketOf(game).npc;
+    const type = 'fuel_rod';
+    const sell = npc.planOf(type).find((t) => !t.isBuy)!;
+    const buy = npc.planOf(type).find((t) => t.isBuy)!;
+    const order = async (regionId: number, tier: number) => (await npcOrders(db, regionId)).find((o) => o.type_key === type && o.npc_tier === tier)!;
+    await npc.reprice((id, key) => E().priceMultOf(id, key));
+    const before = await order(region, sell.tier);
+    const unaffected = await order(other, sell.tier);
+    const cfg = pack.worldEvent.raidFailure;
+    const expiry = clock + cfg.days * DAY_MS;
+    await db.query('update world_pirate_region set penalties_until = $2 where region_id = $1', [region, expiry]);
+    await worldEventOf(game).tick();
+
+    const after = await order(region, sell.tier);
+    const shortage = E().priceMultOf(region, type);
+    const buyOrder = await order(region, buy.tier);
+    expect(after.price).toBe(Math.round(sell.price * shortage * cfg.priceMultiplier));
+    expect(after.qty_left).toBe(Math.floor(sell.target * cfg.stockMultiplier + 1e-9));
+    expect(buyOrder.price).toBe(Math.round(buy.price * shortage * cfg.priceMultiplier));
+    expect(buyOrder.qty_left).toBe(Math.floor(buy.target * cfg.stockMultiplier + 1e-9));
+    expect(await order(other, sell.tier)).toEqual(unaffected);
+    const [item] = await db.query<{ qty: number }>(`select sum(quantity)::bigint as qty from item where location_type = 'order' and location_id = $1`, [after.id]);
+    expect(item.qty).toBe(after.qty_left);
+    const [withdrawn] = await db.query<{ qty: number }>(
+      `select -sum(delta)::bigint as qty from item_ledger where code = 'ESCROW_OUT' and ref_type = 'order' and ref_id = $1 and delta < 0`,
+      [after.id],
+    );
+    expect(withdrawn.qty).toBe(before.qty_left - after.qty_left);
+    await npc.replenish(clock);
+    expect(await order(region, sell.tier)).toEqual(after);
+
+    clock = expiry;
+    await worldEventOf(game).tick();
+    expect((await order(region, sell.tier)).price).toBe(Math.round(sell.price * shortage));
+    await npc.replenish(clock);
+    const add = Math.max(1, Math.ceil((sell.target - after.qty_left) * pack.npcMarket[type].rho - 1e-9));
+    expect((await order(region, sell.tier)).qty_left).toBe(after.qty_left + add);
+  });
 });

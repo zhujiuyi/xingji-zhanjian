@@ -22,7 +22,7 @@ import {
   systemBelts,
 } from '../src/space/asteroids';
 import type { AsteroidEntity, ShipEntity } from '../src/space/entity';
-import type { StarSystem } from '../src/space/starSystem';
+import { StarSystem } from '../src/space/starSystem';
 import { makePlayer, map, startGame, stopGame, tickN } from './gameHelpers';
 import { makeSystem, offset, pack, run } from './helpers';
 
@@ -164,6 +164,22 @@ describe('mining (sim)', () => {
     const second = collect(sys, 60);
     expect(second.events.map((e) => e.units)).toEqual([48]);
     expect(a.remaining).toBe(100_000 - 95);
+  });
+
+  it('applies an invasion yield change to the next mining cycle', () => {
+    let multiplier = pack.worldEvent.invaded.resourceMultiplier;
+    const { layout } = makeSystem();
+    const sys = new StarSystem(layout, pack, undefined, { resourceYieldMultiplier: () => multiplier });
+    const asteroid = addAsteroid(sys, 'ore_greyrock', 100_000);
+    const ship = startMining(sys, asteroid, 1);
+    const normalYield = minerYieldM3(MINER, ANT, 3) / pack.items.ore_greyrock.volume;
+    const first = collect(sys, 61).units;
+    expect(first).toBe(Math.floor(normalYield * multiplier));
+    multiplier = 1;
+    const second = collect(sys, 60).units;
+    expect(first + second).toBe(Math.floor(normalYield * (pack.worldEvent.invaded.resourceMultiplier + 1)));
+    expect(asteroid.remaining).toBe(100_000 - first - second);
+    expect(ship.holdUsed.ore).toBe((first + second) * pack.items.ore_greyrock.volume);
   });
 
   it('mining frigate hourly yield matches 11.1 estimate', () => {

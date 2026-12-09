@@ -27,7 +27,9 @@ export function register(game: GameServer): void {
     MsgType.MapStatsQuery,
     async () => {
       const now = game.now();
-      const view: MapStatsView = { online: onlineCounts([...game.sessions.values()].map((s) => s.systemId)), kills: await killCounts(game.db, now), at: now };
+      const systemIds = [...game.sessions.values()].map((s) => s.systemId).filter((id) => game.map.systems[id]);
+      const kills = (await killCounts(game.db, now)).filter(([id]) => game.map.systems[id]);
+      const view: MapStatsView = { online: onlineCounts(systemIds), kills, at: now };
       return { err: null, payload: view };
     },
     { readOnly: true },

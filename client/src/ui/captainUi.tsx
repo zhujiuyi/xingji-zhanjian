@@ -39,7 +39,10 @@ export function typeName(id: number): string {
   if (!e) return '';
   const s = e.snap;
   if (s.kind === 'celestial') return CELESTIAL_NAME[s.celestial ?? ''] ?? '天体';
-  if (s.kind === 'beacon') return s.typeKey === 'threat_spoils' ? '战利品' : '异常空间';
+  if (s.kind === 'beacon') {
+    if (s.typeKey === 'world_rift_portal') return '裂隙通道';
+    return s.typeKey === 'threat_spoils' ? '战利品' : '异常空间';
+  }
   if (s.kind === 'asteroid') return '小行星';
   if (s.kind === 'structure') return pack.npcs[s.typeKey] ? '原住威胁建筑' : structureTypeLabel(s, pack);
   return pack.names[s.typeKey] ?? s.typeKey;

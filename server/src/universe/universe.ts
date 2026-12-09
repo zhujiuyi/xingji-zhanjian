@@ -28,6 +28,7 @@ export type ModuleLoader = (shipId: number) => string[];
 export class Universe {
   /** 公共异常由持久化模块在星系激活时挂入。 */
   populateAnomalies?: (sys: StarSystem) => void;
+  resourceYieldOf: (systemId: number) => number = () => 1;
   time = 0;
   readonly systems = new Map<number, StarSystem>();
   readonly riftLayouts = new Map<number, { layout: SystemLayout; modsFor: (owner: number | null) => Modifier[] }>();
@@ -67,6 +68,7 @@ export class Universe {
     sys = new StarSystem(layout, this.pack, this.rng, {
       rift: !!rift,
       environmentMods: rift?.modsFor,
+      resourceYieldMultiplier: () => this.resourceYieldOf(systemId),
       startTime: this.time,
       ids: this.ids,
       rewardBand: () => rift ? layout.band : (this.rewardBandOf?.(systemId) ?? layout.band),
@@ -117,6 +119,11 @@ export class Universe {
     if (f) f.sys.removeEntity(shipId);
   }
 
+  removeSystem(systemId: number): void {
+    this.systems.delete(systemId);
+    this.lastOccupied.delete(systemId);
+  }
+
   /** 推进一步：按星系编号升序逐个 step(1)。 */
   tick(): UniverseStep {
     const t0 = performance.now();
@@ -141,8 +148,7 @@ export class Universe {
       if (occupied) continue;
       if (this.time - (this.lastOccupied.get(id) ?? this.time) < UNLOAD_AFTER) continue;
       if (this.onBeforeUnload) await this.onBeforeUnload(sys);
-      this.systems.delete(id);
-      this.lastOccupied.delete(id);
+      this.removeSystem(id);
       out.push(id);
     }
     return out;

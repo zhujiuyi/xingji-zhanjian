@@ -13,6 +13,13 @@ import type { KillRecord, StarSystem } from './starSystem';
 const CONTRIBUTION_WINDOW_S = 15 * 60;
 const GRADES: readonly CrewGrade[] = ['recruit', 'regular', 'veteran', 'elite'];
 
+export interface WorldEventThreat {
+  eventId: number;
+  spawnEpoch: string;
+  targetId?: number;
+  siegePlanetId?: number;
+}
+
 export interface ThreatSpawn {
   siteId: number | null;
   tier: number;
@@ -20,6 +27,7 @@ export interface ThreatSpawn {
   privateTo?: number;
   elite?: boolean;
   anomaly?: { id: number; wave: number; keys: readonly string[]; reinforcement: boolean };
+  worldEvent?: WorldEventThreat;
 }
 
 type Combatant = ShipEntity | StructureEntity;
@@ -198,6 +206,7 @@ export class ThreatSim implements AiHooks {
         npcKey: state.npc.key, tier: state.tier, siteId: state.siteId, pos: { ...entity.pos }, elite: state.elite ?? false,
         explorationBoss: state.explorationBoss ?? false, bounties, rewardMultiplier,
         ...(state.anomaly ? { anomaly: state.anomaly } : {}),
+        ...(state.worldEvent ? { worldEvent: state.worldEvent } : {}),
       },
     });
     for (const { charId, amount } of bounties) {
@@ -243,8 +252,10 @@ export class ThreatSim implements AiHooks {
       const a = (i / wave.length) * Math.PI * 2;
       const pos = { x: entity.pos.x + Math.cos(a) * 2_000, y: entity.pos.y, z: entity.pos.z + Math.sin(a) * 2_000 };
       const parent = state.anomaly;
+      const event = state.worldEvent;
       this.spawn(sys, entry.npc, entry.count, pos, {
         siteId: state.siteId, tier: state.tier, home: state.home, privateTo: state.privateTo, elite: entry.elite,
+        ...(event ? { worldEvent: { eventId: event.eventId, spawnEpoch: event.spawnEpoch, siegePlanetId: event.siegePlanetId } } : {}),
         anomaly: parent && {
           id: parent.id, wave: parent.wave, reinforcement: true,
           keys: Array.from({ length: entry.count }, (_, index) => `${parent.key}/${source}:${i}:${index}`),

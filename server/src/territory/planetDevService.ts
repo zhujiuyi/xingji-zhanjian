@@ -24,6 +24,8 @@ import type { ItemRow, LocationType } from '../db/rows';
 import type { GameServer, Reply } from '../game';
 import type { M5Events } from '../services';
 import { skillsOf } from '../skills/index';
+import { worldEventOf } from '../worldEvent/index';
+import { invasionPeriods, type InvasionPeriod } from '../worldEvent/repo';
 import { controlOf } from './control';
 import type { FiefService } from './fiefService';
 import {
@@ -58,6 +60,20 @@ const DUE_BATCH = 200;
 const isDir = (v: unknown): v is DevDirection => typeof v === 'string' && (DEV_DIRECTIONS as readonly string[]).includes(v);
 const ceilHour = (t: number) => Math.ceil(t / HOUR_MS) * HOUR_MS;
 const floorHour = (t: number) => Math.floor(t / HOUR_MS) * HOUR_MS;
+
+/** 以每小时的开始时刻为准，同一星系同时受多次入侵时只减税一次。 */
+function populationTax(perDay: number, invadedPerDay: number, from: number, to: number, periods: readonly InvasionPeriod[]): number {
+  let total = taxForHours(perDay, from, to);
+  let coveredUntil = from;
+  for (const period of periods) {
+    const start = Math.max(coveredUntil, ceilHour(period.startsAt));
+    const end = period.endsAt == null ? to : Math.min(to, ceilHour(period.endsAt));
+    if (end <= start) continue;
+    total += taxForHours(invadedPerDay, start, end) - taxForHours(perDay, start, end);
+    coveredUntil = end;
+  }
+  return total;
+}
 
 /** 领地仓库里的库存（事务内加锁读出，按堆叠扣减，最后一次性写库和流水） */
 class WarehouseStock {
@@ -253,7 +269,7 @@ export class PlanetDevService {
         nextCost,
         upkeep,
         output: {
-          taxPerDay: popTaxPerDay(this.pd, eff.pop),
+          taxPerDay: Math.round(popTaxPerDay(this.pd, eff.pop) * worldEventOf(this.game).taxMultiplier(p.systemId)),
           researchDataPerDay: eff.res * this.pd.research.dataPerLevelPerDay,
           industry: ind,
           research: researchBonusOf(this.pd, eff.res),
@@ -487,15 +503,27 @@ export class PlanetDevService {
     return this.game.db.tx(async (q) => {
       await lockWallets(q, [{ ownerType: owner, ownerId: keeper.id, division: 1 }]);
       const acq = new Map(planets.map((x) => [x.planetId, x.acquiredAt]));
-      const states = await R.devStates(q, [...acq.keys()], true);
+      const due = (await R.devStates(q, [...acq.keys()], true))
+        .map((state) => ({ state, start: Math.max(state.tax_settled_at, ceilHour(acq.get(state.planet_id) ?? 0)) }))
+        .filter(({ start }) => start < nowH);
+      const systems = new Set<number>();
+      let oldest = nowH;
+      for (const { state, start } of due) {
+        const systemId = this.map.planets[state.planet_id]?.systemId;
+        if (systemId == null || state.short.pop > 0 || state.levels.pop <= 0) continue;
+        systems.add(systemId);
+        oldest = Math.min(oldest, start);
+      }
+      const invasions = await invasionPeriods(q, [...systems], oldest, nowH);
+      const invadedTaxMult = this.game.pack.worldEvent.invaded.taxMultiplier;
       let sum = 0;
       const moved: number[] = [];
       const byPlanet = new Map<number, number>();
-      for (const s of states) {
-        const start = Math.max(s.tax_settled_at, ceilHour(acq.get(s.planet_id) ?? 0));
-        if (nowH <= start) continue;
+      for (const { state: s, start } of due) {
         const perDay = s.short.pop > 0 ? 0 : popTaxPerDay(this.pd, s.levels.pop);
-        const t = taxForHours(perDay, start, nowH);
+        const systemId = this.map.planets[s.planet_id]?.systemId;
+        const periods = systemId == null ? [] : invasions.get(systemId) ?? [];
+        const t = populationTax(perDay, Math.round(perDay * invadedTaxMult), start, nowH, periods);
         sum += t;
         if (t > 0) byPlanet.set(s.planet_id, t);
         moved.push(s.planet_id);

@@ -1,5 +1,5 @@
 import { AU_M } from '@xj/shared/formulas/exploration';
-import { riftModifiers, riftShipCost, RIFT_DEPTH_LABEL, RIFT_ENVIRONMENT_LABEL } from '@xj/shared/formulas/worldEvent';
+import { riftModifiers, riftShipCost } from '@xj/shared/formulas/worldEvent';
 import { dist, type Vec3 } from '@xj/shared/math/vec3';
 import type { RiftDepth, RiftEnvironment } from '@xj/shared/pve/worldEventConfig';
 import type { RiftPortalView, RiftQueryResult } from '@xj/shared/pve/worldEventView';
@@ -14,9 +14,12 @@ import { explorationOf } from '../exploration/index';
 import type { GameServer } from '../game';
 import { skillsOf } from '../skills/index';
 import type { StarSystem } from '../space/starSystem';
+import { KeyedQueue } from '../util/keyedQueue';
 import { type PortalRow, type RiftRow, SEC } from './repo';
 
-type SignalPos = { id: number; system_id: number; pos_x: number; pos_y: number; pos_z: number };
+type SignalId = { id: number; system_id: number };
+type SignalPos = SignalId & { pos_x: number; pos_y: number; pos_z: number };
+type Collapse = { systems: number[]; signals: SignalId[]; ships: ShipRow[] };
 const SIGNAL_KEY = 'world_rift_portal';
 const DEEPER: Partial<Record<RiftDepth, RiftDepth>> = { 1: 2, 2: 3 };
 const SPACE_NAME = '未知星系';
@@ -44,7 +47,9 @@ export type RiftGasSeed = { systemId: number; depth: RiftDepth; environment: Rif
 /** 裂隙的星系定义、稳定度和扫描信号独立于常规星图。 */
 export class RiftService {
   private readonly spaces = new Map<number, RiftRow>();
-  private readonly beacons = new WeakMap<StarSystem, Map<string, number>>();
+  private readonly beacons = new WeakMap<StarSystem, Map<number, Map<number, number>>>();
+  // 同一条裂隙的通行、闭合和信标更新按数据库提交顺序发布到模拟。
+  private readonly lifecycle = new KeyedQueue();
   /** 任务12可写入该裂隙的真实气体信号，复用生成时的事务和到期时刻。 */
   seedGas: ((q: Queryable, seed: RiftGasSeed) => Promise<void>) | null = null;
 
@@ -54,7 +59,7 @@ export class RiftService {
 
   info(systemId: number): RiftQueryResult['space'] {
     const s = this.spaces.get(systemId);
-    return s && s.closed_at == null ? { depth: s.depth, environment: s.environment, expiresAt: Number(s.expires_at) } : null;
+    return s && s.expires_at > this.game.now() ? { depth: s.depth, environment: s.environment, expiresAt: s.expires_at } : null;
   }
 
   /** 恢复船体快照之前载入临时星系定义。 */
@@ -68,6 +73,11 @@ export class RiftService {
         modsFor: (charId) => riftModifiers(this.cfg, row.environment, charId == null ? 0 : skillsOf(this.game).service.levelCache.get(charId)?.rift_navigation ?? 0),
       });
     }
+  }
+
+  async loadPilotSkills(charId: number): Promise<void> {
+    const skills = skillsOf(this.game);
+    skills.service.levelCache.set(charId, await skills.levels(charId));
   }
 
   private randomPos(rng: () => number, center: Vec3 = { x: 0, y: 0, z: 0 }): Vec3 {
@@ -86,22 +96,28 @@ export class RiftService {
 
   private async seedContents(q: Queryable, space: RiftRow, now: number): Promise<void> {
     const rng = this.game.universe.rng;
-    const content = Object.values(this.game.pack.explorationSites);
-    const tier = space.depth + 1;
+    const tier = space.depth + 2;
+    const content = Object.values(this.game.pack.explorationSites).filter((s) => s.tier === tier);
     const count = randomInt(this.cfg.signalCount.min, this.cfg.signalCount.max, rng);
-    const keeper = content.filter((s) => s.tier === tier && s.kind === 'combat' && s.boss?.npc.startsWith('npc_keeper_'));
-    const swarm = content.filter((s) => s.tier === tier && s.kind === 'combat' && s.boss?.npc.startsWith('npc_swarm_'));
-    const data = content.filter((s) => s.tier === tier && s.kind === 'data');
-    const relic = content.filter((s) => s.tier === tier && s.kind === 'relic');
-    for (let i = 0; i < count; i++) {
+    const keeper = content.filter((s) => s.kind === 'combat' && s.boss?.npc.startsWith('npc_keeper_'));
+    const swarm = content.filter((s) => s.kind === 'combat' && s.boss?.npc.startsWith('npc_swarm_'));
+    const riftTemplates = (kind: 'data' | 'relic') => {
+      const sameKind = content.filter((s) => s.kind === kind);
+      const riftOnly = sameKind.filter((s) => s.riftOnly);
+      return riftOnly.length ? riftOnly : sameKind;
+    };
+    const data = riftTemplates('data');
+    const relic = riftTemplates('relic');
+    const hiddenness = this.game.pack.signals.hiddennessByTier;
+    const siteHiddenness = (hiddenness[tier - 1] ?? hiddenness[hiddenness.length - 1]) + this.game.pack.signals.riftInnerBonus;
+    for (let i = 0; i < count - Number(this.seedGas != null); i++) {
       const preferred = i % 5 === 0 ? data : i % 5 === 1 ? (rng() < 0.2 && swarm.length ? swarm : keeper) : relic;
-      const pool = preferred.length ? preferred : content.filter((s) => s.kind === 'relic' || s.kind === 'data');
+      const pool = preferred.length ? preferred : [...data, ...relic];
       const t = choose(pool, rng);
       const p = this.randomPos(rng);
       await q.query(
         'insert into signal(system_id,code,kind,tier,band,hiddenness,pos_x,pos_y,pos_z,site_key,expires_at,created_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
-        [space.system_id, 'RFS-' + (i + 100), t.kind, t.tier, t.band, (this.game.pack.signals.hiddennessByTier[t.tier - 1] ?? 5) + this.game.pack.signals.riftInnerBonus,
-          p.x,p.y,p.z,t.key,space.expires_at,now],
+        [space.system_id, 'RFS-' + (i + 100), t.kind, tier, t.band, siteHiddenness, p.x, p.y, p.z, t.key, space.expires_at, now],
       );
     }
     await this.seedGas?.(q, { systemId: space.system_id, depth: space.depth, environment: space.environment, expiresAt: space.expires_at, pos: this.randomPos(rng) });
@@ -185,175 +201,285 @@ export class RiftService {
   }
 
   async tick(now = this.game.now()): Promise<void> {
-    const active = [...this.spaces.values()].filter((r)=>r.closed_at==null);
-    for (const space of active) {
-      if (space.expires_at <= now) await this.collapse(Number(space.system_id),now);
-      else if (space.warned_at == null && space.expires_at - now <= this.cfg.warningS * SEC) {
-        await this.game.db.query('update rift_space set warned_at=$2 where system_id=$1 and warned_at is null',[space.system_id,now]);
-        space.warned_at=now;
-        this.warnSpace(Number(space.system_id),'裂隙将在 30 分钟内闭合，请尽快离开');
+    await this.lifecycle.run(0, async () => {
+      const due = await this.game.db.query<{ system_id: number }>(`
+        select s.system_id from rift_space s
+          join rift_portal p on p.inside_system_id = s.system_id and p.form <> 'drift'
+          left join rift_space parent on p.form = 'deeper' and parent.system_id = p.outside_system_id
+        where s.closed_at is null and (s.expires_at <= $1 or p.stability = 0 or parent.closed_at is not null)
+        order by s.system_id`, [now]);
+      for (const { system_id: id } of due) {
+        if (!this.spaces.has(id)) continue;
+        this.publishCollapse(await this.game.db.tx((q) => this.closeSpaces(q, id, now)));
       }
-    }
-    await this.replenish(now);
+      const warnings = await this.game.db.query<{ system_id: number }>(`
+        update rift_space set warned_at = $1
+        where closed_at is null and warned_at is null and expires_at <= $2
+        returning system_id`, [now, now + this.cfg.warningS * SEC]);
+      const warningIds = new Set(warnings.map((row) => row.system_id));
+      for (const session of this.game.sessions.values()) {
+        if (warningIds.has(session.systemId)) this.warnPilot(session.characterId, session.systemId, now);
+      }
+      await this.replenish(now);
+    });
   }
 
-  private warnSpace(systemId: number, text: string): void {
-    for (const s of this.game.sessions.values()) if (s.systemId===systemId) this.game.notify(s.characterId,'urgent',text);
+  warnPilot(charId: number, systemId: number, now = this.game.now()): void {
+    const space = this.spaces.get(systemId);
+    if (!space) return;
+    const remaining = space.expires_at - now;
+    if (remaining > this.cfg.warningS * SEC) return;
+    const minutes = Math.max(1, Math.ceil(remaining / (60 * SEC)));
+    this.game.notify(charId, 'urgent', `裂隙将在 ${minutes} 分钟内闭合，请尽快离开`);
   }
 
-  /** 已定位的紫段信号在实时星系里显现为可以接近或跃迁的通道。 */
   scanMultiplier(systemId: number): number {
     return this.info(systemId)?.environment === 'magnetic' ? 1 + this.cfg.environments.magnetic.bonus / 100 : 1;
   }
 
+  private signalOf(q: Queryable, id: number | null, systemId: number, now: number): Promise<SignalPos[]> {
+    return q.query<SignalPos>(`
+      select id, system_id, pos_x, pos_y, pos_z from signal
+      where id = $1 and system_id = $2 and kind = 'riftEntry' and expires_at > $3`, [id, systemId, now]);
+  }
+
+  /** 已定位的紫段信号在实时星系里显现为可以接近或跃迁的通道。 */
   async reveal(signalId: number, systemId: number, charId: number): Promise<number | undefined> {
-    const sys = this.game.universe.systems.get(systemId);
+    return this.lifecycle.run(0, async () => {
+      const [signal] = await this.signalOf(this.game.db, signalId, systemId, this.game.now());
+      return signal && this.revealSignal(signal, charId);
+    });
+  }
+
+  private revealSignal(signal: SignalPos, charId: number): number | undefined {
+    const sys = this.game.universe.systems.get(signal.system_id);
     if (!sys) return undefined;
-    const map = this.beacons.get(sys) ?? new Map<string,number>();
-    this.beacons.set(sys,map);
-    const key = charId + ':' + signalId;
-    const known = map.get(key);
-    if (known!=null && sys.get(known)) return known;
-    const [s] = await this.game.db.query<SignalPos>("select id,system_id,pos_x,pos_y,pos_z from signal where id=$1 and system_id=$2 and kind='riftEntry' and expires_at>$3",[signalId,systemId,this.game.now()]);
-    if (!s) return undefined;
-    const beacon = sys.addBeacon('深空裂隙通道',SIGNAL_KEY,posOf(s),signalId);
+    const bySignal = this.beacons.get(sys) ?? new Map<number, Map<number, number>>();
+    this.beacons.set(sys, bySignal);
+    const byPilot = bySignal.get(signal.id) ?? new Map<number, number>();
+    bySignal.set(signal.id, byPilot);
+    const known = byPilot.get(charId);
+    if (known != null && sys.get(known)) return known;
+    const beacon = sys.addBeacon('深空裂隙通道', SIGNAL_KEY, posOf(signal), signal.id);
     beacon.privateTo = charId;
-    map.set(key,beacon.id);
+    byPilot.set(charId, beacon.id);
     return beacon.id;
   }
 
-  private endpoints(q: Queryable, systemId: number): Promise<(PortalRow & RiftRow)[]> {
-    return q.query<PortalRow & RiftRow>(
-      "select p.*,s.* from rift_portal p join rift_space s on s.system_id=p.inside_system_id where s.closed_at is null and p.stability>0 and (p.inside_system_id=$1 or (p.outside_system_id=$1 and p.form<>'drift')) order by p.id",
-      [systemId],
-    );
-  }
-
   private side(p: PortalRow, systemId: number) {
-    const isInside = Number(p.inside_system_id)===systemId;
+    const inside = p.inside_system_id === systemId;
     return {
-      signalId: isInside ? p.inside_signal_id : p.outside_signal_id,
-      dest: Number(isInside ? p.outside_system_id : p.inside_system_id),
-      form: isInside && p.form!=='drift' ? 'return' as const : p.form,
+      signalId: inside ? p.inside_signal_id : p.outside_signal_id,
+      dest: inside ? p.outside_system_id : p.inside_system_id,
+      form: inside && p.form !== 'drift' ? 'return' as const : p.form,
     };
   }
 
   async query(charId: number, systemId: number): Promise<RiftQueryResult> {
-    const space = this.info(systemId);
-    const portals: RiftPortalView[] = [];
-    const rows=await this.endpoints(this.game.db,systemId);
-    for (const p of rows) {
-      const side=this.side(p,systemId);
-      const signalId=Number(side.signalId);
-      const resolved = explorationOf(this.game).resolvedSignalOf(charId,signalId,systemId);
-      if (!resolved && side.form!=='return') continue;
-      const entityId = await this.reveal(signalId,systemId,charId);
-      const shipId=this.game.sessions.get(charId)?.shipId;
-      const live=shipId==null?undefined:this.game.universe.locate(shipId);
-      const entity=entityId==null?undefined:live?.sys.get(entityId);
-      const destination=this.info(side.dest);
-      const view=destination ?? this.info(Number(p.inside_system_id)) ?? space;
-      if (!view) continue;
-      portals.push({id:Number(p.id),signalId,depth:view.depth,environment:view.environment,stability:p.stability,expiresAt:Number(p.expires_at),form:side.form,entityId,
-        ...(live && entity ? { distanceM: Math.round(Math.max(0,dist(live.ship.pos,entity.pos)-entity.radius)) } : {})});
-    }
-    return {space,portals};
+    return this.lifecycle.run(0, async () => {
+      const now = this.game.now();
+      const space = this.info(systemId);
+      const portals: RiftPortalView[] = [];
+      const rows = await this.game.db.query<PortalRow & Pick<RiftRow, 'depth' | 'environment' | 'expires_at'>>(`
+        select p.*, s.depth, s.environment, s.expires_at from rift_portal p
+          join rift_space s on s.system_id = p.inside_system_id
+        where s.closed_at is null and s.expires_at > $2 and p.stability > 0
+          and (p.inside_system_id = $1 or (p.outside_system_id = $1 and p.form <> 'drift'))
+        order by p.id`, [systemId, now]);
+      const shipId = this.game.sessions.get(charId)?.shipId;
+      const live = shipId == null ? null : this.game.universe.locate(shipId);
+      for (const p of rows) {
+        const side = this.side(p, systemId);
+        const signalId = side.signalId;
+        if (signalId == null || (side.form !== 'return' && !explorationOf(this.game).resolvedSignalOf(charId, signalId, systemId))) continue;
+        const [signal] = await this.signalOf(this.game.db, signalId, systemId, now);
+        if (!signal) continue;
+        const entityId = this.revealSignal(signal, charId);
+        const destination = this.info(side.dest);
+        portals.push({
+          id: p.id, signalId, depth: destination?.depth ?? p.depth, environment: destination?.environment ?? p.environment,
+          stability: p.stability, expiresAt: p.expires_at, form: side.form, entityId,
+          ...(live?.sys.layout.systemId === systemId ? { distanceM: Math.round(dist(live.ship.pos, posOf(signal))) } : {}),
+        });
+      }
+      return { space, portals };
+    });
   }
 
   async traverse(charId: number, portalId: number): Promise<Fail | { systemId: number }> {
-    if (!Number.isSafeInteger(portalId)) return {code:'INVALID_INPUT',params:{field:'portalId'}};
-    const ss=this.game.sessions.get(charId);
-    const live=ss?.shipId==null?null:this.game.universe.locate(ss.shipId);
-    if (!live || ss?.dockedStationId!=null) return {code:'MUST_BE_IN_SPACE'};
-    if (live.ship.state==='warping' || live.ship.state==='jumping' || live.ship.combatTimerUntil>live.sys.time) return {code:'COMBAT_TIMER'};
-    const systemId=live.sys.layout.systemId;
+    if (!Number.isSafeInteger(portalId)) return { code: 'INVALID_INPUT', params: { field: 'portalId' } };
     try {
-      const result = await this.game.assets.queue.run(charId,()=>this.game.db.tx(async(q)=>{
-        const [p] = await q.query<PortalRow>('select * from rift_portal where id=$1 for update',[portalId]);
-        if (!p || p.stability<=0) return bail('INVALID_INPUT',{reason:'riftClosed'});
-        const [space] = await q.query<RiftRow>('select * from rift_space where system_id=$1 for update',[p.inside_system_id]);
-        if (!space || space.closed_at!=null || space.expires_at<=this.game.now()) return bail('INVALID_INPUT',{reason:'riftClosed'});
-        if (Number(p.inside_system_id)!==systemId && (Number(p.outside_system_id)!==systemId || p.form==='drift')) return bail('ILLEGAL_TARGET');
-        const side=this.side(p,systemId);
-        if (side.form!=='return' && !explorationOf(this.game).resolvedSignalOf(charId,Number(side.signalId),systemId)) return bail('NO_PERMISSION',{reason:'riftNeedsScan'});
-        const [entry] = await q.query<SignalPos>('select id,system_id,pos_x,pos_y,pos_z from signal where id=$1',[side.signalId]);
-        if (!entry || dist(posOf(entry),live.ship.pos)>this.cfg.accessRangeM) return bail('OUT_OF_RANGE',{required:this.cfg.accessRangeM});
-        const destRift=this.info(side.dest);
-        const depth=destRift?.depth ?? space.depth;
-        const cost=riftShipCost(this.cfg,depth,live.ship.shipType.class);
-        if (cost==null) return bail('NO_PERMISSION',{reason:'riftShipClass'});
-        const level=await skillsOf(this.game).levelOf(charId,'rift_navigation',q);
-        if ((side.form==='entrance' || side.form==='deeper') && level<this.cfg.skills[depth-1]) return bail('NO_PERMISSION',{reason:'riftSkill',level:this.cfg.skills[depth-1]});
-        if (cost>p.stability) return bail('INVALID_INPUT',{reason:'riftStability',need:cost,have:p.stability});
-        const destSignal=side.form==='return'?p.outside_signal_id:p.inside_signal_id;
-        const [landing] = side.form==='drift' ? [] : await q.query<SignalPos>('select id,system_id,pos_x,pos_y,pos_z from signal where id=$1',[destSignal]);
-        const at=landing ? posOf(landing) : this.game.universe.layoutFor(side.dest).spawn;
-        const pos={...at,x:at.x+1200};
-        const row=await shipById(q,live.ship.id,true);
-        if (!row || Number(row.system_id)!==systemId || Number(row.pilot_character_id)!==charId) return bail('ILLEGAL_TARGET');
-        await q.query('update rift_portal set stability=stability-$2 where id=$1',[portalId,cost]);
-        await this.writeMove(q,row,side.dest,pos,live.ship.hp);
-        return {dest:side.dest,energy:live.ship.energy,collapse:p.stability===cost && p.form!=='drift',rift:Number(p.inside_system_id)};
-      }));
-      await this.publishMove(live.ship.id,result.dest,result.energy);
-      if (result.collapse) await this.collapse(result.rift,this.game.now());
-      return {systemId:result.dest};
-    } catch(e) {
+      return await this.game.assets.queue.run(charId, () => this.lifecycle.run(0, () => this.crossPortal(charId, portalId)));
+    } catch (e) {
       if (e instanceof AssetError) return e.fail;
       throw e;
     }
   }
 
-  private async writeMove(q: Queryable, row: ShipRow, dest: number, pos: Vec3, hp: {shield:number;armor:number;structure:number}): Promise<void> {
-    await updateShip(q,row.id,{system_id:dest,station_id:null,pos_x:pos.x,pos_y:pos.y,pos_z:pos.z,
-      shield_hp:hp.shield,armor_hp:hp.armor,structure_hp:hp.structure});
+  private async crossPortal(charId: number, portalId: number): Promise<Fail | { systemId: number }> {
+    const session = this.game.sessions.get(charId);
+    const live = session?.shipId == null ? null : this.game.universe.locate(session.shipId);
+    if (!live || session?.dockedStationId != null) return { code: 'MUST_BE_IN_SPACE' };
+    const { ship, sys } = live;
+    const systemId = sys.layout.systemId;
+    const result = await this.game.db.tx(async (q) => {
+      const now = this.game.now();
+      const [p] = await q.query<PortalRow>('select * from rift_portal where id = $1 for update', [portalId]);
+      if (!p || p.stability <= 0) return bail('INVALID_INPUT', { reason: 'riftClosed' });
+      if (p.inside_system_id !== systemId && (p.outside_system_id !== systemId || p.form === 'drift')) return bail('ILLEGAL_TARGET');
+      const [space] = await q.query<RiftRow>('select * from rift_space where system_id = $1 for update', [p.inside_system_id]);
+      if (!space || space.closed_at != null || space.expires_at <= now) return bail('INVALID_INPUT', { reason: 'riftClosed' });
+      const side = this.side(p, systemId);
+      if (!this.game.map.systems[side.dest] && !this.info(side.dest)) return bail('INVALID_INPUT', { reason: 'riftClosed' });
+      if (side.signalId == null || (side.form !== 'return' && !explorationOf(this.game).resolvedSignalOf(charId, side.signalId, systemId))) {
+        return bail('NO_PERMISSION', { reason: 'riftNeedsScan' });
+      }
+      const cost = riftShipCost(this.cfg, space.depth, ship.shipType.class);
+      if (cost == null) return bail('NO_PERMISSION', { reason: 'riftShipClass' });
+      if (cost > p.stability) return bail('INVALID_INPUT', { reason: 'riftStability', need: cost, have: p.stability });
+      if (side.form === 'entrance' || side.form === 'deeper') {
+        const required = this.cfg.skills[space.depth - 1];
+        const level = await skillsOf(this.game).levelOf(charId, 'rift_navigation', q);
+        if (level < required) return bail('NO_PERMISSION', { reason: 'riftSkill', level: required });
+      }
+      const [entry] = await this.signalOf(q, side.signalId, systemId, now);
+      if (!entry) return bail('INVALID_INPUT', { reason: 'riftClosed' });
+      let landing = this.game.universe.layoutFor(side.dest).spawn;
+      if (side.form !== 'drift') {
+        const [signal] = await this.signalOf(q, side.form === 'return' ? p.outside_signal_id : p.inside_signal_id, side.dest, now);
+        if (!signal) return bail('INVALID_INPUT', { reason: 'riftClosed' });
+        landing = posOf(signal);
+      }
+      const row = await shipById(q, ship.id, true);
+      if (!row || row.system_id !== systemId || row.pilot_character_id !== charId || row.station_id != null || ship.destroyed) return bail('ILLEGAL_TARGET');
+      if (ship.warp || ship.state === 'jumping' || ship.state === 'docking' || ship.combatTimerUntil > sys.time) return bail('COMBAT_TIMER');
+      if (dist(posOf(entry), ship.pos) > this.cfg.accessRangeM) return bail('OUT_OF_RANGE', { required: this.cfg.accessRangeM });
+      await q.query('update rift_portal set stability = stability - $2 where id = $1', [portalId, cost]);
+      const move = await this.writeMove(q, row, side.dest, { ...landing, x: landing.x + 1200 }, ship.hp);
+      const collapse = cost === p.stability && p.form !== 'drift' ? await this.closeSpaces(q, p.inside_system_id, now) : null;
+      const signals = cost === p.stability && p.form === 'drift'
+        ? await q.query<SignalId>('delete from signal where id = $1 returning id, system_id', [side.signalId])
+        : [];
+      return { p, move, collapse, signals };
+    });
+    this.refreshPortal(result.p);
+    this.removeSignals(result.signals);
+    const ejected = result.collapse?.ships.find((row) => row.id === ship.id);
+    if (result.collapse) this.publishCollapse(result.collapse);
+    if (!ejected) this.publishMove(result.move);
+    return { systemId: (ejected ?? result.move).system_id };
   }
 
-  private async publishMove(shipId: number, dest: number, energy?: number): Promise<void> {
-    const session=this.game.sessionByShip(shipId);
-    const previous=this.game.universe.locate(shipId);
-    this.game.universe.removeShip(shipId);
-    if (!session && !previous) return;
-    const row=(await shipById(this.game.db,shipId))!;
-    await this.game.loadModules(shipId);
-    const ship=this.game.placeInSpace(row);
-    if (energy != null) ship.energy=Math.min(ship.energy,energy);
+  private async writeMove(q: Queryable, row: ShipRow, dest: number, pos: Vec3, hp: { shield: number; armor: number; structure: number }): Promise<ShipRow> {
+    const patch = {
+      system_id: dest, station_id: null, pos_x: pos.x, pos_y: pos.y, pos_z: pos.z,
+      shield_hp: hp.shield, armor_hp: hp.armor, structure_hp: hp.structure,
+    };
+    await updateShip(q, row.id, patch);
+    return { ...row, ...patch };
+  }
+
+  private publishMove(row: ShipRow): void {
+    const session = this.game.sessionByShip(row.id);
+    const previous = this.game.universe.locate(row.id)?.ship;
+    this.game.universe.removeShip(row.id);
+    if (!session && (!previous || row.space_state === 'gone')) return;
+    const ship = session
+      ? this.game.placeInSpace(row)
+      : this.game.universe.placeShip(row, previous!.modulesFitted.map((module) => module.key));
+    if (previous) {
+      ship.energy = Math.min(ship.energy, previous.energy);
+      ship.lastCombatAt = previous.lastCombatAt;
+      ship.combatTimerUntil = previous.combatTimerUntil;
+    }
     if (session) {
       this.game.autopilot.onManualMove(session.characterId);
-      this.game.enterSpace(session,dest,ship);
-      session.send(MsgType.WorldEventUpdate,{});
+      this.game.enterSpace(session, row.system_id, ship);
+      session.send(MsgType.WorldEventUpdate, {});
+      this.warnPilot(session.characterId, row.system_id);
     }
   }
 
-  async collapse(id: number, now: number): Promise<void> {
-    const space=this.spaces.get(id);
-    if (!space || space.closed_at!=null) return;
-    const moved=await this.game.db.tx(async(q)=>{
-      const [closed]=await q.query('update rift_space set closed_at=$2,replaces_at=$3 where system_id=$1 and closed_at is null returning system_id',
-        [id,now,now+randomInt(RESP_MIN_MS,RESP_MAX_MS,this.game.universe.rng)]);
-      if (!closed) return [];
-      const rows=await q.query<ShipRow>('select * from ship where system_id=$1 for update',[id]);
-      const destinations=this.deepSystems();
-      const moves:{id:number;dest:number;energy?:number}[]=[];
-      for(const row of rows) {
-        const live=this.game.universe.locate(Number(row.id))?.ship;
-        const dest=choose(destinations,this.game.universe.rng).id;
-        const pos=this.game.universe.layoutFor(dest).spawn;
-        const hp=live?.hp??{shield:row.shield_hp,armor:row.armor_hp,structure:row.structure_hp};
-        const maxStructure=this.game.pack.ships[row.type_key]?.attributes.structureHp??hp.structure;
-        await this.writeMove(q,row,dest,pos,{...hp,structure:Math.max(1,hp.structure-maxStructure*this.cfg.collapseStructureLoss)});
-        moves.push({id:Number(row.id),dest,energy:live?.energy});
+  private refreshPortal(p: PortalRow): void {
+    const exploration = explorationOf(this.game);
+    for (const session of this.game.sessions.values()) {
+      const system = session.systemId;
+      if (system !== p.inside_system_id && (system !== p.outside_system_id || p.form === 'drift')) continue;
+      const side = this.side(p, system);
+      if (side.form === 'return' || (side.signalId != null && exploration.resolvedSignalOf(session.characterId, side.signalId, system))) {
+        session.send(MsgType.WorldEventUpdate, {});
       }
-      await q.query('delete from signal where system_id=$1 or id in (select outside_signal_id from rift_portal where inside_system_id=$1)',[id]);
-      return moves;
-    });
-    space.closed_at=now;
-    for (const m of moved) {
-      const s=this.game.sessionByShip(m.id);
-      if(s) this.game.notify(s.characterId,'urgent','裂隙已闭合，舰船被抛回深荒，结构受损');
-      await this.publishMove(m.id,m.dest,m.energy);
     }
-    this.game.universe.systems.delete(id);
-    this.game.universe.riftLayouts.delete(id);
+  }
+
+  private removeSignals(signals: SignalId[]): void {
+    const bySystem = new Map<number, number[]>();
+    for (const { id, system_id: systemId } of signals) {
+      const ids = bySystem.get(systemId) ?? [];
+      ids.push(id);
+      bySystem.set(systemId, ids);
+      const sys = this.game.universe.systems.get(systemId);
+      if (sys) {
+        const known = this.beacons.get(sys);
+        for (const entity of known?.get(id)?.values() ?? []) sys.removeEntity(entity);
+        known?.delete(id);
+      }
+    }
+    const exploration = explorationOf(this.game);
+    for (const [systemId, ids] of bySystem) {
+      for (const session of this.game.sessions.values()) {
+        if (session.systemId === systemId && ids.some((id) => exploration.resolvedSignalOf(session.characterId, id, systemId))) {
+          session.send(MsgType.WorldEventUpdate, {});
+        }
+      }
+      exploration.forgetSignals(systemId, ids);
+    }
+  }
+
+  private async closeSpaces(q: Queryable, root: number, now: number): Promise<Collapse> {
+    // 原入口关闭时，所有依附于这片空间的更深通道也关闭。
+    const closed = await q.query<{ system_id: number }>(`
+      with recursive branch(system_id) as (
+        select system_id from rift_space where system_id = $1 and closed_at is null
+        union all
+        select p.inside_system_id from branch b join rift_portal p on p.outside_system_id = b.system_id and p.form = 'deeper'
+          join rift_space s on s.system_id = p.inside_system_id and s.closed_at is null
+      )
+      update rift_space set closed_at = $2, replaces_at = $3
+      where system_id in (select system_id from branch) returning system_id`,
+    [root, now, now + randomInt(RESP_MIN_MS, RESP_MAX_MS, this.game.universe.rng)]);
+    const systems = closed.map((s) => s.system_id);
+    const ships: ShipRow[] = [];
+    if (!systems.length) return { systems, ships, signals: [] };
+    const rows = await q.query<ShipRow>('select * from ship where system_id = any($1::bigint[]) order by id for update', [systems]);
+    const destinations = this.deepSystems();
+    for (const row of rows) {
+      const live = this.game.universe.locate(row.id)?.ship;
+      const dest = choose(destinations, this.game.universe.rng).id;
+      const pos = this.game.universe.layoutFor(dest).spawn;
+      const hp = live?.hp ?? { shield: row.shield_hp, armor: row.armor_hp, structure: row.structure_hp };
+      const maxStructure = live?.hpMax.structure ?? this.game.pack.ships[row.type_key]?.attributes.structureHp ?? hp.structure;
+      const structure = Math.max(1, hp.structure - maxStructure * this.cfg.collapseStructureLoss);
+      ships.push(await this.writeMove(q, row, dest, pos, { ...hp, structure }));
+    }
+    const signals = await q.query<SignalId>(`
+      delete from signal where system_id = any($1::bigint[]) or id in (
+        select outside_signal_id from rift_portal where inside_system_id = any($1::bigint[])
+      ) returning id, system_id`, [systems]);
+    return { systems, ships, signals };
+  }
+
+  private publishCollapse(collapse: Collapse): void {
+    this.removeSignals(collapse.signals);
+    for (const row of collapse.ships) {
+      const session = this.game.sessionByShip(row.id);
+      if (session) this.game.notify(session.characterId, 'urgent', '裂隙已闭合，舰船被抛回深荒，结构受损');
+      this.publishMove(row);
+    }
+    for (const id of collapse.systems) {
+      this.spaces.delete(id);
+      this.game.universe.riftLayouts.delete(id);
+      this.game.universe.removeSystem(id);
+    }
   }
 }

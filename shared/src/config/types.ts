@@ -93,6 +93,8 @@ export interface ShipAttributes {
   // —— M4 任务 4 追加（《舰船装配与战斗设计》2.4、2.5；没写的按 0）——
   /** 扫描强度（抗锁定干扰和入侵、探测隐身） */
   scanStrength?: number;
+  /** 装有隐身装置时，由装置提供的隐身强度。 */
+  cloakStrength?: number;
   /** 跃迁稳定度（默认 0） */
   warpStability?: number;
   /** 改装容量（改装件占用点数上限，3.3） */
@@ -932,6 +934,8 @@ export interface ExplorationSiteTemplate {
   kind: Exclude<SiteKind, 'anomaly' | 'mission'>;
   tier: number;
   band: SignalBand;
+  /** 只在裂隙中生成，常规星系的信号配额不选用。 */
+  riftOnly?: boolean;
   /** 容器（数据、遗迹站点） */
   containers?: { count: { min: number; max: number }; minigame: MinigameKind; rolls: number; loot: LootEntry[] };
   /** 守卫波次（个别数据站点、30% 资源点、战斗点 3 波 + 首领） */

@@ -1,0 +1,86 @@
+# 深空裂隙各层的容器掉落（《成长、探索与 PvE 设计》3.6）。数量与权重暂定。
+- key: rift_relic_t3
+  kind: relic
+  tier: 3
+  band: gold
+  riftOnly: true
+  names: [裂隙织纹残殿, 裂隙观星台]
+  containers:
+    count: { min: 3, max: 5 }
+    minigame: circuit
+    rolls: 3
+    loot:
+      - { typeKey: relic_parts, weight: 43, quantity: { min: 2, max: 5 } }
+      - { typeKey: weaver_alloy_shard, weight: 35, quantity: { min: 1, max: 3 } }
+      - { typeKey: relic_damaged, weight: 17, quantity: { min: 1, max: 1 } }
+      - { typeKey: relic_intact, weight: 3, quantity: { min: 1, max: 1 } }
+      - { typeKey: story_fragment, weight: 2, quantity: { min: 1, max: 1 } }
+  guardChance: 0.3
+  guards:
+    - [{ npc: npc_keeper_sentry, count: 2 }, { npc: npc_keeper_weave_turret, count: 1 }]
+
+- key: rift_relic_t4
+  kind: relic
+  tier: 4
+  band: gold
+  riftOnly: true
+  names: [裂隙织星者档案厅, 裂隙寂灭回廊]
+  containers:
+    count: { min: 3, max: 6 }
+    minigame: circuit
+    rolls: 3
+    loot:
+      - { typeKey: relic_parts, weight: 44, quantity: { min: 3, max: 8 } }
+      - { typeKey: weaver_alloy_shard, weight: 25, quantity: { min: 2, max: 5 } }
+      - { typeKey: relic_intact, weight: 20, quantity: { min: 1, max: 1 } }
+      - { typeKey: relic_pristine, weight: 3, quantity: { min: 1, max: 1 } }
+      - { typeKey: story_fragment, weight: 4, quantity: { min: 1, max: 1 } }
+      - { typeKey: implant_zhunxing_kin_superior, weight: 2, quantity: { min: 1, max: 1 } }
+      - { typeKey: implant_set_zhiwen_4, weight: 1, quantity: { min: 1, max: 1 } }
+      - { typeKey: implant_set_zhiwen_core, weight: 1, quantity: { min: 1, max: 1 } }
+  guardChance: 0.3
+  guards:
+    - [{ npc: npc_keeper_gatekeeper, count: 2 }, { npc: npc_keeper_mender, count: 1 }, { npc: npc_keeper_weave_turret, count: 1 }]
+
+- key: rift_relic_t5
+  kind: relic
+  tier: 5
+  band: gold
+  riftOnly: true
+  names: [深层织星者档案厅, 深层织纹巨构]
+  containers:
+    count: { min: 4, max: 6 }
+    minigame: circuit
+    rolls: 3
+    loot:
+      - { typeKey: relic_parts, weight: 37, quantity: { min: 5, max: 12 } }
+      - { typeKey: weaver_alloy_shard, weight: 25, quantity: { min: 3, max: 8 } }
+      - { typeKey: relic_pristine, weight: 28, quantity: { min: 1, max: 1 } }
+      - { typeKey: story_fragment, weight: 6, quantity: { min: 1, max: 1 } }
+      - { typeKey: appearance_collectible, weight: 4, quantity: { min: 1, max: 1 } }
+  guardChance: 0.4
+  guards:
+    - [{ npc: npc_keeper_gatekeeper, count: 2 }, { npc: npc_keeper_pillar, count: 1 }, { npc: npc_keeper_mender, count: 1 }]
+
+- key: rift_data_t5
+  kind: data
+  tier: 5
+  band: cyan
+  riftOnly: true
+  names: [深层织网数据核心, 深层寂灭档案]
+  containers:
+    count: { min: 4, max: 6 }
+    minigame: spectrum
+    rolls: 3
+    loot:
+      - { typeKey: research_data, weight: 78, quantity: { min: 12, max: 30 } }
+      - { typeKey: story_fragment, weight: 10, quantity: { min: 1, max: 1 } }
+      - { typeKey: star_chart_intel, weight: 2, quantity: { min: 1, max: 1 } }
+      - { typeKey: appearance_collectible, weight: 2, quantity: { min: 1, max: 1 } }
+      - { typeKey: decryptor_stable, weight: 2, quantity: { min: 1, max: 2 } }
+      - { typeKey: decryptor_lean, weight: 2, quantity: { min: 1, max: 2 } }
+      - { typeKey: decryptor_mass, weight: 2, quantity: { min: 1, max: 2 } }
+      - { typeKey: afterburner_s_adv_bpo, runs: 2, weight: 2, quantity: { min: 1, max: 1 } }
+  guardChance: 0.35
+  guards:
+    - [{ npc: npc_keeper_sentry, count: 3 }, { npc: npc_keeper_gatekeeper, count: 2 }, { npc: npc_keeper_weave_turret, count: 1 }]

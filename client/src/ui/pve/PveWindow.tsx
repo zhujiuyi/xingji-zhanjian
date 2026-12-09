@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { approach, conn, req, warpTo } from '../../game/actions';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { MsgType } from '@xj/shared/protocol/messages';
-import { THREAT_LOOT_RANGE_M, type ThreatDropView, type ThreatQueryResult } from '@xj/shared/pve/types';
+import { THREAT_LOOT_RANGE_M } from '@xj/shared/pve/types';
 import { takeWindowIntent, toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
-import { loadPveRows, PVE_TABS, type PveRow, type PveTab } from './pveState';
+import { WorldEventDetails, WorldEventPrizes } from './WorldEventDetails';
+import { loadPvePanel, PVE_TABS, type PvePanelData, type PveRow, type PveTab } from './pveState';
 import './pve.css';
 
 const tabs = Object.keys(PVE_TABS) as PveTab[];
@@ -20,10 +21,13 @@ export function PveRows({ tab, rows }: { tab: PveTab; rows: PveRow[] }) {
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={row.key}>
-            {row.cells.map((cell, index) => <td key={columns[index]}>{cell}</td>)}
-            {tab === 'anomaly' && <td>{row.beaconId == null ? '离站后可跃迁' : <button onClick={() => void warpTo(row.beaconId!, 0)}>跃迁至信标</button>}</td>}
-          </tr>
+          <Fragment key={row.key}>
+            <tr>
+              {row.cells.map((cell, index) => <td key={columns[index]}>{cell}</td>)}
+              {tab === 'anomaly' && <td>{row.beaconId == null ? '离站后可跃迁' : <button onClick={() => void warpTo(row.beaconId!, 0)}>跃迁至信标</button>}</td>}
+            </tr>
+            {row.event && <tr><td className="pve-event-cell" colSpan={columns.length}><WorldEventDetails event={row.event} /></td></tr>}
+          </Fragment>
         ))}
       </tbody>
     </table>
@@ -31,32 +35,28 @@ export function PveRows({ tab, rows }: { tab: PveTab; rows: PveRow[] }) {
 }
 
 function PvePanel({ tab }: { tab: PveTab }) {
-  const [rows, setRows] = useState<PveRow[] | null>();
-  const [spoils, setSpoils] = useState<ThreatDropView[]>([]);
+  const [data, setData] = useState<PvePanelData | null>();
   const [requestId, setRequestId] = useState(0);
   const version = useUi((s) => s.dataVersion.pve);
   useEffect(() => {
     let active = true;
-    void loadPveRows(tab, async (message) => {
-      const r = await conn.request(message);
-      if (active && message === MsgType.ThreatQuery && r.ok) setSpoils((r.payload as ThreatQueryResult).spoils ?? []);
-      return r;
-    }).then(
-      (result) => { if (active) setRows(result); },
-      () => { if (active) setRows(null); },
+    void loadPvePanel(tab, (message) => conn.request(message)).then(
+      (result) => { if (active) setData(result); },
+      () => { if (active) setData(null); },
     );
     return () => { active = false; };
   }, [tab, requestId, version]);
 
-  if (rows === undefined) return <div className="pve-status" role="status">读取中…</div>;
-  if (rows === null) {
+  if (data === undefined) return <div className="pve-status" role="status">读取中…</div>;
+  if (data === null) {
     return (
       <div className="pve-status" role="status">
         读取失败。
-        <button type="button" onClick={() => { setRows(undefined); setRequestId((id) => id + 1); }}>重试</button>
+        <button type="button" onClick={() => { setData(undefined); setRequestId((id) => id + 1); }}>重试</button>
       </div>
     );
   }
+  const { rows, spoils = [], prizes = [] } = data;
   return <>
     {tab === 'threat' && <div className="pve-loot">
       <button type="button" onClick={() => setRequestId((i) => i + 1)}>刷新附近战利品</button>
@@ -70,7 +70,11 @@ function PvePanel({ tab }: { tab: PveTab }) {
           onClick={async () => { await req(MsgType.ThreatLootClaim, { id: drop.id }); setRequestId((i) => i + 1); }}>收取</button>
       </div>)}
     </div>}
+    {tab === 'worldEvent' && <div className="pve-event-refresh">
+      <button type="button" onClick={() => setRequestId((i) => i + 1)}>刷新世界事件</button>
+    </div>}
     <PveRows tab={tab} rows={rows} />
+    {tab === 'worldEvent' && <WorldEventPrizes prizes={prizes} />}
   </>;
 }
 
@@ -82,7 +86,7 @@ export function PveWindow() {
   }, [intent]);
   const systemId = useUi((s) => s.location?.systemId ?? null);
   const stationId = useUi((s) => s.location?.stationId ?? null);
-  const panelKey = tab === 'anomaly' || tab === 'threat' ? `${tab}:${systemId}:${stationId}` : tab;
+  const panelKey = tab === 'raid' ? tab : `${tab}:${systemId}:${stationId}`;
   return (
     <Window
       id="pve"

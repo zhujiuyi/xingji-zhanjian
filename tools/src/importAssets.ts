@@ -65,6 +65,7 @@ for (const sys of Object.values(map.systems)) {
   textures.add(sys.skybox);
   textures.add(starVisual(sys.star));
 }
+for (const environment of Object.values(pack.worldEvent.rift.environments)) textures.add(environment.skybox);
 for (const p of Object.values(map.planets)) textures.add(p.visual);
 // 小行星矿种贴图（M2）：矿种_<矿石中文名>
 for (const it of Object.values(pack.items)) if (it.category === 'ore') textures.add(oreTextureName(pack, it.key));

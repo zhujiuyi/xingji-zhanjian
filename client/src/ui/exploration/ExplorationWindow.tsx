@@ -11,6 +11,7 @@ import { Window } from '../Window';
 import { directionalPayload, moveProbesTo, refreshSignals, scaleProbesTo, signalCenter, useExploration } from './explorationState';
 import './exploration.css';
 import { ExplorationIntelPane } from './ExplorationIntelPane';
+import { RiftPane } from './RiftPane';
 
 const pack = loadConfigPack();
 const DIR_ANGLES = [5, 15, 30, 60, 90, 180, 360];
@@ -28,6 +29,7 @@ const PIPE: Record<string, string[]> = {
 
 /** 信号列表一行的说明 */
 export function signalText(s: SignalView): string {
+  if (s.resolved && s.kind === 'riftEntry') return '已定位裂隙信号 · 紫段';
   if (s.resolved) return `${s.name ?? ''}（${KIND_NAME[s.kind ?? ''] ?? ''}，${s.tier ?? ''} 级）`;
   return `未知信号 ${s.strength.toFixed(1)}%`;
 }
@@ -38,18 +40,23 @@ export function signalText(s: SignalView): string {
  */
 export function ExplorationWindow() {
   useUi((s) => s.tick);
-  const shipPos = world.myShipId != null ? (world.entities.get(world.myShipId)?.pred.pos ?? null) : null;
-  const v = useExploration((s) => s.view);
-  const setV = (f: SignalsView | null | ((cur: SignalsView | null) => SignalsView | null)) =>
-    useExploration.setState((s) => ({ view: typeof f === 'function' ? f(s.view) : f }));
   const systemId = useUi((s) => s.location?.systemId);
   const stationId = useUi((s) => s.location?.stationId);
+  const inRift = useUi((s) => s.location?.rift === true);
+  const shipPos = world.myShipId != null ? (world.entities.get(world.myShipId)?.pred.pos ?? null) : null;
+  const v = useExploration((s) => s.view && s.view.systemId === systemId ? s.view : null);
+  const setV = (f: SignalsView | null | ((cur: SignalsView | null) => SignalsView | null)) =>
+    useExploration.setState((s) => ({ view: typeof f === 'function' ? f(s.view) : f }));
   useEffect(() => void refreshSignals(), [systemId, stationId]);
   const [radius, setRadius] = useState(8);
   const [formation, setFormation] = useState<ProbeFormation>('cross');
   const [band, setBand] = useState<'wide' | SignalBand>('wide');
   const [target, setTarget] = useState<number | null>(null);
   const [game, setGame] = useState<MinigameState | null>(null);
+  const riftSignals = v?.signals.filter((s) => s.resolved && s.kind === 'riftEntry') ?? [];
+  const riftPane = stationId === null && (inRift || riftSignals.length > 0)
+    ? <RiftPane key={systemId} signals={riftSignals} />
+    : null;
   const launch = async () => {
     const sig = v?.signals.find((s) => s.id === target);
     const center = sig?.estimate && 'center' in sig.estimate ? sig.estimate.center : sig?.estimate?.shape === 'points' ? sig.estimate.points[0] : (shipPos ?? { x: 0, y: 0, z: 0 });
@@ -66,6 +73,7 @@ export function ExplorationWindow() {
   return (
     <Window id="exploration-m4" title="探索" def={{ x: 240, y: 100, w: 520, h: 600 }} extra={<button onClick={() => toggleWindowKey('exploration')}>×</button>}>
       <div className="ex">
+        {inRift && riftPane}
         <ExplorationIntelPane />
         {(v?.anomalies ?? []).map((a) => <div className="row" key={a.id}>
           <b>{a.name}</b><span>{a.tier} 级公开异常空间</span>
@@ -126,6 +134,7 @@ export function ExplorationWindow() {
             ))}
           </tbody>
         </table>
+        {!inRift && riftPane}
         {(v?.sites ?? []).map((site) => (
           <div key={site.id} className="ex-site">
             <b>{site.name}</b> <span className="dim">{KIND_NAME[site.kind]} · {site.tier} 级</span>

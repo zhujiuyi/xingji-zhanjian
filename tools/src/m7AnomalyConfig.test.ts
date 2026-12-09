@@ -2,7 +2,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  anomalyCapacity, anomalyCount, anomalyNominalBounty, anomalyRewards, anomalyTemplateChoices, chooseAnomalyTemplate,
+  anomalyCapacity, anomalyCount, anomalyNominalBounty, anomalyRewards, anomalyTemplateChoices, chooseAnomalyTemplate, promoteAnomalyTemplate,
 } from '@xj/shared/formulas/anomaly';
 import { buildConfigAndMap } from './configBuilder';
 
@@ -11,6 +11,13 @@ const { pack, starMap } = buildConfigAndMap(resolve(root, 'config'));
 const tiers = [1, 2, 3, 4, 5];
 
 describe('M7 公开异常空间配置', () => {
+  it('promotes an invaded site within its native group and stops at tier five', () => {
+    const base = pack.sites.anomaly_keeper_t3;
+    expect(promoteAnomalyTemplate(pack, base, 0)).toBe(base);
+    expect(promoteAnomalyTemplate(pack, base, 1)).toBe(pack.sites.anomaly_keeper_t4);
+    expect(promoteAnomalyTemplate(pack, pack.sites.anomaly_swarm_t5, 1)).toBe(pack.sites.anomaly_swarm_t5);
+  });
+
   it('splits the old training site into three waves and keeps its original crews and bounty', () => {
     const training = pack.sites.anomaly_unflagged_t1;
     expect(training.group).toBe('unflagged');

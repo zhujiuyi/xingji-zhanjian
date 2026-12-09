@@ -380,6 +380,7 @@ export class GameServer {
       this.sendWelcome(s, seq, this.map.stations[stationId].systemId, stationId);
       this.enterDocked(s, stationId);
     } else {
+      if (this.universe.riftLayouts.has(ship.system_id)) await worldEventOf(this).rifts.loadPilotSkills(s.characterId);
       await this.loadModules(ship.id);
       const ent = this.placeInSpace(ship);
       s.shipId = ship.id;

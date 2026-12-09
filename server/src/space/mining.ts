@@ -73,7 +73,7 @@ function yieldCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, a: Aste
   if (sys.holdsLoading.has(ship.id)) return; // 舱位用量还没从库里读完：本循环不出矿
   const vol = oreVolume(sys, a.ore);
   const miningLevel = miningSkillByShip.get(ship)?.();
-  const m3 = minerYieldM3(m.type, ship.shipType, ship.skillLevel, miningLevel);
+  const m3 = minerYieldM3(m.type, ship.shipType, ship.skillLevel, miningLevel) * sys.resourceYieldMultiplier();
   const r = harvestUnits(m3, carry.get(m) ?? 0, vol, Math.min(a.remaining, holdRoomUnits(ship, vol)));
   carry.set(m, r.carry);
   const units = r.units;

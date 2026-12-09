@@ -1,5 +1,5 @@
 import type { SiteTemplate, SiteWaveEntry } from '@xj/shared/config/types';
-import { anomalyCapacity, anomalyCount, anomalyRewards, chooseAnomalyTemplate } from '@xj/shared/formulas/anomaly';
+import { anomalyCapacity, anomalyCount, anomalyRewards, chooseAnomalyTemplate, promoteAnomalyTemplate } from '@xj/shared/formulas/anomaly';
 import { AU } from '@xj/shared/formulas/motion';
 import { dist, len, type Vec3 } from '@xj/shared/math/vec3';
 import type { AnomalyQueryResult } from '@xj/shared/pve/types';
@@ -15,6 +15,7 @@ import type { AnomalyProgress } from '../space/anomalyProgress';
 import type { KillRecord, StarSystem } from '../space/starSystem';
 import { controlOf } from '../territory/control';
 import { KeyedQueue } from '../util/keyedQueue';
+import { worldEventOf } from '../worldEvent/index';
 import * as R from './repo';
 
 export class AnomalyService {
@@ -81,8 +82,9 @@ export class AnomalyService {
   }
 
   private plan(system: SystemDef, now: number, occupied: readonly Vec3[], template?: SiteTemplate): R.AnomalyPlan | null {
-    const selected = template ?? chooseAnomalyTemplate(this.game.pack, this.game.map, system.id, this.rng);
-    if (!selected) return null;
+    const base = template ?? chooseAnomalyTemplate(this.game.pack, this.game.map, system.id, this.rng);
+    if (!base) return null;
+    const selected = template ? base : promoteAnomalyTemplate(this.game.pack, base, worldEventOf(this.game).anomalyTierBonus(system.id));
     const waves = selected.waves.map((wave) => wave.map((entry) => ({ ...entry })));
     if (this.rng() < this.game.pack.anomaly.eliteChance) this.addElite(waves[waves.length - 1], selected.eliteNpc);
     const { x, y, z } = this.position(system.id, occupied);
@@ -266,6 +268,7 @@ export class AnomalyService {
       `update anomaly_site set cleared_at = $2, vanish_at = $3, replace_at = $4 where id = $1 returning *`,
       [site.id, now, now + config.despawnDelayS * 1000, now + replaceDelay * 1000],
     );
+    await worldEventOf(this.game).anomalyCleared(site.system_id, this.game.pack.sites[site.template_key].group, q);
     return { site: cleared, participants, clueOwner, bounty: records.reduce((sum, record) => sum + record.bounty, 0) };
   }
 

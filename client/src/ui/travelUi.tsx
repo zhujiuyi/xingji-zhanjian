@@ -35,7 +35,9 @@ export function SystemInfoBar() {
     const p = renderPos(me.pred);
     for (const e of world.entities.values()) if (e.snap.celestial === 'station') nearest = Math.min(nearest, dist(p, e.snap.motion.pos) - e.snap.radius);
   }
-  const color = systemColor(loc.band, isWanxiang(loc.systemId));
+  const wanxiang = isWanxiang(loc.systemId);
+  const color = systemColor(loc.band, wanxiang, loc.rift);
+  const owner = sovereignty(loc.systemId);
   const jumpsLeft = Math.max(0, route.systems.length - 1);
   const openMap = () => useUi.getState().set({ windows: { ...useUi.getState().windows, map: 'nav' } });
   return (
@@ -47,14 +49,18 @@ export function SystemInfoBar() {
         <span className="mono" style={{ color }}>
           {securityText(loc.security)}
         </span>{' '}
-        <span style={{ color }}>{isWanxiang(loc.systemId) ? '中立港' : BAND_NAME[loc.band]}</span>
-        <span style={{ color: 'var(--text2)' }}> · {sovereignty(loc.systemId)}</span>
+        <span style={{ color }}>{loc.rift ? '裂隙' : wanxiang ? '中立港' : BAND_NAME[loc.band]}</span>
+        {owner && <span style={{ color: 'var(--text2)' }}> · {owner}</span>}
       </div>
       <div style={{ color: 'var(--text2)' }}>
         {loc.regionName}
+        {loc.rift && <button className="sysinfo-rift" onClick={() => {
+          const { windows, set } = useUi.getState();
+          if (!windows.exploration) set({ windows: { ...windows, exploration: true } });
+        }}>查看裂隙通道</button>}
         {loc.stationId == null && Number.isFinite(nearest) && <span> · 最近空间站 {nearest > 1.496e10 ? `${(nearest / 1.496e11).toFixed(1)} AU` : `${Math.round(nearest / 1000).toLocaleString()} km`}</span>}
       </div>
-      {route.destination != null && (
+      {!loc.rift && route.destination != null && (
         <div className="routebar">
           {route.systems.slice(1).map((id) => {
             const s = map.systems[id];
@@ -116,15 +122,17 @@ export function ArrivalBanner() {
   const b = useUi((s) => s.banner);
   const loc = useUi((s) => s.location);
   if (!b || !loc) return null;
-  const color = systemColor(b.band, isWanxiang(loc.systemId));
+  const wanxiang = isWanxiang(loc.systemId);
+  const color = systemColor(b.band, wanxiang, loc.rift);
+  const owner = loc.rift ? loc.regionName : sovereignty(loc.systemId);
   return (
     <div className="arrival">
       <div style={{ fontSize: 20 }}>{b.name}</div>
       <div>
         <span className="mono" style={{ color }}>
-          {securityText(b.security)} {isWanxiang(loc.systemId) ? '中立港' : BAND_NAME[b.band]}
+          {securityText(b.security)} {loc.rift ? '裂隙' : wanxiang ? '中立港' : BAND_NAME[b.band]}
         </span>
-        <span style={{ color: 'var(--text2)' }}> · {sovereignty(loc.systemId)}</span>
+        <span style={{ color: 'var(--text2)' }}> · {owner}</span>
       </div>
     </div>
   );

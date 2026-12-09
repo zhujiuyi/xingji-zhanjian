@@ -1,4 +1,4 @@
-import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
+import { FACTION_NAME, type FactionKey, type SiteWaveEntry } from '@xj/shared/config/types';
 import type { BSquad } from '@xj/shared/formulas/battle';
 import { hullCombatOf } from '@xj/shared/formulas/military';
 import {
@@ -98,6 +98,7 @@ export interface SiegeHooks {
   garrisonPower(q: Queryable, planetId: number): Promise<number>;
   /** NPC 势力星球的驻军折成守方中队参加数值结算（任务 16 接；没有为空数组） */
   garrisonSquads?(planetId: number, faction: FactionKey, nextId: () => number): Promise<BSquad[]>;
+  nativeGuardWaves?(planetId: number): Promise<SiteWaveEntry[][] | null>;
 }
 
 interface DefCache {
@@ -299,6 +300,16 @@ export class SiegeService {
     c.state = s;
     c.dirty = true;
     await this.flush();
+    this.syncEntities(planetId);
+    this.pushUpdate([planetId], ['shield', 'turrets']);
+  }
+
+  /** 将已提交的数值防御战写回实时防御。 */
+  publishDefense(planetId: number, state: PlanetDefenseState): void {
+    const cache = this.cacheOf(planetId);
+    if (!cache) return;
+    cache.state = state;
+    cache.dirty = false;
     this.syncEntities(planetId);
     this.pushUpdate([planetId], ['shield', 'turrets']);
   }
@@ -589,6 +600,7 @@ export class SiegeService {
 
   /** 炮台的交战规则：本星球控制者的敌人（攻击过本星球防御的、与控制者交战的）；同阵营不打 */
   private hostile(sys: StarSystem, e: StructureEntity, s: ShipEntity): boolean {
+    if (s.threat?.worldEvent?.siegePlanetId === e.siege!.planetId) return true;
     if (s.owner == null) return false;
     const ctrl = e.siege!.polity as PolityKey | null;
     const pol = this.polityCached(s.owner);
@@ -636,14 +648,21 @@ export class SiegeService {
   }
 
   /** 实时：惊动原住守卫（部署占领装置被拒时在星球旁刷出） */
-  private wakeGuards(planetId: number): void {
+  private async nativeGuardWaves(planetId: number): Promise<SiteWaveEntry[][]> {
+    return await this.hooks.nativeGuardWaves?.(planetId)
+      ?? guardWavesOf(this.game.pack, this.cfg, guardClassOf(this.planetOf(planetId)));
+  }
+
+  private async wakeGuards(planetId: number): Promise<void> {
     const p = this.planetOf(planetId);
     const sys = this.game.universe.systems.get(p.systemId);
     if (!sys) return;
     const live = this.guardSites.get(planetId);
     if (live && live.sys === sys && sys.sites.has(live.siteId)) return;
-    const waves = guardWavesOf(this.game.pack, this.cfg, guardClassOf(p));
+    const waves = await this.nativeGuardWaves(planetId);
     if (!waves.length) return;
+    const current = this.guardSites.get(planetId);
+    if (current?.sys === sys && sys.sites.has(current.siteId)) return;
     const { siteId } = sys.sites.spawnMissionSite(sys, this.slot(planetId, 2, 4, 20_000), { name: `原住守卫 · ${p.name}`, waves });
     this.guardSites.set(planetId, { systemId: p.systemId, siteId, sys });
   }
@@ -1030,6 +1049,11 @@ export class SiegeService {
       this.pendingCede.delete(e.targetId);
       await this.publishTransfer(e.targetId, fx);
     }
+    if (e.reason === 'invasion') {
+      const cache = this.cacheOf(e.targetId);
+      if (cache) cache.guardsClearedAt = null;
+      await this.refreshLevel(e.targetId);
+    }
     this.syncEntities(e.targetId);
     this.pushUpdate([e.targetId], ['control']);
   }
@@ -1082,7 +1106,7 @@ export class SiegeService {
         await this.game.assets.takeFrom(q, it as ItemRow, 1, 'SIEGE', locKey('capture', planet.id), { type: 'planet', id: planet.id });
       });
     });
-    if (wake) this.wakeGuards(planet.id);
+    if (wake) await this.wakeGuards(planet.id);
     if (r && typeof r === 'object' && 'code' in r) return r as Fail;
     await this.afterDeploy(planet.id);
     return this.captureView(this.captures.get(planet.id)!);
@@ -1187,7 +1211,7 @@ export class SiegeService {
     if (ctrl == null) {
       if (this.guardsPresentAt(planetId, now)) {
         if (!inBattle && idle.length) {
-          const waves = wavesToSquads(this.game.pack, guardWavesOf(this.game.pack, this.cfg, guardClassOf(p)), () => this.nextNpcId());
+          const waves = wavesToSquads(this.game.pack, await this.nativeGuardWaves(planetId), () => this.nextNpcId());
           const marker: SiegeMarker = { siege: 'guards', planetId, attacker, defender: null };
           const id = await battles.openBattle(p.systemId, idle, [], { label: '原住守卫', squads: waves.shift() ?? [], waves, marker: { ...marker } });
           if (id != null) this.markers.set(id, marker);

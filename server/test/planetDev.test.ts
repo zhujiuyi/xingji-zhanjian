@@ -16,6 +16,7 @@ import { GameServer } from '../src/game';
 import { skillsOf } from '../src/skills/index';
 import { territoryOf } from '../src/territory/index';
 import { taxForHours } from '../src/territory/planetDevCalc';
+import { worldEventOf } from '../src/worldEvent/index';
 import { giveRank } from './factionHelpers';
 import { makePlayer, map, TestClient } from './gameHelpers';
 import { pack, seededRng } from './helpers';
@@ -279,6 +280,55 @@ describe('M5 星球开发、维持、税收', () => {
     const last = (await f07()).slice(-1)[0];
     expect(last).toBe(taxForHours(PD.popTaxPerDay[0], start + 24 * HOUR, start + 26 * HOUR));
     await db.query(`update planet_state set short_pop = 0 where planet_id = $1`, [a]);
+    expect(await audit()).toEqual([]);
+  });
+
+  it('population tax catch-up discounts only invaded hours', async () => {
+    clock = T0 + 34 * DAY;
+    const c = await baronCorp();
+    const pid = await grantPlanet(c.corpId);
+    await db.tx((q) => D().setLevel(q, pid, 'pop', 1));
+    const systemId = map.planets[pid].systemId;
+    const start = clock;
+    const invadedAt = start + HOUR;
+    const clearedAt = start + 3 * HOUR;
+    const dailyTax = PD.popTaxPerDay[0];
+    const invadedDailyTax = Math.round(dailyTax * pack.worldEvent.invaded.taxMultiplier);
+    const insertFront = async (from: number, until: number | null) => {
+      const stage = until == null ? 'invaded' : 'won';
+      const due = until ?? from + 10 * HOUR;
+      const [event] = await db.query<{ id: number }>(
+        `insert into world_event (kind, stage, system_ids, starts_at, stage_ends_at, completed_at)
+         values ('swarm', $1, jsonb_build_array($2::bigint), $3, $4, $5) returning id`,
+        [stage, systemId, from, due, until],
+      );
+      await db.query(
+        `insert into world_event_front (event_id, system_id, stage, since_at, due_at, resistance_due_at, invaded_at)
+         values ($1, $2, $3, $4, $5, $5, $6)`,
+        [event.id, systemId, stage, until ?? from, due, from],
+      );
+      return event.id;
+    };
+    const eventId = await insertFront(invadedAt, null);
+    clock = invadedAt;
+    await worldEventOf(game).invasions.refresh();
+    expect((await D().views(db, [pid]))[0].output.taxPerDay).toBe(invadedDailyTax);
+
+    await insertFront(start + 2 * HOUR, clearedAt);
+    await db.query(`update world_event_front set stage = 'won', since_at = $2 where event_id = $1`, [eventId, clearedAt]);
+    await db.query(`update world_event set stage = 'won', completed_at = $2 where id = $1`, [eventId, clearedAt]);
+    clock = start + 4 * HOUR;
+    await worldEventOf(game).invasions.refresh();
+    expect((await D().views(db, [pid]))[0].output.taxPerDay).toBe(dailyTax);
+
+    await D().settleTax(clock);
+    await D().settleTax(clock);
+    const expected = taxForHours(dailyTax, start, invadedAt)
+      + taxForHours(invadedDailyTax, invadedAt, clearedAt)
+      + taxForHours(dailyTax, clearedAt, clock);
+    const rows = await db.query<{ amount: number }>(`select amount from wallet_ledger where wallet_key = $1 and code = 'F07'`, [`corp:${c.corpId}:1`]);
+    expect(rows).toEqual([{ amount: expected }]);
+    expect(await corpBal(c.corpId, 1)).toBe(expected);
     expect(await audit()).toEqual([]);
   });
 

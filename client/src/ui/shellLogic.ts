@@ -13,8 +13,8 @@ export const BAND_COLOR: Record<SecurityBand | 'neutralPort' | 'rift', string> =
 export const BAND_NAME: Record<SecurityBand, string> = { high: '高安', low: '低安', null: '无安' };
 
 /** 星系的显示颜色：万象星域按中立港金色，其余按安全区。 */
-export function systemColor(band: SecurityBand, wanxiang = false): string {
-  return wanxiang ? BAND_COLOR.neutralPort : BAND_COLOR[band];
+export function systemColor(band: SecurityBand, wanxiang = false, rift = false): string {
+  return rift ? BAND_COLOR.rift : wanxiang ? BAND_COLOR.neutralPort : BAND_COLOR[band];
 }
 
 /** 安全值显示一位小数（0.0～1.0）。 */

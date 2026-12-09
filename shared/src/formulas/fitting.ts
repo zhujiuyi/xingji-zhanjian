@@ -162,6 +162,8 @@ export function computeShipAttributes(
   extraMods: Modifier[] = [],
 ): FittedShip {
   const attrs: ShipAttributes = { ...ship.attributes };
+  const cloakStrength = modules.find((m) => m.limitGroup === 'cloak')?.params?.cloakStrength;
+  if (cloakStrength != null) attrs.cloakStrength = cloakStrength;
   const weaponDamageMult: Record<ModuleSize, number> = { S: 1, M: 1, U: 1, L: 1, XL: 1, XXL: 1 };
   const weaponTrackingMult: Record<ModuleSize, number> = { ...weaponDamageMult };
   const damageTypeMult: DamageVector = { kin: 1, therm: 1, exp: 1, cor: 1 };
@@ -192,6 +194,9 @@ export function computeShipAttributes(
       attrs.shieldHp *= k;
       attrs.armorHp *= k;
       attrs.structureHp *= k;
+    } else if (attr === 'weaponDamage') {
+      for (const size of Object.keys(weaponDamageMult) as ModuleSize[]) weaponDamageMult[size] *= k;
+      droneDamageMult *= k;
     } else if (attr.startsWith('weaponDamage:')) {
       weaponDamageMult[attr.slice(13) as ModuleSize] *= k;
     } else if (attr.startsWith('weaponTracking:')) {

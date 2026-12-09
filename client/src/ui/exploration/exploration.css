@@ -13,3 +13,6 @@
 .ex-cell.src { background: rgba(48, 164, 108, 0.25); }
 .ex-cell.term { outline: 1px solid var(--info); }
 .ex-probes, .ex-dir { margin: 6px 0; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; }
+.ex-rift { margin: 8px 0; padding: 6px 8px; border: 1px solid #8e4ec6; border-radius: 4px; }
+.ex-rift button:disabled { cursor: default; opacity: 0.6; }
+.ex-rift-warning { color: var(--warn); }

@@ -1,6 +1,7 @@
 import type { GameServer } from '../game';
 import { skillsOf } from '../skills/index';
 import { bindMiningSkill } from '../space/mining';
+import { worldEventOf } from '../worldEvent/index';
 import { BeltState } from './beltState';
 import { MiningService } from './miningService';
 
@@ -28,6 +29,7 @@ export function register(game: GameServer): void {
   services.set(game, svc);
 
   game.universe.minedOf = (beltId, idx) => belts.minedOf(beltId, idx);
+  game.universe.resourceYieldOf = (systemId) => worldEventOf(game).resourceMultiplier(systemId);
   game.universe.onShipPlaced = (sys, ship, row) => {
     const pilot = row.pilot_character_id;
     if (pilot != null) bindMiningSkill(ship, () => skillsOf(game).service.levelCache.get(pilot)?.mining ?? 0);

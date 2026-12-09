@@ -50,6 +50,15 @@ export function chooseAnomalyTemplate(pack: AnomalyTemplates, map: DistributionM
   return pack.sites[choices[choices.length - 1].templateKey];
 }
 
+/** 受侵时提升新生成的异常等级，沿用原住势力，最高五级。 */
+export function promoteAnomalyTemplate(pack: Pick<ConfigPack, 'sites'>, template: SiteTemplate, bonus: number): SiteTemplate {
+  if (bonus <= 0) return template;
+  const targetTier = Math.min(5, template.tier + bonus);
+  return Object.values(pack.sites)
+    .filter((site) => site.group === template.group && site.tier > template.tier && site.tier <= targetTier)
+    .sort((a, b) => b.tier - a.tier || a.key.localeCompare(b.key))[0] ?? template;
+}
+
 /** 名义值包含五级的常规精英船员赏金，不计随机晋升、召唤增援和安全等级。 */
 export function anomalyNominalBounty(pack: Pick<ConfigPack, 'npcs'>, template: SiteTemplate): number {
   return template.waves.flat().reduce((sum, entry) => {

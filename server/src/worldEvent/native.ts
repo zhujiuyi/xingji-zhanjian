@@ -1,9 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import type { GameServer } from '../game';
 import type { Queryable } from '../db/db';
 import { controlOf } from '../territory/control';
 import type { StarSystem, StepResult } from '../space/starSystem';
 import type { Vec3 } from '@xj/shared/math/vec3';
-import { DAY, HOUR, SEC, type NativeSystemRow, type PirateRegionRow, type PresenceRow } from './repo';
+import { DAY, HOUR, SEC, recordNativeKill, type NativeSystemRow, type PirateRegionRow, type PresenceRow } from './repo';
 
 const PIRATE_ZONE = new Set(['nearWild', 'deepWild', 'fief']);
 const OUTPOST_NAME = '无旗者据点';
@@ -14,6 +15,8 @@ export class NativePressure {
   private readonly regions = new Map<number, PirateRegionRow>();
   private readonly presence = new Map<number, PresenceRow[]>();
   private readonly spawned = new WeakMap<StarSystem, Map<number, number[]>>();
+  private readonly pendingKills = new WeakMap<StarSystem, Map<number, { row: PresenceRow; at: number }>>();
+  private readonly spawnEpoch = randomUUID();
 
   constructor(private readonly game: GameServer) {}
   private get cfg() { return this.game.pack.worldEvent; }
@@ -99,7 +102,8 @@ export class NativePressure {
 
   private async advanceKeepers(q: Queryable, row: NativeSystemRow, now: number): Promise<void> {
     const id = Number(row.system_id);
-    const level = Math.min(5, row.keeper_level + Math.max(1, Math.floor((now - Number(row.keeper_at)) / (this.cfg.natives.awakeningDays * DAY)) + 1));
+    const intervals = 1 + Math.floor((now - Number(row.keeper_at)) / (this.cfg.natives.awakeningDays * DAY));
+    const level = Math.min(5, row.keeper_level + intervals);
     await q.query('update world_native_system set keeper_level=$2,keeper_at=$3 where system_id=$1', [id, level, now + this.cfg.natives.awakeningDays * DAY]);
     await q.query("delete from world_native_presence where system_id=$1 and kind='keeper'", [id]);
     const unit = level < 3 ? 'npc_keeper_sentry' : level < 4 ? 'npc_keeper_gatekeeper' : level < 5 ? 'npc_keeper_inscriber' : 'npc_keeper_pillar';
@@ -163,7 +167,6 @@ export class NativePressure {
       await this.beginAshAmbush(q, now);
       await q.query('delete from world_native_presence where expires_at<=$1', [now]);
     });
-    await this.refresh();
   }
 
   async refresh(): Promise<void> {
@@ -225,34 +228,63 @@ export class NativePressure {
   }
 
   async kills(sys: StarSystem, kills: StepResult['kills'], now: number): Promise<void> {
-    if (!kills.length) return;
     const tracked = this.spawned.get(sys);
-    if (!tracked) return;
-    const dead = new Set(kills.map((k)=>k.shipId));
-    const list = this.presence.get(sys.layout.systemId) ?? [];
-    let changed = false;
-    for (const [id, entities] of tracked) {
-      const lost = entities.filter((x)=>dead.has(x)).length;
-      if (!lost) continue;
-      const r = list.find((x)=>Number(x.id)===id);
-      if (!r) continue;
-      await this.game.db.tx(async(q)=>{
-        const [remaining]=await q.query<{remaining:number}>('update world_native_presence set remaining=greatest(0,remaining-$2) where id=$1 and remaining>0 returning remaining',[id,lost]);
-        if (!remaining || remaining.remaining>0) return;
-        if (r.kind==='outpost') await this.reduce(q,sys.layout.systemId,this.cfg.pirates.outpostReduction);
-        if (r.kind==='nest') await q.query('update world_native_system set swarm_level=0,swarm_at=null where system_id=$1',[r.system_id]);
-        if (r.kind==='keeper') {
-          await q.query('update world_native_system set keeper_level=1,keeper_at=$2 where system_id=$1',[r.system_id,now+this.cfg.natives.awakeningDays*DAY]);
+    const pending = this.pendingKills.get(sys) ?? new Map<number, { row: PresenceRow; at: number }>();
+    if (kills.length && tracked?.size) {
+      const dead = new Set(kills.map((kill) => kill.shipId));
+      for (const row of this.presence.get(sys.layout.systemId) ?? []) {
+        for (const id of tracked.get(Number(row.id)) ?? []) {
+          if (dead.has(id) && !pending.has(id)) pending.set(id, { row, at: now });
         }
-      });
-      tracked.set(id,entities.filter((x)=>!dead.has(x)));
-      changed=true;
+      }
     }
+    if (!pending.size) return;
+    this.pendingKills.set(sys, pending);
+    let changed = false;
+    for (const [entityId, { row, at }] of pending) {
+      try {
+        const committed = await this.game.db.tx(async (q) => {
+          if (!await recordNativeKill(q, this.spawnEpoch, entityId)) return false;
+          const [next] = await q.query<{ remaining: number }>('update world_native_presence set remaining=remaining-1 where id=$1 and remaining>0 returning remaining', [row.id]);
+          if (!next) return false;
+          if (next.remaining === 0) await this.clearPresence(q, row, at);
+          return true;
+        });
+        pending.delete(entityId);
+        const id = Number(row.id);
+        const entities = tracked?.get(id);
+        if (entities) tracked!.set(id, entities.filter((entity) => entity !== entityId));
+        changed ||= committed;
+      } catch (error) {
+        this.game.log(`原住威胁 ${entityId} 的星域进度等待重试：${String(error)}`);
+      }
+    }
+    if (!pending.size) this.pendingKills.delete(sys);
     if (changed) await this.refresh();
+  }
+
+  private async clearPresence(q: Queryable, row: PresenceRow, at: number): Promise<void> {
+    if (row.kind === 'outpost') await this.reduce(q, row.system_id, this.cfg.pirates.outpostReduction);
+    if (row.kind === 'nest') await q.query('update world_native_system set swarm_level=0,swarm_at=null where system_id=$1', [row.system_id]);
+    if (row.kind === 'keeper') await q.query(`update world_native_system set keeper_level=1,keeper_at=$2 where system_id=$1
+      and not exists (select 1 from world_native_presence where system_id=$1 and kind='keeper' and remaining>0)`,
+    [row.system_id, at + this.cfg.natives.awakeningDays * DAY]);
   }
 
   async reduce(q: Queryable, systemId: number, amount: number): Promise<void> {
     const reg = this.game.map.systems[systemId]?.regionId;
     if (reg!=null) await q.query('update world_pirate_region set threat=greatest(0,threat-$2) where region_id=$1',[reg,amount]);
+  }
+
+  async establishNest(q: Queryable, systemId: number, tier: number, now: number): Promise<void> {
+    const [system] = await q.query<{ swarm_level: number }>(`insert into world_native_system(system_id,swarm_level,swarm_at) values($1,$2,$3)
+      on conflict(system_id) do update set swarm_level=greatest(world_native_system.swarm_level,excluded.swarm_level),swarm_at=excluded.swarm_at
+      returning swarm_level`, [systemId, tier, now + this.cfg.natives.nestHours * HOUR]);
+    const npc = `npc_swarm_nest_t${system.swarm_level}`;
+    const [active] = await q.query("select id from world_native_presence where system_id=$1 and kind='nest' and npc_key=$2 and remaining>0", [systemId, npc]);
+    if (!active) {
+      await q.query("delete from world_native_presence where system_id=$1 and kind='nest'", [systemId]);
+      await this.insertPresence(q, 'nest', systemId, npc, 1, now);
+    }
   }
 }

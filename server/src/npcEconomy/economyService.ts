@@ -106,6 +106,13 @@ export class NpcEconomyService {
 
   // ———————————————— 开服补生成与每小时结算 ————————————————
 
+  /** 开服恢复上次结算的短缺率，NPC 商人可直接使用存量改价。 */
+  async loadShortages(): Promise<void> {
+    const rows = await R.allDepots(this.game.db);
+    this.shortageCache.clear();
+    for (const r of rows) this.shortageCache.set(`${r.owner}:${r.region_id}:${r.category}`, this.s(r));
+  }
+
   /** 物资库为空时按目标库存建满（s = 0）。不能在事务里调用 */
   async ensureInitialized(): Promise<number> {
     if ((await R.depotCount(this.game.db)) > 0) return 0;

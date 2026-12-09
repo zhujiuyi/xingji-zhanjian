@@ -18,6 +18,7 @@ import { colonyOf } from '../src/colony/index';
 import { factionOf } from '../src/faction/index';
 import { GameServer } from '../src/game';
 import { hasIndustry } from '../src/industry/index';
+import { invasionDuration } from '../src/worldEvent/repo';
 import { makePlayer, map } from './gameHelpers';
 import { pack } from './helpers';
 
@@ -441,6 +442,26 @@ describe('殖民地', () => {
     expect(await svc.completeDue(clock)).toBe(1);
     expect(await itemsAt(db, 'hangar', st)).toMatchObject({ ration: 40 });
     expect((ok(await svc.list(charId)) as ColonyListView).stationJobs?.[0].deliveredAt).toBe(clock);
+  });
+
+  it('applies an expired invasion only to the affected part of a catch-up window', () => {
+    const resource = Object.values(C.planetResources).find((resources) => resources.length > 0)![0];
+    const program = { id: 1, resource, cell: 0, programDays: 3, startedAt: T0, endsAt: T0 + 3 * DAY_MS, frac: 0 };
+    const colony = { settledAt: T0, storage: {} as Record<string, number>, storageCap: 12_000, extractors: [program], plants: [] };
+    const invasion = [{ startsAt: T0 + HOUR_MS / 2, endsAt: T0 + HOUR_MS * 1.25 }];
+    const loss = 1 - pack.worldEvent.invaded.resourceMultiplier;
+    const rate = extractionPerHour(C, 0.8, 3, 0);
+    settlePlanetSim({
+      colonies: [colony],
+      cells: [{ resource, cell: 0, concentration: 0.8, initial: 0.8, settledAt: T0, extractedUntil: 0 }],
+      target: T0 + 2 * HOUR_MS,
+      cfg: C,
+      recipes: pack.planetaryRecipes,
+      unitVolume: (key) => pack.items[key].volume,
+      industryBonus: 0,
+      resourceYieldMultiplier: (from, to) => 1 - loss * invasionDuration(invasion, from, to) / (to - from),
+    });
+    expect((colony.storage[resource] ?? 0) + program.frac).toBeCloseTo(rate * (2 - 0.75 * loss));
   });
 
   it('colony catch-up is idempotent', async () => {

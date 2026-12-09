@@ -23,3 +23,53 @@
   overflow-wrap: anywhere;
   vertical-align: top;
 }
+
+.pve-event-refresh {
+  margin-bottom: 8px;
+}
+
+.grid.pve-table .pve-event-cell {
+  padding-bottom: 8px;
+}
+
+.pve-event-details {
+  border-left: 2px solid var(--border);
+  padding: 2px 8px;
+}
+
+.pve-event-details summary {
+  color: var(--text2);
+  cursor: pointer;
+}
+
+.pve-event-details h4,
+.pve-event-prizes h3 {
+  margin: 8px 0 4px;
+}
+
+.pve-event-note {
+  color: var(--text2);
+}
+
+.pve-event-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pve-event-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  min-height: 26px;
+}
+
+.pve-event-list button {
+  height: 22px;
+}
+
+.pve-event-prizes {
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+}
