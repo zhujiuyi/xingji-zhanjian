@@ -154,9 +154,10 @@ export class NpcEconomyService {
           const row = rows.get(cat) ?? { owner: d.owner, region_id: d.regionId, category: cat, stock: 0, target: 0 };
           const mining = c.categories[cat]?.group === 'mineral';
           const prodMult = mining && (dem.frontline || blockade) ? c.frontlineMiningMult : 1;
-          // ①② 产能 = 平时需求 × 1.1（÷ 24）；③ 消耗 = 当前需求 ÷ 24
-          row.stock = Math.max(0, row.stock + (peace * c.capacityMult * prodMult - cur) / 24);
           row.target = peace * c.targetDays * (crisis ? c.events.supplyCrisisTargetMult : 1);
+          // ①② 产能 = 平时需求 × 1.1（÷ 24），但不超过“本小时消耗 + 补到目标的缺口”（库存满了就不再多产）；③ 消耗 = 当前需求 ÷ 24
+          const prod = Math.min((peace * c.capacityMult * prodMult) / 24, cur / 24 + Math.max(0, row.target - row.stock));
+          row.stock = Math.max(0, row.stock + prod - cur / 24);
           rows.set(cat, row);
         }
         const list = byOwner.get(d.owner) ?? [];
@@ -242,16 +243,15 @@ export class NpcEconomyService {
     return 1 + SHORTAGE_PRICE_K * this.shortageOf(regionId, typeKey);
   }
 
-  /** 某个物资库的物价指数（篮子按常态价加权，基期 = 100） */
+  /** 某个物资库的物价指数（篮子各物品的常态价相对基准价，按篮子权重平均；基期 = 100） */
   priceIndexOf(owner: DepotOwnerKey, regionId: number): number {
     let w = 0;
     let v = 0;
     for (const [key, weight] of Object.entries(this.cfg.priceIndexBasket)) {
-      const base = this.game.pack.items[key]?.basePrice ?? 0;
       const m = this.cfg.items[key];
       const s = m ? (this.shortageCache.get(`${owner}:${regionId}:${m.category}`) ?? 0) : 0;
-      w += weight * base;
-      v += weight * base * (1 + SHORTAGE_PRICE_K * s);
+      w += weight;
+      v += weight * (1 + SHORTAGE_PRICE_K * s);
     }
     return w > 0 ? Math.round((v / w) * 10_000) / 100 : 100;
   }
