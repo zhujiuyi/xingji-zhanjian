@@ -22,3 +22,9 @@
 .ms-track-title { color: var(--text1); }
 .ms-guide .cur { color: var(--ok); }
 .ms-guide .row { display: flex; gap: 6px; margin-top: 4px; }
+/* M6 任务 22：势力任务板 */
+.ms-card { border: 1px solid var(--line, rgba(255, 255, 255, 0.1)); padding: 6px 8px; margin: 6px 0; border-radius: 3px; }
+.ms-card .row { display: flex; gap: 8px; align-items: center; margin: 3px 0; flex-wrap: wrap; }
+.ms-tag { font-size: 11px; padding: 0 6px; border: 1px solid var(--accent, #6fb7ff); border-radius: 8px; }
+.ms-bar { height: 6px; background: rgba(255, 255, 255, 0.08); border-radius: 3px; overflow: hidden; vertical-align: middle; }
+.ms-bar > div { height: 100%; background: var(--accent, #6fb7ff); }

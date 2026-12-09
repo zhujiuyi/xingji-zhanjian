@@ -26,6 +26,7 @@ import {
 import { MyOrders } from './MyOrders';
 import { OrderTable } from './OrderTables';
 import { PriceChart } from './PriceChart';
+import { PriceIndexPanel } from './PriceIndexPanel';
 import { TradeDialog, type TradeDialogInit } from './TradeDialog';
 import './market.css';
 
@@ -99,7 +100,7 @@ export function MarketWindow() {
   const regionId = regionPick ?? currentRegion;
   const remote = regionId != null && regionId !== currentRegion;
   const [typeKey, setTypeKey] = useState<string | null>(loadLast);
-  const [tab, setTab] = useState<'market' | 'mine'>('market');
+  const [tab, setTab] = useState<'market' | 'mine' | 'index'>('market');
   const [span, setSpan] = useState<'7d' | '90d'>('90d');
   const [favorites, setFavorites] = useState<string[]>(loadFavorites);
   const [refresh, setRefresh] = useState(0);
@@ -214,13 +215,18 @@ export function MarketWindow() {
             <button className={tab === 'mine' ? 'active' : ''} onClick={() => setTab('mine')}>
               我的订单{mineCount != null ? `（${mineCount}）` : ''}
             </button>
+            <button className={tab === 'index' ? 'active' : ''} onClick={() => setTab('index')}>
+              物价指数
+            </button>
           </div>
           <button title="刷新" onClick={reload}>
             刷新
           </button>
         </div>
 
-        {tab === 'mine' ? (
+        {tab === 'index' ? (
+          <PriceIndexPanel regionId={regionId} />
+        ) : tab === 'mine' ? (
           <MyOrders
             orders={mine.data?.orders ?? null}
             error={mine.error}

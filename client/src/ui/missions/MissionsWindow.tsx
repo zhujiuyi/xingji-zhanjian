@@ -1,3 +1,4 @@
+import { BoardTab } from './BoardTab';
 import { useEffect, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { AGENT_DEPT_NAME } from '@xj/shared/faction/types';
@@ -20,7 +21,7 @@ const stName = (id?: number) => (id != null ? (map.stations[id]?.name ?? '') : '
 export const rewardText = (r: MissionRewards) =>
   [r.coins && `${r.coins.toLocaleString()} 币`, r.contribution && `贡献 ${r.contribution}`, r.trainingPoints && `训练点 ${r.trainingPoints.toLocaleString()}`].filter(Boolean).join(' · ');
 
-type Tab = 'active' | 'agents' | 'periodic' | 'story' | 'tutorial';
+type Tab = 'active' | 'agents' | 'periodic' | 'story' | 'tutorial' | 'board';
 
 /** 任务窗口（M4 任务 16；Alt + Q，820×560）：进行中、代理人、每日 / 每周、故事线、教程。 */
 export function MissionsWindow() {
@@ -33,6 +34,7 @@ export function MissionsWindow() {
     ['periodic', '每日 / 每周'],
     ['story', '故事线'],
     ['tutorial', '新手教程'],
+    ['board', '势力任务板'],
   ];
   return (
     <Window id="missions-m4" title="任务" def={{ x: 200, y: 90, w: 820, h: 560 }} extra={<button onClick={() => toggleWindowKey('missions')}>×</button>}>
@@ -50,6 +52,7 @@ export function MissionsWindow() {
           {tab === 'periodic' && <PeriodicTab />}
           {tab === 'story' && <StoryTab />}
           {tab === 'tutorial' && <TutorialTab />}
+          {tab === 'board' && <BoardTab />}
         </div>
       </div>
     </Window>
