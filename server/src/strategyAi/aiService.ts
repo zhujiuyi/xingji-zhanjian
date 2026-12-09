@@ -1,0 +1,475 @@
+import { FACTION_NAME, FACTIONS, type AiActionKey, type FactionKey } from '@xj/shared/config/types';
+import { combatPower } from '@xj/shared/formulas/battle';
+import { hullCombatOf } from '@xj/shared/formulas/military';
+import { strategicDistances, wanxiangSystems } from '@xj/shared/formulas/strategic';
+import { actionScore, nextPunitiveAt, planetValue, polityStrength, punitiveScale, recoverUrgency, seededRand } from '@xj/shared/formulas/strategyAi';
+import { isPlayerFactionKey, type PolityKey } from '@xj/shared/nation/types';
+import { systemGraph } from '@xj/shared/world/starMap';
+import type { Queryable } from '../db/db';
+import type { GameServer } from '../game';
+import { fleetsOf, insertSquadron, squadronsOf } from '../military/fleetRepo';
+import { encodeFleetOwner } from '@xj/shared/military/types';
+import { insertNpcFleet, garrisonsOf } from '../npcArmy/armyRepo';
+import { npcArmyOf } from '../npcArmy/index';
+import { npcEconomyOf } from '../npcEconomy/index';
+import { siegeOf } from '../siege/index';
+import { strategicOf } from '../strategic/index';
+import { controlOf } from '../territory/control';
+import { devStates } from '../territory/planetDevRepo';
+import { warOf } from '../war/index';
+import * as R from './aiRepo';
+
+const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+const dayOf = (t: number) => Math.floor(t / DAY_MS);
+
+/** 一个候选行动（1.3） */
+export interface AiCandidate {
+  action: AiActionKey;
+  urgency: number;
+  value: number;
+  score: number;
+  /** 目标：星球、星系、战争、对手势力 */
+  planetId?: number;
+  systemId?: number;
+  warId?: number;
+  rival?: FactionKey;
+}
+
+/** 一次讨伐的派出结果 */
+export interface PunitiveDispatch {
+  warId: number;
+  target: `pf:${number}`;
+  avgStrength: number;
+  scale: number;
+  composition: { main: number; standard: number; strength: number };
+  fleetIds: number[];
+  targetPlanetId: number;
+  musterSystemId: number;
+  etaAt: number;
+}
+
+/**
+ * 势力战略 AI（M6 任务 18，工程决定 16～18、拍板 5；《战略 AI 与开服状态》第 1 章，《势力爵位与领地系统》2.5、8.3～8.8）：
+ * - 战略轮（10 分钟，四个势力错开）：生成候选（防守增援、收复失地、补员、讨伐、边境战役），按 紧迫度 × 价值 × 性格 × 派系 打分，
+ *   在机动兵力内执行前几名；首都近卫和据点守军不参与调动。
+ * - 讨伐（8.3）：开战后 24 小时内第一支、之后 3～5 天（全面战争 2 天）；规模 = 玩家势力 7 天平均实力评分 × 难度系数；
+ *   在离目标最近的本势力星系集结 12～24 小时后到达，玩家势力收到“发现讨伐舰队集结”紧急通知。
+ * - 边境战役（2.5）：每对相邻 NPC 势力每 2～3 天一场（宿敌 × 1.5 频率）；连续赢 2 场后可夺一颗对方邻境封地星球，每条国境每 30 天最多易手 2 颗。
+ * - 易主连带（8.8）：核心区星球失守 → 全面战争；首都陷落 → 迁都到剩余领土中星球最多的星系；没有领土 → 亡国。
+ * - 重大决策（6 小时）：实力达到国力 30% 的交战玩家势力提出招安；好战领袖对威胁度 ≥ 0.15 且占了相邻无主星系 ≥ 3 的玩家势力宣战。
+ * - 日结：战争储备（每星球 50 / 天）、国力、玩家势力实力评分快照。日志写 ai_log；ai_paused 时跳过。随机按“势力 + 轮次”做种子。
+ */
+export class StrategyAiService {
+  readonly hooks = {
+    /** 边境战役的胜负随机数（测试可替换）：返回 [0, 1)，小于胜率即获胜 */
+    campaignRand: (faction: FactionKey, rival: FactionKey, round: number): number => seededRand(faction, rival, round, 'campaign'),
+  };
+  private round = 0;
+  private graph: Map<number, number[]> | null = null;
+
+  constructor(private readonly game: GameServer) {}
+
+  private get cfg() {
+    return this.game.pack.strategyAi;
+  }
+  private get map() {
+    return this.game.map;
+  }
+  ownerIdOf(f: FactionKey): number {
+    return encodeFleetOwner({ type: 'npcFaction', faction: f }).ownerId;
+  }
+  private log(q: Queryable, f: FactionKey, kind: string, text: string, data: unknown = {}) {
+    return R.insertLog(q, { faction: f, round: this.round, kind, text, data, at: this.game.now() });
+  }
+
+  async ensureStates(): Promise<void> {
+    const at = this.game.now();
+    await this.game.db.tx(async (q) => {
+      for (const f of FACTIONS) {
+        const cap = Object.values(this.map.systems).find((s) => s.faction === f && s.isCapital);
+        if (cap) await R.ensureState(q, f, cap.id, at);
+      }
+    });
+  }
+
+  async capitalOf(f: FactionKey): Promise<number | null> {
+    return (await R.stateOf(this.game.db, f))?.capital_system_id ?? null;
+  }
+
+  // ———————————————— 国力与实力评分 ————————————————
+
+  /** 一组舰队的总战力值 */
+  private async fleetsPower(q: Queryable, fleetIds: number[]): Promise<number> {
+    if (!fleetIds.length) return 0;
+    let p = 0;
+    for (const s of await squadronsOf(q, fleetIds)) {
+      const h = hullCombatOf(this.game.pack, s.type_key);
+      if (h) p += combatPower(h.ehp, h.dps) * Number(s.count);
+    }
+    return p;
+  }
+
+  /** NPC 势力军队总战力 = 驻军战力 + NPC 舰队战力 */
+  async armyPower(q: Queryable, f: FactionKey): Promise<number> {
+    const g = (await garrisonsOf(q, f)).reduce((a, x) => a + x.power, 0);
+    const fleets = (await fleetsOf(q, this.ownerIdOf(f))).map((x) => Number(x.id));
+    return g + (await this.fleetsPower(q, fleets));
+  }
+
+  /** 玩家势力的实力评分（8.4；成员近 7 天参战座舰一项暂按 0） */
+  async strengthOf(q: Queryable, pf: `pf:${number}`): Promise<number> {
+    const id = Number(pf.slice(3));
+    const army = await this.fleetsPower(q, (await fleetsOf(q, encodeFleetOwner({ type: 'playerFaction', id }).ownerId)).map((x) => Number(x.id)));
+    const planets = controlOf(this.game).planetsOf(pf);
+    const S = siegeOf(this.game);
+    const defs = planets.map((pid) => S.defenseOf(pid)).filter((d) => d != null);
+    const tur = this.game.pack.siege.turrets;
+    const defenseAvg = defs.length ? defs.reduce((a, d) => a + combatPower(d!.max.shield + d!.max.genArmor + d!.max.genStructure, d!.max.turrets.reduce((x, t) => x + tur[t].dps, 0)), 0) / defs.length : 0;
+    const devTotal = (await devStates(q, planets)).reduce((a, s) => a + s.levels.pop + s.levels.ind + s.levels.res + s.levels.def, 0);
+    return polityStrength({ army, defenseAvg, members: 0, planets: planets.length, devTotal });
+  }
+
+  /** 7 天平均实力评分（没有快照时取当前值） */
+  async avgStrengthOf(q: Queryable, pf: `pf:${number}`, now: number = this.game.now()): Promise<number> {
+    return (await R.avgStrength(q, pf, dayOf(now), 7)) ?? (await this.strengthOf(q, pf));
+  }
+
+  /** 日结：战争储备、国力，玩家势力实力评分快照 */
+  async daily(now: number = this.game.now()): Promise<void> {
+    await this.ensureStates();
+    const day = dayOf(now);
+    await this.game.db.tx(async (q) => {
+      for (const f of FACTIONS) {
+        const st = await R.stateOf(q, f, true);
+        if (!st) continue;
+        const reserve = st.reserve_day === day ? st.war_reserve : st.war_reserve + controlOf(this.game).planetsOf(f).length * this.cfg.warReservePerPlanet;
+        const depot = await npcEconomyOf(this.game).powerOf(q, f);
+        const power = Math.round((await this.armyPower(q, f)) + depot + reserve);
+        await R.updateState(q, f, { war_reserve: reserve, reserve_day: day, depot_value: depot, power }, now);
+      }
+      const pfs = new Set<string>();
+      for (const p of Object.keys(this.map.planets)) {
+        const c = controlOf(this.game).planetController(Number(p));
+        if (c && isPlayerFactionKey(c)) pfs.add(c);
+      }
+      for (const pf of pfs) {
+        const total = await this.strengthOf(q, pf as `pf:${number}`);
+        await R.upsertSnapshot(q, { polity: pf, day, army: 0, defense: 0, members: 0, territory: 0, total, at: now });
+      }
+    });
+  }
+
+  // ———————————————— 候选与打分 ————————————————
+
+  private planetVal(planetId: number): number {
+    const p = this.map.planets[planetId];
+    const sys = this.map.systems[p.systemId];
+    return planetValue(this.cfg, { systemCapital: sys.capitalPlanetId === planetId, capital: sys.isCapital && sys.capitalPlanetId === planetId });
+  }
+
+  async candidates(q: Queryable, f: FactionKey, now: number): Promise<AiCandidate[]> {
+    const leader = this.cfg.leaders[f];
+    const out: AiCandidate[] = [];
+    const add = (c: Omit<AiCandidate, 'score'>) => out.push({ ...c, score: actionScore(this.cfg, leader, c.action, c.urgency, c.value) });
+    const ctl = controlOf(this.game);
+    // 防守增援：本势力星球有进行中的攻占
+    for (const [pid, cap] of siegeOf(this.game).captures) {
+      if (ctl.planetController(pid) === f && cap.state !== 'completed') add({ action: 'defend', urgency: this.cfg.urgency.defend, value: this.planetVal(pid), planetId: pid, systemId: this.map.planets[pid].systemId });
+    }
+    // 收复失地：开服归本势力、现在被交战对象控制
+    const enemies = warOf(this.game).enemiesOf(f);
+    for (const p of Object.values(this.map.planets)) {
+      const info = ctl.info('planet', p.id);
+      if (info.origin !== f || info.controller === f || !info.controller || !enemies.includes(info.controller)) continue;
+      add({ action: 'recover', urgency: recoverUrgency(this.cfg, now - info.since), value: this.planetVal(p.id), planetId: p.id, systemId: p.systemId });
+    }
+    // 补员：驻军低于目标
+    for (const g of await garrisonsOf(q, f)) {
+      if (g.target > 0 && g.strength < g.target) add({ action: 'replenish', urgency: (1 - g.strength / g.target) * 10, value: this.planetVal(g.planet_id), planetId: g.planet_id });
+    }
+    // 讨伐：交战中、到了讨伐时刻
+    for (const w of await R.activeNpcWars(q)) {
+      const npc = (FACTIONS as readonly string[]).includes(w.side_a) ? w.side_a : w.side_b;
+      if (npc !== f || w.next_punitive_at == null || w.next_punitive_at > now) continue;
+      add({ action: 'punitive', urgency: this.cfg.urgency.defend, value: 1, warId: w.id });
+    }
+    // 边境战役：每对相邻势力到期一场
+    for (const rival of this.rivalsOf(f)) {
+      if (await this.campaignDue(q, f, rival, now)) add({ action: 'borderCampaign', urgency: 5, value: 1, rival });
+    }
+    return out.sort((a, b) => b.score - a.score);
+  }
+
+  /** 与本势力领土相邻的 NPC 势力 */
+  rivalsOf(f: FactionKey): FactionKey[] {
+    this.graph ??= systemGraph(this.map);
+    const ctl = controlOf(this.game);
+    const out = new Set<FactionKey>();
+    for (const sid of ctl.systemsOf(f)) {
+      for (const n of this.graph.get(sid) ?? []) {
+        const o = ctl.systemController(n);
+        if (o && o !== f && (FACTIONS as readonly string[]).includes(o)) out.add(o as FactionKey);
+      }
+    }
+    return [...out].sort();
+  }
+
+  // ———————————————— 兵力分配 ————————————————
+
+  /** 可调动的机动舰队（停靠或驻守中）：不含首都近卫、边境据点守军和讨伐舰队；按到 systemId 的跳数排序 */
+  async allocate(q: Queryable, f: FactionKey, systemId: number, n: number): Promise<number[]> {
+    const fleets = (await R.npcFleets(q, this.ownerIdOf(f))).filter((x) => (x.status === 'docked' || x.status === 'garrison') && !/近卫|据点|讨伐/.test(x.name));
+    const d = strategicDistances(this.map, systemId);
+    return fleets
+      .filter((x) => d.has(x.system_id))
+      .sort((a, b) => (d.get(a.system_id) ?? 1e9) - (d.get(b.system_id) ?? 1e9) || a.id - b.id)
+      .slice(0, n)
+      .map((x) => x.id);
+  }
+
+  // ———————————————— 一轮 ————————————————
+
+  /** 一个势力的一轮战略（ai_paused 时跳过）。返回执行了的候选 */
+  async runRound(f: FactionKey, now: number = this.game.now()): Promise<AiCandidate[]> {
+    await this.ensureStates();
+    const st = await R.stateOf(this.game.db, f);
+    if (!st || st.ai_paused || st.fallen_at != null) return [];
+    this.round++;
+    await this.schedulePunitive(now);
+    const cands = await this.candidates(this.game.db, f, now);
+    const done: AiCandidate[] = [];
+    const used = new Set<number>();
+    for (const c of cands) {
+      if (c.action === 'punitive' && c.warId != null) {
+        if (await this.dispatchPunitive(c.warId, now)) done.push(c);
+      } else if (c.action === 'borderCampaign' && c.rival) {
+        await this.runCampaign(f, c.rival, now);
+        done.push(c);
+      } else if ((c.action === 'defend' || c.action === 'recover') && c.systemId != null) {
+        const ids = (await this.allocate(this.game.db, f, c.systemId, 2)).filter((id) => !used.has(id));
+        if (!ids.length) continue;
+        ids.forEach((id) => used.add(id));
+        const order = c.action === 'defend' ? { kind: 'garrison' as const, systemId: c.systemId } : { kind: 'siege' as const, planetId: c.planetId! };
+        const r = await strategicOf(this.game).setOrders(this.ownerIdOf(f), { fleetIds: ids, order });
+        if (!(r && typeof r === 'object' && 'code' in r)) done.push(c);
+      }
+    }
+    await this.game.db.tx(async (q) => {
+      await this.log(q, f, 'round', `候选 ${cands.length} 个，执行 ${done.length} 个`, { top: cands.slice(0, 5), done: done.map((d) => d.action) });
+      await R.updateState(q, f, { last_round: this.round, last_round_at: now }, now);
+    });
+    return done;
+  }
+
+  // ———————————————— 讨伐 ————————————————
+
+  /** 给还没排讨伐时刻的 NPC 战争排第一支（开战后 24 小时内） */
+  async schedulePunitive(now: number): Promise<void> {
+    for (const w of await R.activeNpcWars(this.game.db)) {
+      if (w.next_punitive_at != null || w.starts_at > now) continue;
+      await R.setNextPunitive(this.game.db, w.id, nextPunitiveAt({ startsAt: w.starts_at, lastAt: null, fullWar: w.full_war }, seededRand(w.id, 0, 'punitive')));
+    }
+  }
+
+  /** 派出一支讨伐舰队（到期才派；force 跳过时刻检查） */
+  async dispatchPunitive(warId: number, now: number = this.game.now(), force = false): Promise<PunitiveDispatch | null> {
+    const w = (await R.activeNpcWars(this.game.db)).find((x) => x.id === warId);
+    if (!w) return null;
+    const f = ((FACTIONS as readonly string[]).includes(w.side_a) ? w.side_a : w.side_b) as FactionKey;
+    const pf = (f === w.side_a ? w.side_b : w.side_a) as `pf:${number}`;
+    if (!isPlayerFactionKey(pf)) return null;
+    if (!force && (w.next_punitive_at == null || w.next_punitive_at > now)) return null;
+    const ctl = controlOf(this.game);
+    const planets = ctl.planetsOf(pf);
+    if (!planets.length) return null;
+    const n = w.punitive_sent + 1;
+    const rand = seededRand(f, warId, n, 'scale');
+    const avg = await this.avgStrengthOf(this.game.db, pf, now);
+    const scale = punitiveScale(avg, { min: w.difficulty_min ?? 0.8, max: w.difficulty_max ?? 1.2 }, rand);
+    const army = npcArmyOf(this.game);
+    const comp = army.composePunitive(f, Math.max(1, scale));
+    const targetPlanetId = planets[Math.floor(seededRand(f, warId, n, 'target') * planets.length)];
+    const target = this.map.planets[targetPlanetId];
+    const wx = wanxiangSystems(this.map);
+    const d = strategicDistances(this.map, target.systemId);
+    const muster = ctl
+      .systemsOf(f)
+      .filter((sid) => !wx.has(sid) && d.has(sid))
+      .sort((a, b) => d.get(a)! - d.get(b)! || a - b)[0];
+    if (muster == null) return null;
+    const musterMs = Math.round((12 + 12 * seededRand(f, warId, n, 'muster')) * HOUR_MS);
+    const etaAt = now + musterMs;
+    const owner = this.ownerIdOf(f);
+    const fleetIds: number[] = [];
+    await this.game.db.tx(async (q) => {
+      const make = async (fk: 'main' | 'standard', k: number) => {
+        const id = await insertNpcFleet(q, { ownerId: owner, name: `${FACTION_NAME[f]}讨伐舰队 ${n}-${k}`, systemId: muster, stationId: null, at: now });
+        for (const x of this.game.pack.npcArmy.formations[f][fk]) await insertSquadron(q, { fleetId: id, typeKey: x.typeKey, count: x.count, crewGrade: this.game.pack.npcArmy.crewGrade[fk], at: now });
+        fleetIds.push(id);
+      };
+      for (let k = 0; k < comp.main; k++) await make('main', fleetIds.length + 1);
+      for (let k = 0; k < comp.standard; k++) await make('standard', fleetIds.length + 1);
+      await R.setNextPunitive(q, warId, nextPunitiveAt({ startsAt: w.starts_at, lastAt: now, fullWar: w.full_war }, seededRand(f, warId, n, 'cadence')));
+      await this.log(q, f, 'punitive', `讨伐 ${pf}：规模 ${scale}（7 天平均实力 ${Math.round(avg)}），主力 ${comp.main} 支、标准 ${comp.standard} 支，目标星球 #${targetPlanetId}`, {
+        warId,
+        target: pf,
+        scale,
+        comp,
+        targetPlanetId,
+        muster,
+        etaAt,
+      });
+    });
+    await strategicOf(this.game).setOrders(owner, { fleetIds, order: { kind: 'attack', systemId: target.systemId, arriveAt: etaAt } });
+    await warOf(this.game).recordPunitive(warId, 'sent');
+    void this.game.events.emit('notifyEvent', {
+      type: 'punitiveMustering',
+      recipients: [{ kind: 'polity', key: pf }],
+      title: '发现讨伐舰队集结',
+      text: `${FACTION_NAME[f]}的讨伐舰队正在 ${this.map.systems[muster].name} 集结，预计 ${new Date(etaAt).toISOString().slice(0, 16).replace('T', ' ')} UTC 抵达 ${target.name}`,
+      goto: `system:${muster}`,
+      level: 'urgent',
+      data: { warId, systemId: muster, planetId: targetPlanetId, etaAt },
+    });
+    return { warId, target: pf, avgStrength: avg, scale, composition: comp, fleetIds, targetPlanetId, musterSystemId: muster, etaAt };
+  }
+
+  // ———————————————— 边境战役 ————————————————
+
+  private async campaignDue(q: Queryable, f: FactionKey, rival: FactionKey, now: number): Promise<boolean> {
+    const last = (await R.logsOf(q, f, { kind: 'campaign', limit: 20 })).find((l) => l.data.rival === rival);
+    if (!last) return true;
+    const bc = this.cfg.borderCampaign;
+    const isRival = this.cfg.rivalry.rivals.some(([a, b]) => (a === f && b === rival) || (a === rival && b === f));
+    const mult = isRival ? this.cfg.rivalry.rivalMult : this.cfg.rivalry.otherMult;
+    const days = (bc.intervalDays.min + (bc.intervalDays.max - bc.intervalDays.min) * seededRand(f, rival, last.round)) / mult;
+    return now - last.at >= days * DAY_MS;
+  }
+
+  /** 一场边境战役：按双方军队战力定胜负；连续赢够场次、本条国境 30 天内易手不到上限时夺一颗对方邻境封地星球 */
+  async runCampaign(f: FactionKey, rival: FactionKey, now: number = this.game.now()): Promise<{ win: boolean; flipped: number | null }> {
+    const bc = this.cfg.borderCampaign;
+    const ctl = controlOf(this.game);
+    const pf = await this.armyPower(this.game.db, f);
+    const pr = await this.armyPower(this.game.db, rival);
+    const win = this.hooks.campaignRand(f, rival, this.round) < pf / Math.max(1, pf + pr);
+    const recent = (await R.logsOf(this.game.db, f, { kind: 'campaign', limit: 20 })).filter((l) => l.data.rival === rival);
+    let streak = win ? 1 : 0;
+    for (const l of recent) {
+      if (!win || !l.data.win) break;
+      streak++;
+    }
+    let flipped: number | null = null;
+    const since = now - bc.flipLimit.days * DAY_MS;
+    const flips = [...(await R.logsOf(this.game.db, f, { kind: 'flip', since, limit: 100 })), ...(await R.logsOf(this.game.db, rival, { kind: 'flip', since, limit: 100 }))].filter(
+      (l) => l.data.rival === rival || l.data.rival === f,
+    ).length;
+    if (win && streak >= bc.siegeAfter && flips < bc.flipLimit.planets) {
+      this.graph ??= systemGraph(this.map);
+      const target = ctl
+        .planetsOf(rival)
+        .filter((pid) => {
+          const p = this.map.planets[pid];
+          const sys = this.map.systems[p.systemId];
+          return this.map.regions[sys.regionId].zone === 'fief' && sys.capitalPlanetId !== pid && (this.graph!.get(sys.id) ?? []).some((n) => ctl.systemController(n) === f);
+        })
+        .sort((a, b) => a - b)[0];
+      if (target != null) {
+        const u = await this.game.db.tx((q) => ctl.setPlanetController(q, target, f, 'borderCampaign', now));
+        ctl.publish(u);
+        flipped = target;
+      }
+    }
+    await this.game.db.tx(async (q) => {
+      await this.log(q, f, 'campaign', `对${FACTION_NAME[rival]}的边境战役${win ? '获胜' : '失利'}${flipped != null ? `，夺得星球 #${flipped}` : ''}`, { rival, win, streak, flipped });
+      if (flipped != null) await this.log(q, f, 'flip', `边境战役夺得星球 #${flipped}`, { rival, planetId: flipped });
+    });
+    return { win, flipped };
+  }
+
+  // ———————————————— 易主连带（8.8） ————————————————
+
+  async onControlChanged(e: { level: string; targetId: number; from: PolityKey | null; to: PolityKey | null; at: number }): Promise<void> {
+    const f = e.from as FactionKey | null;
+    if (!f || !(FACTIONS as readonly string[]).includes(f) || e.to === f) return;
+    const st = await R.stateOf(this.game.db, f);
+    if (!st) return;
+    if (e.level === 'planet') {
+      const p = this.map.planets[e.targetId];
+      const zone = p ? this.map.regions[this.map.systems[p.systemId].regionId].zone : null;
+      if (zone === 'core' && st.full_war_since == null) {
+        await warOf(this.game).setFullWar(f);
+        await this.game.db.tx(async (q) => {
+          await R.updateState(q, f, { full_war_since: e.at }, e.at);
+          await this.log(q, f, 'fullWar', `核心区星球 #${e.targetId} 失守，进入全面战争`, { planetId: e.targetId, to: e.to });
+        });
+      }
+    } else if (e.level === 'system' && e.targetId === st.capital_system_id) {
+      const ctl = controlOf(this.game);
+      const wx = wanxiangSystems(this.map);
+      const next = ctl
+        .systemsOf(f)
+        .filter((sid) => !wx.has(sid))
+        .sort((a, b) => this.map.systems[b].planetIds.length - this.map.systems[a].planetIds.length || a - b)[0];
+      await this.game.db.tx(async (q) => {
+        if (next == null) {
+          await R.updateState(q, f, { fallen_at: e.at }, e.at);
+          await this.log(q, f, 'fallen', '失去全部领土，亡国', {});
+        } else {
+          await R.updateState(q, f, { capital_system_id: next }, e.at);
+          await this.log(q, f, 'capital', `首都 ${this.map.systems[e.targetId].name} 陷落，迁都到 ${this.map.systems[next].name}`, { from: e.targetId, to: next });
+        }
+      });
+    }
+  }
+
+  // ———————————————— 重大决策（6 小时） ————————————————
+
+  async major(f: FactionKey, now: number = this.game.now()): Promise<void> {
+    const st = await R.stateOf(this.game.db, f);
+    if (!st || st.ai_paused || st.fallen_at != null) return;
+    const W = warOf(this.game);
+    for (const e of W.enemiesOf(f)) {
+      if (!isPlayerFactionKey(e)) continue;
+      const avg = await this.avgStrengthOf(this.game.db, e, now);
+      if (st.power > 0 && avg >= st.power * 0.3) {
+        const id = await W.offerAmnesty(f, e);
+        if (id) await this.game.db.tx((q) => this.log(q, f, 'amnesty', `向 ${e} 提出招安（协议 #${id}）`, { target: e, treatyId: id }));
+      }
+    }
+    const leader = this.cfg.leaders[f];
+    if (leader.personalities.includes('warlike') && st.power > 0) {
+      const ctl = controlOf(this.game);
+      this.graph ??= systemGraph(this.map);
+      const mine = new Set(ctl.systemsOf(f));
+      const counts = new Map<string, number>();
+      for (const sid of Object.keys(this.map.systems).map(Number)) {
+        const c = ctl.systemController(sid);
+        if (!c || !isPlayerFactionKey(c) || ctl.originOfSystem(sid) != null) continue;
+        if ((this.graph.get(sid) ?? []).some((n) => mine.has(n))) counts.set(c, (counts.get(c) ?? 0) + 1);
+      }
+      for (const [pf, n] of counts) {
+        if (n < this.cfg.playerThreat.adjacentSystems || W.enemiesOf(f).includes(pf as `pf:${number}`)) continue;
+        const threat = (await this.avgStrengthOf(this.game.db, pf as `pf:${number}`, now)) / st.power;
+        if (threat < this.cfg.playerThreat.ratio) continue;
+        const r = await W.npcDeclareWar(f, pf as `pf:${number}`);
+        if (r) await this.game.db.tx((q) => this.log(q, f, 'declareWar', `对 ${pf} 宣战（威胁度 ${threat.toFixed(2)}）`, { target: pf, warId: r.warId }));
+      }
+    }
+    await this.game.db.tx((q) => R.updateState(q, f, { last_major_at: now }, now));
+  }
+
+  /** 调度：四个势力错开，各自到期跑战略轮和重大决策 */
+  async tick(now: number = this.game.now()): Promise<void> {
+    await this.ensureStates();
+    for (let i = 0; i < FACTIONS.length; i++) {
+      const f = FACTIONS[i];
+      const st = await R.stateOf(this.game.db, f);
+      if (!st) continue;
+      const offset = (this.cfg.roundS * 1000 * i) / FACTIONS.length;
+      if (st.last_round_at == null ? now % (this.cfg.roundS * 1000) >= offset : now - st.last_round_at >= this.cfg.roundS * 1000) await this.runRound(f, now);
+      if (st.last_major_at == null || now - st.last_major_at >= this.cfg.majorS * 1000) await this.major(f, now);
+    }
+  }
+}
