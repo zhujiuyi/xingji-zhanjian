@@ -8,6 +8,7 @@ import * as act from '../../game/actions';
 import { takeWindowIntent, toggleWindowKey, useUi, type FactionTab } from '../../state/store';
 import { Window } from '../Window';
 import { DiplomacyTab } from './DiplomacyTab';
+import { GovernanceTabs } from './GovernanceTabs';
 import { NationTab } from './NationTab';
 import { ProcureTab } from './ProcureTab';
 import { WarTab } from './WarTab';
@@ -28,7 +29,7 @@ export function rankProgress(cumulative: number, thresholds: number[], rank: num
 }
 
 /** 本窗口的页签：FactionTab（窗口意图可指定）+ 采购与交付（2026-12-09 补） */
-type Tab = FactionTab | 'procure';
+type Tab = FactionTab | 'procure' | 'council' | 'politics';
 
 /**
  * 势力窗口（M4 任务 17；Alt + L，960×640）：爵位与贡献（两个账户、晋升进度、解锁、贡献流水）、势力商店、
@@ -56,11 +57,13 @@ export function FactionWindow() {
     ['nation', '玩家势力'],
     ['diplomacy', '外交'],
     ['war', '势力战争'],
+    ['council', '议会'],
+    ['politics', '派系'],
     ['procure', '采购与交付'],
   ];
   return (
     <Window id="faction-m4" title="势力" def={{ x: 180, y: 80, w: 960, h: 640 }} extra={<button onClick={() => toggleWindowKey('faction')}>×</button>}>
-      <div className="fc">
+      <div className="fc faction-window">
         <div className="tabs">
           {tabs.map(([k, l]) => (
             <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
@@ -84,6 +87,7 @@ export function FactionWindow() {
           {tab === 'procure' && <ProcureTab />}
           {tab === 'diplomacy' && <DiplomacyTab />}
           {tab === 'war' && <WarTab />}
+          {(tab === 'council' || tab === 'politics') && <GovernanceTabs tab={tab} />}
         </div>
       </div>
     </Window>

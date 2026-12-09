@@ -138,7 +138,7 @@ function buildArmy(raw: Obj, ctx: NpcWorldContext): NpcArmyConfig {
 
 // ———————————————— 战略 AI ————————————————
 
-function buildAi(raw: Obj): StrategyAiConfig {
+function buildAi(raw: Obj, ctx: NpcWorldContext): StrategyAiConfig {
   const F = 'strategyAi/ai.yaml';
   const fail = (k: string, m: string): never => {
     throw new ConfigError(F, k, m);
@@ -159,6 +159,27 @@ function buildAi(raw: Obj): StrategyAiConfig {
     if (!l?.name) fail(`leaders.${f}`, '缺少领袖');
     if (l.personalities.length !== 2 || l.personalities.some((p) => !(PERSONALITIES as readonly string[]).includes(p))) fail(`leaders.${f}.personalities`, '要有两个有效的性格标签');
     if (!ai.factions[l.faction]) fail(`leaders.${f}.faction`, `派系 ${l.faction} 没有定义系数`);
+    const groups = ai.governance?.groups?.[f];
+    if (!Array.isArray(groups) || groups.length !== 3 || !groups.some((g) => g.key === l.faction)) fail(`governance.groups.${f}`, '需要三个派系并包含现任派系');
+    for (const g of groups ?? []) {
+      if (!g.name || !g.representative || !g.summary || !ai.factions[g.key]) fail(`governance.groups.${f}.${g.key}`, '派系信息或行动系数缺失');
+      if (g.personalities?.length !== 2 || g.personalities.some((p) => !PERSONALITIES.includes(p))) fail(`governance.groups.${f}.${g.key}.personalities`, '需要两个有效性格');
+      if (!['frontier', 'fiefs', 'garrison'].includes(g.development) || (g.rival != null && (g.rival === f || !FACTIONS.includes(g.rival)))) fail(`governance.groups.${f}.${g.key}`, '政策或对手不合法');
+      if (!ctx.items[g.paintVoucher] || !ctx.modules[`political_${g.key}`]) fail(`governance.groups.${f}.${g.key}`, '缺少涂装凭证或派系装备');
+    }
+  }
+  const gov = ai.governance;
+  if (new Set(FACTIONS.flatMap((f) => gov.groups[f].map((g) => g.key))).size !== 12) fail('governance.groups', '派系键不能重复');
+  if (!(gov.councilSeats > 0 && gov.groupSeatCap > 0 && gov.groupSeatCap <= gov.councilSeats && gov.policyMult >= 1
+    && gov.deadlineHourUtc >= 0 && gov.deadlineHourUtc < 24 && gov.termDays.min > 0 && gov.termDays.max >= gov.termDays.min
+    && gov.allegianceCooldownDays > 0 && gov.workPerDay > 0 && gov.workPowerBp > 0 && gov.workPowerDailyBp >= gov.workPowerBp
+    && gov.coup.thresholdBp > 5000 && gov.coup.thresholdBp < 10000 && gov.coup.failedPowerBp >= 0 && gov.coup.failedPowerBp < gov.coup.thresholdBp
+    && gov.coup.holdDays > 0 && gov.coup.durationHours > 0)) fail('governance', '议会、任期或政变数值不合法');
+  if (!Number.isSafeInteger(gov.marketTaxBp) || gov.marketTaxBp <= 0 || gov.marketTaxBp > 500
+    || !(gov.rulingShopDiscount >= 0 && gov.rulingShopDiscount < 1)) fail('governance', '交易税或商店折扣不合法');
+  for (const key of ['paint', 'module', 'title'] as const) {
+    const reward = gov.rewards?.[key];
+    if (!reward || !(reward.reputation >= 0 && reward.reputation <= 10) || !Number.isSafeInteger(reward.contribution) || reward.contribution <= 0) fail(`governance.rewards.${key}`, '声望或贡献要求不合法');
   }
   for (const [a, b] of ai.rivalry?.rivals ?? []) if (!FACTIONS.includes(a) || !FACTIONS.includes(b) || a === b) fail('rivalry.rivals', '宿敌必须是两个不同的 NPC 势力');
   const bc = ai.borderCampaign;
@@ -258,7 +279,7 @@ function buildEconomy(cats: Obj, consts: Obj, ctx: NpcWorldContext): NpcEconomyC
 export function readNpcWorldConfig(configDir: string, ctx: NpcWorldContext): NpcWorldContent {
   return {
     npcArmy: buildArmy(load(configDir, 'npcArmy/army.yaml'), ctx),
-    strategyAi: buildAi(load(configDir, 'strategyAi/ai.yaml')),
+    strategyAi: buildAi(load(configDir, 'strategyAi/ai.yaml'), ctx),
     npcEconomy: buildEconomy(load(configDir, 'npcEconomy/categories.yaml'), load(configDir, 'npcEconomy/constants.yaml'), ctx),
   };
 }

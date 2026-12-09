@@ -1,4 +1,5 @@
 import type { GameServer } from '../game';
+import { registerGovernance } from '../governance/index';
 import { warOf } from '../war/index';
 import { siegeOf } from '../siege/index';
 import { StrategyAiService } from './aiService';
@@ -49,6 +50,7 @@ export function register(game: GameServer): void {
     await service.refillNobleVacancies(now);
     await service.loadWarnings();
   });
+  registerGovernance(game);
   // 势力战争页签的讨伐预警
   warOf(game).diplomacy.viewHooks.punitiveWarnings = (warId) => (service.warnings.get(warId) ?? []).filter((x) => x.etaAt > game.now());
   game.scheduler.every('strategyAiTick', AI_SCAN_MS, async (at) => {

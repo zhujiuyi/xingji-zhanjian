@@ -14,9 +14,6 @@ const DAY_MS = 86_400_000;
 
 /** 只开拓本势力边缘的无主空间。扩张倾向来自现任领袖或执政派系。 */
 export async function frontierTargets(game: GameServer, q: Queryable, faction: FactionKey, at: number): Promise<{ planetId: number; systemId: number; value: number }[]> {
-  const cfg = game.pack.strategyAi;
-  const leader = cfg.leaders[faction];
-  if (!leader.personalities.includes('expansive') && !((cfg.factions[leader.faction]?.expand ?? 1) > 1)) return [];
   if ((await logsOf(q, faction, { kind: 'expand', since: at - DAY_MS, limit: 1 })).length) return [];
   const ctl = controlOf(game);
   const graph = systemGraph(game.map);

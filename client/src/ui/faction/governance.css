@@ -1,0 +1,15 @@
+.faction-window > .tabs { flex-wrap: wrap; }
+.fg-tabs { padding-block: 14px; }
+.fg-leader, .fg-group, .fg-topic { border: 1px solid var(--line, #2b3a48); border-radius: 4px; padding: 12px; }
+.fg-leader { display: grid; gap: 5px; }
+.fg-section { margin: 16px 0; }
+.fg-section ul { padding-left: 18px; }
+.fg-topic { margin: 12px 0; min-width: 0; }
+.fg-topic legend { padding: 0 5px; }
+.fg-option { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 30px; }
+.fg-option + .fg-option { border-top: 1px solid var(--line, #2b3a48); }
+.fg-option button[aria-pressed='true'] { color: var(--ok); }
+.fg-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.fg-group h4 { margin-top: 0; }
+.fg-power { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+.fg-power progress { flex: 1; min-width: 0; accent-color: var(--accent); }

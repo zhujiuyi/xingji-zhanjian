@@ -7,8 +7,10 @@ import type {
   TradeResult,
 } from '@xj/shared/econ/types';
 import { coinsOf, PRICE_SCALE } from '@xj/shared/formulas/economy';
-import { brokerFee, isOrderRange, orderLimitOf, rangeFromText, rangeToText, rateOf, relistFee, systemJumps } from '@xj/shared/formulas/market';
+import { brokerFee, isOrderRange, orderLimitOf, rangeFromText, rangeToText, rateOf, relistFee, salesTaxRate, systemJumps } from '@xj/shared/formulas/market';
 import { structureIdOfStation } from '@xj/shared/formulas/structure';
+import { isNpcFactionKey } from '@xj/shared/nation/types';
+import type { FactionKey } from '@xj/shared/config/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { AssetError, bail } from '../asset/assetService';
 import type { Queryable } from '../db/db';
@@ -71,6 +73,7 @@ export class MarketService {
   readonly queue = new KeyedQueue();
   private readonly notes = new Map<number, { since: number; lines: string[] }>();
   npcStock?: MerchantStock;
+  npcTaxBasisPoints?: (q: Queryable, faction: FactionKey, now: number) => Promise<number>;
 
   constructor(private readonly game: GameServer) {}
 
@@ -113,6 +116,15 @@ export class MarketService {
 
   private ctx(q: Queryable, now: number): MatchContext {
     const stock = this.npcStock;
+    const levels = new Map<number, Promise<number>>();
+    const taxLevelOf = (charId: number) => {
+      let level = levels.get(charId);
+      if (!level) {
+        level = skillsOf(this.game).levelOf(charId, 'taxation', q);
+        levels.set(charId, level);
+      }
+      return level;
+    };
     return {
       q,
       pack: this.game.pack,
@@ -120,8 +132,8 @@ export class MarketService {
       assets: this.game.assets,
       now,
       ...(stock ? { receiveNpcStock: (regionId: number, typeKey: string, qty: number) => stock.credit(q, regionId, typeKey, qty, now) } : {}),
-      taxLevelOf: (c) => skillsOf(this.game).levelOf(c, 'taxation', q),
-      sellerFees: (stationId, _sellerId, amount, baseTax) => this.sellerFees(q, stationId, amount, baseTax),
+      taxLevelOf,
+      sellerFees: (stationId, sellerId, amount, baseTax) => this.sellerFees(q, stationId, amount, baseTax, now, () => taxLevelOf(sellerId)),
     };
   }
 
@@ -146,14 +158,18 @@ export class MarketService {
    * - 封地 NPC 空间站：交易税照常回收，另加收领主交易附加税（T 给星系领主军团主账户，工程决定 10）；
    * - 其他：交易税全额回收。
    */
-  private async sellerFees(q: Queryable, stationId: number, amount: number, baseTax: number): Promise<{ tax: number; lord: { corpId: number; amount: number; refType?: string } | null }> {
+  private async sellerFees(q: Queryable, stationId: number, amount: number, baseTax: number, now: number, taxLevel: () => Promise<number>): Promise<{ tax: number; lord: { corpId: number; amount: number; refType?: string } | null }> {
     const ps = this.playerStationRates(stationId);
     if (ps) {
       const owner = ps.ownerCorpId != null ? rateOf(amount, ps.ownerTax) : 0;
       return { tax: rateOf(amount, ps.salesTax), lord: owner > 0 ? { corpId: ps.ownerCorpId!, amount: owner, refType: 'structureFee' } : null };
     }
     const lord = await stationLordOf(this.game, q, stationId);
-    return { tax: baseTax, lord: lord && lord.marketSurcharge > 0 ? { corpId: lord.corpId, amount: rateOf(amount, lord.marketSurcharge) } : null };
+    const station = this.game.map.stations[stationId];
+    const faction = station?.ownerFaction;
+    const basisPoints = isNpcFactionKey(faction) ? await this.npcTaxBasisPoints?.(q, faction, now) ?? 0 : 0;
+    const tax = basisPoints ? rateOf(amount, Math.max(0, salesTaxRate(await taxLevel(), this.k) + basisPoints / 10_000)) : baseTax;
+    return { tax, lord: lord && lord.marketSurcharge > 0 ? { corpId: lord.corpId, amount: rateOf(amount, lord.marketSurcharge) } : null };
   }
 
   /** 初次挂单按经纪学或玩家站配置回收，改价按改价费率回收；两种操作都收玩家站业主附加费。 */

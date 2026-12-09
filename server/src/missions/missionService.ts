@@ -23,6 +23,7 @@ import { createItem } from '../db/repos/itemRepo';
 import { addBalance, balanceOf } from '../db/repos/walletRepo';
 import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
+import type { PoliticalWork } from '../governance/politics';
 import { skillsOf } from '../skills/index';
 import { controlOf } from '../territory/control';
 import {
@@ -85,6 +86,7 @@ export class MissionService {
 
   /** 任务结束（完成、失败、放弃、超时）后的回调（任务巡视清理任务地点） */
   onEnded: ((t: TaskRow) => void) | null = null;
+  onGovernanceMissionCompleted?: (q: Queryable, task: TaskRow, work: PoliticalWork | undefined, now: number) => Promise<void>;
   /** 新手教程链（index 登记） */
   tutorial: import('./tutorial').Tutorial | null = null;
   /** 故事线（index 登记） */
@@ -253,6 +255,7 @@ export class MissionService {
       now: number;
       faction?: FactionKey;
       story?: { key: string; index: number; params?: Record<string, unknown>; location?: MissionLocation };
+      political?: { title: string; work: PoliticalWork };
       status?: 'offered' | 'active';
     },
   ): Promise<TaskRow> {
@@ -272,7 +275,8 @@ export class MissionService {
     const dept = (o.agent?.dept as AgentDept) ?? null;
     const rewards = await this.rewardsFor(q, o.charId, o.template, tier, faction, dept, o.story ? (made.location?.systemId ?? systemId) : systemId);
     const vars = this.textVars(made.target, made.params, made.location, o.agent?.name ?? '');
-    const title = fill(pick(def.titles, o.rng), vars);
+    const baseTitle = fill(pick(def.titles, o.rng), vars);
+    const title = o.political ? `${o.political.title} · ${baseTitle}` : baseTitle;
     const steps = def.steps.map((s) => fill(s, vars));
     return insertTask(q, {
       character_id: o.charId,
@@ -283,7 +287,7 @@ export class MissionService {
       faction_key: faction,
       dept,
       status: o.status ?? 'offered',
-      params: { ...made.params, baseTemplate: o.template, title, steps, target: made.target },
+      params: { ...made.params, baseTemplate: o.template, title, steps, target: made.target, ...(o.political ? { political: o.political.work } : {}) },
       step: 0,
       progress: {},
       location: (made.location as Record<string, unknown> | null) ?? null,
@@ -483,6 +487,7 @@ export class MissionService {
       await upsertFirstFlag(q, { character_id: charId, template: base, guide_state: flag?.guide_state ?? 'done', guide_step: flag?.guide_step ?? 0, first_completed_at: now }, now);
     }
     await updateTask(q, t.id, { status: 'completed', ended_at: now, reward_paid_at: now, step: Math.max(t.step, ((t.params.steps as string[]) ?? []).length) }, now);
+    if (t.source !== 'tutorial') await this.onGovernanceMissionCompleted?.(q, t, t.params.political as PoliticalWork | undefined, now);
     await this.onCompletedPeriodic(q, fx, t, now);
     if (t.source === 'story') await this.story?.onTaskDone(q, fx, t, now);
     const impl = implOf(base);

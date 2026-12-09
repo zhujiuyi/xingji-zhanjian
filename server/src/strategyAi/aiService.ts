@@ -7,6 +7,7 @@ import { isPlayerFactionKey, type PolityKey } from '@xj/shared/nation/types';
 import { systemGraph } from '@xj/shared/world/starMap';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
+import { governanceOf } from '../governance/index';
 import { fleetsOf, insertSquadron, squadronsOf } from '../military/fleetRepo';
 import { encodeFleetOwner } from '@xj/shared/military/types';
 import { loyalCharIds } from '../nation/nationServiceRepo';
@@ -37,6 +38,7 @@ export interface AiCandidate {
   planetId?: number;
   systemId?: number;
   warId?: number;
+  warTarget?: `pf:${number}`;
   rival?: FactionKey;
 }
 
@@ -206,9 +208,21 @@ export class StrategyAiService {
   }
 
   async candidates(q: Queryable, f: FactionKey, now: number): Promise<AiCandidate[]> {
-    const leader = this.cfg.leaders[f];
+    const council = governanceOf(this.game);
+    const leader = await council.leader(f, q);
+    const policies = await council.policies(f, now, q);
+    const border = policies.find((p) => p.kind === 'border');
+    const development = policies.find((p) => p.kind === 'development');
+    const punitive = policies.find((p) => p.kind === 'punitive');
     const out: AiCandidate[] = [];
-    const add = (c: Omit<AiCandidate, 'score'>) => out.push({ ...c, score: actionScore(this.cfg, leader, c.action, c.urgency, c.value) });
+    const add = (c: Omit<AiCandidate, 'score'>) => {
+      const prioritized = (c.action === 'borderCampaign' && border?.target === c.rival)
+        || (c.action === 'punitive' && punitive != null && punitive.target === c.warTarget)
+        || (c.action === 'expand' && development?.direction === 'frontier')
+        || ((c.action === 'defend' || c.action === 'replenish') && development?.direction === 'garrison');
+      const base = actionScore(this.cfg, leader, c.action, c.urgency, c.value);
+      out.push({ ...c, score: base * (prioritized ? this.cfg.governance.policyMult : 1) });
+    };
     const ctl = controlOf(this.game);
     // 防守增援：本势力星球有进行中的攻占
     const defenses = new Set<number>();
@@ -240,13 +254,16 @@ export class StrategyAiService {
     for (const w of await R.activeNpcWars(q)) {
       const npc = (FACTIONS as readonly string[]).includes(w.side_a) ? w.side_a : w.side_b;
       if (npc !== f || w.next_punitive_at == null || w.next_punitive_at > now) continue;
-      add({ action: 'punitive', urgency: this.cfg.urgency.defend, value: 1, warId: w.id });
+      const target = w.side_a === f ? w.side_b : w.side_a;
+      add({ action: 'punitive', urgency: this.cfg.urgency.defend, value: 1, warId: w.id, warTarget: isPlayerFactionKey(target) ? target : undefined });
     }
     // 边境战役：每对相邻势力到期一场
     for (const rival of this.rivalsOf(f)) {
       if (await this.campaignDue(q, f, rival, now)) add({ action: 'borderCampaign', urgency: 5, value: 1, rival });
     }
-    for (const target of await frontierTargets(this.game, q, f, now)) add({ action: 'expand', urgency: 2, ...target });
+    if (development?.direction === 'frontier' || leader.personalities.includes('expansive') || (this.cfg.factions[leader.faction]?.expand ?? 1) > 1) {
+      for (const target of await frontierTargets(this.game, q, f, now)) add({ action: 'expand', urgency: 2, ...target });
+    }
     return out.sort((a, b) => b.score - a.score);
   }
 
@@ -290,15 +307,27 @@ export class StrategyAiService {
     this.round++;
     await this.schedulePunitive(now);
     const cands = await this.candidates(this.game.db, f, now);
+    const policies = await governanceOf(this.game).policies(f, now);
+    const border = policies.find((p) => p.kind === 'border');
+    const mainCampaign = cands.find((c) => c.action === 'borderCampaign' && c.rival === border?.target);
+    const priorityPunitive = policies.find((p) => p.kind === 'punitive');
+    const mainPunitive = priorityPunitive && cands.find((c) => c.action === 'punitive' && c.warTarget === priorityPunitive.target);
+    const defensive = policies.some((p) => p.kind === 'development' && p.direction === 'garrison');
     const done: AiCandidate[] = [];
     const used = new Set<number>();
     let expansionSent = false;
+    let replenished = false;
     for (const c of cands) {
       if (c.action === 'punitive' && c.warId != null) {
+        if (mainPunitive && mainPunitive !== c) continue;
         if (await this.dispatchPunitive(c.warId, now)) done.push(c);
       } else if (c.action === 'borderCampaign' && c.rival) {
+        if (mainCampaign && mainCampaign !== c) continue;
         await this.runCampaign(f, c.rival, now);
         done.push(c);
+      } else if (c.action === 'replenish' && defensive && !replenished) {
+        replenished = true;
+        if (await npcArmyOf(this.game).replenish(f)) done.push(c);
       } else if ((c.action === 'defend' || c.action === 'recover' || (c.action === 'expand' && !expansionSent)) && c.systemId != null) {
         const ids = await this.allocate(this.game.db, f, c.systemId, c.action === 'expand' ? 1 : 2, used);
         if (!ids.length) continue;
@@ -460,6 +489,9 @@ export class StrategyAiService {
       await this.log(q, f, 'campaign', `对${FACTION_NAME[rival]}的边境战役${win ? '获胜' : '失利'}${flipped != null ? `，夺得星球 #${flipped}` : ''}`, { rival, win, streak, flipped });
       if (flipped != null) await this.log(q, f, 'flip', `边境战役夺得星球 #${flipped}`, { rival, planetId: flipped });
     });
+    const government = governanceOf(this.game);
+    await government.battleResult(f, win, now);
+    await government.battleResult(rival, !win, now);
     return { win, flipped };
   }
 
@@ -483,6 +515,7 @@ export class StrategyAiService {
       }
       if (!controlOf(this.game).planetsOf(f).some((id) => !this.map.systems[this.map.planets[id].systemId].isNewbie)) await this.markFallen(f, e.at);
     } else if (e.level === 'system' && e.targetId === st.capital_system_id) {
+      await governanceOf(this.game).capitalLost(f, e.at);
       const ctl = controlOf(this.game);
       const wx = wanxiangSystems(this.map);
       const next = ctl
@@ -529,16 +562,26 @@ export class StrategyAiService {
     const st = await R.stateOf(this.game.db, f);
     if (!st || st.ai_paused || st.fallen_at != null) return;
     const W = warOf(this.game);
+    const government = governanceOf(this.game);
+    const stance = (await government.policies(f, now)).find((p) => p.kind === 'foreign');
     for (const e of W.enemiesOf(f)) {
       if (!isPlayerFactionKey(e)) continue;
+      if (stance?.target === e && stance.direction === 'maintain') continue;
+      if (stance?.target === e && stance.direction === 'peace') {
+        const treatyId = await W.treaty.offerCouncilPeace(f, e);
+        if (treatyId) await this.game.db.tx((q) => this.log(q, f, 'peace', `按议会决议向 ${e} 提出和谈`, { target: e, treatyId }));
+        continue;
+      }
       const avg = await this.avgStrengthOf(this.game.db, e, now);
-      if (st.power > 0 && avg >= st.power * 0.3) {
+      const threshold = stance?.target === e && stance.direction === 'amnesty' ? 0.3 / this.cfg.governance.policyMult : 0.3;
+      if (st.power > 0 && avg >= st.power * threshold) {
         const id = await W.offerAmnesty(f, e);
         if (id) await this.game.db.tx((q) => this.log(q, f, 'amnesty', `向 ${e} 提出招安（协议 #${id}）`, { target: e, treatyId: id }));
       }
     }
-    const leader = this.cfg.leaders[f];
-    if (leader.personalities.includes('warlike') && st.power > 0) {
+    const leader = await government.leader(f);
+    const warlike = leader.personalities.includes('warlike');
+    if ((warlike || stance?.direction === 'declareWar') && st.power > 0) {
       const ctl = controlOf(this.game);
       this.graph ??= systemGraph(this.map);
       const mine = new Set(ctl.systemsOf(f));
@@ -549,6 +592,7 @@ export class StrategyAiService {
         if ((this.graph.get(sid) ?? []).some((n) => mine.has(n))) counts.set(c, (counts.get(c) ?? 0) + 1);
       }
       for (const [pf, n] of counts) {
+        if (stance?.target === pf ? stance.direction !== 'declareWar' : !warlike) continue;
         if (n < this.cfg.playerThreat.adjacentSystems || W.enemiesOf(f).includes(pf as `pf:${number}`)) continue;
         const threat = (await this.avgStrengthOf(this.game.db, pf as `pf:${number}`, now)) / st.power;
         if (threat < this.cfg.playerThreat.ratio) continue;

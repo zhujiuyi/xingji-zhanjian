@@ -1,0 +1,201 @@
+# 派系商店的标准型变体。每个型号只提高一项属性，物品用贡献兑换，不生成配方。
+
+# 铁冠派：最佳射程 +5%
+- key: political_tieguan
+  family: turret
+  grade: std
+  size: S
+  slotType: weapon
+  basePrice: 5000
+  cpu: 10
+  power: 8
+  cycleTime: 3
+  energyCost: 0
+  damage: { kin: 28, therm: 0, exp: 12, cor: 0 }
+  optimal: 1575
+  falloff: 6000
+  tracking: 0.4
+  weaponSig: 40
+  requiredSkills: [{ skill: small_weapons, level: 1 }]
+  skillFreeOn: [qicheng]
+  icon: 速射炮_小型
+
+# 守成派：护盾回充量 +5%
+- key: political_shoucheng
+  family: shieldBooster
+  grade: std
+  size: S
+  slotType: active
+  basePrice: 5000
+  cpu: 20
+  power: 8
+  cycleTime: 3
+  energyCost: 20
+  mechanics: [selfRepair]
+  params: { shieldRepair: 42 }
+  icon: 护盾回充器_小型
+
+# 溯源派：速度加成 +5%
+- key: political_suyuan
+  family: afterburner
+  grade: std
+  size: S
+  slotType: active
+  basePrice: 5000
+  cpu: 15
+  power: 10
+  cycleTime: 10
+  energyCost: 12
+  modifiers: [{ attr: maxSpeed, op: pct, value: 126 }]
+  limitGroup: propulsion
+  icon: 推进加力器_小型
+
+# 圣辉学派：最佳射程 +5%
+- key: political_shenghui
+  family: turret
+  grade: std
+  size: S
+  slotType: weapon
+  basePrice: 5000
+  cpu: 10
+  power: 8
+  cycleTime: 3
+  energyCost: 0
+  damage: { kin: 28, therm: 0, exp: 12, cor: 0 }
+  optimal: 1575
+  falloff: 6000
+  tracking: 0.4
+  weaponSig: 40
+  requiredSkills: [{ skill: small_weapons, level: 1 }]
+  skillFreeOn: [qicheng]
+  icon: 速射炮_小型
+
+# 共和派：速度加成 +5%
+- key: political_gonghe
+  family: afterburner
+  grade: std
+  size: S
+  slotType: active
+  basePrice: 5000
+  cpu: 15
+  power: 10
+  cycleTime: 10
+  energyCost: 12
+  modifiers: [{ attr: maxSpeed, op: pct, value: 126 }]
+  limitGroup: propulsion
+  icon: 推进加力器_小型
+
+# 世家派：护盾回充量 +5%
+- key: political_shijia
+  family: shieldBooster
+  grade: std
+  size: S
+  slotType: active
+  basePrice: 5000
+  cpu: 20
+  power: 8
+  cycleTime: 3
+  energyCost: 20
+  mechanics: [selfRepair]
+  params: { shieldRepair: 42 }
+  icon: 护盾回充器_小型
+
+# 瑟娜赫母巢：护盾回充量 +5%
+- key: political_sernah
+  family: shieldBooster
+  grade: std
+  size: S
+  slotType: active
+  basePrice: 5000
+  cpu: 20
+  power: 8
+  cycleTime: 3
+  energyCost: 20
+  mechanics: [selfRepair]
+  params: { shieldRepair: 42 }
+  icon: 护盾回充器_小型
+
+# 欧鲁母巢：速度加成 +5%
+- key: political_oulu
+  family: afterburner
+  grade: std
+  size: S
+  slotType: active
+  basePrice: 5000
+  cpu: 15
+  power: 10
+  cycleTime: 10
+  energyCost: 12
+  modifiers: [{ attr: maxSpeed, op: pct, value: 126 }]
+  limitGroup: propulsion
+  icon: 推进加力器_小型
+
+# 卡莫斯母巢：最佳射程 +5%
+- key: political_kamos
+  family: turret
+  grade: std
+  size: S
+  slotType: weapon
+  basePrice: 5000
+  cpu: 10
+  power: 8
+  cycleTime: 3
+  energyCost: 0
+  damage: { kin: 28, therm: 0, exp: 12, cor: 0 }
+  optimal: 1575
+  falloff: 6000
+  tracking: 0.4
+  weaponSig: 40
+  requiredSkills: [{ skill: small_weapons, level: 1 }]
+  skillFreeOn: [qicheng]
+  icon: 速射炮_小型
+
+# 守护协议：护盾回充量 +5%
+- key: political_shouhu
+  family: shieldBooster
+  grade: std
+  size: S
+  slotType: active
+  basePrice: 5000
+  cpu: 20
+  power: 8
+  cycleTime: 3
+  energyCost: 20
+  mechanics: [selfRepair]
+  params: { shieldRepair: 42 }
+  icon: 护盾回充器_小型
+
+# 重织协议：最佳射程 +5%
+- key: political_chongzhi
+  family: turret
+  grade: std
+  size: S
+  slotType: weapon
+  basePrice: 5000
+  cpu: 10
+  power: 8
+  cycleTime: 3
+  energyCost: 0
+  damage: { kin: 28, therm: 0, exp: 12, cor: 0 }
+  optimal: 1575
+  falloff: 6000
+  tracking: 0.4
+  weaponSig: 40
+  requiredSkills: [{ skill: small_weapons, level: 1 }]
+  skillFreeOn: [qicheng]
+  icon: 速射炮_小型
+
+# 追问协议：速度加成 +5%
+- key: political_zhuiwen
+  family: afterburner
+  grade: std
+  size: S
+  slotType: active
+  basePrice: 5000
+  cpu: 15
+  power: 10
+  cycleTime: 10
+  energyCost: 12
+  modifiers: [{ attr: maxSpeed, op: pct, value: 126 }]
+  limitGroup: propulsion
+  icon: 推进加力器_小型

@@ -129,6 +129,28 @@ export class TreatyService {
     return r;
   }
 
+  /** 议会同意和谈后，由 NPC 发出仍需玩家接收方批准的停战提案。 */
+  async offerCouncilPeace(npc: FactionKey, pf: `pf:${number}`): Promise<number | null> {
+    return this.dip.sys(async (q, fx, now) => {
+      const [a, b] = npc < pf ? [npc, pf] : [pf, npc];
+      const w = await W.openWarBetween(q, a, b, true);
+      if (w?.kind !== 'npc' || w.status !== 'active' || await T.pendingTreaty(q, { warId: w.id, kind: 'peace' })) return null;
+      const nation = await D.nationById(q, playerFactionIdOf(pf)!);
+      if (nation?.status !== 'active') return null;
+      const updated = await this.state.settleWeariness(q, fx, w, now);
+      const lead = sideOf(updated, pf) === 'a' ? updated.score_a - updated.score_b : updated.score_b - updated.score_a;
+      if (npcPeaceDecision(this.cfg, lead, updated.weariness ?? 0) === 'reject') return null;
+      const terms = await this.npcTerms(q, npc, { key: pf, nation }, Math.max(0, -lead));
+      const treaty = await T.insertTreaty(q, { warId: w.id, kind: 'peace', proposer: npc, receiver: pf, terms,
+        status: 'proposed', at: now, expiresAt: now + this.cfg.peace.proposalExpireS * 1000 });
+      await W.insertWarEvent(q, { warId: w.id, kind: 'peaceProposed', side: npcSideOf(w), points: 0, refType: 'treaty', refId: treaty.id, at: now });
+      const names = await this.state.namesOf(q, [npc]);
+      this.state.notifyParties(fx, 'treatyProposed', [pf], '议会和谈提议', `${names.get(npc)}提出和谈`, { treatyId: treaty.id, warId: w.id }, 'window:faction:war');
+      fx.push([npc, pf], ['treaty'], [w.id]);
+      return treaty.id;
+    });
+  }
+
   /** NPC 领先时的条件（工程决定 12）：先要赔款（付得起的整分），剩下的分数要星球；最后加停战 */
   private async npcTerms(q: Queryable, npc: FactionKey, me: { key: `pf:${number}`; nation: D.NationRow }, lead: number): Promise<TreatyTerm[]> {
     const out: TreatyTerm[] = [];

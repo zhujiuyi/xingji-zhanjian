@@ -113,6 +113,7 @@ export function effectiveLoyalty(r: Pick<LoyaltyRow, 'origin_faction' | 'loyalty
  * 蓝图靠 rank_record.bpo_rank 保证只发一次。
  */
 export class FactionService {
+  shopDiscount?: (q: Queryable, charId: number, faction: FactionKey) => Promise<number>;
   /** 待结算：角色 → 本进程写下、还没发过事件的贡献流水编号 */
   private readonly pending = new Map<number, number[]>();
   /** 结算时还没看到的流水编号 → 已重试次数 */
@@ -482,6 +483,7 @@ export class FactionService {
       const rank = (await rankRecord(q, charId, loyalty))?.rank ?? 0;
       const { docked } = await whereIs(q, charId);
       const here = this.atOwnStation(docked, loyalty);
+      const discount = await this.shopDiscount?.(q, charId, loyalty) ?? 0;
       const items: FactionShopItemView[] = [];
       for (const e of this.entriesFor(loyalty)) {
         let blocked: string | null = null;
@@ -492,8 +494,8 @@ export class FactionService {
           key: e.key,
           typeKey: e.typeKey,
           quantity: e.quantity,
-          contribution: e.contribution,
-          coins: e.coins,
+          contribution: Math.round(e.contribution * (1 - discount)),
+          coins: Math.round(e.coins * (1 - discount)),
           minRank: e.minRank as RankLevel,
           ...(e.dept ? { deptStanding: { dept: e.dept, level: e.deptLevel ?? 0 } } : {}),
           blocked,
@@ -522,8 +524,9 @@ export class FactionService {
         const lv = deptLevelOf(await this.deptStandingOf(charId, loyalty, entry.dept, q), this.cfg.deptStanding.max);
         if (lv < (entry.deptLevel ?? 0)) bail('NO_PERMISSION', { reason: 'deptStanding', dept: entry.dept, need: entry.deptLevel, level: lv });
       }
-      const contribution = entry.contribution * p.count;
-      const coins = entry.coins * p.count;
+      const discount = await this.shopDiscount?.(q, charId, loyalty) ?? 0;
+      const contribution = Math.round(entry.contribution * (1 - discount)) * p.count;
+      const coins = Math.round(entry.coins * (1 - discount)) * p.count;
       const qty = entry.quantity * p.count;
       const type = this.game.pack.items[entry.typeKey];
       const ledgerId = await this.spend(q, charId, contribution, 'shop');

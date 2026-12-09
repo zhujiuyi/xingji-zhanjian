@@ -1575,8 +1575,9 @@ export interface StrategyAiConfig {
   personalities: Record<AiPersonality, Partial<Record<AiActionKey, number>>>;
   /** 派系系数：派系 key → 行动 → 系数 */
   factions: Record<string, Partial<Record<AiActionKey, number>>>;
-  /** 每个势力的固定输入（拍板 5）：现任领袖名、两个性格标签、开服当权派系 key；议会系数恒为 1 */
+  /** 开服领袖和当权派系，存库后由议会、派系与继任状态驱动。 */
   leaders: Record<FactionKey, { name: string; personalities: AiPersonality[]; faction: string }>;
+  governance: import('../faction/governance').GovernanceConfig;
   /** 兵力分配：派出 = 预估所需 × 1.3；防守取来敌 × 1.2 */
   dispatchMult: number;
   defendMult: number;

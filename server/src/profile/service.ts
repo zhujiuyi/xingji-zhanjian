@@ -12,6 +12,7 @@ import { reportsFor } from '../battle/battleRepo';
 import { BACKGROUND_NAME, validCharacterName, type BackgroundKey } from '../character/characterService';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
+import { governanceOf } from '../governance/index';
 import { skillsOf } from '../skills/index';
 import { ACHIEVEMENTS, achieved, achievementViews } from './achievements';
 import * as repo from './repo';
@@ -47,7 +48,8 @@ export class ProfileService {
     const pages = await count(q, `select count(*) as total from archive_fragment where character_id=$1`, id);
     const unlocked = ACHIEVEMENTS.flatMap((def) => def.title && earned.has(def.key) ? [def.title] : []);
     if (pages >= WEAVER_RECORD.pages.length) unlocked.push(WEAVER_RECORD.title);
-    return [...new Set([...titles.map((row) => row.title), ...unlocked])];
+    const political = await governanceOf(this.game).titles(q, id);
+    return [...new Set([...titles.map((row) => row.title), ...unlocked, ...political])];
   }
 
   private async unlock(row: repo.ProfileRow): Promise<Map<string, number>> {

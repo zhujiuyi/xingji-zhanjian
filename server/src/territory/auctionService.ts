@@ -2,6 +2,7 @@ import { FACTIONS, type FactionKey } from '@xj/shared/config/types';
 import { DAY_MS, WEEK_MS, weekStartOf } from '@xj/shared/formulas/faction';
 import { aggregateValuation, fiefEquiv, hashSeed, minNextBid, nobleDisplayName, planetValuation, potentialFactor, seededRandom } from '@xj/shared/formulas/territory';
 import type { Fail } from '@xj/shared/protocol/errors';
+import { governanceOf } from '../governance/index';
 import type {
   AuctionBidRequest,
   AuctionBidResult,
@@ -148,6 +149,12 @@ export class AuctionService {
         } else {
           const pending = cands.filter((c) => c.pendingSource != null).map((c) => ({ fief: c.fief, source: c.pendingSource! }));
           const plain = cands.filter((c) => c.pendingSource == null);
+          const region = await governanceOf(this.game).auctionRegion(q, faction, now);
+          if (region != null) {
+            const favored = ({ kind, target_id: id }: R.FiefRow) => kind === 'region' ? id === region
+              : this.game.map.systems[kind === 'system' ? id : this.game.map.planets[id].systemId]?.regionId === region;
+            plain.sort((a, b) => Number(favored(b.fief)) - Number(favored(a.fief)));
+          }
           const n = Math.min(plain.length, Math.ceil(plain.length * this.a.batchRatio - 1e-9));
           chosen = [...pending, ...plain.slice(0, n).map((c) => ({ fief: c.fief, source: 'batch' as const }))];
         }

@@ -35,12 +35,51 @@ factions:
   chongzhi: { borderCampaign: 1.3, expand: 1.2 }
   zhuiwen: { peace: 1.2, amnesty: 1.2 }
 
-# 现任领袖与开服当权派系（《世界观设定》3.1～3.4；拍板 5：不更替，议会系数恒为 1）
+# 现任领袖与开服当权派系（《世界观设定》3.1～3.4）。
 leaders:
   xuanqiong: { name: 镇宁帝·赫连承岳, personalities: [conservative, suspicious], faction: tieguan }
   yaoguang: { name: 苏澜, personalities: [open, mercantile], faction: gonghe }
   oseria: { name: 瑟娜赫母巢, personalities: [warlike, suspicious], faction: sernah }
   nomos: { name: 奥克塔, personalities: [conservative, suspicious], faction: shouhu }
+
+# 议席、任期与每周日 UTC 20:00 的投票截止。权势变化以基点记录（100 基点 = 1 个百分点）。
+governance:
+  councilSeats: 30
+  groupSeatCap: 5
+  policyMult: 2
+  deadlineHourUtc: 20
+  marketTaxBp: 50
+  termDays: { min: 60, max: 90 }
+  initialTenureDays: 30
+  allegianceCooldownDays: 30
+  workPerDay: 2
+  workPowerBp: 5
+  workPowerDailyBp: 50
+  economicPowerBp: 10
+  warPowerBp: 25
+  rulingShopDiscount: 0.05
+  rewards:
+    paint: { reputation: 3, contribution: 600 }
+    module: { reputation: 6, contribution: 1500 }
+    title: { reputation: 9, contribution: 3000 }
+  coup: { thresholdBp: 6000, holdDays: 7, durationHours: 72, failedPowerBp: 3000 }
+  groups:
+    xuanqiong:
+      - { key: tieguan, name: 铁冠派, representative: 军务大臣拓跋渊, summary: 对曜光扩大战事，向无主区开拓。, personalities: [warlike, expansive], development: frontier, rival: yaoguang, paintVoucher: paint_voucher_nomos }
+      - { key: shoucheng, name: 守成派, representative: 工部尚书沈墨衡, summary: 发展工业和边防，谨慎对外。, personalities: [conservative, mercantile], development: garrison, paintVoucher: paint_voucher_yaoguang }
+      - { key: suyuan, name: 溯源派, representative: 长公主慕容霁, summary: 开放封地并研究遗产。, personalities: [open, expansive], development: fiefs, paintVoucher: paint_voucher_oseria }
+    yaoguang:
+      - { key: shenghui, name: 圣辉学派, representative: 大学士林栖梧, summary: 全面研究遗产，对诺摩斯采取扩张方针。, personalities: [expansive, warlike], development: frontier, rival: nomos, paintVoucher: paint_voucher_nomos }
+      - { key: gonghe, name: 共和派, representative: 议长顾言章, summary: 维护议会制与自由贸易，开放合适的封地。, personalities: [conservative, mercantile], development: fiefs, paintVoucher: paint_voucher_xuanqiong }
+      - { key: shijia, name: 世家派, representative: 温氏家主温珩, summary: 维护世家权限，对玄穹强硬。, personalities: [suspicious, warlike], development: garrison, rival: xuanqiong, paintVoucher: paint_voucher_oseria }
+    oseria:
+      - { key: sernah, name: 瑟娜赫母巢, representative: 瑟娜赫母巢, summary: 收紧星门边防，以诺摩斯为首要敌人。, personalities: [warlike, suspicious], development: garrison, rival: nomos, paintVoucher: paint_voucher_nomos }
+      - { key: oulu, name: 欧鲁母巢, representative: 欧鲁母巢, summary: 与人类合作，扩大交换与共生。, personalities: [open, mercantile], development: fiefs, paintVoucher: paint_voucher_yaoguang }
+      - { key: kamos, name: 卡莫斯母巢, representative: 卡莫斯母巢, summary: 向无主区繁衍，占领可生长的星球。, personalities: [expansive, warlike], development: frontier, rival: xuanqiong, paintVoucher: paint_voucher_xuanqiong }
+    nomos:
+      - { key: shouhu, name: 守护协议, representative: 瑟提斯, summary: 严格执行维护协议，优先守住星门。, personalities: [conservative, suspicious], development: garrison, paintVoucher: paint_voucher_xuanqiong }
+      - { key: chongzhi, name: 重织协议, representative: 伊奥兰, summary: 扩张并夺回被污染的织网节点。, personalities: [expansive, warlike], development: frontier, rival: oseria, paintVoucher: paint_voucher_oseria }
+      - { key: zhuiwen, name: 追问协议, representative: 维缇, summary: 追查大寂灭，开放领地和知识交换。, personalities: [open, mercantile], development: fiefs, paintVoucher: paint_voucher_yaoguang }
 
 # 兵力分配（1.4）：派出 = 预估所需 × 1.3；防守取来敌 × 1.2
 dispatchMult: 1.3

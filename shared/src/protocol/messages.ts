@@ -298,6 +298,12 @@ export enum MsgType {
   CraftQuery = 680,
   CraftOrder = 681,
   RouteAbility = 682,
+  // NPC 势力议会与派系（M7c）
+  GovernanceQuery = 690,
+  CouncilVote = 691,
+  FactionJoinSide = 692,
+  FactionPoliticalTask = 693,
+  FactionPoliticalBuy = 694,
   // 游戏内聊天与邮件（M7c，负载见 social/chat、social/mail）
   ChatSend = 700,
   ChatJoin = 701,
