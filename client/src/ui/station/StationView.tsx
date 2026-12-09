@@ -8,6 +8,8 @@ import { openWindowIntent, useUi } from '../../state/store';
 import { ConfirmDialog } from '../inventory/widgets';
 import { repairOutcomeText, runRepair, serviceAction, stationServiceButtons } from '../wallet/stationServices';
 import { usePlayerStation } from '../structure/playerStation';
+import { CloneWindow } from './CloneWindow';
+import { InsuranceWindow } from './InsuranceWindow';
 import { hangar } from './hangarScene';
 
 const pack = loadConfigPack();
@@ -17,7 +19,7 @@ const OWNER: Record<string, string> = { xuanqiong: '玄穹帝国', yaoguang: '�
 
 /**
  * 停靠界面（《操作与界面设计》3.9）：中央简化机库，右侧空间站服务竖栏，底部中央“离站”，左上站名和所属。
- * M2：服务竖栏启用 市场、工业、维修（先报价，费用 > 0 时确认收费）；保险、克隆灰色“后续版本”。
+ * 服务竖栏包含市场、工业、维修（有费用时先报价）、保险和克隆。
  * M5：玩家空间站（编号 ≥ 61,000,000，星图里没有）按建筑信息显示站名和业主，服务竖栏按建筑功能（没有的灰色）。
  */
 export function StationView() {
@@ -28,6 +30,7 @@ export function StationView() {
   const [inv, setInv] = useState<InventoryView | null>(null);
   const [busy, setBusy] = useState(false);
   const [repairing, setRepairing] = useState(false);
+  const [panel, setPanel] = useState<'clone' | 'insurance' | null>(null);
   /** 维修确认框：文字 + 等待用户选择的回调 */
   const [ask, setAsk] = useState<{ text: string } | null>(null);
   const answer = useRef<((ok: boolean) => void) | null>(null);
@@ -74,6 +77,8 @@ export function StationView() {
       if (a.window === 'industry') openWindowIntent('industry', a.intent);
       else if (a.window === 'market') openWindowIntent('market', { regionId: null }); // 回到本站所在星域
       else open(a.window);
+    } else if (a.kind === 'panel') {
+      setPanel((current) => current === a.panel ? null : a.panel);
     } else if (a.kind === 'repair') {
       if (!active) return useUi.getState().toast('没有当前舰船', 'info');
       if (repairing) return;
@@ -117,6 +122,8 @@ export function StationView() {
           {busy ? '离站中…' : '离站'}
         </button>
       </div>
+      {panel === 'clone' && <CloneWindow key={stationId} stationId={stationId} onClose={() => setPanel(null)} />}
+      {panel === 'insurance' && <InsuranceWindow key={stationId} stationId={stationId} onClose={() => setPanel(null)} />}
       {ask && <ConfirmDialog title="维修" text={`${ask.text}，确认维修？`} okText="维修" onOk={() => closeAsk(true)} onCancel={() => setTimeout(() => closeAsk(false), 0)} />}
     </>
   );

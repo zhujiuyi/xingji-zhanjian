@@ -10,6 +10,7 @@ import type {
   MoveCmd,
   Standing,
 } from '@xj/shared/protocol/messages';
+import type { InsuredShipLossCause } from '@xj/shared/insurance/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { combatStep, type CombatContext } from './combat';
 import type { AsteroidEntity, BeaconEntity, CelestialEntity, Entity, ShipEntity, Side } from './entity';
@@ -54,7 +55,7 @@ export interface SpawnShipOptions {
   skillLevel?: number;
   /** 驾驶员技能给的属性修正器（M4 任务 8） */
   skillMods?: Modifier[];
-  protection?: { kind: 'arrival' | 'undock'; until: number } | null;
+  protection?: ShipEntity['protection'];
 }
 
 /** 过境事件：跳门完成、开始停靠、停靠完成。由宇宙层处理（换星系、写库、发 SystemEnter）。 */
@@ -83,6 +84,8 @@ export interface KillRecord {
   shipId: number;
   attackers: { charId: number; damage: number; repair?: number }[];
   wreck?: WreckDeath;
+  lossCause?: InsuredShipLossCause;
+  combatTimerUntil?: number;
   threat?: {
     npcKey: string;
     tier: number;
@@ -376,7 +379,7 @@ export class StarSystem {
     if (!ship) return { code: 'INVALID_INPUT', params: { field: 'shipId' } };
     const err = validateMove(this, ship, cmd);
     if (err) return err;
-    ship.protection = null; // 下任何移动指令立即解除保护（1.4）
+    if (ship.protection?.kind !== 'ejection') ship.protection = null;
     ship.warpReady = false;
     ship.afterWarp = null;
     // 跳门、停靠：150 km 以外先跃迁至 0 km（1.4、1.5）
@@ -485,8 +488,13 @@ export class StarSystem {
     const t0 = performance.now();
     // ② NPC 中队和单舰 AI、异常空间
     for (const h of this.hooks) h.beforeMove?.(this, dt);
-    // 保护期到期
-    for (const s of this.ships()) if (s.protection && s.protection.until <= this.time) s.protection = null;
+    // 弹出保护按本步的战斗时间到期，其余保护仍按移动前的时间到期。
+    for (const ship of this.ships()) {
+      const protection = ship.protection;
+      if (!protection) continue;
+      const checkedAt = protection.kind === 'ejection' ? this.time + dt : this.time;
+      if (protection.until <= checkedAt) ship.protection = null;
+    }
     // ③ 移动
     moveShips(this, dt);
     this.time += dt;

@@ -136,8 +136,8 @@ export interface ShipEntity extends BaseEntity {
   afterWarp: MoveCmd | null;
   /** 跳门、停靠过程：readyAt 到了就产生过境事件 */
   transit: { kind: 'jump' | 'dock'; targetId: number; readyAt: number } | null;
-  /** 抵达保护或离站保护 */
-  protection: { kind: 'arrival' | 'undock'; until: number } | null;
+  /** 抵达、离站或逃生舱弹出保护。 */
+  protection: { kind: 'arrival' | 'undock' | 'ejection'; until: number } | null;
   /** 交战计时结束时间（主动攻击其他玩家的舰船后 60 s，《操作与界面设计》1.4） */
   combatTimerUntil: number;
   locks: LockRuntime[];

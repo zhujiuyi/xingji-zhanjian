@@ -1650,6 +1650,9 @@ export interface ConfigPack {
   worldEvent: WorldEventConfig;
   raid: RaidConfig;
   wreck: WreckConfig;
+  /** M7b 的舰体保险与克隆服务配置。 */
+  insurance: import('../insurance/types').InsuranceConfig;
+  clones: import('../clones/types').CloneConfig;
   items: Record<string, ItemType>;
   stations: Record<string, StationType>;
   names: Record<string, string>;

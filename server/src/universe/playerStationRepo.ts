@@ -35,7 +35,9 @@ export async function officeCountAt(q: Queryable, stationId: number): Promise<nu
 }
 
 /** 停在站里的舰船：装配、货舱、矿舱物品销毁，删舰船（同座舰被毁的写法）。返回受影响的角色（驾驶员或所有者） */
-export async function destroyDockedShips(q: Queryable, stationId: number, structureId: number, at: number): Promise<number[]> {
+export async function destroyDockedShips(
+  q: Queryable, stationId: number, structureId: number, at: number, cancelPolicy?: (shipId: number) => Promise<void>,
+): Promise<number[]> {
   const ships = await q.query<{ id: number; owner_character_id: number; pilot_character_id: number | null }>(
     `select id, owner_character_id, pilot_character_id from ship where station_id = $1 order by id for update`,
     [stationId],
@@ -46,6 +48,7 @@ export async function destroyDockedShips(q: Queryable, stationId: number, struct
     const items = await q.query<ItemRow>(`select * from item where location_type in ('fitted', 'cargo', 'oreHold') and location_id = $1 order by id for update`, [id]);
     await q.query(`delete from ship_fitting where ship_id = $1`, [id]);
     for (const it of items) await destroyItem(q, it, structureId, at);
+    await cancelPolicy?.(id);
     await q.query(`delete from ship where id = $1`, [id]);
     chars.add(Number(s.pilot_character_id ?? s.owner_character_id));
   }

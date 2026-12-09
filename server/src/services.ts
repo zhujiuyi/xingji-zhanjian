@@ -37,6 +37,8 @@ import { register as registerAnomaly } from './anomaly/index';
 import { register as registerWorldEvent } from './worldEvent/index';
 import { register as registerRaid } from './raid/index';
 import { register as registerWreck } from './wreck/index';
+import { register as registerInsurance } from './insurance/index';
+import { register as registerClones } from './clones/index';
 import type { FoundingKind, NationChange, PolityKey } from '@xj/shared/nation/types';
 import type { DiplomacyState, WarEndKind, WarPartyKey, WarScoreReason } from '@xj/shared/war/types';
 import type { CaptureState, ControlChangeReason, ControlLevel } from '@xj/shared/siege/types';
@@ -255,6 +257,7 @@ export function registerTerritoryContent(game: GameServer): void {
 /** 依次登记六个 M4 模块（顺序：技能 → 势力 → 任务 → 探索 → 军团 → 社交）。 */
 export function registerFactionContent(game: GameServer): void {
   registerSkills(game);
+  registerClones(game);
   registerFaction(game);
   registerMissions(game);
   registerExploration(game);
@@ -272,6 +275,7 @@ export function registerFleetCommand(game: GameServer): void {
 /** 依次登记六个 M2 模块（顺序：底座 → 采矿 → 工业 → 市场 → 合同 → 审计）。 */
 export function registerEconomy(game: GameServer): void {
   registerEconomyCore(game);
+  registerInsurance(game);
   registerMining(game);
   registerIndustry(game);
   registerMarket(game);

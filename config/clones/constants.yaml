@@ -1,0 +1,6 @@
+# 《成长、探索与 PvE 设计》2.3、《舰船装配与战斗设计》8.2（暂定）。
+baseChangeCooldownS: 86400
+jumpCooldownS: 86400
+jumpInstallFee: 500000
+baseJumpClones: 1
+capsule: { typeKey: escape_pod, invulnerabilityS: 3 }

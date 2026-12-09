@@ -211,10 +211,10 @@ describe('M5 任务 17：客户端建筑', () => {
 
     const small = playerStationButtons(pack.structureTypes.stationSmall.functions, 'online');
     const on = (bs: typeof small) => bs.filter((x) => x.enabled).map((x) => x.key);
-    expect(on(small)).toEqual(['fitting', 'repair']);
-    expect(on(playerStationButtons(pack.structureTypes.stationMedium.functions, 'online'))).toEqual(['fitting', 'repair', 'market', 'industry']);
+    expect(on(small)).toEqual(['fitting', 'repair', 'clone']);
+    expect(on(playerStationButtons(pack.structureTypes.stationMedium.functions, 'online'))).toEqual(['fitting', 'repair', 'market', 'industry', 'clone']);
     expect(on(playerStationButtons(pack.structureTypes.stationMedium.functions, 'lowPower'))).toEqual([]);
-    expect(on(playerStationButtons(null, null))).toEqual(['fitting', 'repair', 'market', 'industry']);
+    expect(on(playerStationButtons(null, null))).toEqual(['fitting', 'repair', 'market', 'industry', 'clone']);
     expect(playerStationServices(pack.structureTypes.stationMedium.functions, true)).toEqual(['fitting', 'repair', 'clone', 'market', 'industry']);
   });
 });

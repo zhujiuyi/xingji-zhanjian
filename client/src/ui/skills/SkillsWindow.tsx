@@ -6,6 +6,7 @@ import { SKILL_CATEGORIES, SKILL_CATEGORY_NAME, type SkillQueueEntry, type Skill
 import * as act from '../../game/actions';
 import { toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
+import { ClonePanel } from '../station/CloneWindow';
 import { ImplantPanel, LedgerPanel } from './SkillsExtra';
 import { hydrateImplants } from './implantState';
 import './skills.css';
@@ -35,10 +36,11 @@ export function nextTarget(level: number, queue: SkillQueueEntry[], key: string)
  */
 export function SkillsWindow() {
   const ver = useUi((s) => s.dataVersion.skills);
+  const stationId = useUi((s) => s.location?.stationId ?? null);
   const [v, setV] = useState<SkillsView | null>(null);
   const [cat, setCat] = useState<(typeof SKILL_CATEGORIES)[number]>('combat');
   const [buy, setBuy] = useState(10_000);
-  const [page, setPage] = useState<'skills' | 'implants' | 'ledger'>('skills');
+  const [page, setPage] = useState<'skills' | 'implants' | 'clones' | 'ledger'>('skills');
   const seq = useRef(0);
   const load = () => {
     const my = ++seq.current;
@@ -63,6 +65,7 @@ export function SkillsWindow() {
           [
             ['skills', '技能与训练'],
             ['implants', '植入体'],
+            ['clones', '克隆'],
             ['ledger', '训练点流水'],
           ] as const
         ).map(([k, l]) => (
@@ -72,6 +75,7 @@ export function SkillsWindow() {
         ))}
       </div>
       {page === 'implants' && <ImplantPanel v={v} />}
+      {page === 'clones' && <ClonePanel stationId={stationId} />}
       {page === 'ledger' && <LedgerPanel />}
       <div className="sk" style={page === 'skills' ? undefined : { display: 'none' }}>
         <div className="sk-left">

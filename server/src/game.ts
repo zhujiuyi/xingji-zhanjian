@@ -26,12 +26,14 @@ import type { StarMap } from '@xj/shared/world/starMap';
 import { AssetService } from './asset/assetService';
 import { AuthService } from './auth/authService';
 import { CharacterService } from './character/characterService';
+import { clonesOf } from './clones/index';
 import type { Db, Queryable } from './db/db';
 import { runMigrations } from './db/migrate';
 import { createFittedShip, pilotedShip, shipById, updateShip } from './db/repos/shipRepo';
 import { addBalance, balanceOf } from './db/repos/walletRepo';
 import type { CharacterRow, ItemRow, ShipRow } from './db/rows';
 import { FittingService } from './fitting/fittingService';
+import { insuranceOf } from './insurance/index';
 import { makeApiHandler } from './net/api';
 import { PlayerSession } from './net/session';
 import type { ShipEntity } from './space/entity';
@@ -44,6 +46,7 @@ import { raidOf } from './raid/index';
 import { wreckOf } from './wreck/index';
 import { wreckOwnerOfDamage } from './wreck/loot';
 import { maxLocksOf } from './space/targeting';
+import { skillsOf } from './skills/index';
 import { Autopilot } from './universe/autopilot';
 import { LingerManager } from './universe/linger';
 import { recoverOnBoot } from './universe/recovery';
@@ -466,26 +469,33 @@ export class GameServer {
     s.send(MsgType.SquadronState, { squadrons: sys.ai.info(s.characterId), skills: sys.ai.skillState(sys, s.characterId), time: sys.time });
   }
 
-  /** 没有座舰时：克隆基地站内没有任何自有舰船，按冷却补发「启程」（M1 工程决定 12）。 */
+  /** 克隆基地没有自有舰体时补发「启程」，已有逃生舱时保留当前座舰。 */
   async ensureFreeShip(charId: number): Promise<ShipRow | null> {
-    const c = await this.characterOf(charId);
-    const st = c.clone_base_station_id;
-    const [has] = await this.db.query(`select 1 from ship where owner_character_id = $1 and station_id = $2 limit 1`, [charId, st]);
-    if (has) return null;
-    const now = Date.now();
-    const cooldown = now - c.created_at < NEWBIE_PERIOD ? FREE_SHIP_NEWBIE_COOLDOWN : FREE_SHIP_COOLDOWN;
-    if (c.last_free_ship_at != null && now - c.last_free_ship_at < cooldown) return null;
     return this.db.tx(async (q) => {
+      const [c] = await q.query<CharacterRow>('select * from character where id=$1 for update', [charId]);
+      if (!c) return null;
+      const st = c.clone_base_station_id;
+      const station = this.map.stations[st];
+      if (!station) return null;
+      const [has] = await q.query(
+        'select 1 from ship where owner_character_id=$1 and station_id=$2 and type_key<>$3 limit 1',
+        [charId, st, this.pack.clones.capsule.typeKey],
+      );
+      if (has) return null;
+      const now = this.now();
+      const cooldown = now - c.created_at < NEWBIE_PERIOD ? FREE_SHIP_NEWBIE_COOLDOWN : FREE_SHIP_COOLDOWN;
+      if (c.last_free_ship_at != null && now - c.last_free_ship_at < cooldown) return null;
+      const current = await pilotedShip(q, charId);
       const ship = await createFittedShip(q, this.pack, {
         typeKey: 'qicheng',
         skin: c.origin_faction as FactionKey,
         ownerId: charId,
-        pilotId: charId,
-        systemId: this.map.stations[st].systemId,
+        pilotId: current ? null : charId,
+        systemId: station.systemId,
         stationId: st,
         fittingKey: 'fit_qicheng',
         code: 'FREE_SHIP',
-        at: this.now(),
+        at: now,
       });
       await q.query(`update character set last_free_ship_at = $2, updated_at = $2 where id = $1`, [charId, now]);
       return ship;
@@ -767,13 +777,16 @@ export class GameServer {
   }
 
   /**
-   * 座舰被毁时未损坏的货物和模块放入残骸，其余写销毁流水。角色在克隆基地醒来。
+   * 击毁、残骸、保险和新座舰同一事务。普通座舰被毁后弹出，逃生舱被毁才在克隆基地复活。
    * M2：事务提交后发 shipDestroyed（悬赏支付、运输委托货箱检查）。
    */
   private async onShipExplode(systemId: number, shipId: number, attackers: { charId: number; damage: number }[], kill?: KillRecord): Promise<void> {
     const at = this.now();
-    const loss = await this.db.tx(async (q) => {
-      const row = await shipById(q, shipId, true);
+    const band = controlOf(this).securityInfo(systemId, at).band;
+    const capsuleType = this.pack.clones.capsule.typeKey;
+    const oldShip = await shipById(this.db, shipId);
+    if (!oldShip) return;
+    const settle = async (q: Queryable, row: ShipRow | null) => {
       if (!row) return null;
       const items = await q.query<ItemRow>(
         `select * from item where location_type in ('fitted', 'cargo', 'oreHold') and location_id = $1 order by id for update`,
@@ -784,28 +797,64 @@ export class GameServer {
       const position = kill?.wreck?.position ?? { x: row.pos_x ?? fallback.x, y: row.pos_y ?? fallback.y, z: row.pos_z ?? fallback.z };
       const owner = kill?.wreck?.owner ?? wreckOwnerOfDamage(attackers, null);
       const seed = (Math.imul(shipId, 104729) ^ at) >>> 0;
-      const wreck = await wreckOf(this).service.losePlayerShip(q, row, items, { systemId, position, owner, at }, seed);
+      const wreckService = wreckOf(this).service;
+      const wreck = await wreckService.losePlayerShip(q, row, items, { systemId, position, owner, at }, seed);
+      const payout = await insuranceOf(this).settleLoss(q, row, kill?.lossCause ?? 'combat', at);
       await q.query(`delete from ship where id = $1`, [shipId]);
       await q.query(`insert into player_ship_loss (ship_id, owner_id, type_key, system_id, destroyed_at) values ($1,$2,$3,$4,$5)`,
         [shipId, row.owner_character_id, row.type_key, systemId, at]);
-      return { row, wreck, fitted: items.filter((it) => it.location_type === 'fitted').flatMap((it) => Array<string>(it.quantity).fill(it.type_key)) };
-    });
+      const clones = clonesOf(this);
+      const respawn = row.type_key === capsuleType ? await clones.medicalRespawn(q, row, band, at, this.universe.rng) : null;
+      const ejection = row.type_key === capsuleType ? null : await clones.eject(q, row, position);
+      if (wreck && respawn?.implantDrops.length) {
+        await wreckService.addCargo(q, wreck.id, respawn.implantDrops.map((typeKey) => ({ typeKey, quantity: 1 })), at);
+      }
+      const fitted = items.filter((it) => it.location_type === 'fitted').flatMap((it) => Array<string>(it.quantity).fill(it.type_key));
+      return { row, wreck, fitted, payout, respawn, ejection };
+    };
+    const lock = (q: Queryable) => shipById(q, shipId, true);
+    const loss = oldShip.type_key === capsuleType && oldShip.pilot_character_id != null
+      ? await skillsOf(this).service.withBodyChange(oldShip.pilot_character_id, (q, _now, row) => settle(q, row), lock)
+      : await this.db.tx(async (q) => settle(q, await lock(q)));
     if (!loss) return;
-    const { row, fitted, wreck } = loss;
+    if ('code' in loss) throw new Error(`舰船击毁结算失败 ${shipId}: ${loss.code}`);
+    const { row, fitted, wreck, payout, respawn, ejection } = loss;
     if (wreck) wreckOf(this).publish(wreck);
-    const charId = row.pilot_character_id ?? row.owner_character_id;
+    if (payout) {
+      this.push(payout.characterId, ['wallet']);
+      this.notify(payout.characterId, 'important', `舰船保险赔付 ${payout.amount.toLocaleString('zh-CN')} 币已到账`);
+    }
     void this.events.emit('shipDestroyed', { shipId, ownerId: row.owner_character_id, typeKey: row.type_key, fitted, systemId, attackers });
     this.linger.cancel(shipId);
     this.moduleCache.delete(shipId);
+    const charId = row.pilot_character_id;
+    if (charId == null) return;
     await this.autopilot.onShipLost(charId);
     const s = this.sessions.get(charId);
-    const c = await this.characterOf(charId);
+    if (ejection) {
+      const capsule = this.universe.placeShip(ejection.ship, []);
+      capsule.protection = { kind: 'ejection', until: this.universe.time + ejection.invulnerabilityS };
+      capsule.combatTimerUntil = kill?.combatTimerUntil ?? 0;
+      capsule.lastCombatAt = this.universe.time;
+      if (s) {
+        this.enterSpace(s, ejection.ship.system_id, capsule);
+        this.notify(charId, 'urgent', '座舰被击毁，已乘逃生舱弹出');
+        this.push(charId, ['ships', 'inventory', 'fittings']);
+      } else {
+        const hold = this.linger.start(capsule.id, this.universe.time, true);
+        await updateShip(this.db, capsule.id, {
+          space_state: 'lingering', linger_until: Date.now() + (hold.until - this.universe.time) * 1000,
+        });
+      }
+      return;
+    }
+    const base = respawn?.ship.station_id ?? (await this.characterOf(charId)).clone_base_station_id;
     await this.ensureFreeShip(charId);
     if (s) {
-      s.shipId = (await pilotedShip(this.db, charId))?.id ?? null;
-      s.send(MsgType.Notify, { level: 'urgent', text: `座舰被击毁，你在${this.map.stations[c.clone_base_station_id].name}的克隆体中醒来` });
-      this.enterDocked(s, c.clone_base_station_id);
-      s.send(MsgType.DataChanged, { kinds: ['ships', 'inventory'] });
+      s.shipId = respawn?.ship.id ?? (await pilotedShip(this.db, charId))?.id ?? null;
+      this.enterDocked(s, base);
+      this.notify(charId, 'urgent', `你在${this.map.stations[base].name}的医疗克隆中醒来`);
+      this.push(charId, ['ships', 'inventory', 'fittings']);
     }
   }
 

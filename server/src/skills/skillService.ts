@@ -289,6 +289,20 @@ export class SkillService {
     return res.r;
   }
 
+  /** 在同一事务结清原躯体的训练，并按新植入体状态重算队首进度。 */
+  withBodyChange<T, P = undefined>(
+    charId: number,
+    change: (q: Queryable, now: number, prepared: P) => Promise<T>,
+    pre?: (q: Queryable) => Promise<P>,
+  ): Promise<T | Fail> {
+    return this.op(charId, async (q, w, prepared) => {
+      const result = await change(q, w.now, prepared);
+      w.implants = await bodyImplants(q, charId);
+      w.ctx.implantPct = this.implantPct(w.implants);
+      return result;
+    }, ['skills'], pre);
+  }
+
   /** 最近一次操作后的技能等级（角色 → 技能 → 等级）；实时模拟这类同步代码读它（例如战术指挥等级） */
   readonly levelCache = new Map<number, Record<string, number>>();
 

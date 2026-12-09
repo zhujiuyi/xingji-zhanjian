@@ -268,6 +268,14 @@ export enum MsgType {
   // 残骸与打捞（M7b，600～609；负载见 wreck/types）
   WreckQuery = 600,
   WreckTake = 601,
+  // 舰体保险（M7b，610～619；负载见 insurance/types）
+  InsuranceQuery = 610,
+  InsuranceBuy = 611,
+  // 克隆（M7b，620～629；负载见 clones/types）
+  CloneQuery = 620,
+  CloneBaseSet = 621,
+  JumpCloneInstall = 622,
+  JumpCloneSwitch = 623,
   // 开发
   DevCommand = 190,
   // 服务器 → 客户端
@@ -424,7 +432,7 @@ export interface ShipStatePayload {
   wallet: number;
   maxLocks: number;
   /** 抵达或离站保护（M1 任务 9） */
-  protection: { kind: 'arrival' | 'undock'; until: number } | null;
+  protection: { kind: 'arrival' | 'undock' | 'ejection'; until: number } | null;
   /** 交战计时结束时间 */
   combatTimerUntil: number | null;
   autopilot: boolean;

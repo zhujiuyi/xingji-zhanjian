@@ -41,6 +41,7 @@ import { locKey } from '../db/repos/itemRepo';
 import type { ItemRow } from '../db/rows';
 import { addBalance } from '../db/repos/walletRepo';
 import type { GameServer } from '../game';
+import { insuranceOf } from '../insurance/index';
 import { npcNormalPrice } from '../market/priceHistory';
 import { marketRegionOf } from '../market/regions';
 import { marketOf } from '../market/index';
@@ -653,6 +654,7 @@ export class FactionService {
     const valueOf = (k: string, qty: number) => (items[k]?.category === 'blueprint' ? 0 : reclaimCompensation(items[k]?.basePrice ?? 0, qty));
     let compensation = 0;
     let reclaimed = 0;
+    let insuranceRefund = 0;
     const shipTypes = Object.values(this.game.pack.ships)
       .filter((s) => s.faction === from)
       .map((s) => s.key);
@@ -670,6 +672,7 @@ export class FactionService {
           await this.game.assets.putInto(q, charId, { type_key: it.type_key, packaged: it.packaged, bound: it.bound }, it.quantity, hangar, 'MOVE', fromKey);
         }
       }
+      insuranceRefund += (await insuranceOf(this.game).refundRecall(q, ship, now))?.amount ?? 0;
       await deleteShipWithFitting(q, ship.id);
       compensation += valueOf(ship.type_key, 1);
       reclaimed += 1;
@@ -683,7 +686,7 @@ export class FactionService {
     }
     if (compensation > 0) await addBalance(q, 'character', charId, compensation, RECLAIM_COIN_CODE, { type: 'factionLeave', id: charId }, now);
     if (reclaimed) fx.push(charId, 'inventory', 'ships', 'fittings', 'wallet');
-    return { reclaimed, compensation };
+    return { reclaimed, compensation: compensation + insuranceRefund };
   }
 
   /** 退籍成为自由人（停靠时；30 天冷却） */

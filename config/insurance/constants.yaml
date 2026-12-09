@@ -1,0 +1,5 @@
+# 《经济与产业设计》9.5、《舰船装配与战斗设计》8.3。期限按秒，费率按船体基准价。
+termS: 7257600 # 12 周
+tiers:
+  standard: { premiumRate: 0.10, payoutRate: 0.60 }
+  advanced: { premiumRate: 0.25, payoutRate: 0.90 }

@@ -174,7 +174,7 @@ export function moveShips(sys: StarSystem, dt: number): void {
         // 进入范围：下一步激活星门（约 1.5 s 取整为 1 步）；停靠占 2 步（M1 工程决定 18）
         ship.vel = v3();
         ship.state = cmd.kind === 'jump' ? 'jumping' : 'docking';
-        ship.protection = null;
+        if (ship.protection?.kind !== 'ejection') ship.protection = null;
         dropAllLocks(sys, ship);
         stopTargetedModules(ship);
         const targetId = cmd.kind === 'jump' ? cmd.gate : cmd.station;

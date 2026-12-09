@@ -54,6 +54,8 @@ export async function whereIs(q: Queryable, charId: number): Promise<{ docked: n
  */
 export class AssetService {
   readonly queue = new KeyedQueue();
+  /** 打包后舰船编号不再存在，保单与资产变更在同一事务作废。 */
+  cancelInsurance: ((q: Queryable, shipId: number, at: number) => Promise<void>) | null = null;
 
   constructor(
     private readonly db: Db,
@@ -536,6 +538,7 @@ export class AssetService {
       const max = this.hpMax(s);
       const full = s.shield_hp >= max.shield - 1e-6 && s.armor_hp >= max.armor - 1e-6 && s.structure_hp >= max.structure - 1e-6;
       if (!full) bail('INVALID_INPUT', { reason: 'damaged' });
+      await this.cancelInsurance?.(q, shipId, this.now());
       await q.query(`delete from ship where id = $1`, [shipId]);
       const itemId = await this.putInto(q, charId, { type_key: s.type_key, packaged: true, bound: s.bound }, 1, { kind: 'hangar', stationId: here }, 'PACK', `ship:${shipId}`);
       return { itemId };

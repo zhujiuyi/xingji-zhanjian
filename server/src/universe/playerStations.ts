@@ -5,6 +5,7 @@ import { norm, sub } from '@xj/shared/math/vec3';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { StationDef, StarMap } from '@xj/shared/world/starMap';
 import { bail } from '../asset/assetService';
+import { deleteJumpClonesAt } from '../clones/repo';
 import { corpOf } from '../corp/index';
 import type { Queryable } from '../db/db';
 import { pilotedShip } from '../db/repos/shipRepo';
@@ -148,7 +149,7 @@ export class PlayerStationRegistry {
   /**
    * 空间站没了（被毁、自毁、拆除完成；建筑模块已销毁站内机库物品）：
    * 停在站里的舰船连同装配和货舱销毁（工程决定 12：残骸未实现，内部物品销毁，流水 DESTROY）；军团办公室和军团仓库物品销毁；
-   * 本站订单撤销（卖单托管物品销毁、买单余额退回）；本站作业取消（托管材料和蓝图销毁）；克隆基地改回出身势力新手空间站；
+   * 舰体保单作废；本站订单、作业和储存的跳跃克隆清理；克隆基地改回出身势力新手空间站；
    * 停靠在站里的在线角色在克隆基地醒来（没有舰船时补发「启程」）。
    */
   async onLost(structureId: number): Promise<void> {
@@ -156,7 +157,9 @@ export class PlayerStationRegistry {
     const now = this.game.now();
     const spawn = spawnLocator(this.game.map);
     const r = await this.game.db.tx(async (q) => {
-      const ships = await R.destroyDockedShips(q, stationId, structureId, now);
+      const ships = await R.destroyDockedShips(q, stationId, structureId, now, async (shipId) => {
+        await this.game.assets.cancelInsurance?.(q, shipId, now);
+      });
       await R.removeOffices(q, stationId, structureId, now);
       const orders = await R.closeOrdersAt(q, stationId, structureId, now);
       for (const o of orders) {
@@ -167,13 +170,15 @@ export class PlayerStationRegistry {
       const jobs = await R.cancelJobsAt(q, stationId, structureId, now);
       const clones = await R.cloneBasesAt(q, stationId);
       for (const c of clones) await R.setCloneBase(q, c.id, spawn(c.origin_faction as FactionKey).stationId, now);
-      return { ships, chars: [...ships, ...orders.map((o) => o.character_id), ...jobs, ...clones.map((c) => c.id)] };
+      const dormant = await deleteJumpClonesAt(q, stationId);
+      return { ships, dormant, chars: [...ships, ...orders.map((o) => o.character_id), ...jobs, ...clones.map((c) => c.id)] };
     });
     this.drop(stationId);
     for (const charId of new Set(r.chars)) {
       this.game.push(charId, ['inventory', 'ships', 'orders', 'industry', 'wallet']);
       if (r.ships.includes(charId)) this.game.notify(charId, 'urgent', '停靠的玩家空间站已被摧毁，站内的舰船和物品全部损失');
     }
+    for (const charId of new Set(r.dormant)) this.game.notify(charId, 'urgent', '储存跳跃克隆的空间站已消失，本站存放的躯体和植入体已经损失');
     for (const [charId, s] of this.game.sessions) {
       if (s.dockedStationId !== stationId) continue;
       await this.game.ensureFreeShip(charId);

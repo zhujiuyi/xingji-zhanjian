@@ -601,21 +601,21 @@
     passive: 0
     rig: 0
   attributes:
-    shieldHp: 100
+    shieldHp: 300
     shieldRechargeTime: 60
-    armorHp: 100
-    structureHp: 300
+    armorHp: 200
+    structureHp: 100
     energyMax: 10
     energyRegen: 1
-    maxSpeed: 200
+    maxSpeed: 1500
     mass: 32
     agility: 1
     alignTime: 1
-    warpSpeed: 8
+    warpSpeed: 10
     lockRange: 1000
     lockTimeBase: 1
     maxLocks: 1
-    signature: 5
+    signature: 25
     cpu: 0
     power: 0
     cargo: 0

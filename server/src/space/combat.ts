@@ -8,6 +8,7 @@ import {
 } from '@xj/shared/formulas/combat';
 import { fittedDamage } from '@xj/shared/formulas/fitting';
 import { scaleRepairParams } from '@xj/shared/formulas/military';
+import type { InsuredShipLossCause } from '@xj/shared/insurance/types';
 import { cross, dist, len, norm, sub } from '@xj/shared/math/vec3';
 import type { ModuleRuntime, PendingMissile, ShipEntity, StructureEntity } from './entity';
 import { isStructureWeapon, moduleAt, maxRangeOf, needsTarget, refreshFitted, TARGETED_UTILITY } from './modules';
@@ -259,6 +260,7 @@ export function dealDamage(
   damaged: Set<number>,
   missileOwnerId?: number | null,
 ): number {
+  if (dst.protection?.kind === 'ejection' && dst.protection.until > sys.time) return 0;
   const r = applyDamage(dst.hp, dst.fitted.resists, dmg);
   if (dst.damageFloor != null) {
     const maxDamage = Math.max(0, dst.hp.shield + dst.hp.armor + dst.hp.structure - dst.damageFloor);
@@ -289,13 +291,13 @@ export function dealDamage(
 }
 
 /** 记录舰船击毁的位置与残骸归属，由宿主在模拟步后结算。 */
-export function destroyShip(sys: StarSystem, ship: ShipEntity, killer: ShipEntity | null): void {
-  if (ship.destroyed) return;
+export function destroyShip(sys: StarSystem, ship: ShipEntity, killer: ShipEntity | null, lossCause?: InsuredShipLossCause): void {
+  if (ship.destroyed || (ship.protection?.kind === 'ejection' && ship.protection.until > sys.time)) return;
   ship.destroyed = true;
   sys.events.push({ kind: 'explode', id: ship.id });
   const wreck = wreckDeath(sys, ship, killer, DAMAGE_WINDOW_S);
   if (ship.threat) sys.threats.recordKill(sys, ship, killer, wreck);
-  else sys.kills.push({ shipId: ship.id, attackers: attackersOf(ship, sys.time), wreck });
+  else sys.kills.push({ shipId: ship.id, attackers: attackersOf(ship, sys.time), wreck, lossCause, combatTimerUntil: ship.combatTimerUntil });
   if (!ship.threat && ship.bounty > 0 && killer?.owner != null) {
     const owner = killer.owner;
     sys.wallets.set(owner, (sys.wallets.get(owner) ?? 0) + ship.bounty);

@@ -18,8 +18,7 @@ export const SERVICE_NAME: Record<string, string> = {
   insurance: '保险',
 };
 
-/** M2 能用的服务；保险（工程决定 3）、克隆保持灰色“后续版本”。 */
-export const M2_SERVICES = new Set(['fitting', 'repair', 'market', 'industry']);
+const ENABLED_SERVICES = new Set(['fitting', 'repair', 'market', 'industry', 'clone', 'insurance']);
 
 export interface ServiceButton {
   key: string;
@@ -32,7 +31,7 @@ export interface ServiceButton {
 /** 空间站类型的服务列表 → 竖栏按钮。 */
 export function stationServiceButtons(services: string[]): ServiceButton[] {
   return services.map((k) => {
-    const enabled = M2_SERVICES.has(k);
+    const enabled = ENABLED_SERVICES.has(k);
     return { key: k, label: SERVICE_NAME[k] ?? k, enabled, title: enabled ? '' : '后续版本' };
   });
 }
@@ -42,6 +41,7 @@ export type ServiceAction =
   | { kind: 'window'; window: 'fitting' }
   | { kind: 'window'; window: 'market' }
   | { kind: 'window'; window: 'industry'; intent: { tab: 'manufacture' } }
+  | { kind: 'panel'; panel: 'clone' | 'insurance' }
   | { kind: 'repair' }
   | { kind: 'none' };
 
@@ -50,7 +50,8 @@ export type ServiceAction =
  * 装配 = 打开装配窗口；维修 = 先报价再确认收费。
  */
 export function serviceAction(key: string): ServiceAction {
-  if (!M2_SERVICES.has(key)) return { kind: 'none' };
+  if (!ENABLED_SERVICES.has(key)) return { kind: 'none' };
+  if (key === 'clone' || key === 'insurance') return { kind: 'panel', panel: key };
   if (key === 'repair') return { kind: 'repair' };
   if (key === 'industry') return { kind: 'window', window: 'industry', intent: { tab: 'manufacture' } };
   return { kind: 'window', window: key as 'fitting' | 'market' };

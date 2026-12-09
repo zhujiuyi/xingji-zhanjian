@@ -145,7 +145,8 @@ export function StatusEffects() {
   const now = world.serverNow();
   const items: { text: string; color: string }[] = [];
   if (st.protection && st.protection.until > now) {
-    items.push({ text: `${st.protection.kind === 'arrival' ? '抵达保护' : '离站保护'} ${Math.ceil(st.protection.until - now)} s`, color: 'var(--info)' });
+    const label = { arrival: '抵达保护', undock: '离站保护', ejection: '逃生舱弹出保护' };
+    items.push({ text: `${label[st.protection.kind]} ${Math.ceil(st.protection.until - now)} s`, color: 'var(--info)' });
   }
   if (st.combatTimerUntil && st.combatTimerUntil > now) items.push({ text: `交战计时 ${Math.ceil(st.combatTimerUntil - now)} s`, color: 'var(--danger)' });
   if (!items.length) return null;

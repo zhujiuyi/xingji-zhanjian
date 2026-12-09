@@ -120,14 +120,6 @@ export function register(game: GameServer): void {
   game.events.on('daily', async () => {
     await svc.weeklySettleIfDue(game.now());
   });
-  // 逃生舱被毁才按 2.3 丢植入体（舰船被毁、逃生舱逃脱不受影响）
-  game.events.on('shipDestroyed', async (e) => {
-    const t = game.pack.ships[e.typeKey];
-    if (!t || !(t.mechanics ?? []).includes('escapePod')) return;
-    const r = await svc.implantDeathLoss(e.ownerId, e.systemId);
-    if (r && !('code' in r) && r.dropped.length) game.log(`角色 ${e.ownerId} 的植入体掉进残骸：${r.dropped.join('、')}（残骸放置待接入）`);
-  });
-
   game.registerHandler(
     MsgType.SkillsQuery,
     async (s) => {

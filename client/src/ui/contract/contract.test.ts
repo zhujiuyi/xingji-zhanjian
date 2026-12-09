@@ -163,14 +163,14 @@ describe('M2 任务 13：钱包', () => {
 });
 
 describe('M2 任务 13：停靠服务', () => {
-  it('station services enable market industry repair', async () => {
+  it('station services enable configured market, industry, repair, clone and insurance', async () => {
     const buttons = stationServiceButtons(['market', 'fitting', 'repair', 'clone', 'industry', 'insurance']);
-    expect(buttons.filter((b) => b.enabled).map((b) => b.label)).toEqual(['市场', '装配', '维修', '工业']);
-    expect(buttons.filter((b) => !b.enabled).map((b) => `${b.label}:${b.title}`)).toEqual(['克隆:后续版本', '保险:后续版本']);
+    expect(buttons.filter((b) => b.enabled).map((b) => b.label)).toEqual(['市场', '装配', '维修', '克隆', '工业', '保险']);
     expect(serviceAction('market')).toEqual({ kind: 'window', window: 'market' });
     expect(serviceAction('industry')).toEqual({ kind: 'window', window: 'industry', intent: { tab: 'manufacture' } });
     expect(serviceAction('repair')).toEqual({ kind: 'repair' });
-    expect(serviceAction('insurance')).toEqual({ kind: 'none' });
+    expect(serviceAction('insurance')).toEqual({ kind: 'panel', panel: 'insurance' });
+    expect(serviceAction('clone')).toEqual({ kind: 'panel', panel: 'clone' });
 
     // 维修：先报价；0 = 无需维修（不发 RepairShip）；> 0 弹确认“维修费 X 币”，确认后收费
     const fake = (cost: number, repair: { ok: boolean; code?: 'NOT_ENOUGH_MONEY'; params?: Record<string, unknown> } = { ok: true }) => {

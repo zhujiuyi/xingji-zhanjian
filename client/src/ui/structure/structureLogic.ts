@@ -453,19 +453,17 @@ const SERVICE_FN: Record<PlayerStationButton['key'], { label: string; fns: Struc
 
 /**
  * 玩家空间站服务竖栏（工程决定 13；与服务器 playerStations 的登记一致）：运行中才有服务，
- * 装配人人可用，维修、市场、工业（工程中心或精炼厂）按建筑功能，没有的灰色；克隆基地照 M2 灰色“后续版本”。
+ * 装配人人可用，维修、市场、工业（工程中心或精炼厂）、克隆按建筑功能，没有的灰色。
  * functions = null：站点信息未知（例如在玩家空间站里重新登录、又不是业主），按钮都可点，以服务器校验为准。
  */
 export function playerStationButtons(functions: readonly StructureFunction[] | null, state: StructureState | null): PlayerStationButton[] {
   return (Object.keys(SERVICE_FN) as PlayerStationButton['key'][]).map((key) => {
     const { label, fns } = SERVICE_FN[key];
     if (functions == null) {
-      const enabled = key !== 'clone';
-      return { key, label, enabled, title: enabled ? '站点信息未知，以服务器校验为准' : LATER };
+      return { key, label, enabled: true, title: '站点信息未知，以服务器校验为准' };
     }
     const has = fns.some((f) => functions.includes(f));
     if (!has) return { key, label, enabled: false, title: '本站没有这项服务' };
-    if (key === 'clone') return { key, label, enabled: false, title: LATER };
     if (state != null && state !== 'online') return { key, label, enabled: false, title: `${STRUCTURE_STATE_NAME[state]}：只保留停靠和存储` };
     return { key, label, enabled: true, title: '' };
   });
@@ -475,7 +473,7 @@ export function playerStationButtons(functions: readonly StructureFunction[] | n
 export const playerStationTypeKey = (typeKey: string, online: boolean): string => `player:${typeKey}:${online ? 'online' : 'off'}`;
 
 export function playerStationServices(functions: readonly StructureFunction[] | null, online: boolean): StationService[] {
-  if (functions == null) return ['fitting', 'repair', 'market', 'industry'];
+  if (functions == null) return ['fitting', 'repair', 'market', 'industry', 'clone'];
   if (!online) return [];
   const map: Partial<Record<StructureFunction, StationService>> = { repair: 'repair', clone: 'clone', market: 'market', engineering: 'industry', refinery: 'industry' };
   return ['fitting', ...new Set(functions.map((f) => map[f]).filter((x): x is StationService => !!x))];

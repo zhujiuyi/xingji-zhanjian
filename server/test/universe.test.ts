@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dist } from '@xj/shared/math/vec3';
 import { MsgType, type SystemEnterPayload, type WelcomePayload } from '@xj/shared/protocol/messages';
 import type { Db } from '../src/db/db';
 import { pilotedShip, shipById } from '../src/db/repos/shipRepo';
 import { balanceOf } from '../src/db/repos/walletRepo';
 import type { GameServer } from '../src/game';
-import { destroyShip } from '../src/space/combat';
+import { dealDamage, destroyShip } from '../src/space/combat';
 import { LINGER_FIRST } from '../src/universe/linger';
 import { makePlayer, map, startGame, stopGame, TestClient, tickN, tickUntil } from './gameHelpers';
 
@@ -77,8 +77,7 @@ describe('universe', () => {
   it('disconnected ship lingers then warps then disappears', async () => {
     const { c, shipId, loc } = await inSpace('宇宙丁');
     c.close();
-    await new Promise((r) => setTimeout(r, 50));
-    expect((await shipById(g!.db, shipId))?.space_state).toBe('lingering');
+    await vi.waitFor(async () => expect((await shipById(g!.db, shipId))?.space_state).toBe('lingering'), { timeout: 2_000 });
     const start = loc()!.ship.pos;
     await tickN(g!.game, LINGER_FIRST - 2);
     expect(dist(loc()!.ship.pos, start)).toBeLessThan(50_000); // 原地停留
@@ -115,19 +114,34 @@ describe('universe', () => {
     void shipId;
   });
 
-  it('destroyed ship wakes pilot at clone base', async () => {
+  it('destroyed ship ejects a protected capsule, and pod loss wakes the pilot at the clone base', async () => {
     const { c, shipId, loc, p } = await inSpace('宇宙庚');
-    // 第一次补发冷却未到（建角色时刚发过）：先把补发时间调回去，验证会补发新的启程
+    // 将新手舰的补发时间调回去，验证医疗复活后会补发启程。
     await g!.db.query(`update character set last_free_ship_at = 0 where id = $1`, [p.characterId]);
+    const before = c.frames.length;
     destroyShip(loc()!.sys, loc()!.ship, null);
     await tickN(g!.game, 1);
     expect(await shipById(g!.db, shipId)).toBeNull();
     const [items] = await g!.db.query<{ n: number }>(`select count(*)::int as n from item where location_type = 'fitted' and location_id = $1`, [shipId]);
     expect(items.n).toBe(0);
-    const enter = await c.waitFor((f) => f.type === MsgType.SystemEnter && (f.payload as SystemEnterPayload).dockedStationId === lifeng.stationIds[0], 3000, 3);
-    expect(enter).toBeDefined();
+    const capsule = (await c.waitFor(isSpaceEnter, 3000, before)).payload as SystemEnterPayload;
+    const pod = g!.game.universe.locate(capsule.shipId!)!;
+    expect(pod.ship.typeKey).toBe('escape_pod');
+    expect(pod.ship.protection).toMatchObject({ kind: 'ejection' });
+    expect((await c.request(MsgType.Stop)).type).toBe(MsgType.Ok);
+    await tickN(g!.game, 2);
+    expect(dealDamage(pod.sys, null, 0, pod.ship, { kin: 1000, therm: 0, exp: 0, cor: 0 }, new Set())).toBe(0);
+    await tickN(g!.game, 1);
+    expect(pod.ship.protection).toBeNull();
+    destroyShip(pod.sys, pod.ship, null);
+    await tickN(g!.game, 1);
+
+    await c.waitFor((f) => f.type === MsgType.SystemEnter && (f.payload as SystemEnterPayload).dockedStationId === lifeng.stationIds[0], 3000, before);
     const fresh = await pilotedShip(g!.db, p.characterId);
-    expect(fresh?.type_key).toBe('qicheng');
+    expect(fresh?.type_key).toBe('escape_pod');
     expect(fresh?.station_id).toBe(lifeng.stationIds[0]);
+    const spare = await g!.db.query('select id from ship where owner_character_id=$1 and station_id=$2 and type_key=$3 and pilot_character_id is null',
+      [p.characterId, lifeng.stationIds[0], 'qicheng']);
+    expect(spare).toHaveLength(1);
   });
 });

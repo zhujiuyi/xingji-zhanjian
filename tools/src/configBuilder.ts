@@ -37,6 +37,7 @@ import { readAnomalyConfig } from './config/anomaly';
 import { readWorldEventConfig } from './config/worldEvents';
 import { readRaidConfig } from './config/raid';
 import { readWreckConfig } from './config/wreck';
+import { readCloneConfig, readInsuranceConfig } from './config/medical';
 
 /** 物品体积（《经济与产业设计》7.1）：小 / 中型模块 5 / 10 m³，通用模块规格没写，取 5 m³；打包舰船按舰级。 */
 export const MODULE_VOLUME = { S: 5, M: 10, U: 5, L: 25, XL: 1_000, XXL: 10_000 } as const;
@@ -536,6 +537,8 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   const worldEvent = readWorldEventConfig(configDir, { npcs, items }, opts.assetDir);
   const raid = readRaidConfig(configDir, { npcs, items, ships });
   const wreck = readWreckConfig(configDir, { items }, opts.assetDir);
+  const insurance = readInsuranceConfig(configDir);
+  const clones = readCloneConfig(configDir, { ships });
 
   // —— NPC 商人表（工程决定 15）：经营方向由类别决定（矿石只收购，其余可买可卖；蓝图只挂卖档由任务 7 处理）——
   const npcMarket: Record<string, NpcMarketEntry> = {};
@@ -618,6 +621,8 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     worldEvent,
     raid,
     wreck,
+    insurance,
+    clones,
     items,
     stations,
     names,
