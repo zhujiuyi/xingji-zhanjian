@@ -177,6 +177,11 @@ export async function currentLocationOf(q: Queryable, charId: number): Promise<{
 // —— NPC 商人（任务 7）——
 
 /** 全部 NPC 订单（character_id 为空、open）。 */
+/** 改 NPC 订单的价格（M6 任务 17：按物资库短缺率改价；不动数量和挂单时间） */
+export async function setNpcOrderPrice(q: Queryable, orderId: number, price: number): Promise<void> {
+  await q.query(`update market_order set price = $2 where id = $1 and character_id is null`, [orderId, price]);
+}
+
 export async function npcOrders(q: Queryable, regionId?: number): Promise<OrderRow[]> {
   return q.query<OrderRow>(
     `select * from market_order where character_id is null and state = 'open' and ($1::int is null or region_id = $1) order by id`,

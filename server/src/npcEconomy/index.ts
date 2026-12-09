@@ -1,6 +1,7 @@
 import type { PriceIndexQueryRequest, ProcurementQueryRequest } from '@xj/shared/npcEconomy/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { GameServer, Reply } from '../game';
+import { marketOf } from '../market/index';
 import { npcArmyOf } from '../npcArmy/index';
 import { contractsIn } from './depotRepo';
 import { NpcEconomyService } from './economyService';
@@ -68,6 +69,6 @@ export function register(game: GameServer): void {
     await svc.ensureInitialized();
   });
   game.scheduler.every('npcEconomyHourly', ECONOMY_SCAN_MS, async () => {
-    await svc.settle(game.now());
+    if ((await svc.settle(game.now())) > 0) await marketOf(game).npc.reprice((regionId, typeKey) => svc.priceMultOf(regionId, typeKey));
   });
 }

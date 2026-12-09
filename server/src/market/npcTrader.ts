@@ -2,7 +2,7 @@ import type { EconomyConstants } from '@xj/shared/config/types';
 import { PRICE_SCALE } from '@xj/shared/formulas/economy';
 import type { GameServer } from '../game';
 import type { KeyedQueue } from '../util/keyedQueue';
-import { addOrderQty, createNpcItemsBulk, escrowItems, insertOrdersBulk, npcOrders, supplyIntoItem, type NewOrder } from './orderRepo';
+import { addOrderQty, createNpcItemsBulk, escrowItems, insertOrdersBulk, npcOrders, setNpcOrderPrice, supplyIntoItem, type NewOrder } from './orderRepo';
 import { isCoreHubRegion, tradeHubs } from './regions';
 
 /** NPC 档位：0～2 = 卖档（价格从低到高），3～5 = 买档（价格从高到低）。 */
@@ -113,6 +113,31 @@ export class NpcTrader {
       await createNpcItemsBulk(q, items, now);
     });
     return list.length;
+  }
+
+  /**
+   * 按短缺率改价（M6 任务 17 的接入点，《经济与产业设计》5.6：常态价 P = B × k × (1 + 0.6 × s)）：每个商行星域的 NPC 订单价格 =
+   * 档位计划价 × mult(星域, 物品)；蓝图原件不改。返回改了价的订单数。由 NPC 经济每小时结算后调用。
+   */
+  async reprice(mult: (regionId: number, typeKey: string) => number): Promise<number> {
+    let n = 0;
+    for (const [regionId] of tradeHubs(this.game.map, this.game.pack)) {
+      n += await this.queue.run(regionId, () =>
+        this.game.db.tx(async (q) => {
+          let c = 0;
+          for (const o of await npcOrders(q, regionId)) {
+            const plan = this.planOf(o.type_key).find((t) => t.tier === o.npc_tier);
+            if (!plan || this.game.pack.items[o.type_key]?.category === 'blueprint') continue;
+            const price = Math.max(1, Math.round(plan.price * mult(regionId, o.type_key)));
+            if (price === Number(o.price)) continue;
+            await setNpcOrderPrice(q, o.id, price);
+            c++;
+          }
+          return c;
+        }),
+      );
+    }
+    return n;
   }
 
   /** 回补（每 15 分钟）：orders = 补过的订单数，created = 卖档新生成的物品件数。 */
