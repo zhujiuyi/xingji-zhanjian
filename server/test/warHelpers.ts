@@ -2,11 +2,13 @@ import { playerFactionKey, type PolityKey } from '@xj/shared/nation/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import type { PlanetDef, StarMap } from '@xj/shared/world/starMap';
 import { createItem } from '../src/db/repos/itemRepo';
+import { addBalance } from '../src/db/repos/walletRepo';
 import type { GameServer } from '../src/game';
 import { nationOf } from '../src/nation/index';
 import { structuresOf } from '../src/structure/index';
 import { controlOf } from '../src/territory/index';
 import { gmRankSet } from '../src/tools/gmTerritory';
+import { gmDeclareReady } from '../src/tools/gmWar';
 import { baronCorp, type BaronCorp } from './territoryHelpers';
 
 /**
@@ -55,8 +57,8 @@ export interface NationFixture {
   core: number;
 }
 
-/** 一键建国：男爵军团的座舰（运输舰）停到无主星球设施位旁，部署势力核心，推进到部署完成 */
-export async function foundNation(game: GameServer, advance: (ms: number) => void, o: { name?: string; pool?: number } = {}): Promise<NationFixture> {
+/** 男爵军团 + 无主星球已清守卫，座舰停在设施位旁并开始部署势力核心（72 小时读条，没有推进时钟） */
+export async function deployFactionCore(game: GameServer, o: { name?: string; pool?: number } = {}): Promise<{ corp: BaronCorp; planet: PlanetDef; core: number; endsAt: number }> {
   const corp = await baronCorp(game, { rank: 3, pool: o.pool, name: o.name });
   const planet = nextUnownedPlanet(game);
   await clearGuards(game, planet.id);
@@ -72,8 +74,14 @@ export async function foundNation(game: GameServer, advance: (ms: number) => voi
   ]);
   const kit = await createItem(game.db, { typeKey: game.pack.structureTypes[game.pack.nation.coreStructureType].kitItem, quantity: 1, ownerId: corp.leader, locationType: 'cargo', locationId: Number(ship.id) }, 'GM');
   const r = okOf(await S.deploy(corp.leader, { itemId: Number(kit.id), planetId: planet.id, moonIndex: null, slot: 0 }));
-  const core = r.structure!.id;
-  advance(Math.max(0, (r.structure!.deployEndsAt ?? game.now()) - game.now()) + 1_000);
+  return { corp, planet, core: r.structure!.id, endsAt: r.structure!.deployEndsAt ?? game.now() };
+}
+
+/** 一键建国：deployFactionCore，再推进到部署完成 */
+export async function foundNation(game: GameServer, advance: (ms: number) => void, o: { name?: string; pool?: number } = {}): Promise<NationFixture> {
+  const { corp, planet, core, endsAt } = await deployFactionCore(game, o);
+  const S = structuresOf(game);
+  advance(Math.max(0, endsAt - game.now()) + 1_000);
   await S.settleDue(game.now());
   const N = nationOf(game);
   await N.service.idle();
@@ -108,4 +116,19 @@ export async function addPlanets(game: GameServer, key: PolityKey, n: number, fi
   );
   ctl.publish(ups);
   return ps;
+}
+
+/** 一键建玩家势力并分封：建国 + 一个男爵附庸军团 + 一颗新星球封给它。返回势力、附庸和那颗星球 */
+export async function nationWithVassalFief(game: GameServer, advance: (ms: number) => void): Promise<{ nation: NationFixture; vassal: BaronCorp; planet: PlanetDef }> {
+  const nation = await foundNation(game, advance);
+  const vassal = await joinVassal(game, nation, { rank: 3 });
+  const [planet] = await addPlanets(game, nation.key, 1);
+  okOf(await nationOf(game).org.action(nation.corp.leader, { action: 'enfeoff', kind: 'planet', targetId: planet.id, corpId: vassal.corpId }));
+  return { nation, vassal, planet };
+}
+
+/** 两方进入交战：玩家势力对目标宣战并立即开战（金库先补足准备金；跳过成立时长和准备期）。返回战争编号 */
+export async function startWar(game: GameServer, nation: NationFixture, target: PolityKey): Promise<number> {
+  await game.db.tx((q) => addBalance(q, 'playerFaction', nation.id, 20_000_000, 'F10', undefined, game.now()));
+  return okOf(await gmDeclareReady(game, nation.key, target));
 }
