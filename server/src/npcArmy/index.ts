@@ -40,7 +40,7 @@ export function register(game: GameServer): void {
   game.onBoot('npcArmyInit', async () => {
     await svc.ensureInitialized();
   });
-  game.scheduler.every('npcReplenish', REPLENISH_SCAN_MS, async () => {
+  game.scheduler.every('npcArmyReplenish', REPLENISH_SCAN_MS, async () => {
     await svc.replenish();
   });
 }

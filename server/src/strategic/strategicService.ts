@@ -29,9 +29,12 @@ import {
 } from '../military/fleetRepo';
 import type { FleetService } from '../military/fleetService';
 import { controlOf } from '../territory/control';
+import { NPC_FLEET_OWNER_BASE } from '@xj/shared/military/types';
 import { StrategicPolity } from './polity';
 
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
+/** NPC 势力军队的舰队所有者（编码 −(10 亿 + 势力代码)） */
+const isNpcArmyOwner = (ownerId: number): boolean => ownerId <= -NPC_FLEET_OWNER_BASE;
 const KINDS: StrategicOrderKind[] = ['move', 'attack', 'siege', 'garrison', 'patrol', 'escort', 'follow', 'retreat', 'scout'];
 /** 到达后作为“常驻指令”留在队首的指令（队列里只剩它时）。 */
 const STANDING: StrategicOrderKind[] = ['garrison', 'patrol', 'follow', 'escort', 'scout', 'siege'];
@@ -436,6 +439,8 @@ export class StrategicService {
   isHostile(a: FleetRow, b: FleetRow): boolean {
     if (a.owner_id === b.owner_id) return false;
     if (this.attackTarget.get(a.id) === b.id) return true;
+    // NPC 势力军队（M6 任务 16）只和交战对象互为敌对：星系进攻不会把在场的 NPC 势力舰队卷进来
+    if (isNpcArmyOwner(a.owner_id) || isNpcArmyOwner(b.owner_id)) return this.polity.atWar(a.owner_id, b.owner_id, b.system_id);
     const sysAttack = this.attackedSystem.get(a.id);
     if (sysAttack === b.system_id && this.game.map.systems[b.system_id]?.band !== 'high') return true;
     return this.polity.atWar(a.owner_id, b.owner_id, b.system_id);
@@ -446,7 +451,7 @@ export class StrategicService {
    * （只有 PvE 目标或交战对象时才能打；星系进攻会把在场的舰队都当成目标）。
    */
   private async checkDelegatedAttack(q: Queryable, f: FleetRow, o: StrategicOrder): Promise<void> {
-    const targets = o.targetFleetId != null ? [await fleetById(q, o.targetFleetId)] : (await fleetsInSystem(q, o.systemId!)).filter((x) => x.owner_id !== f.owner_id);
+    const targets = o.targetFleetId != null ? [await fleetById(q, o.targetFleetId)] : (await fleetsInSystem(q, o.systemId!)).filter((x) => x.owner_id !== f.owner_id && !isNpcArmyOwner(x.owner_id));
     await this.polity.ensure([f.owner_id, ...targets.map((t) => t?.owner_id ?? 0)]);
     for (const t of targets) if (!t || !this.polity.atWar(f.owner_id, t.owner_id, t.system_id)) bail('NO_PERMISSION', { reason: 'notAtWar' });
   }
