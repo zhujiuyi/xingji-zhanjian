@@ -67,6 +67,8 @@ export class StrategyAiService {
   };
   private round = 0;
   private graph: Map<number, number[]> | null = null;
+  /** 讨伐预警（势力战争页签）：战争 → 正在集结 / 行军的讨伐舰队 */
+  readonly warnings = new Map<number, { fleetId: number; musterSystemId: number; targetPlanetId: number; etaAt: number }[]>();
 
   constructor(private readonly game: GameServer) {}
 
@@ -322,6 +324,7 @@ export class StrategyAiService {
       });
     });
     await strategicOf(this.game).setOrders(owner, { fleetIds, order: { kind: 'attack', systemId: target.systemId, arriveAt: etaAt } });
+    this.warnings.set(warId, [...(this.warnings.get(warId) ?? []).filter((x) => x.etaAt > now), ...fleetIds.map((fleetId) => ({ fleetId, musterSystemId: muster, targetPlanetId, etaAt }))]);
     await warOf(this.game).recordPunitive(warId, 'sent');
     // 征召（4.9）：讨伐时向本势力的玩家封臣发征召令，集结在同一星系
     await warOf(this.game).conscription.issue({ issuer: f, reason: 'punitive', musterSystemId: muster, fullWar: w.full_war });
@@ -471,6 +474,19 @@ export class StrategyAiService {
       }
     }
     await this.game.db.tx((q) => R.updateState(q, f, { last_major_at: now }, now));
+  }
+
+  /** 开服：从 AI 日志恢复还没到达的讨伐预警 */
+  async loadWarnings(now: number = this.game.now()): Promise<void> {
+    for (const f of FACTIONS) {
+      for (const l of await R.logsOf(this.game.db, f, { kind: 'punitive', since: now - 2 * DAY_MS, limit: 50 })) {
+        const d = l.data as { warId?: number; muster?: number; targetPlanetId?: number; etaAt?: number };
+        if (d.warId == null || d.etaAt == null || d.etaAt <= now) continue;
+        const list = this.warnings.get(d.warId) ?? [];
+        list.push({ fleetId: 0, musterSystemId: d.muster ?? 0, targetPlanetId: d.targetPlanetId ?? 0, etaAt: d.etaAt });
+        this.warnings.set(d.warId, list);
+      }
+    }
   }
 
   /** 调度：四个势力错开，各自到期跑战略轮和重大决策 */

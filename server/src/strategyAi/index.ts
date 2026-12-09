@@ -1,4 +1,5 @@
 import type { GameServer } from '../game';
+import { warOf } from '../war/index';
 import { StrategyAiService } from './aiService';
 
 export { StrategyAiService, type AiCandidate, type PunitiveDispatch } from './aiService';
@@ -43,7 +44,10 @@ export function register(game: GameServer): void {
   game.events.on('controlChanged', (e) => track(service.onControlChanged(e)));
   game.onBoot('strategyAiInit', async () => {
     await service.ensureStates();
+    await service.loadWarnings();
   });
+  // 势力战争页签的讨伐预警
+  warOf(game).diplomacy.viewHooks.punitiveWarnings = (warId) => (service.warnings.get(warId) ?? []).filter((x) => x.etaAt > game.now());
   game.scheduler.every('strategyAiTick', AI_SCAN_MS, async (at) => {
     await service.tick(at);
   });
