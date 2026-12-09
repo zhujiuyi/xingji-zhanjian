@@ -305,8 +305,9 @@ export interface JobRowView {
   canCancel: boolean;
 }
 
-/** 进行中的作业数（制造线已用）。 */
+/** 同一类作业中占用产线的数量。 */
 export const linesUsed = (jobs: readonly JobView[]): number => jobs.filter((j) => j.status === 'active').length;
+export const isScienceJob = (job: Pick<JobView, 'activity'>): boolean => job.activity != null && job.activity !== 'manufacture';
 
 /** 时长显示：`1天 02:03:04` / `2:03:04` / `3:04`。 */
 export function fmtDuration(s: number): string {
@@ -425,6 +426,7 @@ export function industryErrorText(pack: Pick<ConfigPack, 'names'>, code: ErrorCo
     if (p.reason === 'needShipyard') return '这个产品要在有船坞的玩家空间站制造';
     if (p.reason === 'locked') return '蓝图正在作业中';
     if (p.reason === 'lines') return `制造线已满（${p.lines} 条）`;
+    if (p.reason === 'researchLines') return `科研线已满（${p.lines} 条）`;
     if (p.field === 'runs') return p.max != null ? `批数超出上限（最多 ${p.max}）` : '批数不合法';
     if (p.reason === 'materials') {
       const miss = (p.missing ?? {}) as Record<string, number>;

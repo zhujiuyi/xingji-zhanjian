@@ -278,6 +278,8 @@ export interface BlueprintView {
 export interface IndustryListView {
   /** 制造线上限 */
   lines: number;
+  /** 研究、复制、发明共用的科研线上限。 */
+  researchLines?: number;
   jobs: JobView[];
   blueprints: BlueprintView[];
   /** 蓝图所在玩家空间站的科研开工参数。 */

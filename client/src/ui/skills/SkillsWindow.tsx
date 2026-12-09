@@ -14,6 +14,12 @@ import './skills.css';
 
 const pack = loadConfigPack();
 const fmt = (n: number) => Math.round(n).toLocaleString('zh-CN');
+const RESEARCH_EFFECT_NAME: Record<string, string> = {
+  'research.lines': '同时科研线',
+  'research.time': '蓝图研究时间',
+  'research.meSpeed': '材料效率研究速度',
+  'research.copyTime': '蓝图复制时间',
+};
 const fmtEta = (t: number | null) => {
   if (t == null) return '—';
   const s = Math.max(0, Math.round((t - Date.now()) / 1000));
@@ -104,7 +110,7 @@ export function SkillsWindow() {
                 const nt = s ? nextTarget(s.level, queue, d.key) : null;
                 const b = book(d.key);
                 return (
-                  <tr key={d.key} title={d.effects.map((e) => `${e.stat}${e.when ? `（${e.when}）` : ''} 每级 ${e.value > 0 ? '+' : ''}${e.value}${e.op === 'pct' ? '%' : ''}`).join('\n')}>
+                  <tr key={d.key} title={d.effects.map((e) => `${RESEARCH_EFFECT_NAME[e.stat] ?? e.stat}${e.when ? `（${e.when}）` : ''} 每级 ${e.value > 0 ? '+' : ''}${e.value}${e.op === 'pct' ? '%' : ''}`).join('\n')}>
                     <td>
                       {d.name}
                       {d.prerequisites.length > 0 && <div className="dim">前置：{d.prerequisites.map((p) => `${pack.skills[p.skill]?.name ?? p.skill} ${p.level}`).join('、')}</div>}

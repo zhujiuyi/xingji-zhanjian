@@ -25,17 +25,15 @@ import type { BlueprintRow, JobRow } from './blueprintRepo';
  * 科研作业的参数（M4 任务 11）：研究（原件，每次 +1 级，最高 10）、复制（原件，次数不超过品类上限）、发明（标准型 / 改进型拷贝 + 研究数据 + 精密仪器 + 可选推演芯片）。
  * 返回作业的批数、要托管的材料、时间（秒）和作业的“产品”（发明为目标产品）。
  */
-export async function scienceJob(
+export function scienceJob(
   game: GameServer,
-  q: Queryable,
-  charId: number,
   activity: ScienceActivity,
   product: string,
   recipe: RecipeDef,
   bp: BlueprintRow,
   p: { runs: number; decryptor?: string },
-): Promise<{ runs: number; materials: Record<string, number>; timeS: number; out: string }> {
-  const levels = { research: activity === 'invention' ? 0 : await skillsOf(game).levelOf(charId, 'research', q) };
+  levels: Record<string, number>,
+): { runs: number; materials: Record<string, number>; timeS: number; out: string } {
   if (activity === 'researchME' || activity === 'researchTE') {
     if (!bp.is_original) bail('INVALID_INPUT', { reason: 'copyCannotResearch' });
     const cur = activity === 'researchME' ? bp.material_level : bp.time_level;

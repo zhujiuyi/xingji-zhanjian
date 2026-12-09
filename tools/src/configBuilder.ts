@@ -43,6 +43,7 @@ import { readWreckConfig } from './config/wreck';
 import { readSecurityConfig } from './config/security';
 import { readCloneConfig, readInsuranceConfig } from './config/medical';
 import { readFusionConfig } from './config/fusion';
+import { readItemDescriptions } from './config/itemInfo';
 
 /** 物品体积（《经济与产业设计》7.1）：小 / 中型模块 5 / 10 m³，通用模块规格没写，取 5 m³；打包舰船按舰级。 */
 export const MODULE_VOLUME = { S: 5, M: 10, U: 5, L: 25, XL: 1_000, XXL: 10_000 } as const;
@@ -631,6 +632,7 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   const { nation, war, siege, supply, commanderFate, notify } = readNationWarConfig(configDir, { items, ships, recipes, npcMarket, structureTypes, structure, defenseDev, planetDev, explorationSites });
   // NPC 军队、战略 AI、NPC 经济大类（M6 任务 3，tools/src/config/npcWorld.ts）
   const { npcArmy, strategyAi, npcEconomy } = readNpcWorldConfig(configDir, { ships, modules, items });
+  const itemDescriptions = readItemDescriptions(configDir, items);
   const body = {
     ships,
     modules,
@@ -686,6 +688,7 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     npcArmy,
     strategyAi,
     npcEconomy,
+    ...(itemDescriptions ? { itemDescriptions } : {}),
   };
   const version = createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 8);
   return { pack: { version, ...body }, starMap };

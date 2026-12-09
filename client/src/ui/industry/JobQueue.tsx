@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import type { IndustryListView, JobView } from '@xj/shared/econ/types';
+import { researchLines } from '@xj/shared/formulas/science';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import { conn } from '../../game/actions';
 import { useUi } from '../../state/store';
 import { ConfirmDialog, ItemIcon } from '../inventory/widgets';
-import { industryErrorText, jobRow, linesUsed, serverNowMs, sortJobs } from './industryState';
+import { industryErrorText, isScienceJob, jobRow, linesUsed, serverNowMs, sortJobs } from './industryState';
+import { SCIENCE_NAME } from './scienceState';
 
 const pack = loadConfigPack();
 const map = loadStarMap();
@@ -25,12 +27,13 @@ function useNow(): number {
  * 任务队列（生产页左侧 55%）：上方“制造线 已用 / 上限”；每行 产品、批数、地点、剩余时间进度条、取消按钮。
  * 进行中的在前；7 天内结束的作业灰色列在后面。到期后最多 10 秒由服务器交付，期间显示“交付中”。
  */
-export function JobQueue(props: { data: IndustryListView | null; error: string | null }) {
+export function JobQueue({ data, error, science = false }: { data: IndustryListView | null; error: string | null; science?: boolean }) {
   const now = useNow();
+  const levels = useUi((s) => s.skillLevels);
   const [cancel, setCancel] = useState<JobView | null>(null);
-  const jobs = useMemo(() => sortJobs(props.data?.jobs ?? []), [props.data]);
+  const jobs = useMemo(() => sortJobs((data?.jobs ?? []).filter((job) => isScienceJob(job) === science)), [data, science]);
   const used = linesUsed(jobs);
-  const max = props.data?.lines ?? 0;
+  const max = science ? data?.researchLines ?? researchLines(pack, levels) : data?.lines ?? 0;
 
   const doCancel = async (job: JobView) => {
     const r = await conn.request(MsgType.IndustryCancel, { jobId: job.id });
@@ -42,17 +45,17 @@ export function JobQueue(props: { data: IndustryListView | null; error: string |
     <div className="ind-col">
       <div className="ind-head">
         <span>任务队列</span>
-        <span className={`ind-lines${props.data && used >= max ? ' full' : ''}`}>
-          制造线 {props.data ? `${used} / ${max}` : '—'}
+        <span className={`ind-lines${data && used >= max ? ' full' : ''}`}>
+          {science ? '科研线' : '制造线'} {data ? `${used} / ${max}` : '—'}
         </span>
       </div>
       <div className="ind-scroll">
-        {props.error ? (
-          <div className="ind-msg">{props.error}</div>
-        ) : !props.data ? (
+        {error ? (
+          <div className="ind-msg">{error}</div>
+        ) : !data ? (
           <div className="ind-msg">读取中…</div>
         ) : !jobs.length ? (
-          <div className="ind-msg">没有生产任务。在右侧选择蓝图开工。</div>
+          <div className="ind-msg">{science ? '没有科研任务' : '没有生产任务'}</div>
         ) : (
           jobs.map((j) => {
             const row = jobRow(pack, map, j, now);
@@ -62,7 +65,7 @@ export function JobQueue(props: { data: IndustryListView | null; error: string |
                 <div className="info">
                   <div className="line1">
                     <span className="nm">{row.productName}</span>
-                    <span className="sub">× {j.runs} 批</span>
+                    <span className="sub">{j.activity && j.activity !== 'manufacture' ? SCIENCE_NAME[j.activity] : `× ${j.runs} 批`}</span>
                     <span className="loc" title={row.stationName}>
                       {row.stationName}
                     </span>
@@ -86,7 +89,7 @@ export function JobQueue(props: { data: IndustryListView | null; error: string |
       </div>
       {cancel && (
         <ConfirmDialog
-          title="取消生产任务"
+          title={science ? '取消科研任务' : '取消生产任务'}
           text={
             <>
               取消 {pack.names[cancel.product] ?? cancel.product} × {cancel.runs} 批？材料和蓝图退回开工空间站机库，设施费 {cancel.fee.toLocaleString()} 币不退。

@@ -29,6 +29,7 @@ const TABS: { key: Tab; label: string; later?: boolean }[] = [
 /** 工业数据（IndustryQuery = 340）：打开窗口和收到 DataChanged {industry} 时重新拉取。 */
 function useIndustryList(): { data: IndustryListView | null; error: string | null; reload: () => void } {
   const ver = useUi((s) => s.dataVersion.industry);
+  const researchLevel = useUi((s) => s.skillLevels.research);
   const [data, setData] = useState<IndustryListView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
@@ -42,7 +43,7 @@ function useIndustryList(): { data: IndustryListView | null; error: string | nul
         setError(null);
       } else setError(industryErrorText(pack, r.code, r.params));
     });
-  }, [ver, nonce]);
+  }, [ver, nonce, researchLevel]);
   return { data, error, reload: () => setNonce((n) => n + 1) };
 }
 
@@ -99,7 +100,7 @@ export function IndustryWindow() {
         ) : tab === 'research' || tab === 'invention' ? (
           <div className="ind-main">
             <div className="ind-left">
-              <JobQueue data={list.data} error={list.error} />
+              <JobQueue data={list.data} error={list.error} science />
             </div>
             <div className="ind-right">
               <SciencePanel key={tab} mode={tab} data={list.data} onStarted={list.reload} />

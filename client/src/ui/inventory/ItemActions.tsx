@@ -82,7 +82,7 @@ export async function fitToCurrentShip(item: ItemView): Promise<void> {
 type Dialog =
   | { kind: 'qty'; title: string; max: number; initial?: number; okText: string; onOk: (n: number) => void }
   | { kind: 'confirm'; title: string; text: ReactNode; okText: string; onOk: () => void; onCancel?: () => void }
-  | { kind: 'info'; typeKey: string; skin?: string | null; extra?: [string, ReactNode][] }
+  | ({ kind: 'info' } & Omit<React.ComponentProps<typeof InfoDialog>, 'onClose'>)
   /** M5：建筑套件部署（选星球、设施位、读条） */
   | { kind: 'deploy'; item: ItemView };
 
@@ -248,6 +248,7 @@ export function useItemActions() {
           setDialog({
             kind: 'info',
             typeKey: item.typeKey,
+            instance: { ownerName: useUi.getState().characterName, createdAt: item.createdAt, bound: item.bound },
             extra: [
               ['数量', item.quantity.toLocaleString()],
               ['总体积', `${(item.quantity * item.unitVolume).toLocaleString()} m³`],
@@ -325,6 +326,8 @@ export function useItemActions() {
             kind: 'info',
             typeKey: ship.typeKey,
             skin: ship.skin,
+            title: ship.name ?? undefined,
+            instance: { ownerName: useUi.getState().characterName, createdAt: ship.createdAt, mounted: ship.mounted ?? [] },
             extra: [
               ['外观', factionName(ship.skin)],
               ['当前血量', `${Math.round(ship.hp.shield)} / ${Math.round(ship.hp.armor)} / ${Math.round(ship.hp.structure)}`],
@@ -356,7 +359,7 @@ export function useItemActions() {
         />
       )}
       {dialog?.kind === 'deploy' && <DeployDialog item={dialog.item} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'info' && <InfoDialog typeKey={dialog.typeKey} skin={dialog.skin} extra={dialog.extra} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'info' && <InfoDialog {...dialog} onClose={() => setDialog(null)} />}
     </>
   );
 

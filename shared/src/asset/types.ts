@@ -19,6 +19,14 @@ export interface ItemView {
   /** 单件体积 m³ */
   unitVolume: number;
   location: LocationRef;
+  /** 当前物品堆的建立时刻（UTC 毫秒）。 */
+  createdAt?: number;
+}
+
+export interface ShipMountedItemView {
+  slot: string;
+  index: number;
+  typeKey: string;
 }
 
 export interface ShipView {
@@ -30,6 +38,9 @@ export interface ShipView {
   active: boolean;
   hp: LayerHp;
   hpMax: LayerHp;
+  /** 当前舰船的组装时刻（UTC 毫秒）及装配。 */
+  createdAt?: number;
+  mounted?: ShipMountedItemView[];
 }
 
 export interface InventoryView {

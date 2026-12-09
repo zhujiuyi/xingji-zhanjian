@@ -97,6 +97,21 @@ describe('仓库与物品菜单', () => {
     expect(ore.some((x) => x.key === 'refine')).toBe(true);
     expect(modifierText({ attr: 'shieldHp', op: 'pct', value: 5, perLevel: true })).toBe('护盾 +5%（每级技能）');
   });
+
+  it('shows description, ownership, history and actual fitting where there is data', () => {
+    const sections = itemInfoSections('long_ji', pack, {
+      ownerName: '试飞员', createdAt: Date.UTC(2026, 11, 9), mounted: [{ slot: 'weapon', index: 0, typeKey: 'rapid_gun_s' }],
+    });
+    expect(sections.find((section) => section.key === 'description')?.rows[0][1]).toContain('标准巡洋舰');
+    expect(sections.find((section) => section.key === 'fit')?.rows).toContainEqual(['武器槽 1', pack.names.rapid_gun_s]);
+    expect(sections.find((section) => section.key === 'ownership')?.rows).toContainEqual(['持有者', '试飞员']);
+    expect(sections.find((section) => section.key === 'history')?.rows.map(([name]) => name)).toContain('舰船组装');
+    const fusion = itemInfoSections('fusion_chenjia', pack).find((section) => section.key === 'history');
+    expect(fusion?.rows).toContainEqual(['融合来源', pack.names.zhenyue]);
+    const plain = itemInfoSections('grey_iron', pack);
+    expect(plain.some((section) => ['description', 'ownership', 'history'].includes(section.key))).toBe(false);
+    expect(plain.every((section) => section.rows.length > 0)).toBe(true);
+  });
 });
 
 describe('窗口与镜头', () => {

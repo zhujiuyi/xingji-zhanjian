@@ -100,10 +100,10 @@ describe('asset service', () => {
     const { shipId } = ok(await assets.assemble(charId, pk));
     const h = await inv(assets, charId, hangar);
     const s = h.ships.find((x) => x.id === shipId)!;
-    expect(s).toMatchObject({ typeKey: 'long_ji', active: false, skin: 'xuanqiong' });
+    expect(s).toMatchObject({ typeKey: 'long_ji', active: false, skin: 'xuanqiong', createdAt: expect.any(Number), mounted: [] });
     expect(s.hp.armor).toBeCloseTo(s.hpMax.armor, 6);
     expect(s.hp.structure).toBeCloseTo(s.hpMax.structure, 6);
-    expect(h.items.find((i) => i.id === pk)?.quantity).toBe(1);
+    expect(h.items.find((i) => i.id === pk)).toMatchObject({ quantity: 1, createdAt: expect.any(Number) });
   });
 
   it('cannot touch items in another station', async () => {

@@ -1,4 +1,5 @@
 import type { ConfigPack, RecipeDef, ShipClassKey } from '../config/types';
+import { skillEffectValue } from './skills';
 
 export const SCIENCE_ACTIVITIES = ['researchME', 'researchTE', 'copy', 'invention'] as const;
 export type ScienceActivity = (typeof SCIENCE_ACTIVITIES)[number];
@@ -23,13 +24,19 @@ const gradeOf = (pack: InventionPack, product: string) => pack.modules[product]?
 const researchSpeed = (levels: Levels): number => 1 - 0.05 * (levels.research ?? 0);
 const SHIP_CLASS_FACTOR: Partial<Record<ShipClassKey, number>> = { frigate: 1, destroyer: 2, cruiser: 3, battlecruiser: 5, battleship: 8 };
 
+/** 基础一条科研线，研究学每级加一条，上限六条。 */
+export function researchLines(pack: Pick<ConfigPack, 'skills'>, levels: Levels): number {
+  return Math.max(1, Math.min(6, 1 + Math.floor(skillEffectValue(pack.skills, levels, 'research.lines'))));
+}
+
 export function researchTimeS(recipe: Pick<RecipeDef, 'timeS'>, which: 'me' | 'te', currentLevel: number, levels: Levels): number {
   const factor = RESEARCH_COEFFICIENTS[which][Math.max(0, Math.min(RESEARCH_MAX_LEVEL - 1, currentLevel))];
-  return Math.max(60, Math.round(recipe.timeS * factor * researchSpeed(levels)));
+  const materialSpeed = which === 'me' ? 1 + 0.05 * (levels.material_research ?? 0) : 1;
+  return Math.max(60, Math.round(recipe.timeS * factor * researchSpeed(levels) / materialSpeed));
 }
 
 export function copyTimeS(recipe: Pick<RecipeDef, 'timeS'>, runs: number, levels: Levels): number {
-  return Math.max(60, Math.round(recipe.timeS * 0.3 * runs * researchSpeed(levels)));
+  return Math.max(60, Math.round(recipe.timeS * 0.3 * runs * (1 - 0.05 * (levels.copying ?? 0))));
 }
 
 export const inventionTimeS = (recipe: Pick<RecipeDef, 'timeS'>): number => Math.max(3600, Math.round(recipe.timeS * 1.5));

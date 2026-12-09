@@ -3,7 +3,7 @@ import { factionModuleIcon, loadConfigPack } from '@xj/shared/config/pack';
 import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
 import { iconUrl } from '../../scene/assets';
 import { useUi } from '../../state/store';
-import { CATEGORY_NAME, itemInfoSections, rawResourceLabel, SHIP_CLASS_NAME } from './itemInfo';
+import { CATEGORY_NAME, itemInfoSections, rawResourceLabel, SHIP_CLASS_NAME, type ItemInfoInstance } from './itemInfo';
 import './inventory.css';
 
 const pack = loadConfigPack();
@@ -146,11 +146,11 @@ export function ConfirmDialog(props: { title: string; text: ReactNode; okText: s
 
 /**
  * 查看信息（《操作与界面设计》3.7 “查看信息”）：左上图标与名称，下面按页签列出全部属性
- * （概况、属性、装配、需求、制造、精炼、用途；内容由 itemInfo.ts 生成）。extra = 这一件的实例信息（数量、状态、当前血量等），放在“本件”页签。
+ * 实例数据用于“归属”“历史”和实际装配。“本件”页签显示数量、状态和当前血量。
  */
-export function InfoDialog(props: { typeKey: string; skin?: string | null; extra?: [string, ReactNode][]; onClose: () => void }) {
+export function InfoDialog(props: { typeKey: string; skin?: string | null; title?: string; instance?: ItemInfoInstance; extra?: [string, ReactNode][]; onClose: () => void }) {
   const k = props.typeKey;
-  const sections = itemInfoSections(k, pack);
+  const sections = itemInfoSections(k, pack, props.instance);
   const category = rawResourceLabel(k, pack) ?? CATEGORY_NAME[pack.items[k]?.category ?? ''];
   const tabs: { key: string; title: string; rows: [string, ReactNode][] }[] = [
     ...(props.extra?.length ? [{ key: 'self', title: '本件', rows: props.extra }] : []),
@@ -163,12 +163,12 @@ export function InfoDialog(props: { typeKey: string; skin?: string | null; extra
       <div className="dlg-title" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <ItemIcon typeKey={k} skin={props.skin} size={48} />
         <div>
-          <div>{pack.names[k] ?? k}</div>
+          <div>{props.title ?? pack.names[k] ?? k}</div>
           <div style={{ color: 'var(--text2)', fontSize: 12 }}>{[category, pack.ships[k] ? SHIP_CLASS_NAME[pack.ships[k].class] : null].filter(Boolean).join(' · ')}</div>
         </div>
       </div>
       {tabs.length > 1 && (
-        <div className="tabs" style={{ display: 'flex', gap: 2, marginBottom: 6 }}>
+        <div className="tabs" style={{ display: 'flex', flexWrap: 'wrap', gap: 2, marginBottom: 6 }}>
           {tabs.map((t) => (
             <button key={t.key} className={t.key === cur?.key ? 'active' : ''} onClick={() => setTab(t.key)}>
               {t.title}

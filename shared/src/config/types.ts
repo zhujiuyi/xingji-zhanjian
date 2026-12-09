@@ -1736,6 +1736,8 @@ export interface ConfigPack {
   strategyAi: StrategyAiConfig;
   /** 经济大类、物品映射、物资库与采购合同、物价指数篮子（任务 3） */
   npcEconomy: NpcEconomyConfig;
+  /** 查看信息里的物品功能说明，按物品 key 索引。 */
+  itemDescriptions?: Record<string, string>;
   /** 星图版本（星图数据包单独输出，客户端握手时一起比对） */
   mapVersion: string;
 }

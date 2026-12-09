@@ -402,6 +402,7 @@ export class AssetService {
           bound: r.bound,
           unitVolume: await this.rowUnitVolume(this.db, r),
           location: loc,
+          createdAt: r.created_at,
         });
       }
       const used = items.reduce((s, i) => s + i.quantity * i.unitVolume, 0);
@@ -421,8 +422,9 @@ export class AssetService {
   }
 
   private async shipView(s: ShipRow, charId: number): Promise<ShipView> {
-    const fitted = await this.db.query<{ type_key: string }>(
-      `select i.type_key from ship_fitting f join item i on i.id = f.item_id where f.ship_id = $1`,
+    const fitted = await this.db.query<{ type_key: string; slot_type: string; slot_index: number }>(
+      `select i.type_key, f.slot_type, f.slot_index from ship_fitting f join item i on i.id = f.item_id
+       where f.ship_id = $1 order by f.slot_type, f.slot_index`,
       [s.id],
     );
     return {
@@ -433,6 +435,8 @@ export class AssetService {
       active: s.pilot_character_id === charId,
       hp: { shield: s.shield_hp, armor: s.armor_hp, structure: s.structure_hp },
       hpMax: this.hpMax(s, fitted.map((f) => f.type_key)),
+      createdAt: s.created_at,
+      mounted: fitted.map((f) => ({ slot: f.slot_type, index: f.slot_index, typeKey: f.type_key })),
     };
   }
 

@@ -1,6 +1,6 @@
 import type { BlueprintView, IndustryListView, IndustryStartPayload, JobView, ScienceStationView } from '@xj/shared/econ/types';
 import { canStartRemotely, engineeredMaterials, engineeredTimeS, facilityFee, jobMaterials, jobTimeS, manufacturingLines, maxRunsOf, remoteJumps } from '@xj/shared/formulas/industry';
-import { SCIENCE_ACTIVITIES } from '@xj/shared/formulas/science';
+import { researchLines, SCIENCE_ACTIVITIES } from '@xj/shared/formulas/science';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { jumps } from '@xj/shared/world/route';
 import { AssetError, bail, whereIs } from '../asset/assetService';
@@ -120,8 +120,9 @@ export class JobService {
       const st = this.game.map.stations[stationId];
       const j = pos.systemId == null ? Infinity : jumps(this.game.map, pos.systemId, st.systemId);
       const sameRegion = pos.systemId != null && this.game.map.systems[pos.systemId]?.regionId === this.game.map.systems[st.systemId]?.regionId;
-      const lvRemote = await skillsOf(this.game).levelOf(charId, 'remote_management', q);
-      const lvMfg = await skillsOf(this.game).levelOf(charId, 'manufacturing', q);
+      const levels = await skillsOf(this.game).service.levels(charId, q);
+      const lvRemote = levels.remote_management ?? 0;
+      const lvMfg = levels.manufacturing ?? 0;
       if (!canStartRemotely(this.pack.economy, lvRemote, { dockedAtStation: pos.docked === stationId, jumps: j, sameRegion })) {
         bail('OUT_OF_RANGE', { reason: 'remote', jumps: Number.isFinite(j) ? j : null, maxJumps: remoteJumps(this.pack.economy, lvRemote) });
       }
@@ -131,12 +132,12 @@ export class JobService {
       const activity = p.activity ?? 'manufacture';
       if (activity !== 'manufacture' && !SCIENCE_ACTIVITIES.includes(activity)) bail('INVALID_INPUT', { field: 'activity' });
       if (bp!.replica_of && activity === 'invention') bail('INVALID_INPUT', { reason: 'replicaCannotInvent' });
-      const sci = activity === 'manufacture' ? null : await scienceJob(this.game, q, charId, activity, product!, recipe!, bpRow, p);
+      const sci = activity === 'manufacture' ? null : scienceJob(this.game, activity, product!, recipe!, bpRow, p, levels);
       if (!sci) {
         // 船坞（4.6）：要船坞的配方只能在有船坞的玩家空间站开工；配方要求的技能（建筑制造等）
         if (recipe!.facility === 'shipyard' && !stationHas(ps, 'shipyard')) bail('INVALID_INPUT', { reason: 'needShipyard' });
         for (const req of recipe!.requiredSkills ?? []) {
-          const have = await skillsOf(this.game).levelOf(charId, req.skill, q);
+          const have = levels[req.skill] ?? 0;
           if (have < req.level) bail('SKILL_REQUIRED', { skill: req.skill, level: req.level, have });
         }
       }
@@ -144,9 +145,8 @@ export class JobService {
       const capCopy = bpRow.is_original ? cap : Math.min(cap, bpRow.runs_left ?? 0);
       if (!sci && (!Number.isInteger(p.runs) || p.runs < 1 || p.runs > capCopy)) bail('INVALID_INPUT', { field: 'runs', max: capCopy });
 
-      // 制造线
-      const lines = manufacturingLines(lvMfg, this.pack.economy);
-      if ((await activeJobCount(q, charId)) >= lines) bail('INVALID_INPUT', { reason: 'lines', lines });
+      const lines = sci ? researchLines(this.pack, levels) : manufacturingLines(lvMfg, this.pack.economy);
+      if ((await activeJobCount(q, charId, !sci)) >= lines) bail('INVALID_INPUT', { reason: sci ? 'researchLines' : 'lines', lines });
 
       // 材料
       const eng = ps ? this.engineeringAt(ps) : null;
@@ -271,14 +271,16 @@ export class JobService {
       for (const it of await lockJobItems(q, jobId)) {
         await this.game.assets.releaseFromEscrow(q, it, it.quantity, hangar, charId, 'JOB');
       }
-      const bpRow = await lockBlueprint(q, job!.blueprint_item_id);
-      if (!bpRow.is_original) await setRunsLeft(q, job!.blueprint_item_id, (bpRow.runs_left ?? 0) + job!.runs);
+      if (job!.activity === 'manufacture') {
+        const bpRow = await lockBlueprint(q, job!.blueprint_item_id);
+        if (!bpRow.is_original) await setRunsLeft(q, job!.blueprint_item_id, (bpRow.runs_left ?? 0) + job!.runs);
+      }
       await finishJob(q, jobId, 'cancelled', this.game.now());
       return null;
     });
   }
 
-  /** 工业窗口数据：制造线上限、作业（进行中 + 7 天内结束的）、名下蓝图（机库里的和作业中锁定的）。 */
+  /** 工业窗口数据：产线上限、作业（进行中 + 7 天内结束的）、名下蓝图（机库里的和作业中锁定的）。 */
   async list(charId: number): Promise<IndustryListView> {
     const db = this.game.db;
     const jobs = await jobsOf(db, charId, this.game.now() - FINISHED_JOB_KEEP_MS);
@@ -286,6 +288,7 @@ export class JobService {
       .filter((i) => i.category === 'blueprint')
       .map((i) => i.key);
     const rows = await blueprintsOf(db, charId, bpKeys);
+    const levels = await skillsOf(this.game).service.levels(charId);
     const blueprints: BlueprintView[] = rows.map((r) => ({
       itemId: r.id,
       product: this.pack.items[r.type_key]?.blueprintOf ?? r.type_key,
@@ -297,7 +300,8 @@ export class JobService {
       runsLeft: r.is_original === false ? (r.runs_left ?? 0) : null,
     }));
     return {
-      lines: manufacturingLines(await skillsOf(this.game).levelOf(charId, 'manufacturing'), this.pack.economy),
+      lines: manufacturingLines(levels.manufacturing ?? 0, this.pack.economy),
+      researchLines: researchLines(this.pack, levels),
       jobs: jobs.map(jobView),
       blueprints,
       scienceStations: await this.scienceStations(blueprints),

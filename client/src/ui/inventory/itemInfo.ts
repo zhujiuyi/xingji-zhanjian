@@ -1,11 +1,11 @@
+import type { ShipMountedItemView } from '@xj/shared/asset/types';
 import type { ConfigPack, Modifier, ShipAttributes } from '@xj/shared/config/types';
-import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
+import { FACTION_NAME } from '@xj/shared/config/types';
 import { depositKind } from '@xj/shared/resource/config';
 
 /**
  * “查看信息”窗口的内容（《操作与界面设计》3.7、3.11 查看信息）：按页签分组的属性表，纯函数，测试直接用。
- * 页签：概况（类别、体积、价格、交易）、属性（舰船全部属性 / 模块性能）、装配（槽位、加成、限装）、
- * 需求（技能、职能、势力爵位）、制造（配方材料）、精炼（矿石产出）等，没有内容的页签不出现。
+ * 类型配置与可见的实例数据一起生成页签，没有内容的页签不出现。
  */
 
 export interface InfoSection {
@@ -14,7 +14,15 @@ export interface InfoSection {
   rows: [string, string][];
 }
 
-type Pack = Pick<ConfigPack, 'items' | 'modules' | 'ships' | 'names' | 'recipes' | 'skills' | 'resourceCatalog'>;
+type Pack = Pick<ConfigPack, 'items' | 'modules' | 'ships' | 'names' | 'recipes' | 'skills' | 'fusion' | 'resourceCatalog'>
+  & Partial<Pick<ConfigPack, 'skillBooks' | 'itemDescriptions'>>;
+
+export interface ItemInfoInstance {
+  ownerName?: string;
+  createdAt?: number;
+  bound?: boolean;
+  mounted?: readonly ShipMountedItemView[];
+}
 
 export const CATEGORY_NAME: Record<string, string> = {
   ship: '舰船',
@@ -117,11 +125,16 @@ const skillText = (p: Pack, reqs: { skill: string; level: number }[] | undefined
   (reqs ?? []).map((r) => ['技能', `${p.skills?.[r.skill]?.name ?? p.names[r.skill] ?? r.skill} ${r.level} 级`]);
 
 /** 生成“查看信息”的各页签。 */
-export function itemInfoSections(typeKey: string, p: Pack): InfoSection[] {
+export function itemInfoSections(typeKey: string, p: Pack, instance?: ItemInfoInstance): InfoSection[] {
   const it = p.items[typeKey];
   const m = p.modules[typeKey];
   const s = p.ships[typeKey];
   const out: InfoSection[] = [];
+  const book = p.skillBooks?.[typeKey];
+  const desc = p.itemDescriptions?.[typeKey]
+    ?? (it?.blueprintOf ? `在工业设施使用此蓝图制造「${p.names[it.blueprintOf] ?? it.blueprintOf}」。` : null)
+    ?? (book ? `学习此技能书后可以训练「${p.skills[book.skill]?.name ?? book.skill}」。` : null);
+  if (desc) out.push({ key: 'description', title: '描述', rows: [['用途', desc]] });
 
   // —— 概况 ——
   const basic: [string, string][] = [];
@@ -131,12 +144,10 @@ export function itemInfoSections(typeKey: string, p: Pack): InfoSection[] {
     basic.push(['基准价', `${num(it.basePrice)} 币`]);
     basic.push(['可堆叠', it.stackable ? '是' : '否']);
     basic.push(['交易', it.tradable ? `可上市场和合同 · ${NPC_TRADE[it.npcTrade] ?? ''}` : '不能交易（绑定）']);
-    if (it.faction) basic.push(['持有限制', `${FACTION_NAME[it.faction as FactionKey] ?? it.faction}效忠者`]);
   }
   const grade = s?.grade ?? m?.grade;
   if (grade) basic.push(['科技等级', GRADE_NAME[grade] ?? grade]);
   const up = s?.upgradeOf ?? m?.upgradeOf;
-  if (up) basic.push(['上一级', p.names[up] ?? up]);
   if (basic.length) out.push({ key: 'basic', title: '概况', rows: basic });
 
   // —— 舰船 ——
@@ -156,6 +167,9 @@ export function itemInfoSections(typeKey: string, p: Pack): InfoSection[] {
     if (s.moduleSizes?.length) fit.push(['额外可装尺寸', s.moduleSizes.join('、')]);
     for (const b of s.bonuses ?? []) fit.push(['舰体加成', modifierText(b)]);
     if (s.mechanics?.length) fit.push(['特殊机制', s.mechanics.join('、')]);
+    for (const mounted of instance?.mounted ?? []) {
+      fit.push([`${SLOT_TYPE_NAME[mounted.slot] ?? mounted.slot} ${mounted.index + 1}`, p.names[mounted.typeKey] ?? mounted.typeKey]);
+    }
     out.push({ key: 'fit', title: '装配', rows: fit });
 
     const req: [string, string][] = skillText(p, s.requiredSkills);
@@ -235,5 +249,23 @@ export function itemInfoSections(typeKey: string, p: Pack): InfoSection[] {
     rows.push(...skillText(p, r.requiredSkills));
     out.push({ key: 'recipe', title: '制造', rows });
   }
+
+  const ownership: [string, string][] = [];
+  if (instance?.ownerName) ownership.push(['持有者', instance.ownerName]);
+  const faction = it?.faction ?? s?.faction ?? m?.faction;
+  if (faction) ownership.push(['专属势力', FACTION_NAME[faction] ?? faction]);
+  if (it?.faction) ownership.push(['持有限制', '须效忠该势力']);
+  if (instance?.bound) ownership.push(['绑定状态', '已绑定']);
+  if (ownership.length) out.push({ key: 'ownership', title: '归属', rows: ownership });
+
+  const history: [string, string][] = [];
+  if (instance?.createdAt != null && Number.isFinite(instance.createdAt)) {
+    history.push([instance.mounted ? '舰船组装' : '物品建立', new Date(instance.createdAt).toLocaleString('zh-CN')]);
+  }
+  if (up) history.push(['改进自', p.names[up] ?? up]);
+  const nextTypes = Object.values(s ? p.ships : m ? p.modules : {}).filter((type) => type.upgradeOf === typeKey);
+  for (const next of nextTypes) history.push(['衍生型号', p.names[next.key] ?? next.key]);
+  for (const { hull } of p.fusion?.designs[typeKey]?.components ?? []) history.push(['融合来源', p.names[hull] ?? hull]);
+  if (history.length) out.push({ key: 'history', title: '历史', rows: history });
   return out;
 }

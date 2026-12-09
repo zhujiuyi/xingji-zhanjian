@@ -10,6 +10,7 @@ import { createItem } from '../src/db/repos/itemRepo';
 import { addBalance } from '../src/db/repos/walletRepo';
 import { GameServer } from '../src/game';
 import { industryOf } from '../src/industry/index';
+import { skillsOf } from '../src/skills/index';
 import { structuresOf } from '../src/structure/index';
 import { makePlayer, map, TestClient } from './gameHelpers';
 import { pack, seededRng } from './helpers';
@@ -36,6 +37,55 @@ const bpKeyOf = (product: string) => blueprintKeyOf(pack, product)!;
 const bpRow = async (itemId: number) => (await db.query<{ is_original: boolean; runs_left: number | null; material_level: number; time_level: number }>(`select * from blueprint where item_id = $1`, [itemId]))[0];
 
 describe('M4 研究、复制、发明', () => {
+  it('research line skills apply', async () => {
+    const player = await makePlayer(game, '科研线验收员', 'xuanqiong', { skills: 'starter' });
+    const id = player.characterId;
+    const station = Object.values(map.stations).find((s) => pack.stations[s.stationType]?.services.includes('industry'))!;
+    await db.query(`update ship set station_id = $2, system_id = $3, space_state = 'docked' where pilot_character_id = $1`, [id, station.id, station.systemId]);
+    await addBalance(db, 'character', id, 1_000_000, 'F10');
+    const skills = skillsOf(game).service;
+    ok(await skills.gmSetLevels(id, { manufacturing: 0, research: 0 }));
+    const add = (typeKey: string, quantity = 1) => createItem(db, { typeKey, quantity, ownerId: id, locationType: 'hangar', locationId: station.id }, 'GM');
+    const product = 'afterburner_s';
+    const recipe = pack.recipes[product];
+    for (const [key, qty] of Object.entries(recipe.inputs)) await add(key, qty * 2);
+    await add('research_data', 10);
+    await add('precision_instrument');
+    const [production, otherProduction, research, materials, copy, invention] = await Promise.all(Array.from({ length: 6 }, () => add(bpKeyOf(product))));
+    await db.query('insert into blueprint (item_id, is_original, runs_left) values ($1, false, 1)', [invention.id]);
+    const client = await TestClient.connect(port, player.email, player.password);
+    try {
+      const start = async (id: number, activity: JobView['activity'], runs = 1) => client.request(MsgType.IndustryStart, { blueprintItemId: id, activity, runs });
+      const list = async () => (await client.request(MsgType.IndustryQuery)).payload as IndustryListView;
+      expect(await list()).toMatchObject({ lines: 1, researchLines: 1 });
+      expect((await start(production.id, 'manufacture')).type).toBe(MsgType.Ok);
+      const first = await start(research.id, 'researchTE');
+      expect(first.type).toBe(MsgType.Ok);
+      expect((await start(otherProduction.id, 'manufacture')).payload).toMatchObject({ code: 'INVALID_INPUT', params: { reason: 'lines', lines: 1 } });
+      expect((await start(copy.id, 'copy')).payload).toMatchObject({ code: 'INVALID_INPUT', params: { reason: 'researchLines', lines: 1 } });
+
+      ok(await skills.gmSetLevels(id, { research: 3, material_research: 4, copying: 2 }));
+      expect(await list()).toMatchObject({ lines: 1, researchLines: 4 });
+      const me = await start(materials.id, 'researchME');
+      const cp = await start(copy.id, 'copy', 2);
+      for (const [frame, duration] of [[me, Math.round(recipe.timeS * 0.5 * 0.85 / 1.2)], [cp, Math.round(recipe.timeS * 0.3 * 2 * 0.9)]] as const) {
+        expect(frame.type).toBe(MsgType.Ok);
+        const job = frame.payload as JobView;
+        expect(job.endsAt - job.startedAt).toBe(duration * 1000);
+      }
+      const iv = await start(invention.id, 'invention');
+      expect(iv.type).toBe(MsgType.Ok);
+      expect((await start(otherProduction.id, 'researchME')).payload).toMatchObject({ code: 'INVALID_INPUT', params: { reason: 'researchLines', lines: 4 } });
+      expect((await client.request(MsgType.IndustryCancel, { jobId: (iv.payload as JobView).id })).type).toBe(MsgType.Ok);
+      expect(await bpRow(invention.id)).toMatchObject({ runs_left: 1 });
+      expect((await start(otherProduction.id, 'researchME')).type).toBe(MsgType.Ok);
+      ok(await skills.gmSetLevels(id, { research: 5 }));
+      expect((await list()).researchLines).toBe(6);
+    } finally {
+      client.close();
+    }
+  });
+
   it('research raises levels copy makes a copy and invention makes an improved copy', async () => {
     // 有改进型可发明的标准型模块
     const std = Object.values(pack.modules).find((m) => (m.grade ?? 'std') === 'std' && inventionTargetOf(pack, m.key) && pack.recipes[m.key])!;

@@ -88,11 +88,11 @@ export async function finishJob(q: Queryable, jobId: number, status: Exclude<Job
   await q.query(`update industry_job set status = $2, finished_at = $3 where id = $1`, [jobId, status, at]);
 }
 
-/** 角色进行中的制造作业数（占用的制造线）。 */
-export async function activeJobCount(q: Queryable, charId: number): Promise<number> {
+/** 制造和科研各占独立产线。研究、复制与发明共用科研线。 */
+export async function activeJobCount(q: Queryable, charId: number, manufacture: boolean): Promise<number> {
   const [r] = await q.query<{ n: number }>(
-    `select count(*)::int as n from industry_job where character_id = $1 and status = 'active' and activity = 'manufacture'`,
-    [charId],
+    `select count(*)::int as n from industry_job where character_id = $1 and status = 'active' and (activity = 'manufacture') = $2`,
+    [charId, manufacture],
   );
   return r?.n ?? 0;
 }
