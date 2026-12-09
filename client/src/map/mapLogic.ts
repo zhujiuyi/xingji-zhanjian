@@ -8,7 +8,8 @@ import type { SecurityBand, StarKind, StarMap, SystemDef } from '@xj/shared/worl
 
 export type BandKey = SecurityBand | 'neutralPort';
 export type OwnerKey = FactionKey | 'wanxiang' | 'none';
-export type DataLayer = 'security' | 'sovereignty' | 'assets';
+/** territory：封地领主（M5 任务 18，按封地持有方着色） */
+export type DataLayer = 'security' | 'sovereignty' | 'assets' | 'territory';
 export type MapViewMode = 'nav' | 'strategic';
 
 export const BAND_COLORS: Record<BandKey, string> = {

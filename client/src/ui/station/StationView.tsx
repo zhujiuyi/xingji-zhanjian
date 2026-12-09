@@ -7,6 +7,7 @@ import * as act from '../../game/actions';
 import { openWindowIntent, useUi } from '../../state/store';
 import { ConfirmDialog } from '../inventory/widgets';
 import { repairOutcomeText, runRepair, serviceAction, stationServiceButtons } from '../wallet/stationServices';
+import { usePlayerStation } from '../structure/playerStation';
 import { hangar } from './hangarScene';
 
 const pack = loadConfigPack();
@@ -17,11 +18,13 @@ const OWNER: Record<string, string> = { xuanqiong: '玄穹帝国', yaoguang: '�
 /**
  * 停靠界面（《操作与界面设计》3.9）：中央简化机库，右侧空间站服务竖栏，底部中央“离站”，左上站名和所属。
  * M2：服务竖栏启用 市场、工业、维修（先报价，费用 > 0 时确认收费）；保险、克隆灰色“后续版本”。
+ * M5：玩家空间站（编号 ≥ 61,000,000，星图里没有）按建筑信息显示站名和业主，服务竖栏按建筑功能（没有的灰色）。
  */
 export function StationView() {
   const stationId = useUi((s) => s.location?.stationId ?? null);
   const shipId = useUi((s) => s.shipId);
   const ver = useUi((s) => s.dataVersion.ships);
+  const player = usePlayerStation(stationId);
   const [inv, setInv] = useState<InventoryView | null>(null);
   const [busy, setBusy] = useState(false);
   const [repairing, setRepairing] = useState(false);
@@ -47,8 +50,9 @@ export function StationView() {
   }, [active?.id, active?.typeKey, active?.skin]);
 
   if (stationId == null) return null;
-  const st = map.stations[stationId];
-  const type = pack.stations[st.stationType];
+  const st = player ? undefined : map.stations[stationId];
+  const type = st ? pack.stations[st.stationType] : undefined;
+  const buttons = player ? player.buttons : stationServiceButtons(type?.services ?? []);
   const damaged = active && (active.hp.shield < active.hpMax.shield - 0.5 || active.hp.armor < active.hpMax.armor - 0.5 || active.hp.structure < active.hpMax.structure - 0.5);
 
   const confirmRepair = (text: string) =>
@@ -86,14 +90,16 @@ export function StationView() {
   return (
     <>
       <div className="station-title">
-        <div style={{ fontSize: 16 }}>{st.name}</div>
-        <div style={{ color: 'var(--text2)' }}>{st.ownerFaction ? OWNER[st.ownerFaction] : st.stationType.startsWith('station_wanxiang') ? '万象商会' : '独立'}</div>
+        <div style={{ fontSize: 16 }}>{player ? player.info.name : (st?.name ?? `空间站 ${stationId}`)}</div>
+        <div style={{ color: 'var(--text2)' }}>
+          {player ? player.info.owner : st?.ownerFaction ? OWNER[st.ownerFaction] : st?.stationType.startsWith('station_wanxiang') ? '万象商会' : '独立'}
+        </div>
         <div style={{ color: 'var(--text3)', marginTop: 4 }}>
           当前舰船：{active ? `${pack.names[active.typeKey] ?? active.typeKey}${damaged ? '（受损）' : ''}` : '无（等待补发新手舰）'}
         </div>
       </div>
       <div className="station-services">
-        {stationServiceButtons(type?.services ?? []).map((b) => (
+        {buttons.map((b) => (
           <button key={b.key} disabled={!b.enabled || (b.key === 'repair' && repairing)} title={b.title} onClick={() => service(b.key)}>
             {b.label}
           </button>

@@ -103,6 +103,17 @@ export function jobMaterials(recipe: Pick<RecipeDef, 'inputs'>, runs: number, me
 }
 
 /**
+ * 玩家空间站工程中心的材料节省（4.6、4.9；M5 任务 12）：每种 = ⌈配方数 × 批数 ×（1 − ME%）×（1 − 节省%）⌉，且至少 = 批数。
+ * reduction 为小数（中型 0.01、大型 0.02），按百分点取整后用整数运算，没有浮点误差。服务器开工和客户端预览共用。
+ */
+export function engineeredMaterials(recipe: Pick<RecipeDef, 'inputs'>, runs: number, me: number, reduction: number): Record<string, number> {
+  const red = Math.round(reduction * 100);
+  const out: Record<string, number> = {};
+  for (const [key, per] of Object.entries(recipe.inputs)) out[key] = Math.max(runs, Math.ceil((per * runs * (100 - me) * (100 - red)) / 10_000));
+  return out;
+}
+
+/**
  * 作业时间（秒，4.2、4.6）= 单次时间 × 批数 ×（1 − 时间效率每级 2% × TE）×（1 − 制造学每级 4% × 等级），向上取整。
  * 制造学 3 级 = ×0.88。
  */

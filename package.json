@@ -10,7 +10,7 @@
   ],
   "scripts": {
     "dev": "npm run build:config && concurrently -k -n server,client -c cyan,magenta \"npm:dev -w server\" \"npm:dev -w client\"",
-    "test": "npm run build:config && vitest run",
+    "test": "npm run build:config && vitest run --exclude server/test/stress.test.ts --exclude server/test/recovery.test.ts && vitest run server/test/stress.test.ts server/test/recovery.test.ts",
     "typecheck": "npm run build:config && tsc -p shared --noEmit && tsc -p server --noEmit && tsc -p client --noEmit && tsc -p tools --noEmit",
     "build:config": "npm run build-config -w tools",
     "gen:map": "tsx tools/src/genMap.ts",

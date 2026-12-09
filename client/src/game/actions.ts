@@ -139,6 +139,8 @@ export function runPending(kind: NonNullable<ReturnType<typeof useUi.getState>['
     case 'dock': {
       const e = world.entities.get(id);
       if (e?.snap.celestial === 'station') void dock(id);
+      // 玩家空间站（建筑实体，M5）：动态导入避免和 structureState 循环引用，停靠权限提示中文化
+      else if (e?.snap.kind === 'structure') void import('../ui/structure/structureState').then((m) => m.dockAtStructure(id));
       else if (e?.snap.celestial === 'stargate') void jumpGate(id);
       else useUi.getState().toast('只能对空间站停靠、对星门跳跃', 'info');
       break;

@@ -134,6 +134,14 @@ export class Overlay {
       ctx.lineTo(x - 4, y);
       ctx.closePath();
       ctx.stroke();
+    } else if (kind === 'structure') {
+      // 玩家建筑（M5）：六边形
+      for (let i = 0; i <= 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        if (i === 0) ctx.moveTo(x + Math.cos(a) * 6, y + Math.sin(a) * 6);
+        else ctx.lineTo(x + Math.cos(a) * 6, y + Math.sin(a) * 6);
+      }
+      ctx.stroke();
     } else if (celestial === 'stargate') {
       ctx.rect(x - 5, y - 5, 10, 10);
       ctx.stroke();

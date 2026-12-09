@@ -1,0 +1,32 @@
+/* 领地窗口（M5 任务 15，《系统流程补遗》4.4：960×640，表格 + 右侧详情 320 px） */
+.tr { display: flex; flex-direction: column; height: 100%; font-size: 13px; }
+.tr .tabs { align-items: center; }
+.tr-sum { margin-left: auto; padding: 0 12px; font-size: 12px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr-body { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.tr-msg { padding: 24px; color: var(--text2); }
+.tr-pad { padding: 6px 12px; }
+.tr-split { flex: 1; min-height: 0; display: flex; }
+.tr-main { flex: 1; min-width: 0; overflow: auto; }
+.tr-side { width: 320px; flex: none; overflow: auto; padding: 6px 10px; border-left: 1px solid var(--border); }
+.tr h4 { margin: 10px 0 4px; font-size: 13px; color: var(--text2); font-weight: normal; }
+.tr .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; flex-wrap: wrap; }
+.tr .dim { color: var(--text3); font-size: 12px; }
+.tr .warn { color: var(--warn); }
+.tr .bad { color: var(--danger); }
+.tr .ok { color: var(--ok); }
+.tr table.grid tr { cursor: default; }
+.tr-kind { display: inline-block; min-width: 28px; padding: 0 4px; border-radius: 3px; background: rgba(230, 234, 240, 0.08); color: var(--text2); font-size: 11px; text-align: center; }
+.tr-mine { color: var(--ok); }
+.tr-star { color: #e0b44a; letter-spacing: -1px; }
+.tr-bar { height: 6px; background: rgba(230, 234, 240, 0.08); border-radius: 3px; margin: 4px 0; }
+.tr-bar > div { height: 100%; background: var(--ok); border-radius: 3px; }
+.tr .kv { display: grid; grid-template-columns: 84px 1fr; gap: 2px 8px; font-size: 12px; }
+.tr .kv > span { color: var(--text3); }
+.tr .kv > b { font-weight: normal; word-break: break-all; }
+.tr-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.tr-chips button { height: 20px; padding: 0 6px; font-size: 12px; }
+.tr-form { display: grid; grid-template-columns: 76px 1fr; gap: 4px 6px; align-items: center; font-size: 12px; }
+.tr-form input, .tr-mid input { width: 56px; }
+.tr-mid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; margin: 6px 0; font-size: 12px; }
+.tr-mid label { display: flex; align-items: center; gap: 4px; }
+.tr-mid label > span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

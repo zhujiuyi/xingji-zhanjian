@@ -3,8 +3,11 @@ import type { ItemView } from '@xj/shared/asset/types';
 import type { ConfigPack, RecipeDef } from '@xj/shared/config/types';
 import type { BlueprintView, JobView, RefineQuoteView } from '@xj/shared/econ/types';
 import { M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
-import { canStartRemotely, facilityFee, jobMaterials, jobTimeS, maxRunsOf, refineFee, refineOutputs, refineYield, remoteJumps, sumOutputs } from '@xj/shared/formulas/industry';
+import { canStartRemotely, engineeredMaterials, facilityFee, jobMaterials, jobTimeS, maxRunsOf, refineFee, refineOutputs, refineYield, remoteJumps, sumOutputs } from '@xj/shared/formulas/industry';
+import { rateOf } from '@xj/shared/formulas/market';
+import { structureIdOfStation } from '@xj/shared/formulas/structure';
 import { ERROR_TEXT, type ErrorCode } from '@xj/shared/protocol/errors';
+import type { StructureView } from '@xj/shared/structure/types';
 import { jumps as jumpsBetween } from '@xj/shared/world/route';
 import type { StarMap } from '@xj/shared/world/starMap';
 import { useUi, type NotifyCard } from '../../state/store';
@@ -57,7 +60,8 @@ export interface MaterialRow {
 }
 
 /**
- * 材料表（需要 / 本站拥有，缺的标红）：需要量 = `jobMaterials`（⌈配方 × 批数 ×（1 − ME%）⌉，每种至少 = 批数）。
+ * 材料表（需要 / 本站拥有，缺的标红）：需要量 = `jobMaterials`（⌈配方 × 批数 ×（1 − ME%）⌉，每种至少 = 批数）；
+ * 玩家空间站工程中心另乘（1 − 材料节省），用 `engineeredMaterials`。
  * stock 为蓝图所在空间站机库的库存；为 null 表示读不到（远程），此时不判缺料，交给服务器核对。
  */
 export function materialRows(
@@ -66,8 +70,10 @@ export function materialRows(
   runs: number,
   me: number,
   stock: Record<string, number> | null,
+  /** 玩家空间站工程中心的材料节省（小数）；NPC 空间站不传 */
+  reduction: number | null = null,
 ): { rows: MaterialRow[]; missingKinds: number } {
-  const need = jobMaterials(recipe, runs, me);
+  const need = reduction == null ? jobMaterials(recipe, runs, me) : engineeredMaterials(recipe, runs, me, reduction);
   const rows = Object.entries(need).map(([key, n]) => {
     const have = stock ? (stock[key] ?? 0) : null;
     return { key, name: nameOf(pack, key), need: n, have, missing: have == null ? 0 : Math.max(0, n - have) };
@@ -78,6 +84,80 @@ export function materialRows(
 /** 作业耗时（秒）：直接用共享公式 `jobTimeS`，制造学按 3 级。 */
 export function jobEtaS(pack: Pick<ConfigPack, 'economy'>, recipe: Pick<RecipeDef, 'timeS'>, runs: number, te: number): number {
   return jobTimeS(recipe, runs, te, M0_SKILL_LEVEL, pack.economy);
+}
+
+// —— 玩家空间站（M5 任务 12、16）——
+
+/** 是否玩家空间站编号（61,000,000 + 建筑编号；客户端星图里没有这些站） */
+export const isPlayerStationId = (stationId: number): boolean => structureIdOfStation(stationId) != null;
+
+/**
+ * 玩家空间站的工业口径（工程决定 13、拍板 5）：材料 `engineeredMaterials`；时间 ×（1 − 工程中心节省）×（1 − 星球产业加成）；
+ * 设施费 = 业主费（0～10%，T 给业主军团）+ 系统回收 0.5%（S03），没有 NPC 站的 3%。
+ * 建筑信息来自 StructureQuery 490（只能查本军团的建筑）；查不到时按中型工程中心、业主费 0 估算（estimated = true）。
+ */
+export interface PlayerStationIndustry {
+  stationId: number;
+  name: string;
+  systemId: number | null;
+  planetId: number | null;
+  /** 工程中心运行中；不知道为 null（交给服务器核对） */
+  engineering: boolean | null;
+  /** 有运行中的船坞；不知道为 null */
+  shipyard: boolean | null;
+  timeReduction: number;
+  materialReduction: number;
+  /** 业主费（小数，已夹在上限内）；不知道为 null（按 0 估算） */
+  ownerFee: number | null;
+  systemFee: number;
+  /** 所在星球产业开发的制造时间加成（小数，等级 × 2%） */
+  planetBonus: number;
+  /** 有估算项（非本军团建筑，查不到尺寸和业主费） */
+  estimated: boolean;
+}
+
+type StationPack = Pick<ConfigPack, 'structure' | 'structureTypes' | 'planetDev'>;
+
+/** 星球产业开发的制造时间加成 = 产业等级 × 每级 2%（与服务器 industryBonusOf 同口径，保留 6 位小数） */
+export const planetManufactureBonus = (pack: Pick<ConfigPack, 'planetDev'>, industryLevel: number): number =>
+  Math.round(Math.max(0, industryLevel) * pack.planetDev.industry.manufactureTime * 1e6) / 1e6;
+
+/**
+ * 玩家空间站的工业口径。sv 为 StructureQuery 查到的建筑（本军团的）；查不到（别的军团的站）传 null，
+ * 此时用停靠位置的星系、按中型工程中心和业主费 0 估算。industryLevel 为所在星球的产业开发等级（PlanetInfoQuery）。
+ */
+export function playerStationIndustry(pack: StationPack, stationId: number, sv: StructureView | null, fallbackSystemId: number | null, industryLevel = 0): PlayerStationIndustry {
+  const k = pack.structure.playerStation;
+  const t = sv ? pack.structureTypes[sv.typeKey] : undefined;
+  const eng = t?.size === 'L' ? k.engineeringLarge : k.engineering;
+  const online = sv?.state === 'online';
+  return {
+    stationId,
+    name: sv?.settings.name || sv?.name || '玩家空间站',
+    systemId: sv?.systemId ?? fallbackSystemId,
+    planetId: sv?.planetId ?? null,
+    engineering: t ? online && t.functions.includes('engineering') : null,
+    shipyard: t ? online && t.functions.includes('shipyard') : null,
+    timeReduction: eng.timeReduction,
+    materialReduction: eng.materialReduction,
+    ownerFee: sv ? Math.max(0, Math.min(k.ownerFeeMax.engineering, sv.settings.engineeringFee ?? 0)) : null,
+    systemFee: k.systemFee,
+    planetBonus: sv ? planetManufactureBonus(pack, industryLevel) : 0,
+    estimated: !sv,
+  };
+}
+
+/** 玩家空间站的作业时间（秒）：NPC 口径时间（已向上取整）×（1 − 工程中心节省）×（1 − 星球加成），再向上取整（与服务器同口径） */
+export function playerStationTimeS(baseTimeS: number, ps: Pick<PlayerStationIndustry, 'timeReduction' | 'planetBonus'>): number {
+  return Math.max(1, Math.ceil(baseTimeS * (1 - ps.timeReduction) * (1 - ps.planetBonus) - 1e-6));
+}
+
+/** 玩家空间站的设施费 = 产品价值 × 业主费 + 产品价值 × 0.5%（各自四舍五入到整币，与服务器同口径） */
+export function playerStationFee(productBasePrice: number, runs: number, ps: Pick<PlayerStationIndustry, 'ownerFee' | 'systemFee'>): { total: number; owner: number; system: number } {
+  const value = productBasePrice * runs;
+  const owner = rateOf(value, ps.ownerFee ?? 0);
+  const system = rateOf(value, ps.systemFee);
+  return { total: owner + system, owner, system };
 }
 
 // —— 蓝图列表 ——
@@ -109,6 +189,8 @@ export function blueprintOptions(
   map: StarMap,
   blueprints: readonly BlueprintView[],
   where: { systemId: number | null; dockedStationId: number | null },
+  /** 已知的玩家空间站（本军团的、正停靠的；星图里没有它们） */
+  playerStations: readonly PlayerStationIndustry[] = [],
 ): BlueprintOption[] {
   const maxJumps = remoteJumps(pack.economy, M0_SKILL_LEVEL);
   const jumpCache = new Map<number, number | null>();
@@ -122,17 +204,22 @@ export function blueprintOptions(
   };
   const opts = blueprints.map((bp): BlueprintOption => {
     const st = map.stations[bp.stationId];
+    const ps = st ? undefined : playerStations.find((p) => p.stationId === bp.stationId);
+    const stSystemId = st?.systemId ?? ps?.systemId ?? null;
     const here = where.dockedStationId != null && where.dockedStationId === bp.stationId;
-    const j = st ? jumpsTo(st.systemId) : null;
-    const sameRegion = !!st && where.systemId != null && map.systems[where.systemId]?.regionId === map.systems[st.systemId]?.regionId;
+    const j = here ? 0 : stSystemId != null ? jumpsTo(stSystemId) : null;
+    const sameRegion = stSystemId != null && where.systemId != null && map.systems[where.systemId]?.regionId === map.systems[stSystemId]?.regionId;
     let disabled: string | null = null;
     if (!pack.recipes[bp.product]) disabled = '这个产品不能制造';
     else if (bp.locked) disabled = '作业中';
+    else if (ps) {
+      if (ps.engineering === false) disabled = '该站工程中心没有运行';
+    } else if (isPlayerStationId(bp.stationId)) disabled = '看不到这座玩家空间站的信息，停靠该站后开工';
     else if (!stationHasIndustry(pack, map, bp.stationId)) disabled = '该站没有工业服务';
     else if (!canStartRemotely(pack.economy, M0_SKILL_LEVEL, { dockedAtStation: here, jumps: j ?? Infinity, sameRegion })) {
       disabled = j == null ? '无法到达' : `超出远程开工范围（${j} 跳，最多 ${maxJumps} 跳）`;
     }
-    return { bp, productName: nameOf(pack, bp.product), stationName: st?.name ?? `空间站 ${bp.stationId}`, jumps: j, here, disabled };
+    return { bp, productName: nameOf(pack, bp.product), stationName: st?.name ?? ps?.name ?? `空间站 ${bp.stationId}`, jumps: j, here, disabled };
   });
   return opts.sort(
     (a, b) =>
@@ -156,28 +243,51 @@ export interface JobPreview {
   outputQty: number;
   timeS: number;
   fee: number;
+  /** 玩家空间站：设施费构成与估算说明（NPC 空间站为 null） */
+  stationNote: string | null;
   /** 开工按钮不可用的原因（null = 可以开工） */
   blocked: string | null;
 }
 
-/** 新建任务面板的预览：材料表、耗时、设施费和开工按钮状态。没有配方时返回 null。 */
+/**
+ * 新建任务面板的预览：材料表、耗时、设施费和开工按钮状态。没有配方时返回 null。
+ * ps 为蓝图所在的玩家空间站（M5 任务 12、16）：材料、时间、设施费按玩家站口径；NPC 空间站传 null。
+ */
 export function jobPreview(
   pack: Pack,
   opt: Pick<BlueprintOption, 'bp' | 'disabled'>,
   runs: number,
   stock: Record<string, number> | null,
   wallet: number,
+  ps: PlayerStationIndustry | null = null,
 ): JobPreview | null {
   const recipe = pack.recipes[opt.bp.product];
   if (!recipe) return null;
+  const station = ps && ps.stationId === opt.bp.stationId ? ps : null;
   const maxRuns = maxRunsOf(pack, opt.bp.product);
   const r = Math.max(1, Math.min(maxRuns, Math.floor(runs)));
-  const { rows, missingKinds } = materialRows(pack, recipe, r, opt.bp.me, stock);
-  const fee = facilityFee(pack.items[opt.bp.product]?.basePrice ?? 0, r, pack.economy);
+  const { rows, missingKinds } = materialRows(pack, recipe, r, opt.bp.me, stock, station ? station.materialReduction : null);
+  const basePrice = pack.items[opt.bp.product]?.basePrice ?? 0;
+  const baseTime = jobEtaS(pack, recipe, r, opt.bp.te);
+  let fee = facilityFee(basePrice, r, pack.economy);
+  let timeS = baseTime;
+  let stationNote: string | null = null;
+  if (station) {
+    const f = playerStationFee(basePrice, r, station);
+    fee = f.total;
+    timeS = playerStationTimeS(baseTime, station);
+    const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
+    stationNote =
+      `玩家空间站工程中心：材料 −${pct(station.materialReduction)}、时间 −${pct(station.timeReduction)}` +
+      (station.planetBonus > 0 ? `、星球产业加成 −${pct(station.planetBonus)}` : '') +
+      `；设施费 = ${station.ownerFee == null ? '业主费（以服务器为准）' : `业主费 ${pct(station.ownerFee)} ${f.owner.toLocaleString()} 币`} + 系统回收 ${pct(station.systemFee)} ${f.system.toLocaleString()} 币` +
+      (station.estimated ? '。非本军团的空间站，按中型工程中心估算，星球加成未计入' : '');
+  }
   let blocked: string | null = opt.disabled;
+  if (!blocked && recipe.facility === 'shipyard' && !(station && station.shipyard !== false)) blocked = '需要在有船坞的玩家空间站开工';
   if (!blocked && missingKinds > 0) blocked = `缺 ${missingKinds} 种材料`;
   if (!blocked && fee > wallet) blocked = '余额不足';
-  return { recipe, maxRuns, runs: r, rows, missingKinds, outputQty: r * recipe.outputQuantity, timeS: jobEtaS(pack, recipe, r, opt.bp.te), fee, blocked };
+  return { recipe, maxRuns, runs: r, rows, missingKinds, outputQty: r * recipe.outputQuantity, timeS, fee, stationNote, blocked };
 }
 
 // —— 任务队列 ——
@@ -305,8 +415,14 @@ export function industryErrorText(pack: Pick<ConfigPack, 'names'>, code: ErrorCo
   }
   if (code === 'NOT_ENOUGH_MONEY') return p.need != null ? `余额不足：需要 ${Number(p.need).toLocaleString()} 币` : '余额不足';
   if (code === 'NOT_DOCKED') return '需要停靠在空间站';
+  if (code === 'SKILL_REQUIRED' && p.skill != null) {
+    const sk = (pack as Partial<Pick<ConfigPack, 'skills'>>).skills?.[String(p.skill)]?.name ?? String(p.skill);
+    return `需要技能「${sk}」${p.level} 级${p.have != null ? `（当前 ${p.have} 级）` : ''}`;
+  }
   if (code === 'INVALID_INPUT') {
     if (p.reason === 'noIndustry') return '这座空间站没有工业服务';
+    if (p.reason === 'noEngineering') return '这座玩家空间站的工程中心没有运行';
+    if (p.reason === 'needShipyard') return '这个产品要在有船坞的玩家空间站制造';
     if (p.reason === 'locked') return '蓝图正在作业中';
     if (p.reason === 'lines') return `制造线已满（${p.lines} 条）`;
     if (p.field === 'runs') return p.max != null ? `批数超出上限（最多 ${p.max}）` : '批数不合法';

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { StructureListView } from '@xj/shared/structure/types';
+import type { PlanetTerritoryInfo } from '@xj/shared/territory/types';
 import type { LocationRef } from '@xj/shared/asset/types';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import type { IndustryListView, JobView } from '@xj/shared/econ/types';
@@ -9,10 +11,61 @@ import { maxRunsOf } from '@xj/shared/formulas/industry';
 import { useUi } from '../../state/store';
 import { useContainer } from '../inventory/ItemActions';
 import { ItemIcon } from '../inventory/widgets';
-import { blueprintOptions, clampRuns, fmtDuration, industryErrorText, jobPreview, observeServerTime, stockOf } from './industryState';
+import {
+  blueprintOptions,
+  clampRuns,
+  fmtDuration,
+  industryErrorText,
+  isPlayerStationId,
+  jobPreview,
+  observeServerTime,
+  playerStationIndustry,
+  stockOf,
+  type PlayerStationIndustry,
+} from './industryState';
 
 const pack = loadConfigPack();
 const map = loadStarMap();
+
+/**
+ * 玩家空间站的工业口径（M5 任务 16）：只在停靠玩家空间站或有蓝图放在玩家空间站时查询。
+ * 本军团的建筑从 StructureQuery 490 取（尺寸、工程中心、船坞、业主费、所在星球）；所选蓝图所在站的星球产业等级从 PlanetInfoQuery 471 取。
+ * 正停靠的别的军团的空间站查不到，按中型工程中心、业主费 0 估算。
+ */
+function usePlayerStations(needed: boolean, dockedStationId: number | null, systemId: number | null, focusStationId: number | null): PlayerStationIndustry[] {
+  const ver = useUi((s) => s.dataVersion.structure);
+  const [svs, setSvs] = useState<StructureListView['structures'] | null>(null);
+  const [indLevels, setIndLevels] = useState<Record<number, number>>({});
+  useEffect(() => {
+    if (!needed) return;
+    let live = true;
+    void conn.request(MsgType.StructureQuery, {}).then((r) => {
+      if (live) setSvs(r.ok ? (r.payload as StructureListView).structures.filter((x) => x.stationId != null) : []);
+    });
+    return () => {
+      live = false;
+    };
+  }, [needed, ver]);
+  const focusPlanet = svs?.find((x) => x.stationId === focusStationId)?.planetId ?? null;
+  useEffect(() => {
+    if (focusPlanet == null || indLevels[focusPlanet] != null) return;
+    let live = true;
+    void conn.request(MsgType.PlanetInfoQuery, { planetId: focusPlanet }).then((r) => {
+      if (live && r.ok) setIndLevels((m) => ({ ...m, [focusPlanet]: (r.payload as PlanetTerritoryInfo).levels?.ind ?? 0 }));
+    });
+    return () => {
+      live = false;
+    };
+  }, [focusPlanet]);
+  return useMemo(() => {
+    if (!needed) return [];
+    const list = (svs ?? []).map((sv) => playerStationIndustry(pack, sv.stationId!, sv, null, indLevels[sv.planetId] ?? 0));
+    if (dockedStationId != null && isPlayerStationId(dockedStationId) && !list.some((x) => x.stationId === dockedStationId)) {
+      list.push(playerStationIndustry(pack, dockedStationId, null, systemId));
+    }
+    return list;
+  }, [needed, svs, indLevels, dockedStationId, systemId]);
+}
 
 /**
  * 新建任务面板（生产页右侧 45%）：选蓝图（本站和 10 跳内可用的蓝图原件；不可用的灰色写明原因）→ 选批数 →
@@ -24,11 +77,14 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
   const wallet = useUi((s) => s.wallet);
   const systemId = loc?.systemId ?? null;
   const dockedStationId = loc?.stationId ?? null;
-  const options = useMemo(
-    () => blueprintOptions(pack, map, props.data?.blueprints ?? [], { systemId, dockedStationId }),
-    [props.data, systemId, dockedStationId],
-  );
   const [pickedId, setPickedId] = useState<number | null>(null);
+  const needPs = (dockedStationId != null && isPlayerStationId(dockedStationId)) || !!props.data?.blueprints.some((b) => isPlayerStationId(b.stationId));
+  const pickedStation = props.data?.blueprints.find((b) => b.itemId === pickedId)?.stationId ?? dockedStationId;
+  const playerStations = usePlayerStations(needPs, dockedStationId, systemId, pickedStation);
+  const options = useMemo(
+    () => blueprintOptions(pack, map, props.data?.blueprints ?? [], { systemId, dockedStationId }, playerStations),
+    [props.data, systemId, dockedStationId, playerStations],
+  );
   const [runsText, setRunsText] = useState('1');
   const [busy, setBusy] = useState(false);
   const opt = options.find((o) => o.bp.itemId === pickedId) ?? options.find((o) => !o.disabled) ?? null;
@@ -43,7 +99,8 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
 
   const max = opt ? maxRunsOf(pack, opt.bp.product) : 0;
   const runs = clampRuns(runsText === '' ? 1 : runsText, max).runs;
-  const preview = opt ? jobPreview(pack, opt, runs, stock, wallet) : null;
+  const ps = opt ? (playerStations.find((x) => x.stationId === opt.bp.stationId) ?? null) : null;
+  const preview = opt ? jobPreview(pack, opt, runs, stock, wallet, ps) : null;
 
   // 换了蓝图、批数上限变小时把批数收回上限内
   useEffect(() => {
@@ -151,6 +208,7 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
             </tbody>
           </table>
           {stock == null && <div className="ind-note">{hangarLoc ? '读取本站机库中…' : '蓝图不在当前停靠的空间站，看不到那里的库存；开工时由服务器核对材料。'}</div>}
+          {preview.stationNote && <div className="ind-note">{preview.stationNote}</div>}
           <div className="ind-sum">
             <span>耗时</span>
             <span className="mono">{fmtDuration(preview.timeS)}</span>

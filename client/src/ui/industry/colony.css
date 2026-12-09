@@ -1,0 +1,68 @@
+/* 殖民地页签（M5 任务 16；工业窗口 900×600：左星球列表 240px / 右详情） */
+.col-left { width: 240px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--border); min-height: 0; }
+.col-right { flex: 1; display: flex; min-width: 0; min-height: 0; }
+.ind .warn { color: var(--warn); }
+.col-group { padding: 6px 8px 2px; font-size: 11px; color: var(--text3); border-top: 1px solid var(--border); margin-top: 4px; }
+.col-planet { padding: 5px 8px; font-size: 12px; cursor: pointer; border-bottom: 1px solid rgba(42, 49, 59, 0.6); }
+.col-planet:hover { background: rgba(230, 234, 240, 0.05); }
+.col-planet.sel { background: rgba(62, 142, 208, 0.18); }
+.col-planet .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.col-station { flex: none; border-top: 1px solid var(--border); border-bottom: none; }
+.col-banner { flex: none; padding: 6px 8px; font-size: 12px; color: var(--text2); border-bottom: 1px solid var(--border); line-height: 18px; }
+.col-subtabs { flex: none; border-bottom: 1px solid var(--border); }
+.col-subtabs button:disabled { color: var(--text3); cursor: default; }
+.col-body { flex: 1; display: flex; min-height: 0; }
+.col-split { flex: 1; display: flex; min-height: 0; min-width: 0; }
+.col-scroll { overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.col-body > .col-scroll { flex: 1; }
+.col-half { width: 50%; }
+.col-half + .col-half { border-left: 1px solid var(--border); }
+.col-maps { width: 55%; border-right: 1px solid var(--border); }
+.col-form { flex: 1; }
+.col-card { border: 1px solid var(--border); border-radius: 2px; padding: 8px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.col-row { display: flex; align-items: center; gap: 8px; }
+.col-row .grow, .col-xfer .grow { flex: 1; min-width: 0; }
+.col-row button, .col-btns button, .col-builds button { height: 26px; font-size: 12px; padding: 0 8px; }
+.col-sub-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--text2); }
+.col-table { font-size: 12px; }
+.col-table td { vertical-align: top; }
+.col-table button { height: 22px; font-size: 12px; padding: 0 6px; }
+.col-detail { line-height: 18px; }
+.col-plant { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; }
+.col-plant select { height: 22px; font-size: 12px; }
+.col-plant .bar, .col-cap { display: inline-block; width: 80px; height: 6px; background: #0b0e13; border: 1px solid var(--border); border-radius: 2px; overflow: hidden; }
+.col-cap { display: block; width: auto; }
+.col-plant .fill, .col-cap .fill { display: block; height: 100%; background: var(--info); }
+.col-builds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.col-builds button { height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.col-builds button:disabled { opacity: 0.5; cursor: default; }
+
+/* 浓度图：12 格，6 × 2 */
+.col-conc { display: flex; flex-direction: column; gap: 4px; }
+.col-conc-head { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.col-conc-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
+.col-cell { position: relative; height: 30px; display: flex; align-items: center; justify-content: center; font-size: 11px; border: 1px solid var(--border); border-radius: 2px; }
+.col-cell.low { color: var(--text3); }
+.col-cell.pick { cursor: pointer; }
+.col-cell.pick:hover { border-color: var(--text2); }
+.col-cell.sel { border-color: var(--info); box-shadow: 0 0 0 1px var(--info) inset; }
+.col-cell .mark { position: absolute; top: 1px; right: 3px; font-size: 9px; color: var(--ok); }
+.col-cell .mark.other { color: var(--warn); }
+
+/* 开采头、表单 */
+.col-ext { padding: 5px 8px; font-size: 12px; border: 1px solid var(--border); border-radius: 2px; cursor: pointer; }
+.col-ext.sel { border-color: var(--info); background: rgba(62, 142, 208, 0.12); }
+.col-field { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text2); }
+.col-field select, .col-field input { height: 24px; font-size: 12px; }
+.col-seg { display: inline-flex; gap: 2px; }
+.col-seg button { height: 22px; font-size: 12px; padding: 0 8px; }
+
+/* 仓储、发射台、轨道货站 */
+.col-stock { display: flex; flex-direction: column; gap: 4px; }
+.col-qty { width: 64px; height: 22px; font-size: 12px; font-family: var(--mono); text-align: right; }
+.col-all { height: 22px; font-size: 11px; padding: 0 4px; margin-left: 4px; }
+.col-btns { display: flex; gap: 6px; }
+.col-btns button { flex: 1; }
+.col-btns button:disabled, .col-row button:disabled, .col-table button:disabled { opacity: 0.5; cursor: default; }
+.col-xfer { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 3px 0; border-bottom: 1px solid rgba(42, 49, 59, 0.6); }
+.col-xfer.done { opacity: 0.55; }

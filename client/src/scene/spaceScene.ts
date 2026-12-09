@@ -5,6 +5,7 @@ import type { World, WorldEntity } from '../state/world';
 import { AsteroidField } from './asteroids';
 import { instantiate, loadModel, loadTexture } from './assets';
 import { Effects } from './effects';
+import { structurePlaceholder } from './structures';
 
 /** 相机近平面和远平面（m）。超过 IMPOSTOR_DIST 的天体按比例缩近，保持视角大小不变。 */
 export const NEAR = 1;
@@ -101,10 +102,14 @@ export class SpaceScene {
     } else {
       // 舰船和场景物体：加载模型，缺失时用占位几何体
       const length = s.kind === 'ship' ? s.radius * 2 : s.radius * 2;
-      const placeholder = new THREE.Mesh(
-        s.kind === 'ship' ? new THREE.ConeGeometry(length * 0.25, length, 6).rotateX(Math.PI / 2) : new THREE.OctahedronGeometry(length / 2),
-        new THREE.MeshStandardMaterial({ color: 0x8a96a8, metalness: 0.3, roughness: 0.6 }),
-      );
+      // M5：玩家建筑（模型 <model>_<势力中文名>，缺失时用建筑占位几何体）
+      const placeholder: THREE.Object3D =
+        s.kind === 'structure'
+          ? structurePlaceholder(s)
+          : new THREE.Mesh(
+              s.kind === 'ship' ? new THREE.ConeGeometry(length * 0.25, length, 6).rotateX(Math.PI / 2) : new THREE.OctahedronGeometry(length / 2),
+              new THREE.MeshStandardMaterial({ color: 0x8a96a8, metalness: 0.3, roughness: 0.6 }),
+            );
       root.add(placeholder);
       void loadModel(s.visual).then((g) => {
         if (!g || !this.objects.has(s.id)) return;

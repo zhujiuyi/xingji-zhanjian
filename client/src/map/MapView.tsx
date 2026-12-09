@@ -3,7 +3,7 @@ import { loadStarMap } from '@xj/shared/world/starMap';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { AssetLocationSummary } from '@xj/shared/asset/types';
 import * as act from '../game/actions';
-import { useUi, type MapMode } from '../state/store';
+import { openWindowIntent, useUi, type MapMode } from '../state/store';
 import { assetCountsBySystem } from './mapLogic';
 import { loadDraft, saveDraft, useMapUi } from './mapState';
 import { mapRuntime } from './mapScene';
@@ -15,6 +15,8 @@ import { RoutePanel } from './RoutePanel';
 import { LayerPanel, MapLegend } from './LayerPanel';
 import { handlePendingClick, StrategicCommandBar, StrategicCtxItems, StrategicFleetList } from './StrategicPanel';
 import { useStrategic } from './strategicState';
+import { TerritoryPanel } from './TerritoryPanel';
+import { ensurePlanetInfos, refreshTerritoryMap, setTerritoryFocus } from './territoryState';
 import './map.css';
 
 const map = loadStarMap();
@@ -57,6 +59,21 @@ function MapShell({ mode }: { mode: MapMode }) {
       useMapUi.getState().set({ ctx: null });
     };
   }, []);
+
+  // 领土数据（M5 任务 18）：每次打开地图拉一次；推送刷新时关注正在看内部的星系和选中的星系
+  const interiorId = useMapUi((s) => s.interiorId);
+  const selectedSys = useMapUi((s) => s.selected);
+  const corpVer = useUi((s) => s.dataVersion.corp);
+  useEffect(() => {
+    void refreshTerritoryMap();
+    setTerritoryFocus(() => [useMapUi.getState().interiorId, useMapUi.getState().selected]);
+  }, [corpVer]);
+  useEffect(() => {
+    void ensurePlanetInfos(interiorId);
+  }, [interiorId]);
+  useEffect(() => {
+    if (selectedSys !== interiorId) void ensurePlanetInfos(selectedSys);
+  }, [selectedSys, interiorId]);
 
   // 路线草稿按角色读回
   useEffect(() => {
@@ -172,6 +189,7 @@ function MapShell({ mode }: { mode: MapMode }) {
         if (hit.obj) {
           const sysId = st.interiorId!;
           if (hit.obj.kind === 'station') st.set({ ctx: { x: e.clientX, y: e.clientY, systemId: sysId, stationId: hit.obj.id } });
+          else if (hit.obj.kind === 'planet') st.set({ ctx: { x: e.clientX, y: e.clientY, systemId: sysId, stationId: null, planetId: hit.obj.id } });
           else if (hit.obj.kind === 'gate' && hit.obj.destSystemId != null)
             st.set({ ctx: { x: e.clientX, y: e.clientY, systemId: hit.obj.destSystemId, stationId: null } });
           else st.set({ ctx: { x: e.clientX, y: e.clientY, systemId: sysId, stationId: null } });
@@ -257,6 +275,7 @@ function MapShell({ mode }: { mode: MapMode }) {
         {mode === 'nav' ? (
           <>
             <SystemInfoPanel />
+            <TerritoryPanel />
             <RoutePanel />
             <LayerPanel />
           </>
@@ -264,6 +283,7 @@ function MapShell({ mode }: { mode: MapMode }) {
           <>
             <StrategicFleetList />
             <SystemInfoPanel />
+            <TerritoryPanel />
             <RoutePanel />
           </>
         )}
@@ -402,6 +422,7 @@ function MapContextMenu() {
   const close = () => useMapUi.getState().set({ ctx: null });
   const sys = map.systems[ctx.systemId];
   const station = ctx.stationId != null ? map.stations[ctx.stationId] : null;
+  const planet = ctx.planetId != null ? map.planets[ctx.planetId] : null;
   if (!sys) return null;
   const avoided = avoid.includes(sys.id);
   const run = (f: () => unknown) => () => {
@@ -412,7 +433,12 @@ function MapContextMenu() {
   const y = Math.min(ctx.y, window.innerHeight - 200);
   return (
     <div className="ctxmenu map-ctx" style={{ left: x, top: y }} onPointerDown={(e) => e.stopPropagation()}>
-      <div className="title">{station ? station.name : sys.name}</div>
+      <div className="title">{station ? station.name : planet ? planet.name : sys.name}</div>
+      {planet && (
+        <div className="item" onClick={run(() => openWindowIntent('territory', { tab: 'planetDev', planetId: planet.id }))}>
+          查看领地
+        </div>
+      )}
       {station && (
         <div className="item" onClick={run(() => setDestination(station.id))}>
           设为目的地（空间站）

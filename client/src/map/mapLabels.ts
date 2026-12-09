@@ -5,6 +5,8 @@ import type { MapLevel } from './levels';
 import { BAND_COLORS, bandOf, destinationSystem, OWNER_COLORS, OWNER_LABEL, ownerOf, type MapViewMode } from './mapLogic';
 import { useMapUi } from './mapState';
 import type { InteriorObj, MapScene } from './mapScene';
+import { holderText, HOLDER_COLORS, lordLine, lordTagText, planetCountsText, planetTag, systemLord, territoryFactionOf, type SystemLord } from './territoryMap';
+import { FACTION_NAMES, RANK_NAMES, useTerritoryMap } from './territoryState';
 
 export type MapHover = { kind: 'system'; id: number } | { kind: 'interior'; obj: InteriorObj } | null;
 
@@ -35,6 +37,44 @@ export class MapLabels {
   hover: MapHover = null;
   mouse = { x: 0, y: 0 };
   private placed: Box[] = [];
+  /** 各星系的封地领主（按领土数据版本缓存，M5 任务 18） */
+  private lords = new Map<number, SystemLord>();
+  private lordsVersion = -1;
+
+  private lordOf(s: MapScene, id: number): SystemLord | null {
+    const t = useTerritoryMap.getState();
+    if (t.version !== this.lordsVersion) {
+      this.lords.clear();
+      this.lordsVersion = t.version;
+    }
+    let l = this.lords.get(id);
+    if (!l) {
+      const sys = s.map.systems[id];
+      if (!sys) return null;
+      l = systemLord(t.lookup, s.map, sys);
+      this.lords.set(id, l);
+    }
+    return l;
+  }
+
+  /** 领主标识：持有方颜色的小圆点 + 文字（文字用正文色，颜色只给圆点） */
+  private tag(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, color: string, size: number, force = false): void {
+    ctx.font = `${size}px ${FONT}`;
+    const w = ctx.measureText(s).width + 10;
+    const b = { x0: x - w / 2 - 2, y0: y - size, x1: x + w / 2 + 2, y1: y + 3 };
+    if (!force && !this.fits(b)) return;
+    if (force) this.placed.push(b);
+    const x0 = x - w / 2;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x0 + 3.5, y - size * 0.35, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(5,7,11,0.85)';
+    ctx.strokeText(s, x0 + 10, y);
+    ctx.fillStyle = '#C9D1DB';
+    ctx.fillText(s, x0 + 10, y);
+  }
 
   private fits(b: Box): boolean {
     for (const p of this.placed) if (b.x0 < p.x1 && b.x1 > p.x0 && b.y0 < p.y1 && b.y1 > p.y0) return false;
@@ -177,6 +217,24 @@ export class MapLabels {
         const size = o.kind === 'star' ? 14 : 12;
         this.text(ctx, o.name, o.sx, o.sy + (o.kind === 'star' ? -16 : 16), color, size, o.kind === 'star');
       }
+      // 星球开发度（四方向等级）和直接持有者（M5 任务 18）
+      const terr = useTerritoryMap.getState();
+      const isys = ms.interiorId != null ? map.systems[ms.interiorId] : undefined;
+      const faction = isys ? territoryFactionOf(map, isys) : null;
+      for (const o of s.interiorObjs) {
+        if (!o.visible || o.kind !== 'planet') continue;
+        const t = planetTag(terr.planets.get(o.id)?.info, terr.lookup.planets.get(o.id), faction, RANK_NAMES, FACTION_NAMES);
+        let y = o.sy + 30;
+        if (t.dev) {
+          this.text(ctx, t.dev, o.sx, y, '#9AA4B2', 11, true);
+          y += 13;
+        }
+        if (t.building) {
+          this.text(ctx, t.building, o.sx, y, '#F5A524', 11);
+          y += 13;
+        }
+        if (t.lord) this.tag(ctx, t.lord, o.sx, y, t.color, 11);
+      }
     }
 
     // —— 首府标记（战略模式；宇宙层只标首都） ——
@@ -215,6 +273,21 @@ export class MapLabels {
       }
     }
 
+    // —— 领主标识（战略地图、封地领主数据层；M5 任务 18）：星系封地 / 多数星球的领主标在星系下方 ——
+    const byHolder = mode === 'strategic' || ms.layer === 'territory';
+    if (byHolder && ms.showNames && ms.level !== 'universe') {
+      const myCorp = useTerritoryMap.getState().myCorpId;
+      for (let i = 0; i < s.systems.length; i++) {
+        const sys = s.systems[i];
+        if (!on(i) || i === idxOrNeg(s, ms.interiorId)) continue;
+        if (sys.regionId !== ms.regionId && ms.level !== 'system') continue;
+        const lord = this.lordOf(s, sys.id);
+        if (!lord || (lord.source !== 'system' && lord.source !== 'planets')) continue;
+        const text = lordTagText(lord, RANK_NAMES, myCorp);
+        if (text) this.tag(ctx, text, s.sx[i], s.sy[i] + Math.max(8, s.nodePx * 2.4) + 13, HOLDER_COLORS[lord.cat], 11);
+      }
+    }
+
     // —— 星域名 ——
     if (kinds.regions) {
       s.regions.forEach((r, i) => {
@@ -227,6 +300,15 @@ export class MapLabels {
           const color = mode === 'strategic' ? OWNER_COLORS[r.owner] : '#E6EAF0';
           this.text(ctx, name, x, y, color, 14);
         } else if (r.id === ms.regionId) this.text(ctx, name, x, y + 24, 'rgba(230,234,240,0.35)', 20, true);
+        // 星域封地的领主标在星域名下方（M5 任务 18）
+        if (byHolder && (ms.level === 'universe' || r.id === ms.regionId)) {
+          const lord = this.lordOf(s, map.regions[r.id].capitalSystemId);
+          const holder = useTerritoryMap.getState().lookup.regions.get(r.id);
+          if (lord && holder && holder.type !== 'faction') {
+            const text = lordTagText({ ...lord, holder, cat: holder.type, source: 'region' }, RANK_NAMES, useTerritoryMap.getState().myCorpId);
+            if (text) this.tag(ctx, `星域领主 ${text}`, x, ms.level === 'universe' ? y + 16 : y + 42, HOLDER_COLORS[holder.type], 12, ms.level !== 'universe');
+          }
+        }
       });
     }
 
@@ -240,10 +322,36 @@ export class MapLabels {
           const band = bandOf(map, sys);
           lines.push({ t: sys.name, c: '#E6EAF0' });
           lines.push({ t: `${securityText(sys.security)} ${band === 'neutralPort' ? '中立港' : { high: '高安', low: '低安', null: '无安' }[sys.band]} · ${map.regions[sys.regionId]?.name ?? ''}`, c: BAND_COLORS[band] });
-          if (mode === 'strategic' || ms.layer === 'sovereignty') lines.push({ t: `领主：${OWNER_LABEL[ownerOf(map, sys)]}`, c: OWNER_COLORS[ownerOf(map, sys)] });
+          if (mode === 'strategic' || ms.layer === 'sovereignty') lines.push({ t: `势力：${OWNER_LABEL[ownerOf(map, sys)]}`, c: OWNER_COLORS[ownerOf(map, sys)] });
           if (mode === 'nav' && ms.layer === 'assets') lines.push({ t: `我的资产：${(ms.assets.get(sys.id) ?? 0).toLocaleString()} 件`, c: '#9AA4B2' });
+          // 封地领主（M5 任务 18）：领土数据到了就显示
+          const terr = useTerritoryMap.getState();
+          const lord = terr.loaded ? this.lordOf(s, sys.id) : null;
+          if (lord && (lord.holder || lord.faction)) {
+            lines.push({ t: lordLine(lord, RANK_NAMES, FACTION_NAMES, terr.myCorpId), c: HOLDER_COLORS[lord.cat] });
+            const rh = terr.lookup.regions.get(sys.regionId);
+            if (lord.source !== 'region' && rh && rh.type !== 'faction') lines.push({ t: `星域领主：${holderText(rh, RANK_NAMES, terr.myCorpId)}`, c: HOLDER_COLORS[rh.type] });
+            const counts = planetCountsText(lord.planets);
+            if (counts) lines.push({ t: counts, c: '#9AA4B2' });
+          }
         }
-      } else lines.push({ t: hv.obj.name, c: '#E6EAF0' });
+      } else {
+        lines.push({ t: hv.obj.name, c: '#E6EAF0' });
+        // 星球：直接持有者、四方向开发度、右键提示（M5 任务 18）
+        if (hv.obj.kind === 'planet') {
+          const terr = useTerritoryMap.getState();
+          const isys = ms.interiorId != null ? map.systems[ms.interiorId] : undefined;
+          const info = terr.planets.get(hv.obj.id)?.info;
+          const entry = terr.lookup.planets.get(hv.obj.id);
+          const t = planetTag(info, entry, isys ? territoryFactionOf(map, isys) : null, RANK_NAMES, FACTION_NAMES);
+          const holder = info ? info.holder : (entry?.holder ?? null);
+          if (holder) lines.push({ t: `领主：${holderText(holder, RANK_NAMES, terr.myCorpId)}`, c: t.color });
+          else if (t.lord) lines.push({ t: t.lord, c: t.color });
+          if (t.dev) lines.push({ t: info ? `开发度：${t.dev}` : t.dev, c: '#9AA4B2' });
+          if (t.building) lines.push({ t: t.building, c: '#F5A524' });
+          lines.push({ t: '右键：查看领地', c: '#7D8796' });
+        }
+      }
       if (lines.length) this.tooltip(ctx, this.mouse.x + 14, this.mouse.y + 14, lines, w, h);
     }
   }

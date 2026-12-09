@@ -14,6 +14,8 @@ export interface MapContextMenu {
   y: number;
   systemId: number;
   stationId: number | null;
+  /** 右键的星球（星系内部层，M5 任务 18：“查看领地”） */
+  planetId?: number | null;
 }
 
 export interface MapUiState {

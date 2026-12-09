@@ -5,7 +5,13 @@ import { renderPos } from '../net/prediction';
 import type { World } from '../state/world';
 
 /** 武器颜色：动能炮橙黄、导弹白。 */
-const TRACER_COLOR: Record<string, number> = { rapid_gun_s: 0xffc46b, rapid_gun_m: 0xffb04a };
+const TRACER_COLOR: Record<string, number> = {
+  rapid_gun_s: 0xffc46b,
+  rapid_gun_m: 0xffb04a,
+  // M5 建筑炮台（服务器 fire 事件 weapon = structure_turret_heavy / aa），复用曳光表现
+  structure_turret_heavy: 0xff8a3a,
+  structure_turret_aa: 0x9ad8ff,
+};
 
 interface Tracer {
   line: THREE.Line;

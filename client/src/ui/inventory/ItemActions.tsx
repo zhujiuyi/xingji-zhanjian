@@ -11,6 +11,8 @@ import { canStack, planDrop, runDrop, useDrag, type DropTarget } from './dragDro
 import { QuantityDialog } from './QuantityDialog';
 import { ConfirmDialog, InfoDialog, PopupMenu, factionName, type MenuEntry, type MenuState } from './widgets';
 import { repairOutcomeText, runRepair } from '../wallet/stationServices';
+import { DeployDialog } from '../structure/DeployDialog';
+import { kitDeployDisabled, kitTypeOf } from '../structure/structureLogic';
 
 const pack = loadConfigPack();
 const LATER = '后续版本';
@@ -78,7 +80,9 @@ export async function fitToCurrentShip(item: ItemView): Promise<void> {
 type Dialog =
   | { kind: 'qty'; title: string; max: number; initial?: number; okText: string; onOk: (n: number) => void }
   | { kind: 'confirm'; title: string; text: ReactNode; okText: string; onOk: () => void; onCancel?: () => void }
-  | { kind: 'info'; typeKey: string; skin?: string | null; extra?: [string, ReactNode][] };
+  | { kind: 'info'; typeKey: string; skin?: string | null; extra?: [string, ReactNode][] }
+  /** M5：建筑套件部署（选星球、设施位、读条） */
+  | { kind: 'deploy'; item: ItemView };
 
 /**
  * 物品操作（仓库窗口、资产窗口共用）：右键菜单、数量框、销毁确认、查看信息、拖放。
@@ -193,6 +197,15 @@ export function useItemActions() {
         disabled: ro ?? (activeShipHere() ? null : '当前舰船不在这个空间站'),
         run: () => void fitToCurrentShip(item),
       });
+    if (kitTypeOf(item.typeKey, pack)) {
+      const ui = useUi.getState();
+      entries.push({
+        group: 2,
+        label: '部署…',
+        disabled: ro ?? kitDeployDisabled(item, pack, { docked: ui.location?.stationId != null, shipId: ui.shipId }),
+        run: () => setDialog({ kind: 'deploy', item }),
+      });
+    }
     if (isShip && item.packaged)
       entries.push({
         group: 2,
@@ -302,6 +315,7 @@ export function useItemActions() {
           }}
         />
       )}
+      {dialog?.kind === 'deploy' && <DeployDialog item={dialog.item} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'info' && <InfoDialog typeKey={dialog.typeKey} skin={dialog.skin} extra={dialog.extra} onClose={() => setDialog(null)} />}
     </>
   );

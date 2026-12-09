@@ -13,6 +13,7 @@ import {
   type OwnerKey,
 } from './mapLogic';
 import { useMapUi } from './mapState';
+import { HOLDER_CATS, HOLDER_COLORS, HOLDER_LABEL } from './territoryMap';
 
 /** 导航模式的数据层（6.3）：M1 实现前三个，其余列出但灰色。 */
 const LAYERS: { key: DataLayer | null; name: string }[] = [
@@ -24,6 +25,7 @@ const LAYERS: { key: DataLayer | null; name: string }[] = [
   { key: null, name: '商品价格' },
   { key: 'assets', name: '我的资产' },
   { key: null, name: '战争前线' },
+  { key: 'territory', name: '封地领主' },
 ];
 
 export function LayerPanel() {
@@ -81,12 +83,18 @@ export function MapLegend() {
   const layer = useMapUi((s) => s.layer);
   let title: string;
   let items: { color: string; text: string }[];
+  // M5 任务 18：外圈按封地持有方着色（战略地图的色块仍按势力）
+  const territory = mode === 'strategic' || layer === 'territory';
+  const holderItems = HOLDER_CATS.map((c) => ({ color: HOLDER_COLORS[c], text: HOLDER_LABEL[c] }));
   if (mode === 'strategic') {
-    title = '领土归属';
+    title = '势力领土（色块）';
     items = OWNERS.map((o) => ({ color: OWNER_COLORS[o], text: OWNER_LABEL[o] }));
   } else if (layer === 'sovereignty') {
     title = '主权归属（外圈）';
     items = OWNERS.map((o) => ({ color: OWNER_COLORS[o], text: OWNER_LABEL[o] }));
+  } else if (layer === 'territory') {
+    title = '封地持有方（外圈）';
+    items = holderItems;
   } else if (layer === 'assets') {
     title = '我的资产（外圈）';
     items = [
@@ -102,9 +110,20 @@ export function MapLegend() {
       <div className="map-sub">{title}</div>
       <div className="map-leg-grid">
         {items.map((i) => (
-          <Item key={i.text} color={i.color} text={i.text} ring />
+          <Item key={i.text} color={i.color} text={i.text} ring={mode !== 'strategic'} />
         ))}
       </div>
+      {mode === 'strategic' && (
+        <>
+          <div className="map-sub">封地持有方（外圈）</div>
+          <div className="map-leg-grid">
+            {holderItems.map((i) => (
+              <Item key={i.text} color={i.color} text={i.text} ring />
+            ))}
+          </div>
+        </>
+      )}
+      {territory && <div className="map-dim">悬停看领主；星系旁标签为封地领主</div>}
       {mode === 'strategic' && (
         <div className="map-leg-grid">
           <span className="map-leg-item">★ 首都</span>

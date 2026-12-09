@@ -5,6 +5,7 @@ import { MsgType } from '@xj/shared/protocol/messages';
 import { conn } from '../../game/actions';
 import { takeWindowIntent, toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
+import { ColonyPanel } from './ColonyPanel';
 import { clearIndustryBadge, industryErrorText } from './industryState';
 import { JobQueue } from './JobQueue';
 import { NewJobPanel } from './NewJobPanel';
@@ -19,7 +20,7 @@ const TABS: { key: Tab; label: string; later?: boolean }[] = [
   { key: 'research', label: '研究', later: true },
   { key: 'invention', label: '发明', later: true },
   { key: 'refine', label: '精炼' },
-  { key: 'colony', label: '殖民地', later: true },
+  { key: 'colony', label: '殖民地' },
 ];
 
 /** 工业数据（IndustryQuery = 340）：打开窗口和收到 DataChanged {industry} 时重新拉取。 */
@@ -44,13 +45,14 @@ function useIndustryList(): { data: IndustryListView | null; error: string | nul
 
 /**
  * 工业窗口（M2 任务 12；《操作与界面设计》3.11 工业行，《系统流程补遗》4.4：900×600）。
- * 顶部页签 生产、研究、发明、精炼、殖民地（研究、发明、殖民地 M2 灰色“后续版本”，工程决定 2）；
+ * 顶部页签 生产、研究、发明、精炼、殖民地（研究、发明 M2 灰色“后续版本”，工程决定 2；殖民地 M5 任务 16 开放）；
  * 生产页：左任务队列 55%，右新建任务面板 45%；精炼页：左本站机库矿石 55%，右预览 45%。
- * 物品右键“精炼”带 windowIntent 打开精炼页并预先勾选。
+ * 物品右键“精炼”带 windowIntent 打开精炼页并预先勾选；意图 `{ tab: 'colony', planetId }` 打开殖民地页并选中这颗星球。
  */
 export function IndustryWindow() {
   const [tab, setTab] = useState<Tab>('manufacture');
   const [refineIds, setRefineIds] = useState<number[] | null>(null);
+  const [colonyPlanet, setColonyPlanet] = useState<number | null>(null);
   const intent = useUi((s) => s.windowIntent.industry);
   const list = useIndustryList();
 
@@ -62,6 +64,7 @@ export function IndustryWindow() {
     if (!it) return;
     setTab(it.tab);
     if (it.tab === 'refine') setRefineIds(it.itemIds ?? []);
+    if (it.tab === 'colony') setColonyPlanet(it.planetId ?? null);
   }, [intent]);
 
   return (
@@ -90,6 +93,8 @@ export function IndustryWindow() {
               <NewJobPanel data={list.data} onStarted={list.reload} />
             </div>
           </div>
+        ) : tab === 'colony' ? (
+          <ColonyPanel planetId={colonyPlanet} onPreselectUsed={() => setColonyPlanet(null)} />
         ) : (
           <RefinePanel preselect={refineIds} onPreselectUsed={() => setRefineIds(null)} />
         )}

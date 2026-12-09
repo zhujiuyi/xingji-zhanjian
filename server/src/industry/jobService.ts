@@ -1,5 +1,5 @@
 import type { BlueprintView, IndustryListView, IndustryStartPayload, JobView } from '@xj/shared/econ/types';
-import { canStartRemotely, facilityFee, jobMaterials, jobTimeS, manufacturingLines, maxRunsOf, remoteJumps } from '@xj/shared/formulas/industry';
+import { canStartRemotely, engineeredMaterials, facilityFee, jobMaterials, jobTimeS, manufacturingLines, maxRunsOf, remoteJumps } from '@xj/shared/formulas/industry';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { jumps } from '@xj/shared/world/route';
 import { AssetError, bail, whereIs } from '../asset/assetService';
@@ -29,15 +29,9 @@ import { payCorp, productionTaxSplit, stationLordOf } from '../universe/lordTax'
 import { playerStationAt, stationHas } from '../universe/playerStations';
 import type { PlayerStationInfo } from '../structure/structureService';
 import { rateOf } from '@xj/shared/formulas/market';
-import type { RecipeDef } from '@xj/shared/config/types';
 
-/** 工程中心的材料节省（4.6、4.9）：每种 = ⌈配方数 × 批数 ×（1 − ME%）×（1 − 节省%）⌉，且至少 = 批数。整数运算 */
-export function engineeredMaterials(recipe: Pick<RecipeDef, 'inputs'>, runs: number, me: number, reduction: number): Record<string, number> {
-  const red = Math.round(reduction * 100);
-  const out: Record<string, number> = {};
-  for (const [key, per] of Object.entries(recipe.inputs)) out[key] = Math.max(runs, Math.ceil((per * runs * (100 - me) * (100 - red)) / 10_000));
-  return out;
-}
+/** 工程中心的材料节省：公式在 shared（客户端预览共用）；这里再导出给已有的服务器测试 */
+export { engineeredMaterials };
 
 /** 作业列表里保留多久之内结束的作业（毫秒）。 */
 export const FINISHED_JOB_KEEP_MS = 7 * 24 * 3600_000;

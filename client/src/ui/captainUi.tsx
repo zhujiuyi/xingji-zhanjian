@@ -14,6 +14,10 @@ import { formatDistance, overviewRows, type OverviewTab } from './overviewRows';
 import { flightStateText } from './shellLogic';
 import { asteroidMenu, asteroidOre, formatReserve, mineCheck, miningErrorText, oreHoldBar, type AsteroidMenuEntry } from './mining';
 import type { MoveCmd } from '@xj/shared/protocol/messages';
+import { isStationType } from '@xj/shared/formulas/structure';
+import { structureTypeLabel } from './structure/structureLogic';
+import { StructureMenu, StructureSelectedInfo } from './structure/StructureMenu';
+import { dockAtStructure, installStructureUpdates } from './structure/structureState';
 
 /** 当前移动指令目标的名字。 */
 function cmdTargetName(cmd: MoveCmd): string | null {
@@ -23,6 +27,8 @@ function cmdTargetName(cmd: MoveCmd): string | null {
 import { Window } from './Window';
 
 const pack = loadConfigPack();
+// M5：建筑推送（StructureUpdate）与实体快照记名在启动时就接上
+installStructureUpdates();
 const CELESTIAL_NAME: Record<string, string> = { star: '恒星', planet: '行星', stargate: '星门', asteroidBelt: '小行星带', station: '空间站' };
 const ORBIT_PRESETS = [500, 1_000, 2_500, 5_000, 10_000, 20_000, 30_000, 50_000];
 const KEEP_PRESETS = [1_000, 2_500, 5_000, 10_000, 20_000, 30_000, 50_000];
@@ -35,6 +41,7 @@ export function typeName(id: number): string {
   if (s.kind === 'celestial') return CELESTIAL_NAME[s.celestial ?? ''] ?? '天体';
   if (s.kind === 'beacon') return '异常空间';
   if (s.kind === 'asteroid') return '小行星';
+  if (s.kind === 'structure') return structureTypeLabel(s, pack);
   return pack.names[s.typeKey] ?? s.typeKey;
 }
 
@@ -47,6 +54,8 @@ function overviewIcon(s: { kind: string; visual: string; ore?: string; typeKey: 
     const ore = s.ore ?? s.typeKey;
     return iconUrl(`物品/${pack.items[ore]?.icon ?? ore}`);
   }
+  // 玩家建筑：素材/图标/建筑/<model>_<势力中文名>（缺图时显示符号）
+  if (s.kind === 'structure') return iconUrl(`建筑/${s.visual}`) ?? iconUrl(s.visual);
   return null;
 }
 
@@ -151,7 +160,7 @@ export function Overview() {
                   {r.icon ? (
                     <img src={r.icon} width={16} height={16} style={{ verticalAlign: 'middle' }} />
                   ) : (
-                    <span style={{ color: r.kind === 'ship' ? STANDING_COLOR[r.standing] : '#9AA4B2' }}>{r.kind === 'ship' ? '▲' : '●'}</span>
+                    <span style={{ color: r.kind === 'ship' ? STANDING_COLOR[r.standing] : '#9AA4B2' }}>{r.kind === 'ship' ? '▲' : r.kind === 'structure' ? '■' : '●'}</span>
                   )}
                 </td>
                 <td className="mono">{formatDistance(r.distance)}</td>
@@ -201,7 +210,7 @@ export function SelectedItem() {
   const me = world.me();
   const d =
     e && me
-      ? dist(renderPos(me.pred), e.snap.kind === 'ship' ? renderPos(e.pred) : e.snap.motion.pos) - (e.snap.kind === 'celestial' || e.snap.kind === 'asteroid' ? e.snap.radius : 0)
+      ? dist(renderPos(me.pred), e.snap.kind === 'ship' ? renderPos(e.pred) : e.snap.motion.pos) - (e.snap.kind === 'celestial' || e.snap.kind === 'asteroid' || e.snap.kind === 'structure' ? e.snap.radius : 0)
       : 0;
   const ore = e?.snap.kind === 'asteroid' ? asteroidOre(e.snap) : null;
   return (
@@ -217,7 +226,8 @@ export function SelectedItem() {
               {formatDistance(Math.max(0, d))}
             </span>
           </div>
-          {e.snap.kind === 'ship' && <HpBars hp={e.hp} max={e.hpMax} />}
+          {(e.snap.kind === 'ship' || e.snap.kind === 'structure') && <HpBars hp={e.hp ?? e.snap.hp} max={e.snap.hpMax ?? e.hpMax} />}
+          {e.snap.kind === 'structure' && <StructureSelectedInfo id={e.snap.id} />}
           {ore && (
             <div style={{ color: 'var(--text2)' }}>
               矿种 {pack.names[ore] ?? ore} · 储量 <span className="mono">{formatReserve(e.snap.remaining)}</span> 单位 · 每单位 {pack.items[ore]?.volume ?? '?'} m³ · 直径{' '}
@@ -251,7 +261,7 @@ export function SelectedItem() {
                 </option>
               ))}
             </select>
-            {(e.snap.kind === 'ship' || e.snap.kind === 'asteroid') && <button onClick={() => void act.lock(e.snap.id)}>锁定 R</button>}
+            {(e.snap.kind === 'ship' || e.snap.kind === 'asteroid' || e.snap.kind === 'structure') && <button onClick={() => void act.lock(e.snap.id)}>锁定 R</button>}
             {e.snap.kind === 'asteroid' && <button onClick={() => void mineAsteroid(e.snap.id)}>开采</button>}
           </div>
         </div>
@@ -469,6 +479,12 @@ export function FleetQuickBar() {
   );
 }
 
+/** 有停靠功能的玩家建筑（空间站类，M5） */
+const isDockableStructure = (typeKey: string): boolean => {
+  const t = pack.structureTypes[typeKey];
+  return !!t && isStationType(t);
+};
+
 /** 右键菜单（3.7）：列出对对象可执行的操作。 */
 export function ContextMenu() {
   const m = useUi((s) => s.contextMenu);
@@ -491,6 +507,8 @@ export function ContextMenu() {
     <div className="ctxmenu" style={{ left: m.x, top: m.y }} onPointerDown={(ev) => ev.stopPropagation()}>
       {e?.snap.kind === 'asteroid' ? (
         <AsteroidMenu id={e.snap.id} name={e.snap.name} close={close} />
+      ) : e?.snap.kind === 'structure' ? (
+        <StructureMenu id={e.snap.id} close={close} />
       ) : e ? (
         <>
           <div className="title">{e.snap.name}</div>
@@ -514,6 +532,9 @@ export function ContextMenu() {
           {[...world.entities.values()]
             .filter((x) => x.snap.celestial === 'station')
             .map((x) => item(`停靠 ▸ ${x.snap.name}`, () => void act.dock(x.snap.id)))}
+          {[...world.entities.values()]
+            .filter((x) => x.snap.kind === 'structure' && x.snap.structure && isDockableStructure(x.snap.structure.typeKey))
+            .map((x) => item(`停靠 ▸ ${x.snap.name}`, () => void dockAtStructure(x.snap.id)))}
           {useUi.getState().route.destination != null &&
             item(useUi.getState().route.autopilot ? '自动驾驶 关' : '自动驾驶 开', () => void act.toggleAutopilot(!useUi.getState().route.autopilot), 'P')}
           {item('进入指挥视角', () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab' })), 'Tab')}

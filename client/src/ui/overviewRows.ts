@@ -1,5 +1,9 @@
 import { dist, len, type Vec3 } from '@xj/shared/math/vec3';
 import type { EntitySnapshot, Standing } from '@xj/shared/protocol/messages';
+import { loadConfigPack } from '@xj/shared/config/pack';
+import { isDefenseStructure } from './structure/structureLogic';
+
+const pack = loadConfigPack();
 
 /** 页签：综合（不含小行星）、战斗（只列舰船）、采矿（小行星；货柜随打捞加入，M2 没有）。 */
 export type OverviewTab = 'general' | 'combat' | 'mining';
@@ -28,20 +32,22 @@ export interface OverviewInput {
 
 /** 采矿页签列出的对象（3.2：小行星、货柜；M2 只有小行星）。 */
 const MINING_KINDS: ReadonlySet<EntitySnapshot['kind']> = new Set(['asteroid']);
+/** 距离按表面计的对象（天体、小行星、玩家建筑 M5） */
+const SURFACE_KINDS: ReadonlySet<EntitySnapshot['kind']> = new Set(['celestial', 'asteroid', 'structure']);
 
 /**
  * 总览（《操作与界面设计》3.2）：页签“综合”列出除小行星外的所有对象，“战斗”只列舰船，“采矿”只列小行星；按距离从近到远。
- * 距离按表面计（天体、小行星减去半径）。不列出自己。
+ * 距离按表面计（天体、小行星、玩家建筑减去半径）。不列出自己。M5：玩家建筑在“综合”里，防御设施（独立炮台）也进“战斗”（3.2）。
  */
 export function overviewRows(items: OverviewInput[], myId: number | null, myPos: Vec3 | null, tab: OverviewTab): OverviewRow[] {
   const rows: OverviewRow[] = [];
   for (const it of items) {
     const s = it.snap;
     if (s.id === myId) continue;
-    if (tab === 'combat' && s.kind !== 'ship') continue;
+    if (tab === 'combat' && s.kind !== 'ship' && !(s.kind === 'structure' && isDefenseStructure(s.structure?.typeKey ?? s.typeKey, pack))) continue;
     if (tab === 'mining' && !MINING_KINDS.has(s.kind)) continue;
     if (tab === 'general' && s.kind === 'asteroid') continue;
-    const d = myPos ? Math.max(0, dist(myPos, it.pos) - (s.kind === 'celestial' || s.kind === 'asteroid' ? s.radius : 0)) : 0;
+    const d = myPos ? Math.max(0, dist(myPos, it.pos) - (SURFACE_KINDS.has(s.kind) ? s.radius : 0)) : 0;
     rows.push({
       id: s.id,
       name: s.name,
