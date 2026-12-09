@@ -23,6 +23,7 @@ import { addBalance, balanceOf } from '../db/repos/walletRepo';
 import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
 import { skillsOf } from '../skills/index';
+import { controlOf } from '../territory/control';
 import {
   agentById,
   agentPlayer,
@@ -125,11 +126,11 @@ export class MissionService {
 
   // ———————————————— 代理人 ————————————————
 
-  /** 空间站所在地的代理人阶（新手星系、首都、核心区、封地区；无主区和万象没有代理人） */
+  /** 空间站所在地的代理人阶（新手星系、首都、核心区、封地区；无主区和万象没有代理人；星系不归 NPC 势力控制时没有代理人） */
   areaTiers(stationId: number): MissionTier[] {
     const st = this.game.map.stations[stationId];
     const sys = st ? this.game.map.systems[st.systemId] : null;
-    if (!sys?.faction) return [];
+    if (!sys?.faction || !controlOf(this.game).npcControllerOfSystem(sys.id)) return [];
     const zone = this.game.map.regions[sys.regionId]?.zone;
     const t = this.game.pack.agentRules.tiersByArea;
     if (sys.isNewbie) return t.newbie;
@@ -141,12 +142,13 @@ export class MissionService {
 
   /** 第一次有人查询某空间站时按编号固定生成代理人（名字全局唯一） */
   async ensureAgents(q: Queryable, stationId: number): Promise<AgentRow[]> {
-    const have = await agentsAt(q, stationId);
-    if (have.length) return have;
     const tiers = this.areaTiers(stationId);
     if (!tiers.length) return [];
     const st = this.game.map.stations[stationId];
-    const faction = this.game.map.systems[st.systemId].faction as FactionKey;
+    // 代理人属于星系的当前控制者（M6 领土控制层）；易主后原势力的代理人不再出现，新控制者的代理人按需生成
+    const faction = controlOf(this.game).npcControllerOfSystem(st.systemId)!;
+    const have = (await agentsAt(q, stationId)).filter((a) => a.faction_key === faction);
+    if (have.length) return have;
     const r = this.game.pack.agentRules;
     const rng = rngOf(stationId * 7919 + 17);
     const n = r.perStation.min + Math.floor(rng() * (r.perStation.max - r.perStation.min + 1));

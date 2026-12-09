@@ -44,6 +44,7 @@ import { LingerManager } from './universe/linger';
 import { recoverOnBoot } from './universe/recovery';
 import { saveShipState, Snapshotter } from './universe/shipPersistence';
 import { Universe } from './universe/universe';
+import { controlOf } from './territory/control';
 import { reservedNames, spawnLocator, stationLocator } from './world/worldInfo';
 import { registerEconomy, registerFactionContent, registerFleetCommand, registerTerritoryContent, registerWarContent, type GameEvents } from './services';
 import { EventBus } from './util/eventBus';
@@ -416,8 +417,9 @@ export class GameServer {
       systemId,
       systemName: sysDef.name,
       regionName: this.map.regions[sysDef.regionId]?.name ?? '',
-      security: sysDef.security,
-      band: sysDef.band,
+      // M6 领土控制层：安全等级随星系控制者变化（《宇宙结构与社交设计》5.6）
+      security: controlOf(this).securityOf(systemId),
+      band: controlOf(this).securityInfo(systemId).band,
       dockedStationId,
       shipId: s.shipId,
       wallet: s.wallet,

@@ -1,0 +1,35 @@
+# 补给与士气（M6 任务 2；类型 SupplyConfig，由 tools/src/config/nationWar.ts 读取校验）。
+# 规格：《舰船装配与战斗设计》5.13；《舰队指挥与战略层设计》8.1；《经济与产业设计》8.3、9.4；M6 计划工程决定 10。
+# 补给值写 0～1 的小数（1 = 100%）；只作用于 NPC 舰队，按“无惩罚百分比”修正器接入实时与数值结算（任务 8）。
+
+# 每 10 分钟结算一次
+tickS: 600
+
+# 远征扣减（只在远征时：不在己方控制的星系、舰队里没有补给舰、不在己方带船坞的玩家空间站 50 km 内）：
+# 非己方领土交战每分钟 −1%，行军每小时 −2%；否则每小时恢复 20%
+drain: { combatPerMin: 0.01, marchPerHour: 0.02 }
+recoverPerHour: 0.2
+shipyardRangeM: 50000
+
+# “补给舰”（规格未定义，工程决定 10 暂定）：舰队里含运输舰或后勤巡洋舰——铁驮、夜渡（运输舰）、回春（后勤巡洋舰）
+supplyShipTypes: [tieduo, yedu, huichun]
+
+# 档位（5.13，按补给值下限从高到低）：50%～100% ×1.0；20%～50% 伤害 ×0.85、维修 ×0.8；0～20% 伤害 ×0.7、维修 ×0.6、每小时减员 2%
+bands:
+  - { min: 0.5, damage: 1, repair: 1 }
+  - { min: 0.2, damage: 0.85, repair: 0.8 }
+  - { min: 0, damage: 0.7, repair: 0.6, attritionPerHour: 0.02 }
+
+# 士气（5.13，欠饷时下降，欠饷天数在 config/nation/constants.yaml 的 arrears）：低落 伤害 ×0.9；崩溃 伤害 ×0.75、撤退阈值提前 20 个百分点
+morale:
+  low: { damage: 0.9 }
+  broken: { damage: 0.75, retreatShift: 0.2 }
+
+# 每兵力点每天的消耗（8.3）：平时 燃料棒 2、中型弹药 10 发；交战或远征 燃料棒 6、中型弹药 200 发（弹药单位是“发”，按 ammoPerBox 换算成箱）
+consumption:
+  peace: { fuel: 2, ammo: 10 }
+  war: { fuel: 6, ammo: 200 }
+
+fuelItem: fuel_rod
+ammoItem: standard_ammo_box
+ammoPerBox: 100

@@ -109,9 +109,9 @@
   turret: aa
   model: 防空炮台
 
-# —— 以下 M5 不做（拍板 6），保留 key ——
+# —— 以下 M5 不做（拍板 6），保留 key；M6 任务 2 开放势力核心、超级船坞（去掉 later，套件见 itemType/structureKits.yaml、配方见 kitRecipes.yaml）——
 
-# 势力核心：建国（M6）。安放在已清除守卫的无主星球或本军团封地星球；办公室规格没写，取 0
+# 势力核心：建国（M6）。安放在已清除守卫的无主星球或本军团封地星球；办公室规格没写，取 0。部署条件（军团长男爵、每势力 1 座等）由 M6 任务 5 校验
 - key: factionCore
   size: M
   targetPrice: 20000000
@@ -124,10 +124,10 @@
   functions: [dock, repair, clone, market, shipyard, factionCore]
   officeLimit: 0
   kitItem: kit_faction_core
-  later: true
   model: 势力核心
 
-# 超级船坞：势力核心的附加设施（燃料在势力核心上 +30/小时）；尺寸规格没写，按 7 天建造时间取大；血量规格没写，暂按势力核心
+# 超级船坞：势力核心的附加设施（燃料在势力核心上 +30/小时）；尺寸规格没写，按 7 天建造时间取大；血量规格没写，暂按势力核心。
+# placements 为空 = 没有自己的设施位，只能加装在势力核心上（nation.coreStructureType；tools/src/config/structures.ts 只对带 superShipyard 功能的建筑放行空 placements）
 - key: superShipyard
   size: L
   targetPrice: 300000000
@@ -140,7 +140,6 @@
   functions: [superShipyard]
   officeLimit: 0
   kitItem: kit_super_shipyard
-  later: true
   model: 超级船坞
 
 # 跳跃桥（每端）：低安或无安、本组织控制的星系，每星系 1 座（要跳跃引擎，M6）

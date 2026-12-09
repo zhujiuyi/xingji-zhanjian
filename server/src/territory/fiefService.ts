@@ -4,6 +4,7 @@ import { CORP_PERMISSIONS, type CorpPermission } from '@xj/shared/corp/types';
 import type { RankLevel } from '@xj/shared/faction/types';
 import { DAY_MS, WEEK_MS, weekStartOf } from '@xj/shared/formulas/faction';
 import { coreDistances, devCapsOf, devTotal, fiefEquiv, holdingCapOf, nthMultiplier } from '@xj/shared/formulas/territory';
+import { isNpcFactionKey } from '@xj/shared/nation/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type {
@@ -30,6 +31,7 @@ import { contributionKeyOf } from '../faction/factionRepo';
 import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
 import type { M5Events } from '../services';
+import { controlOf } from './control';
 import * as R from './repo';
 import { runWorldInit, type WorldInitReport } from './worldInit';
 
@@ -213,10 +215,11 @@ export class FiefService {
     return R.fiefByTarget(q, kind, targetId);
   }
 
-  /** 星球的直接持有者（包含它的最低一级已封出封地的持有者）和那块封地；NPC 直辖、无主为 null */
+  /** 星球的直接持有者（包含它的最低一级已封出封地的持有者）和那块封地；NPC 直辖、无主、封地不属于星球当前控制者（M6 领土控制层）为 null */
   async directHolderOfPlanet(q: Queryable, planetId: number): Promise<{ holder: FiefHolder; fief: R.FiefRow } | null> {
     if (!this.map.planets[planetId]) return null;
     const f = (await this.indexAround(q, 'planet', planetId)).directFiefOfPlanet(planetId);
+    if (f && f.faction_key !== ((await controlOf(this.game).planetQ(q, planetId))?.controller ?? controlOf(this.game).planetController(planetId))) return null;
     return f ? { holder: holderOf(f)!, fief: f } : null;
   }
 
@@ -428,15 +431,19 @@ export class FiefService {
     const s = this.map.systems[p.systemId];
     const region = this.map.regions[s.regionId];
     const idx = await this.indexAround(q, 'planet', planetId);
-    const direct = idx.directFiefOfPlanet(planetId);
+    // 归属按 M6 领土控制层的星球控制者；只认属于当前控制者的封地（玩家势力控制时 faction 暂为 null，待玩家势力的领主引用接入）
+    const ctl = (await controlOf(this.game).planetQ(q, planetId))?.controller ?? controlOf(this.game).planetController(planetId);
+    const own = (f: R.FiefRow | null): f is R.FiefRow => !!f && f.faction_key === ctl;
+    const d0 = idx.directFiefOfPlanet(planetId);
+    const direct = own(d0) ? d0 : null;
     const chain: R.FiefRow[] = [];
     for (let cur = direct, guard = 0; cur && guard < 4; guard++) {
       const l = idx.liegeOf(cur);
-      if (!l) break;
+      if (!own(l)) break;
       chain.push(l);
       cur = l;
     }
-    const faction = s.faction;
+    const faction = isNpcFactionKey(ctl) ? ctl : null;
     const keys = [...(direct ? [direct] : []), ...chain].map((f) => ({ type: f.holder_type! as LordType, id: f.holder_id!, faction: f.faction_key }));
     if (faction) keys.push({ type: 'faction', id: 0, faction });
     const names = await this.lordRefs(q, keys);

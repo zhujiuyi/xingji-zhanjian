@@ -100,8 +100,10 @@ describe('npc market', () => {
     // 21 个星域、每个星域 317 张（M2：矿石 10 × 3 + 其余 30 × 6 + 蓝图 17 × 1；M4：材料和消耗品 15 × 6）；
     // 5 个核心商行星域（四个势力首都星域 + 万象星域）另挂 M4 蓝图原件 178 × 1；再开服不重复挂
     // M5：燃料棒、口粮、医疗包、冷却剂、化工原料 5 × 6；核心商行星域另挂 3 种行星高级品 × 6 和 7 种建筑套件蓝图 × 1
+    // M6 任务 2（config/npcMarket/m6.yaml）：标准弹药箱 1 × 6（347 → 353）；核心商行星域另挂占领装置 1 × 6
+    // 和 4 种蓝图原件（占领装置、标准弹药箱、势力核心套件、超级船坞套件）× 1（203 → 203 + 6 + 4 = 213）
     const [n] = await g.db.query<{ n: number; r: number }>(`select count(*)::int as n, count(distinct region_id)::int as r from market_order where character_id is null`);
-    expect(n).toEqual({ n: 21 * 347 + 5 * 203, r: 21 });
+    expect(n).toEqual({ n: 21 * 353 + 5 * 213, r: 21 });
     expect(await npc.seedIfEmpty()).toBe(0);
   });
 

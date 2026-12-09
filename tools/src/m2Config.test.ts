@@ -90,8 +90,8 @@ describe('M2 config', () => {
 
   it('generated recipes within 5% of target', () => {
     const targets = readTargets(configDir);
-    // 建筑套件配方（M5 任务 4）不在 shipType / moduleType 的目标价里，另由 m5Structures.test.ts 校验
-    expect(Object.keys(targets).sort()).toEqual(Object.keys(pack.recipes).filter((k) => pack.items[k]?.category !== 'structureKit').sort());
+    // 建筑套件配方（M5 任务 4）、战争物品配方（M6 任务 2，产品是 material）不在 shipType / moduleType 的目标价里，另由 m5Structures、m6Config 测试校验
+    expect(Object.keys(targets).sort()).toEqual(Object.keys(pack.recipes).filter((k) => !['structureKit', 'material'].includes(pack.items[k]?.category)).sort());
     expect(Object.keys(targets)).toEqual(expect.arrayContaining(['shuttle_spear', 'axe_halberd', 'mining_ant', 'deep_plow', 'pack_beast', 'miner_std', 'rapid_gun_s', 'afterburner_m']));
     // 启程（绑定）和 NPC 舰船不生成配方
     for (const k of ['qicheng', 'raider_boat', 'waylayer', 'blade_tooth']) expect(pack.recipes[k]).toBeUndefined();

@@ -1,0 +1,65 @@
+# 星球攻占常数（M6 任务 2；类型 SiegeConfig，由 tools/src/config/nationWar.ts 读取校验）。
+# 规格：《舰船装配与战斗设计》9.1～9.5、2.6、10.3；《宇宙结构与社交设计》7.4；《成长、探索与 PvE 设计》4.1；M6 计划工程决定 8、9。
+# 防御开发表（护盾 EHP、炮台数、驻守上限、占领时长）与占领时长加成（核心区 +1 h、首都 +2 h）仍在 config/territory/defense.yaml。
+
+# 行星护盾（9.2）：覆盖星球周围 50 km；四类抗性 20%；10 min 没受伤后每分钟回充 2%（护盾上限的比例）；
+# 发生器装甲 / 结构各 500k；发生器被毁后 24 h 重建（不能战斗中重建）
+shield:
+  radiusM: 50000
+  resist: 0.2
+  rechargeDelayS: 600
+  rechargePerMin: 0.02
+  generator: { armor: 500000, structure: 500000 }
+  rebuildS: 86400
+
+# 轨道炮台（9.3）：与 config/structureType/constants.yaml 的 turrets 同值（独立炮台“属性同轨道炮台”），星球的可以单独调
+turrets:
+  heavy:
+    hp: { shield: 50000, armor: 100000, structure: 100000 }
+    dps: 1200
+    optimalM: 100000
+    falloffM: 50000
+    tracking: 0.01
+    signatureRes: 1000
+    maxTargets: 1
+    lockS: 5
+  aa:
+    hp: { shield: 20000, armor: 40000, structure: 40000 }
+    dps: 300
+    optimalM: 30000
+    falloffM: 15000
+    tracking: 0.3
+    signatureRes: 40
+    maxTargets: 3
+    lockS: 5
+
+# 守方加成（9.4）：己方星球 50 km 内的守方舰船三层抗性 +10%（无惩罚修正器，仍受 80% 上限）、维修量 ×1.2
+defenderBonus: { rangeM: 50000, resistAdd: 0.1, repairMult: 1.2 }
+
+# 占领装置（9.5）：物品 capture_device（config/itemType/war.yaml）；护盾消失后在星球 30 km 内部署 120 s；
+# 护盾 100k / 装甲 200k / 结构 300k；每 10 s 比较星球 50 km 内双方战力值，攻方 ≥ 守方时推进；被毁后进度每小时衰减 10%
+device:
+  item: capture_device
+  deployRangeM: 30000
+  deployS: 120
+  hp: { shield: 100000, armor: 200000, structure: 300000 }
+  tickS: 10
+  compareRangeM: 50000
+  decayPerHour: 0.1
+
+# 易主时每个开发方向降几级（工程决定 8 暂定 1 级，规格缺口 1）。
+# 注意：config/territory/planetDev.yaml 的 captureLossRatio（M5 留下的“降 20%、至少 1 级”）是另一种口径，两者都保留，由任务 7 二选一。
+captureDevLoss: 1
+
+# 无主星球原住守卫（社交 7.4、PvE 4.1、工程决定 9）：普通星球 = 三级战斗点、富饶 = 四级、遗迹 = 团队空间档（记 5）；
+# 清除后 7 天内不刷新。M6 没有团队空间，也没有五级战斗点：relicBase 规定遗迹星球用四级战斗点的波次、每波数量 × 2（暂定）
+guards:
+  tier: { normal: 3, rich: 4, relic: 5 }
+  windowDays: 7
+  relicBase: { tier: 4, countMult: 2 }
+
+# 数值结算里星球防御折算战力值（2.6：战力值 = √(EHP × 有效输出) ÷ 10，有效输出 = 面板 DPS × 0.7）：
+# 星球防御战力值 = √(护盾与发生器、炮台的 EHP 合计 × powerPerEhp × 炮台 DPS 合计 × powerPerDps) ÷ 10
+# （shared/src/formulas/siege.ts 按这一口径实现，实时与数值共用）
+powerPerEhp: 1
+powerPerDps: 0.7

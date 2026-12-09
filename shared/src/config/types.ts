@@ -1369,13 +1369,18 @@ export interface SiegeConfig {
   /** 易主时每个开发方向降几级（工程决定 8：1；planetDev.captureLossRatio 是 M5 留下的另一种口径，任务 7 二选一并在报告里说明） */
   captureDevLoss: number;
   /** 无主星球原住守卫（工程决定 9）：站点强度（普通 3、富饶 4、遗迹 = 团队空间档）、清除后 7 天窗口 */
-  guards: { tier: { normal: number; rich: number; relic: number }; windowDays: number };
+  guards: {
+    tier: { normal: number; rich: number; relic: number };
+    windowDays: number;
+    /** （任务 2 追加）没有对应等级战斗点时（遗迹 = 团队空间档，M6 没有）改用哪一级战斗点的波次、每波数量乘几 */
+    relicBase?: { tier: number; countMult: number };
+  };
   /** 数值结算里星球防御折算战力值的口径（shared/src/formulas/siege.ts 读，实时与数值共用） */
   powerPerEhp: number;
   powerPerDps: number;
 }
 
-/** 补给与士气（`config/military/supply.yaml`，任务 2；《舰船装配与战斗设计》5.13，《舰队指挥与战略层设计》8.1，《经济与产业设计》8.3；工程决定 10） */
+/** 补给与士气（`config/war/supply.yaml`，任务 2；《舰船装配与战斗设计》5.13，《舰队指挥与战略层设计》8.1，《经济与产业设计》8.3；工程决定 10） */
 export interface SupplyConfig {
   /** 结算间隔（s，600） */
   tickS: number;
@@ -1398,7 +1403,7 @@ export interface SupplyConfig {
   ammoPerBox: number;
 }
 
-/** 指挥官命运（`config/military/commanderFate.yaml`，任务 2；《舰船装配与战斗设计》8.5，工程决定 11） */
+/** 指挥官命运（`config/war/commanderFate.yaml`，任务 2；《舰船装配与战斗设计》8.5，工程决定 11） */
 export interface CommanderFateConfig {
   /** 指挥座舰被毁：阵亡 0.4、被俘 0.3、逃脱 0.3 */
   chances: { killed: number; captured: number; escaped: number };

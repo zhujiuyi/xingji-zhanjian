@@ -32,7 +32,11 @@ function ctx(withPlanetary = true): StructureBuildContext {
     items.prefab_module = mat('prefab_module', 6_000, 'planetary');
     items.fortification_component = mat('fortification_component', 6_000, 'planetary');
   }
-  const names = parse(readFileSync(join(configDir, 'names/m5-structures.yaml'), 'utf8')) as Record<string, string>;
+  // M6 任务 2 开放势力核心、超级船坞，它们的套件名在 m6-structures.yaml
+  const names = {
+    ...(parse(readFileSync(join(configDir, 'names/m5-structures.yaml'), 'utf8')) as Record<string, string>),
+    ...(parse(readFileSync(join(configDir, 'names/m6-structures.yaml'), 'utf8')) as Record<string, string>),
+  };
   return {
     items,
     itemFile: {},
@@ -139,7 +143,7 @@ describe('M5 建筑配置（任务 4）', () => {
     r.types.find((x) => x.key === 'jumpBridge')!.later = undefined;
     expectError(r, /later 标记/);
     r = raw();
-    r.kits.push({ key: 'kit_faction_core', category: 'structureKit', structureType: 'factionCore' });
+    r.kits.push({ key: 'kit_jump_bridge', category: 'structureKit', structureType: 'jumpBridge' });
     expectError(r, /后续版本/);
     r = raw();
     r.recipes.find((x) => x.key === 'kit_station_small')!.inputs.prefab_module *= 2;

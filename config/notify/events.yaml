@@ -1,0 +1,48 @@
+# 通知事件类型表（M6 任务 2；NotifyConfig.events，由 tools/src/config/nationWar.ts 读取校验）。
+# 键必须与 shared/src/notify/types.ts 的 NOTIFY_EVENT_TYPES 一一对应（构建校验）；后续任务新增事件类型时两边同步追加。
+# 规格：《宇宙结构与社交设计》12.1（级别与默认推送）、12.3（合并键）；表外的 M6 战争事件按同类事件定级（暂定，见各行注释）。
+#
+# level：urgent 紧急 / important 重要 / normal 普通。
+# channels：默认渠道，inApp（站内，必须有）、email（邮件）、push（浏览器推送）；紧急级至少要有一个外推渠道。
+# mergeKey：合并键模板（12.3：事件类型 + 星球或舰队编号，10 分钟内同键只发 1 条并累加计数），写成 `<前缀>:{<负载字段>}`，
+#   通知服务用 emit 负载里同名字段替换花括号；实际合并键 = 事件类型 + 替换后的模板。缺省 = 不合并。
+#   可用字段：planetId systemId fleetId shipId structureId warId lotId orderId treatyId contractId delegationId。
+# name：设置页“事件 × 渠道”矩阵的行名。
+
+# —— 紧急（12.1）——
+planetAttacked: { level: urgent, channels: [inApp, email, push], name: 我方星球遭到攻击, mergeKey: "planet:{planetId}" }
+captureDeviceDeployed: { level: urgent, channels: [inApp, email, push], name: 敌方部署占领装置, mergeKey: "planet:{planetId}" }
+punitiveMustering: { level: urgent, channels: [inApp, email, push], name: 发现讨伐舰队集结, mergeKey: "fleet:{fleetId}" }
+listeningAlert: { level: urgent, channels: [inApp, push], name: 监听站发现敌军, mergeKey: "system:{systemId}" }
+warDeclared: { level: urgent, channels: [inApp, email, push], name: 宣战生效, mergeKey: "war:{warId}" }
+offlineShipAttacked: { level: urgent, channels: [inApp, push], name: 离线舰船遭到攻击, mergeKey: "ship:{shipId}" }
+
+# —— 重要（12.1）——
+controlChanged: { level: important, channels: [inApp, email, push], name: 星球或星系易主, mergeKey: "system:{systemId}" }
+defensePlanTriggered: { level: important, channels: [inApp, push], name: 防御预案触发, mergeKey: "planet:{planetId}" }
+fleetLost: { level: important, channels: [inApp, push], name: 舰队全灭或撤退, mergeKey: "fleet:{fleetId}" }
+structureAttacked: { level: important, channels: [inApp, push], name: 玩家建筑遭到攻击, mergeKey: "structure:{structureId}" }
+fuelLow: { level: important, channels: [inApp, email], name: 建筑燃料不足 48 小时, mergeKey: "structure:{structureId}" }
+fundsLow: { level: important, channels: [inApp, email], name: 军饷或贡赋余额不足 3 天 }
+auctionOutbid: { level: important, channels: [inApp, push], name: 竞拍被超过出价, mergeKey: "lot:{lotId}" }
+auctionEnded: { level: important, channels: [inApp, push], name: 竞拍结束 }
+conscriptionIssued: { level: important, channels: [inApp, email, push], name: 收到征召令 }
+delegationUsed: { level: important, channels: [inApp], name: 托管授权被使用, mergeKey: "delegation:{delegationId}" }
+
+# —— 重要（M6 战争事件，12.1 没单列，暂定）——
+# 战争结束、招安、建国 / 瓦解影响整个势力，同“易主”走站内 + 邮件 + 推送；和谈 / 结盟提议、指挥官命运同“预案触发”走站内 + 推送；
+# 带地叛乱警报（原势力的封臣收到）同“收到征召令”
+warEnded: { level: important, channels: [inApp, email, push], name: 战争结束, mergeKey: "war:{warId}" }
+treatyProposed: { level: important, channels: [inApp, push], name: 收到和谈或外交提议, mergeKey: "treaty:{treatyId}" }
+amnestyOffered: { level: important, channels: [inApp, email, push], name: NPC 提出招安, mergeKey: "war:{warId}" }
+commanderFate: { level: important, channels: [inApp, push], name: 指挥官阵亡或被俘 }
+nationFounded: { level: important, channels: [inApp, email, push], name: 建国完成、失败或势力瓦解 }
+rebellionAlert: { level: important, channels: [inApp, email, push], name: 带地叛乱警报, mergeKey: "planet:{planetId}" }
+
+# —— 普通（12.1）——
+skillTrained: { level: normal, channels: [inApp], name: 技能训练完成 }
+jobCompleted: { level: normal, channels: [inApp], name: 生产或研究完成 }
+contractUpdated: { level: normal, channels: [inApp], name: 合同被接受或完成, mergeKey: "contract:{contractId}" }
+mailReceived: { level: normal, channels: [inApp], name: 收到邮件或离线私聊 }
+calendarReminder: { level: normal, channels: [inApp, push], name: 活动日历提醒 }
+system: { level: normal, channels: [inApp], name: 系统消息 }

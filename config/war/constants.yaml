@@ -1,0 +1,75 @@
+# 战争常数（M6 任务 2；类型 WarConfig，由 tools/src/config/nationWar.ts 读取校验）。
+# 规格：《势力爵位与领地系统》第 8 章、4.9；《经济与产业设计》9.8；《宇宙结构与社交设计》5.2；《成长、探索与 PvE 设计》5.5；
+# M6 计划工程决定 12、17、18、20、21。比例写小数，金额为整币，时间为秒（字段名带 Days 的为天）。
+
+# 宣战（8.2、8.7、9.8；社交 5.2）：对 NPC 1,000 万（S14）、成立满 7 天、准备 24 h；玩家势力之间 300 万、24 h；
+# 军团宣战 50 万（S15）、24 h 准备、持续 7 天可续
+declare:
+  npc: { fee: 10000000, minAgeDays: 7, prepareS: 86400 }
+  nation: { fee: 3000000, prepareS: 86400 }
+  corp: { fee: 500000, prepareS: 86400, durationDays: 7 }
+
+# 停战期（8.5、8.7）：对 NPC 14 天；玩家之间协商 7～30 天
+truceDays:
+  npc: 14
+  nation: { min: 7, max: 30 }
+
+# 战争分数（8.5）：攻占普通星球 10、星系首府 30、星域首府 100；击毁敌舰每 1,000 战力值 1 分；打退一支讨伐舰队 20
+score: { planet: 10, systemCapital: 30, regionCapital: 100, killPerPower: 1000, punitiveRepelled: 20 }
+
+# 厌战度（8.5，0～100）：每项都是“厌战度变化量”（带符号）——国力每损失 1% +2、每失去一颗星球 +3、战争每持续 7 天 +5、
+# 连续 7 天没有交战 −10
+weariness: { perPowerLossPct: 2, perPlanetLost: 3, perWeek: 5, quietWeek: -10, max: 100 }
+
+# 和谈（8.5）：玩家领先且厌战度 ≥ 40 接受；厌战度 ≥ 70 即使玩家落后也接受；提议 24 h 内有效（规格没写，暂定）
+peace: { acceptWhenLeading: 40, acceptAlways: 70, proposalExpireS: 86400 }
+
+# 和约条款（8.5、9.8）：领先方每 10 分可要 1 颗普通星球，首府按 3 倍；或改要赔款，每分 10 万
+treaty: { pointsPerPlanet: 10, capitalMult: 3, reparationPerPoint: 100000 }
+
+# 招安（8.5 细则、工程决定 12）：实力评分 ≥ NPC 国力 × 30%，或战争分数领先 ≥ 100；领袖爵位下限侯爵（6），持有星域为公爵（7）；
+# 提议 72 h 内有效（规格没写，暂定）
+amnesty: { strengthRatio: 0.3, scoreLead: 100, leaderRank: 6, regionLeaderRank: 7, proposalExpireS: 259200 }
+
+# 讨伐难度系数（8.3、8.5、8.8）：初始 0.8～1.2；玩家每攻占 5 颗星球上下限各 +0.05，最高 1.0～1.5；
+# 全面战争另加 0.2（8.8 只写“上调”，暂定）
+difficulty:
+  initial: { min: 0.8, max: 1.2 }
+  stepPlanets: 5
+  step: 0.05
+  cap: { min: 1.0, max: 1.5 }
+  fullWarBonus: 0.2
+
+# 讨伐（8.3、工程决定 18）：开战后 24 h 内第一支；之后每 3～5 天一支；全面战争每 2 天；提前 12～24 h 在边境集结；
+# 同一场战争第 n 支被打退的讨伐舰队，赏金、贡献和战争奖金 × 0.8^(n − 1)，下限 0.2（8.6 没给数值，暂定）
+punitive:
+  firstWithinS: 86400
+  intervalDays: { min: 3, max: 5 }
+  fullWarIntervalDays: 2
+  musterLeadS: { min: 43200, max: 86400 }
+  rewardDecay: 0.8
+  rewardFloor: 0.2
+
+# 实力评分（8.4、工程决定 17）：近 7 天平均；领土项每颗星球 100 + 四个方向开发等级合计 × 10
+strength: { windowDays: 7, perPlanet: 100, perDevLevel: 10 }
+
+# 征召（4.9、工程决定 21）：提前 24 h；每个封臣 14 天最多 1 次（全面战争不限）；规模 星球 10 / 星系 40 / 星域 150 兵力点；
+# 集结后 1 h 内到场、留到战役结束或至少 2 h；不响应对该势力声望 −1（standingPenalty 写扣减量）
+conscription:
+  noticeS: 86400
+  cooldownDays: 14
+  perFief: { planet: 10, system: 40, region: 150 }
+  arriveWithinS: 3600
+  stayS: 7200
+  standingPenalty: 1
+
+# 战争贡献（PvE 5.5、工程决定 20）：击毁敌舰按舰级——护卫 5、驱逐 10、巡洋 20、战巡 40、战列 80、旗舰级 500
+# （超级旗舰规格没单列，按旗舰级；民用舰不计）；夺取或守住据点 3,000、星球 3,000（9.7）；开疆 普通 5,000、富饶 10,000、遗迹 20,000；
+# 响应征召 1,000～5,000（按战役评分）；另发游戏币奖金 200 币 / 点（F08）
+contribution:
+  killByClass: { frigate: 5, destroyer: 10, cruiser: 20, battlecruiser: 40, battleship: 80, carrier: 500, dreadnought: 500, supercarrier: 500, titan: 500 }
+  outpost: 3000
+  planet: 3000
+  expansion: { normal: 5000, rich: 10000, relic: 20000 }
+  conscription: { min: 1000, max: 5000 }
+  coinsPerPoint: 200

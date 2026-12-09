@@ -12,3 +12,6 @@
 - { key: kit_listening_post, category: structureKit, structureType: listeningPost, icon: 建筑预制模块 }
 - { key: kit_heavy_turret, category: structureKit, structureType: heavyTurret, icon: 建筑预制模块 }
 - { key: kit_aa_turret, category: structureKit, structureType: aaTurret, icon: 建筑预制模块 }
+# M6 任务 2：开放势力核心、超级船坞（建国，《经济与产业设计》4.9），各追加一个套件；中文名在 config/names/m6-structures.yaml
+- { key: kit_faction_core, category: structureKit, structureType: factionCore, icon: 建筑预制模块 }
+- { key: kit_super_shipyard, category: structureKit, structureType: superShipyard, icon: 建筑预制模块 }

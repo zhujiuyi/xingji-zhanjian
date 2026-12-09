@@ -1,0 +1,14 @@
+# 指挥官命运（M6 任务 2；类型 CommanderFateConfig，由 tools/src/config/nationWar.ts 读取校验）。
+# 规格：《舰船装配与战斗设计》8.5；M6 计划工程决定 11（劝降规则规格没写，暂定，规格缺口 3）。
+
+# 指挥座舰被毁：40% 阵亡、30% 被俘（战斗结束时敌方仍在场才成立，否则改为逃脱）、30% 逃脱（三者之和 = 1）
+chances: { killed: 0.4, captured: 0.3, escaped: 0.3 }
+
+# 逃脱后回最近己方据点休整 24 h 才能再任命
+restS: 86400
+
+# 俘虏 30 天后自动释放
+autoReleaseDays: 30
+
+# 劝降：每 24 h 一次，成功率 = 50% − 4% × 被俘者等级（1～10 级），不低于 5%；成功后归俘获方、等级保留
+persuade: { intervalS: 86400, base: 0.5, perLevel: 0.04, min: 0.05 }

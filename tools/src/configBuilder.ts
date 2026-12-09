@@ -30,6 +30,7 @@ import { readStructureConfig } from './config/structures';
 import { readM4Content } from './config/content';
 import { readTerritoryContent } from './config/territory';
 import { readColonyConfig } from './config/colony';
+import { readNationWarConfig, readWarRecipes } from './config/nationWar';
 
 /** 物品体积（《经济与产业设计》7.1）：小 / 中型模块 5 / 10 m³，通用模块规格没写，取 5 m³；打包舰船按舰级。 */
 export const MODULE_VOLUME = { S: 5, M: 10, U: 5, L: 25, XL: 1_000, XXL: 10_000 } as const;
@@ -536,6 +537,8 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   applyM4Equipment(configDir, { ships, modules, fittings, items, itemFile, productFile, fittingFile: (k) => fileOf(fittingRows, k), names, skills });
   // ⑦ 建筑类型与常数、建筑套件、套件配方和套件蓝图（M5 任务 4，tools/src/config/structures.ts）
   const { structureTypes, structure } = readStructureConfig(configDir, { items, itemFile, recipes, names, skills, assetDir: opts.assetDir });
+  // ⑧ 战争物品（占领装置、标准弹药箱）的配方和配方蓝图（M6 任务 2，tools/src/config/nationWar.ts；NPC 商人表引用蓝图，所以放在它前面）
+  readWarRecipes(configDir, { items, itemFile, recipes, names, skills, economy });
 
   // —— NPC 商人表（工程决定 15）：经营方向由类别决定（矿石只收购，其余可买可卖；蓝图只挂卖档由任务 7 处理）——
   const npcMarket: Record<string, NpcMarketEntry> = {};
@@ -603,12 +606,8 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   // 行星加工配方、殖民地常数，给行星产品写 planetaryTier（M5 任务 3，tools/src/config/colony.ts）
   const { planetaryRecipes, colony } = readColonyConfig(configDir, { items, npcMarket, skills });
   // M6 配置由任务 2（玩家势力、战争、攻占、补给、指挥官命运、通知，M6a）、任务 3（NPC 军队、战略 AI、经济大类，M6b）换成真实读取和校验
-  const nation = {} as ConfigPack['nation'];
-  const war = {} as ConfigPack['war'];
-  const siege = {} as ConfigPack['siege'];
-  const supply = {} as ConfigPack['supply'];
-  const commanderFate = {} as ConfigPack['commanderFate'];
-  const notify = {} as ConfigPack['notify'];
+  // 玩家势力、战争、攻占、补给、指挥官命运、通知（M6 任务 2，tools/src/config/nationWar.ts）
+  const { nation, war, siege, supply, commanderFate, notify } = readNationWarConfig(configDir, { items, ships, recipes, npcMarket, structureTypes, structure, defenseDev, planetDev, explorationSites });
   const npcArmy = {} as ConfigPack['npcArmy'];
   const strategyAi = {} as ConfigPack['strategyAi'];
   const npcEconomy = {} as ConfigPack['npcEconomy'];

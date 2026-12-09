@@ -3,6 +3,7 @@ import { MsgType } from '@xj/shared/protocol/messages';
 import type { FiefReturnRequest, PlanetInfoQueryRequest, TerritoryMapQueryRequest, TerritorySettingsRequest } from '@xj/shared/territory/types';
 import type { GameServer, Reply } from '../game';
 import { registerAuction, type AuctionService } from './auction';
+import { registerControl, type ControlService } from './control';
 import { FiefService } from './fiefService';
 import { registerNobles, type NobleService } from './nobleService';
 import { registerPlanetDev, type PlanetDevService } from './planetDevService';
@@ -15,6 +16,7 @@ export { PlanetDevService, PLANET_DEV_DUE_SCAN_MS, PLANET_TAX_SETTLE_MS, type Pl
 export { AUCTION_TICK_MS, AuctionService, ESCROW_OWNER, checkAuctionEscrow, type AuctionEscrowAlert } from './auction';
 export { NOBLE_TICK_MS, NobleService, type NobleOrderView, type NoblePlanView, type NoblePromotionReport, type NobleTickReport } from './nobleService';
 export { NOBLE_NPC_TIER } from './nobleRepo';
+export { controlOf, ControlService, SECURITY_RESTORE_SCAN_MS, type ControlChangedEvent, type ControlUpdate } from './control';
 export { tributeOf, chainFromIndex, type TributeFlow, type TributeLord, type TributeWeekReport } from './tributeService';
 
 /** 领地模块对外提供的服务（任务 5 建；任务 6、9、10、11 往这里挂自己的服务，只追加字段） */
@@ -31,6 +33,8 @@ export interface TerritoryModule {
   planetDev?: PlanetDevService;
   /** NPC 贵族经营：开发采购单、升降级、虚拟贡献（任务 11） */
   nobles?: NobleService;
+  /** M6 领土控制层与安全等级（M6 任务 4；同 controlOf(game)） */
+  control?: ControlService;
 }
 
 const mods = new WeakMap<GameServer, TerritoryModule>();
@@ -61,6 +65,9 @@ export function register(game: GameServer): void {
 
   // —— 任务 5：开服补生成、查询、设置、退还 ——
   game.onBoot('territoryWorldInit', () => fiefs.ensureInitialized());
+  // —— M6 任务 4：领土控制层（开服补生成之后补写控制者；ensureInitialized 一并确认） ——
+  mod.control = registerControl(game, () => fiefs.ensureInitialized());
+  mod.ensureInitialized = () => mod.control!.ensureInitialized();
   game.registerHandler(
     MsgType.TerritoryQuery,
     async (ss) => {

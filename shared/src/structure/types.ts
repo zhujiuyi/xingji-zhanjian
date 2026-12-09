@@ -25,7 +25,8 @@ export const STRUCTURE_TYPE_KEYS = [
   'beaconTower',
 ] as const;
 export type StructureTypeKey = (typeof STRUCTURE_TYPE_KEYS)[number];
-export const STRUCTURE_LATER_KEYS: readonly StructureTypeKey[] = ['factionCore', 'superShipyard', 'jumpBridge', 'beaconTower'];
+/** M6 任务 2 开放势力核心、超级船坞（建国），只剩跳跃桥、信标塔是后续版本 */
+export const STRUCTURE_LATER_KEYS: readonly StructureTypeKey[] = ['jumpBridge', 'beaconTower'];
 
 /** 建筑功能（4.9、工程决定 13） */
 export type StructureFunction =

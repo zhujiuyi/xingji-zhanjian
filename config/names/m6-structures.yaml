@@ -1,0 +1,3 @@
+# M6 任务 2：开放的势力核心、超级船坞的建筑套件中文名（建筑类型名在 m5-structures.yaml；套件蓝图名由构建工具派生为“<套件名>蓝图”）
+kit_faction_core: 势力核心套件
+kit_super_shipyard: 超级船坞套件

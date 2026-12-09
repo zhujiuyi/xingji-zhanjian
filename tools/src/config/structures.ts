@@ -54,9 +54,9 @@ const BLUEPRINT_VOLUME = 0.01;
 
 const SIZES: readonly StructureSize[] = ['S', 'M', 'L'];
 const PLACEMENTS: readonly StructurePlacement[] = ['planet', 'moon', 'gate'];
-/** M5 实现的功能；factionCore、superShipyard、jumpBridge、beacon 只出现在 later 建筑上 */
-const M5_FUNCTIONS: readonly StructureFunction[] = ['dock', 'repair', 'clone', 'office', 'market', 'engineering', 'refinery', 'shipyard', 'turret', 'listening', 'mining'];
-const LATER_FUNCTIONS: readonly StructureFunction[] = ['factionCore', 'superShipyard', 'jumpBridge', 'beacon'];
+/** M5 实现的功能（M6 任务 2 追加 factionCore、superShipyard）；jumpBridge、beacon 只出现在 later 建筑上 */
+const M5_FUNCTIONS: readonly StructureFunction[] = ['dock', 'repair', 'clone', 'office', 'market', 'engineering', 'refinery', 'shipyard', 'turret', 'listening', 'mining', 'factionCore', 'superShipyard'];
+const LATER_FUNCTIONS: readonly StructureFunction[] = ['jumpBridge', 'beacon'];
 
 // ———————————————— 原始配置 ————————————————
 
@@ -223,7 +223,10 @@ function checkType(row: StructureTypeRow, k: StructureConstants): StructureTypeD
     if (!M5_FUNCTIONS.includes(fn) && !LATER_FUNCTIONS.includes(fn)) throw new ConfigError(f, key, `未知的功能 ${fn}`);
     if (!later && LATER_FUNCTIONS.includes(fn)) throw new ConfigError(f, key, `功能 ${fn} 属于后续版本，建筑必须标 later`);
   }
-  if (!later && row.placements.length === 0) throw new ConfigError(f, key, 'M5 建筑至少要有一种安放位置');
+  // 超级船坞（M6）是势力核心的附加设施，没有自己的设施位
+  const addOn = row.functions.includes('superShipyard');
+  if (!later && !addOn && row.placements.length === 0) throw new ConfigError(f, key, 'M5 建筑至少要有一种安放位置');
+  if (addOn && row.placements.length > 0) throw new ConfigError(f, key, '超级船坞是势力核心的附加设施，placements 必须为空');
   const hasOffice = row.functions.includes('office');
   if (row.officeLimit !== null && !isNonNegInt(row.officeLimit)) throw new ConfigError(f, key, 'officeLimit 必须是非负整数或 null（不限）');
   if (hasOffice !== (row.officeLimit !== 0)) throw new ConfigError(f, key, '有军团办公室功能时 officeLimit 不能为 0，没有时必须为 0');

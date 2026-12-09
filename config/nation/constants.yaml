@@ -1,0 +1,79 @@
+# 玩家势力常数（M6 任务 2；类型 NationConfig，由 tools/src/config/nationWar.ts 读取校验）。
+# 规格：《势力爵位与领地系统》第 6、7 章；《宇宙结构与社交设计》9.2；《经济与产业设计》9.4、9.7、9.8；《成长、探索与 PvE 设计》5.8；
+# M6 计划工程决定 4～7。比例写小数，金额为整币，时间为秒。爵位级：0 平民、1 公民、2 勋士、3 男爵、4 子爵、5 伯爵、6 侯爵、7 公爵。
+
+# 势力核心、超级船坞的建筑类型 key（造价、部署 72 h、燃料、炮台位在 config/structureType/types.yaml）
+coreStructureType: factionCore
+superShipyardStructureType: superShipyard
+
+# 建国的军团长最低爵位（6.1：男爵）
+minLeaderRank: 3
+
+# 建国换算的保底爵位（9.2）：副军团长 伯爵、其他官员 男爵、成员 勋士、新成员 公民；领袖视为最高爵位（9.7）
+floorRanks: { deputy: 5, officer: 3, member: 2, newMember: 1 }
+leaderRank: 7
+
+# 职务最低爵位（9.2）：军务 4、军需 3、金库 5、外交 5、科技 4
+postMinRank: { military: 4, quartermaster: 3, treasury: 5, diplomacy: 5, tech: 4 }
+
+# 势力名称长度（规格没写，暂定 2～12 字）；爵位名称 2～6 字（9.2）
+nameLength: { min: 2, max: 12 }
+rankNameLength: { min: 2, max: 6 }
+
+# 领地维持费 S11（9.4）：每颗星球每天 20,000 × (1 + 0.05 × (星球数 − 1))
+upkeep: { perPlanet: 20000, growth: 0.05 }
+
+# 军饷 S09（9.4）：每天 = (船体 + 装配包)基准价 × 0.2% × (1 + 0.02 × max(0, 星球数 − 10))
+wages: { dailyRate: 0.002, scalePerPlanet: 0.02, scaleFrom: 10 }
+
+# 欠饷（工程决定 7，暂定）：欠 1 天士气低落、3 天崩溃、7 天该舰队解散
+arrears: { lowDays: 1, brokenDays: 3, disbandDays: 7 }
+
+# 船坞招募（9.4）：招募费 = 船体基准价 × 15%（S09）；时间 = 船体制造时间 × 0.5
+recruit: { feeRate: 0.15, timeRatio: 0.5 }
+
+# 兵力配额（9.2、工程决定 7）：按爵位档可申领的兵力点——勋士 6、子爵 40、伯爵 200、公爵 600；
+# 周价由领袖在 0～10 点 / 兵力点 / 周设定（规格没给区间，暂定，规格缺口 6），默认 5
+quota:
+  tiers:
+    - { minRank: 2, points: 6 }
+    - { minRank: 4, points: 40 }
+    - { minRank: 5, points: 200 }
+    - { minRank: 7, points: 600 }
+  pricePerWeek: { min: 0, max: 10, default: 5 }
+
+# 借用势力舰队（9.7）：单价 0～10 点 / 兵力点 / 天，默认 3；规模用同一套爵位档；一次最长借 7 天（规格写“适合短期用兵”，暂定）
+loan:
+  pricePerDay: { min: 0, max: 10, default: 3 }
+  maxDays: 7
+
+# NPC 势力的“贡献雇佣”（工程决定 7）：10 点 / 兵力点 / 天（9.8 舰队档 2,000 点 ÷ 200 兵力点），最低 100 点 / 天（护卫档）
+contributionHire: { perStrengthPerDay: 10, minPerDay: 100 }
+
+# 仓库兑换（9.7）：参考价 = 基准价 ÷ 7,000（与捐献同汇率）；领袖标价在参考价的 100%～300%
+exchange:
+  coinsPerPoint: 7000
+  ratio: { min: 1, max: 3 }
+
+# 捐献游戏币：50% 进势力金库，50% 回收 S16（9.7）
+donationTreasuryShare: 0.5
+
+# 玩家势力贡赋（9.7、工程决定 6）：贡献部分 = NPC 标准 × 0.5～2；游戏币部分 = 该封地星球税收 × 0～50%；
+# 直属上级是封臣时留存 30%；领袖收回 24 h 后生效；连续欠缴 3 周自动收回
+tribute:
+  contributionMult: { min: 0.5, max: 2 }
+  coinShare: { min: 0, max: 0.5 }
+  retainRatio: 0.3
+  revokeDelayS: 86400
+  overdueRevokeWeeks: 3
+
+# 系统势力任务（9.7、PvE 5.8）：每天总数 = 10 + 2 × 成员数 + 星球数，封顶 80；游戏币奖励比例由领袖设 0～100%
+tasks:
+  base: 10
+  perMember: 2
+  perPlanet: 1
+  cap: 80
+  rewardRatio: { min: 0, max: 1 }
+
+# 禅让：对方确认的有效期（规格没写，暂定 24 h）
+abdicateExpireS: 86400

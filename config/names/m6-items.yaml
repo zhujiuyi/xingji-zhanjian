@@ -1,0 +1,3 @@
+# M6 任务 2：战争物品中文名（config/itemType/war.yaml；蓝图名由构建工具派生为“<物品名>蓝图”）
+capture_device: 占领装置
+standard_ammo_box: 标准弹药箱

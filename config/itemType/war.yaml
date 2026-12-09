@@ -1,0 +1,9 @@
+# M6 任务 2：战争物品（category = material）。配方在 config/siege/recipes.yaml（由 tools/src/config/nationWar.ts 读取，
+# 数据包里的基准价 = 配方推导值，与这里的目标价偏差 ≤ 5%）；NPC 商人表 config/npcMarket/m6.yaml。
+#
+# 占领装置（《舰船装配与战斗设计》9.5）：体积 5,000 m³；造价规格未给，暂定 500 万（M6 计划规格缺口 2）；
+#   配方用建筑预制模块 + 防御工事组件。部署、血量、推进规则在 config/siege/constants.yaml 的 device。
+# 标准弹药箱（工程决定 10）：100 发中型弹药；《经济与产业设计》8.3 中型弹药约 20 币/发 → 2,000 币/箱；体积暂定 1 m³。
+#   只用于补给（每兵力点每天平时 10 发、交战 200 发）和 NPC 经济；实时战斗里的弹药仍不限量。
+- { key: capture_device, category: material, volume: 5000, basePrice: 5000000, icon: 防御工事组件 }
+- { key: standard_ammo_box, category: material, volume: 1, basePrice: 2000, icon: 标准弹 }

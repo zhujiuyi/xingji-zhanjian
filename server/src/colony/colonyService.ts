@@ -45,6 +45,7 @@ import {
   type SimPlant,
 } from '@xj/shared/formulas/colony';
 import { dist } from '@xj/shared/math/vec3';
+import type { PolityKey } from '@xj/shared/nation/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { AssetError, bail, whereIs } from '../asset/assetService';
@@ -54,6 +55,7 @@ import { addBalance, lockWallets } from '../db/repos/walletRepo';
 import type { ItemRow, ShipRow } from '../db/rows';
 import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
+import { controlOf } from '../territory/control';
 import { hasIndustry } from '../industry/refineService';
 import { skillsOf } from '../skills/index';
 import * as R from './colonyRepo';
@@ -61,8 +63,8 @@ import * as R from './colonyRepo';
 /** 星球的领主口径（出口税和准入；工程决定 11） */
 export interface PlanetLord {
   kind: ColonyLordKind;
-  /** 星球所属势力（无主区为 null） */
-  faction: FactionKey | null;
+  /** 星球控制者（M6 领土控制层；无主为 null） */
+  faction: PolityKey | null;
   /** 玩家领主军团（kind = corp） */
   corpId: number | null;
   /** NPC 贵族（kind = noble） */
@@ -151,14 +153,17 @@ export class ColonyService {
 
   // ———————————————— 默认的外部查询 ————————————————
 
-  /** 直接持有者 = 包含这颗星球的最低一级已封出封地的持有者（工程决定 2、拍板 2）；没有 = NPC 直辖；无主区 = wild */
+  /**
+   * 直接持有者 = 包含这颗星球的最低一级已封出封地的持有者（工程决定 2、拍板 2）；没有 = 控制者直辖；无主 = wild。
+   * 归属按 M6 领土控制层的星球控制者（不再读星图开服归属）；只认属于当前控制者的封地。
+   */
   async defaultPlanetLord(q: Queryable, planetId: number): Promise<PlanetLord> {
     const p = this.planet(planetId);
     const sys = this.game.map.systems[p.systemId];
     const tc = this.pack.territory;
-    const faction = sys?.faction ?? null;
+    const faction = (await controlOf(this.game).planetQ(q, planetId))?.controller ?? controlOf(this.game).planetController(planetId);
     if (!faction) return { kind: 'wild', faction: null, corpId: null, nobleId: null, exportTaxRate: exportTaxRate(tc, 'wild'), access: 'all' };
-    const fiefs = await R.fiefsCovering(q, planetId, sys.id, sys.regionId);
+    const fiefs = (await R.fiefsCovering(q, planetId, sys.id, sys.regionId)).filter((x) => x.faction_key === faction);
     for (const kind of ['planet', 'system', 'region'] as const) {
       const f = fiefs.find((x) => x.kind === kind && x.holder_type && x.holder_id != null);
       if (!f) continue;

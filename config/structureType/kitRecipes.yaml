@@ -101,3 +101,33 @@
   requiredSkills:
     - skill: structure_construction
       level: 1
+
+# —— M6 任务 2 追加（同一生成规则：generateKitRecipe，材料价按 config/itemType）——
+# 势力核心套件：造价 20000000 → 基准价 19932000
+- key: kit_faction_core
+  product: kit_faction_core
+  inputs:
+    prefab_module: 1500
+    fortification_component: 610
+    energy_core: 610
+    alloy_component: 4500
+  outputQuantity: 1
+  timeS: 259200
+  requiredSkills:
+    - skill: structure_construction
+      level: 1
+
+# 超级船坞套件：造价 300000000 → 基准价 301840000（大型，要船坞）
+- key: kit_super_shipyard
+  product: kit_super_shipyard
+  inputs:
+    prefab_module: 23000
+    fortification_component: 9100
+    energy_core: 9100
+    alloy_component: 68000
+  outputQuantity: 1
+  timeS: 604800
+  facility: shipyard
+  requiredSkills:
+    - skill: structure_construction
+      level: 1

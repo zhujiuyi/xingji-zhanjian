@@ -1,0 +1,28 @@
+# M6 任务 2：战争物品的制造配方（产品是 material，不是舰船或模块，所以不放 config/recipe/；照 M5 建筑套件配方的做法单独成文件，
+# 由 tools/src/config/nationWar.ts 读取并追加进 pack.recipes，key = 产品 key）。
+# 规则同《技能与配方全表》2.1：基准价 = Σ 材料基准价 × 1.10 ÷ 每批产量，与 config/itemType/war.yaml 的目标价偏差 ≤ 5%，
+# 数据包里的物品基准价取配方推导值；每个配方派生一份蓝图原件 <key>_bpo（价格 = 基准价 × 10，同模块），NPC 在核心商行站出售。
+
+# 占领装置：材料 防御工事组件 455 × 6,000 + 建筑预制模块 303 × 6,000 = 4,548,000 → 基准价 5,002,800（目标 500 万）。
+# 时间、技能照小型建筑套件（4.7 建筑 1 天，「建筑制造」1 级）。
+- key: capture_device
+  product: capture_device
+  inputs:
+    fortification_component: 455
+    prefab_module: 303
+  outputQuantity: 1
+  timeS: 86400
+  requiredSkills:
+    - skill: structure_construction
+      level: 1
+
+# 标准弹药箱（100 发）：推进剂 2 × 400 + 合金构件 1 × 400 + 灰铁 300 × 2 = 1,800 → 基准价 1,980（目标 2,000）。
+# 时间按 4.7「弹药（每批 100 发）5 分钟」，任意工业设施，不要求技能。
+- key: standard_ammo_box
+  product: standard_ammo_box
+  inputs:
+    propellant: 2
+    alloy_component: 1
+    grey_iron: 300
+  outputQuantity: 1
+  timeS: 300

@@ -1,0 +1,15 @@
+# M6 NPC 商人经营表（任务 2；规则沿用 m2.yaml、m5.yaml 文件头）。
+# 照 M5 燃料棒的先例（M6 计划任务 2）：占领装置、标准弹药箱同时可制造（config/siege/recipes.yaml）和向 NPC 购买。
+# ρ（5.6）：标准弹药箱是补给必需品，同燃料棒 0.15、所有商行站都挂；占领装置按舰船、模块档 0.03，只挂核心商行站。
+# Q：标准弹药箱按“常态价 × Q”≈ 300 万币（2,000 × 1,500）；占领装置单价 500 万，按模块档 10 件。
+# 蓝图原件（拍板 7 口径：只在核心交易中心挂单，各 3 份、ρ 0.03）：两种战争物品、开放的势力核心与超级船坞套件。
+
+# —— 战争物品 ——
+- { typeKey: standard_ammo_box, quantity: 1500, rho: 0.15 }        # 标准弹药箱，约 2,000 币
+- { typeKey: capture_device, quantity: 10, rho: 0.03, hubs: core }  # 占领装置，约 500 万
+
+# —— 蓝图原件 ——
+- { typeKey: capture_device_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: standard_ammo_box_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: kit_faction_core_bpo, quantity: 3, rho: 0.03, hubs: core }
+- { typeKey: kit_super_shipyard_bpo, quantity: 3, rho: 0.03, hubs: core }
