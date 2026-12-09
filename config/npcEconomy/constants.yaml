@@ -1,0 +1,47 @@
+# NPC 经济常数（M6 任务 3；《经济与产业设计》8.1～8.6、5.6、11.4；类型 NpcEconomyConfig，由 tools/src/config/npcWorld.ts 读取校验）。
+
+# 目标库存 = 平时日需求 × 30 天；短缺率 s = 1 − 库存 ÷ 目标库存，限制在 −0.5～0.8（8.1）
+targetDays: 30
+shortage: { min: -0.5, max: 0.8 }
+
+# 平时 NPC 矿业和工厂产能 = 平时需求 × 1.1；所在星域处于战争或海盗封锁时矿业产能 × 0.5（8.2、8.3）
+capacityMult: 1.1
+frontlineMiningMult: 0.5
+
+# 消耗基准（8.3；大类 key → 每天的量）
+consumption:
+  # 每级人口每颗星球：口粮 50、医疗包 20
+  perPopLevel: { ration: 50, medkit: 20 }
+  # NPC 建筑：小 / 中 / 大 燃料棒 240 / 600 / 1,440
+  structure:
+    S: { fuel_rod: 240 }
+    M: { fuel_rod: 600 }
+    L: { fuel_rod: 1440 }
+  # 民用基线（每星域，约等于 10 名玩家的日常消耗；暂定）
+  civilPerRegion: { ammo_s: 400, ammo_m: 2000, mod_s: 30, mod_m: 12, mod_l: 3, drone: 10, ship_frigate: 4, ship_destroyer: 2, ship_cruiser: 1, fuel_rod: 200, probe: 20 }
+
+# 物流（8.4）：s < −0.2 的星域把过剩部分运给 s > 0.3 的星域
+logistics: { surplus: -0.2, shortage: 0.3 }
+
+# 采购合同（8.4、工程决定 19）：军需大类短缺率 > 0.4；价格 × 1.15；每份货值按阶（一～四阶 5 万 / 30 万 / 100 万 / 300 万）；有效期 3 天
+procurement: { threshold: 0.4, priceMult: 1.15, shareValueByTier: [50000, 300000, 1000000, 3000000], expireS: 259200 }
+
+# 经济事件效果（8.6）：补给危机目标库存 × 2；海盗封锁海盗活跃度 × 3
+events: { supplyCrisisTargetMult: 2, blockadeActivityMult: 3 }
+
+# 物价指数篮子（11.4）：8 种矿物、燃料棒、巡洋舰、中型弹药（物品 key → 权重，按常态价加权）
+priceIndexBasket:
+  grey_iron: 1
+  red_copper: 1
+  silicon_crystal: 1
+  cobalt_silver: 1
+  iridium_tungsten: 1
+  glow_titanium: 1
+  shade_palladium: 1
+  void_crystal: 1
+  fuel_rod: 1
+  long_ji: 1
+  standard_ammo_box: 1
+
+# 国力的物资库项 = 物资库总价值 ÷ 10,000（《战略 AI 与开服状态》1.2）
+powerDivisor: 10000

@@ -1,0 +1,50 @@
+# NPC 势力军队（M6 任务 3；类型 NpcArmyConfig，由 tools/src/config/npcWorld.ts 读取、展开与校验）。
+# 规格：《NPC 与任务清单》2.1～2.2；《战略 AI 与开服状态》1.4；《经济与产业设计》11.3；M6 计划工程决定 15、拍板 2、3。
+# 编制不直接写舰型：构建时把每个舰级的数量按势力路线比例（最大余数法）分给两条路线和通用舰，
+# 取该势力该路线该舰级的第一艘（没有就用通用舰），保证每个势力的编制都能用本势力舰船凑齐。
+
+# 路线比例（2.1）
+routeShares:
+  xuanqiong: { tiebi: 0.6, yinglei: 0.25, generic: 0.15 }
+  yaoguang: { huidun: 0.55, xiangwei: 0.3, generic: 0.15 }
+  oseria: { huoti: 0.5, chongqun: 0.4, generic: 0.1 }
+  nomos: { zhixie: 0.55, qianwang: 0.35, generic: 0.1 }
+
+# 通用舰（各舰级一种）
+genericShips: { frigate: shuttle_spear, destroyer: axe_halberd, cruiser: long_ji, battlecruiser: junu, battleship: dizhu }
+
+# 编制的舰级组成（经济 11.3）：巡逻中队 10、标准舰队 30、主力舰队 60（2 艘旗舰级按拍板 3 换成战列舰）；近卫 = 主力编制；商船队护航 = 巡逻编制
+templates:
+  patrol: { frigate: 6, destroyer: 4 }
+  standard: { frigate: 10, destroyer: 10, cruiser: 8, battlecruiser: 2 }
+  main: { destroyer: 10, cruiser: 20, battlecruiser: 20, battleship: 10 }
+  guard: { destroyer: 10, cruiser: 20, battlecruiser: 20, battleship: 10 }
+  convoy: { frigate: 6, destroyer: 4 }
+
+# 船员等级：近卫全员精英（2.2）
+crewGrade: { patrol: regular, standard: regular, main: veteran, guard: elite, convoy: regular }
+
+# 驻军比例（1.4）× 驻守上限
+garrisonRatio: { capital: 0.8, core: 0.5, border: 0.5, fief: 0.3 }
+garrisonCrewGrade: regular
+
+# 机动兵力（工程决定 15）：每势力 6 支标准舰队、2 支主力舰队、首都 1 支近卫舰队
+mobile: { standard: 6, main: 2, guard: 1 }
+
+# NPC 指挥官：每势力 20 名，等级分布（权重）
+commanders:
+  perFaction: 20
+  levels:
+    - { level: 2, weight: 4 }
+    - { level: 3, weight: 5 }
+    - { level: 4, weight: 4 }
+    - { level: 5, weight: 3 }
+    - { level: 6, weight: 2 }
+    - { level: 8, weight: 1 }
+    - { level: 10, weight: 1 }
+
+# 边境据点（2.5）：守军 1 支巡逻中队；据点本身血量（暂定，约等于一座中型建筑）；被毁 24 小时后重建
+outpost: { garrison: patrol, hp: { shield: 400000, armor: 300000, structure: 300000 }, rebuildS: 86400 }
+
+# 商船队（拍板 7）：2～6 艘重装运输舰「铁驮」，每艘运 20,000 大类单位，1 支巡逻中队护航
+convoy: { haulerType: tieduo, haulers: { min: 2, max: 6 }, capacityPerHauler: 20000, escort: patrol }

@@ -1,0 +1,79 @@
+# 势力战略 AI（M6 任务 3；类型 StrategyAiConfig，由 tools/src/config/npcWorld.ts 读取校验）。
+# 规格：《战略 AI 与开服状态》第 1 章；《势力爵位与领地系统》2.5、2.7、2.8、8.3；《世界观设定》第 3 章；M6 计划工程决定 16、17、拍板 5。
+
+# 节奏（1.1）：战略轮 10 分钟（四个势力错开）、重大决策 6 小时
+roundS: 600
+majorS: 21600
+
+# 紧迫度（1.3）：防守固定 10；收复失地每天 +1，最多 8
+urgency: { defend: 10, recoverPerDay: 1, recoverMax: 8 }
+
+# 星球价值（1.3）：首府 ×3、首都 ×5
+planetValue: { base: 1, systemCapitalMult: 3, capitalMult: 5 }
+
+# 性格系数（1.3、1.7；领袖两个标签相乘）。“多疑”的威胁评估 ×1.3 作用在主动宣战上
+personalities:
+  warlike: { borderCampaign: 1.5, punitive: 1.5, declareWar: 1.5, peace: 0.6 }
+  conservative: { defend: 1.3, replenish: 1.3, borderCampaign: 0.7, expand: 0.7, openFiefs: 0.6 }
+  expansive: { expand: 1.6, openFiefs: 1.6 }
+  suspicious: { declareWar: 1.3, amnesty: 0.6 }
+  open: { peace: 1.5, amnesty: 1.5 }
+  mercantile: { clearThreat: 1.4, punitive: 0.8 }
+
+# 派系系数（1.3 示例：铁冠派边境战役 ×1.3、守成派补员和清剿 ×1.2、溯源派开拓遗迹 ×1.3；其余按《世界观设定》派系主张暂定）
+factions:
+  tieguan: { borderCampaign: 1.3, expand: 1.1 }
+  shoucheng: { replenish: 1.2, clearThreat: 1.2 }
+  suyuan: { expand: 1.3 }
+  shenghui: { expand: 1.2, borderCampaign: 1.1 }
+  gonghe: { peace: 1.2, clearThreat: 1.2 }
+  shijia: { borderCampaign: 1.3, amnesty: 0.8 }
+  sernah: { borderCampaign: 1.3, amnesty: 0.8 }
+  oulu: { peace: 1.3, amnesty: 1.3 }
+  kamos: { expand: 1.4 }
+  shouhu: { defend: 1.2, replenish: 1.2 }
+  chongzhi: { borderCampaign: 1.3, expand: 1.2 }
+  zhuiwen: { peace: 1.2, amnesty: 1.2 }
+
+# 现任领袖与开服当权派系（《世界观设定》3.1～3.4；拍板 5：不更替，议会系数恒为 1）
+leaders:
+  xuanqiong: { name: 镇宁帝·赫连承岳, personalities: [conservative, suspicious], faction: tieguan }
+  yaoguang: { name: 苏澜, personalities: [open, mercantile], faction: gonghe }
+  oseria: { name: 瑟娜赫母巢, personalities: [warlike, suspicious], faction: sernah }
+  nomos: { name: 奥克塔, personalities: [conservative, suspicious], faction: shouhu }
+
+# 兵力分配（1.4）：派出 = 预估所需 × 1.3；防守取来敌 × 1.2
+dispatchMult: 1.3
+defendMult: 1.2
+
+# 战争储备（1.2）：每天每颗星球 +50
+warReservePerPlanet: 50
+
+# 边境战役（《势力爵位与领地系统》2.5）
+borderCampaign:
+  intervalDays: { min: 2, max: 3 }
+  durationH: { min: 6, max: 24 }
+  targets: { min: 1, max: 3 }
+  siegeAfter: 2
+  flipLimit: { planets: 2, days: 30 }
+  noCoreDays: 7
+
+# 势力间关系（1.5）：宿敌玄穹—曜光、奥瑟里亚—诺摩斯
+rivalry:
+  rivals: [[xuanqiong, yaoguang], [oseria, nomos]]
+  rivalMult: 1.5
+  otherMult: 0.7
+  calmDays: 30
+
+# 对玩家势力主动宣战（1.6）
+playerThreat: { ratio: 0.15, adjacentSystems: 3 }
+
+# 开拓无主区（1.7）：一半封贵族、一半进拍卖
+expandNobleShare: 0.5
+
+# 经济事件调度（经济 8.6）：同时最多 3 个（矿脉繁荣、遗迹涌现依赖还没有的资源点和遗迹刷新，后续版本）
+economyEvents:
+  maxConcurrent: 3
+  kinds:
+    supplyCrisis: { weight: 2, days: 5 }
+    pirateBlockade: { weight: 2, days: 3 }

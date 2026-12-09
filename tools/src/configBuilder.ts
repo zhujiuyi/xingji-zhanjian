@@ -30,6 +30,7 @@ import { readStructureConfig } from './config/structures';
 import { readM4Content } from './config/content';
 import { readTerritoryContent } from './config/territory';
 import { readColonyConfig } from './config/colony';
+import { readNpcWorldConfig } from './config/npcWorld';
 import { readNationWarConfig, readWarRecipes } from './config/nationWar';
 
 /** 物品体积（《经济与产业设计》7.1）：小 / 中型模块 5 / 10 m³，通用模块规格没写，取 5 m³；打包舰船按舰级。 */
@@ -608,9 +609,8 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   // M6 配置由任务 2（玩家势力、战争、攻占、补给、指挥官命运、通知，M6a）、任务 3（NPC 军队、战略 AI、经济大类，M6b）换成真实读取和校验
   // 玩家势力、战争、攻占、补给、指挥官命运、通知（M6 任务 2，tools/src/config/nationWar.ts）
   const { nation, war, siege, supply, commanderFate, notify } = readNationWarConfig(configDir, { items, ships, recipes, npcMarket, structureTypes, structure, defenseDev, planetDev, explorationSites });
-  const npcArmy = {} as ConfigPack['npcArmy'];
-  const strategyAi = {} as ConfigPack['strategyAi'];
-  const npcEconomy = {} as ConfigPack['npcEconomy'];
+  // NPC 军队、战略 AI、NPC 经济大类（M6 任务 3，tools/src/config/npcWorld.ts）
+  const { npcArmy, strategyAi, npcEconomy } = readNpcWorldConfig(configDir, { ships, modules, items });
   const body = {
     ships,
     modules,

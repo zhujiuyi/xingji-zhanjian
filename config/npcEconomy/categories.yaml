@@ -1,0 +1,90 @@
+# NPC 经济大类（M6 任务 3；《经济与产业设计》8.1；类型 NpcEconomyConfig.categories / items，由 tools/src/config/npcWorld.ts 读取校验）。
+# 每个大类：name 中文名、group 分组（ECON_CATEGORY_GROUPS）、basePrice 大类基准价（省略 = 成员物品基准价的中位数）、military 军需大类（短缺时发采购合同）、
+# items 显式成员（材料、行星产品用显式清单；矿物、矿石、模块、无人机、舰船、蓝图、技能书、植入体、建筑套件由构建规则自动映射，见 npcWorld.ts）。
+# 折算系数 = 物品基准价 ÷ 大类基准价。构建校验：每件可交易物品都映射到一个大类。
+
+categories:
+  # —— 矿物（8 类，矿石按精炼产出价值最大的矿物归类）——
+  grey_iron: { name: 灰铁, group: mineral }
+  red_copper: { name: 赤铜, group: mineral }
+  silicon_crystal: { name: 硅晶, group: mineral }
+  cobalt_silver: { name: 钴银, group: mineral }
+  iridium_tungsten: { name: 铱钨, group: mineral }
+  glow_titanium: { name: 辉钛, group: mineral }
+  shade_palladium: { name: 影钯, group: mineral }
+  void_crystal: { name: 虚晶, group: mineral }
+
+  # —— 行星产品：原料 1 类、初级品 11 类、中级品 2 类、高级品 3 类 ——
+  pl_raw: { name: 行星原料, group: planetaryBasic, items: [rock_salt, silica_sand, heavy_metal_sludge, lava_sulfur, rare_earth_sand, microbial_mat, algae_slurry, raw_water, frozen_methane, helium_hydrogen, ion_wind] }
+  spore: { name: 孢子, group: planetaryBasic, items: [spore] }
+  industrial_salt: { name: 工业盐, group: planetaryBasic, items: [industrial_salt] }
+  silicon_substrate: { name: 硅基底, group: planetaryBasic, items: [silicon_substrate] }
+  refined_heavy_metal: { name: 精炼重金属, group: planetaryBasic, items: [refined_heavy_metal] }
+  sulfide: { name: 硫化物, group: planetaryBasic, items: [sulfide] }
+  rare_earth_element: { name: 稀土元素, group: planetaryBasic, items: [rare_earth_element] }
+  nutrient_paste: { name: 营养膏, group: planetaryBasic, items: [nutrient_paste] }
+  pure_water: { name: 纯水, group: planetaryBasic, items: [pure_water] }
+  methane_fuel: { name: 甲烷燃料, group: planetaryBasic, items: [methane_fuel] }
+  inert_gas: { name: 惰性气体, group: planetaryBasic, items: [inert_gas] }
+  plasma: { name: 等离子体, group: planetaryBasic, items: [plasma] }
+  ration: { name: 口粮, group: planetaryMid, military: true, items: [ration] }
+  medkit: { name: 医疗包, group: planetaryMid, items: [medkit] }
+  prefab_module: { name: 预制舱段, group: planetaryHigh, items: [prefab_module] }
+  colony_supplies: { name: 殖民物资, group: planetaryHigh, items: [colony_supplies] }
+  fortification_component: { name: 工事构件, group: planetaryHigh, items: [fortification_component] }
+
+  # —— 中间材料（7 类 + 基础材料 + 势力材料）——
+  int_basic: { name: 基础材料, group: intermediate, basePrice: 100, items: [biomass, carbon_fiber, conductive_gel, dense_tungsten, bio_medium, ceramic_matrix, magnetic_fluid] }
+  coolant: { name: 冷却剂, group: intermediate, items: [coolant] }
+  superconducting_coil: { name: 超导线圈, group: intermediate, items: [superconducting_coil] }
+  chemical_feedstock: { name: 化工原料, group: intermediate, items: [chemical_feedstock] }
+  polymer: { name: 聚合物, group: intermediate, items: [polymer] }
+  circuit_board: { name: 电路板, group: intermediate, items: [circuit_board] }
+  alloy_component: { name: 合金构件, group: intermediate, items: [alloy_component] }
+  propellant: { name: 推进剂, group: intermediate, items: [propellant] }
+  int_faction: { name: 势力材料, group: intermediate, items: [xuantie_ingot, huineng_grain, active_spore, woven_silicon_wafer] }
+
+  # —— 先进材料（6 类）——
+  precision_instrument: { name: 精密仪器, group: advanced, items: [precision_instrument] }
+  energy_core: { name: 能量核心, group: advanced, items: [energy_core] }
+  phase_lattice: { name: 相位晶格, group: advanced, items: [phase_lattice] }
+  superconducting_matrix: { name: 超导基体, group: advanced, items: [superconducting_matrix] }
+  selfheal_armor: { name: 自愈装甲, group: advanced, items: [selfheal_armor] }
+  void_resonator: { name: 虚空谐振器, group: advanced, items: [void_resonator] }
+
+  # —— 燃料与弹药（军需）——
+  fuel_rod: { name: 燃料棒, group: fuel, military: true, items: [fuel_rod] }
+  ammo_s: { name: 小型弹药, group: ammo, military: true, items: [energy_cell] }
+  # 中型弹药按“发”记：基准价约 20 币 / 发（8.3）；标准弹药箱 100 发
+  ammo_m: { name: 中型弹药, group: ammo, military: true, basePrice: 20, items: [standard_ammo_box] }
+  ammo_l: { name: 大型弹药, group: ammo, military: true, basePrice: 60 }
+
+  # —— 模块与无人机（规则映射：尺寸 S → 小、M / U → 中、L 及以上 → 大；无人机、舰载机 → 无人机）——
+  mod_s: { name: 小型模块, group: module }
+  mod_m: { name: 中型模块, group: module }
+  mod_l: { name: 大型模块, group: module }
+  drone: { name: 无人机, group: drone }
+
+  # —— 舰船（规则映射：9 个作战舰级各一类，运输、工业、采矿等民用舰一类）——
+  ship_frigate: { name: 护卫舰, group: ship, military: true }
+  ship_destroyer: { name: 驱逐舰, group: ship, military: true }
+  ship_cruiser: { name: 巡洋舰, group: ship, military: true }
+  ship_battlecruiser: { name: 战列巡洋舰, group: ship, military: true }
+  ship_battleship: { name: 战列舰, group: ship, military: true }
+  ship_carrier: { name: 航母, group: ship, military: true }
+  ship_dreadnought: { name: 无畏舰, group: ship, military: true }
+  ship_supercarrier: { name: 超级航母, group: ship, military: true }
+  ship_titan: { name: 泰坦, group: ship, military: true }
+  ship_civil: { name: 民用舰船, group: ship }
+
+  # —— 民用与其他（打捞件、遗物、研究数据、解码器、探针、攻占装置；蓝图、技能书、植入体、建筑套件由规则映射）——
+  salvage: { name: 打捞件, group: civil, items: [salvage_armor_shard, salvage_fused_circuit, salvage_ablated_cable, salvage_shield_emitter, salvage_thruster_remnant, salvage_fire_control, weaver_alloy_shard] }
+  relic: { name: 遗物, group: civil, items: [relic_parts, relic_damaged, relic_intact, relic_pristine] }
+  research: { name: 研究数据, group: civil, items: [research_data, research_data_xuanqiong, research_data_yaoguang, research_data_nomos, research_data_oseria] }
+  decryptor: { name: 解码器, group: civil, items: [decryptor_stable, decryptor_lean, decryptor_mass] }
+  probe: { name: 探针, group: civil, items: [scan_probe] }
+  siege_device: { name: 占领装置, group: civil, military: true, items: [capture_device] }
+  civil_blueprint: { name: 蓝图, group: civil }
+  civil_skillbook: { name: 技能书, group: civil }
+  civil_implant: { name: 植入体, group: civil }
+  civil_kit: { name: 建筑套件, group: civil }
