@@ -13,7 +13,7 @@ import { MissionService } from './missionService';
 import { allActiveTasks } from './repo';
 import { Storyline } from './storyline';
 import { Tutorial } from './tutorial';
-import { deployKit, explorationOutcome, MissionWatch } from './templates/impls';
+import { applyExplorationEvent, deployKit, explorationOutcome, MissionWatch } from './templates/impls';
 
 export { MissionService } from './missionService';
 export { TEMPLATE_IMPLS, type TemplateImpl, type TemplateOutcome } from './templates/index';
@@ -68,7 +68,7 @@ export function register(game: GameServer): void {
   });
   game.registerHandler(MsgType.StoryBranch, async (ss, p) => {
     const b = p as unknown as StoryBranchPayload;
-    return reply(await s.runOp(ss.characterId, (q, _fx, now) => story.branch(q, ss.characterId, b?.faction, Number(b?.chapter), String(b?.choice), now)));
+    return reply(await s.runOp(ss.characterId, (q, fx, now) => story.branch(q, fx, ss.characterId, b?.faction, Number(b?.chapter), String(b?.choice), now, b?.taskIndex)));
   });
   game.registerHandler(MsgType.MissionAccept, async (ss, p) => {
     // 开始故事线的一章：{ storyChapter }
@@ -104,8 +104,7 @@ export function register(game: GameServer): void {
   const onExplore = async (charId: number, e: Parameters<typeof explorationOutcome>[1]) => {
     for (const t of await allActiveTasks(game.db)) {
       if (t.character_id !== charId) continue;
-      const o = explorationOutcome(t, e);
-      if (o) await s.applyOutcome(charId, t.id, o);
+      if (explorationOutcome(t, e)) await s.runTemplate(charId, t.id, (q, current) => applyExplorationEvent(game, q, current, e));
     }
   };
   game.events.on('scanPerformed', async ({ charId, systemId, kind }) => {

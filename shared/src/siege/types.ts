@@ -10,7 +10,7 @@ import type { PolityKey } from '../nation/types';
 /** 控制层级：星球、星系（= 首府星球的控制者）、星域（= 首府星系的控制者） */
 export type ControlLevel = 'planet' | 'system' | 'region';
 /** 控制者变化的原因 */
-export type ControlChangeReason = 'worldInit' | 'capture' | 'founding' | 'treaty' | 'amnesty' | 'collapse' | 'expansion' | 'borderCampaign' | 'gm';
+export type ControlChangeReason = 'worldInit' | 'capture' | 'founding' | 'treaty' | 'amnesty' | 'collapse' | 'expansion' | 'borderCampaign' | 'invasion' | 'gm';
 /** 一颗星球 / 星系 / 星域的控制者（null = 无主） */
 export interface ControlInfo {
   level: ControlLevel;

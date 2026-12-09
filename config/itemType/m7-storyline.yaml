@@ -1,0 +1,2 @@
+- { key: story_computing_core, category: material, volume: 1, basePrice: 12000, icon: 能源核心 }
+- { key: mission_story_record, category: material, volume: 0.1, basePrice: 1, stackable: false, tradable: false, icon: 寂灭档案页 }

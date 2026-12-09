@@ -24,6 +24,7 @@ export const WALLET_CODES = [
   'F06',
   'F07',
   'F08',
+  'F09',
   'F10',
   'S01',
   'S02',

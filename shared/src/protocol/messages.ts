@@ -254,6 +254,9 @@ export enum MsgType {
   ExplorationIntelQuery = 571,
   // 世界事件（M7，580～589；负载见 pve/types）
   WorldEventQuery = 580,
+  RiftQuery = 581,
+  RiftTraverse = 582,
+  WorldEventUpdate = 583,
   // 团队空间（M7，590～599；负载见 pve/types）
   RaidQuery = 590,
   // 开发
@@ -490,6 +493,7 @@ export interface ErrorPayload {
 }
 export interface SystemEnterPayload {
   systemId: number;
+  rift?: boolean;
   systemName: string;
   regionName: string;
   security: number;

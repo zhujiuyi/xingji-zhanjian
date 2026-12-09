@@ -1,0 +1,4 @@
+# 剧情专属敌船在各自任务中显式引用。
+- { key: npc_story_yaoguang_scout, group: unflagged, kind: ship, visual: 微光, fitting: fit_weiguang_std, minTier: 2, maxTier: 5, crewGrade: regular, behavior: raider, bounty: 6000, tactics: { attackRangeM: 9000, fleeBelow: 0.25 } }
+- { key: npc_story_yaoguang_command, group: unflagged, kind: ship, visual: 晨辉, fitting: fit_chenhui_std, minTier: 5, maxTier: 5, crewGrade: elite, behavior: ranged, bounty: 100000, tactics: { attackRangeM: 26000 } }
+- { key: npc_story_kamos_radical, group: unflagged, kind: ship, visual: 琳恩塔, fitting: fit_linenta_std, minTier: 4, maxTier: 5, crewGrade: veteran, behavior: brawler, bounty: 50000, tactics: { attackRangeM: 18500 } }

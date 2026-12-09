@@ -32,8 +32,8 @@ import type { GameServer } from '../game';
 import { skillsOf } from '../skills/index';
 import type { KillRecord, StarSystem } from '../space/starSystem';
 import { awardThreatLoot } from '../threat/rewards';
-import { layoutFromMap } from '@xj/shared/world/systemLayout';
 import { nativeThreatsIn } from './nativeThreats';
+import { worldEventOf } from '../worldEvent/index';
 
 interface SignalRow {
   id: number;
@@ -142,7 +142,7 @@ export class ExplorationService {
   /** 补足一个星系的信号（到期的删除），返回当前信号 */
   async ensureSignals(q: Queryable, systemId: number, now: number): Promise<SignalRow[]> {
     const regionId = this.game.map.systems[systemId]?.regionId;
-    if (regionId != null) await this.maintainRegion(q, regionId, now);
+    if (regionId != null && !this.game.universe.riftLayouts.has(systemId)) await this.maintainRegion(q, regionId, now);
     await q.query(`delete from signal where system_id=$1 and owner_character_id is not null and expires_at<=$2`, [systemId, now]);
     const current = await q.query<SignalRow & { combat_completed: boolean }>(
       `select s.*, exists (
@@ -171,10 +171,10 @@ export class ExplorationService {
   }
 
   /** 任务信号（侦测、取回）：在指定星系放一个只对某角色可见的信号，返回信号编号 */
-  async plantSignal(q: Queryable, systemId: number, siteKey: string, ownerId: number, now: number, expiresAt: number, revealOnly = false, tracking = false): Promise<number> {
+  async plantSignal(q: Queryable, systemId: number, siteKey: string, ownerId: number, now: number, expiresAt: number, revealOnly = false, tracking = false, anchor?: Vec3, offset = 0): Promise<number> {
     const tpl = this.game.pack.explorationSites[siteKey];
-    const rng = tracking ? this.game.universe.rng : rngOf(ownerId * 31 + Math.floor(now / 1000));
-    const pos = this.randomPos(systemId, rng);
+    const rng = tracking ? this.game.universe.rng : rngOf(ownerId * 31 + Math.floor(now / 1000) + offset * 7919);
+    const pos = anchor ?? this.randomPos(systemId, rng);
     const [r] = await q.query<{ id: number }>(
       `insert into signal (system_id, code, kind, tier, band, hiddenness, pos_x, pos_y, pos_z, site_key, owner_character_id, expires_at, created_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
       [systemId, `${tracking ? 'TRC' : 'TSK'}-${100 + Math.floor(rng() * 900)}`, revealOnly ? 'mission' : tpl.kind, tpl.tier, tpl.band, this.k.hiddennessByTier[tpl.tier - 1] ?? 5, pos.x, pos.y, pos.z, siteKey, ownerId, expiresAt, now],
@@ -247,7 +247,7 @@ export class ExplorationService {
 
   /** 星系里的一个随机位置：随机行星附近 0.5～3 AU */
   private randomPos(systemId: number, rng: () => number): Vec3 {
-    const layout = layoutFromMap(this.game.map, this.game.pack, systemId);
+    const layout = this.game.universe.layoutFor(systemId);
     const planets = layout.celestials.filter((c) => c.celestial === 'planet');
     const base = planets.length ? planets[Math.floor(rng() * planets.length)].pos : layout.spawn;
     const r = (0.5 + rng() * 2.5) * AU_M;
@@ -407,7 +407,8 @@ export class ExplorationService {
     const now = this.game.now();
     const systemId = h.sys.layout.systemId;
     const probes = cur.list.filter((p) => p.expiresAt > now);
-    const P = await this.strengthOf(charId);
+    const boost = h.sys.rift ? worldEventOf(this.game).rifts.scanMultiplier(systemId) : 1;
+    const P = (await this.strengthOf(charId)) * boost;
     const mine = this.known.get(charId) ?? new Map<number, SignalView>();
     this.known.set(charId, mine);
     const rows = this.visible(await this.game.db.tx((q) => this.ensureSignals(q, systemId, now)), charId);
@@ -441,9 +442,13 @@ export class ExplorationService {
   private async onResolved(charId: number, s: SignalRow, now: number): Promise<void> {
     const site = await this.game.db.tx(async (q) => {
       await skillsOf(this.game).grantPoints(q, charId, 100, 'scan', { type: 'signal', id: Number(s.id) });
-      return s.kind === 'mission' ? null : this.ensureSite(q, s, now);
+      return s.kind === 'mission' || s.kind === 'riftEntry' ? null : this.ensureSite(q, s, now);
     });
     if (site?.status === 'active') this.spawnInSim(site, s);
+    if (s.kind === 'riftEntry') {
+      await worldEventOf(this.game).rifts.reveal(Number(s.id), s.system_id, charId);
+      this.game.sendTo(charId, MsgType.WorldEventUpdate, {});
+    }
     void skillsOf(this.game).pushUpdate(charId);
     void this.game.events.emit('signalResolved', { charId, signalId: Number(s.id), systemId: s.system_id });
   }
@@ -481,6 +486,7 @@ export class ExplorationService {
 
   /** 站点在实时模拟里的信标（星系载入时），战斗点和带守卫的站点刷波次 */
   private readonly spawned = new WeakMap<StarSystem, Map<number, number>>();
+  private readonly missionSites = new Map<number, { systemId: number; beaconId: number; siteId?: number }>();
   private spawnInSim(site: SiteRow, s: SignalRow): void {
     const sys = this.game.universe.systems.get(site.system_id);
     if (!sys) return;
@@ -501,10 +507,28 @@ export class ExplorationService {
         boss: boss ? { npc: boss.npc, escorts: boss.escorts, onDefeated: (kill) => this.recordBossDefeat(site.id, sys, kill) } : undefined,
       });
       set.set(site.id, created.beaconId);
+      if (s.code.startsWith('TSK-') && privateTo != null) this.missionSites.set(Number(s.id), { systemId: s.system_id, ...created });
     } else {
       const beacon = sys.addBeacon(name, `site_${site.kind}`, this.posOf(s), -site.id);
       beacon.privateTo = privateTo;
       set.set(site.id, beacon.id);
+      if (s.code.startsWith('TSK-') && privateTo != null) this.missionSites.set(Number(s.id), { systemId: s.system_id, beaconId: beacon.id });
+    }
+  }
+
+  closeMissionSignals(charId: number, systemId: number, signalIds: number[]): void {
+    for (const id of signalIds) {
+      this.known.get(charId)?.delete(id);
+      const location = this.missionSites.get(id);
+      if (!location) continue;
+      this.missionSites.delete(id);
+      const sys = this.game.universe.systems.get(location.systemId);
+      if (!sys?.get(location.beaconId)) continue;
+      if (location.siteId != null) sys.sites.removeMissionSite(sys, location.siteId);
+      else sys.removeEntity(location.beaconId);
+    }
+    if (this.here(charId)?.sys.layout.systemId === systemId) {
+      this.game.sendTo(charId, MsgType.SignalUpdate, { systemId });
     }
   }
 
@@ -625,6 +649,11 @@ export class ExplorationService {
     const mine = this.known.get(charId);
     const signals = rows.map((r) => mine?.get(Number(r.id))).filter((v): v is SignalView => v != null);
     return this.buildSignalView(charId, systemId, signals);
+  }
+
+  resolvedSignalOf(charId: number, signalId: number, systemId: number): boolean {
+    const row = this.known.get(charId)?.get(signalId);
+    return row?.systemId === systemId && row.resolved === true;
   }
 
   private async buildSignalView(charId: number, systemId: number, signals: SignalView[]): Promise<SignalsView> {

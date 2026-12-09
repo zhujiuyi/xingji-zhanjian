@@ -1,0 +1,2 @@
+- { key: world_event_memento, category: material, volume: 0.1, basePrice: 10000, tradable: false, icon: 星图残片 }
+- { key: world_event_appearance, category: material, volume: 0.1, basePrice: 200000, tradable: false, icon: 涂装 }

@@ -772,19 +772,22 @@ function checkStoryParams(c: Checker, k: string, task: StoryTaskDef, ctx: M4Cont
   const allowed: Record<Exclude<MissionTemplateKey, 'story'>, string[]> = {
     clear: ['waves', 'enemy', 'targetName', 'gang'],
     eliminate: ['targetName', 'targetKind', 'npc', 'enemy', 'escorts', 'gang', 'fromPreviousSignal'],
-    escort: ['convoy', 'ambushes', 'destination'],
+    escort: ['convoy', 'ambushes', 'destination', 'from', 'enemy', 'gang', 'targetName'],
     defend: ['waves', 'enemy', 'targetName', 'gang'],
-    pursue: ['targetName', 'npc'],
-    supply: ['cargoName', 'from'],
+    pursue: ['targetName', 'npc', 'enemy', 'gang'],
+    supply: ['cargoName', 'from', 'carryFromPrevious', 'carryCount'],
     express: ['cargoName', 'from'],
     harvest: ['typeKey', 'quantityM3'],
     deliverGoods: ['typeKey', 'quantity'],
     deploy: ['kitName'],
-    detect: ['signalTier', 'band', 'siteKey', 'revealOnly'],
-    retrieve: ['siteKind', 'itemName'],
-    survey: ['systems', 'area'],
+    detect: ['signalTier', 'band', 'siteKey', 'revealOnly', 'signalCount'],
+    retrieve: ['siteKind', 'itemName', 'handover'],
+    survey: ['systems', 'area', 'route'],
   };
-  for (const f of Object.keys(p)) if (!allowed[task.template].includes(f)) c.fail(key(f), `模板 ${task.template} 不用这个参数`);
+  const shared = ['rival', 'followBranch'];
+  for (const f of Object.keys(p)) if (!shared.includes(f) && !allowed[task.template].includes(f)) c.fail(key(f), `模板 ${task.template} 不用这个参数`);
+  if (p.rival !== undefined) c.oneOf(key('rival'), p.rival, FACTIONS);
+  if (p.followBranch !== undefined) c.bool(key('followBranch'), p.followBranch);
   const enemy = (): void => {
     c.oneOf(key('enemy'), p.enemy, ENEMY_GROUPS);
     if (p.gang === undefined) return;
@@ -810,15 +813,21 @@ function checkStoryParams(c: Checker, k: string, task: StoryTaskDef, ctx: M4Cont
       c.int(key('convoy'), p.convoy, 1, 10);
       c.int(key('ambushes'), p.ambushes, 0, 5);
       c.oneOf(key('destination'), p.destination, STORY_LOCATIONS);
+      if (p.from !== undefined) c.oneOf(key('from'), p.from, STORY_LOCATIONS);
+      if (p.targetName !== undefined) c.str(key('targetName'), p.targetName);
+      if (p.enemy !== undefined || p.gang !== undefined) enemy();
       break;
     case 'pursue':
       c.str(key('targetName'), p.targetName);
       if (p.npc !== undefined) c.npc(key('npc'), p.npc, ctx.npcs);
+      if (p.enemy !== undefined || p.gang !== undefined) enemy();
       break;
     case 'supply':
     case 'express':
       c.str(key('cargoName'), p.cargoName);
       if (p.from !== undefined) c.oneOf(key('from'), p.from, STORY_LOCATIONS);
+      if (p.carryFromPrevious !== undefined) c.bool(key('carryFromPrevious'), p.carryFromPrevious);
+      if (p.carryCount !== undefined) c.int(key('carryCount'), p.carryCount, 1, 3);
       break;
     case 'harvest': {
       const it = c.item(key('typeKey'), p.typeKey, ctx.items);
@@ -841,14 +850,20 @@ function checkStoryParams(c: Checker, k: string, task: StoryTaskDef, ctx: M4Cont
         if (!sites[siteKey]) c.fail(key('siteKey'), `引用了不存在的探索站点 “${siteKey}”`);
       }
       if (p.revealOnly !== undefined) c.bool(key('revealOnly'), p.revealOnly);
+      if (p.signalCount !== undefined) c.int(key('signalCount'), p.signalCount, 1, 5);
       break;
     case 'retrieve':
       c.oneOf(key('siteKind'), p.siteKind, ['data', 'relic'] as const);
       c.str(key('itemName'), p.itemName);
+      if (p.handover !== undefined) c.bool(key('handover'), p.handover);
       break;
     case 'survey':
       c.int(key('systems'), p.systems, 1, 10);
       if (p.area !== 'nullsec') c.oneOf(key('area'), p.area, STORY_LOCATIONS);
+      if (p.route !== undefined) {
+        if (!Array.isArray(p.route) || !p.route.length) c.fail(key('route'), '必须提供星域类型列表');
+        for (const zone of p.route as unknown[]) c.oneOf(key('route'), zone, ['core', 'fief', 'nearWild', 'deepWild', 'wanxiang'] as const);
+      }
       break;
   }
 }
@@ -859,7 +874,7 @@ function checkStorylines(rows: Row<StoryChapterDef>[], ctx: M4Context, templates
     const c: Checker = new Checker(file);
     const key = c.str('-', ch?.key);
     if (out[key]) c.fail(key, 'key 重复');
-    c.keys(key, ch, ['key', 'faction', 'chapter', 'title', 'unlockRank', 'agent', 'titleReward', 'tasks'], ['agentLocation', 'later']);
+    c.keys(key, ch, ['key', 'faction', 'chapter', 'title', 'unlockRank', 'agent', 'titleReward', 'tasks'], ['agentLocation', 'later', 'bonusItems']);
     c.oneOf(`${key}.faction`, ch.faction, FACTIONS);
     c.int(`${key}.chapter`, ch.chapter, 1, 5);
     if (key !== `${ch.faction}_${ch.chapter}`) c.fail(key, `key 必须是 ${ch.faction}_${ch.chapter}`);
@@ -867,6 +882,17 @@ function checkStorylines(rows: Row<StoryChapterDef>[], ctx: M4Context, templates
     c.str(`${key}.title`, ch.title);
     c.str(`${key}.agent`, ch.agent);
     c.str(`${key}.titleReward`, ch.titleReward);
+    if (ch.bonusItems !== undefined) {
+      if (!Array.isArray(ch.bonusItems)) c.fail(`${key}.bonusItems`, '必须是奖励物品列表');
+      const seen = new Set<string>();
+      for (const item of ch.bonusItems) {
+        c.keys(`${key}.bonusItems`, item, ['typeKey', 'quantity']);
+        c.item(`${key}.bonusItems.typeKey`, item.typeKey, ctx.items);
+        c.int(`${key}.bonusItems.quantity`, item.quantity, 1, 1000);
+        if (seen.has(item.typeKey)) c.fail(`${key}.bonusItems`, '奖励物品重复');
+        seen.add(item.typeKey);
+      }
+    }
     if (ch.agentLocation !== undefined) c.oneOf(`${key}.agentLocation`, ch.agentLocation, STORY_LOCATIONS);
     if (ch.later !== undefined) c.bool(`${key}.later`, ch.later);
     const open = !ch.later;
@@ -875,20 +901,23 @@ function checkStorylines(rows: Row<StoryChapterDef>[], ctx: M4Context, templates
     const branchKeys = new Set<string>();
     ch.tasks.forEach((t, i) => {
       const k = `${key}.tasks[${i}]`;
-      c.keys(k, t, ['index', 'template', 'goal', 'location', 'line'], ['params', 'branch', 'simplified', 'simplifiedGoal', 'simplifiedStayS']);
+      c.keys(k, t, ['index', 'template', 'goal', 'location', 'line'], ['params', 'branch', 'simplified', 'simplifiedGoal', 'simplifiedStayS', 'continueAt', 'tier']);
       if (t.index !== i + 1) c.fail(`${k}.index`, `任务序号必须从 1 连续（现为 ${String(t.index)}），故事线才能串起来`);
       const tpl = c.oneOf(`${k}.template`, t.template, MISSION_TEMPLATES);
       if (tpl === 'story') c.fail(`${k}.template`, '故事线任务要用具体模板');
       c.str(`${k}.goal`, t.goal);
       c.oneOf(`${k}.location`, t.location, STORY_LOCATIONS);
       c.str(`${k}.line`, t.line);
+      if (t.continueAt !== undefined) c.bool(`${k}.continueAt`, t.continueAt);
+      if (t.tier !== undefined) c.int(`${k}.tier`, t.tier, 1, tierCount);
       if (t.params !== undefined && !isObj(t.params)) c.fail(`${k}.params`, '必须是对象');
       (t.branch ?? []).forEach((b, j) => {
-        c.keys(`${k}.branch[${j}]`, b, ['key', 'text'], ['title']);
+        c.keys(`${k}.branch[${j}]`, b, ['key', 'text'], ['title', 'recipient']);
         if (branchKeys.has(c.str(`${k}.branch[${j}].key`, b.key))) c.fail(`${k}.branch[${j}]`, '分支 key 重复');
         branchKeys.add(b.key);
         c.str(`${k}.branch[${j}].text`, b.text);
         if (b.title !== undefined) c.str(`${k}.branch[${j}].title`, b.title);
+        if (b.recipient !== undefined) c.str(`${k}.branch[${j}].recipient`, b.recipient);
       });
       if (t.branch && t.branch.length === 1) c.fail(`${k}.branch`, '分支至少两个选项');
       if (!open) return;

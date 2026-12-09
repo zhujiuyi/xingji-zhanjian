@@ -107,6 +107,7 @@ export interface StarSystemOptions {
   ids?: IdAllocator;
   /** 深空裂隙实例由创建者标记。 */
   rift?: boolean;
+  environmentMods?: (owner: number | null) => Modifier[];
   rewardBand?: () => SecurityBand;
 }
 
@@ -153,6 +154,7 @@ export class StarSystem {
   readonly sites = new SiteManager();
   readonly threats = new ThreatSim();
   readonly rift: boolean;
+  private readonly environmentMods?: (owner: number | null) => Modifier[];
   readonly rewardBand: () => SecurityBand;
   /** 舱位用量还在从库里读的舰船（M2：读完之前采矿循环不出矿，避免按 0 判断满舱） */
   readonly holdsLoading = new Set<number>();
@@ -169,6 +171,7 @@ export class StarSystem {
   ) {
     this.time = opts.startTime ?? 0;
     this.rift = opts.rift ?? false;
+    this.environmentMods = opts.environmentMods;
     this.rewardBand = opts.rewardBand ?? (() => layout.band);
     this.ids = opts.ids ?? new IdAllocator(1);
     this.combat = { missiles: [] };
@@ -274,7 +277,7 @@ export class StarSystem {
     const keys = fit ? [...fit.modules, ...(o.isPlayerShip ? fit.rigs ?? [] : [])] : (o.modules ?? []);
     const modulesFitted = keys.map((k) => this.pack.modules[k]).filter(Boolean);
     const skillLevel = o.skillLevel ?? M0_SKILL_LEVEL;
-    const skillMods = o.skillMods ?? [];
+    const skillMods = [...(o.skillMods ?? []), ...(this.environmentMods?.(o.owner) ?? [])];
     const fitted = computeShipAttributes(shipType, modulesFitted, skillLevel, [], skillMods);
     const a = fitted.attrs;
     const id = o.id ?? this.allocId();

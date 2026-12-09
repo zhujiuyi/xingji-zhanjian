@@ -22,7 +22,7 @@ export type CombatMissionTemplate = 'clear' | 'eliminate' | 'defend' | 'pursue';
 const pick = <T>(list: readonly T[], rng: () => number): T => list[Math.floor(rng() * list.length)];
 
 function roster(game: GameServer, enemy: NpcGroup, gang: NpcGang | undefined, tier: MissionTier): NpcType[] {
-  const group = Object.values(game.pack.npcs).filter((npc) => npc.group === enemy && !reserved.has(npc.key));
+  const group = Object.values(game.pack.npcs).filter((npc) => npc.group === enemy && !reserved.has(npc.key) && !npc.key.startsWith('npc_story_'));
   const tiered = group.filter((npc) => tier >= (npc.minTier ?? (npc.boss ? 4 : 1)) && tier <= (npc.maxTier ?? 5));
   const available = tiered.length > 0 ? tiered : group;
   if (!gang) return available;

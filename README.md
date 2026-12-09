@@ -15,8 +15,11 @@
 
 ## 常用命令
 
+首次检出需要 Git LFS 下载舰船模型和美术图标。配置包和星图由仓库内的 YAML 与星图源文件生成。
+
 ```powershell
-npm install
+git lfs pull
+npm ci
 npm run build:config
 npm run import:assets
 npm run dev

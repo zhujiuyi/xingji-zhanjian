@@ -68,7 +68,7 @@ describe('M4 探索', () => {
     const ids = region.systemIds;
     await db.tx((q) => E().ensureSignals(q, ids[0], clock));
     const natural = await db.query<{ id: number; system_id: number; kind: string }>(
-      'select id,system_id,kind from signal where system_id=any($1::int[]) and owner_character_id is null order by id', [ids]);
+      "select id,system_id,kind from signal where system_id=any($1::int[]) and owner_character_id is null and kind <> 'riftEntry' order by id", [ids]);
     expect(natural.length).toBe(Math.round(ids.length * (config.min + config.max) / 2));
     const original = natural.find((s) => natural.filter((r) => r.system_id === s.system_id).length > config.min)!;
     const end = clock + 3_600_000;

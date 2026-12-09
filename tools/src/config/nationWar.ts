@@ -194,8 +194,7 @@ export interface WarRecipeContext {
 }
 
 /** 读 config/siege/recipes.yaml（不校验） */
-export function loadWarRecipes(configDir: string): RecipeDef[] {
-  const file = NATION_WAR_FILES.recipes;
+export function loadWarRecipes(configDir: string, file: string = NATION_WAR_FILES.recipes): RecipeDef[] {
   const path = join(configDir, file);
   if (!existsSync(path)) throw new ConfigError(file, '-', '找不到战争物品配方文件');
   const rows = (parse(readFileSync(path, 'utf8')) ?? []) as unknown;
@@ -207,8 +206,8 @@ export function loadWarRecipes(configDir: string): RecipeDef[] {
  * 校验战争物品配方并追加进 ctx.recipes：产品必须是 material（war.yaml），配方推导的基准价与目标价偏差 ≤ 5%，
  * 数据包里的物品基准价改为推导值；每个配方派生蓝图原件 `<key>_bpo`（价格 = 基准价 × 模块倍数 10）。
  */
-export function buildWarRecipes(rows: RecipeDef[], ctx: WarRecipeContext): void {
-  const c = new Checker(NATION_WAR_FILES.recipes);
+export function buildWarRecipes(rows: RecipeDef[], ctx: WarRecipeContext, file: string = NATION_WAR_FILES.recipes): void {
+  const c = new Checker(file);
   const seen = new Set<string>();
   for (const r of rows) {
     const row = c.keys('-', r, ['key', 'product', 'inputs', 'outputQuantity', 'timeS'], ['facility', 'requiredSkills']) as unknown as RecipeDef;
@@ -247,7 +246,7 @@ export function buildWarRecipes(rows: RecipeDef[], ctx: WarRecipeContext): void 
     const bp = `${key}${BLUEPRINT_SUFFIX}`;
     if (ctx.items[bp]) c.fail(bp, '蓝图 key 与已有物品重复');
     ctx.items[bp] = { key: bp, category: 'blueprint', volume: BLUEPRINT_VOLUME, basePrice: price * ctx.economy.npc.blueprintMult.module, stackable: false, icon: '蓝图原件', blueprintOf: key, npcTrade: 'none', tradable: true };
-    ctx.itemFile[bp] = NATION_WAR_FILES.recipes;
+    ctx.itemFile[bp] = file;
     ctx.names[bp] ??= `${ctx.names[key]}蓝图`;
   }
 }
@@ -255,6 +254,8 @@ export function buildWarRecipes(rows: RecipeDef[], ctx: WarRecipeContext): void 
 /** 读取并校验战争物品配方（configBuilder 在建筑配置之后、NPC 商人表之前调用） */
 export function readWarRecipes(configDir: string, ctx: WarRecipeContext): void {
   buildWarRecipes(loadWarRecipes(configDir), ctx);
+  const story = 'mission/recipes.yaml';
+  if (existsSync(join(configDir, story))) buildWarRecipes(loadWarRecipes(configDir, story), ctx, story);
 }
 
 // ———————————————— 读取 ————————————————

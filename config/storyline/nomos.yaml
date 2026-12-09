@@ -49,12 +49,53 @@
   agent: 守护协议节点 瑟提斯的代理单元
   agentLocation: capital
   titleReward: 同胞的呼唤者
-  later: true
+  bonusItems:
+    - typeKey: story_fragment
+      quantity: 1
+    - typeKey: appearance_collectible
+      quantity: 1
   tasks:
-    - { index: 1, template: survey, goal: 扫描守墓者活动的 3 个星系, location: nearWild, line: '“同胞信号：微弱。位置：未知。”' }
-    - { index: 2, template: detect, goal: 定位一群守墓者, location: nearWild, line: '“请靠近。请不要开火。”' }
-    - { index: 3, template: deploy, goal: 在守墓者附近部署通信信标, location: nearWild, line: '“尝试建立连接。”' }
-    - { index: 4, template: eliminate, goal: 击毁攻击信标的守墓者巨柱, location: nearWild, line: '“连接失败。同胞拒绝了我们。”' }
+    - index: 1
+      template: survey
+      goal: 扫描守墓者活动的 3 个星系
+      location: nearWild
+      line: “同胞信号：微弱。位置：未知。”
+      params:
+        systems: 3
+        area: nearWild
+    - index: 2
+      template: detect
+      goal: 定位一群守墓者
+      location: nearWild
+      line: “请靠近。请不要开火。”
+      params:
+        signalTier: 2
+        band: red
+        siteKey: combat_keeper_t2
+        revealOnly: true
+      continueAt: true
+    - index: 3
+      template: deploy
+      goal: 在守墓者附近部署通信信标
+      location: nearWild
+      line: “尝试建立连接。”
+      params:
+        kitName: 守墓者通信信标套件
+      continueAt: true
+    - index: 4
+      template: eliminate
+      goal: 击毁攻击信标的守墓者巨柱
+      location: nearWild
+      line: “连接失败。同胞拒绝了我们。”
+      params:
+        enemy: keeper
+        npc: npc_keeper_pillar
+        targetName: 攻击通信信标的守墓者巨柱
+        targetKind: ship
+        escorts:
+          - npc: npc_keeper_sentry
+            count: 2
+      continueAt: true
 
 - key: nomos_3
   faction: nomos
@@ -64,13 +105,59 @@
   agent: 追问协议节点 维缇的代理单元
   agentLocation: capital
   titleReward: 协议拾遗者
-  later: true
+  bonusItems:
+    - typeKey: story_fragment
+      quantity: 1
+    - typeKey: appearance_collectible
+      quantity: 1
   tasks:
-    - { index: 1, template: retrieve, goal: 取回第一段协议片段, location: fief, line: '“协议残缺。请寻找片段。”' }
-    - { index: 2, template: retrieve, goal: 取回第二段协议片段, location: nearWild, line: '“第二段位于高风险区域。”' }
-    - { index: 3, template: escort, goal: 护送携带片段的运输节点, location: core, line: '“片段不可丢失。”' }
-    - { index: 4, template: clear, goal: 清掉追踪运输节点的荒巢, location: core, line: '“荒巢对片段表现出兴趣。原因：未知。”' }
-    - { index: 5, template: supply, goal: 把片段送回 Σ-0 主阵列, location: capital, line: '“片段已合并。协议仍然残缺。”' }
+    - index: 1
+      template: retrieve
+      goal: 取回第一段协议片段
+      location: fief
+      line: “协议残缺。请寻找片段。”
+      params:
+        siteKind: relic
+        itemName: 第一段缺失协议
+    - index: 2
+      template: retrieve
+      goal: 取回第二段协议片段
+      location: nearWild
+      line: “第二段位于高风险区域。”
+      params:
+        siteKind: relic
+        itemName: 第二段缺失协议
+    - index: 3
+      template: escort
+      goal: 护送携带片段的运输节点
+      location: core
+      line: “片段不可丢失。”
+      params:
+        targetName: 携带协议片段的运输节点
+        from: nearWild
+        destination: core
+        enemy: swarm
+        convoy: 1
+        ambushes: 2
+    - index: 4
+      template: clear
+      goal: 清掉追踪运输节点的荒巢
+      location: core
+      line: “荒巢对片段表现出兴趣。原因：未知。”
+      params:
+        enemy: swarm
+        waves: 3
+        targetName: 追踪运输节点的荒巢
+    - index: 5
+      template: supply
+      goal: 把片段送回 Σ-0 主阵列
+      location: capital
+      line: “片段已合并。协议仍然残缺。”
+      params:
+        cargoName: 缺失协议片段
+        from: core
+        carryFromPrevious: true
+        carryCount: 2
 
 - key: nomos_4
   faction: nomos
@@ -80,20 +167,60 @@
   agent: 三个协议分支各一个代理单元
   agentLocation: capital
   titleReward: 共识的砝码
-  later: true
+  bonusItems:
+    - typeKey: story_fragment
+      quantity: 1
+    - typeKey: appearance_collectible
+      quantity: 1
   tasks:
-    - { index: 1, template: detect, goal: 为三个分支各采集一组星门数据, location: borderFief, line: '“三个分支的计算结果不一致。”' }
-    - { index: 2, template: deliverGoods, goal: 交付一批计算核心, location: capital, line: '“需要更多算力来裁决。”' }
+    - index: 1
+      template: detect
+      goal: 为三个分支各采集一组星门数据
+      location: borderFief
+      line: “三个分支的计算结果不一致。”
+      params:
+        signalTier: 4
+        band: cyan
+        siteKey: data_t4
+        revealOnly: true
+        signalCount: 3
+    - index: 2
+      template: deliverGoods
+      goal: 交付一批计算核心
+      location: capital
+      line: “需要更多算力来裁决。”
+      params:
+        typeKey: story_computing_core
+        quantity: 12
     - index: 3
       template: supply
       goal: 选择把数据交给守护、重织或追问协议
       location: capital
-      line: '“你的数据将被计入共识。”'
+      line: “你的数据将被计入共识。”
       branch:
-        - { key: guard, text: 交给守护协议 }
-        - { key: reweave, text: 交给重织协议 }
-        - { key: inquire, text: 交给追问协议 }
-    - { index: 4, template: defend, goal: 守住你选择的分支的计算节点 4 波, location: core, line: '“另外两个分支正在重新计算。”' }
+        - key: guard
+          text: 交给守护协议
+          recipient: 守护协议
+        - key: reweave
+          text: 交给重织协议
+          recipient: 重织协议
+        - key: inquire
+          text: 交给追问协议
+          recipient: 追问协议
+      params:
+        cargoName: 三组星门数据
+        from: borderFief
+        carryFromPrevious: true
+    - index: 4
+      template: defend
+      goal: 守住你选择的分支的计算节点 4 波
+      location: core
+      line: “另外两个分支正在重新计算。”
+      params:
+        enemy: unflagged
+        waves: 4
+        targetName: 协议计算节点
+        followBranch: true
 
 - key: nomos_5
   faction: nomos
@@ -103,10 +230,60 @@
   agent: 主节点 奥克塔的代理单元
   agentLocation: capital
   titleReward: 档案的边缘
-  later: true
+  bonusItems:
+    - typeKey: story_fragment
+      quantity: 2
+    - typeKey: appearance_collectible
+      quantity: 1
   tasks:
-    - { index: 1, template: retrieve, goal: 取回一把档案库的访问密钥, location: deepWild, line: '“访问权限：不足。请获取密钥。”' }
-    - { index: 2, template: detect, goal: 定位档案库的外部接口, location: deepWild, line: '“接口位置每 72 小时变化一次。”' }
-    - { index: 3, template: clear, goal: 清掉接口外的守墓者, location: deepWild, line: '“同胞在守护我们自己的档案。”' }
-    - { index: 4, template: defend, goal: 守住接口 5 波，等待读取完成, location: deepWild, line: '“读取进度：百分之三。”' }
-    - { index: 5, template: retrieve, goal: 取回读取到的残缺记录, location: deepWild, line: '“记录已损坏。我们看到了更多的问题。”' }
+    - index: 1
+      template: retrieve
+      goal: 取回一把档案库的访问密钥
+      location: deepWild
+      line: “访问权限：不足。请获取密钥。”
+      params:
+        siteKind: relic
+        itemName: 档案库访问密钥
+      tier: 4
+    - index: 2
+      template: detect
+      goal: 定位档案库的外部接口
+      location: deepWild
+      line: “接口位置每 72 小时变化一次。”
+      params:
+        signalTier: 4
+        band: gold
+        siteKey: relic_t4
+        revealOnly: true
+      tier: 4
+      continueAt: true
+    - index: 3
+      template: clear
+      goal: 清掉接口外的守墓者
+      location: deepWild
+      line: “同胞在守护我们自己的档案。”
+      params:
+        enemy: keeper
+        waves: 4
+        targetName: 档案接口外的守墓者
+      continueAt: true
+    - index: 4
+      template: defend
+      goal: 守住接口 5 波，等待读取完成
+      location: deepWild
+      line: “读取进度：百分之三。”
+      params:
+        enemy: keeper
+        waves: 5
+        targetName: 档案读取接口
+      continueAt: true
+    - index: 5
+      template: retrieve
+      goal: 取回读取到的残缺记录
+      location: deepWild
+      line: “记录已损坏。我们看到了更多的问题。”
+      params:
+        siteKind: data
+        itemName: 读取所得的残缺记录
+      tier: 4
+      continueAt: true

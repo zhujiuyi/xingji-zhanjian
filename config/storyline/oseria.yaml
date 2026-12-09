@@ -48,12 +48,52 @@
   agent: 瑟娜赫母巢的使者
   agentLocation: borderFief
   titleReward: 伤口的见证者
-  later: true
+  bonusItems:
+    - typeKey: story_fragment
+      quantity: 1
+    - typeKey: appearance_collectible
+      quantity: 1
   tasks:
-    - { index: 1, template: survey, goal: 扫描对诺摩斯的国境 2 个星系, location: borderFief, line: '“这里是伤口最深的地方。”' }
-    - { index: 2, template: detect, goal: 定位“伤口之战”的遗迹, location: borderFief, line: '“我们记得，即使我们不愿记得。”' }
-    - { index: 3, template: clear, goal: 清掉遗迹里游荡的守墓者, location: borderFief, line: '“织网者的爪牙还在守着它。”' }
-    - { index: 4, template: defend, goal: 守住遗迹，让母巢使者完成仪式, location: borderFief, line: '“让它们看着我们哀悼。”' }
+    - index: 1
+      template: survey
+      goal: 扫描对诺摩斯的国境 2 个星系
+      location: borderFief
+      line: “这里是伤口最深的地方。”
+      params:
+        systems: 2
+        area: borderGate
+        rival: nomos
+    - index: 2
+      template: detect
+      goal: 定位“伤口之战”的遗迹
+      location: borderFief
+      line: “我们记得，即使我们不愿记得。”
+      params:
+        signalTier: 2
+        band: gold
+        siteKey: relic_t2
+        revealOnly: true
+        rival: nomos
+    - index: 3
+      template: clear
+      goal: 清掉遗迹里游荡的守墓者
+      location: borderFief
+      line: “织网者的爪牙还在守着它。”
+      params:
+        enemy: keeper
+        waves: 3
+        targetName: 伤口遗迹里的守墓者
+      continueAt: true
+    - index: 4
+      template: defend
+      goal: 守住遗迹，让母巢使者完成仪式
+      location: borderFief
+      line: “让它们看着我们哀悼。”
+      params:
+        enemy: keeper
+        waves: 3
+        targetName: 举行仪式的母巢使者
+      continueAt: true
 
 - key: oseria_3
   faction: oseria
@@ -63,13 +103,59 @@
   agent: 古冠 赫茵·卡莫斯
   agentLocation: capital
   titleReward: 梦的拾取者
-  later: true
+  bonusItems:
+    - typeKey: story_fragment
+      quantity: 1
+    - typeKey: appearance_collectible
+      quantity: 1
   tasks:
-    - { index: 1, template: retrieve, goal: 从古老巢穴的残骸里取回记忆孢核, location: fief, line: '“梦被埋在死去的巢里。”' }
-    - { index: 2, template: detect, goal: 定位第二块记忆碎片, location: nearWild, line: '“碎片在呼唤彼此。”' }
-    - { index: 3, template: retrieve, goal: 取回第二块碎片, location: nearWild, line: '“小心，荒巢也听得见它。”' }
-    - { index: 4, template: clear, goal: 清掉被碎片吸引的荒巢, location: nearWild, line: '“它们想要回自己的梦。”' }
-    - { index: 5, template: supply, goal: 把碎片带回原巢拼合, location: capital, line: '“我们看见了一个画面，但看不懂它。”' }
+    - index: 1
+      template: retrieve
+      goal: 从古老巢穴的残骸里取回记忆孢核
+      location: fief
+      line: “梦被埋在死去的巢里。”
+      params:
+        siteKind: relic
+        itemName: 古巢记忆孢核
+    - index: 2
+      template: detect
+      goal: 定位第二块记忆碎片
+      location: nearWild
+      line: “碎片在呼唤彼此。”
+      params:
+        signalTier: 3
+        band: gold
+        siteKey: relic_t3
+        revealOnly: true
+    - index: 3
+      template: retrieve
+      goal: 取回第二块碎片
+      location: nearWild
+      line: “小心，荒巢也听得见它。”
+      params:
+        siteKind: relic
+        itemName: 第二块记忆碎片
+      continueAt: true
+    - index: 4
+      template: clear
+      goal: 清掉被碎片吸引的荒巢
+      location: nearWild
+      line: “它们想要回自己的梦。”
+      params:
+        enemy: swarm
+        waves: 3
+        targetName: 被碎片吸引的荒巢群
+      continueAt: true
+    - index: 5
+      template: supply
+      goal: 把碎片带回原巢拼合
+      location: capital
+      line: “我们看见了一个画面，但看不懂它。”
+      params:
+        cargoName: 两块记忆碎片
+        from: nearWild
+        carryFromPrevious: true
+        carryCount: 2
 
 - key: oseria_4
   faction: oseria
@@ -79,20 +165,66 @@
   agent: 三大母巢各一名使者
   agentLocation: capital
   titleReward: 巢间之声
-  later: true
+  bonusItems:
+    - typeKey: story_fragment
+      quantity: 1
+    - typeKey: appearance_collectible
+      quantity: 1
   tasks:
-    - { index: 1, template: escort, goal: 护送欧鲁母巢接来的人类移民, location: core, line: '“欧鲁说，人类是我们的新枝。”' }
-    - { index: 2, template: eliminate, goal: 击毁袭击移民船队的卡莫斯激进派, location: core, line: '“卡莫斯说，地方不够了。”' }
+    - index: 1
+      template: escort
+      goal: 护送欧鲁母巢接来的人类移民
+      location: core
+      line: “欧鲁说，人类是我们的新枝。”
+      params:
+        targetName: 欧鲁母巢的人类移民
+        from: coreEdge
+        destination: core
+        enemy: unflagged
+        convoy: 2
+        ambushes: 2
+    - index: 2
+      template: eliminate
+      goal: 击毁袭击移民船队的卡莫斯激进派
+      location: core
+      line: “卡莫斯说，地方不够了。”
+      params:
+        enemy: unflagged
+        npc: npc_story_kamos_radical
+        targetName: 卡莫斯激进派袭击舰
+        targetKind: ship
+        escorts:
+          - npc: npc_cargo_taker
+            count: 2
+      continueAt: true
     - index: 3
       template: supply
       goal: 选择把议事孢核送到瑟娜赫、欧鲁或卡莫斯
       location: capital
-      line: '“你的选择会被三巢一起记住。”'
+      line: “你的选择会被三巢一起记住。”
       branch:
-        - { key: senah, text: 送到瑟娜赫母巢 }
-        - { key: oulu, text: 送到欧鲁母巢 }
-        - { key: kamos, text: 送到卡莫斯母巢 }
-    - { index: 4, template: defend, goal: 守住你选择的母巢使者 4 波, location: capital, line: '“不是每个母巢都愿意听结果。”' }
+        - key: senah
+          text: 送到瑟娜赫母巢
+          recipient: 瑟娜赫母巢
+        - key: oulu
+          text: 送到欧鲁母巢
+          recipient: 欧鲁母巢
+        - key: kamos
+          text: 送到卡莫斯母巢
+          recipient: 卡莫斯母巢
+      params:
+        cargoName: 议事孢核
+        from: core
+    - index: 4
+      template: defend
+      goal: 守住你选择的母巢使者 4 波
+      location: capital
+      line: “不是每个母巢都愿意听结果。”
+      params:
+        enemy: unflagged
+        waves: 4
+        targetName: 议事会母巢使者
+        followBranch: true
 
 - key: oseria_5
   faction: oseria
@@ -102,9 +234,54 @@
   agent: 瑟娜赫母巢的战争枝
   agentLocation: capital
   titleReward: 愈合之手
-  later: true
+  bonusItems:
+    - typeKey: story_fragment
+      quantity: 2
+    - typeKey: appearance_collectible
+      quantity: 1
   tasks:
-    - { index: 1, template: detect, goal: 定位被荒巢占据的废弃星门, location: nearWild, line: '“那扇门已经长满了我们的影子。”' }
-    - { index: 2, template: clear, goal: 清掉星门外围的荒巢, location: nearWild, line: '“先把它们赶回门里。”' }
-    - { index: 3, template: eliminate, goal: 摧毁星门上的 3 级巢穴, location: nearWild, line: '“巢穴的根扎进了伤口。”' }
-    - { index: 4, template: defend, goal: 守住星门 5 波，等母巢封住伤口, location: nearWild, line: '“这一次，伤口由我们来缝。”' }
+    - index: 1
+      template: detect
+      goal: 定位被荒巢占据的废弃星门
+      location: nearWild
+      line: “那扇门已经长满了我们的影子。”
+      params:
+        signalTier: 4
+        band: red
+        siteKey: combat_swarm_t4
+        revealOnly: true
+      tier: 4
+    - index: 2
+      template: clear
+      goal: 清掉星门外围的荒巢
+      location: nearWild
+      line: “先把它们赶回门里。”
+      params:
+        enemy: swarm
+        waves: 4
+        targetName: 星门外围的荒巢
+      continueAt: true
+    - index: 3
+      template: eliminate
+      goal: 摧毁星门上的 3 级巢穴
+      location: nearWild
+      line: “巢穴的根扎进了伤口。”
+      params:
+        enemy: swarm
+        npc: npc_swarm_nest_t3
+        targetName: 星门上的 3 级荒巢巢穴
+        targetKind: structure
+        escorts:
+          - npc: npc_swarm_acidspitter
+            count: 2
+      continueAt: true
+    - index: 4
+      template: defend
+      goal: 守住星门 5 波，等母巢封住伤口
+      location: nearWild
+      line: “这一次，伤口由我们来缝。”
+      params:
+        enemy: swarm
+        waves: 5
+        targetName: 母巢封合星门的作业区
+      continueAt: true

@@ -39,7 +39,7 @@ categories:
   superconducting_coil: { name: 超导线圈, group: intermediate, items: [superconducting_coil] }
   chemical_feedstock: { name: 化工原料, group: intermediate, items: [chemical_feedstock] }
   polymer: { name: 聚合物, group: intermediate, items: [polymer] }
-  circuit_board: { name: 电路板, group: intermediate, items: [circuit_board] }
+  circuit_board: { name: 电路板, group: intermediate, items: [circuit_board, story_computing_core] }
   alloy_component: { name: 合金构件, group: intermediate, items: [alloy_component] }
   propellant: { name: 推进剂, group: intermediate, items: [propellant] }
   int_faction: { name: 势力材料, group: intermediate, items: [xuantie_ingot, huineng_grain, active_spore, woven_silicon_wafer] }

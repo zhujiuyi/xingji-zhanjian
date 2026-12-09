@@ -94,15 +94,11 @@ export class MissionService {
 
   /** 用模板函数推进一个进行中的任务（部署等），结果走 applyOutcome */
   async runTemplate(charId: number, missionId: number, fn: (q: Queryable, t: TaskRow) => Promise<TemplateOutcome>): Promise<Fail | null> {
-    let out: TemplateOutcome = { result: 'none' };
-    const r = await this.op(charId, async (q) => {
+    return this.op(charId, async (q, fx, now) => {
       const t = await taskById(q, missionId, true);
       if (!t || t.character_id !== charId || t.status !== 'active') bail('INVALID_INPUT', { field: 'missionId' });
-      out = await fn(q, t!);
-      return null;
+      return this.applyOutcomeIn(q, fx, t!, await fn(q, t!), now);
     });
-    if (r && 'code' in r) return r;
-    return this.applyOutcome(charId, missionId, out);
   }
 
   private get k() {
@@ -274,7 +270,7 @@ export class MissionService {
     if (o.story?.params?.stayS != null) made.params.stayS = o.story.params.stayS;
     const faction = o.faction ?? ((o.agent?.faction_key as FactionKey) || ((await factionOf(this.game).loyaltyOf(o.charId, q)) as FactionKey));
     const dept = (o.agent?.dept as AgentDept) ?? null;
-    const rewards = await this.rewardsFor(q, o.charId, o.template, tier, faction, dept, systemId);
+    const rewards = await this.rewardsFor(q, o.charId, o.template, tier, faction, dept, o.story ? (made.location?.systemId ?? systemId) : systemId);
     const vars = this.textVars(made.target, made.params, made.location, o.agent?.name ?? '');
     const title = fill(pick(def.titles, o.rng), vars);
     const steps = def.steps.map((s) => fill(s, vars));
@@ -323,7 +319,7 @@ export class MissionService {
 
   /** 任务文本的占位（MISSION_PLACEHOLDERS）：对象、星系、空间站、波次、物品、数量、代理人 */
   textVars(target: string, params: Record<string, unknown>, location: { systemId?: number; stationId?: number } | null, agent: string): Record<string, string | number> {
-    const item = (params.item as string) ?? (params.cargo as string) ?? (params.kit as string);
+    const item = (params.cargoName as string) ?? (params.kitName as string) ?? (params.item as string) ?? (params.cargo as string) ?? (params.kit as string);
     return {
       target,
       system: location?.systemId != null ? (this.game.map.systems[location.systemId]?.name ?? '') : '',
@@ -423,6 +419,7 @@ export class MissionService {
   /** 失败 / 放弃：运输类扣押金（S19），其余部门声望 −0.1；第一次做的不罚（4.2） */
   private async endFailed(q: Queryable, fx: Effects, t: TaskRow, status: 'failed' | 'abandoned' | 'expired', now: number): Promise<void> {
     await updateTask(q, t.id, { status, ended_at: now }, now);
+    if (t.source === 'story') await this.story?.closeSignals(q, fx, t);
     if (!t.first_time) {
       if (t.deposit > 0) {
         const have = await balanceOf(q, 'character', t.character_id);
@@ -460,6 +457,7 @@ export class MissionService {
     const t = await taskById(q, missionId, true);
     if (!t || t.status !== 'active' || t.reward_paid_at != null) return null;
     const charId = t.character_id;
+    if (t.source === 'story') await this.story?.assertBranchChosen(q, t);
     const r = { ...(t.rewards as unknown as MissionRewards) };
     // 限时完成另 +10%（5.3）：用时不超过时限一半（M4 工程决定 8）
     if (t.accepted_at != null && t.expires_at != null && now - t.accepted_at <= (t.expires_at - t.accepted_at) / 2) r.coins = Math.round(r.coins * (1 + this.k.onTimeBonus));
@@ -503,12 +501,20 @@ export class MissionService {
     return this.op(charId, async (q, fx, now) => {
       const t = await taskById(q, missionId, true);
       if (!t || t.status !== 'active') return null;
-      if (o.result === 'progress') {
-        await updateTask(q, t.id, { progress: { ...t.progress, ...o.progress }, ...(o.step != null ? { step: o.step } : {}) }, now);
-        this.notifyChanged(fx, charId);
-      } else await this.completeIn(q, fx, t.id, now);
-      return null;
+      return this.applyOutcomeIn(q, fx, t, o, now);
     });
+  }
+
+  private async applyOutcomeIn(q: Queryable, fx: Effects, t: TaskRow, o: TemplateOutcome, now: number): Promise<Fail | null> {
+    if (o.result === 'none') return o.code ? { code: o.code as Fail['code'] } : null;
+    if (o.result === 'progress') {
+      await updateTask(q, t.id, { progress: { ...t.progress, ...o.progress }, ...(o.step != null ? { step: o.step } : {}) }, now);
+      this.notifyChanged(fx, t.character_id);
+    } else if (o.result === 'fail') {
+      await updateTask(q, t.id, { progress: { ...t.progress, failReason: o.reason } }, now);
+      await this.endFailed(q, fx, t, o.reason === 'timeout' ? 'expired' : 'failed', now);
+    } else await this.completeIn(q, fx, t.id, now);
+    return null;
   }
 
   /** 在空间站点“交付”（运输、采集交付、交付制造品；模板实现判定） */
@@ -674,12 +680,16 @@ export class MissionService {
       faction: t.faction_key as FactionKey,
       agentId: t.agent_id,
       agentName: agent ?? null,
+      storyLine: t.params.line as string | undefined,
+      canDeliver: t.params.storyHandover ? t.progress.storyRecordId != null : undefined,
       dept: (t.dept as AgentDept) ?? null,
       status: t.status as MissionView['status'],
       steps: implOf(base).steps(t, texts),
       step: t.step,
       location: location ? {
         ...location,
+        ...(t.params.storyEscort && !t.progress.conveying ? { systemId: location.originSystemId ?? location.systemId, stationId: location.originStationId } : {}),
+        pos: location.pos ?? (t.progress.sitePos as MissionLocation['pos']),
         entityId: (t.progress.entityId as number | undefined) ?? location.entityId,
         targetEntityId: (t.progress.targetEntityId as number | undefined) ?? location.targetEntityId,
       } : null,

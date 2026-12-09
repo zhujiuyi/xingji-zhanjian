@@ -13,6 +13,7 @@ import type { FiefKind } from '../territory/types';
 import type { FoundingRoleTier, NationPost } from '../nation/types';
 import type { NotifyEventType, NotifyLevel } from '../notify/types';
 import type { EconCategoryGroup, EconomyEventKind } from '../npcEconomy/types';
+import type { WorldEventConfig } from '../pve/worldEventConfig';
 
 export type DamageType = 'kin' | 'therm' | 'exp' | 'cor';
 export type DamageVector = Record<DamageType, number>;
@@ -884,8 +885,11 @@ export interface StoryTaskDef {
   /** 开场白第一句（其余两句按模板生成） */
   line: string;
   params?: Record<string, unknown>;
-  /** 分支：选项只影响派系声望和称号 */
-  branch?: { key: string; text: string; title?: string }[];
+  /** 继续在上一关现场执行，保留已经定位的坐标。 */
+  continueAt?: boolean;
+  /** 本关采用不同于本章爵位的难度。 */
+  tier?: number;
+  branch?: { key: string; text: string; title?: string; recipient?: string }[];
   /** M4a 用“前往并停留”代替的探索类目标（任务 12 说明） */
   simplified?: boolean;
   /** simplified 时 M4a 显示的目标文本（带“简化目标”标注）和停留秒数（任务 3 追加） */
@@ -905,6 +909,7 @@ export interface StoryChapterDef {
   agent: string;
   /** 章节称号 */
   titleReward: string;
+  bonusItems?: { typeKey: string; quantity: number }[];
   tasks: StoryTaskDef[];
   /** 代理人所在地点类型（同 StoryTaskDef.location，第 1 章都在新手星系；任务 3 追加） */
   agentLocation?: string;
@@ -1636,6 +1641,7 @@ export interface ConfigPack {
   npcs: Record<string, NpcType>;
   sites: Record<string, SiteTemplate>;
   anomaly: AnomalyConfig;
+  worldEvent: WorldEventConfig;
   items: Record<string, ItemType>;
   stations: Record<string, StationType>;
   names: Record<string, string>;

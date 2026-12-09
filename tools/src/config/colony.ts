@@ -20,7 +20,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { FACTIONS } from '@xj/shared/config/types';
 import type { ColonyConfig, ColonyFacilityDef, ConfigPack, ItemType, NpcMarketEntry, PlanetaryRecipeDef, SkillDef } from '@xj/shared/config/types';
-import { PLANET_KIND_NAME, type PlanetKind } from '@xj/shared/world/starMap';
+import { PLANET_KIND_NAME, type PlanetKind } from '@xj/shared/world/celestialKinds';
 import { ConfigError } from '../configBuilder';
 import { MAX_PRICE_DEVIATION, PROCESS_PREMIUM } from '../recipes';
 

@@ -91,6 +91,8 @@ function MissionDetail({ m }: { m: MissionView }) {
     }
   };
   const base = m.baseTemplate ?? m.template;
+  const here = useUi((s) => s.location);
+  const waypoint = m.location?.entityId;
   return (
     <div className="ms-detail">
       <h3>{m.title}</h3>
@@ -99,6 +101,7 @@ function MissionDetail({ m }: { m: MissionView }) {
         {m.agentName && ` · ${m.agentName}`}
         {m.firstTime && ' · 第一次（时限加倍、失败不罚）'}
       </div>
+      {m.storyLine && <div className="dim">{m.storyLine}</div>}
       <ol className="ms-steps">
         {m.steps.map((s, i) => (
           <li key={i} className={s.done ? 'done' : i === m.step ? 'cur' : ''}>
@@ -119,7 +122,13 @@ function MissionDetail({ m }: { m: MissionView }) {
         {m.location?.systemId != null && (
           <button onClick={() => void setDestination(m.location?.stationId ?? m.location!.systemId)}>设为目的地</button>
         )}
-        {DELIVER.has(base) && <button onClick={() => void run(MsgType.MissionDeliver, { missionId: m.id }, '已交付')}>交付</button>}
+        {waypoint != null && here?.systemId === m.location?.systemId && here?.stationId == null && (
+          <button onClick={() => void act.req(MsgType.WarpTo, { target: waypoint, landing: 0 })}>跃迁到任务地点</button>
+        )}
+        {m.location?.originStationId != null && (base === 'supply' || base === 'express') && (
+          <button onClick={() => void setDestination(m.location!.originStationId!)}>前往取货站</button>
+        )}
+        {(DELIVER.has(base) || m.canDeliver) && <button onClick={() => void run(MsgType.MissionDeliver, { missionId: m.id }, '已交付')}>交付</button>}
         {base === 'deploy' && <button onClick={() => void run(MsgType.MissionDeploy, { missionId: m.id, itemId: 0 }, '已部署')}>部署套件</button>}
         <button onClick={() => void run(MsgType.MissionTrack, { missionId: m.id, tracked: !m.tracked }, m.tracked ? '已取消追踪' : '已追踪')}>{m.tracked ? '取消追踪' : '追踪'}</button>
         <span style={{ flex: 1 }} />
@@ -231,32 +240,71 @@ const STORY_STATUS = { locked: '未解锁', available: '可以开始', active: '
 function StoryTab() {
   const ver = useUi((s) => s.dataVersion.missions);
   const [v, setV] = useState<StorylineView | null>(null);
+  const [saving, setSaving] = useState(false);
   const load = () => void act.conn.request(MsgType.StorylineQuery, {}).then((r) => r.ok && setV(r.payload as StorylineView));
   useEffect(load, [ver]);
+  const run = async (type: MsgType, payload: Record<string, unknown>) => {
+    setSaving(true);
+    try {
+      if ((await act.req(type, payload)).ok) {
+        load();
+        void refreshMissions();
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
     <div className="ms-pad">
+      {!!v?.standings?.length && (
+        <div className="row">
+          <b>派系声望</b>
+          {v.standings.map((s) => <span key={s.key}>{s.name} {s.value.toFixed(1)}</span>)}
+        </div>
+      )}
       {(v?.chapters ?? []).map((c) => (
         <div key={c.chapter} className="ms-agent">
           <div>
-            <b>
-              第 {c.chapter} 章 {c.title}
-            </b>{' '}
+            <b>第 {c.chapter} 章 {c.title}</b>{' '}
             <span className="dim">
-              {STORY_STATUS[c.status]}
-              {c.status === 'active' && ` · ${c.index + 1}/${c.total}`} · 称号「{c.titleReward}」
+              {c.branch ? '等待选择' : c.retryable ? '可重试当前任务' : STORY_STATUS[c.status]}
+              {c.status === 'active' && ' · ' + (c.index + 1) + '/' + c.total} · 称号「{c.earnedTitle ?? c.titleReward}」
             </span>
           </div>
-          {c.status === 'available' && (
-            <button
-              className="primary"
-              onClick={async () => {
-                if ((await act.req(MsgType.MissionAccept, { storyChapter: c.chapter })).ok) {
-                  load();
-                  void refreshMissions();
-                }
-              }}
-            >
-              开始这一章
+          {c.current && (
+            <>
+              <div>{c.current.goal}</div>
+              <div className="dim">{c.agent} {c.current.line}</div>
+            </>
+          )}
+          {c.branch && (
+            <div className="row">
+              {c.branch.options.map((option) => (
+                <button
+                  key={option.key}
+                  disabled={saving}
+                  onClick={() => void run(MsgType.StoryBranch, { faction: v?.faction, chapter: c.chapter, taskIndex: c.branch!.taskIndex, choice: option.key })}
+                >
+                  {option.text} · 完成后声望 +{option.standing.toFixed(1)}
+                  {option.title && ' · ' + option.title}
+                </button>
+              ))}
+            </div>
+          )}
+          {c.choices?.map((choice) => (
+            <div className="dim" key={choice.taskIndex}>
+              {choice.taskIndex ? '第 ' + choice.taskIndex + ' 步' : '历史选择'}：{choice.text}
+            </div>
+          ))}
+          {!!c.bonusItems?.length && (
+            <div className="dim">
+              章节奖励 {c.bonusItems.map((item) => (pack.names[item.typeKey] ?? item.typeKey) + ' ×' + item.quantity).join('、')}
+              {c.status === 'done' && '（已领取）'}
+            </div>
+          )}
+          {(c.status === 'available' || c.retryable) && (
+            <button className="primary" disabled={saving} onClick={() => void run(MsgType.MissionAccept, { storyChapter: c.chapter })}>
+              {c.retryable ? '重试当前任务' : '开始这一章'}
             </button>
           )}
           {c.status === 'locked' && <div className="dim">需要爵位 {c.unlockRank} 级</div>}

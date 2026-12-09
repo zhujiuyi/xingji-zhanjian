@@ -9,6 +9,7 @@ import type { ItemRow, ShipRow } from '../../db/rows';
 import { pickExplorationSite } from '../../exploration/nativeThreats';
 import type { GameServer } from '../../game';
 import { SiteManager } from '../../space/site';
+import { spawnStoryShip, StoryEscorts } from '../storyEscort';
 import type { StarSystem } from '../../space/starSystem';
 import type { TaskRow } from '../repo';
 import { DEFAULT_TEMPLATE, TEMPLATE_IMPLS, type TemplateCreateCtx, type TemplateImpl, type TemplateOutcome } from './index';
@@ -76,7 +77,7 @@ function combatTemplate(key: CombatMissionTemplate, o: { wavesOf: (ctx: Template
       const target = typeof ctx.storyParams?.targetName === 'string'
         ? ctx.storyParams.targetName
         : key === 'defend' ? pick(defenseSites, ctx.rng) ?? '任务信标' : missionEnemyName(ctx.game, plan);
-      return { params: { ...plan, waves: o.wavesOf(ctx), withTarget: !!o.withTarget, holdRadius: o.holdRadius ?? null }, location, target };
+      return { params: { ...plan, waves: o.wavesOf(ctx), withTarget: !!o.withTarget, holdRadius: o.holdRadius ?? null, storyGuard: key === 'defend' && ctx.storyParams?.advancedStory === true }, location, target };
     },
     steps: stepsByProgress,
   };
@@ -84,21 +85,52 @@ function combatTemplate(key: CombatMissionTemplate, o: { wavesOf: (ctx: Template
 
 TEMPLATE_IMPLS.clear = combatTemplate('clear', { wavesOf: (c) => randInt(c.game.pack.missionTemplates.clear.waves?.min ?? 2, c.game.pack.missionTemplates.clear.waves?.max ?? 4, c.rng) });
 TEMPLATE_IMPLS.eliminate = combatTemplate('eliminate', { wavesOf: () => 1, withTarget: true });
-TEMPLATE_IMPLS.pursue = combatTemplate('pursue', { wavesOf: () => 1, withTarget: true });
+const pursuit = combatTemplate('pursue', { wavesOf: () => 1, withTarget: true });
+TEMPLATE_IMPLS.pursue = {
+  ...pursuit,
+  async create(ctx) {
+    const made = await pursuit.create(ctx);
+    if (ctx.storyParams?.advancedStory !== true) return made;
+    const location = made.location!;
+    const site = pickExplorationSite(ctx.game, location.systemId, Math.min(4, ctx.tier), ctx.rng, 'red');
+    return { ...made, params: { ...made.params, pursuitSignal: site?.key } };
+  },
+  async onAccept(game, q, t) {
+    const key = t.params.pursuitSignal as string | undefined;
+    if (!key) return;
+    const { explorationOf } = await import('../../exploration/index');
+    const signalId = await explorationOf(game).plantSignal(q, Number(t.location!.systemId), key, t.character_id, game.now(), Number.MAX_SAFE_INTEGER, true);
+    const [signal] = await q.query<{ pos_x: number; pos_y: number; pos_z: number }>('select pos_x, pos_y, pos_z from signal where id = $1', [signalId]);
+    const pos = { x: Number(signal.pos_x), y: Number(signal.pos_y), z: Number(signal.pos_z) };
+    return { params: { ...t.params, signalId, steps: ['用探针定位目标的信号', '跃迁过去并击毁目标'] }, location: { ...t.location, pos } };
+  },
+};
 TEMPLATE_IMPLS.defend = combatTemplate('defend', {
   wavesOf: (c) => randInt(c.game.pack.missionTemplates.defend.waves?.min ?? 3, c.game.pack.missionTemplates.defend.waves?.max ?? 5, c.rng),
   holdRadius: 20_000,
 });
 
-// —— 护送（M4a 简化：船队不做实体，带它到目的地空间站停靠即完成，工程决定 9） ——
+// —— 护送：高级剧情使用真实船队，其余沿用代理人护送模板。 ——
 
 TEMPLATE_IMPLS.escort = {
   create(ctx) {
     const base = DEFAULT_TEMPLATE.create(ctx) as { target: string };
+    const story = ctx.storyParams;
+    const location = ctx.storyLocation;
+    if (story?.advancedStory === true && location?.stationId != null) {
+      const opponents = chooseMissionEnemies(ctx.game, location.systemId, ctx.tier, 'clear', story, ctx.rng);
+      return {
+        location, target: String(story.targetName ?? base.target),
+        params: { storyEscort: true, convoy: Number(story.convoy), ambushes: Number(story.ambushes), ...opponents },
+      };
+    }
     const sys = targetSystem(ctx, 1);
     return { params: {}, location: { systemId: sys.id, stationId: stationIn(ctx.game.map, sys.id, ctx.rng, ctx.stationId) }, target: base.target };
   },
-  steps: (t, texts) => texts.map((text, i) => ({ text, done: i < t.step })),
+  steps: (t, texts) => {
+    const stages = t.params.storyEscort ? ['在出发星系会合船队', '护送船队并击退伏击', '船队抵达后停靠目的空间站'] : texts;
+    return stages.map((text, i) => ({ text, done: i < t.step }));
+  },
 };
 
 // —— 运输：补给运送、急件（势力货物放进出发站机库，送到目的站机库后点“交付”） ——
@@ -107,6 +139,19 @@ function transportTemplate(cargo: string, quantity: (tier: MissionTier) => numbe
   return {
     create(ctx) {
       const base = DEFAULT_TEMPLATE.create(ctx) as { target: string };
+      const story = ctx.storyParams;
+      if (story?.advancedStory === true && ctx.storyLocation?.stationId != null) {
+        const ids = (story.cargoItemIds as number[] | undefined) ?? [];
+        const qty = ids.length || Number(story.carryCount ?? 1);
+        const cargoName = String(story.cargoName);
+        return {
+          location: ctx.storyLocation, target: cargoName,
+          params: {
+            cargo: 'mission_story_record', cargoName, quantity: qty, storyCargoIds: ids,
+            origin: ctx.storyLocation.originStationId ?? ctx.stationId, recipient: story.recipient,
+          },
+        };
+      }
       const sys = targetSystem(ctx, 1);
       const dest = stationIn(ctx.game.map, sys.id, ctx.rng, ctx.stationId);
       const qty = quantity(ctx.tier);
@@ -118,16 +163,46 @@ function transportTemplate(cargo: string, quantity: (tier: MissionTier) => numbe
     steps: (t, texts) => texts.map((text, i) => ({ text, done: i < t.step })),
     async onAccept(game, q, t) {
       const now = game.now();
+      if (t.params.cargo === 'mission_story_record') {
+        const given = (t.params.storyCargoIds as number[]) ?? [];
+        const held = given.length > 0 ? await q.query<{ id: number }>(
+          'select id from item where owner_id = $1 and id = any($2::bigint[]) and type_key = $3',
+          [t.character_id, given, 'mission_story_record'],
+        ) : [];
+        const ids = held.map((item) => Number(item.id));
+        while (ids.length < Number(t.params.quantity)) {
+          const item = await createItem(q, { typeKey: 'mission_story_record', quantity: 1, ownerId: t.character_id, locationType: 'hangar', locationId: Number(t.params.origin), bound: true }, 'MISSION_CARGO', now);
+          ids.push(Number(item.id));
+        }
+        game.push(t.character_id, ['inventory']);
+        return { params: { ...t.params, storyCargoIds: ids } };
+      }
       await createItem(q, { typeKey: t.params.cargo as string, quantity: t.params.quantity as number, ownerId: t.character_id, locationType: 'hangar', locationId: t.params.origin as number, bound: true }, 'MISSION_CARGO', now);
       game.push(t.character_id, ['inventory']);
     },
     async onDeliver(game, q, t) {
+      if (t.params.cargo === 'mission_story_record') return deliverStoryCargo(game, q, t);
       return consumeAt(game, q, t, t.params.cargo as string, t.params.quantity as number);
     },
   };
 }
 TEMPLATE_IMPLS.supply = transportTemplate('mission_supply_crate', (tier) => tier * 2);
 TEMPLATE_IMPLS.express = transportTemplate('mission_express_parcel', () => 1);
+
+async function deliverStoryCargo(game: GameServer, q: Queryable, t: TaskRow): Promise<TemplateOutcome> {
+  const pos = await whereIs(q, t.character_id);
+  if (pos.docked == null || pos.docked !== t.location?.stationId) return { result: 'none', code: 'NOT_DOCKED' };
+  const ids = (t.params.storyCargoIds as number[]) ?? [];
+  if (ids.length === 0) return { result: 'none', code: 'INVALID_INPUT' };
+  const items = await q.query<ItemRow>(
+    "select * from item where owner_id = $1 and id = any($2::bigint[]) and ((location_type = 'hangar' and location_id = $3) or (location_type = 'cargo' and location_id = $4)) order by id for update",
+    [t.character_id, ids, pos.docked, pos.ship?.id ?? null],
+  );
+  if (items.length !== ids.length) return { result: 'none', code: 'INVALID_INPUT' };
+  for (const item of items) await game.assets.takeFrom(q, item, 1, 'MISSION_CARGO', null, { type: 'mission', id: t.id });
+  game.push(t.character_id, ['inventory']);
+  return { result: 'complete' };
+}
 
 /** 在目的站（或任务指定站）机库里扣掉指定物品并判定完成 */
 async function consumeAt(game: GameServer, q: Queryable, t: TaskRow, typeKey: string, quantity: number): Promise<TemplateOutcome> {
@@ -162,7 +237,7 @@ TEMPLATE_IMPLS.harvest = {
     const ore = fixed ?? (ores.length ? pick(ores, ctx.rng) : Object.values(ctx.game.pack.items).find((i) => i.category === 'ore')!).key;
     const m3 = fixed && typeof sp?.quantityM3 === 'number' ? sp.quantityM3 : 2_000 * ctx.tier;
     const quantity = Math.round(m3 / Math.max(0.1, ctx.game.pack.items[ore].volume));
-    return { params: { item: ore, quantity, m3 }, location: { systemId: ctx.systemId, stationId: ctx.stationId }, target: ctx.game.pack.names[ore] ?? ore };
+    return { params: { item: ore, quantity, m3 }, location: ctx.storyLocation ?? { systemId: ctx.systemId, stationId: ctx.stationId }, target: ctx.game.pack.names[ore] ?? ore };
   },
   steps: (t, texts) => texts.map((text, i) => ({ text, done: i < t.step })),
   onDeliver: (game, q, t) => consumeAt(game, q, t, t.params.item as string, t.params.quantity as number),
@@ -171,9 +246,10 @@ TEMPLATE_IMPLS.harvest = {
 TEMPLATE_IMPLS.deliverGoods = {
   create(ctx) {
     const mods = Object.values(ctx.game.pack.modules).filter((m) => (m.grade ?? 'standard') === 'standard' && !m.faction && ctx.game.pack.recipes[m.key] && (ctx.game.pack.items[m.key]?.basePrice ?? 0) <= 20_000 * ctx.tier);
-    const m = mods.length ? pick(mods, ctx.rng).key : Object.keys(ctx.game.pack.modules)[0];
-    const quantity = ctx.tier;
-    return { params: { item: m, quantity }, location: { systemId: ctx.systemId, stationId: ctx.stationId }, target: ctx.game.pack.names[m] ?? m };
+    const fixed = typeof ctx.storyParams?.typeKey === 'string' && ctx.game.pack.items[ctx.storyParams.typeKey] ? ctx.storyParams.typeKey : null;
+    const m = fixed ?? (mods.length ? pick(mods, ctx.rng).key : Object.keys(ctx.game.pack.modules)[0]);
+    const quantity = fixed ? Number(ctx.storyParams?.quantity ?? ctx.tier) : ctx.tier;
+    return { params: { item: m, quantity }, location: ctx.storyLocation ?? { systemId: ctx.systemId, stationId: ctx.stationId }, target: ctx.game.pack.names[m] ?? m };
   },
   steps: (t, texts) => texts.map((text, i) => ({ text, done: i < t.step })),
   onDeliver: (game, q, t) => consumeAt(game, q, t, t.params.item as string, t.params.quantity as number),
@@ -203,13 +279,22 @@ TEMPLATE_IMPLS.deploy = {
   create(ctx) {
     const base = DEFAULT_TEMPLATE.create(ctx) as { target: string };
     const sys = targetSystem(ctx, 1);
-    const kit = ctx.rng() < 0.5 ? 'mission_listening_kit' : 'mission_beacon_kit';
-    return { params: { kit, origin: ctx.stationId }, location: { systemId: sys.id }, target: ctx.game.pack.names[kit] ?? base.target };
+    const kitName = ctx.storyParams?.kitName as string | undefined;
+    const kit = kitName ? (kitName.includes('监听') ? 'mission_listening_kit' : 'mission_beacon_kit') : (ctx.rng() < 0.5 ? 'mission_listening_kit' : 'mission_beacon_kit');
+    return {
+      params: { kit, kitName, origin: ctx.stationId, storyDeploy: ctx.storyParams?.advancedStory === true },
+      location: ctx.storyLocation ?? { systemId: sys.id }, target: kitName ?? ctx.game.pack.names[kit] ?? base.target,
+    };
   },
   steps: (t, texts) => texts.map((text, i) => ({ text, done: i < t.step })),
   async onAccept(game, q, t) {
-    await createItem(q, { typeKey: t.params.kit as string, quantity: 1, ownerId: t.character_id, locationType: 'hangar', locationId: t.params.origin as number, bound: true }, 'MISSION_CARGO', game.now());
+    const position = t.params.storyDeploy ? await whereIs(q, t.character_id) : null;
+    const cargo = position?.ship && position.docked == null ? position.ship : null;
+    const kit = await createItem(q, { typeKey: t.params.kit as string, quantity: 1, ownerId: t.character_id,
+      locationType: cargo ? 'cargo' : 'hangar', locationId: cargo?.id ?? position?.docked ?? Number(t.params.origin), bound: true,
+    }, 'MISSION_CARGO', game.now());
     game.push(t.character_id, ['inventory']);
+    if (t.params.storyDeploy) return { params: { ...t.params, storyKitId: Number(kit.id) } };
   },
 };
 
@@ -245,6 +330,8 @@ export async function deployKit(game: GameServer, q: Queryable, t: TaskRow, item
   if ('code' in c) return { result: 'none', code: c.code };
   const m = shipMotion(game, c.ship);
   if (m.speed > DEPLOY_MAX_SPEED) return { result: 'none', code: 'INVALID_INPUT' };
+  const anchor = (t.location?.pos ?? t.progress.sitePos) as Vec3 | undefined;
+  if (anchor && dist(m.pos, anchor) > 20_000) return { result: 'none', code: 'OUT_OF_RANGE' };
   const deploying: Deploying = { startedAt: game.now(), itemId: Number(c.kit.id), pos: m.pos };
   return { result: 'progress', progress: { deploying }, step: 1 };
 }
@@ -270,12 +357,15 @@ interface LiveSite {
   beaconId: number;
   targetEntityId: number | null;
   withTarget: boolean;
+  protectedId?: number;
 }
 
 export class MissionWatch {
   /** 星系里刷出的任务地点（不存库；星系卸载或重启后按 progress.wave 重刷） */
   private readonly live = new Map<number, LiveSite>();
   private readonly outsideSince = new Map<number, number>();
+  private readonly escorts: StoryEscorts;
+  private readonly deployMarkers = new Map<number, { systemId: number; entityId: number }>();
 
   constructor(
     private readonly game: GameServer,
@@ -286,13 +376,15 @@ export class MissionWatch {
       run?: (charId: number, missionId: number, fn: (q: Queryable, t: TaskRow) => Promise<TemplateOutcome>) => Promise<unknown>;
     },
   ) {
+    this.escorts = new StoryEscorts(game, hooks.outcome);
     SiteManager.missionHook = (sys, siteId, kind, wave) => {
+      if (this.escorts.onSiteEvent(sys, siteId, kind)) return;
       const l = [...this.live.values()].find((x) => x.siteId === siteId && x.systemId === sys.layout.systemId);
       if (!l) return;
       if (kind === 'wave' && !l.withTarget) void this.game.track(this.hooks.outcome(l.charId, l.missionId, { result: 'progress', progress: { wave }, step: 1 }));
-      if (kind === 'cleared') {
-        this.live.delete(l.missionId);
-        if (!l.withTarget) void this.game.track(this.hooks.outcome(l.charId, l.missionId, { result: 'complete' }));
+      if (kind === 'cleared' && !l.withTarget) {
+        const outcome: TemplateOutcome = l.protectedId != null && !sys.ship(l.protectedId) ? { result: 'fail', reason: 'beaconLost' } : { result: 'complete' };
+        void this.game.track(this.hooks.outcome(l.charId, l.missionId, outcome));
       }
       if (kind === 'targetDown' && l.withTarget) void this.game.track(this.hooks.outcome(l.charId, l.missionId, { result: 'complete' }));
       if (kind === 'targetEscaped' && l.withTarget) void this.game.track(this.hooks.outcome(l.charId, l.missionId, { result: 'fail', reason: 'targetEscaped' }));
@@ -301,11 +393,20 @@ export class MissionWatch {
 
   /** 任务结束：移除任务信标和剩余敌人。 */
   end(missionId: number): void {
+    this.escorts.end(missionId);
+    const marker = this.deployMarkers.get(missionId);
+    if (marker) {
+      this.deployMarkers.delete(missionId);
+      this.game.universe.systems.get(marker.systemId)?.removeEntity(marker.entityId);
+    }
     const l = this.live.get(missionId);
     if (!l) return;
     this.live.delete(missionId);
     const sys = this.game.universe.systems.get(l.systemId);
-    if (sys) sys.sites.removeMissionSite(sys, l.siteId);
+    if (sys) {
+      sys.sites.removeMissionSite(sys, l.siteId);
+      if (l.protectedId != null) sys.removeEntity(l.protectedId);
+    }
   }
 
   async tick(): Promise<void> {
@@ -316,6 +417,17 @@ export class MissionWatch {
       const s = this.game.sessions.get(t.character_id);
       const here = s?.shipId != null ? this.game.universe.locate(s.shipId) : null;
       const target = t.location?.systemId as number | undefined;
+      const cargo = t.params.storyCargoIds as number[] | undefined;
+      const recordId = t.params.storyHandover ? t.progress.storyRecordId : undefined;
+      const kitId = t.params.storyKitId;
+      const tracked = [...(cargo ?? []), recordId, kitId].filter((id): id is number => typeof id === 'number' && id > 0);
+      if (tracked.length > 0) {
+        const held = await this.game.db.query('select id from item where owner_id = $1 and id = any($2::bigint[])', [t.character_id, tracked]);
+        if (held.length !== tracked.length) {
+          await this.hooks.outcome(t.character_id, t.id, { result: 'fail', reason: kitId ? 'kitLost' : 'cargoLost' });
+          continue;
+        }
+      }
       // 故事线的简化目标：在目标星系停留 stayS 秒（M4a）
       if (t.params.stayS != null) {
         const inTarget = !!here && here.sys.layout.systemId === target;
@@ -331,23 +443,48 @@ export class MissionWatch {
       }
       // 部署读条（M5）：一直在目标星系太空里静止，满时长完成；移动、停靠、离开星系中断
       if (base === 'deploy') {
+        if (t.params.storyDeploy && here && here.sys.layout.systemId === target) {
+          const marker = this.deployMarkers.get(t.id);
+          if (!marker || !here!.sys.get(marker.entityId)) {
+            const pos = (t.location?.pos ?? t.progress.sitePos ?? here!.sys.layout.spawn) as Vec3;
+            const beacon = here!.sys.addBeacon('部署点 · ' + String(t.params.kitName ?? '任务信标'), 'mission_site', pos, -t.id);
+            beacon.privateTo = t.character_id;
+            this.deployMarkers.set(t.id, { systemId: here!.sys.layout.systemId, entityId: beacon.id });
+            await this.hooks.outcome(t.character_id, t.id, { result: 'progress', progress: { entityId: beacon.id, sitePos: pos } });
+          }
+        }
         const d = t.progress.deploying as Deploying | null | undefined;
         if (d) await this.deployTick(t, d, now);
         continue;
       }
       // 护送：到目的站停靠即完成
       if (base === 'escort') {
+        if (t.params.storyEscort) {
+          await this.escorts.tick(t, here ?? null, s?.dockedStationId ?? null);
+          continue;
+        }
         if (s?.dockedStationId != null && s.dockedStationId === (t.location?.stationId as number)) await this.hooks.outcome(t.character_id, t.id, { result: 'complete' });
         else if (here && here.sys.layout.systemId !== target && t.step < 1) await this.hooks.outcome(t.character_id, t.id, { result: 'progress', progress: {}, step: 1 });
         continue;
       }
-      if (!t.params.waves || target == null) continue;
+      if (!t.params.waves || target == null || (t.params.pursuitSignal && !t.progress.located)) continue;
       // 战斗类：本人在目标星系里时刷任务地点
       const l = this.live.get(t.id);
       if (l && !this.game.universe.systems.get(l.systemId)?.sites.has(l.siteId)) this.live.delete(t.id);
       if (!this.live.has(t.id) && here && here.sys.layout.systemId === target) this.spawn(t, here.sys);
       // 守点：离开信标 20 km 超过 60 秒失败
       const site = this.live.get(t.id);
+      if (site?.protectedId != null && here && here.sys.layout.systemId === target) {
+        const guard = here.sys.ship(site.protectedId);
+        if (!guard) {
+          await this.hooks.outcome(t.character_id, t.id, { result: 'fail', reason: 'beaconLost' });
+          continue;
+        }
+        const percent = Math.round(((guard.hp.shield + guard.hp.armor + guard.hp.structure) / (guard.fitted.attrs.shieldHp + guard.fitted.attrs.armorHp + guard.fitted.attrs.structureHp)) * 100);
+        if (percent !== t.progress.guardedHp) {
+          await this.hooks.outcome(t.character_id, t.id, { result: 'progress', progress: { guardedHp: percent, guardLayers: guard.hp } });
+        }
+      }
       if (site && here && here.sys.layout.systemId === target) {
         const targetEntityId = here.sys.sites.targetEntityIds(site.siteId)[0];
         if (targetEntityId != null && targetEntityId !== site.targetEntityId) {
@@ -404,8 +541,11 @@ export class MissionWatch {
       withTarget,
       targetName: typeof t.params.target === 'string' ? t.params.target : undefined,
     });
-    this.live.set(t.id, { missionId: t.id, charId: t.character_id, systemId: sys.layout.systemId, ...r, targetEntityId: null, withTarget });
-    void this.hooks.outcome(t.character_id, t.id, { result: 'progress', progress: { entityId: r.beaconId, targetEntityId: null }, step: Math.max(1, t.step) });
+    const protectedId = t.params.storyGuard
+      ? spawnStoryShip(sys, t.character_id, String(t.params.target), tier, { ...pos, y: pos.y + 2_000 }, t.progress.guardLayers as import('@xj/shared/formulas/combat').LayerHp | undefined).id
+      : undefined;
+    this.live.set(t.id, { missionId: t.id, charId: t.character_id, systemId: sys.layout.systemId, ...r, targetEntityId: null, withTarget, protectedId });
+    void this.hooks.outcome(t.character_id, t.id, { result: 'progress', progress: { entityId: r.beaconId, targetEntityId: null, sitePos: pos }, step: Math.max(1, t.step) });
   }
 }
 
@@ -421,13 +561,23 @@ TEMPLATE_IMPLS.detect = {
     const band = SIGNAL_BANDS.find((b) => b === story?.band);
     const fixed = typeof story?.siteKey === 'string' ? ctx.game.pack.explorationSites[story.siteKey] : undefined;
     const tpl = fixed ?? pickExplorationSite(ctx.game, location.systemId, tier, ctx.rng, band) ?? Object.values(ctx.game.pack.explorationSites)[0];
-    return { params: { siteKey: tpl.key, revealOnly: story?.revealOnly === true }, location, target: `${tpl.names?.[0] ?? '未知'}信号` };
+    return { params: { siteKey: tpl.key, revealOnly: story?.revealOnly === true, signalCount: Number(story?.signalCount ?? 1) }, location, target: `${tpl.names?.[0] ?? '未知'}信号` };
   },
-  steps: (t, texts) => texts.map((text, i) => ({ text, done: i < t.step })),
+  steps: (t, texts) => texts.map((text, i) => ({
+    text, done: i < t.step,
+    ...(i === texts.length - 1 && Number(t.params.signalCount) > 1 ? {
+      progress: { cur: (t.progress.signalsFound as number[] | undefined)?.length ?? 0, max: Number(t.params.signalCount) },
+    } : {}),
+  })),
   async onAccept(game, q, t) {
     const { explorationOf } = await import('../../exploration/index');
-    const id = await explorationOf(game).plantSignal(q, t.location!.systemId as number, t.params.siteKey as string, t.character_id, game.now(), game.now() + 7 * 86_400_000, t.params.revealOnly === true);
-    return { params: { ...t.params, signalId: id } };
+    const now = game.now();
+    const count = Number(t.params.signalCount ?? 1);
+    const ids: number[] = [];
+    for (let i = 0; i < count; i++) {
+      ids.push(await explorationOf(game).plantSignal(q, Number(t.location!.systemId), String(t.params.siteKey), t.character_id, now, t.story_key ? Number.MAX_SAFE_INTEGER : now + 7 * 86_400_000, t.params.revealOnly === true, false, count === 1 ? t.location!.pos as Vec3 | undefined : undefined, i));
+    }
+    return { params: { ...t.params, signalId: ids[0], signalIds: ids } };
   },
 };
 
@@ -441,19 +591,30 @@ TEMPLATE_IMPLS.retrieve = {
     const tier = Math.max(1, Math.min(4, ctx.tier - (ctx.tier >= 3 ? 1 : 0)));
     const tpl = Object.values(ctx.game.pack.explorationSites).find((t) => t.kind === kind && t.tier === tier) ?? Object.values(ctx.game.pack.explorationSites).find((t) => t.kind === kind)!;
     const item = typeof ctx.storyParams?.itemName === 'string' ? ctx.storyParams.itemName : '任务物品';
-    return { params: { siteKey: tpl.key, item }, location, target: tpl.names?.[0] ?? tpl.key };
+    return { params: { siteKey: tpl.key, item, storyHandover: ctx.storyParams?.handover === true, recipient: ctx.storyParams?.recipient }, location, target: tpl.names?.[0] ?? tpl.key };
   },
-  steps: (t, texts) => texts.map((text, i) => ({ text, done: i < t.step })),
+  steps: (t, texts) => {
+    const stages = t.params.storyHandover ? [...texts, '停靠指定空间站，把证据交给' + String(t.params.recipient)] : texts;
+    return stages.map((text, i) => ({ text, done: i < t.step }));
+  },
   async onAccept(game, q, t) {
     const { explorationOf } = await import('../../exploration/index');
-    const id = await explorationOf(game).plantSignal(q, t.location!.systemId as number, t.params.siteKey as string, t.character_id, game.now(), game.now() + 7 * 86_400_000);
+    const expiresAt = t.story_key ? Number.MAX_SAFE_INTEGER : game.now() + 7 * 86_400_000;
+    const id = await explorationOf(game).plantSignal(q, Number(t.location!.systemId), String(t.params.siteKey), t.character_id, game.now(), expiresAt, false, false, t.location!.pos as Vec3 | undefined);
     return { params: { ...t.params, signalId: id } };
   },
+  onDeliver: (game, q, t) => t.params.storyHandover && t.progress.storyRecordId
+    ? deliverStoryCargo(game, q, { ...t, params: { ...t.params, storyCargoIds: [t.progress.storyRecordId] } })
+    : Promise.resolve({ result: 'none', code: 'INVALID_INPUT' }),
 };
 
 /** 勘测：2～4 个无主区星系，各做一次全向扫描 */
 TEMPLATE_IMPLS.survey = {
   create(ctx) {
+    const planned = ctx.storyParams?.systemIds as number[] | undefined;
+    if (planned?.length) return {
+      params: { systems: planned, quantity: planned.length }, location: { systemId: planned[0], systemIds: planned }, target: ctx.game.map.systems[planned[0]].name,
+    };
     const cfg = (ctx.game.pack.missionTemplates.survey.params?.systems as { min: number; max: number } | undefined) ?? { min: 2, max: 4 };
     const n = randInt(cfg.min, cfg.max, ctx.rng);
     const far = nearbySystems(ctx.game.map, ctx.systemId, ctx.game.pack.missionConstants.highTierJumps + 3, false).filter((s) => ctx.game.map.systems[s.id].band === 'null');
@@ -473,9 +634,19 @@ TEMPLATE_IMPLS.survey = {
 /** 探索事件推进任务（missions/index 监听）：返回要推进的任务和结果 */
 export function explorationOutcome(t: TaskRow, e: { kind: 'resolved'; signalId: number } | { kind: 'opened'; signalId: number } | { kind: 'scan'; systemId: number }): TemplateOutcome | null {
   const base = (t.params.baseTemplate as string) ?? t.template;
-  if (base === 'detect' && e.kind === 'resolved' && Number(t.params.signalId) === e.signalId) return { result: 'complete' };
+  if (base === 'detect' && e.kind === 'resolved') {
+    const want = (t.params.signalIds as number[] | undefined) ?? [Number(t.params.signalId)];
+    const found = new Set((t.progress.signalsFound as number[] | undefined) ?? []);
+    if (!want.includes(e.signalId) || found.has(e.signalId)) return null;
+    found.add(e.signalId);
+    return found.size >= want.length ? { result: 'complete' } : { result: 'progress', progress: { signalsFound: [...found] }, step: 1 };
+  }
+  if (base === 'pursue' && e.kind === 'resolved' && !t.progress.located && Number(t.params.signalId) === e.signalId) return { result: 'progress', progress: { located: true }, step: 1 };
   if (base === 'retrieve' && e.kind === 'resolved' && Number(t.params.signalId) === e.signalId) return { result: 'progress', progress: {}, step: 1 };
-  if (base === 'retrieve' && e.kind === 'opened' && Number(t.params.signalId) === e.signalId) return { result: 'complete' };
+  if (base === 'retrieve' && e.kind === 'opened' && Number(t.params.signalId) === e.signalId) {
+    if (t.params.storyHandover && t.progress.storyRecordId) return null;
+    return { result: 'complete' };
+  }
   if (base === 'survey' && e.kind === 'scan') {
     const want = (t.params.systems as number[]) ?? [];
     const got = new Set(((t.progress.scanned as number[]) ?? []).map(Number));
@@ -485,4 +656,19 @@ export function explorationOutcome(t: TaskRow, e: { kind: 'resolved'; signalId: 
     return { result: 'progress', progress: { scanned: [...got] }, step: 1 };
   }
   return null;
+}
+
+/** 取回分支的证据必须装船，再向选定的收件人交付。 */
+export async function applyExplorationEvent(game: GameServer, q: Queryable, t: TaskRow, event: Parameters<typeof explorationOutcome>[1]): Promise<TemplateOutcome> {
+  const outcome = explorationOutcome(t, event);
+  if (!outcome) return { result: 'none' };
+  if (outcome.result !== 'complete' || !t.params.storyHandover) return outcome;
+  const pos = await whereIs(q, t.character_id);
+  if (!pos.ship) return { result: 'none', code: 'MUST_BE_IN_SPACE' };
+  const item = await createItem(q, {
+    ownerId: t.character_id, typeKey: 'mission_story_record', quantity: 1,
+    locationType: 'cargo', locationId: pos.ship.id, bound: true,
+  }, 'MISSION_CARGO', game.now());
+  game.push(t.character_id, ['inventory']);
+  return { result: 'progress', step: 2, progress: { storyRecordId: Number(item.id) } };
 }

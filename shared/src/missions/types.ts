@@ -102,6 +102,9 @@ export interface MissionLocation {
   systemId: number;
   /** 目的地空间站（运输、交付、护送） */
   stationId?: number;
+  /** 剧情货物和船队出发的空间站。 */
+  originStationId?: number;
+  originSystemId?: number;
   /** 任务信号点 / 站点 / 信标的实体编号（到达星系后才有） */
   entityId?: number;
   /** 歼灭或追缉目标的实体编号，与可跃迁的任务信标分开。 */
@@ -133,6 +136,9 @@ export interface MissionView {
   faction: FactionKey;
   agentId: number | null;
   agentName: string | null;
+  /** 剧情原文中的开场对白。 */
+  storyLine?: string;
+  canDeliver?: boolean;
   dept: AgentDept | null;
   status: MissionStatus;
   steps: MissionStepView[];
@@ -296,17 +302,25 @@ export interface StoryChapterView {
   index: number;
   total: number;
   branchChoice: string | null;
-  /** 章节称号 */
   titleReward: string;
+  earnedTitle?: string;
+  agent?: string;
+  bonusItems?: { typeKey: string; quantity: number }[];
+  current?: { goal: string; line: string };
+  retryable?: boolean;
+  branch?: { taskIndex: number; options: { key: string; text: string; title?: string; standing: number }[] };
+  choices?: { taskIndex: number; key: string; text: string; standing: number }[];
 }
 export interface StorylineView {
   faction: FactionKey;
   chapters: StoryChapterView[];
+  standings?: { key: string; name: string; value: number }[];
 }
-/** StoryBranchChoose：故事线分支选择（只影响派系声望和称号） */
 export interface StoryBranchPayload {
   faction: FactionKey;
   chapter: number;
+  /** 当前选择对应的剧本步骤，从 1 起。 */
+  taskIndex?: number;
   choice: string;
 }
 

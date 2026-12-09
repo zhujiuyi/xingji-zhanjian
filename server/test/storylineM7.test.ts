@@ -1,0 +1,293 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FactionKey, StoryChapterDef, StoryTaskDef } from '@xj/shared/config/types';
+import type { MinigameState, PipeShape, SignalBand, SignalsView } from '@xj/shared/exploration/types';
+import { rotateSteps } from '@xj/shared/formulas/exploration';
+import type { Vec3 } from '@xj/shared/math/vec3';
+import type { MissionLocation, StorylineView } from '@xj/shared/missions/types';
+import type { Fail } from '@xj/shared/protocol/errors';
+import { MsgType } from '@xj/shared/protocol/messages';
+import { layoutFromMap } from '@xj/shared/world/systemLayout';
+import { openDb, type Db } from '../src/db/db';
+import { createItem } from '../src/db/repos/itemRepo';
+import { pilotedShip, shipById, updateShip } from '../src/db/repos/shipRepo';
+import { explorationOf } from '../src/exploration/index';
+import { GameServer } from '../src/game';
+import { missionsOf } from '../src/missions/index';
+import { taskById, tasksOf, type TaskRow } from '../src/missions/repo';
+import { dealDamage } from '../src/space/combat';
+import { giveRank } from './factionHelpers';
+import { makePlayer, map, TestClient, tickN } from './gameHelpers';
+import { pack, seededRng } from './helpers';
+
+let clock = Date.UTC(2026, 11, 20, 12);
+let game: GameServer;
+let db: Db;
+let port: number;
+beforeAll(async () => {
+  db = await openDb({ kind: 'pglite', dataDir: null });
+  game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(46), log: () => {}, now: () => clock });
+  port = await game.start();
+});
+afterAll(async () => {
+  await game.shutdown();
+  await db.close();
+});
+
+const M = () => missionsOf(game);
+const E = () => explorationOf(game);
+const hit = { kin: 1_000_000_000, therm: 0, exp: 0, cor: 0 };
+const ok = <T>(r: T | Fail): T => {
+  if (r && typeof r === 'object' && 'code' in (r as object)) throw new Error(JSON.stringify(r));
+  return r as T;
+};
+const liveTask = async (charId: number) => (await tasksOf(db, charId, ['active'])).find((t) => t.source === 'story');
+const location = (t: TaskRow) => t.location as unknown as MissionLocation;
+
+/** 路程和装备由夹具准备；任务判定仍走游戏服务器的常规入口。 */
+async function relocate(charId: number, systemId: number, at?: Vec3, station?: number) {
+  const session = game.sessions.get(charId)!;
+  const row = (await pilotedShip(db, charId))!;
+  const pos = at ?? layoutFromMap(map, pack, systemId).spawn;
+  game.universe.removeShip(row.id);
+  await updateShip(db, row.id, { system_id: systemId, station_id: station ?? null, space_state: station != null ? 'docked' : 'active', pos_x: pos.x, pos_y: pos.y, pos_z: pos.z });
+  if (station != null) {
+    game.enterDocked(session, station);
+    return null;
+  }
+  await game.loadModules(row.id);
+  const ship = game.placeInSpace((await shipById(db, row.id))!, pos);
+  ship.modulesFitted.unshift(pack.modules.probe_launcher_adv, pack.modules.hacking_module_adv, pack.modules.relic_analyzer_adv);
+  game.enterSpace(session, systemId, ship);
+  return game.universe.locate(ship.id)!;
+}
+
+async function waitFor(check: () => Promise<boolean>, description: string, steps = 14): Promise<void> {
+  for (let i = 0; i < steps; i++) {
+    if (await check()) return;
+    await tickN(game, 1);
+  }
+  throw new Error(description);
+}
+
+async function findSignals(charId: number, t: TaskRow): Promise<SignalsView> {
+  const ids = (t.params.signalIds as number[] | undefined) ?? [Number(t.params.signalId)];
+  let view: SignalsView | undefined;
+  for (const id of ids) {
+    const [s] = await db.query<{ system_id: number; pos_x: number; pos_y: number; pos_z: number; band: SignalBand }>(
+      'select system_id,pos_x,pos_y,pos_z,band from signal where id=$1', [id],
+    );
+    await relocate(charId, s.system_id);
+    const center = { x: Number(s.pos_x), y: Number(s.pos_y), z: Number(s.pos_z) };
+    ok(E().launchProbes(charId, { formation: 'compact', center, radiusAu: 0.5, count: 8 }));
+    view = ok<SignalsView>(await E().scanProbes(charId, s.band));
+    expect(view.signals.find((signal) => signal.id === id)?.resolved).toBe(true);
+  }
+  return view!;
+}
+
+async function solveSite(charId: number, t: TaskRow) {
+  const view = await findSignals(charId, t);
+  const site = view.sites!.find((s) => s.signalId === Number(t.params.signalId))!;
+  const container = site.containers[0];
+  const seat = game.sessions.get(charId)!.shipId!;
+  const ship = game.universe.locate(seat)!.ship;
+  ship.pos = { ...container.pos };
+  let minigame = ok<MinigameState>(await E().startMinigame(charId, site.id, container.id));
+  if (minigame.puzzle.kind === 'spectrum') {
+    minigame = ok<MinigameState>(await E().stepMinigame(charId, { sessionId: minigame.sessionId, step: { kind: 'guess', symbols: E().answerOf(minigame.sessionId)! } }));
+  } else {
+    const solution = E().solutionOf(minigame.sessionId)!;
+    for (let index = 0; index < solution.length && minigame.status === 'playing'; index++) {
+      if (minigame.puzzle.kind !== 'circuit') throw new Error('Unexpected minigame type');
+      const cell = minigame.puzzle.cells[index];
+      if (cell.locked || solution[index] < 0) continue;
+      if (cell.damaged) minigame = ok(await E().stepMinigame(charId, { sessionId: minigame.sessionId, step: { kind: 'repair', cell: index } }));
+      const turns = rotateSteps(cell.shape as PipeShape, cell.rot, solution[index]);
+      for (let turn = 0; turn < turns && minigame.status === 'playing'; turn++) {
+        minigame = ok(await E().stepMinigame(charId, { sessionId: minigame.sessionId, step: { kind: 'rotate', cell: index } }));
+      }
+    }
+  }
+  expect(minigame.status).toBe('success');
+}
+
+function route(from: number, to: number): number[] {
+  const queue = [from];
+  const previous = new Map<number, number | null>([[from, null]]);
+  for (let i = 0; i < queue.length && !previous.has(to); i++) {
+    const system = queue[i];
+    for (const gateId of map.systems[system].gateIds) {
+      const next = map.gates[gateId].destSystemId;
+      if (previous.has(next)) continue;
+      previous.set(next, system);
+      queue.push(next);
+    }
+  }
+  const path: number[] = [];
+  for (let next: number | null = to; next !== from; next = previous.get(next!) ?? null) {
+    if (next == null) throw new Error('No route');
+    path.unshift(next);
+  }
+  return path;
+}
+
+async function defeatWaves(charId: number, t: TaskRow, name?: string): Promise<void> {
+  const seat = game.sessions.get(charId)!.shipId!;
+  const { sys, ship } = game.universe.locate(seat)!;
+  const id = name
+    ? [...sys.entities.values()].find((e) => e.kind === 'beacon' && e.name === name && e.privateTo === charId)?.id
+    : Number((await taskById(db, t.id))!.progress.entityId);
+  const beacon = sys.get(id!);
+  if (beacon?.kind !== 'beacon') throw new Error('No mission beacon for ' + t.params.title);
+  if (!name) ship.pos = { ...beacon.pos, y: beacon.pos.y + 10_000 };
+  for (let wave = 0; wave < Number(t.params.waves ?? t.params.ambushes); wave++) {
+    if (!sys.sites.has(beacon.siteId)) break;
+    await tickN(game, 7);
+    const targets = [...sys.entities.values()].filter((e) => (e.kind === 'ship' || e.kind === 'structure') && e.threat?.siteId === beacon.siteId);
+    expect(targets.length).toBeGreaterThan(0);
+    for (const target of targets) {
+      if (target.kind === 'ship') dealDamage(sys, ship, ship.id, target, hit, new Set());
+      if (target.kind === 'structure') sys.threats.damageStructure(sys, ship, ship.id, target, hit, new Set());
+    }
+    await tickN(game, 1);
+  }
+}
+
+async function advance(charId: number, client: TestClient, t: TaskRow, task: StoryTaskDef): Promise<void> {
+  const loc = location(t);
+  if (task.template === 'survey') {
+    for (const systemId of t.params.systems as number[]) {
+      await relocate(charId, systemId);
+      clock += (pack.signals.scan.systemDurationS + pack.signals.scan.systemCooldownS + 1) * 1000;
+      ok(await E().scanSystem(charId));
+    }
+  } else if (task.template === 'detect') {
+    await findSignals(charId, t);
+  } else if (task.template === 'retrieve') {
+    await solveSite(charId, t);
+    if (t.params.storyHandover) {
+      await waitFor(async () => !!(await taskById(db, t.id))?.progress.storyRecordId, 'No evidence registered');
+      await relocate(charId, loc.systemId, undefined, loc.stationId);
+      expect((await client.request(MsgType.MissionDeliver, { missionId: t.id })).type).toBe(MsgType.Ok);
+    }
+  } else if (task.template === 'escort') {
+    expect(t.params.storyEscort).toBe(true);
+    const origin = loc.originSystemId ?? loc.systemId;
+    const station = map.stations[loc.stationId!];
+    const approach = { ...station.pos, x: station.pos.x + 1_000_000 };
+    await relocate(charId, origin, origin === loc.systemId ? approach : undefined);
+    await M().watch!.tick();
+    for (const next of route(origin, loc.systemId)) {
+      await relocate(charId, next, next === loc.systemId ? approach : undefined);
+      await M().watch!.tick();
+    }
+    await defeatWaves(charId, t, '护送船队遭遇伏击');
+    await M().watch!.tick();
+    await waitFor(async () => {
+      await M().watch!.tick();
+      return (await taskById(db, t.id))?.progress.convoyArrived === true;
+    }, 'Convoy did not reach the station', 110);
+    await relocate(charId, loc.systemId, undefined, loc.stationId);
+    await M().watch!.tick();
+  } else if (task.template === 'deploy') {
+    await relocate(charId, loc.systemId, loc.pos);
+    await M().watch!.tick();
+    const current = (await taskById(db, t.id))!;
+    const seat = (await pilotedShip(db, charId))!;
+    const pos = (current.progress.sitePos ?? loc.pos) as Vec3;
+    if (pos) game.universe.locate(seat.id)!.ship.pos = { ...pos };
+    await db.query("update item set location_type='cargo',location_id=$2 where owner_id=$1 and type_key=$3", [charId, seat.id, current.params.kit]);
+    expect((await client.request(MsgType.MissionDeploy, { missionId: t.id, itemId: 0 })).type).toBe(MsgType.Ok);
+    clock += 61_000;
+    await M().watch!.tick();
+  } else if (task.template === 'clear' || task.template === 'defend' || task.template === 'pursue' || task.template === 'eliminate') {
+    if (task.template === 'pursue') {
+      await findSignals(charId, t);
+      await waitFor(async () => (await taskById(db, t.id))?.progress.located === true, 'Pursuit did not locate target');
+    }
+    await relocate(charId, loc.systemId, loc.pos);
+    await M().watch!.tick();
+    await defeatWaves(charId, t);
+  } else {
+    expect(loc.stationId).toBeDefined();
+    const station = loc.stationId!;
+    await relocate(charId, loc.systemId, undefined, station);
+    if (task.template === 'supply' || task.template === 'express') {
+      await db.query("update item set location_type='hangar',location_id=$3 where owner_id=$1 and id=any($2::bigint[])", [charId, t.params.storyCargoIds, station]);
+    } else {
+      await db.tx((q) => createItem(q, { ownerId: charId, typeKey: String(t.params.item), quantity: Number(t.params.quantity), locationType: 'hangar', locationId: station }, 'GM'));
+    }
+    expect((await client.request(MsgType.MissionDeliver, { missionId: t.id })).type).toBe(MsgType.Ok);
+  }
+  await waitFor(async () => (await taskById(db, t.id))?.status === 'completed', 'Task did not complete: ' + t.params.title);
+}
+
+describe('M7 剧情任务链', () => {
+  it.each<FactionKey>(['xuanqiong', 'yaoguang', 'oseria', 'nomos'])('%s chapters 2–5 run through the live mission outcomes and award the storyline once', async (faction) => {
+    const p = await makePlayer(game, '剧情' + faction, faction);
+    await giveRank(game, p.characterId, 5);
+    const { shieldHp, armorHp, structureHp } = pack.ships.junu.attributes;
+    await db.query("update ship set type_key='junu', shield_hp=$2, armor_hp=$3, structure_hp=$4 where pilot_character_id=$1", [p.characterId, shieldHp, armorHp, structureHp]);
+    const client = await TestClient.connect(port, p.email, p.password);
+    const query = async () => (await client.request(MsgType.StorylineQuery, {})).payload as StorylineView;
+    try {
+      await client.waitFor((frame) => frame.type === MsgType.Welcome);
+      const chapters: StoryChapterDef[] = [2, 3, 4, 5].map((chapter) => pack.storylines[faction + '_' + chapter]);
+      for (const def of chapters) {
+        expect((await client.request(MsgType.MissionAccept, { storyChapter: def.chapter })).type).toBe(MsgType.Ok);
+        let expectedTitle = def.titleReward;
+        for (const script of def.tasks) {
+          if (script.branch?.length) {
+            const offered = (await query()).chapters.find((c) => c.chapter === def.chapter)!.branch!;
+            expect(offered.taskIndex).toBe(script.index);
+            expect(await liveTask(p.characterId)).toBeUndefined();
+            const choice = offered.options.at(-1)!;
+            expectedTitle = choice.title ?? expectedTitle;
+            expect((await client.request(MsgType.StoryBranch, { faction, chapter: def.chapter, taskIndex: script.index, choice: choice.key })).type).toBe(MsgType.Ok);
+          }
+          const t = (await liveTask(p.characterId))!;
+          expect(t.story_index).toBe(script.index - 1);
+          expect(t.params.line).toBe(script.line);
+          await advance(p.characterId, client, t, script);
+        }
+        const chapter = (await query()).chapters.find((c) => c.chapter === def.chapter)!;
+        expect(chapter).toMatchObject({ status: 'done', earnedTitle: expectedTitle });
+        const expectedChoices = def.tasks.filter((task) => task.branch?.length).map((task) => task.index);
+        expect(chapter.choices?.map((choice) => choice.taskIndex)).toEqual(expectedChoices);
+        expect(chapter.choices?.every((choice) => choice.standing > 0)).toBe(true);
+        const records = await db.query<{ type_key: string; quantity: number }>(
+          'select type_key,quantity from exploration_find where character_id = $1 and source_key = $2 order by type_key',
+          [p.characterId, 'story:' + faction + ':' + def.chapter],
+        );
+        expect(records.map((r) => [r.type_key, Number(r.quantity)])).toEqual(
+          [...def.bonusItems!].sort((a, b) => a.typeKey.localeCompare(b.typeKey)).map((item) => [item.typeKey, item.quantity]),
+        );
+      }
+      expect((await query()).standings!.some((entry) => entry.value > 0)).toBe(true);
+    } finally {
+      client.close();
+    }
+  }, 120_000);
+  it('keeps the historic step zero choice when a current chapter choice is made', async () => {
+    const p = await makePlayer(game, '历史分支验收', 'xuanqiong');
+    await giveRank(game, p.characterId, 5);
+    await db.query("insert into story_progress (character_id,faction_key,chapter,task_index,branch_choice,status,updated_at) values ($1,'xuanqiong',4,3,'ironCrown','active',$2)", [p.characterId, clock]);
+    await db.query("insert into story_branch_choice (character_id,faction_key,chapter,task_index,choice,chosen_at) values ($1,'xuanqiong',4,0,'ironCrown',$2)", [p.characterId, clock]);
+    const client = await TestClient.connect(port, p.email, p.password);
+    try {
+      await client.waitFor((frame) => frame.type === MsgType.Welcome);
+      const view = (await client.request(MsgType.StorylineQuery, {})).payload as StorylineView;
+      expect(view.chapters.find((c) => c.chapter === 4)?.branch?.taskIndex).toBe(4);
+      expect((await client.request(MsgType.StoryBranch, { faction: 'xuanqiong', chapter: 4, taskIndex: 4, choice: 'origin' })).type).toBe(MsgType.Ok);
+      const t = (await liveTask(p.characterId))!;
+      expect(t.params.recipient).toBe('溯源派');
+      const rows = await db.query<{ task_index: number; choice: string }>(
+        "select task_index,choice from story_branch_choice where character_id=$1 and chapter=4 order by task_index", [p.characterId],
+      );
+      expect(rows).toEqual([{ task_index: 0, choice: 'ironCrown' }, { task_index: 4, choice: 'origin' }]);
+    } finally {
+      client.close();
+    }
+  });
+
+});

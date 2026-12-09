@@ -1,0 +1,58 @@
+# PvE 4.1、4.4、3.6；时间用秒，另有明确命名的天数或小时数。
+tickS: 60
+omenS: { min: 43200, max: 86400 }
+stagesS: { outbreak: 172800, invaded: 259200, siege: 86400, spreading: 172800 }
+schedules: { swarmDays: 7, awakeningDays: 14, playersPerFront: 30, maxSwarmFronts: 4, raidCooldownDays: 7 }
+resistanceS: 3600
+recoveryDays: 7
+invaded: { resourceMultiplier: 0.70, taxMultiplier: 0.80, anomalyTierBonus: 1 }
+neutral: { developmentMultiplier: 0.50 }
+raidFailure: { days: 7, priceMultiplier: 1.10, stockMultiplier: 0.70 }
+pirates:
+  dailyThreat: 5
+  anomalyReduction: 2
+  outpostReduction: 10
+  incursionAt: 60
+  eventAt: 90
+  patrolS: 86400
+  patrolCount: { min: 2, max: 6 }
+  outposts: { min: 1, max: 2 }
+  ashKills: 50
+  ashWindowS: 86400
+  ashCount: { min: 3, max: 5 }
+natives: { awakeningDays: 7, nestHours: 72, nestResourceLoss: 0.10, maxNestTier: 5 }
+scoring: { objective: 40000, repairWeight: 1, participationShare: 0.05, mainShare: 0.20 }
+prizes:
+  - { coins: 50000, contribution: 300, item: world_event_memento }
+  - { coins: 150000, contribution: 1000, item: coordinate_key }
+  - { coins: 400000, contribution: 3000, item: world_event_appearance }
+rift:
+  entrances: 8
+  lifetimeS: { min: 57600, max: 86400 }
+  stability: { min: 20, max: 60 }
+  warningS: 1800
+  signalCount: { min: 6, max: 12 }
+  accessRangeM: 2500
+  sensorRangeM: 500000
+  deeperChance: [0.2, 0.1]
+  depthWeights: [50, 35, 15]
+  classCost: { frigate: 1, destroyer: 2, cruiser: 4, battlecruiser: 8, industrial: 4, mining: 4 }
+  skills: [1, 3, 5]
+  collapseStructureLoss: 0.50
+  environments:
+    magnetic: { skybox: 天空盒_深空裂隙_磁暴, penalty: 20, bonus: 20 }
+    gravity: { skybox: 天空盒_深空裂隙_引力潮, penalty: 15, bonus: 15 }
+    entropy: { skybox: 天空盒_深空裂隙_熵蚀, penalty: 25, bonus: 10 }
+    silence: { skybox: 天空盒_深空裂隙_寂静, penalty: 30, bonus: 20 }
+forces:
+  raid:
+    source: npc_unflagged_turret
+    guards: [{ npc: npc_waylayer, count: 2 }, { npc: npc_cargo_taker, count: 2 }, { npc: npc_butcher, count: 1 }]
+  awakening:
+    source: npc_keeper_awakening_beacon
+    guards: [{ npc: npc_keeper_sentry, count: 3 }, { npc: npc_keeper_gatekeeper, count: 2 }]
+    boss: npc_keeper_awakened_colossus
+  swarm:
+    source: npc_swarm_nest_t3
+    guards: [{ npc: npc_swarm_spore, count: 5 }, { npc: npc_swarm_bonegnawer, count: 2 }, { npc: npc_swarm_carapace, count: 1 }]
+    boss: npc_swarm_heart

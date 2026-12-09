@@ -1,7 +1,7 @@
 import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
 import type { Modifier } from '@xj/shared/config/types';
 import type { SecurityBand, StarMap } from '@xj/shared/world/starMap';
-import { layoutFromMap } from '@xj/shared/world/systemLayout';
+import { layoutFromMap, type SystemLayout } from '@xj/shared/world/systemLayout';
 import type { ShipRow } from '../db/rows';
 import { populateAsteroids, type MinedLookup } from '../space/asteroids';
 import type { ShipEntity } from '../space/entity';
@@ -30,6 +30,7 @@ export class Universe {
   populateAnomalies?: (sys: StarSystem) => void;
   time = 0;
   readonly systems = new Map<number, StarSystem>();
+  readonly riftLayouts = new Map<number, { layout: SystemLayout; modsFor: (owner: number | null) => Modifier[] }>();
   readonly ids = new IdAllocator(1e12);
   /** 星系最后一次有玩家舰船的时刻 */
   private readonly lastOccupied = new Map<number, number>();
@@ -54,17 +55,26 @@ export class Universe {
    * 取得（必要时创建）星系模拟。新星系刷 1 个一级异常空间占位（M1 工程决定 11），
    * 并按小行星带种子放小行星：剩余 = 储量 − 已采，≤ 0 的不放（M2 工程决定 8）。
    */
+  layoutFor(systemId: number): SystemLayout {
+    return this.riftLayouts.get(systemId)?.layout ?? layoutFromMap(this.map, this.pack, systemId);
+  }
+
   activate(systemId: number): StarSystem {
     let sys = this.systems.get(systemId);
     if (sys) return sys;
-    const layout = layoutFromMap(this.map, this.pack, systemId);
+    const rift = this.riftLayouts.get(systemId);
+    const layout = this.layoutFor(systemId);
     sys = new StarSystem(layout, this.pack, this.rng, {
+      rift: !!rift,
+      environmentMods: rift?.modsFor,
       startTime: this.time,
       ids: this.ids,
-      rewardBand: () => this.rewardBandOf?.(systemId) ?? layout.band,
+      rewardBand: () => rift ? layout.band : (this.rewardBandOf?.(systemId) ?? layout.band),
     });
-    this.populateAnomalies?.(sys);
-    populateAsteroids(sys, this.map, this.pack, this.minedOf, false);
+    if (!rift) {
+      this.populateAnomalies?.(sys);
+      populateAsteroids(sys, this.map, this.pack, this.minedOf, false);
+    }
     this.systems.set(systemId, sys);
     this.lastOccupied.set(systemId, this.time);
     return sys;

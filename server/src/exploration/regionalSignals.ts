@@ -30,7 +30,7 @@ export async function maintainSignalRegion(
   const target = Math.round(slots.reduce((n, s) => n + (s.area.min + s.area.max) / 2, 0));
   const existing = await q.query<Existing>(`select s.id,s.system_id,s.kind,s.expires_at,
       (select min(x.completed_at) from site_state x where x.signal_id=s.id) as completed_at
-    from signal s where s.system_id=any($1::int[]) and s.owner_character_id is null order by s.id`, [ids]);
+    from signal s where s.system_id=any($1::int[]) and s.owner_character_id is null and s.kind <> 'riftEntry' order by s.id`, [ids]);
   const expired: number[] = [];
   const gaps: Vacancy[] = [];
   let visible = 0;
