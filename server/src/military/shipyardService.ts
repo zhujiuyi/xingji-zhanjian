@@ -4,6 +4,7 @@ import type { ShipyardJobView, ShipyardQueryResult, ShipyardRecruitRequest } fro
 import { playerFactionKey } from '@xj/shared/nation/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { AssetError, bail } from '../asset/assetService';
+import { checkCapitalRecruitment } from '../capital/recruitment';
 import { Effects } from '../contract/common';
 import type { Queryable } from '../db/db';
 import type { ItemRow } from '../db/rows';
@@ -20,8 +21,6 @@ import { factionRoleOf, type FactionRole, type SupplyService } from './supplySer
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
 /** 一次最多招募的艘数（同 M3 舰队规模上限 60 艘） */
 const MAX_COUNT = 60;
-/** 拍板 3：玩家势力暂不开放旗舰级招募 */
-const CAPITAL_CLASSES = ['carrier', 'dreadnought', 'supercarrier', 'titan'];
 /** 没有配方的船体按 1 小时制造时间算 */
 const DEFAULT_BUILD_S = 3600;
 
@@ -114,7 +113,6 @@ export class ShipyardService {
   async recruit(charId: number, p: ShipyardRecruitRequest): Promise<Fail | ShipyardJobView> {
     const ship = typeof p?.typeKey === 'string' ? this.game.pack.ships[p.typeKey] : undefined;
     if (!ship || ship.npcOnly || !hullCombatOf(this.game.pack, p.typeKey)) return { code: 'INVALID_INPUT', params: { field: 'typeKey' } };
-    if (CAPITAL_CLASSES.includes(ship.class)) return { code: 'INVALID_INPUT', params: { field: 'typeKey', reason: 'capitalLater' } };
     if (!isInt(p.count) || p.count < 1 || p.count > MAX_COUNT) return { code: 'INVALID_INPUT', params: { field: 'count' } };
     if (!isInt(p.stationId)) return { code: 'INVALID_INPUT', params: { field: 'stationId' } };
     if (p.fleetId != null && !isInt(p.fleetId)) return { code: 'INVALID_INPUT', params: { field: 'fleetId' } };
@@ -131,6 +129,7 @@ export class ShipyardService {
         const pf = await playerFactionById(q, fid, true);
         if (!pf || pf.status !== 'active') bail('NO_PERMISSION', { reason: 'notMember' });
         const systemId = await this.checkStation(q, p.stationId, fid);
+        await checkCapitalRecruitment(q, fid, p.stationId, ship);
         if (p.fleetId != null) {
           const f = await supplyFleetById(q, p.fleetId);
           if (!f || f.owner_type !== 'playerFaction' || f.owner_id !== -fid || f.station_id !== p.stationId || f.quota_corp_id !== quotaCorp) bail('INVALID_INPUT', { field: 'fleetId' });

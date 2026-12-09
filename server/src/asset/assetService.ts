@@ -1,4 +1,5 @@
 import { HOLD_RESOURCE, SHIP_HOLD_LOCATIONS, type AssetLocationSummary, type InventoryView, type ItemView, type LocationRef, type ShipHoldLocation, type ShipView } from '@xj/shared/asset/types';
+import { DEUTERIUM } from '@xj/shared/capital/travel';
 import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
 import { computeShipAttributes, M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
 import { mountedReplicaEquipment, replicaHullSpec } from '@xj/shared/formulas/fusion';
@@ -28,7 +29,7 @@ export type EscrowLoc = { type: 'order' | 'contract' | 'crate' | 'industry'; id:
 export const NPC_OWNER_ID = 0;
 
 function noHoldReason(kind: Exclude<ShipHoldLocation, 'cargo'>): string {
-  return { oreHold: 'noOreHold', iceHold: 'noIceHold', gasHold: 'noGasHold' }[kind];
+  return { oreHold: 'noOreHold', iceHold: 'noIceHold', gasHold: 'noGasHold', fuelHold: 'noFuelHold' }[kind];
 }
 
 /** 容器引用 → item 表的 location_type / location_id。 */
@@ -236,7 +237,7 @@ export class AssetService {
     if (loc.kind === 'cargo') return this.ensureCargoSpace(q, ship, vol);
     const targetKind = HOLD_RESOURCE[loc.kind];
     const catalog = this.pack.resourceCatalog;
-    const resourceKind = catalog ? depositKind(catalog, typeKey) : 'ore';
+    const resourceKind = typeKey === DEUTERIUM ? 'fuel' : catalog ? depositKind(catalog, typeKey) : 'ore';
     if (resourceKind !== targetKind || (targetKind === 'ore' && this.pack.items[typeKey]?.category !== 'ore')) {
       bail('INVALID_INPUT', { reason: `${targetKind}Only` });
     }

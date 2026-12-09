@@ -18,6 +18,7 @@ import { issueSiege } from './strategicState';
 import { useStrategic } from './strategicState';
 import { TerritoryPanel } from './TerritoryPanel';
 import { ensurePlanetInfos, refreshTerritoryMap, setTerritoryFocus } from './territoryState';
+import { JumpPanel } from './capital/JumpPanel';
 import './map.css';
 
 const map = loadStarMap();
@@ -294,6 +295,7 @@ function MapShell({ mode }: { mode: MapMode }) {
             <RoutePanel />
           </>
         )}
+        <JumpPanel />
       </div>
       <MapLegend />
       {mode === 'strategic' && <StrategicCommandBar />}

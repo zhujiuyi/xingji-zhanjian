@@ -5,6 +5,7 @@ export const HOLD_LABELS: Record<ShipHoldLocation, string> = {
   oreHold: '矿舱',
   iceHold: '冰舱',
   gasHold: '气舱',
+  fuelHold: '燃料舱',
 };
 
 export function labelForHold(reason: unknown): string | undefined {
@@ -16,9 +17,11 @@ const HOLD_RESTRICTIONS = new Map<unknown, string>([
   ['noOreHold', '这艘船没有矿舱'],
   ['noIceHold', '这艘船没有冰舱'],
   ['noGasHold', '这艘船没有气舱'],
+  ['noFuelHold', '这艘船没有燃料舱'],
   ['oreOnly', '矿舱只能存放矿石'],
   ['iceOnly', '冰舱只能存放冰块'],
   ['gasOnly', '气舱只能存放气体'],
+  ['fuelOnly', '燃料舱只能存放氘晶'],
 ]);
 
 export const holdRestrictionText = (reason: unknown): string | undefined => HOLD_RESTRICTIONS.get(reason);

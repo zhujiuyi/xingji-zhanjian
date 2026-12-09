@@ -9,6 +9,7 @@ import { isValueLayer, valueLayerText } from './dataLayers';
 import type { InteriorObj, MapScene } from './mapScene';
 import { holderText, HOLDER_COLORS, lordLine, lordTagText, planetCountsText, planetTag, systemLord, territoryFactionOf, type SystemLord } from './territoryMap';
 import { FACTION_NAMES, RANK_NAMES, useTerritoryMap } from './territoryState';
+import { useJumpMap } from './capital/state';
 
 export type MapHover = { kind: 'system'; id: number } | { kind: 'interior'; obj: InteriorObj } | null;
 
@@ -118,6 +119,33 @@ export class MapLabels {
     const idx = (id: number) => s.sysIndex.get(id) ?? -1;
     const on = (i: number) => i >= 0 && s.sv[i] === 1 && s.sx[i] > -40 && s.sx[i] < w + 40 && s.sy[i] > -40 && s.sy[i] < h + 40;
     const now = performance.now();
+
+    const jumps = useJumpMap.getState();
+    if (ms.level !== 'system') {
+      const drawLink = (from: number, to: number, style: string, line: number[]) => {
+        const a = idx(from);
+        const b = idx(to);
+        if (a < 0 || b < 0 || !s.sv[a] || !s.sv[b]) return;
+        ctx.strokeStyle = style;
+        ctx.lineWidth = 2;
+        ctx.setLineDash(line);
+        ctx.beginPath();
+        ctx.moveTo(s.sx[a], s.sy[a]);
+        ctx.lineTo(s.sx[b], s.sy[b]);
+        ctx.stroke();
+      };
+      if (jumps.showLinks && jumps.viewer === ui.characterId) {
+        for (const link of jumps.result?.links ?? []) {
+          if (link.from.id > link.to.id) continue;
+          const online = link.from.online && link.to.online;
+          drawLink(link.from.systemId, link.to.systemId, online ? '#A979F2' : '#6C6576', [7, 5]);
+        }
+      }
+      const preview = mode === 'strategic' && ms.ctx ? useStrategic.getState().preview?.result?.march : null;
+      for (const leg of preview?.gates ?? []) drawLink(leg.from, leg.to, '#69C9E8', []);
+      for (const leg of preview?.capitals ?? []) drawLink(leg.from, leg.to, '#E0AF75', [4, 3]);
+      ctx.setLineDash([]);
+    }
 
     // —— 路线：每跳按跳入星系的安全区着色 ——
     const route = ui.route.systems;

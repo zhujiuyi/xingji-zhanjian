@@ -1,6 +1,7 @@
 import { MsgType } from '@xj/shared/protocol/messages';
 import { SAFETY_MODES, type SafetyMode } from '@xj/shared/security/types';
 import { battlesOf } from '../battle/index';
+import { jumpOf, jumpReply } from '../capital';
 import { explorationOf } from '../exploration/index';
 import type { GameServer } from '../game';
 import { activate, moduleAt, needsTarget } from '../space/modules';
@@ -30,6 +31,13 @@ export function registerSecurity(game: GameServer, offlineLoss: (systemId: numbe
     const deposit = module?.type.family === 'miner' ? sys.asteroid(targetId)?.deposit : undefined;
     if (deposit && !await explorationOf(game).resourceRights.allowed(game.db, sys.layout.systemId, deposit.signalId, s.characterId)) {
       return { err: { code: 'NO_PERMISSION', params: { reason: 'resourceReserved' } } };
+    }
+    if (module?.type.family === 'jumpBeacon') {
+      const jumps = jumpOf(game);
+      if (jumps) return jumpReply(await jumps.deployBeacon(s.characterId, slot));
+    }
+    if (module?.type.family === 'jumpDrive' && jumpOf(game)) {
+      return { err: { code: 'INVALID_INPUT', params: { reason: 'chooseJumpBeacon' } } };
     }
     const target = sys.ship(targetId);
     if (target && module && !module.active && needsTarget(module.type) && ship.owner != null && target.owner != null

@@ -1,5 +1,5 @@
 # NPC 势力军队（M6 任务 3；类型 NpcArmyConfig，由 tools/src/config/npcWorld.ts 读取、展开与校验）。
-# 规格：《NPC 与任务清单》2.1～2.2；《战略 AI 与开服状态》1.4；《经济与产业设计》11.3；M6 计划工程决定 15、拍板 2、3。
+# 规格：《NPC 与任务清单》2.1～2.2；《战略 AI 与开服状态》1.4；《经济与产业设计》11.3。
 # 编制不直接写舰型：构建时把每个舰级的数量按势力路线比例（最大余数法）分给两条路线和通用舰，
 # 取该势力该路线该舰级的第一艘（没有就用通用舰），保证每个势力的编制都能用本势力舰船凑齐。
 
@@ -11,14 +11,14 @@ routeShares:
   nomos: { zhixie: 0.55, qianwang: 0.35, generic: 0.1 }
 
 # 通用舰（各舰级一种）
-genericShips: { frigate: shuttle_spear, destroyer: axe_halberd, cruiser: long_ji, battlecruiser: junu, battleship: dizhu }
+genericShips: { frigate: shuttle_spear, destroyer: axe_halberd, cruiser: long_ji, battlecruiser: junu, battleship: dizhu, carrier: louchuan, dreadnought: pili }
 
-# 编制的舰级组成（经济 11.3）：巡逻中队 10、标准舰队 30、主力舰队 60（2 艘旗舰级按拍板 3 换成战列舰）；近卫 = 主力编制；商船队护航 = 巡逻编制
+# 编制的舰级组成（经济 11.3）：巡逻中队 10、标准舰队 30、主力舰队 60（含 2 艘旗舰级）；近卫 = 主力编制；商船队护航 = 巡逻编制
 templates:
   patrol: { frigate: 6, destroyer: 4 }
   standard: { frigate: 10, destroyer: 10, cruiser: 8, battlecruiser: 2 }
-  main: { destroyer: 10, cruiser: 20, battlecruiser: 20, battleship: 10 }
-  guard: { destroyer: 10, cruiser: 20, battlecruiser: 20, battleship: 10 }
+  main: { destroyer: 10, cruiser: 20, battlecruiser: 20, battleship: 8, carrier: 1, dreadnought: 1 }
+  guard: { destroyer: 10, cruiser: 20, battlecruiser: 20, battleship: 8, carrier: 1, dreadnought: 1 }
   convoy: { frigate: 6, destroyer: 4 }
 
 # 船员等级：近卫全员精英（2.2）

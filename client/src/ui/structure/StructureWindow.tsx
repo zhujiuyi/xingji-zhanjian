@@ -89,6 +89,8 @@ function HpRows({ hp, max }: { hp: LayerHp; max: LayerHp }) {
 function placeText(v: StructureView): string {
   const p = map.planets[v.planetId];
   const sys = map.systems[v.systemId]?.name ?? '';
+  const gate = v.gateId == null ? null : map.gates[v.gateId];
+  if (gate) return `${sys} · 通往 ${map.systems[gate.destSystemId].name} 的星门`;
   if (!p) return sys;
   return `${sys} · ${p.name} · ${slotLabel(p, v.moonIndex, v.slot, pack.structure.slotsPerMoon)}`;
 }

@@ -7,6 +7,7 @@ import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { SystemLayout } from '@xj/shared/world/systemLayout';
 import { AssetError, bail } from '../asset/assetService';
+import { beaconDeploying, jumpInProgress } from '../capital/flight';
 import type { Queryable } from '../db/db';
 import { shipById, updateShip } from '../db/repos/shipRepo';
 import type { ShipRow } from '../db/rows';
@@ -323,6 +324,7 @@ export class RiftService {
     const live = session?.shipId == null ? null : this.game.universe.locate(session.shipId);
     if (!live || session?.dockedStationId != null) return { code: 'MUST_BE_IN_SPACE' };
     const { ship, sys } = live;
+    if (beaconDeploying(ship) || jumpInProgress(ship)) return bail('ON_COOLDOWN', { reason: 'beaconDeployed' });
     const systemId = sys.layout.systemId;
     const result = await this.game.db.tx(async (q) => {
       const now = this.game.now();

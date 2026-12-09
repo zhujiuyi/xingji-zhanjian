@@ -1,4 +1,5 @@
 import { FACTIONS, type ConfigPack, type ShipClassKey } from '@xj/shared/config/types';
+import { capital, supercapital } from '@xj/shared/capital/travel';
 import { hullCombatOf, npcPackPriceOf, recruitFeeOf, recruitTimeSOf, strengthOf } from '@xj/shared/formulas/military';
 import type { ItemView } from '@xj/shared/asset/types';
 import type { ProcurementContractView } from '@xj/shared/npcEconomy/types';
@@ -9,15 +10,13 @@ import type { TaskBoardEntryView } from '@xj/shared/war/types';
  * 规则与服务器一致：military/shipyardService（招募）、nation/replica（仿制）、war/taskBoardDelivery（交付）。
  */
 
-/** 拍板 3：玩家势力暂不开放旗舰级招募（同服务器 CAPITAL_CLASSES） */
-const CAPITAL_CLASSES: readonly string[] = ['carrier', 'dreadnought', 'supercarrier', 'titan'];
 /** 没有配方的船体按 1 小时制造时间算（同服务器） */
 const DEFAULT_BUILD_S = 3600;
 
-/** 能在势力船坞招募的舰型（非 NPC 专用、非旗舰级、有标准装配），按兵力点、名字排序 */
-export function recruitableShips(pack: ConfigPack): string[] {
+/** 能在所选势力船坞招募的舰型，按兵力点、名字排序。 */
+export function recruitableShips(pack: ConfigPack, hasSuperShipyard = false): string[] {
   return Object.values(pack.ships)
-    .filter((s) => !s.npcOnly && !CAPITAL_CLASSES.includes(s.class) && !!hullCombatOf(pack, s.key))
+    .filter((s) => !s.npcOnly && (hasSuperShipyard || !capital(s)) && (!supercapital(s) || !s.faction) && !!hullCombatOf(pack, s.key))
     .sort((a, b) => strengthOf(a.class) - strengthOf(b.class) || (pack.names[a.key] ?? a.key).localeCompare(pack.names[b.key] ?? b.key, 'zh-CN'))
     .map((s) => s.key);
 }

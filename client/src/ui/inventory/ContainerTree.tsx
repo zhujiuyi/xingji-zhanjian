@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { HOLD_RESOURCE, SHIP_HOLD_LOCATIONS, type LocationRef, type ShipView } from '@xj/shared/asset/types';
+import { HOLD_RESOURCE, SHIP_HOLD_LOCATIONS, type HoldResource, type LocationRef, type ShipView } from '@xj/shared/asset/types';
 import type { ConfigPack } from '@xj/shared/config/types';
-import type { DepositKind } from '@xj/shared/resource/config';
 import { locKey } from '../../state/inventory';
 import { useDrag } from './dragDrop';
 import { HOLD_LABELS } from './holdLabels';
@@ -20,7 +19,7 @@ export interface ContainerNode {
 }
 
 const RESOURCE_HOLDS = SHIP_HOLD_LOCATIONS.filter((kind) => kind !== 'cargo');
-type HoldCapacity = (shipId: number, resource: DepositKind) => number;
+type HoldCapacity = (shipId: number, resource: HoldResource) => number;
 
 /** 在货舱下显示该舰船有容量的矿舱、冰舱和气舱。 */
 export function withResourceHoldNodes(nodes: ContainerNode[], capOf: HoldCapacity): ContainerNode[] {
@@ -44,7 +43,7 @@ export function withResourceHoldNodes(nodes: ContainerNode[], capOf: HoldCapacit
 export function holdCapLookup(
   pack: Pick<ConfigPack, 'ships'>,
   ships: Pick<ShipView, 'id' | 'typeKey'>[],
-  current: { shipId: number; holds: Partial<Record<DepositKind, { cap: number } | null>> } | null,
+  current: { shipId: number; holds: Partial<Record<HoldResource, { cap: number } | null>> } | null,
 ): HoldCapacity {
   const docked = new Map(ships.map((s) => [s.id, s.typeKey]));
   return (shipId, resource) => {

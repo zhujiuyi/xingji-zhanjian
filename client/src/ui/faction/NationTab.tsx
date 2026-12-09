@@ -81,7 +81,7 @@ export function NationTab() {
       {sub === 'fiefs' && <Fiefs v={v} reload={load} />}
       {sub === 'org' && <Org v={v} reload={load} />}
       {sub === 'force' && <Force v={v} />}
-      {sub === 'shipyard' && <ShipyardPanel />}
+      {sub === 'shipyard' && <ShipyardPanel v={v} />}
       {sub === 'tech' && <ReplicaPanel v={v} />}
       {sub === 'treasury' && <Treasury v={v} />}
     </div>

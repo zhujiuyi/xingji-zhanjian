@@ -8,8 +8,10 @@ import {
 import { add, angleBetween, dist, len, lerp, norm, scale, sub, v3 } from '@xj/shared/math/vec3';
 import type { MoveCmd } from '@xj/shared/protocol/messages';
 import type { Fail } from '@xj/shared/protocol/errors';
+import { capital } from '@xj/shared/capital/travel';
 import { integrate, warpProgress, type TargetInfo } from '@xj/shared/sim/steering';
 import { playerStationIdOf } from '@xj/shared/formulas/structure';
+import { beaconDeploying, jumpInProgress } from '../capital/flight';
 import { canSeeEntity, type Entity, type ShipEntity } from './entity';
 import type { StarSystem } from './starSystem';
 import { dropAllLocks } from './targeting';
@@ -45,6 +47,8 @@ const isNum = (n: unknown): n is number => typeof n === 'number' && Number.isFin
 
 /** 校验移动指令。跃迁中不接受任何移动指令（1.1：只有“跃迁中”不可替换）。 */
 export function validateMove(sys: StarSystem, ship: ShipEntity, cmd: MoveCmd): Fail | null {
+  if (jumpInProgress(ship)) return { code: 'INVALID_INPUT', params: { reason: 'jumping' } };
+  if (beaconDeploying(ship) && cmd.kind !== 'stop') return { code: 'ON_COOLDOWN', params: { reason: 'beaconDeployed' } };
   if (ship.state === 'warping' || ship.state === 'jumping' || ship.state === 'docking') {
     return { code: 'INVALID_INPUT', params: { reason: ship.state } };
   }
@@ -80,6 +84,7 @@ export function validateMove(sys: StarSystem, ship: ShipEntity, cmd: MoveCmd): F
         } else if (target.kind !== 'celestial' || target.celestial !== want) return { code: 'ILLEGAL_TARGET' };
         const restricted = sys.moveRestriction?.(sys, ship, cmd, target);
         if (restricted) return restricted;
+        if (cmd.kind === 'jump' && capital(ship.shipType)) return { code: 'NO_PERMISSION', params: { reason: 'capitalGate' } };
         if (ship.combatTimerUntil > sys.time) {
           return { code: 'COMBAT_TIMER', params: { remaining: Math.ceil(ship.combatTimerUntil - sys.time) } };
         }
@@ -108,6 +113,7 @@ function targetInfo(e: Entity | undefined): TargetInfo | null {
 export function moveShips(sys: StarSystem, dt: number): void {
   const now = sys.time + dt;
   for (const ship of sys.ships()) {
+    if (beaconDeploying(ship) || jumpInProgress(ship)) continue;
     // 跃迁中：按进度插值
     if (ship.warp) {
       const w = ship.warp;

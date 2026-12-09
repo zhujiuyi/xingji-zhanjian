@@ -19,6 +19,7 @@ import {
 } from './mapLogic';
 import { useMapUi } from './mapState';
 import { HOLDER_CATS, HOLDER_COLORS, HOLDER_LABEL } from './territoryMap';
+import { JumpLayerToggle } from './capital/JumpPanel';
 
 /** 导航模式的数据层（6.3）。 */
 const LAYERS: { key: DataLayer | null; name: string }[] = [
@@ -83,7 +84,8 @@ export function LayerPanel() {
           />
           我方 NPC 舰队位置
         </label>
-        {['跳跃桥', '书签', '编队成员位置'].map((n) => (
+        <JumpLayerToggle />
+        {['书签', '编队成员位置'].map((n) => (
           <label key={n} className="disabled" title="后续版本开放（还没有这项功能）">
             <input type="checkbox" disabled />
             {n}

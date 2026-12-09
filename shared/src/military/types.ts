@@ -350,6 +350,7 @@ export interface RoutePreviewResult {
   hopMs: number;
   /** 预计到达时间（UTC 毫秒） */
   eta: number;
+  march?: import('../capital/types').CapitalMarchView;
 }
 
 // —— 消息负载（M3 任务 8） ——

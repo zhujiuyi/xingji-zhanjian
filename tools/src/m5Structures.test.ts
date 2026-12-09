@@ -141,11 +141,11 @@ describe('M5 建筑配置（任务 4）', () => {
     r.types = r.types.filter((x) => x.key !== 'beaconTower');
     expectError(r, /beaconTower.*缺少这种建筑类型/);
     r = raw();
-    r.types.find((x) => x.key === 'jumpBridge')!.later = undefined;
+    r.types.find((x) => x.key === 'jumpBridge')!.later = true;
     expectError(r, /later 标记/);
     r = raw();
     r.kits.push({ key: 'kit_jump_bridge', category: 'structureKit', structureType: 'jumpBridge' });
-    expectError(r, /后续版本/);
+    expectError(r, /key 重复/);
     r = raw();
     r.recipes.find((x) => x.key === 'kit_station_small')!.inputs.prefab_module *= 2;
     expectError(r, /偏差/);

@@ -170,7 +170,7 @@ export interface ShipEntity extends BaseEntity {
   explorationBoss?: boolean;
   securityOfficer?: boolean;
   /** 舱位用量（m³，M2）：上舰时从库读，采矿时同步更新 */
-  holdUsed: { cargo: number; ore: number; ice?: number; gas?: number };
+  holdUsed: { cargo: number; ore: number; ice?: number; gas?: number; fuel?: number };
 }
 
 /**

@@ -233,7 +233,9 @@ export function StrategicCtxItems({ systemId, planetId = null, close }: { system
   return (
     <>
       <div className="title" style={{ marginTop: 4 }}>
-        舰队（{selected.length} 支）{pv ? ` · ${pv.hops} 跳，约 ${fmtEta(pv.eta)}` : ''}
+        舰队（{selected.length} 支）{pv?.march
+          ? ` · 常规舰 ${pv.march.gates.length} 段、旗舰 ${pv.march.capitals.length} 段，约 ${fmtEta(pv.eta)} 汇合`
+          : pv ? ` · ${pv.hops} 跳，约 ${fmtEta(pv.eta)}` : ''}
       </div>
       <div className="item" onClick={run('move')}>
         移动到这里

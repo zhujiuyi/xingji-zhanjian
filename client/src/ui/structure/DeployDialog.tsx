@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ItemView } from '@xj/shared/asset/types';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { structureDeployTimeS } from '@xj/shared/formulas/structure';
+import { dist } from '@xj/shared/math/vec3';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { StructureResult, StructureSlotsView } from '@xj/shared/structure/types';
 import { loadStarMap } from '@xj/shared/world/starMap';
@@ -27,6 +28,7 @@ export function DeployDialog(props: { item: ItemView; onClose: () => void }) {
   const skill = useUi((s) => s.skillLevels[pack.structure.deploySkill] ?? 0);
   const t = kitTypeOf(props.item.typeKey, pack);
   const [planetId, setPlanetId] = useState<number | null>(null);
+  const [gateId, setGateId] = useState<number | null>(null);
   const [slots, setSlots] = useState<StructureSlotsView | null>(null);
   const [pick, setPick] = useState<SlotOption | null>(null);
   const [name, setName] = useState('');
@@ -36,7 +38,11 @@ export function DeployDialog(props: { item: ItemView; onClose: () => void }) {
 
   const me = world.me();
   const shipPos = me ? renderPos(me.pred) : null;
+  const system = systemId == null ? undefined : map.systems[systemId];
   const planets = (systemId != null ? (map.systems[systemId]?.planetIds ?? []) : []).map((id) => map.planets[id]).filter(Boolean);
+  const gates = t?.key === 'beaconTower' ? system?.gateIds.map(id => map.gates[id]) ?? [] : [];
+  const gate = gateId == null ? undefined : gates.find(g => g.id === gateId);
+  const gateName = (id: number) => `通往 ${map.systems[map.gates[id].destSystemId].name} 的星门`;
   const nearest = (pid: number) => {
     const p = map.planets[pid];
     const ds = [bodyDistance(p, null, shipPos), ...p.moons.map((_, i) => bodyDistance(p, i, shipPos))].filter((x): x is number => x != null);
@@ -63,17 +69,18 @@ export function DeployDialog(props: { item: ItemView; onClose: () => void }) {
   const opts = slots && planet ? slotOptions(slots, planet, t, pack) : [];
   const timeS = t ? structureDeployTimeS(t, pack.structure, skill) : 0;
   const range = pack.structure.rangeM;
-  const pickDist = pick && planet ? bodyDistance(planet, pick.moonIndex, shipPos) : null;
+  const pickDist = gate ? (shipPos ? dist(gate.pos, shipPos) : null) : pick && planet ? bodyDistance(planet, pick.moonIndex, shipPos) : null;
 
   const deploy = async () => {
-    if (!pick || planetId == null) return;
+    if ((!gate && !pick) || planetId == null) return;
     setBusy(true);
     try {
       const r = await structureReq(MsgType.StructureDeploy, {
         itemId: props.item.id,
-        planetId,
-        moonIndex: pick.moonIndex,
-        slot: pick.slot,
+        planetId: gate ? system!.capitalPlanetId : planetId,
+        moonIndex: gate ? null : pick!.moonIndex,
+        slot: gate ? 0 : pick!.slot,
+        ...(gate ? { gateId: gate.id } : {}),
         ...(name.trim() ? { name: name.trim() } : {}),
       });
       const s = r.ok ? (r.payload as StructureResult).structure : null;
@@ -127,7 +134,14 @@ export function DeployDialog(props: { item: ItemView; onClose: () => void }) {
               只能建在本军团持有的封地星球上，高安星系不能建；舰船要在目标星球或卫星 {formatDistance(range)} 内。预计读条 {fmtDuration(timeS)}
               {skill > 0 ? `（部署工程 ${skill} 级）` : ''}。
             </div>
-            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            {gates.length > 0 && <label className="row">
+              安放点
+              <select value={gateId ?? ''} onChange={e => setGateId(e.target.value ? Number(e.target.value) : null)}>
+                <option value="">星球或卫星设施位</option>
+                {gates.map(g => <option key={g.id} value={g.id}>{gateName(g.id)}</option>)}
+              </select>
+            </label>}
+            {!gate && <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               星球
               <select style={{ flex: 1 }} value={planetId ?? ''} onChange={(e) => setPlanetId(Number(e.target.value))}>
                 {!planets.length && <option value="">本星系没有星球</option>}
@@ -142,9 +156,9 @@ export function DeployDialog(props: { item: ItemView; onClose: () => void }) {
                   );
                 })}
               </select>
-            </label>
-            {slots?.blocked && <div style={{ color: 'var(--danger)' }}>{blockedText(slots.blocked)}</div>}
-            <div style={{ maxHeight: 180, overflow: 'auto', border: '1px solid var(--border)', borderRadius: 4 }}>
+            </label>}
+            {!gate && slots?.blocked && <div style={{ color: 'var(--danger)' }}>{blockedText(slots.blocked)}</div>}
+            {!gate && <div style={{ maxHeight: 180, overflow: 'auto', border: '1px solid var(--border)', borderRadius: 4 }}>
               {!slots && <div style={{ padding: 6, color: 'var(--text3)' }}>读取设施位…</div>}
               {opts.map((o) => {
                 const d = planet ? bodyDistance(planet, o.moonIndex, shipPos) : null;
@@ -171,15 +185,15 @@ export function DeployDialog(props: { item: ItemView; onClose: () => void }) {
                   </div>
                 );
               })}
-            </div>
+            </div>}
             <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               名称
               <input style={{ flex: 1 }} maxLength={40} placeholder={t ? structureTypeName(pack, t.key) : ''} value={name} onChange={(e) => setName(e.target.value)} />
             </label>
-            <div className="note">{pick && pickDist != null && pickDist > range ? `离${pick.label}还有 ${formatDistance(pickDist)}，先飞到 ${formatDistance(range)} 内` : ''}</div>
+            <div className="note">{(gate || pick) && pickDist != null && pickDist > range ? `离${gate ? gateName(gate.id) : pick!.label}还有 ${formatDistance(pickDist)}，先飞到 ${formatDistance(range)} 内` : ''}</div>
             <div className="btns">
               <button onClick={props.onClose}>取消</button>
-              <button className="active" disabled={!pick || busy || !t} onClick={() => void deploy()}>
+              <button className="active" disabled={(!gate && !pick) || busy || !t} onClick={() => void deploy()}>
                 {busy ? '部署中…' : '确认部署'}
               </button>
             </div>

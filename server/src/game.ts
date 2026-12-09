@@ -976,6 +976,7 @@ export class GameServer {
         ore: ship.shipType.holds?.ore ? { used: ship.holdUsed.ore, cap: ship.shipType.holds.ore } : null,
         ice: ship.shipType.holds?.ice ? { used: ship.holdUsed.ice ?? 0, cap: ship.shipType.holds.ice } : null,
         gas: ship.shipType.holds?.gas ? { used: ship.holdUsed.gas ?? 0, cap: ship.shipType.holds.gas } : null,
+        fuel: ship.shipType.holds?.fuel ? { used: ship.holdUsed.fuel ?? 0, cap: ship.shipType.holds.fuel } : null,
       },
     };
   }

@@ -25,8 +25,7 @@ export const STRUCTURE_TYPE_KEYS = [
   'beaconTower',
 ] as const;
 export type StructureTypeKey = (typeof STRUCTURE_TYPE_KEYS)[number];
-/** M6 任务 2 开放势力核心、超级船坞（建国），只剩跳跃桥、信标塔是后续版本 */
-export const STRUCTURE_LATER_KEYS: readonly StructureTypeKey[] = ['jumpBridge', 'beaconTower'];
+export const STRUCTURE_LATER_KEYS: readonly StructureTypeKey[] = [];
 
 /** 建筑功能（4.9、工程决定 13） */
 export type StructureFunction =
@@ -106,6 +105,7 @@ export interface StructureView {
   ownerName: string;
   systemId: number;
   planetId: number;
+  gateId?: number;
   /** 卫星序号（PlanetDef.moons 下标）；星球设施位为 null */
   moonIndex: number | null;
   /** 设施位序号（星球 0～2，卫星 0） */
@@ -168,6 +168,7 @@ export interface StructureDeployRequest {
   /** 货舱里的建筑套件物品编号 */
   itemId: number;
   planetId: number;
+  gateId?: number;
   moonIndex: number | null;
   slot: number;
   name?: string;

@@ -40,7 +40,8 @@ describe('M6 建国、攻占、补给与通知配置（任务 2）', () => {
   });
 
   it('faction core and super shipyard open with kits', () => {
-    expect(STRUCTURE_LATER_KEYS).toEqual(['jumpBridge', 'beaconTower']);
+    expect(STRUCTURE_LATER_KEYS).not.toContain('factionCore');
+    expect(STRUCTURE_LATER_KEYS).not.toContain('superShipyard');
     const core = pack.structureTypes.factionCore;
     const yard = pack.structureTypes.superShipyard;
     expect(core.later).toBeUndefined();

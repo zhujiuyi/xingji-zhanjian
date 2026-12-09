@@ -20,28 +20,32 @@ const hours = (s: number) => (s >= 3600 ? `${(s / 3600).toFixed(1)} 小时` : `$
  * 玩家势力“船坞”子页签（M6 任务 8、6 的界面，2026-12-09 补）：势力直属招募（领袖、军务、军需或军团 fleet.build）与配额招募
  * （本军团配额内，钱从本军团主账户出）；进行中的招募作业。消息 ShipyardRecruit 524（不带 typeKey = 查询作业）。
  */
-export function ShipyardPanel() {
+export function ShipyardPanel({ v }: { v: NationView }) {
   const ver = useUi((s) => s.m6Version.nation);
   const militaryVer = useUi((s) => s.dataVersion.military);
   const docked = useUi((s) => s.location?.stationId ?? null);
-  const ships = useMemo(() => recruitableShips(pack), []);
+  const initialShips = useMemo(() => recruitableShips(pack), []);
   const [{ jobs, fleets }, setShipyard] = useState<ShipyardQueryResult>({ jobs: [], fleets: [] });
   const [wh, setWh] = useState<number | null>(null);
-  const [f, setF] = useState({ station: '', typeKey: ships[0] ?? '', count: '1', fleetId: '', quota: false });
+  const [f, setF] = useState({ station: '', typeKey: initialShips[0] ?? '', count: '1', fleetId: '', quota: false });
   const load = () => {
     void act.conn.request(MsgType.ShipyardRecruit, {}).then((r) => r.ok && setShipyard(r.payload as ShipyardQueryResult));
     void act.conn.request(MsgType.NationWarehouse, { action: 'query' }).then((r) => r.ok && setWh((r.payload as NationWarehouseView).stationId));
   };
   useEffect(load, [ver, militaryVer]);
   const station = f.station.trim() ? Number(f.station) : (docked ?? wh);
+  const coreId = v.nation?.core.structureId;
+  const superShipyard = coreId != null && station === playerStationIdOf(coreId) && v.superShipyard?.state === 'online';
+  const ships = useMemo(() => recruitableShips(pack, superShipyard), [superShipyard]);
+  const typeKey = ships.includes(f.typeKey) ? f.typeKey : ships[0] ?? '';
   const options = fleets.filter((fleet) => fleet.stationId === station && fleet.quota === f.quota);
   const selected = options.find((fleet) => String(fleet.id) === f.fleetId);
   const targetUnavailable = f.fleetId !== '' && !selected;
-  const est = recruitEstimate(pack, f.typeKey, Math.floor(Number(f.count)));
+  const est = recruitEstimate(pack, typeKey, Math.floor(Number(f.count)));
   const now = Date.now();
   const recruit = async () => {
     if (station == null || !Number.isSafeInteger(station) || targetUnavailable) return;
-    const p = { stationId: station, typeKey: f.typeKey, count: Math.floor(Number(f.count)), fleetId: selected?.id, ...(f.quota ? { quota: true } : {}) };
+    const p = { stationId: station, typeKey, count: Math.floor(Number(f.count)), fleetId: selected?.id, ...(f.quota ? { quota: true } : {}) };
     if ((await act.req(MsgType.ShipyardRecruit, p)).ok) useUi.getState().toast('已下船坞招募', 'info');
     load();
   };
@@ -49,11 +53,11 @@ export function ShipyardPanel() {
     <div>
       <div className="dim">
         在势力核心或本势力军团带船坞的玩家空间站（所在星球归本势力控制）招募 NPC 舰船：船体成品先从该站势力仓库取、不够再从你在该站的机库取；
-        另付招募费（船体基准价 × {Math.round(pack.nation.recruit.feeRate * 100)}%）和 NPC 装配包（× 80%），用时 = 制造时间 × {pack.nation.recruit.timeRatio}。旗舰级暂不开放。
+        另付招募费（船体基准价 × {Math.round(pack.nation.recruit.feeRate * 100)}%）和 NPC 装配包（× 80%），用时 = 制造时间 × {pack.nation.recruit.timeRatio}。旗舰级招募需要势力核心上的超级船坞处于运行状态。
       </div>
       <div className="row">
         空间站编号 <input className="num" value={f.station} placeholder={station != null ? String(station) : ''} onChange={(e) => setF({ ...f, station: e.target.value, fleetId: '' })} />
-        <select value={f.typeKey} onChange={(e) => setF({ ...f, typeKey: e.target.value })}>
+        <select value={typeKey} onChange={(e) => setF({ ...f, typeKey: e.target.value })}>
           {ships.map((k) => (
             <option key={k} value={k}>
               {nameOf(k)}

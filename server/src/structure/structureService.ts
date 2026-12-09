@@ -126,6 +126,7 @@ export interface StructureDeployCtx {
   corpId: number;
   typeKey: string;
   planetId: number;
+  gateId?: number;
   systemId: number;
   regionId: number;
   now: number;
@@ -236,6 +237,11 @@ export class StructureService {
     return add(body.pos, { x: Math.cos(a) * r, y: 0, z: Math.sin(a) * r });
   }
 
+  private positionOf(r: R.StructureRow): Vec3 {
+    const gate = r.gate_id == null ? undefined : this.game.map.gates[r.gate_id];
+    return gate ? add(gate.pos, { x: 0, y: 8_000, z: 0 }) : this.slotPos(r.planet_id, r.moon_index, r.slot);
+  }
+
   private radiusOf(t: StructureTypeDef): number {
     return isStationType(t) ? STATION_RADIUS[t.size] : SMALL_RADIUS;
   }
@@ -249,7 +255,7 @@ export class StructureService {
     if (!t) return null;
     const radius = this.radiusOf(t);
     const turrets: ('heavy' | 'aa')[] = t.turret ? [t.turret] : [...Array(t.turretSlots.heavy).fill('heavy'), ...Array(t.turretSlots.aa).fill('aa')];
-    const factionName = FACTION_NAME[r.corp_faction as FactionKey] ?? '';
+    const factionName = FACTION_NAME[r.corp_faction as FactionKey] ?? FACTION_NAME.xuanqiong;
     return {
       id: structureEntityIdOf(r.id),
       kind: 'structure',
@@ -257,7 +263,7 @@ export class StructureService {
       typeKey: t.key,
       radius,
       visual: t.model ? `${t.model}_${factionName}` : t.key,
-      pos: this.slotPos(r.planet_id, r.moon_index, r.slot),
+      pos: this.positionOf(r),
       vel: { x: 0, y: 0, z: 0 },
       structureId: r.id,
       ownerCorpId: r.owner_corp_id,
@@ -431,6 +437,7 @@ export class StructureService {
       ownerName: r.corp_name,
       systemId: r.system_id,
       planetId: r.planet_id,
+      ...(r.gate_id != null ? { gateId: r.gate_id } : {}),
       moonIndex: r.moon_index,
       slot: r.slot,
       state: r.state,
@@ -478,7 +485,7 @@ export class StructureService {
   /** 舰船离建筑外壳的距离 */
   private distanceTo(pos: Vec3, r: R.StructureRow): number {
     const t = this.typeOf(r.type_key);
-    return Math.max(0, dist(pos, this.slotPos(r.planet_id, r.moon_index, r.slot)) - (t ? this.radiusOf(t) : 0));
+    return Math.max(0, dist(pos, this.positionOf(r)) - (t ? this.radiusOf(t) : 0));
   }
 
   private async ownRow(q: Queryable, charId: number, structureId: number, need: 'manage' | 'fuel' | null): Promise<{ row: R.StructureRow; perms: StructurePerms }> {
@@ -569,6 +576,11 @@ export class StructureService {
     if (!p || !isInt(p.itemId) || !isInt(p.planetId) || !isInt(p.slot) || !(p.moonIndex == null || isInt(p.moonIndex))) return { code: 'INVALID_INPUT' };
     const planet = this.game.map.planets[p.planetId];
     if (!planet) return { code: 'INVALID_INPUT', params: { field: 'planetId' } };
+    const sysDef = this.game.map.systems[planet.systemId];
+    const gate = isInt(p.gateId) ? this.game.map.gates[p.gateId] : undefined;
+    if (p.gateId != null && (!gate || gate.systemId !== planet.systemId || sysDef.capitalPlanetId !== planet.id || p.moonIndex != null)) {
+      return { code: 'INVALID_INPUT', params: { field: 'gateId' } };
+    }
     const r = await this.op(charId, async (q, _fx, now) => {
       const [it] = await lockItems(q, [p.itemId]);
       if (!it || it.owner_type !== 'character' || Number(it.owner_id) !== charId) bail('NO_PERMISSION');
@@ -579,12 +591,13 @@ export class StructureService {
       if (!t) bail('INVALID_INPUT', { reason: 'notKit' });
       if (t!.later) bail('INVALID_INPUT', { reason: 'later' });
       const moon = p.moonIndex ?? null;
-      const placement = moon == null ? 'planet' : 'moon';
+      const placement = gate ? 'gate' : moon == null ? 'planet' : 'moon';
       if (moon != null && !planet.moons[moon]) bail('INVALID_INPUT', { field: 'moonIndex' });
       if (!t!.placements.includes(placement)) bail('INVALID_INPUT', { reason: 'placement' });
-      if (p.slot < 0 || p.slot >= slotCountOf(moon != null, this.k)) bail('INVALID_INPUT', { field: 'slot' });
-      const sysDef = this.game.map.systems[planet.systemId];
-      if (sysDef.band === 'high') bail('INVALID_INPUT', { reason: 'highSec' });
+      if (gate && t!.key !== 'beaconTower') bail('INVALID_INPUT', { reason: 'placement' });
+      if (!gate && (p.slot < 0 || p.slot >= slotCountOf(moon != null, this.k))) bail('INVALID_INPUT', { field: 'slot' });
+      const activeBand = t!.key === 'beaconTower' || t!.key === 'jumpBridge' ? controlOf(this.game).securityInfo(sysDef.id).band : sysDef.band;
+      if (activeBand === 'high') bail('INVALID_INPUT', { reason: 'highSec' });
       const perms = await structurePermsOf(q, charId);
       if (!perms) bail('INVALID_INPUT', { reason: 'noCorp' });
       if (!perms!.manage) bail('NO_PERMISSION', { permission: 'structure.manage' });
@@ -592,15 +605,17 @@ export class StructureService {
       if ((await corpById(q, perms!.corpId))?.disband_at != null) bail('INVALID_INPUT', { reason: 'corpDisbanding' });
       // M6 任务 5：按类型登记的部署挂接（势力核心的建国条件）可以接管安放星球的归属检查
       const hook = this.deployHooks.get(t!.key);
-      const hookCtx: StructureDeployCtx = { charId, corpId: perms!.corpId, typeKey: t!.key, planetId: planet.id, systemId: sysDef.id, regionId: sysDef.regionId, now };
+      const hookCtx: StructureDeployCtx = { charId, corpId: perms!.corpId, typeKey: t!.key, planetId: planet.id, gateId: gate?.id, systemId: sysDef.id, regionId: sysDef.regionId, now };
       if (!(hook && (await hook.check(q, hookCtx)))) {
         if (!(await this.buildsOn(q, planet.id, perms!.corpId))) bail('NO_PERMISSION', { reason: 'notOwnFief' });
       }
       if (Number(ship.system_id) !== planet.systemId) bail('OUT_OF_RANGE', { reason: 'otherSystem' });
-      const body = moon == null ? { pos: planet.pos, radius: planet.radius } : planet.moons[moon];
+      const body = gate ? { pos: gate.pos, radius: 0 } : moon == null ? { pos: planet.pos, radius: planet.radius } : planet.moons[moon];
       const d = Math.max(0, dist(pos, body.pos) - body.radius);
       if (d > this.k.rangeM) bail('OUT_OF_RANGE', { distance: Math.round(d), required: this.k.rangeM });
-      if (await R.slotTaken(q, planet.id, moon, p.slot)) bail('ALREADY_TAKEN', { reason: 'slot' });
+      // 星门沿用首府星球的建筑记录，以静态星门编号区分太空中的系泊点。
+      const slot = gate?.id ?? p.slot;
+      if (await R.slotTaken(q, planet.id, moon, slot)) bail('ALREADY_TAKEN', { reason: 'slot' });
       const skill = await skillsOf(this.game).levelOf(charId, this.k.deploySkill, q);
       const timeS = structureDeployTimeS(t!, this.k, skill);
       let miningOre: string | null = null;
@@ -612,7 +627,7 @@ export class StructureService {
         systemId: planet.systemId,
         planetId: planet.id,
         moonIndex: moon,
-        slot: p.slot,
+        slot,
         deployEndsAt: now + timeS * 1000,
         hp: this.hpMaxOf(t!, 'deploying'),
         settings: defaultSettings(name),
@@ -620,6 +635,7 @@ export class StructureService {
         deployedBy: charId,
         at: now,
       });
+      if (gate) await R.anchorAtGate(q, row.id, gate.id);
       // 套件进建筑（部署期间被毁则损失）
       await this.game.assets.takeFrom(q, it!, 1, 'STRUCTURE', locKey('structure', row.id), { type: 'structure', id: row.id });
       if (hook?.deployed) await hook.deployed(q, { ...hookCtx, structureId: row.id });

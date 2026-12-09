@@ -12,6 +12,7 @@ import type {
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { AssetError, bail } from '../asset/assetService';
+import type { StrategicMarch } from '../capital/march';
 import { Effects } from '../contract/common';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
@@ -55,6 +56,7 @@ export interface StrategicHooks {
   battles(): { battleId: number; systemId: number; mode: BattleMode }[];
   /** 在途商船队的所属势力。 */
   convoyFactions?(q: Queryable, fleetIds: number[]): Promise<Map<number, FactionKey>>;
+  capital?: StrategicMarch;
   /** 监听站视野（M5 任务 13）：本军团运行中的监听站覆盖的星系和规模误差（±20% 记 0.2） */
   listening(charId: number): Promise<{ systemIds: number[]; sizeError: number }>;
   /** M6 任务 7：校验围攻指令（星球存在、可以攻打），返回补全了 planetId、systemId 的指令；没有挂接时围攻仍是“后续版本” */
@@ -210,7 +212,8 @@ export class StrategicService {
           await updateFleet(q, f.id, { orders }, now);
         } else {
           // 行军中改令：先走完当前这一跳，到达后按新指令走；没在行军时立即出发
-          const patch = await this.plan(q, { ...f, orders }, now, f.status === 'marching');
+          const rendezvous = f.status === 'marching' ? await this.hooks.capital?.redirect(q, f, now) : null;
+          const patch = rendezvous ?? await this.plan(q, { ...f, orders }, now, f.status === 'marching', true);
           await updateFleet(q, f.id, { ...patch, orders: patch.orders ?? orders }, now);
         }
         fx.push(f.owner_id, 'military');
@@ -227,7 +230,8 @@ export class StrategicService {
     return this.op(charId, async (q, fx, now) => {
       for (const id of fleetIds) {
         const f = await this.commandable(q, charId, id);
-        await updateFleet(q, f.id, { orders: [] }, now);
+        const rendezvous = f.status === 'marching' ? await this.hooks.capital?.redirect(q, f, now) : null;
+        await updateFleet(q, f.id, { ...rendezvous, orders: [] }, now);
         fx.push(f.owner_id, 'military');
         fx.after(() => void this.game.events.emit('fleetChanged', { ownerId: f.owner_id, fleetId: f.id }));
       }
@@ -243,11 +247,19 @@ export class StrategicService {
       const f = await this.commandable(q, charId, fleetId, o.kind);
       const target = await this.targetOf(q, f, o);
       if (target == null) bail('INVALID_INPUT', { reason: 'noRoute' });
+      const now = this.game.now();
+      const start = f.status === 'marching' && f.next_arrive_at != null ? f.next_arrive_at : now;
+      const route = await this.hooks.capital?.route(q, f, this.fromOf(f), target!.systemId, o, start);
+      if (route?.kind === 'blocked') bail('INVALID_INPUT', { reason: 'jumpRouteUnavailable' });
+      if (route?.kind === 'march') {
+        const legs = route.view.gates.length ? route.view.gates : route.view.capitals;
+        const path = [this.fromOf(f), ...legs.map(l => l.to)];
+        if (f.status === 'marching') path.unshift(f.system_id);
+        return { path, hops: path.length - 1, hopMs: legs[0].arriveAt - legs[0].departAt, eta: route.view.eta, march: route.view };
+      }
       const path = strategicRoute(this.game.map, this.fromOf(f), target!.systemId, o.route);
       if (!path) bail('INVALID_INPUT', { reason: 'noRoute' });
       const hopMs = this.hopMs(await squadronsOf(q, [f.id]));
-      const now = this.game.now();
-      const start = f.status === 'marching' && f.next_arrive_at != null ? f.next_arrive_at : now;
       const extra = f.status === 'marching' ? 1 : 0;
       const hops = path!.length - 1;
       return { path: f.status === 'marching' ? [f.system_id, ...path!] : path!, hops: hops + extra, hopMs, eta: etaOf(start, hops, hopMs, o.arriveAt).finalArrive };
@@ -314,7 +326,7 @@ export class StrategicService {
    * 按队首指令安排行军：已在目标就完成（出队或作为常驻指令留下）并看下一条；否则出发走第一跳。
    * keepHop 为真时（行军中改令）不打断当前这一跳，只换掉后面的计划。返回要写回的字段。
    */
-  private async plan(q: Queryable, f: FleetRow, now: number, keepHop = false): Promise<FleetPatch> {
+  private async plan(q: Queryable, f: FleetRow, now: number, keepHop = false, requireRoute = false): Promise<FleetPatch> {
     let orders = [...f.orders];
     const here = keepHop && f.next_system_id != null ? f.next_system_id : f.system_id;
     for (let guard = 0; guard < 20 && orders.length; guard++) {
@@ -342,12 +354,19 @@ export class StrategicService {
         continue;
       }
       if (keepHop) return { orders };
+      if (o.kind === 'retreat' && o.stationId == null && target.stationId != null) orders[0] = { ...o, stationId: target.stationId };
+      const capital = this.hooks.capital;
+      const route = await capital?.route(q, f, here, target.systemId, o, now);
+      if (route?.kind === 'march') return { orders, ...await capital!.start(q, f, route, now) };
+      if (route?.kind === 'blocked') {
+        if (requireRoute) bail('INVALID_INPUT', { reason: 'jumpRouteUnavailable' });
+        return { orders, status: f.station_id != null ? 'docked' : 'garrison', next_system_id: null, next_arrive_at: null };
+      }
       const path = strategicRoute(this.game.map, here, target.systemId, o.route);
       if (!path || path.length < 2) {
         orders = orders.slice(1);
         continue;
       }
-      if (o.kind === 'retreat' && o.stationId == null && target.stationId != null) orders[0] = { ...o, stationId: target.stationId };
       const hopMs = this.hopMs(await squadronsOf(q, [f.id]));
       const { firstArrive } = etaOf(now, path.length - 1, hopMs, o.arriveAt);
       return { orders, status: 'marching', station_id: null, next_system_id: path[1], next_arrive_at: firstArrive };
@@ -372,12 +391,14 @@ export class StrategicService {
   async advance(): Promise<number> {
     const now = this.game.now();
     let hops = 0;
+    await this.hooks.capital?.advanceDue(now);
     if (this.polity.enabled) await this.polity.refresh(await allFleets(this.game.db));
     for (const f0 of await fleetsArriving(this.game.db, now)) {
       const arrivals: number[] = [];
       const r = await this.op(f0.owner_id, async (q, fx) => {
         let f = await fleetById(q, f0.id, true);
         for (let i = 0; f && f.status === 'marching' && f.next_arrive_at != null && f.next_arrive_at <= now && i < MAX_CATCHUP_HOPS; i++) {
+          if (await this.hooks.capital?.pending(q, f.id)) break;
           const at = f.next_arrive_at;
           const arrived: FleetRow = { ...f, system_id: f.next_system_id!, next_system_id: null, next_arrive_at: null };
           arrivals.push(arrived.system_id);

@@ -1,8 +1,9 @@
 import type { LayerHp } from '../formulas/combat';
 
-export const SHIP_HOLD_LOCATIONS = ['cargo', 'oreHold', 'iceHold', 'gasHold'] as const;
+export const SHIP_HOLD_LOCATIONS = ['cargo', 'oreHold', 'iceHold', 'gasHold', 'fuelHold'] as const;
 export type ShipHoldLocation = typeof SHIP_HOLD_LOCATIONS[number];
-export const HOLD_RESOURCE = { oreHold: 'ore', iceHold: 'ice', gasHold: 'gas' } as const;
+export const HOLD_RESOURCE = { oreHold: 'ore', iceHold: 'ice', gasHold: 'gas', fuelHold: 'fuel' } as const;
+export type HoldResource = typeof HOLD_RESOURCE[keyof typeof HOLD_RESOURCE];
 
 /** 资产容器：空间站个人机库或舰船舱位。 */
 export type LocationRef =

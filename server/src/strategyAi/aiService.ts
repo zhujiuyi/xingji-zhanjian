@@ -271,9 +271,10 @@ export class StrategyAiService {
     const fleets = (await R.npcFleets(q, this.ownerIdOf(f))).filter((x) => (x.status === 'docked' || x.status === 'garrison')
       && x.ships > 0 && x.orders[0]?.kind !== 'siege' && !excluded.has(x.id) && !/近卫|据点|讨伐/.test(x.name));
     const merchants = await strategicOf(this.game).hooks.convoyFactions?.(q, fleets.map((x) => x.id));
+    const scouts = await strategicOf(this.game).hooks.capital?.scoutsOf(q, fleets.map(x => x.id));
     const d = strategicDistances(this.map, systemId);
     return fleets
-      .filter((x) => d.has(x.system_id) && !merchants?.has(x.id))
+      .filter((x) => d.has(x.system_id) && !merchants?.has(x.id) && !scouts?.has(x.id))
       .sort((a, b) => (d.get(a.system_id) ?? 1e9) - (d.get(b.system_id) ?? 1e9) || a.id - b.id)
       .slice(0, n)
       .map((x) => x.id);

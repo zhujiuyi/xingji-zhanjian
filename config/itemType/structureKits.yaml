@@ -15,3 +15,5 @@
 # M6 任务 2：开放势力核心、超级船坞（建国，《经济与产业设计》4.9），各追加一个套件；中文名在 config/names/m6-structures.yaml
 - { key: kit_faction_core, category: structureKit, structureType: factionCore, icon: 势力核心_玄穹 }
 - { key: kit_super_shipyard, category: structureKit, structureType: superShipyard, icon: 超级船坞_玄穹 }
+- { key: kit_jump_bridge, category: structureKit, structureType: jumpBridge, icon: 跳跃桥_玄穹 }
+- { key: kit_beacon_tower, category: structureKit, structureType: beaconTower, icon: 信标塔_玄穹 }

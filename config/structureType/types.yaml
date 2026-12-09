@@ -142,7 +142,7 @@
   kitItem: kit_super_shipyard
   model: 超级船坞
 
-# 跳跃桥（每端）：低安或无安、本组织控制的星系，每星系 1 座（要跳跃引擎，M6）
+# 跳跃桥（每端）：低安或无安、本组织控制的星系，每星系 1 座
 - key: jumpBridge
   size: M
   targetPrice: 200000000
@@ -155,7 +155,6 @@
   functions: [jumpBridge]
   officeLimit: 0
   kitItem: kit_jump_bridge
-  later: true
   model: 跳跃桥
 
 - key: beaconTower
@@ -170,5 +169,4 @@
   functions: [beacon]
   officeLimit: 0
   kitItem: kit_beacon_tower
-  later: true
   model: 信标塔

@@ -1,4 +1,5 @@
 import { ERROR_TEXT } from '@xj/shared/protocol/errors';
+import { loadConfigPack } from '@xj/shared/config/pack';
 import {
   MsgType,
   type Attitude,
@@ -18,6 +19,7 @@ import {
 } from '@xj/shared/protocol/messages';
 import type { Vec3 } from '@xj/shared/math/vec3';
 import { Connection, type Reply } from '../net/connection';
+import { useJumpMap } from '../map/capital/state';
 import { useUi, type RouteStateUi } from '../state/store';
 import { world } from '../state/world';
 import { HOLD_LABELS, labelForHold } from '../ui/inventory/holdLabels';
@@ -52,6 +54,18 @@ export function showError(r: Reply, type?: MsgType): void {
   if (p.reason === 'criminalDock') text = '罪犯标记期间无法驾驶舰船停靠';
   if (p.reason === 'criminalGate') text = '高安罪犯标记期间无法驾驶舰船跳门';
   if (p.reason === 'wantedNewbie') text = '通缉角色无法进入新手星系';
+  if (p.reason === 'capitalGate') text = '旗舰级舰船须使用跳跃引擎或跳跃桥';
+  if (p.reason === 'beaconDeployed') text = '跳跃信标展开期间舰船固定在原位';
+  if (p.reason === 'chooseJumpBeacon') text = '请在星图的跳跃航行面板中选择跳跃信标';
+  if (p.reason === 'jumpRouteUnavailable') text = '当前信标无法组成旗舰行军路线';
+  if (p.reason === 'jumpSystemControl') text = '需要控制星系的首府星球';
+  if (p.reason === 'jumpBridgeSystem') text = '每个星系只能部署一座跳跃桥';
+  if (p.reason === 'bridgeUnavailable') text = '桥端需要保持在线、获准使用且有氘晶';
+  if (p.reason === 'needsSuperShipyard') text = '旗舰招募需要运行中的超级船坞';
+  if (p.reason === 'jumpFuel') text = `氘晶不足，需要 ${p.need}，现有 ${p.have}`;
+  if (r.code === 'OUT_OF_RANGE' && (type === MsgType.JumpDrive || type === MsgType.JumpBridgePair) && p.distance != null) {
+    text = `星系相距 ${Number(p.distance).toFixed(2)} 光年，最大距离 ${p.required} 光年`;
+  }
   if (p.reason === 'resourceReserved') text = '领主已保留该资源点，你没有开采权限';
   if (p.reason === 'resourceLord') text = '只有当前持有封地的军团团长可以管理开采权限';
   if (p.reason === 'resourceNeedsScan') text = '请先扫描定位资源点';
@@ -113,6 +127,12 @@ export function toggleModule(slot: number): void {
   const st = useUi.getState().shipState;
   const m = st?.modules.find((x) => x.slot === slot);
   if (!m) return;
+  if (loadConfigPack().modules[m.key]?.family === 'jumpDrive') {
+    const ui = useUi.getState();
+    useJumpMap.getState().openPanel();
+    ui.set({ windows: { ...ui.windows, map: 'nav' } });
+    return;
+  }
   if (m.active && !m.stopping) void req(MsgType.ModuleDeactivate, { slot });
   else void req(MsgType.ModuleActivate, { slot });
 }

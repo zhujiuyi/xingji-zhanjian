@@ -41,6 +41,7 @@ import { register as registerWreck } from './wreck/index';
 import { register as registerNpcTrade } from './npcTrade/index';
 import { register as registerInsurance } from './insurance/index';
 import { register as registerClones } from './clones/index';
+import { registerCapital } from './capital/index';
 import type { FoundingKind, NationChange, PolityKey } from '@xj/shared/nation/types';
 import type { DiplomacyState, WarEndKind, WarPartyKey, WarScoreReason } from '@xj/shared/war/types';
 import type { CaptureState, ControlChangeReason, ControlLevel } from '@xj/shared/siege/types';
@@ -230,6 +231,7 @@ export function registerPveContent(game: GameServer): void {
   registerRaid(game);
   registerWreck(game);
   registerNpcTrade(game);
+  registerCapital(game);
 }
 
 /**

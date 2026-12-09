@@ -11,6 +11,7 @@ export interface StructureRow {
   owner_corp_id: number;
   system_id: number;
   planet_id: number;
+  gate_id?: number | null;
   moon_index: number | null;
   slot: number;
   state: StructureState;
@@ -49,6 +50,7 @@ function norm<T extends StructureRow>(r: T): T {
     owner_corp_id: Number(r.owner_corp_id),
     system_id: Number(r.system_id),
     planet_id: Number(r.planet_id),
+    gate_id: numOrNull(r.gate_id),
     moon_index: numOrNull(r.moon_index),
     slot: Number(r.slot),
     deploy_ends_at: numOrNull(r.deploy_ends_at),
@@ -99,6 +101,10 @@ export async function rowsOnPlanet(q: Queryable, planetId: number): Promise<Stru
 export async function slotTaken(q: Queryable, planetId: number, moonIndex: number | null, slot: number): Promise<boolean> {
   const [r] = await q.query(`select 1 from structure where planet_id = $1 and coalesce(moon_index, -1) = $2 and slot = $3`, [planetId, moonIndex ?? -1, slot]);
   return !!r;
+}
+
+export async function anchorAtGate(q: Queryable, structureId: number, gateId: number): Promise<void> {
+  await q.query('update structure set gate_id = $2 where id = $1', [structureId, gateId]);
 }
 
 export interface NewStructure {

@@ -54,9 +54,10 @@ const BLUEPRINT_VOLUME = 0.01;
 
 const SIZES: readonly StructureSize[] = ['S', 'M', 'L'];
 const PLACEMENTS: readonly StructurePlacement[] = ['planet', 'moon', 'gate'];
-/** M5 实现的功能（M6 任务 2 追加 factionCore、superShipyard）；jumpBridge、beacon 只出现在 later 建筑上 */
-const M5_FUNCTIONS: readonly StructureFunction[] = ['dock', 'repair', 'clone', 'office', 'market', 'engineering', 'refinery', 'shipyard', 'turret', 'listening', 'mining', 'factionCore', 'superShipyard'];
-const LATER_FUNCTIONS: readonly StructureFunction[] = ['jumpBridge', 'beacon'];
+const FUNCTIONS: readonly StructureFunction[] = [
+  'dock', 'repair', 'clone', 'office', 'market', 'engineering', 'refinery', 'shipyard',
+  'turret', 'listening', 'mining', 'factionCore', 'superShipyard', 'jumpBridge', 'beacon',
+];
 
 // ———————————————— 原始配置 ————————————————
 
@@ -222,8 +223,7 @@ function checkType(row: StructureTypeRow, k: StructureConstants): StructureTypeD
   if (!Array.isArray(row.functions) || row.functions.length === 0) throw new ConfigError(f, key, 'functions 不能为空');
   const later = row.later === true;
   for (const fn of row.functions) {
-    if (!M5_FUNCTIONS.includes(fn) && !LATER_FUNCTIONS.includes(fn)) throw new ConfigError(f, key, `未知的功能 ${fn}`);
-    if (!later && LATER_FUNCTIONS.includes(fn)) throw new ConfigError(f, key, `功能 ${fn} 属于后续版本，建筑必须标 later`);
+    if (!FUNCTIONS.includes(fn)) throw new ConfigError(f, key, `未知的功能 ${fn}`);
   }
   // 超级船坞（M6）是势力核心的附加设施，没有自己的设施位
   const addOn = row.functions.includes('superShipyard');

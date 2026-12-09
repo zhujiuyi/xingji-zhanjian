@@ -131,3 +131,21 @@
   requiredSkills:
     - skill: structure_construction
       level: 1
+
+- key: kit_jump_bridge
+  product: kit_jump_bridge
+  inputs: { prefab_module: 15000, fortification_component: 6100, energy_core: 6100, alloy_component: 45000 }
+  outputQuantity: 1
+  timeS: 259200
+  requiredSkills:
+    - skill: structure_construction
+      level: 1
+
+- key: kit_beacon_tower
+  product: kit_beacon_tower
+  inputs: { prefab_module: 380, fortification_component: 150, energy_core: 150, alloy_component: 1100 }
+  outputQuantity: 1
+  timeS: 86400
+  requiredSkills:
+    - skill: structure_construction
+      level: 1

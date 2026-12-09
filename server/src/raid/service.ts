@@ -6,6 +6,7 @@ import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { SystemLayout } from '@xj/shared/world/systemLayout';
 import { AssetError, bail } from '../asset/assetService';
+import { beaconDeploying, jumpInProgress } from '../capital/flight';
 import type { Queryable } from '../db/db';
 import { shipById, updateShip } from '../db/repos/shipRepo';
 import type { ItemRow, ShipRow } from '../db/rows';
@@ -128,6 +129,7 @@ export class RaidService {
     const live = session?.shipId == null ? null : this.game.universe.locate(session.shipId);
     if (!live || session?.dockedStationId != null) return bail('MUST_BE_IN_SPACE');
     const { ship, sys } = live;
+    if (beaconDeploying(ship) || jumpInProgress(ship)) return bail('ON_COOLDOWN', { reason: 'beaconDeployed' });
     if (ship.warp || ship.transit || ship.state === 'warpPrep' || ship.combatTimerUntil > sys.time
       || (ship.scrambled && ship.scrambled.points > 0 && ship.scrambled.until > sys.time)) return bail('COMBAT_TIMER');
     return live;

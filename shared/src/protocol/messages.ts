@@ -286,6 +286,14 @@ export enum MsgType {
   SecurityQuery = 660,
   SecuritySafetySet = 661,
   SecurityUpdate = 662,
+  // 旗舰航行与跳跃建筑（M7c，670～679；负载见 capital/types）
+  JumpQuery = 670,
+  JumpBeaconDeploy = 671,
+  JumpDrive = 672,
+  JumpBridgeCross = 673,
+  JumpStructureSettings = 674,
+  JumpBridgePair = 675,
+  JumpBridgeFuel = 676,
   // 游戏内聊天与邮件（M7c，负载见 social/chat、social/mail）
   ChatSend = 700,
   ChatJoin = 701,
@@ -465,6 +473,7 @@ export interface ShipStatePayload {
     ore: { used: number; cap: number } | null;
     ice?: { used: number; cap: number } | null;
     gas?: { used: number; cap: number } | null;
+    fuel?: { used: number; cap: number } | null;
   };
 }
 
