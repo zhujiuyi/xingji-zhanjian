@@ -8,3 +8,16 @@
 .sk .dim { color: var(--text3); font-size: 12px; }
 .sk-bar { height: 3px; background: rgba(230, 234, 240, 0.08); margin-top: 3px; }
 .sk-bar > div { height: 100%; background: var(--ok); }
+/* 页签：技能与训练、植入体、训练点流水 */
+.sk-root { display: flex; flex-direction: column; height: 100%; }
+.sk-root > .sk { flex: 1; min-height: 0; height: auto; }
+.sk-pages { flex: none; border-bottom: 1px solid var(--border); }
+.sk-pad { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px; font-size: 13px; }
+.sk-pad h4 { margin: 10px 0 4px; font-size: 13px; color: var(--text2); font-weight: normal; }
+.sk-pad .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; flex-wrap: wrap; }
+.sk-pad .dim { color: var(--text3); font-size: 12px; }
+.sk-pad .num { text-align: right; }
+.sk-item { display: inline-flex; align-items: center; gap: 6px; }
+.sk-plus { color: var(--ok); }
+.sk-minus { color: var(--warn); }
+.sk-confirm { margin-top: 8px; padding: 8px; border: 1px solid var(--accent); border-radius: 4px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

@@ -955,8 +955,8 @@ export interface TutorialStepDef {
   trainingPoints: number;
   /** 游戏币奖励（F02） */
   coins?: number;
-  /** 物品奖励（bound = 绑定，不能交易） */
-  items?: { typeKey: string; quantity: number; bound?: boolean }[];
+  /** 物品奖励（bound = 绑定，不能交易；runs = 蓝图拷贝次数，只用于蓝图，不写 = 原件） */
+  items?: { typeKey: string; quantity: number; bound?: boolean; runs?: number }[];
   /** 完成后升到的爵位级（第 22 步升公民 1） */
   rankUp?: number;
   /** 完成条件的参数（采集 1,000 m³、击毁 3 个靶机等） */
@@ -1244,8 +1244,10 @@ export interface StructureConstants {
     refineBaseLarge: number;
     engineering: { timeReduction: number; materialReduction: number };
     engineeringLarge: { timeReduction: number; materialReduction: number };
-    /** 业主费上限：工程中心 10%、精炼厂 5% */
-    ownerFeeMax: { engineering: number; refinery: number };
+    /** 业主费上限：工程中心 10%、精炼厂 5%；市场交易附加税 5%、挂单附加费 3%（归业主） */
+    ownerFeeMax: { engineering: number; refinery: number; marketTax: number; brokerFee: number };
+    /** 市场系统回收：交易税 0.01（S01）、挂单费 0.005（S02） */
+    market: { salesTax: number; brokerFee: number };
     /** 系统回收（0.005，S03） */
     systemFee: number;
   };

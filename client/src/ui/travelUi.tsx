@@ -25,7 +25,9 @@ export function SystemInfoBar() {
   const fps = useUi((s) => s.fps);
   const frameMs = useUi((s) => s.frameMs);
   const [hover, setHover] = useState<string | null>(null);
-  if (!loc) return null;
+  // 地图打开时不显示：地图左上角有自己的层级路径和搜索框，右侧面板有星系信息（M1 遗留：两者重叠）
+  const mapOpen = useUi((s) => !!s.windows.map);
+  if (!loc || mapOpen) return null;
   // 最近空间站距离
   const me = world.me();
   let nearest = Infinity;

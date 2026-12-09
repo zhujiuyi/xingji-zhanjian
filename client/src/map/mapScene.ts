@@ -351,12 +351,12 @@ export class MapScene {
     const terr = useTerritoryMap.getState();
     // 战略地图和“封地领主”数据层：外圈按封地持有方着色（M5 任务 18）
     const byHolder = mode === 'strategic' || ms.layer === 'territory';
-    const key = `${mode}|${ms.layer}|${ms.assetsVersion}|${byHolder ? terr.version : 0}|${mode === 'strategic' ? terr.control.size : 0}`;
+    const key = `${mode}|${ms.layer}|${ms.assetsVersion}|${ms.layerVersion}|${byHolder ? terr.version : 0}|${mode === 'strategic' ? terr.control.size : 0}`;
     if (key === this.colorKey) return;
     this.colorKey = key;
     for (let i = 0; i < this.systems.length; i++) {
       const s = this.systems[i];
-      const ring = byHolder ? territoryColor(systemLord(terr.lookup, this.map, s)) : ringColor(this.map, s, mode, ms.layer, ms.assets.get(s.id) ?? 0);
+      const ring = byHolder ? territoryColor(systemLord(terr.lookup, this.map, s)) : ringColor(this.map, s, mode, ms.layer, ms.assets.get(s.id) ?? 0, { v: ms.layerValues.get(s.id), max: ms.layerMax });
       this.rings.setColorAt(i, tmpC.set(ring));
       const r = this.regionById.get(s.regionId);
       // 战略模式：色块按领土控制层的控制者（M6 任务 14；没加载时按开服归属）

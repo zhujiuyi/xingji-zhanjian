@@ -82,6 +82,20 @@ describe('route', () => {
     expect(found).toBe(true);
   });
 
+  it('safest route uses current controller band', () => {
+    // 砺锋 → 玄京 的最短高安路线中间星系被别的势力占了（当前档位变低安），带 bandOf 时绕开或照走，档位以 bandOf 为准
+    const base = planRoute(map, lifeng.id, capital.id, { preference: 'avoidLowsec' })!;
+    const mid = base.slice(1, -1);
+    expect(mid.length).toBeGreaterThan(0);
+    const lost = new Set(mid);
+    const bandOf = (id: number) => (lost.has(id) ? 'low' : map.systems[id].band);
+    const r = planRoute(map, lifeng.id, capital.id, { preference: 'avoidLowsec', bandOf });
+    if (r) expect(r.slice(1, -1).some((id) => lost.has(id))).toBe(false);
+    // 反过来：静态低安的星系当前是高安，avoidLowsec 可以走
+    const deep = Object.values(map.systems).find((s) => s.band === 'null')!;
+    expect(planRoute(map, lifeng.id, deep.id, { preference: 'avoidLowsec', bandOf: () => 'high' })).not.toBeNull();
+  });
+
   it('avoidLowsec returns null when impossible', () => {
     const deep = Object.values(map.systems).find((s) => s.band === 'null')!;
     expect(planRoute(map, lifeng.id, deep.id, { preference: 'avoidLowsec' })).toBeNull();

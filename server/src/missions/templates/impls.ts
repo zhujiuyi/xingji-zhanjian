@@ -155,9 +155,12 @@ async function consumeAt(game: GameServer, q: Queryable, t: TaskRow, typeKey: st
 
 TEMPLATE_IMPLS.harvest = {
   create(ctx) {
+    // 故事线指定了物品和方量（params.typeKey、quantityM3）时照用，否则按阶随机一种矿石
+    const sp = ctx.storyParams;
+    const fixed = typeof sp?.typeKey === 'string' && ctx.game.pack.items[sp.typeKey] ? sp.typeKey : null;
     const ores = Object.values(ctx.game.pack.items).filter((i) => i.category === 'ore' && i.basePrice <= 60 * ctx.tier);
-    const ore = (ores.length ? pick(ores, ctx.rng) : Object.values(ctx.game.pack.items).find((i) => i.category === 'ore')!).key;
-    const m3 = 2_000 * ctx.tier;
+    const ore = fixed ?? (ores.length ? pick(ores, ctx.rng) : Object.values(ctx.game.pack.items).find((i) => i.category === 'ore')!).key;
+    const m3 = fixed && typeof sp?.quantityM3 === 'number' ? sp.quantityM3 : 2_000 * ctx.tier;
     const quantity = Math.round(m3 / Math.max(0.1, ctx.game.pack.items[ore].volume));
     return { params: { item: ore, quantity, m3 }, location: { systemId: ctx.systemId, stationId: ctx.stationId }, target: ctx.game.pack.names[ore] ?? ore };
   },

@@ -373,4 +373,15 @@ describe('M5 封地竞拍与 NPC 贵族出价', () => {
     expect(await bid(c.leader, lots[2].id, start)).toMatchObject({ code: 'INVALID_INPUT', params: { reason: 'notEnoughContribution' } });
     await audit();
   });
+
+  it('disbanding corp cannot bid or change fief settings', async () => {
+    await setup();
+    const a = await baronCorp(9_000);
+    const [l] = await planetLots('none');
+    ok(await corpOf(game).disband(a.leader, false)); // 进入解散冷却（disband_at 已写）
+    expect(await bid(a.leader, l.id, pack.territory.fiefs.planet.startPrice)).toMatchObject({ code: 'INVALID_INPUT', params: { reason: 'corpDisbanding' } });
+    expect(await T().updateSettings(a.leader, { marketSurcharge: 0.01 })).toMatchObject({ code: 'INVALID_INPUT', params: { reason: 'corpDisbanding' } });
+    expect(await pool(a.corpId)).toBe(9_000);
+    await audit();
+  });
 });

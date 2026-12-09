@@ -1,7 +1,9 @@
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { nextGate, planRoute, type RouteOptions } from '@xj/shared/world/route';
+import { securityBandOf } from '@xj/shared/formulas/control';
 import type { GameServer } from '../game';
+import { controlOf } from '../territory/control';
 import type { RoutePlanRow } from '../db/rows';
 
 export interface RoutePlan {
@@ -54,7 +56,10 @@ export class Autopilot {
       p.route = [];
       return false;
     }
-    const r = planRoute(this.game.map, from, to, { preference: p.preference, avoid: p.avoid, waypoints: p.waypoints });
+    // 安全档位按当前控制者算（M6 领土控制层），不用星图的开服 band
+    const control = controlOf(this.game);
+    const bandOf = (sysId: number) => securityBandOf(control.securityOf(sysId));
+    const r = planRoute(this.game.map, from, to, { preference: p.preference, avoid: p.avoid, waypoints: p.waypoints, bandOf });
     p.route = r ?? [];
     return !!r;
   }

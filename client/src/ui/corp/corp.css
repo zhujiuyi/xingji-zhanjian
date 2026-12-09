@@ -9,3 +9,10 @@
 .cp .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; flex-wrap: wrap; }
 .cp .dim { color: var(--text3); font-size: 12px; }
 .cp .warn { color: var(--warn); }
+/* 职位页签（CorpRoleEdit）：左职位列表、右权限勾选 */
+.cp-roles { display: flex; gap: 12px; align-items: flex-start; }
+.cp-roles-list { width: 40%; min-width: 0; }
+.cp-roles-edit { flex: 1; min-width: 0; }
+.cp-roles tr.sel td { background: rgba(62, 142, 208, 0.18); }
+.cp-perms { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 8px; font-size: 12px; }
+.cp-perms label { display: flex; align-items: center; gap: 4px; }

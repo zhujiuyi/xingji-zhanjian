@@ -1,5 +1,4 @@
 # 奥瑟里亚群落故事线（StoryChapterDef；《故事线任务脚本》第 3 章）。地点类型和字段说明见 xuanqiong.yaml 文件头。
-# 第 1 章第 1 个任务的“生物质”还没有物品 key，M4a 暂用灰岩代替（文本已标注，待物品补齐后换 typeKey）。
 
 - key: oseria_1
   faction: oseria
@@ -12,10 +11,10 @@
   tasks:
     - index: 1
       template: harvest
-      goal: 采集一批生物质交给苗圃（生物质物品待补，暂以灰岩代替）
+      goal: 采集或购买一批生物质交给苗圃
       location: newbie
       line: '“我们先喂饱苗圃，再谈其他。”'
-      params: { typeKey: ore_greyrock, quantityM3: 500 }
+      params: { typeKey: biomass, quantityM3: 500 }
     - index: 2
       template: clear
       goal: 清掉苗圃边缘的荒巢幼体

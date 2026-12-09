@@ -365,14 +365,16 @@ export interface CorpBrief {
   ticker: string;
   faction_key: FactionKey;
   leader_id: number;
+  /** 解散冷却开始时间（冷却中不能出价、不能改领地设置） */
+  disband_at: number | null;
   disbanded_at: number | null;
 }
 
 export async function corpsByIds(q: Queryable, ids: number[]): Promise<CorpBrief[]> {
   if (!ids.length) return [];
   return (
-    await q.query<CorpBrief>(`select id, name, ticker, faction_key, leader_id, disbanded_at from corp where id = any($1::bigint[])`, [ids])
-  ).map((r) => ({ ...r, id: num(r.id), leader_id: num(r.leader_id), disbanded_at: numOrNull(r.disbanded_at) }));
+    await q.query<CorpBrief>(`select id, name, ticker, faction_key, leader_id, disband_at, disbanded_at from corp where id = any($1::bigint[])`, [ids])
+  ).map((r) => ({ ...r, id: num(r.id), leader_id: num(r.leader_id), disband_at: numOrNull(r.disband_at), disbanded_at: numOrNull(r.disbanded_at) }));
 }
 
 /** 军团在线推送用：成员角色编号 */

@@ -54,8 +54,10 @@ playerStation:
   # 工程中心：时间 −15%、材料 −1%；大型 −25%、−2%
   engineering: { timeReduction: 0.15, materialReduction: 0.01 }
   engineeringLarge: { timeReduction: 0.25, materialReduction: 0.02 }
-  # 业主费上限：工程中心 10%、精炼厂 5%（3.1）
-  ownerFeeMax: { engineering: 0.1, refinery: 0.05 }
+  # 业主费上限：工程中心 10%、精炼厂 5%（3.1）；市场交易附加税 5%、挂单附加费 3%（《经济与产业设计》5.4，归业主）
+  ownerFeeMax: { engineering: 0.1, refinery: 0.05, marketTax: 0.05, brokerFee: 0.03 }
+  # 市场系统回收：交易税 1%（S01）、挂单费 0.5%（S02，每单下限沿用 economy market.brokerFeeMinCoins）（5.4）
+  market: { salesTax: 0.01, brokerFee: 0.005 }
   # 系统回收 0.5%（S03）
   systemFee: 0.005
 

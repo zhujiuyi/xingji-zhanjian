@@ -39,11 +39,8 @@ import {
   type OrderState,
 } from './orderRepo';
 import { hasMarket, marketRegionOf } from './regions';
-import { stationLordOf } from '../universe/lordTax';
-
-/** 玩家空间站的系统回收（《经济与产业设计》5.4）：交易税 1%、挂单费 0.5%（规格常数，配置表还没有对应项） */
-export const PLAYER_STATION_SALES_TAX = 0.01;
-export const PLAYER_STATION_BROKER_FEE = 0.005;
+import { payCorp, stationLordOf } from '../universe/lordTax';
+import { playerStationAt } from '../universe/playerStations';
 
 /** 同一角色的成交通知合并窗口（《经济与产业设计》7.1）。 */
 export const TRADE_NOTE_WINDOW_MS = 10_000;
@@ -97,7 +94,12 @@ export class MarketService {
       const after: After = { fills: [], typeKey, regionId, touched: new Set(), at: this.game.now() };
       let r: T;
       try {
-        r = await this.game.db.tx((q) => fn(q, after.at, after));
+        // 事务整笔重试（工程决定 32）时清掉上一次尝试收集的成交
+        r = await this.game.db.tx((q) => {
+          after.fills = [];
+          after.touched.clear();
+          return fn(q, after.at, after);
+        });
       } catch (e) {
         if (e instanceof AssetError) return e.fail;
         throw e;
@@ -119,22 +121,49 @@ export class MarketService {
     };
   }
 
+  /** 玩家空间站市场费率（《经济与产业设计》5.4）：系统回收取配置 structure.playerStation.market，业主附加取建筑设置并按上限截断 */
+  private playerStationRates(stationId: number): { salesTax: number; brokerFee: number; ownerTax: number; ownerBroker: number; ownerCorpId: number | null } | null {
+    if (structureIdOfStation(stationId) == null) return null;
+    const k = this.game.pack.structure.playerStation;
+    const ps = playerStationAt(this.game, stationId);
+    const clamp = (v: unknown, max: number) => Math.max(0, Math.min(max, Number(v) || 0));
+    return {
+      salesTax: k.market.salesTax,
+      brokerFee: k.market.brokerFee,
+      ownerTax: ps ? clamp(ps.settings.marketTax, k.ownerFeeMax.marketTax) : 0,
+      ownerBroker: ps ? clamp(ps.settings.brokerFee, k.ownerFeeMax.brokerFee) : 0,
+      ownerCorpId: ps?.ownerCorpId ?? null,
+    };
+  }
+
   /**
    * 卖方税费（M5 任务 12；《经济与产业设计》5.4）：
-   * - 玩家空间站：交易税固定 1% 回收（S01；业主另设的 0～5% 还没有设置项，暂为 0）；
+   * - 玩家空间站：交易税按配置回收（1%，S01）；业主另设的 0～5% 交易附加税 T 给业主军团（ref = structureFee）；
    * - 封地 NPC 空间站：交易税照常回收，另加收领主交易附加税（T 给星系领主军团主账户，工程决定 10）；
    * - 其他：交易税全额回收。
    */
-  private async sellerFees(q: Queryable, stationId: number, amount: number, baseTax: number): Promise<{ tax: number; lord: { corpId: number; amount: number } | null }> {
-    if (structureIdOfStation(stationId) != null) return { tax: rateOf(amount, PLAYER_STATION_SALES_TAX), lord: null };
+  private async sellerFees(q: Queryable, stationId: number, amount: number, baseTax: number): Promise<{ tax: number; lord: { corpId: number; amount: number; refType?: string } | null }> {
+    const ps = this.playerStationRates(stationId);
+    if (ps) {
+      const owner = ps.ownerCorpId != null ? rateOf(amount, ps.ownerTax) : 0;
+      return { tax: rateOf(amount, ps.salesTax), lord: owner > 0 ? { corpId: ps.ownerCorpId!, amount: owner, refType: 'structureFee' } : null };
+    }
     const lord = await stationLordOf(this.game, q, stationId);
     return { tax: baseTax, lord: lord && lord.marketSurcharge > 0 ? { corpId: lord.corpId, amount: rateOf(amount, lord.marketSurcharge) } : null };
   }
 
-  /** 挂单费：玩家空间站固定 0.5% 回收（S02，每单至少 100 币；业主的 0～3% 暂为 0），其他按经纪学 */
-  private brokerAt(stationId: number, total: number, lvBroker: number): number {
-    if (structureIdOfStation(stationId) != null) return Math.max(this.k.market.brokerFeeMinCoins, rateOf(total, PLAYER_STATION_BROKER_FEE));
-    return brokerFee(total, lvBroker, this.k);
+  /**
+   * 挂单费：玩家空间站按配置回收（0.5%，S02，每单至少 brokerFeeMinCoins）+ 业主附加 0～3%（T 给业主军团，ref = structureFee）；
+   * 其他按经纪学全额回收。返回总额（给挂单方的提示和余额校验）和其中归业主的部分。
+   */
+  private brokerAt(stationId: number, total: number, lvBroker: number): { total: number; owner: { corpId: number; amount: number } | null } {
+    const ps = this.playerStationRates(stationId);
+    if (ps) {
+      const recycle = Math.max(this.k.market.brokerFeeMinCoins, rateOf(total, ps.brokerFee));
+      const owner = ps.ownerCorpId != null ? rateOf(total, ps.ownerBroker) : 0;
+      return { total: recycle + owner, owner: owner > 0 ? { corpId: ps.ownerCorpId!, amount: owner } : null };
+    }
+    return { total: brokerFee(total, lvBroker, this.k), owner: null };
   }
 
   // —— 挂单 ——
@@ -171,7 +200,7 @@ export class MarketService {
         if (!isBuy) {
           item = await this.lockSellItem(q, charId, p.itemId!, p.stationId, p.typeKey, p.quantity);
         } else {
-          const need = coinsOf(p.price, p.quantity) + this.brokerAt(p.stationId, coinsOf(p.price, p.quantity), lvBroker);
+          const need = coinsOf(p.price, p.quantity) + this.brokerAt(p.stationId, coinsOf(p.price, p.quantity), lvBroker).total;
           if ((await balanceOf(q, 'character', charId)) < need) bail('NOT_ENOUGH_MONEY', { need });
         }
         const o = await insertOrder(q, {
@@ -206,8 +235,11 @@ export class MarketService {
         if (inc.left > 0) {
           // 剩余部分挂在簿上：挂单费按剩余总额（立即成交的部分不收），买单托管 = coinsOf(限价, 剩余)
           const rest = coinsOf(p.price, inc.left);
-          broker = this.brokerAt(p.stationId, rest, lvBroker);
-          if ((await addBalance(q, 'character', charId, -broker, 'S02', { type: 'order', id: o.id }, now)) == null) bail('NOT_ENOUGH_MONEY', { need: broker });
+          const b = this.brokerAt(p.stationId, rest, lvBroker);
+          broker = b.total;
+          const recycle = b.total - (b.owner?.amount ?? 0);
+          if ((await addBalance(q, 'character', charId, -recycle, 'S02', { type: 'order', id: o.id }, now)) == null) bail('NOT_ENOUGH_MONEY', { need: broker });
+          if (b.owner && !(await payCorp(q, charId, b.owner.corpId, b.owner.amount, { type: 'structureFee', id: o.id }, now))) bail('NOT_ENOUGH_MONEY', { need: broker });
           if (isBuy) {
             if (!(await moveMoney(q, { ownerType: 'character', ownerId: charId }, { ownerType: 'order', ownerId: o.id }, rest, { type: 'order', id: o.id }, now)))
               bail('NOT_ENOUGH_MONEY', { need: rest });

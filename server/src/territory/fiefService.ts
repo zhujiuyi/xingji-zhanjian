@@ -370,6 +370,8 @@ export class FiefService {
   async holdingOf(q: Queryable, corpId: number, opts: { excludeLotId?: number } = {}): Promise<HoldingView | null> {
     const [corp] = await R.corpsByIds(q, [corpId]);
     if (!corp || corp.disbanded_at != null) return null;
+    // 解散冷却中的军团不再能取得封地（出价、领先都按无上限处理）
+    if (corp.disband_at != null) return { held: 0, leading: 0, cap: 0, capBase: 0, capFromPool: 0, pool30d: 0 };
     const held = (await R.fiefsOfHolder(q, 'corp', corpId)).reduce((a, f) => a + fiefEquiv(this.t, f.kind), 0);
     const leading = (await R.leadingLots(q, corpId)).filter((l) => l.id !== opts.excludeLotId).reduce((a, l) => a + fiefEquiv(this.t, l.kind), 0);
     const rank = await factionOf(this.game).rankOf(corp.leader_id, q);
@@ -634,7 +636,13 @@ export class FiefService {
     await this.ensureInitialized();
     const afters: (() => void)[] = [];
     try {
-      const r = await this.game.assets.queue.run(charId, () => this.game.db.tx((q) => fn(q, (f) => afters.push(f))));
+      // 事务整笔重试（工程决定 32）时清掉上一次尝试登记的提交后动作
+      const r = await this.game.assets.queue.run(charId, () =>
+        this.game.db.tx((q) => {
+          afters.length = 0;
+          return fn(q, (f) => afters.push(f));
+        }),
+      );
       for (const f of afters) f();
       return r;
     } catch (e) {
@@ -649,6 +657,7 @@ export class FiefService {
       const ctx = await this.corpCtx(q, charId, true);
       if (!ctx) bail('INVALID_INPUT', { reason: 'noCorp' });
       const { corp, perms } = ctx!;
+      if (corp.disband_at != null) bail('INVALID_INPUT', { reason: 'corpDisbanding' });
       const need = (perm: CorpPermission) => {
         if (!perms.has(perm)) bail('NO_PERMISSION', { permission: perm });
       };

@@ -46,6 +46,13 @@ describe('M4a 验收', () => {
       if (TUTORIAL_LATER_KEYS.includes(s.key)) continue;
       if (s.key === 'undock') await db.query(`update ship set space_state = 'active', station_id = null where pilot_character_id = $1`, [id]);
       if (s.key === 'dock') await db.query(`update ship set space_state = 'docked', station_id = $2 where pilot_character_id = $1`, [id, (await game.characterOf(id)).clone_base_station_id]);
+      // 第 14 步要求开工制造过 1 批标准弹药箱（用第 13 步发的蓝图拷贝）
+      if (s.key === 'manufacture')
+        await db.query(
+          `insert into industry_job (character_id, station_id, blueprint_item_id, product, runs, materials, fee, started_at, ends_at)
+           select $1, i.location_id, i.id, 'standard_ammo_box', 1, '{}', 0, 0, 1 from item i where i.owner_id = $1 and i.type_key = 'standard_ammo_box_bpo'`,
+          [id],
+        );
       expect(ok(await M.runOp(id, (q, fx, now) => M.tutorial!.onEvent(q, fx, id, s.key, now)))).toBe(true);
     }
     const fv = ok<FactionView>(await F.service.view(id));

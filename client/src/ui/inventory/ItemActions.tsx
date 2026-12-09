@@ -11,11 +11,12 @@ import { canStack, planDrop, runDrop, useDrag, type DropTarget } from './dragDro
 import { QuantityDialog } from './QuantityDialog';
 import { ConfirmDialog, InfoDialog, PopupMenu, factionName, type MenuEntry, type MenuState } from './widgets';
 import { repairOutcomeText, runRepair } from '../wallet/stationServices';
+import { itemRepairTarget } from './itemRepair';
 import { DeployDialog } from '../structure/DeployDialog';
 import { kitDeployDisabled, kitTypeOf } from '../structure/structureLogic';
+import { implantInstallDisabled, implantSpecOf, installImplant, NEURAL_SKILL, slotName } from '../skills/implantState';
 
 const pack = loadConfigPack();
-const LATER = '后续版本';
 
 /** 查询：失败不弹提示（窗口里自己显示原因）。 */
 export const query: Send = (t, p) => act.conn.request(t, p);
@@ -206,6 +207,30 @@ export function useItemActions() {
         run: () => setDialog({ kind: 'deploy', item }),
       });
     }
+    // 植入体（M4）：停靠时安装，装上拆不下，同槽位旧植入体销毁
+    if (implantSpecOf(pack, item.typeKey)) {
+      const ui = useUi.getState();
+      entries.push({
+        group: 2,
+        label: '安装植入体',
+        disabled: ro ?? implantInstallDisabled(pack, item, { dockedStationId: ui.location?.stationId ?? null, neuralLevel: ui.skillLevels[NEURAL_SKILL] ?? 0 }),
+        run: () =>
+          setDialog({
+            kind: 'confirm',
+            title: '安装植入体',
+            text: (
+              <>
+                安装 <b>{nameOf(item.typeKey)}</b> 到{slotName(implantSpecOf(pack, item.typeKey)!.slot)}槽？
+                <div style={{ color: 'var(--warn)', marginTop: 6 }}>装上后拆不下，该槽位原有的植入体会被销毁。</div>
+              </>
+            ),
+            okText: '安装',
+            onOk: async () => {
+              await installImplant(pack, item);
+            },
+          }),
+      });
+    }
     if (isShip && item.packaged)
       entries.push({
         group: 2,
@@ -233,7 +258,20 @@ export function useItemActions() {
       ...itemWindowActions(item, pack, multi ? o.selected.map((s) => s.id) : [item.id]).map(
         (a): MenuEntry => ({ group: 3, label: a.label, disabled: a.label === '查看市场详情' ? null : (ro ?? a.disabled), run: () => runItemWindowAction(a) }),
       ),
-      { group: 3, label: '修理', disabled: LATER },
+      ((): MenuEntry => {
+        // 物品本身没有耐久：修理物品所在的舰船（货舱 / 矿舱）或本站的当前舰船，走停靠服务的收费维修流程
+        const t = itemRepairTarget(item.location, useUi.getState().location?.stationId != null, activeShipHere()?.id ?? null);
+        if ('disabled' in t) return { group: 3, label: '修理', disabled: t.disabled };
+        return {
+          group: 3,
+          label: t.label,
+          run: () =>
+            void runRepair(act.conn.request.bind(act.conn), t.shipId, confirmRepair).then((r) => {
+              const text = repairOutcomeText(r);
+              if (text) toast(text, r.kind === 'error' ? 'error' : 'info');
+            }),
+        };
+      })(),
       {
         group: 4,
         label: multi ? `销毁选中的 ${o.selected.length} 堆…` : '销毁…',

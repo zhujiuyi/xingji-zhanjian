@@ -1,5 +1,6 @@
 import pg from 'pg';
 import type { Db, Queryable } from './db';
+import { rollbackTxAttempt, runTxAttempt } from './txRetry';
 
 const toNumber = (v: string) => Number(v);
 
@@ -33,16 +34,21 @@ export async function openPostgres(url: string): Promise<Db> {
     ...wrap(pool),
     async tx(fn) {
       // M6 任务 24（工程决定 23）：死锁（40P01）或序列化失败（40001）整笔重试，最多 3 次
+      // 工程决定 32：每次尝试在独立上下文里跑，重试前撤销失败那次里收集的进程内副作用（Effects 等，见 txRetry.ts）
       for (let attempt = 1; ; attempt++) {
         const client = await pool.connect();
+        const resets: (() => void)[] = [];
         try {
           await client.query('begin');
-          const r = await fn(wrap(client));
+          const r = await runTxAttempt(resets, () => fn(wrap(client)));
           await client.query('commit');
           return r;
         } catch (e) {
           await client.query('rollback').catch(() => {});
-          if (attempt < TX_MAX_ATTEMPTS && isRetryableTxError(e)) continue;
+          if (attempt < TX_MAX_ATTEMPTS && isRetryableTxError(e)) {
+            rollbackTxAttempt(resets);
+            continue;
+          }
           throw e;
         } finally {
           client.release();

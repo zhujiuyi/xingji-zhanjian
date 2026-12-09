@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 
-interface Rect {
+export interface Rect {
   x: number;
   y: number;
   w: number;
@@ -18,12 +18,24 @@ function loadRect(id: string, def: Rect): Rect {
 }
 
 /**
+ * 把窗口矩形收进视口（M1 遗留：1100 宽的装配窗口在 < 1280 的屏幕上超出边界）：
+ * 宽高不超过视口（留 margin），但不小于最小尺寸；位置保证整个窗口在视口内。
+ */
+export function clampRect(r: Rect, vw: number, vh: number, margin = 8): Rect {
+  const w = Math.max(200, Math.min(r.w, vw - margin * 2));
+  const h = Math.max(120, Math.min(r.h, vh - margin * 2));
+  const x = Math.max(0, Math.min(r.x, vw - w - margin));
+  const y = Math.max(0, Math.min(r.y, vh - h - margin));
+  return { x, y, w, h };
+}
+
+/**
  * 可拖动、可缩放、记住位置的窗口（M0 版本；停靠和合并页签在后续阶段）。
  * def 里 x 为负数时表示距右边的距离。
  */
 export function Window(props: { id: string; title: ReactNode; def: Rect; children: ReactNode; extra?: ReactNode }) {
   const resolve = (r: Rect): Rect => (r.x < 0 ? { ...r, x: window.innerWidth + r.x - r.w } : r);
-  const [rect, setRect] = useState<Rect>(() => resolve(loadRect(props.id, props.def)));
+  const [rect, setRect] = useState<Rect>(() => clampRect(resolve(loadRect(props.id, props.def)), window.innerWidth, window.innerHeight));
   const op = useRef<{ kind: 'move' | 'size'; sx: number; sy: number; r: Rect } | null>(null);
 
   const start = (kind: 'move' | 'size') => (e: React.PointerEvent) => {

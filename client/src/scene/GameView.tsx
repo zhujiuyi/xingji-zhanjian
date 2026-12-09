@@ -8,7 +8,7 @@ import { boxSelect, pickMarker, sameTypeOnScreen, toggle } from '../command/sele
 import { resolveClick } from '../input/clickAction';
 import { installKeybinds, markPendingUsed, trackId } from '../input/keybinds';
 import { installAsteroidUpdates } from './asteroids';
-import { CameraController } from './cameraController';
+import { CameraController, warpArrivedAtBelt } from './cameraController';
 import { Overlay } from './overlay';
 import { SpaceScene } from './spaceScene';
 import { hangar } from '../ui/station/hangarScene';
@@ -45,6 +45,9 @@ export function GameView() {
     let tickAt = last;
     let lastCenter: Vec3 = { x: 0, y: 0, z: 0 };
     let shipLenSet = -1;
+    // 跃迁到小行星带后镜头转向带中心（M2 观察）
+    let wasWarping = false;
+    let warpTarget: number | null = null;
 
     // 鼠标状态
     let drag: { button: number; x: number; y: number; moved: boolean } | null = null;
@@ -87,6 +90,16 @@ export function GameView() {
           shipLenSet = me.snap.id;
           camera.setShipLength(me.snap.radius * 2);
         }
+        const m = me.pred.motion;
+        const warping = m.state === 'warpPrep' || m.state === 'warping';
+        if (m.cmd.kind === 'warp') warpTarget = m.cmd.target;
+        const belt = warpArrivedAtBelt(wasWarping, warping, warpTarget, (id) => world.entities.get(id)?.snap.celestial === 'asteroidBelt');
+        if (belt != null) {
+          const b = world.entities.get(belt);
+          if (b) camera.faceDirection(sub(renderPos(b.pred), lastCenter));
+        }
+        if (!warping) warpTarget = null;
+        wasWarping = warping;
       }
       if (trackId != null) {
         const t = world.entities.get(trackId);

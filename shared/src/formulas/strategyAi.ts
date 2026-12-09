@@ -47,6 +47,39 @@ export function polityStrength(p: { army: number; defenseAvg: number; members: n
   return Math.round(p.army + p.defenseAvg + p.members + p.planets * 100 + p.devTotal * 10);
 }
 
+/** 一场战斗里一方的参战情况（取自战报：所有者编号和开战时的中队构成） */
+export interface BattleSideParticipation {
+  ownerIds: number[];
+  squads: { typeKey: string; count: number }[];
+}
+
+/**
+ * 成员近 7 天参战座舰的平均总战力值（8.4，工程决定 28）：
+ * 每场战斗里，含本势力成员的一方，按开战时中队构成算战力值（powerOf(舰型) × 数量），
+ * 一方有多个所有者时按成员所有者的占比折算（战报不分所有者记中队）；成员在双方都有时两边相加。
+ * 对有成员参战的战斗取平均；没有参战记 0。
+ */
+export function memberBattlePower(battles: BattleSideParticipation[][], members: ReadonlySet<number>, powerOf: (typeKey: string) => number): number {
+  let total = 0;
+  let n = 0;
+  for (const sides of battles) {
+    let p = 0;
+    let joined = false;
+    for (const side of sides) {
+      const owners = [...new Set(side.ownerIds)];
+      const mine = owners.filter((id) => members.has(id)).length;
+      if (!mine) continue;
+      joined = true;
+      const power = side.squads.reduce((a, s) => a + powerOf(s.typeKey) * s.count, 0);
+      p += (power * mine) / owners.length;
+    }
+    if (!joined) continue;
+    total += p;
+    n++;
+  }
+  return n ? total / n : 0;
+}
+
 /** 种子随机：势力 + 轮次（+ 附加编号）→ [0, 1) */
 export function seededRand(...parts: (string | number)[]): number {
   let h = 2166136261;

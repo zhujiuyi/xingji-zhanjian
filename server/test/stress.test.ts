@@ -382,6 +382,94 @@ describe('M3 压测', () => {
   }, 120_000);
 });
 
+/** 100 个任务实例：任务巡视一轮的预算（每 5 s 一轮，MISSION_WATCH_EVERY_MS；暂定 = 模拟单步 600 ms） */
+const MISSION_WATCH_BUDGET_MS = STEP_BUDGET_MS;
+/** 100 个任务实例各推进一步（进度写库 + 推送）的预算（暂定，同时到达的最坏情况） */
+const MISSION_PROGRESS_BUDGET_MS = 2_000;
+/** 277 个星系补足信号一轮的预算（暂定：开服或长时间无人后全图补足；平时按需单星系） */
+const SIGNAL_REFRESH_BUDGET_MS = 5_000;
+
+// —— M4 压测（M4 计划任务 20）——
+describe('M4 压测', () => {
+  it('100 players missions under budget', async () => {
+    const { openDb } = await import('../src/db/db');
+    const { GameServer } = await import('../src/game');
+    const { missionsOf } = await import('../src/missions/index');
+    const { seededRng } = await import('./helpers');
+    const clock = Date.UTC(2026, 11, 16, 12, 0, 0);
+    const db = await openDb({ kind: 'pglite', dataDir: null });
+    const game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(31), log: () => {}, now: () => clock });
+    await game.start();
+    try {
+      const M = missionsOf(game);
+      // 100 个角色各接一个任务（新手站代理人的第一个任务）
+      const taken: { charId: number; missionId: number }[] = [];
+      for (let i = 0; i < 100; i++) {
+        const { characterId } = await makePlayer(game, `任务压测${i}`, undefined, { skills: 'starter' });
+        const v = ok(await M.agents(characterId));
+        const a = v.agents.find((x) => x.offer && !x.blocked)!;
+        const m = ok(await M.accept(characterId, a.offer!.missionId));
+        taken.push({ charId: characterId, missionId: m.id });
+      }
+      // 任务巡视一轮（100 个进行中的实例）
+      let watchMax = 0;
+      for (let i = 0; i < 3; i++) {
+        const t0 = performance.now();
+        await M.watch!.tick();
+        watchMax = Math.max(watchMax, performance.now() - t0);
+      }
+      // 100 个实例同时推进一步
+      const t1 = performance.now();
+      const rs = await Promise.all(taken.map((t) => M.applyOutcome(t.charId, t.missionId, { result: 'progress', progress: {}, step: 1 })));
+      const progressMs = performance.now() - t1;
+      expect(rs.every((r) => r == null)).toBe(true);
+      const [{ n }] = await db.query<{ n: number }>(`select count(*)::int as n from task_instance where status = 'active' and step >= 1`);
+      expect(Number(n)).toBe(100);
+      console.log(`任务压测：100 个实例，巡视一轮最长 ${watchMax.toFixed(1)} ms，同时推进 ${progressMs.toFixed(1)} ms`);
+      expect(watchMax).toBeLessThan(MISSION_WATCH_BUDGET_MS);
+      expect(progressMs).toBeLessThan(MISSION_PROGRESS_BUDGET_MS);
+    } finally {
+      await game.shutdown();
+      await db.close();
+    }
+  }, 300_000);
+
+  it('signal refresh 277 systems under budget', async () => {
+    const { openDb } = await import('../src/db/db');
+    const { GameServer } = await import('../src/game');
+    const { explorationOf } = await import('../src/exploration/index');
+    const { seededRng } = await import('./helpers');
+    let clock = Date.UTC(2026, 11, 16, 12, 0, 0);
+    const db = await openDb({ kind: 'pglite', dataDir: null });
+    const game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(37), log: () => {}, now: () => clock });
+    await game.start();
+    try {
+      const X = explorationOf(game);
+      const systems = Object.values(map.systems).map((s) => s.id);
+      expect(systems.length).toBe(277);
+      const round = async () => {
+        const t0 = performance.now();
+        let n = 0;
+        for (const id of systems) n += (await db.tx((q) => X.ensureSignals(q, id, clock))).length;
+        return { ms: performance.now() - t0, n };
+      };
+      // 第一轮全图生成；过了最长寿命后第二轮全部到期重刷
+      const first = await round();
+      clock += (pack.signals.lifetimeH.max + 1) * 3_600_000;
+      const second = await round();
+      expect(first.n).toBeGreaterThan(0);
+      expect(second.n).toBeGreaterThan(0);
+      const [{ n }] = await db.query<{ n: number }>(`select count(*)::int as n from signal where expires_at <= $1`, [clock]);
+      expect(Number(n)).toBe(0);
+      console.log(`信号压测：277 个星系，首轮 ${first.n} 个 ${first.ms.toFixed(0)} ms，到期重刷 ${second.n} 个 ${second.ms.toFixed(0)} ms`);
+      expect(Math.max(first.ms, second.ms)).toBeLessThan(SIGNAL_REFRESH_BUDGET_MS);
+    } finally {
+      await game.shutdown();
+      await db.close();
+    }
+  }, 300_000);
+});
+
 /** 战略层推进一轮的预算（每 10 s 一轮，含推送） */
 const STRATEGIC_BUDGET_MS = 500;
 /** 50 场数值战斗推进一轮的预算（每 2 s 扫一次，每场 10 s 一轮） */

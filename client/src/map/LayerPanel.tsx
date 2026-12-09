@@ -1,4 +1,9 @@
+import { useEffect } from 'react';
 import { STAR_KIND_NAME, type StarKind } from '@xj/shared/world/starMap';
+import { isValueLayer, LAYER_NONE_COLOR, VALUE_LAYER_TITLE, valueLayerColor } from './dataLayers';
+import { loadValueLayer } from './dataLayersLoad';
+import { refreshStrategic } from './strategicState';
+import { useTerritoryMap } from './territoryState';
 import { useUi } from '../state/store';
 import {
   ASSET_COLOR,
@@ -15,24 +20,37 @@ import {
 import { useMapUi } from './mapState';
 import { HOLDER_CATS, HOLDER_COLORS, HOLDER_LABEL } from './territoryMap';
 
-/** 导航模式的数据层（6.3）：M1 实现前三个，其余列出但灰色。 */
+/** 导航模式的数据层（6.3）。 */
 const LAYERS: { key: DataLayer | null; name: string }[] = [
   { key: 'security', name: '安全区' },
   { key: 'sovereignty', name: '主权归属' },
-  { key: null, name: '在线玩家' },
-  { key: null, name: '近 1 小时击毁' },
-  { key: null, name: '资源分布' },
-  { key: null, name: '商品价格' },
+  { key: 'online', name: '在线玩家' },
+  { key: 'kills', name: '近 1 小时击毁' },
+  { key: 'resources', name: '资源分布' },
+  { key: 'price', name: '商品价格' },
   { key: 'assets', name: '我的资产' },
-  { key: null, name: '战争前线' },
+  { key: 'war', name: '战争前线' },
   { key: 'territory', name: '封地领主' },
 ];
+
+/** 在线玩家和击毁每 30 秒刷新一次 */
+const LIVE_REFRESH_MS = 30_000;
 
 export function LayerPanel() {
   const layer = useMapUi((s) => s.layer);
   const showNames = useMapUi((s) => s.showNames);
   const showGates = useMapUi((s) => s.showGates);
+  const showOwnFleets = useMapUi((s) => s.showOwnFleets);
   const set = useMapUi((s) => s.set);
+  const terrVer = useTerritoryMap((s) => s.version);
+  // 数值数据层：切换时拉数据；在线玩家、击毁定时刷新；战争前线随领土控制层刷新
+  useEffect(() => {
+    if (!isValueLayer(layer)) return;
+    void loadValueLayer(layer);
+    if (layer !== 'online' && layer !== 'kills') return;
+    const t = window.setInterval(() => void loadValueLayer(layer), LIVE_REFRESH_MS);
+    return () => window.clearInterval(t);
+  }, [layer, layer === 'war' ? terrVer : 0]);
   return (
     <section className="map-sec">
       <h3>数据层</h3>
@@ -54,8 +72,19 @@ export function LayerPanel() {
           <input type="checkbox" checked={showGates} onChange={(e) => set({ showGates: e.target.checked })} />
           星门连线
         </label>
-        {['跳跃桥', '书签', '编队成员位置', '我方 NPC 舰队位置'].map((n) => (
-          <label key={n} className="disabled" title="后续版本开放">
+        <label>
+          <input
+            type="checkbox"
+            checked={showOwnFleets}
+            onChange={(e) => {
+              set({ showOwnFleets: e.target.checked });
+              if (e.target.checked) void refreshStrategic();
+            }}
+          />
+          我方 NPC 舰队位置
+        </label>
+        {['跳跃桥', '书签', '编队成员位置'].map((n) => (
+          <label key={n} className="disabled" title="后续版本开放（还没有这项功能）">
             <input type="checkbox" disabled />
             {n}
           </label>
@@ -95,6 +124,26 @@ export function MapLegend() {
   } else if (layer === 'territory') {
     title = '封地持有方（外圈）';
     items = holderItems;
+  } else if (isValueLayer(layer)) {
+    title = VALUE_LAYER_TITLE[layer];
+    items =
+      layer === 'price'
+        ? [
+            { color: valueLayerColor('price', 85, 0), text: '低于基期' },
+            { color: valueLayerColor('price', 100, 0), text: '≈ 100' },
+            { color: valueLayerColor('price', 115, 0), text: '高于基期' },
+            { color: LAYER_NONE_COLOR, text: '暂无数据' },
+          ]
+        : layer === 'war'
+          ? [
+              { color: valueLayerColor('war', 1, 1), text: '前线星系' },
+              { color: LAYER_NONE_COLOR, text: '非前线' },
+            ]
+          : [
+              { color: valueLayerColor(layer, 1, 1), text: '最多' },
+              { color: valueLayerColor(layer, 1, 4), text: '较少' },
+              { color: LAYER_NONE_COLOR, text: '无' },
+            ];
   } else if (layer === 'assets') {
     title = '我的资产（外圈）';
     items = [

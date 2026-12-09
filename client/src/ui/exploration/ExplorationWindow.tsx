@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import type { CircuitPuzzle, MinigameState, ProbeFormation, SignalsView, SignalView, SpectrumPuzzle } from '@xj/shared/exploration/types';
+import { useEffect, useState } from 'react';
+import type { CircuitPuzzle, DirectionalHit, MinigameState, ProbeFormation, ProbeView, ScanDirectionalResult, SignalsView, SignalView, SpectrumPuzzle } from '@xj/shared/exploration/types';
+import { loadConfigPack } from '@xj/shared/config/pack';
 import { SIGNAL_BAND_NAME, SIGNAL_BANDS, type SignalBand } from '@xj/shared/exploration/types';
 import { AU_M } from '@xj/shared/formulas/exploration';
 import { MsgType } from '@xj/shared/protocol/messages';
@@ -7,7 +8,11 @@ import * as act from '../../game/actions';
 import { toggleWindowKey, useUi } from '../../state/store';
 import { world } from '../../state/world';
 import { Window } from '../Window';
+import { directionalPayload, moveProbesTo, refreshSignals, scaleProbesTo, signalCenter, useExploration } from './explorationState';
 import './exploration.css';
+
+const pack = loadConfigPack();
+const DIR_ANGLES = [5, 15, 30, 60, 90, 180, 360];
 
 const KIND_NAME: Record<string, string> = { data: '数据站点', relic: '遗迹站点', resource: '资源点', combat: '战斗点' };
 const RUNES = ['☉', '☽', '✦', '◈', '⬡', '△', '◇', '✧'];
@@ -33,7 +38,10 @@ export function signalText(s: SignalView): string {
 export function ExplorationWindow() {
   useUi((s) => s.tick);
   const shipPos = world.myShipId != null ? (world.entities.get(world.myShipId)?.pred.pos ?? null) : null;
-  const [v, setV] = useState<SignalsView | null>(null);
+  const v = useExploration((s) => s.view);
+  const setV = (f: SignalsView | null | ((cur: SignalsView | null) => SignalsView | null)) =>
+    useExploration.setState((s) => ({ view: typeof f === 'function' ? f(s.view) : f }));
+  useEffect(() => void refreshSignals(), []);
   const [radius, setRadius] = useState(8);
   const [formation, setFormation] = useState<ProbeFormation>('cross');
   const [band, setBand] = useState<'wide' | SignalBand>('wide');
@@ -46,7 +54,11 @@ export function ExplorationWindow() {
   const launch = async () => {
     const sig = v?.signals.find((s) => s.id === target);
     const center = sig?.estimate && 'center' in sig.estimate ? sig.estimate.center : sig?.estimate?.shape === 'points' ? sig.estimate.points[0] : (shipPos ?? { x: 0, y: 0, z: 0 });
-    if ((await act.req(MsgType.ProbeLaunch, { formation, center, radiusAu: radius, count: 8 })).ok) useUi.getState().toast(`已投放探针（半径 ${radius} AU）`, 'info');
+    const r = await act.req(MsgType.ProbeLaunch, { formation, center, radiusAu: radius, count: 8 });
+    if (r.ok) {
+      useUi.getState().toast(`已投放探针（半径 ${radius} AU）`, 'info');
+      setV((cur) => (cur ? { ...cur, probes: r.payload as ProbeView[] } : cur));
+    }
   };
   const probeScan = async () => {
     const r = await act.req(MsgType.ScanProbes, { band });
@@ -90,8 +102,16 @@ export function ExplorationWindow() {
             投放探针
           </button>
           <button onClick={() => void probeScan()}>探针扫描</button>
-          <button onClick={() => void act.req(MsgType.ProbeRecall, {})}>回收</button>
+          <button
+            onClick={async () => {
+              if ((await act.req(MsgType.ProbeRecall, {})).ok) setV((cur) => (cur ? { ...cur, probes: [] } : cur));
+            }}
+          >
+            回收
+          </button>
         </div>
+        <ProbeControls probes={v?.probes ?? []} target={signalCenter(v?.signals.find((s) => s.id === target))} onMoved={(probes) => setV((cur) => (cur ? { ...cur, probes } : cur))} />
+        <DirectionalScan shipPos={shipPos} />
         <div className="dim">流程：全向扫描 → 选中信号 → 以估计位置投放大半径探针 → 扫描 → 半径逐步缩小再投放 → 强度 100% 定位。</div>
         <table className="grid">
           <tbody>
@@ -200,6 +220,101 @@ function Circuit({ p, disabled, onCell }: { p: CircuitPuzzle; disabled: boolean;
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** 探针（ProbeMove 443）：列出探针；整体移到选中信号的估计位置；整体缩放到另一档半径（偏移同比例） */
+function ProbeControls({ probes, target, onMoved }: { probes: ProbeView[]; target: { x: number; y: number; z: number } | null; onMoved: (p: ProbeView[]) => void }) {
+  const [scaleTo, setScaleTo] = useState<number>(probes[0]?.radiusAu ?? 8);
+  if (!probes.length) return null;
+  const move = async (list: { id: number; pos: { x: number; y: number; z: number }; radiusAu: number }[], text: string) => {
+    if (!list.length) return;
+    const r = await act.req(MsgType.ProbeMove, { probes: list });
+    if (r.ok) {
+      onMoved(r.payload as ProbeView[]);
+      useUi.getState().toast(text, 'info');
+    }
+  };
+  const left = Math.max(0, Math.min(...probes.map((p) => p.expiresAt)) - Date.now());
+  return (
+    <div className="ex-probes">
+      <div className="row">
+        <b>探针 {probes.length} 个</b>
+        <span className="dim">半径 {[...new Set(probes.map((p) => p.radiusAu))].join(' / ')} AU · 剩余 {Math.ceil(left / 60_000)} 分钟</span>
+      </div>
+      <div className="row">
+        <button disabled={!target} title={target ? '' : '先在下面选一个有估计位置的信号'} onClick={() => void move(moveProbesTo(probes, target!), '探针已整体移到信号估计位置')}>
+          整体移到选中信号
+        </button>
+        <select value={scaleTo} onChange={(e) => setScaleTo(Number(e.target.value))}>
+          {pack.signals.scan.radiiAu.map((r) => (
+            <option key={r} value={r}>
+              半径 {r} AU
+            </option>
+          ))}
+        </select>
+        <button onClick={() => void move(scaleProbesTo(probes, scaleTo), `探针已整体缩放到 ${scaleTo} AU`)}>整体缩放</button>
+      </div>
+    </div>
+  );
+}
+
+/** 舰载定向扫描（ScanDirectional 441）：朝选中目标的锥形扫描（没选中目标为 360°），列出舰船、站点、建筑和距离 */
+function DirectionalScan({ shipPos }: { shipPos: { x: number; y: number; z: number } | null }) {
+  const k = pack.signals.scan.directional;
+  const selectedId = useUi((s) => s.selectedId);
+  const target = selectedId != null && selectedId !== world.myShipId ? (world.entities.get(selectedId)?.pred.pos ?? null) : null;
+  const [angle, setAngle] = useState(60);
+  const [range, setRange] = useState(k.maxRangeAu);
+  const [hits, setHits] = useState<DirectionalHit[] | null>(null);
+  const [readyAt, setReadyAt] = useState(0);
+  const cooling = readyAt > Date.now();
+  const scan = async () => {
+    const r = await act.req(MsgType.ScanDirectional, directionalPayload(shipPos, target, angle, range, k));
+    if (r.ok) {
+      const res = r.payload as ScanDirectionalResult;
+      setHits(res.hits);
+      setReadyAt(res.readyAt);
+    }
+  };
+  return (
+    <div className="ex-dir">
+      <div className="row">
+        <b>定向扫描</b>
+        <select value={angle} disabled={!target} onChange={(e) => setAngle(Number(e.target.value))}>
+          {DIR_ANGLES.filter((a) => a >= k.minAngleDeg && a <= k.maxAngleDeg).map((a) => (
+            <option key={a} value={a}>
+              {a}°
+            </option>
+          ))}
+        </select>
+        <input type="number" min={k.minRangeAu} max={k.maxRangeAu} step={0.1} value={range} onChange={(e) => setRange(Number(e.target.value) || k.minRangeAu)} style={{ width: 64 }} />
+        AU
+        <button disabled={cooling || !shipPos} title={shipPos ? '' : '要在太空中'} onClick={() => void scan()}>
+          {cooling ? `冷却 ${Math.ceil((readyAt - Date.now()) / 1000)} 秒` : '扫描'}
+        </button>
+        <span className="dim">{target ? '朝选中目标' : '没有选中目标：360° 全向'}</span>
+      </div>
+      {hits && (
+        <table className="grid">
+          <tbody>
+            {hits.map((h, i) => (
+              <tr key={i}>
+                <td>{{ ship: '舰船', structure: '建筑', site: '站点' }[h.kind]}</td>
+                <td>{h.name || (pack.names[h.typeKey] ?? h.typeKey)}</td>
+                <td className="dim">{pack.names[h.typeKey] ?? h.typeKey}</td>
+                <td className="mono">{h.distanceAu.toFixed(2)} AU</td>
+              </tr>
+            ))}
+            {!hits.length && (
+              <tr>
+                <td className="dim">范围内什么也没有</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }

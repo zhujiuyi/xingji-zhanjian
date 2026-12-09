@@ -235,11 +235,16 @@ export enum MsgType {
   TaskBoardJoin = 531,
   PriceIndexQuery = 532,
   ProcurementQuery = 533,
+  /** 交付物资（2026-12-09 补）：NPC 采购合同（交到合同空间站，按份付 F03）或玩家势力“物资交付”任务板条目（交进势力仓库）；负载 TaskBoardDeliverRequest，war/types */
+  TaskBoardDeliver = 534,
   // 通知（M6，540～549；负载见 notify/types）
   NotificationQuery = 540,
   NotificationMark = 541,
   // 542～545 已停用（原 NotificationSettings、PushSubscribe、PushUnsubscribe、NotificationTest；2026-12-09 去掉邮件和浏览器推送），不要复用
   OfflineSummaryQuery = 546,
+  // 星图数据层（550～559；负载见 world/mapStats）
+  /** 各星系在线玩家数、近 1 小时击毁数（星图“在线玩家”“近 1 小时击毁”数据层） */
+  MapStatsQuery = 550,
   // 开发
   DevCommand = 190,
   // 服务器 → 客户端

@@ -1,6 +1,7 @@
 import type { DataKind } from '@xj/shared/asset/types';
 import type { NotifyPayload } from '@xj/shared/protocol/messages';
 import type { Queryable } from '../db/db';
+import { currentTxAttempt, onTxRetry } from '../db/txRetry';
 import { balanceOf, lockWallets } from '../db/repos/walletRepo';
 import { moveMoney } from '../economy/escrow';
 import type { GameServer } from '../game';
@@ -18,19 +19,41 @@ export class Effects {
   private readonly pushes = new Map<number, Set<DataKind>>();
   private readonly notes: { charId: number; level: NotifyPayload['level']; text: string }[] = [];
   private readonly afters: (() => void)[] = [];
+  /** 最近一次在事务尝试里写入时的尝试标识（工程决定 32：重试前恢复到该次尝试之前） */
+  private attempt: object | undefined;
+
+  /** 本次事务尝试里第一次写入：记下当前内容，登记重试前恢复 */
+  private touch(): void {
+    const a = currentTxAttempt();
+    if (!a || a === this.attempt) return;
+    this.attempt = a;
+    const pushes = [...this.pushes].map(([k, v]) => [k, new Set(v)] as const);
+    const notes = this.notes.length;
+    const afters = this.afters.length;
+    onTxRetry(() => {
+      this.pushes.clear();
+      for (const [k, v] of pushes) this.pushes.set(k, v);
+      this.notes.length = notes;
+      this.afters.length = afters;
+      this.attempt = undefined;
+    });
+  }
 
   push(charId: number, ...kinds: DataKind[]): void {
+    this.touch();
     const s = this.pushes.get(charId) ?? new Set<DataKind>();
     for (const k of kinds) s.add(k);
     this.pushes.set(charId, s);
   }
 
   note(charId: number, level: NotifyPayload['level'], text: string): void {
+    this.touch();
     this.notes.push({ charId, level, text });
   }
 
   /** 提交后执行（例如发事件）。 */
   after(fn: () => void): void {
+    this.touch();
     this.afters.push(fn);
   }
 

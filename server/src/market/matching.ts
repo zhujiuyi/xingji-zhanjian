@@ -38,7 +38,7 @@ export interface MatchContext {
    * 卖方税费的挂接点（M5 任务 12）：按交割空间站改交易税（玩家空间站口径）、加收封地交易附加税（T 转给领主军团）。
    * 缺省 = 交易税全额回收（S01）。
    */
-  sellerFees?: (stationId: number, sellerId: number, amount: number, baseTax: number) => Promise<{ tax: number; lord: { corpId: number; amount: number } | null }>;
+  sellerFees?: (stationId: number, sellerId: number, amount: number, baseTax: number) => Promise<{ tax: number; lord: { corpId: number; amount: number; refType?: string } | null }>;
 }
 
 /** 进场订单。left、sellItems 在撮合中就地更新。 */
@@ -129,7 +129,7 @@ async function fillOne(ctx: MatchContext, o: Incoming, c: OrderRow, qty: number)
   const restingPlayerBuy = c.is_buy && c.character_id != null;
   const amount = restingPlayerBuy ? coinsOf(p, c.qty_left) - coinsOf(p, c.qty_left - qty) : coinsOf(p, qty);
   let tax = sellerId != null ? salesTax(amount, await ctx.taxLevelOf(sellerId), pack.economy) : 0;
-  let lordFee: { corpId: number; amount: number } | null = null;
+  let lordFee: { corpId: number; amount: number; refType?: string } | null = null;
   if (sellerId != null && ctx.sellerFees) {
     const f = await ctx.sellerFees(sellStation, sellerId, amount, tax);
     tax = f.tax;
@@ -170,7 +170,8 @@ async function fillOne(ctx: MatchContext, o: Incoming, c: OrderRow, qty: number)
     bail('NOT_ENOUGH_MONEY', { need: tax });
   }
   if (lordFee) {
-    const fref = { type: 'fiefTax', id: tradeId };
+    // 封地领主附加税 ref = fiefTax；玩家空间站业主交易附加税 ref = structureFee
+    const fref = { type: lordFee.refType ?? 'fiefTax', id: tradeId };
     if ((await addBalance(q, 'character', sellerId!, -lordFee.amount, 'T', fref, now)) == null) bail('NOT_ENOUGH_MONEY', { need: lordFee.amount });
     await addBalance(q, 'corp', lordFee.corpId, lordFee.amount, 'T', fref, now, 1);
   }

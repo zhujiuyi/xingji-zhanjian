@@ -38,6 +38,19 @@ describe('M4 新手教程链', () => {
       if (TUTORIAL_LATER_KEYS.includes(s.key)) continue;
       if (s.key === 'undock') await db.query(`update ship set space_state = 'active', station_id = null where pilot_character_id = $1`, [id]);
       if (s.key === 'dock') await db.query(`update ship set space_state = 'docked', station_id = $2 where pilot_character_id = $1`, [id, (await game.characterOf(id)).clone_base_station_id]);
+      if (s.key === 'manufacture') {
+        // 第 13 步发的绑定蓝图拷贝（1 次）；没开工前不算完成，开工一批后算
+        const [bp] = await db.query<{ id: number; runs_left: number; bound: boolean }>(
+          `select i.id, b.runs_left, i.bound from item i join blueprint b on b.item_id = i.id where i.owner_id = $1 and i.type_key = 'standard_ammo_box_bpo' and not b.is_original`,
+          [id],
+        );
+        expect(bp).toMatchObject({ runs_left: 1, bound: true });
+        expect(ok(await ev(s.key))).toBe(false);
+        await db.query(
+          `insert into industry_job (character_id, station_id, blueprint_item_id, product, runs, materials, fee, started_at, ends_at) values ($1, $2, $3, 'standard_ammo_box', 1, '{}', 0, 0, 1)`,
+          [id, (await game.characterOf(id)).clone_base_station_id, bp.id],
+        );
+      }
       expect(ok(await ev(s.key))).toBe(true);
     }
     const v = ok<MissionsView>(await M.missions(id));

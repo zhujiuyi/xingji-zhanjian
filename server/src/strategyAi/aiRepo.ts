@@ -86,6 +86,23 @@ export async function upsertSnapshot(q: Queryable, s: { polity: string; day: num
   );
 }
 
+/** 某时刻以后结束的战斗的参战情况（战报：各方所有者、开战时第一帧的中队构成；8.4 成员参战座舰战力用） */
+export async function battleParticipationSince(q: Queryable, since: number): Promise<{ ownerIds: number[]; squads: { typeKey: string; count: number }[] }[][]> {
+  const rows = await q.query<{ sides: unknown; first: unknown }>(
+    `select payload->'sides' as sides, payload->'replay'->0 as first from battle_report where created_at >= $1 order by id`,
+    [since],
+  );
+  const json = <T>(v: unknown): T => (typeof v === 'string' ? JSON.parse(v) : v) as T;
+  return rows.map((r) => {
+    const sides = json<{ ownerIds?: number[] }[] | null>(r.sides) ?? [];
+    const first = json<{ squads?: { side: 'a' | 'b'; typeKey: string; count: number }[] } | null>(r.first);
+    return sides.map((s, i) => ({
+      ownerIds: (s.ownerIds ?? []).map(Number),
+      squads: (first?.squads ?? []).filter((x) => x.side === (i === 0 ? 'a' : 'b')).map((x) => ({ typeKey: x.typeKey, count: Number(x.count) })),
+    }));
+  });
+}
+
 /** 近 days 天（含 today）的实力评分平均；没有快照为 null */
 export async function avgStrength(q: Queryable, polity: string, today: number, days: number): Promise<number | null> {
   const [r] = await q.query<{ v: number | null }>(`select avg(total) as v from strength_snapshot where polity_key = $1 and day > $2 and day <= $3`, [polity, today - days, today]);

@@ -57,3 +57,8 @@
 .ind-sum .mono.bad { color: var(--danger); }
 .ind-go { align-self: stretch; height: 32px; }
 .ind-go:disabled { opacity: 0.5; cursor: default; }
+
+/* 研究页的作业类型切换（M4 任务 11） */
+.ind-acts { display: flex; gap: 4px; }
+.ind-acts button.active { border-color: var(--accent); color: var(--text); }
+.ind-row select { height: 24px; font-size: 12px; }

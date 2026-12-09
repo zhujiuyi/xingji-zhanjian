@@ -258,7 +258,12 @@ export class AuctionService {
   private async onLot<T>(lotId: number, charId: number | null, fn: (q: Queryable, after: (f: () => void) => void) => Promise<T>): Promise<Fail | T> {
     await this.fiefs.ensureInitialized();
     const afters: (() => void)[] = [];
-    const tx = () => this.game.db.tx((q) => fn(q, (f) => afters.push(f)));
+    // 事务整笔重试（工程决定 32）时清掉上一次尝试登记的提交后动作
+    const tx = () =>
+      this.game.db.tx((q) => {
+        afters.length = 0;
+        return fn(q, (f) => afters.push(f));
+      });
     try {
       const r = await this.lotQueue.run(lotId, () => (charId == null ? tx() : this.game.assets.queue.run(charId, tx)));
       for (const f of afters) f();
@@ -325,6 +330,7 @@ export class AuctionService {
       const ctx = await this.fiefs.corpCtx(q, charId, true);
       if (!ctx) bail('INVALID_INPUT', { reason: 'noCorp' });
       const { corp, perms } = ctx!;
+      if (corp.disband_at != null) bail('INVALID_INPUT', { reason: 'corpDisbanding' });
       if (!perms.has('pool.spend')) bail('NO_PERMISSION', { permission: 'pool.spend' });
       const lot = await AR.lotById(q, lotId, true);
       if (!lot) bail('INVALID_INPUT', { field: 'lotId' });
@@ -567,7 +573,8 @@ export class AuctionService {
 
   private async corpViewer(q: Queryable, corpId: number): Promise<Viewer | null> {
     const [corp] = await R.corpsByIds(q, [corpId]);
-    if (!corp || corp.disbanded_at != null) return null;
+    // 解散冷却中的军团不能出价（工程决定：与部署建筑同口径 corpDisbanding）
+    if (!corp || corp.disbanded_at != null || corp.disband_at != null) return null;
     return {
       corpId,
       faction: corp.faction_key,

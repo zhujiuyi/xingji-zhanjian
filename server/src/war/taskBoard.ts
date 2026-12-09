@@ -126,14 +126,18 @@ export class TaskBoardService {
     return this.game.db.tx(async (q) => {
       const e = await R.entryById(q, entryId, true);
       if (!e || e.status !== 'open') return false;
-      const now = this.game.now();
-      if (charId != null) await R.addShare(q, e.id, charId, amount, now);
-      const progress = Math.min(e.goal, e.progress + amount);
-      await R.setProgress(q, e.id, progress);
-      if (progress < e.goal) return false;
-      await this.complete(q, { ...e, progress }, now);
-      return true;
+      return this.progressIn(q, e, amount, charId, this.game.now());
     });
+  }
+
+  /** 同 addProgress，在调用方的事务里（条目已加锁读出；物资交付用） */
+  async progressIn(q: Queryable, e: R.EntryRow, amount: number, charId: number | null, now: number): Promise<boolean> {
+    if (charId != null) await R.addShare(q, e.id, charId, amount, now);
+    const progress = Math.min(e.goal, e.progress + amount);
+    await R.setProgress(q, e.id, progress);
+    if (progress < e.goal) return false;
+    await this.complete(q, { ...e, progress }, now);
+    return true;
   }
 
   /** 完成：按份额分贡献和游戏币（没有份额记录的参加者平分） */
@@ -240,7 +244,7 @@ export class TaskBoardService {
               rewardContribution: c,
               rewardCoins: coinsOf(c),
               needKey: `deliver:${typeKey}`,
-              params: { need: 'deliver', typeKey, want },
+              params: { need: 'deliver', typeKey, want, goal: want - have },
               at: now,
               expiresAt: now + DAY_MS,
             })

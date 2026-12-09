@@ -46,6 +46,7 @@ export const jobView = (j: JobRow): JobView => ({
   status: j.status,
   materials: j.materials,
   fee: j.fee,
+  activity: (j.activity ?? 'manufacture') as JobView['activity'],
 });
 
 /**
@@ -247,6 +248,7 @@ export class JobService {
       te: r.time_level ?? 0,
       stationId: r.location_type === 'industry' ? (r.job_station_id ?? 0) : r.location_id,
       locked: r.location_type === 'industry',
+      runsLeft: r.is_original === false ? (r.runs_left ?? 0) : null,
     }));
     return { lines: manufacturingLines(await skillsOf(this.game).levelOf(charId, 'manufacturing'), this.pack.economy), jobs: jobs.map(jobView), blueprints };
   }

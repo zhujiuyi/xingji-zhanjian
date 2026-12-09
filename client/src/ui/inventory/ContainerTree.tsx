@@ -13,6 +13,8 @@ export interface ContainerNode {
   depth: number;
   /** 不可用时的原因（灰色） */
   disabled?: string;
+  /** 特殊节点的键（loc 为空但可点击、可拖放，例如军团仓库 'corp'） */
+  special?: string;
 }
 
 /**
@@ -59,22 +61,30 @@ export function ContainerTree(p: {
   selected: LocationRef | null;
   onSelect: (loc: LocationRef) => void;
   onDrop: (e: React.DragEvent, loc: LocationRef) => void;
+  /** 当前选中的特殊节点（选中时普通节点不高亮） */
+  selectedSpecial?: string | null;
+  onSpecial?: (key: string) => void;
+  onSpecialDrop?: (e: React.DragEvent, key: string) => void;
 }) {
   const [over, setOver] = useState<string | null>(null);
   const dragging = useDrag((s) => s.drag != null);
   return (
     <div className="inv-tree">
       {p.nodes.map((n, i) => {
-        const key = n.loc ? nodeKey(n.loc) : `g${i}`;
-        const sel = n.loc && p.selected && nodeKey(p.selected) === key;
-        const usable = n.loc && !n.disabled;
+        const key = n.loc ? nodeKey(n.loc) : n.special ? `s:${n.special}` : `g${i}`;
+        const sel = n.special ? p.selectedSpecial === n.special : !p.selectedSpecial && n.loc && p.selected && nodeKey(p.selected) === key;
+        const usable = (n.loc || n.special) && !n.disabled;
         return (
           <div
             key={key}
             className={`inv-node${sel ? ' sel' : ''}${!usable ? ' off' : ''}${dragging && over === key && usable ? ' drop' : ''}`}
             style={{ paddingLeft: 8 + n.depth * 14 }}
             title={n.disabled ?? n.label}
-            onClick={() => usable && p.onSelect(n.loc!)}
+            onClick={() => {
+              if (!usable) return;
+              if (n.special) p.onSpecial?.(n.special);
+              else p.onSelect(n.loc!);
+            }}
             onDragOver={(e) => {
               if (!usable || !useDrag.getState().drag) return;
               e.preventDefault();
@@ -86,7 +96,8 @@ export function ContainerTree(p: {
               e.preventDefault();
               e.stopPropagation();
               setOver(null);
-              p.onDrop(e, n.loc!);
+              if (n.special) p.onSpecialDrop?.(e, n.special);
+              else p.onDrop(e, n.loc!);
             }}
           >
             {n.label}

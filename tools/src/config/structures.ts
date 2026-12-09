@@ -200,7 +200,9 @@ function checkConstants(k: StructureConstants, ctx: StructureBuildContext): void
   for (const g of ['engineering', 'engineeringLarge'] as const) {
     if (!ps[g] || !isRatio(ps[g].timeReduction) || !isRatio(ps[g].materialReduction)) throw new ConfigError(f, `playerStation.${g}`, 'timeReduction、materialReduction 在 [0, 1]');
   }
-  if (!ps.ownerFeeMax || !isRatio(ps.ownerFeeMax.engineering) || !isRatio(ps.ownerFeeMax.refinery)) throw new ConfigError(f, 'playerStation.ownerFeeMax', '比例在 [0, 1]');
+  if (!ps.ownerFeeMax || !(['engineering', 'refinery', 'marketTax', 'brokerFee'] as const).every((x) => isRatio(ps.ownerFeeMax[x])))
+    throw new ConfigError(f, 'playerStation.ownerFeeMax', 'engineering、refinery、marketTax、brokerFee 比例在 [0, 1]');
+  if (!ps.market || !isRatio(ps.market.salesTax) || !isRatio(ps.market.brokerFee)) throw new ConfigError(f, 'playerStation.market', 'salesTax、brokerFee 比例在 [0, 1]');
   if (!isRatio(ps.systemFee)) throw new ConfigError(f, 'playerStation.systemFee', '比例在 [0, 1]');
   for (const s of SIZES) if (!isPosNum(k.kitVolume?.[s])) throw new ConfigError(f, `kitVolume.${s}`, '套件体积必须是正数');
 }

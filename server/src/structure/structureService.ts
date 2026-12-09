@@ -666,7 +666,7 @@ export class StructureService {
         if (!isInt(s.officeRent) || s.officeRent < 0) bail('INVALID_INPUT', { field: 'officeRent' });
         cur.officeRent = s.officeRent;
       }
-      const fee = (f: 'engineeringFee' | 'refineryFee', max: number) => {
+      const fee = (f: 'engineeringFee' | 'refineryFee' | 'marketTax' | 'brokerFee', max: number) => {
         const v = s[f];
         if (v == null) return;
         if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > max + 1e-9) bail('INVALID_INPUT', { field: f, max });
@@ -674,6 +674,8 @@ export class StructureService {
       };
       fee('engineeringFee', this.k.playerStation.ownerFeeMax.engineering);
       fee('refineryFee', this.k.playerStation.ownerFeeMax.refinery);
+      fee('marketTax', this.k.playerStation.ownerFeeMax.marketTax);
+      fee('brokerFee', this.k.playerStation.ownerFeeMax.brokerFee);
       if (s.turretRules != null) cur.turretRules = checkRules(s.turretRules, cur.turretRules);
       await R.updateRow(q, row.id, { settings: cur }, now);
       return row.id;
@@ -1146,7 +1148,7 @@ export function defaultRules(): TurretRules {
 }
 
 export function defaultSettings(name: string): StructureSettings {
-  return { name, dockAccess: 'corp', officeRent: 0, engineeringFee: 0, refineryFee: 0, turretRules: defaultRules() };
+  return { name, dockAccess: 'corp', officeRent: 0, engineeringFee: 0, refineryFee: 0, marketTax: 0, brokerFee: 0, turretRules: defaultRules() };
 }
 
 function checkRules(p: Partial<TurretRules>, cur: TurretRules): TurretRules {

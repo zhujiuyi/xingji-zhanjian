@@ -12,3 +12,4 @@
 .ex-cell.damaged { color: var(--warn); }
 .ex-cell.src { background: rgba(48, 164, 108, 0.25); }
 .ex-cell.term { outline: 1px solid var(--info); }
+.ex-probes, .ex-dir { margin: 6px 0; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; }

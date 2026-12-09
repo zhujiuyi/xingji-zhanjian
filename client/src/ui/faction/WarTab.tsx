@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
 import { MsgType } from '@xj/shared/protocol/messages';
+import type { CaptiveView } from '@xj/shared/military/types';
 import type { DiplomacyQueryResult, WarQueryResult, WarView } from '@xj/shared/war/types';
 import * as act from '../../game/actions';
 import { useUi } from '../../state/store';
@@ -18,7 +19,7 @@ export function sideOf(w: Pick<WarView, 'a' | 'b'>, self: string | null): 'a' | 
 
 /**
  * 势力窗口“势力战争”页签（M6 任务 22）：交战列表、双方战争分数、厌战度、讨伐预警（集结星系、预计到达）、提出和谈（停战天数、赔款）、
- * 招安邀请与接受。消息 WarQuery 512、DiplomacyAction 511、AmnestyRespond 513，收到 WarUpdate 251 时刷新。
+ * 招安邀请与接受、俘虏的指挥官（释放、劝降，2026-12-09 补）。消息 WarQuery 512、DiplomacyAction 511、AmnestyRespond 513，收到 WarUpdate 251 时刷新。
  */
 export function WarTab() {
   const ver = useUi((s) => s.m6Version.war);
@@ -100,6 +101,57 @@ export function WarTab() {
           </div>
         );
       })}
+      <Captives />
     </div>
+  );
+}
+
+/** 劝降按钮的说明：冷却中显示剩余时间，否则显示成功率 */
+export function persuadeText(c: Pick<CaptiveView, 'persuadeAt' | 'persuadeChance'>, now: number): { ready: boolean; text: string } {
+  if (c.persuadeAt > now) return { ready: false, text: `${countdown(c.persuadeAt, now)}后可再劝降` };
+  return { ready: true, text: `成功率 ${Math.round(c.persuadeChance * 100)}%` };
+}
+
+/**
+ * 俘虏的指挥官（M6 任务 8 的界面，2026-12-09 补；8.5）：我方（本人或所在玩家势力）俘获的 NPC 指挥官，可释放或劝降（成功则归我方），
+ * 30 天后自动释放。消息 CaptiveAction 523（不带 commanderId = 查询）。
+ */
+function Captives() {
+  const ver = useUi((s) => s.m6Version.war);
+  const [list, setList] = useState<CaptiveView[]>([]);
+  const load = () => void act.conn.request(MsgType.CaptiveAction, {}).then((r) => r.ok && setList((r.payload as { captives: CaptiveView[] }).captives));
+  useEffect(load, [ver]);
+  const call = async (commanderId: number, action: 'release' | 'persuade') => {
+    if ((await act.req(MsgType.CaptiveAction, { commanderId, action })).ok) load();
+  };
+  if (!list.length) return null;
+  const now = Date.now();
+  return (
+    <>
+      <h4>俘虏的指挥官</h4>
+      <table className="fc-table">
+        <tbody>
+          {list.map((c) => {
+            const p = persuadeText(c, now);
+            return (
+              <tr key={c.commanderId}>
+                <td>
+                  {c.name}（{c.level} 级）
+                </td>
+                <td>原属 {c.formerOwner}</td>
+                <td className="dim">{countdown(c.autoReleaseAt, now)}后自动释放</td>
+                <td>
+                  <button disabled={!p.ready} onClick={() => void call(c.commanderId, 'persuade')}>
+                    劝降
+                  </button>
+                  <span className="dim">{p.text}</span>
+                  <button onClick={() => confirm(`释放「${c.name}」？`) && void call(c.commanderId, 'release')}>释放</button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </>
   );
 }

@@ -511,10 +511,16 @@ function checkTutorial(rows: Row<TutorialStepDef>[], ctx: M4Context, faction: Fa
     c.int(`${where}.trainingPoints`, s.trainingPoints, 0, 100000);
     if (s.coins !== undefined) c.int(`${where}.coins`, s.coins, 1, 1e8);
     (s.items ?? []).forEach((it, j) => {
-      c.keys(`${where}.items[${j}]`, it, ['typeKey', 'quantity'], ['bound']);
-      c.item(`${where}.items[${j}].typeKey`, it.typeKey, ctx.items);
+      c.keys(`${where}.items[${j}]`, it, ['typeKey', 'quantity'], ['bound', 'runs']);
+      const item = c.item(`${where}.items[${j}].typeKey`, it.typeKey, ctx.items);
       c.int(`${where}.items[${j}].quantity`, it.quantity, 1, 1000);
       if (it.bound !== undefined) c.bool(`${where}.items[${j}].bound`, it.bound);
+      // 蓝图拷贝：runs = 拷贝次数，每份一行，所以数量只能是 1
+      if (it.runs !== undefined) {
+        c.int(`${where}.items[${j}].runs`, it.runs, 1, 100);
+        if (item.category !== 'blueprint') c.fail(`${where}.items[${j}].runs`, '只有蓝图能写拷贝次数');
+        if (it.quantity !== 1) c.fail(`${where}.items[${j}].quantity`, '蓝图拷贝每条只能 1 份');
+      }
     });
     if (s.params !== undefined && !isObj(s.params)) c.fail(`${where}.params`, '必须是对象');
     if (s.rankUp !== undefined) {

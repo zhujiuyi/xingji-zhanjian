@@ -240,6 +240,30 @@ export interface TaskBoardJoinRequest {
   entryId: number;
   leave?: boolean;
 }
+/**
+ * TaskBoardDeliver（534，2026-12-09 补）：交付物资，二选一——
+ * - contractId + shares：NPC 采购合同（《经济与产业设计》8.4），停靠在合同空间站，从本人机库按大类折算交 shares 份，
+ *   物品进 NPC 物资库，按份付 份数 × 每份数量 × 单价（F03）；效忠合同所属势力时另发同阶势力任务贡献。
+ * - entryId + quantity：玩家势力“物资交付”任务板条目（PvE 5.8），停靠在势力核心空间站，从本人机库交 quantity 件进势力仓库，
+ *   推进共享进度（记本人份额），满了按份额发奖励。
+ */
+export interface TaskBoardDeliverRequest {
+  contractId?: number;
+  shares?: number;
+  entryId?: number;
+  quantity?: number;
+}
+export interface TaskBoardDeliverResult {
+  kind: 'procurement' | 'nationTask';
+  /** 交出的物品件数 */
+  quantity: number;
+  /** 采购合同：交了几份、得到的游戏币、贡献 */
+  shares?: number;
+  coins?: number;
+  contribution?: number;
+  /** 合同份数交完 / 任务板条目完成 */
+  completed: boolean;
+}
 
 // ———————————————— 推送 ————————————————
 

@@ -76,7 +76,7 @@ export const ITEM_ICON_DIR: Record<ItemCategory, string> = {
   skillbook: '物品',
   implant: '物品',
   planetary: '物品',
-  structureKit: '物品',
+  structureKit: '建筑', // 套件用建筑图标（素材/图标/建筑/<模型>_<势力中文名>.png）
 };
 
 export interface BuildOptions {

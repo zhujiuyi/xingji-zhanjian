@@ -2,13 +2,14 @@ import { FACTION_NAME, FACTIONS, type AiActionKey, type FactionKey } from '@xj/s
 import { combatPower } from '@xj/shared/formulas/battle';
 import { hullCombatOf } from '@xj/shared/formulas/military';
 import { strategicDistances, wanxiangSystems } from '@xj/shared/formulas/strategic';
-import { actionScore, nextPunitiveAt, planetValue, polityStrength, punitiveScale, recoverUrgency, seededRand } from '@xj/shared/formulas/strategyAi';
+import { actionScore, memberBattlePower, nextPunitiveAt, planetValue, polityStrength, punitiveScale, recoverUrgency, seededRand } from '@xj/shared/formulas/strategyAi';
 import { isPlayerFactionKey, type PolityKey } from '@xj/shared/nation/types';
 import { systemGraph } from '@xj/shared/world/starMap';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
 import { fleetsOf, insertSquadron, squadronsOf } from '../military/fleetRepo';
 import { encodeFleetOwner } from '@xj/shared/military/types';
+import { loyalCharIds } from '../nation/nationServiceRepo';
 import { insertNpcFleet, garrisonsOf } from '../npcArmy/armyRepo';
 import { npcArmyOf } from '../npcArmy/index';
 import { npcEconomyOf } from '../npcEconomy/index';
@@ -119,8 +120,25 @@ export class StrategyAiService {
     return g + (await this.fleetsPower(q, fleets));
   }
 
-  /** 玩家势力的实力评分（8.4；成员近 7 天参战座舰一项暂按 0） */
+  /** 成员近 7 天参战座舰的平均总战力值（8.4，工程决定 28）：取近 7 天战报，按效忠本势力的角色算 */
+  async memberBattlePowerOf(q: Queryable, pf: `pf:${number}`, now: number = this.game.now()): Promise<number> {
+    const members = new Set(await loyalCharIds(q, pf));
+    if (!members.size) return 0;
+    const battles = await R.battleParticipationSince(q, now - 7 * 86_400_000);
+    const pack = this.game.pack;
+    return memberBattlePower(battles, members, (typeKey) => {
+      const h = hullCombatOf(pack, typeKey);
+      return h ? combatPower(h.ehp, h.dps) : 0;
+    });
+  }
+
+  /** 玩家势力的实力评分（8.4） */
   async strengthOf(q: Queryable, pf: `pf:${number}`): Promise<number> {
+    return (await this.strengthPartsOf(q, pf)).total;
+  }
+
+  /** 实力评分各项（8.4）：army NPC 军队、defense 防御平均、members 成员参战座舰、territory 领土项 */
+  async strengthPartsOf(q: Queryable, pf: `pf:${number}`): Promise<{ army: number; defense: number; members: number; territory: number; total: number }> {
     const id = Number(pf.slice(3));
     const army = await this.fleetsPower(q, (await fleetsOf(q, encodeFleetOwner({ type: 'playerFaction', id }).ownerId)).map((x) => Number(x.id)));
     const planets = controlOf(this.game).planetsOf(pf);
@@ -129,7 +147,9 @@ export class StrategyAiService {
     const tur = this.game.pack.siege.turrets;
     const defenseAvg = defs.length ? defs.reduce((a, d) => a + combatPower(d!.max.shield + d!.max.genArmor + d!.max.genStructure, d!.max.turrets.reduce((x, t) => x + tur[t].dps, 0)), 0) / defs.length : 0;
     const devTotal = (await devStates(q, planets)).reduce((a, s) => a + s.levels.pop + s.levels.ind + s.levels.res + s.levels.def, 0);
-    return polityStrength({ army, defenseAvg, members: 0, planets: planets.length, devTotal });
+    const members = await this.memberBattlePowerOf(q, pf);
+    const total = polityStrength({ army, defenseAvg, members, planets: planets.length, devTotal });
+    return { army, defense: defenseAvg, members, territory: planets.length * 100 + devTotal * 10, total };
   }
 
   /** 7 天平均实力评分（没有快照时取当前值） */
@@ -156,8 +176,8 @@ export class StrategyAiService {
         if (c && isPlayerFactionKey(c)) pfs.add(c);
       }
       for (const pf of pfs) {
-        const total = await this.strengthOf(q, pf as `pf:${number}`);
-        await R.upsertSnapshot(q, { polity: pf, day, army: 0, defense: 0, members: 0, territory: 0, total, at: now });
+        const s = await this.strengthPartsOf(q, pf as `pf:${number}`);
+        await R.upsertSnapshot(q, { polity: pf, day, ...s, at: now });
       }
     });
   }

@@ -1,9 +1,11 @@
 # 探索站点模板（ExplorationSiteTemplate；《成长、探索与 PvE 设计》3.3～3.5，频段见 3.2）。数值暂定。
 # 频段固定：数据 cyan、遗迹 gold、资源点 green、战斗点 red（构建时校验）。
 #
-# 【临时掉落】通用研究数据、推演芯片、改进 / 先进型蓝图拷贝、星图情报、剧情碎片、远古遗物、遗迹零件、植入体、
-# 改进型装备、稀有冰、裂隙气体都还没有物品 key（任务 4、11 补）。下面先用现有的材料、矿物、模块、蓝图原件占位，
-# 物品补齐后按注释替换。守卫和首领先用无旗者 NPC（守墓者、荒巢的 NPC 类型待任务 4 / 10 补）。
+# 掉落按 3.3 的“主要产出”：数据站点 = 通用研究数据 + 推演芯片（稳健 / 精益 / 量产）；遗迹站点 = 未鉴定遗物（残损为主，
+# 四级起有完好，3.7 / 物品表注释）+ 遗迹零件 + 织星者合金碎片；战斗点首领 = 改进型装备、植入体（基础，四级站点出精制，2.2）、
+# 残损遗物。数量和权重暂定。
+# 未接：改进 / 先进型蓝图拷贝（掉落表只发物品，蓝图会变成原件，需要掉落条目支持拷贝次数）、星图情报、剧情碎片、外观收藏
+# （没有物品）；稀有冰、裂隙气体没有物品 key，资源点仍只有矿。守卫和首领先用无旗者 NPC（守墓者、荒巢的 NPC 类型另行决定）。
 
 # —— 数据站点（青段，破译模块 + 频谱解码；2～5 个容器，个别站点有少量守卫）——
 - key: data_t1
@@ -15,11 +17,11 @@
     count: { min: 2, max: 3 }
     minigame: spectrum
     rolls: 2
-    # 占位：通用研究数据、推演芯片、剧情碎片
     loot:
-      - { typeKey: circuit_board, weight: 40, quantity: { min: 2, max: 6 } }
-      - { typeKey: magnetic_fluid, weight: 30, quantity: { min: 2, max: 5 } }
-      - { typeKey: silicon_crystal, weight: 30, quantity: { min: 200, max: 600 } }
+      - { typeKey: research_data, weight: 97, quantity: { min: 1, max: 3 } }
+      - { typeKey: decryptor_stable, weight: 1, quantity: { min: 1, max: 1 } }
+      - { typeKey: decryptor_lean, weight: 1, quantity: { min: 1, max: 1 } }
+      - { typeKey: decryptor_mass, weight: 1, quantity: { min: 1, max: 1 } }
 - key: data_t2
   kind: data
   tier: 2
@@ -30,10 +32,10 @@
     minigame: spectrum
     rolls: 2
     loot:
-      - { typeKey: circuit_board, weight: 30, quantity: { min: 4, max: 10 } }
-      - { typeKey: magnetic_fluid, weight: 30, quantity: { min: 4, max: 8 } }
-      - { typeKey: cobalt_silver, weight: 30, quantity: { min: 100, max: 300 } }
-      - { typeKey: rapid_gun_s_bpo, weight: 10, quantity: { min: 1, max: 1 } }
+      - { typeKey: research_data, weight: 94, quantity: { min: 2, max: 6 } }
+      - { typeKey: decryptor_stable, weight: 2, quantity: { min: 1, max: 1 } }
+      - { typeKey: decryptor_lean, weight: 2, quantity: { min: 1, max: 1 } }
+      - { typeKey: decryptor_mass, weight: 2, quantity: { min: 1, max: 1 } }
 - key: data_t3
   kind: data
   tier: 3
@@ -44,11 +46,10 @@
     minigame: spectrum
     rolls: 3
     loot:
-      - { typeKey: circuit_board, weight: 25, quantity: { min: 8, max: 20 } }
-      - { typeKey: iridium_tungsten, weight: 30, quantity: { min: 50, max: 150 } }
-      - { typeKey: glow_titanium, weight: 25, quantity: { min: 10, max: 40 } }
-      - { typeKey: missile_standard_bpo, weight: 10, quantity: { min: 1, max: 1 } }
-      - { typeKey: shield_extender_m_bpo, weight: 10, quantity: { min: 1, max: 1 } }
+      - { typeKey: research_data, weight: 88, quantity: { min: 4, max: 10 } }
+      - { typeKey: decryptor_stable, weight: 4, quantity: { min: 1, max: 1 } }
+      - { typeKey: decryptor_lean, weight: 4, quantity: { min: 1, max: 1 } }
+      - { typeKey: decryptor_mass, weight: 4, quantity: { min: 1, max: 1 } }
   guardChance: 0.25
   guards:
     - [ { npc: npc_raider, count: 2 }, { npc: npc_waylayer, count: 1 } ]
@@ -62,11 +63,10 @@
     minigame: spectrum
     rolls: 3
     loot:
-      - { typeKey: glow_titanium, weight: 30, quantity: { min: 40, max: 100 } }
-      - { typeKey: shade_palladium, weight: 30, quantity: { min: 10, max: 40 } }
-      - { typeKey: magnetic_fluid, weight: 20, quantity: { min: 10, max: 30 } }
-      - { typeKey: rapid_gun_m_bpo, weight: 10, quantity: { min: 1, max: 1 } }
-      - { typeKey: long_ji_bpo, weight: 10, quantity: { min: 1, max: 1 } }
+      - { typeKey: research_data, weight: 82, quantity: { min: 8, max: 20 } }
+      - { typeKey: decryptor_stable, weight: 6, quantity: { min: 1, max: 2 } }
+      - { typeKey: decryptor_lean, weight: 6, quantity: { min: 1, max: 2 } }
+      - { typeKey: decryptor_mass, weight: 6, quantity: { min: 1, max: 2 } }
   guardChance: 0.25
   guards:
     - [ { npc: npc_raider, count: 3 }, { npc: npc_blade_tooth, count: 1 } ]
@@ -81,11 +81,10 @@
     count: { min: 2, max: 3 }
     minigame: circuit
     rolls: 2
-    # 占位：残损遗物、遗迹零件、剧情碎片
     loot:
-      - { typeKey: alloy_component, weight: 40, quantity: { min: 2, max: 6 } }
-      - { typeKey: ceramic_matrix, weight: 40, quantity: { min: 5, max: 15 } }
-      - { typeKey: cobalt_silver, weight: 20, quantity: { min: 50, max: 150 } }
+      - { typeKey: relic_parts, weight: 60, quantity: { min: 1, max: 2 } }
+      - { typeKey: weaver_alloy_shard, weight: 35, quantity: { min: 1, max: 1 } }
+      - { typeKey: relic_damaged, weight: 5, quantity: { min: 1, max: 1 } }
 - key: relic_t2
   kind: relic
   tier: 2
@@ -96,9 +95,9 @@
     minigame: circuit
     rolls: 2
     loot:
-      - { typeKey: alloy_component, weight: 35, quantity: { min: 4, max: 10 } }
-      - { typeKey: ceramic_matrix, weight: 30, quantity: { min: 10, max: 25 } }
-      - { typeKey: iridium_tungsten, weight: 35, quantity: { min: 30, max: 90 } }
+      - { typeKey: relic_parts, weight: 55, quantity: { min: 1, max: 3 } }
+      - { typeKey: weaver_alloy_shard, weight: 35, quantity: { min: 1, max: 2 } }
+      - { typeKey: relic_damaged, weight: 10, quantity: { min: 1, max: 1 } }
 - key: relic_t3
   kind: relic
   tier: 3
@@ -109,9 +108,9 @@
     minigame: circuit
     rolls: 3
     loot:
-      - { typeKey: alloy_component, weight: 30, quantity: { min: 8, max: 20 } }
-      - { typeKey: glow_titanium, weight: 40, quantity: { min: 15, max: 50 } }
-      - { typeKey: shade_palladium, weight: 30, quantity: { min: 5, max: 20 } }
+      - { typeKey: relic_parts, weight: 50, quantity: { min: 2, max: 5 } }
+      - { typeKey: weaver_alloy_shard, weight: 35, quantity: { min: 1, max: 3 } }
+      - { typeKey: relic_damaged, weight: 15, quantity: { min: 1, max: 1 } }
 - key: relic_t4
   kind: relic
   tier: 4
@@ -122,9 +121,10 @@
     minigame: circuit
     rolls: 3
     loot:
-      - { typeKey: shade_palladium, weight: 45, quantity: { min: 15, max: 50 } }
-      - { typeKey: void_crystal, weight: 20, quantity: { min: 1, max: 4 } }
-      - { typeKey: alloy_component, weight: 35, quantity: { min: 15, max: 40 } }
+      - { typeKey: relic_parts, weight: 45, quantity: { min: 3, max: 8 } }
+      - { typeKey: weaver_alloy_shard, weight: 30, quantity: { min: 2, max: 5 } }
+      - { typeKey: relic_damaged, weight: 20, quantity: { min: 1, max: 1 } }
+      - { typeKey: relic_intact, weight: 5, quantity: { min: 1, max: 1 } }
 
 # —— 隐藏资源点（绿段，采矿；30% 带守卫；采空或 72 小时后消失）——
 # 占位：稀有冰、气云待物品补齐后加入
@@ -175,7 +175,7 @@
     - [ { npc: npc_raider, count: 3 }, { npc: npc_blade_tooth, count: 2 } ]
 
 # —— 隐藏战斗点（赤段，3 波敌人 + 首领；首领 20% 掉追踪线索）——
-# 占位：首领应为余烬执事 / 遗迹守护者等精英（待 NPC 类型补齐）；首领掉落的植入体、改进型装备、遗物待物品补齐
+# 首领先用无旗者精英（余烬执事 / 遗迹守护者等 NPC 类型另行决定）；首领掉落：改进型装备、植入体、残损遗物
 - key: combat_t1
   kind: combat
   tier: 1
@@ -189,9 +189,10 @@
     npc: npc_blade_tooth
     clueChance: 0.2
     loot:
-      - { typeKey: afterburner_s, weight: 40, quantity: { min: 1, max: 1 } }
-      - { typeKey: shield_extender_s, weight: 30, quantity: { min: 1, max: 2 } }
-      - { typeKey: armor_plate_s, weight: 30, quantity: { min: 1, max: 2 } }
+      - { typeKey: afterburner_s_imp, weight: 35, quantity: { min: 1, max: 1 } }
+      - { typeKey: shield_extender_s_imp, weight: 30, quantity: { min: 1, max: 1 } }
+      - { typeKey: armor_plate_s_imp, weight: 30, quantity: { min: 1, max: 1 } }
+      - { typeKey: implant_zhunxing_kin_basic, weight: 5, quantity: { min: 1, max: 1 } }
 - key: combat_t2
   kind: combat
   tier: 2
@@ -205,9 +206,12 @@
     npc: npc_blade_tooth
     clueChance: 0.2
     loot:
-      - { typeKey: afterburner_m, weight: 40, quantity: { min: 1, max: 1 } }
-      - { typeKey: rapid_gun_m, weight: 30, quantity: { min: 1, max: 2 } }
-      - { typeKey: afterburner_s_bpo, weight: 30, quantity: { min: 1, max: 1 } }
+      - { typeKey: afterburner_m_imp, weight: 30, quantity: { min: 1, max: 1 } }
+      - { typeKey: rapid_gun_m_imp, weight: 30, quantity: { min: 1, max: 1 } }
+      - { typeKey: shield_extender_m_imp, weight: 25, quantity: { min: 1, max: 1 } }
+      - { typeKey: implant_zhunxing_kin_basic, weight: 5, quantity: { min: 1, max: 1 } }
+      - { typeKey: implant_zhunxing_energy_basic, weight: 5, quantity: { min: 1, max: 1 } }
+      - { typeKey: relic_damaged, weight: 5, quantity: { min: 1, max: 1 } }
 - key: combat_t3
   kind: combat
   tier: 3
@@ -221,9 +225,12 @@
     npc: npc_blade_tooth
     clueChance: 0.2
     loot:
-      - { typeKey: shield_extender_m, weight: 35, quantity: { min: 1, max: 2 } }
-      - { typeKey: armor_plate_m, weight: 35, quantity: { min: 1, max: 2 } }
-      - { typeKey: missile_standard_bpo, weight: 30, quantity: { min: 1, max: 1 } }
+      - { typeKey: shield_extender_m_imp, weight: 25, quantity: { min: 1, max: 2 } }
+      - { typeKey: armor_plate_m_imp, weight: 25, quantity: { min: 1, max: 2 } }
+      - { typeKey: missile_standard_imp, weight: 25, quantity: { min: 1, max: 1 } }
+      - { typeKey: implant_zhunxing_energy_basic, weight: 8, quantity: { min: 1, max: 1 } }
+      - { typeKey: implant_zhunxing_missile_basic, weight: 7, quantity: { min: 1, max: 1 } }
+      - { typeKey: relic_damaged, weight: 10, quantity: { min: 1, max: 1 } }
 - key: combat_t4
   kind: combat
   tier: 4
@@ -237,6 +244,11 @@
     npc: npc_blade_tooth
     clueChance: 0.2
     loot:
-      - { typeKey: long_ji_bpo, weight: 20, quantity: { min: 1, max: 1 } }
-      - { typeKey: rapid_gun_m_bpo, weight: 40, quantity: { min: 1, max: 1 } }
-      - { typeKey: void_crystal, weight: 40, quantity: { min: 1, max: 3 } }
+      - { typeKey: rapid_gun_m_imp, weight: 25, quantity: { min: 1, max: 2 } }
+      - { typeKey: armor_plate_m_imp, weight: 20, quantity: { min: 1, max: 2 } }
+      - { typeKey: shield_booster_m_imp, weight: 20, quantity: { min: 1, max: 1 } }
+      - { typeKey: implant_zhunxing_kin_refined, weight: 5, quantity: { min: 1, max: 1 } }
+      - { typeKey: implant_zhunxing_energy_refined, weight: 5, quantity: { min: 1, max: 1 } }
+      - { typeKey: implant_zhunxing_missile_refined, weight: 5, quantity: { min: 1, max: 1 } }
+      - { typeKey: relic_damaged, weight: 15, quantity: { min: 1, max: 1 } }
+      - { typeKey: relic_intact, weight: 5, quantity: { min: 1, max: 1 } }

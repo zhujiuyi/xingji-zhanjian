@@ -7,6 +7,7 @@ import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
 import { toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
+import { CorpRoles } from './CorpRoles';
 import './corp.css';
 
 const pack = loadConfigPack();
@@ -15,7 +16,7 @@ const fmt = (n: number | null) => (n == null ? '—' : Math.round(n).toLocaleStr
 /** 权限键的显示（后续版本的权限标灰） */
 export const permText = (p: string) => ((CORP_PERMISSIONS_LATER as readonly string[]).includes(p) ? `${p}（后续版本）` : p);
 
-type Tab = 'overview' | 'members' | 'wallet' | 'hangar' | 'recruit' | 'directory';
+type Tab = 'overview' | 'members' | 'roles' | 'wallet' | 'hangar' | 'recruit' | 'directory';
 
 /** 军团窗口（M4 任务 19；Alt + O，960×640）：概况与设置、成员与职位、钱包与贡献池、仓库、招募与申请、军团名录 / 创建。 */
 export function CorpWindow() {
@@ -28,6 +29,7 @@ export function CorpWindow() {
     ? [
         ['overview', '概况'],
         ['members', '成员'],
+        ['roles', '职位'],
         ['wallet', '钱包'],
         ['hangar', '仓库'],
         ['recruit', '招募'],
@@ -54,6 +56,7 @@ export function CorpWindow() {
           {!v && <div className="cp-msg">读取中…</div>}
           {v && cur === 'overview' && <Overview v={v} reload={load} />}
           {v && cur === 'members' && <Members v={v} reload={load} />}
+          {v && cur === 'roles' && <CorpRoles v={v} reload={load} />}
           {v && cur === 'wallet' && <Wallet v={v} reload={load} />}
           {v && cur === 'hangar' && <Hangar v={v} />}
           {v && cur === 'recruit' && <Recruit v={v} reload={load} />}

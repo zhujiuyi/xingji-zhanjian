@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ITEM_ICON_DIR, itemIconPath, loadConfigPack, oreTextureName } from '@xj/shared/config/pack';
+import { FACTION_NAME } from '@xj/shared/config/types';
 import type { StarMap } from '@xj/shared/world/starMap';
 import { starVisual } from '@xj/shared/world/systemLayout';
 
@@ -56,10 +57,41 @@ for (const p of Object.values(map.planets)) textures.add(p.visual);
 // 小行星矿种贴图（M2）：矿种_<矿石中文名>
 for (const it of Object.values(pack.items)) if (it.category === 'ore') textures.add(oreTextureName(pack, it.key));
 for (const st of Object.values(pack.stations)) sceneModels.add(st.model);
+// 玩家建筑（M5/M6）：模型 <model>_<势力中文名>（服务器快照 visual，见 structureService），图标同名在 素材/图标/建筑/
+const factionNames = Object.values(FACTION_NAME);
+const buildingIcons = new Set<string>();
+for (const t of Object.values(pack.structureTypes ?? {})) {
+  if (!t.model) continue;
+  for (const f of factionNames) {
+    sceneModels.add(`${t.model}_${f}`);
+    buildingIcons.add(`${t.model}_${f}`);
+  }
+}
+// 攻防与 NPC 世界的场景物体：行星护盾发生器、占领装置、NPC 边境据点按势力出四套；《场景与图标美术提示词》里的其余物体
+for (const base of ['行星护盾发生器', '占领装置', '边境据点']) for (const f of factionNames) sceneModels.add(`${base}_${f}`);
+for (const f of factionNames) buildingIcons.add(`行星护盾发生器_${f}`).add(`占领装置_${f}`);
+for (const m of ['无旗者据点', '据点炮台', '织纹炮台', '荒潮之心', '中枢残骸', '环星巨城残段', '苏醒信标', '遗迹容器', '数据容器', '密封货箱', '货柜'])
+  sceneModels.add(m);
+for (let lv = 1; lv <= 5; lv++) sceneModels.add(`荒巢巢穴_${lv}级`);
+for (const size of ['小', '中', '大', '旗舰']) sceneModels.add(`舰船残骸_${size}`);
 for (const m of sceneModels) {
   const rel = `models/${m}.glb`;
   if (copy(join(src, '场景物体', `${m}.glb`), rel)) manifest.models[m] = rel;
   else manifest.missing.push(`场景物体/${m}.glb`);
+}
+// 场景物体目录里其余模型（无人机、舰载机、导弹、营垒部署件、信标塔、冰山等）也一并导入，客户端按名字取用；不进缺失清单
+for (const f of existsSync(join(src, '场景物体')) ? readdirSync(join(src, '场景物体')) : []) {
+  if (!f.endsWith('.glb')) continue;
+  const m = f.slice(0, -4);
+  if (manifest.models[m]) continue;
+  const rel = `models/${m}.glb`;
+  if (copy(join(src, '场景物体', f), rel)) manifest.models[m] = rel;
+}
+// 建筑 PNG 图标，图标键 `建筑/<model>_<势力中文名>`
+for (const name of buildingIcons) {
+  const rel = `icons/buildings/${name}.png`;
+  if (copy(join(src, '图标/建筑', `${name}.png`), rel)) manifest.icons[`建筑/${name}`] = rel;
+  else manifest.missing.push(`图标/建筑/${name}.png`);
 }
 for (const t of textures) {
   const rel = `textures/${t}.png`;
@@ -74,9 +106,9 @@ for (const m of Object.values(pack.modules)) {
   if (file && copy(join(src, '图标/装备', `${file}.png`), rel)) manifest.icons[`装备/${m.key}`] = rel;
 }
 
-// 物品 PNG 图标（M2：矿石、矿物、材料、蓝图、货箱），图标键 `物品/<物品 key>`
+// 物品 PNG 图标（M2：矿石、矿物、材料、蓝图、货箱；建筑套件取 图标/建筑/ 下的建筑图标），图标键 `物品/<物品 key>`
 for (const it of Object.values(pack.items)) {
-  if (ITEM_ICON_DIR[it.category] !== '物品') continue;
+  if (ITEM_ICON_DIR[it.category] !== '物品' && it.category !== 'structureKit') continue;
   const rel = `icons/items/${it.key}.png`;
   if (copy(join(src, '图标', itemIconPath(it) + '.png'), rel)) manifest.icons[`物品/${it.key}`] = rel;
   else manifest.missing.push(`图标/${itemIconPath(it)}.png`);

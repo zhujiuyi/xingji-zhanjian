@@ -8,7 +8,7 @@ import {
   missileDamageFactor,
   turretHitChance,
 } from './combat';
-import { computeShipAttributes } from './fitting';
+import { computeShipAttributes, stackedMultiplier } from './fitting';
 import { alignTimeFromTau, motionTau, stepVelocity } from './motion';
 
 describe('motion', () => {
@@ -164,5 +164,20 @@ describe('computeShipAttributes', () => {
   it('active afterburner only counts when active', () => {
     expect(computeShipAttributes(ship, [ab], 0).attrs.maxSpeed).toBe(400);
     expect(computeShipAttributes(ship, [ab], 0, [ab]).attrs.maxSpeed).toBeCloseTo(880, 6);
+  });
+
+  it('module percent bonuses stack with penalty per 5.11', () => {
+    // 4 件 +10% 护盾：1.1 × 1.075 × 1.05 × 1.025；第 5 件起不再生效
+    const amp: ModuleType = { ...ext, key: 'p', modifiers: [{ attr: 'shieldHp', op: 'pct', value: 10 }] };
+    const four = 1.1 * 1.075 * 1.05 * 1.025;
+    expect(computeShipAttributes(ship, [amp, amp, amp, amp], 0).attrs.shieldHp).toBeCloseTo(500 * four, 6);
+    expect(computeShipAttributes(ship, [amp, amp, amp, amp, amp], 0).attrs.shieldHp).toBeCloseTo(500 * four, 6);
+    // 大的排前面；正面、负面各自一组
+    expect(stackedMultiplier([5, 20, -10, -4])).toBeCloseTo(1.2 * 1.0375 * 0.9 * 0.97, 9);
+    // 舰体加成、技能（无惩罚）逐项相乘，不占叠加名额
+    const skill = [{ attr: 'shieldHp', op: 'pct' as const, value: 10 }];
+    expect(computeShipAttributes(ship, [amp], 0, [], skill).attrs.shieldHp).toBeCloseTo(500 * 1.1 * 1.1, 6);
+    // 加值不受叠加惩罚
+    expect(computeShipAttributes(ship, [ext, ext, ext, ext, ext], 0).attrs.shieldHp).toBe(2000);
   });
 });

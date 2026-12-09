@@ -85,6 +85,7 @@ describe('M5 建筑配置（任务 4）', () => {
     expect(k.turrets.heavy).toMatchObject({ dps: 1_200, optimalM: 100_000, falloffM: 50_000, tracking: 0.01, signatureRes: 1_000, maxTargets: 1, lockS: 5 });
     expect(k.turrets.aa).toMatchObject({ dps: 300, optimalM: 30_000, tracking: 0.3, signatureRes: 40, maxTargets: 3 });
     expect(k.playerStation).toMatchObject({ refineBase: 0.66, refineBaseLarge: 0.7, engineering: { timeReduction: 0.15, materialReduction: 0.01 }, engineeringLarge: { timeReduction: 0.25, materialReduction: 0.02 }, systemFee: 0.005 });
+    expect(k.playerStation).toMatchObject({ ownerFeeMax: { marketTax: 0.05, brokerFee: 0.03 }, market: { salesTax: 0.01, brokerFee: 0.005 } });
     expect(k.listening).toEqual({ jumps: 3, sizeError: 0.2 });
     expect(k.mining).toEqual({ m3PerHour: 100, storageM3: 10_000 });
   });

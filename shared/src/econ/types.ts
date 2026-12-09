@@ -252,6 +252,8 @@ export interface JobView {
   materials: Record<string, number>;
   /** 设施费（整币） */
   fee: number;
+  /** 作业类型（缺省为制造） */
+  activity?: 'manufacture' | 'researchME' | 'researchTE' | 'copy' | 'invention';
 }
 
 export interface BlueprintView {
@@ -264,6 +266,8 @@ export interface BlueprintView {
   stationId: number;
   /** 作业中锁定 */
   locked: boolean;
+  /** 拷贝剩余次数（原件为 null） */
+  runsLeft?: number | null;
 }
 
 /** IndustryQuery = 340 的回应 */

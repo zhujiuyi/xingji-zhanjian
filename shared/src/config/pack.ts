@@ -21,7 +21,7 @@ export const ITEM_ICON_DIR: Record<ItemCategory, string> = {
   skillbook: '物品',
   implant: '物品',
   planetary: '物品',
-  structureKit: '物品',
+  structureKit: '建筑', // 套件用建筑图标（素材/图标/建筑/<模型>_<势力中文名>.png）
 };
 
 /** 物品图标相对 `素材/图标/` 的路径（不含扩展名），例如 `物品/灰岩`、`舰船/掘蚁_玄穹`。 */

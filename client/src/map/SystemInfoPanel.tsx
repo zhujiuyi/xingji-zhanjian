@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { InventoryView } from '@xj/shared/asset/types';
+import { loadConfigPack } from '@xj/shared/config/pack';
 import type { SiegeQueryResult, SiegePlanetView } from '@xj/shared/siege/types';
+import type { DiplomacyQueryResult } from '@xj/shared/war/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../game/actions';
 import { controllerStyle, useTerritoryMap } from './territoryState';
@@ -13,6 +16,7 @@ import { addWaypoint, setDestination, toggleAvoid } from './routeActions';
 import { enterSystem } from './mapNav';
 
 const map = loadStarMap();
+const pack = loadConfigPack();
 
 /** 星系信息面板（M1 计划任务 15）：名称、星域、安全、主权、恒星、天体数量、离当前位置跳数和三个路线按钮。 */
 export function SystemInfoPanel() {
@@ -136,21 +140,83 @@ export function siegeLine(p: SiegePlanetView, systemController?: string | null):
   return parts.length ? parts.join(' · ') : null;
 }
 
-/** 星系里各星球的防御与攻占状态（M6 任务 14：SiegeQuery 520 按星系；收到 SiegeUpdate 252 时刷新） */
+/** 星球详情里能做的操作（纯函数）：本势力控制且有护盾 → 开 / 关护盾（权限由服务器判定）；不归我方、在同星系太空中且货舱有占领装置 → 部署 */
+export function planetActions(
+  p: Pick<SiegePlanetView, 'control' | 'defense' | 'capture'>,
+  self: string | null,
+  ctx: { inSystemSpace: boolean; deviceItemId: number | null },
+): { shield: 'turnOff' | 'turnOn' | null; deploy: number | null } {
+  const own = self != null && p.control.controller === self;
+  const shield = own && p.defense && p.defense.shield.max > 0 ? (p.defense.shieldOff ? 'turnOn' : 'turnOff') : null;
+  const deploy = !own && ctx.inSystemSpace && ctx.deviceItemId != null && p.capture?.attacker !== self ? ctx.deviceItemId : null;
+  return { shield, deploy };
+}
+
+/** 当前座舰货舱里的第一件占领装置（在太空中才查） */
+function useCaptureDevice(): number | null {
+  const shipId = useUi((s) => s.shipId);
+  const docked = useUi((s) => s.location?.stationId != null);
+  const ver = useUi((s) => s.dataVersion.inventory);
+  const [id, setId] = useState<number | null>(null);
+  useEffect(() => {
+    if (shipId == null || docked) return setId(null);
+    void act.conn.request(MsgType.InventoryQuery, { location: { kind: 'cargo', shipId } }).then((r) => {
+      const it = r.ok ? (r.payload as InventoryView).items.find((i) => i.typeKey === pack.siege.device.item) : undefined;
+      setId(it?.id ?? null);
+    });
+  }, [shipId, docked, ver]);
+  return id;
+}
+
+/**
+ * 星系里各星球的防御与攻占状态（M6 任务 14：SiegeQuery 520 按星系；收到 SiegeUpdate 252 时刷新）。
+ * 2026-12-09 补：本势力控制的星球可开关行星护盾（PlanetShieldToggle 526）；在该星系太空中、货舱有占领装置时可对敌方 / 无主星球
+ * 手动部署（CaptureDeviceDeploy 521，须在星球 30 km 内、护盾已消失，服务器校验）。
+ */
 function SiegeInfo({ systemId }: { systemId: number }) {
   const ver = useUi((s) => s.m6Version.siege);
   const [rows, setRows] = useState<SiegePlanetView[]>([]);
-  useEffect(() => {
-    void act.conn.request(MsgType.SiegeQuery, { systemId }).then((r) => setRows(r.ok ? (r.payload as SiegeQueryResult).planets : []));
-  }, [systemId, ver]);
+  const [self, setSelf] = useState<string | null>(null);
+  const load = () => void act.conn.request(MsgType.SiegeQuery, { systemId }).then((r) => setRows(r.ok ? (r.payload as SiegeQueryResult).planets : []));
+  useEffect(load, [systemId, ver]);
+  useEffect(() => void act.conn.request(MsgType.DiplomacyQuery, {}).then((r) => r.ok && setSelf((r.payload as DiplomacyQueryResult).self)), []);
+  const here = useUi((s) => (s.location?.stationId == null ? (s.location?.systemId ?? null) : null));
+  const device = useCaptureDevice();
   const sysCtl = useTerritoryMap((s) => s.control.get(systemId)?.controller);
-  const lines = rows.map((p) => ({ p, text: siegeLine(p, sysCtl) })).filter((x) => x.text);
+  const ctx = { inSystemSpace: here === systemId, deviceItemId: device };
+  const lines = rows.map((p) => ({ p, text: siegeLine(p, sysCtl), acts: planetActions(p, self, ctx) })).filter((x) => x.text || x.acts.shield || x.acts.deploy != null);
   if (!lines.length) return null;
+  const call = async (type: MsgType, payload: object, ok: string) => {
+    if ((await act.req(type, payload)).ok) {
+      useUi.getState().toast(ok, 'info');
+      load();
+    }
+  };
   return (
     <div className="map-siege">
-      {lines.map(({ p, text }) => (
+      {lines.map(({ p, text, acts }) => (
         <div key={p.planetId} className="map-dim">
-          {map.planets[p.planetId]?.name ?? `星球 #${p.planetId}`}：{text}
+          {map.planets[p.planetId]?.name ?? `星球 #${p.planetId}`}：{text ?? ''}
+          {p.defense?.shieldOff && ' · 护盾已手动关闭'}
+          {acts.shield && (
+            <button
+              className="map-small"
+              onClick={() =>
+                void call(MsgType.PlanetShieldToggle, { planetId: p.planetId, off: acts.shield === 'turnOff' }, acts.shield === 'turnOff' ? '已关闭行星护盾' : '已开启行星护盾')
+              }
+            >
+              {acts.shield === 'turnOff' ? '关闭护盾' : '开启护盾'}
+            </button>
+          )}
+          {acts.deploy != null && (
+            <button
+              className="map-small"
+              title="须在星球 30 km 内、护盾已消失、与控制方交战；读条 120 秒"
+              onClick={() => confirm('在这颗星球部署占领装置？') && void call(MsgType.CaptureDeviceDeploy, { planetId: p.planetId, itemId: acts.deploy }, '占领装置开始部署')}
+            >
+              部署占领装置
+            </button>
+          )}
         </div>
       ))}
     </div>

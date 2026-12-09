@@ -19,6 +19,7 @@ import {
   STRATEGIC_COMMANDS,
   useStrategic,
 } from './strategicState';
+import { EscortPicker } from './EscortPicker';
 
 const map = loadStarMap();
 const STATUS: Record<string, string> = { docked: '停靠', garrison: '驻守', marching: '行军', combat: '交战', retreating: '撤退' };
@@ -144,6 +145,7 @@ export function StrategicCommandBar() {
   const set = useStrategic((s) => s.set);
   const click = (kind: StrategicOrderKind, needsTarget: boolean, e: React.MouseEvent) => {
     if (!selected.length) return useUi.getState().toast('先在舰队列表里选中舰队');
+    if (kind === 'escort') return set({ pending: pending === kind ? null : kind, patrol: [] });
     if (!needsTarget) return void issue(kind, null, e.shiftKey);
     set({ pending: pending === kind ? null : kind, patrol: [] });
   };
@@ -182,7 +184,8 @@ export function StrategicCommandBar() {
             <input type="number" min={1} max={240} value={minutes} onChange={(e) => set({ coordMinutes: Math.max(1, Math.min(240, Math.floor(Number(e.target.value) || 1))) })} style={{ width: 52 }} /> 分钟后同时到达
           </label>
         )}
-        {pending && (
+        {pending === 'escort' && <EscortPicker />}
+        {pending && pending !== 'escort' && (
           <span className="map-dim">
             {pending === 'patrol' ? `巡逻点：${patrol.map(sysName).join(' → ') || '在地图上依次点星系'}` : '在地图上点目标星系（Shift 排入队列，Esc 取消）'}
           </span>

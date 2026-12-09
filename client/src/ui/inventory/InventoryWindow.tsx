@@ -4,6 +4,7 @@ import { loadConfigPack } from '@xj/shared/config/pack';
 import { locKey, sameLoc, useInventory } from '../../state/inventory';
 import { useUi } from '../../state/store';
 import { Window } from '../Window';
+import { CorpHangarPane, depositable, depositToCorp } from './CorpHangarPane';
 import { ContainerTree, oreCapLookup, withOreHoldNodes, type ContainerNode } from './ContainerTree';
 import { capacityRatio, clickSelect, filterItems, ITEM_FILTERS, selectAll, useDrag, type ItemFilter, type Selection } from './dragDrop';
 import { shipLabel, useContainer, useItemActions } from './ItemActions';
@@ -40,6 +41,8 @@ export function InventoryWindow() {
   const [sel, setSel] = useState<Selection>({ ids: [], anchor: null });
   const [overBg, setOverBg] = useState(false);
   const actions = useItemActions();
+  const [special, setSpecial] = useState<string | null>(null);
+  const [corpDiv, setCorpDiv] = useState(1);
 
   // —— 容器树：当前舰船货舱、本站机库（停在本站的其他舰船货舱挂在下面）、军团仓库（以后）——
   const ships = hangar?.view?.ships ?? [];
@@ -60,12 +63,12 @@ export function InventoryWindow() {
   // 有矿舱的船：货舱节点下插入“矿舱”节点（M2 任务 10）
   nodes = withOreHoldNodes(nodes, oreCapLookup(pack, ships, shipState));
   for (const n of nodes) if (n.loc) n.sub = subOf(n.loc);
-  nodes.push({ loc: null, label: '军团仓库', depth: 0, disabled: '后续版本' });
+  nodes.push(stationId != null ? { loc: null, special: 'corp', label: '军团仓库', depth: 0 } : { loc: null, label: '军团仓库', depth: 0, disabled: '需要停靠在空间站' });
   const usable = nodes.filter((n) => n.loc && !n.disabled).map((n) => n.loc!);
   const current = picked && usable.some((l) => sameLoc(l, picked)) ? picked : (hangarLoc ?? usable[0] ?? null);
   const entry = useContainer(current);
   const curKey = current ? locKey(current) : '';
-  const curLabel = nodes.find((n) => n.loc && current && sameLoc(n.loc, current))?.label ?? '仓库';
+  const curLabel = special === 'corp' ? '军团仓库' : nodes.find((n) => n.loc && current && sameLoc(n.loc, current))?.label ?? '仓库';
 
   const all = entry?.view?.items ?? [];
   const visible = useMemo(() => filterItems(all, q, filter, pack), [all, q, filter]);
@@ -113,8 +116,30 @@ export function InventoryWindow() {
       <div className="inv" tabIndex={-1} onKeyDown={onKey}>
         <div className="inv-main">
           <div style={{ width: '30%', display: 'flex' }}>
-            <ContainerTree nodes={nodes} selected={current} onSelect={setPicked} onDrop={(e, loc) => void actions.drop({ kind: 'container', loc }, e.shiftKey)} />
+            <ContainerTree
+              nodes={nodes}
+              selected={current}
+              selectedSpecial={special}
+              onSelect={(l) => {
+                setSpecial(null);
+                setPicked(l);
+              }}
+              onSpecial={setSpecial}
+              onDrop={(e, loc) => void actions.drop({ kind: 'container', loc }, e.shiftKey)}
+              onSpecialDrop={() => {
+                const d = useDrag.getState().drag;
+                useDrag.getState().set(null);
+                if (d?.kind !== 'items') return;
+                const ok = depositable(d.items, d.from.kind);
+                if (ok.length) void depositToCorp(ok, corpDiv);
+              }}
+            />
           </div>
+          {special === 'corp' ? (
+            <div className="inv-items" style={{ overflow: 'auto' }}>
+              <CorpHangarPane division={corpDiv} setDivision={setCorpDiv} />
+            </div>
+          ) : (
           <div className="inv-items">
             <div className="inv-bar">
               <input placeholder="搜索物品" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 60 }} />
@@ -186,6 +211,7 @@ export function InventoryWindow() {
               )}
             </div>
           </div>
+          )}
         </div>
         <div className="inv-cap">
           <span>

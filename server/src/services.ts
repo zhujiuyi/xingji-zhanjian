@@ -31,6 +31,7 @@ import { register as registerSiege } from './siege/index';
 import { register as registerNpcArmy } from './npcArmy/index';
 import { register as registerNpcEconomy } from './npcEconomy/index';
 import { register as registerStrategyAi } from './strategyAi/index';
+import { register as registerMapStats } from './mapStats/index';
 import type { FoundingKind, NationChange, PolityKey } from '@xj/shared/nation/types';
 import type { DiplomacyState, WarEndKind, WarPartyKey, WarScoreReason } from '@xj/shared/war/types';
 import type { CaptureState, ControlChangeReason, ControlLevel } from '@xj/shared/siege/types';
@@ -224,6 +225,8 @@ export function registerWarContent(game: GameServer): void {
   registerNpcArmy(game);
   registerNpcEconomy(game);
   registerStrategyAi(game);
+  // 星图数据层统计（在线玩家、近 1 小时击毁；只读，不依赖其他模块）
+  registerMapStats(game);
 }
 
 /** 依次登记三个 M5 模块（顺序：领地 → 殖民地 → 建筑）。 */

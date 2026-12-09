@@ -7,6 +7,7 @@ import type {
   AmnestyRespondRequest,
   ConscriptionQueryRequest,
   ConscriptionRespondRequest,
+  TaskBoardDeliverRequest,
   TaskBoardJoinRequest,
   TaskBoardQueryRequest,
   CorpWarActionRequest,
@@ -24,6 +25,7 @@ import type { GameServer, Reply } from '../game';
 import { controlOf } from '../territory/control';
 import { ConscriptionService } from './conscription';
 import { TaskBoardService, TASK_BOARD_SCAN_MS } from './taskBoard';
+import { TaskBoardDelivery } from './taskBoardDelivery';
 import { CorpWarService } from './corpWar';
 import { DiplomacyService } from './diplomacy';
 import { TreatyService } from './treaty';
@@ -239,6 +241,9 @@ export function register(game: GameServer): void {
   // —— 势力任务板与战争贡献（任务 20） ——
   game.registerHandler(MsgType.TaskBoardQuery, async (ss, p) => reply(await taskBoard.query(ss.characterId, (p ?? {}) as TaskBoardQueryRequest)), { readOnly: true });
   game.registerHandler(MsgType.TaskBoardJoin, async (ss, p) => reply(await taskBoard.join(ss.characterId, (p ?? {}) as unknown as TaskBoardJoinRequest)));
+  // 交付物资（2026-12-09 补）：NPC 采购合同、玩家势力物资交付条目
+  const delivery = new TaskBoardDelivery(game, taskBoard);
+  game.registerHandler(MsgType.TaskBoardDeliver, async (ss, p) => reply(await delivery.deliver(ss.characterId, (p ?? {}) as TaskBoardDeliverRequest)));
   game.events.on('battleEnded', (e) => void taskBoard.onBattleEnded(e));
   game.scheduler.every('taskBoardGenerate', TASK_BOARD_SCAN_MS, async (at) => {
     await taskBoard.generate(at);

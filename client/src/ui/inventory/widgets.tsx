@@ -1,7 +1,8 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
 import { iconUrl } from '../../scene/assets';
+import { CATEGORY_NAME, itemInfoSections, SHIP_CLASS_NAME } from './itemInfo';
 import './inventory.css';
 
 const pack = loadConfigPack();
@@ -137,71 +138,50 @@ export function ConfirmDialog(props: { title: string; text: ReactNode; okText: s
   );
 }
 
-/** 查看信息（简版；完整的“查看信息”窗口以后做）。 */
+/**
+ * 查看信息（《操作与界面设计》3.7 “查看信息”）：左上图标与名称，下面按页签列出全部属性
+ * （概况、属性、装配、需求、制造、精炼、用途；内容由 itemInfo.ts 生成）。extra = 这一件的实例信息（数量、状态、当前血量等），放在“本件”页签。
+ */
 export function InfoDialog(props: { typeKey: string; skin?: string | null; extra?: [string, ReactNode][]; onClose: () => void }) {
   const k = props.typeKey;
-  const it = pack.items[k];
-  const m = pack.modules[k];
-  const s = pack.ships[k];
-  const rows: [string, ReactNode][] = [...(props.extra ?? [])];
-  if (it) rows.push(['单件体积', `${it.volume.toLocaleString()} m³${it.category === 'ship' ? '（打包）' : ''}`], ['基准价', `${it.basePrice.toLocaleString()} 币`]);
-  if (m) {
-    rows.push(['槽位', { weapon: '武器槽', active: '主动槽', passive: '被动槽', rig: '改装件槽', bay: '舱位' }[m.slotType]], ['尺寸', m.size], ['CPU / 能源', `${m.cpu} / ${m.power}`]);
-    if (m.damage && m.cycleTime) {
-      const d = m.damage.kin + m.damage.therm + m.damage.exp + m.damage.cor;
-      rows.push(['每发伤害', `${d}（周期 ${m.cycleTime} s）`]);
-    }
-    if (m.optimal != null) rows.push(['最佳射程 / 失准', `${(m.optimal / 1000).toFixed(1)} / ${((m.falloff ?? 0) / 1000).toFixed(1)} km`]);
-    if (m.energyCost) rows.push(['每周期能耗', String(m.energyCost)]);
-    for (const mod of m.modifiers ?? []) rows.push(['效果', `${mod.attr} ${mod.op === 'pct' ? `${mod.value > 0 ? '+' : ''}${mod.value}%` : `+${mod.value}`}`]);
-    if (m.limitGroup) rows.push(['限装', '同类只能装 1 个']);
-  }
-  if (s) {
-    const a = s.attributes;
-    rows.push(
-      [
-        '舰级',
-        {
-          frigate: '护卫舰',
-          destroyer: '驱逐舰',
-          cruiser: '巡洋舰',
-          industrial: '工业舰',
-          mining: '采矿舰',
-          battlecruiser: '战列巡洋舰',
-          battleship: '战列舰',
-          carrier: '航母',
-          dreadnought: '无畏舰',
-          supercarrier: '超级航母',
-          titan: '超级无畏舰',
-          transport: '运输舰',
-          freighter: '货舰',
-          miningCapital: '矿业母舰',
-          capsule: '逃生舱',
-        }[s.class],
-      ],
-      ['槽位', `武器 ${s.slots.weapon} · 主动 ${s.slots.active} · 被动 ${s.slots.passive} · 改装件 ${s.slots.rig}`],
-      ['CPU / 能源', `${a.cpu} / ${a.power}`],
-      ['护盾 / 装甲 / 结构', `${a.shieldHp} / ${a.armorHp} / ${a.structureHp}`],
-      ['最大速度', `${a.maxSpeed} m/s`],
-      ['货舱', `${a.cargo} m³`],
-    );
-  }
+  const sections = itemInfoSections(k, pack);
+  const tabs: { key: string; title: string; rows: [string, ReactNode][] }[] = [
+    ...(props.extra?.length ? [{ key: 'self', title: '本件', rows: props.extra }] : []),
+    ...sections,
+  ];
+  const [tab, setTab] = useState(tabs[0]?.key ?? '');
+  const cur = tabs.find((t) => t.key === tab) ?? tabs[0];
   return (
     <Modal onCancel={props.onClose}>
       <div className="dlg-title" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <ItemIcon typeKey={k} skin={props.skin} size={32} />
-        {pack.names[k] ?? k}
+        <ItemIcon typeKey={k} skin={props.skin} size={48} />
+        <div>
+          <div>{pack.names[k] ?? k}</div>
+          <div style={{ color: 'var(--text2)', fontSize: 12 }}>{[CATEGORY_NAME[pack.items[k]?.category ?? ''], pack.ships[k] ? SHIP_CLASS_NAME[pack.ships[k].class] : null].filter(Boolean).join(' · ')}</div>
+        </div>
       </div>
-      <table className="grid">
-        <tbody>
-          {rows.map(([a, b], i) => (
-            <tr key={i}>
-              <td style={{ color: 'var(--text2)', width: 110 }}>{a}</td>
-              <td>{b}</td>
-            </tr>
+      {tabs.length > 1 && (
+        <div className="tabs" style={{ display: 'flex', gap: 2, marginBottom: 6 }}>
+          {tabs.map((t) => (
+            <button key={t.key} className={t.key === cur?.key ? 'active' : ''} onClick={() => setTab(t.key)}>
+              {t.title}
+            </button>
           ))}
-        </tbody>
-      </table>
+        </div>
+      )}
+      <div style={{ maxHeight: 420, overflow: 'auto', minWidth: 380 }}>
+        <table className="grid">
+          <tbody>
+            {(cur?.rows ?? []).map(([a, b], i) => (
+              <tr key={i}>
+                <td style={{ color: 'var(--text2)', width: 130 }}>{a}</td>
+                <td>{b}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!cur && <div style={{ color: 'var(--text2)' }}>没有可显示的信息</div>}
+      </div>
       <div className="btns">
         <button autoFocus onClick={props.onClose}>
           关闭

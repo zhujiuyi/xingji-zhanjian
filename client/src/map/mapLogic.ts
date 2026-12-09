@@ -1,5 +1,6 @@
 import type { FactionKey } from '@xj/shared/config/types';
 import type { SecurityBand, StarKind, StarMap, SystemDef } from '@xj/shared/world/starMap';
+import { valueLayerColor, isValueLayer, type ValueLayer } from './dataLayers';
 
 /**
  * 地图的纯逻辑：颜色、归属、跳数统计、星域几何。不依赖 DOM 和渲染器，测试直接用。
@@ -9,7 +10,7 @@ import type { SecurityBand, StarKind, StarMap, SystemDef } from '@xj/shared/worl
 export type BandKey = SecurityBand | 'neutralPort';
 export type OwnerKey = FactionKey | 'wanxiang' | 'none';
 /** territory：封地领主（M5 任务 18，按封地持有方着色） */
-export type DataLayer = 'security' | 'sovereignty' | 'assets' | 'territory';
+export type DataLayer = 'security' | 'sovereignty' | 'assets' | 'territory' | ValueLayer;
 export type MapViewMode = 'nav' | 'strategic';
 
 export const BAND_COLORS: Record<BandKey, string> = {
@@ -99,8 +100,11 @@ export function ringColor(
   mode: MapViewMode,
   layer: DataLayer,
   assetCount: number,
+  /** 数值层（dataLayers.ts）：该星系的数值与全图最大值 */
+  value?: { v: number | undefined; max: number },
 ): string {
   if (mode === 'strategic') return OWNER_COLORS[ownerOf(map, sys)];
+  if (isValueLayer(layer)) return valueLayerColor(layer, value?.v, value?.max ?? 0);
   if (layer === 'sovereignty') return OWNER_COLORS[ownerOf(map, sys)];
   if (layer === 'assets') return assetCount > 0 ? ASSET_COLOR : NO_ASSET_COLOR;
   return BAND_COLORS[bandOf(map, sys)];

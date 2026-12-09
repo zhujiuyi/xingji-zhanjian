@@ -9,6 +9,7 @@ import { takeWindowIntent, toggleWindowKey, useUi, type FactionTab } from '../..
 import { Window } from '../Window';
 import { DiplomacyTab } from './DiplomacyTab';
 import { NationTab } from './NationTab';
+import { ProcureTab } from './ProcureTab';
 import { WarTab } from './WarTab';
 import './faction.css';
 
@@ -26,7 +27,8 @@ export function rankProgress(cumulative: number, thresholds: number[], rank: num
   return Math.max(0, Math.min(1, (cumulative - from) / Math.max(1, to - from)));
 }
 
-type Tab = FactionTab;
+/** 本窗口的页签：FactionTab（窗口意图可指定）+ 采购与交付（2026-12-09 补） */
+type Tab = FactionTab | 'procure';
 
 /**
  * 势力窗口（M4 任务 17；Alt + L，960×640）：爵位与贡献（两个账户、晋升进度、解锁、贡献流水）、势力商店、
@@ -54,6 +56,7 @@ export function FactionWindow() {
     ['nation', '玩家势力'],
     ['diplomacy', '外交'],
     ['war', '势力战争'],
+    ['procure', '采购与交付'],
   ];
   return (
     <Window id="faction-m4" title="势力" def={{ x: 180, y: 80, w: 960, h: 640 }} extra={<button onClick={() => toggleWindowKey('faction')}>×</button>}>
@@ -78,6 +81,7 @@ export function FactionWindow() {
           {v && tab === 'standing' && <StandingTab v={v} />}
           {v && tab === 'loyalty' && <LoyaltyTab v={v} reload={load} />}
           {tab === 'nation' && <NationTab />}
+          {tab === 'procure' && <ProcureTab />}
           {tab === 'diplomacy' && <DiplomacyTab />}
           {tab === 'war' && <WarTab />}
         </div>

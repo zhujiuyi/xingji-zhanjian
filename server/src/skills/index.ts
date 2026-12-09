@@ -128,7 +128,14 @@ export function register(game: GameServer): void {
     if (r && !('code' in r) && r.dropped.length) game.log(`角色 ${e.ownerId} 的植入体掉进残骸：${r.dropped.join('、')}（残骸放置待接入）`);
   });
 
-  game.registerHandler(MsgType.SkillsQuery, async (s) => reply(await svc.view(s.characterId)), { readOnly: true });
+  game.registerHandler(
+    MsgType.SkillsQuery,
+    async (s) => {
+      const v = await svc.view(s.characterId);
+      return reply('code' in v ? v : { ...v, implants: await svc.implantsOf(s.characterId) });
+    },
+    { readOnly: true },
+  );
   game.registerHandler(MsgType.SkillInject, async (s, p) => {
     const x = (p ?? {}) as unknown as SkillInjectPayload;
     if (!isInt(x.itemId)) return bad;

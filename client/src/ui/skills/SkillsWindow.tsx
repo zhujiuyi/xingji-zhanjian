@@ -6,6 +6,8 @@ import { SKILL_CATEGORIES, SKILL_CATEGORY_NAME, type SkillQueueEntry, type Skill
 import * as act from '../../game/actions';
 import { toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
+import { ImplantPanel, LedgerPanel } from './SkillsExtra';
+import { hydrateImplants } from './implantState';
 import './skills.css';
 
 const pack = loadConfigPack();
@@ -36,10 +38,11 @@ export function SkillsWindow() {
   const [v, setV] = useState<SkillsView | null>(null);
   const [cat, setCat] = useState<(typeof SKILL_CATEGORIES)[number]>('combat');
   const [buy, setBuy] = useState(10_000);
+  const [page, setPage] = useState<'skills' | 'implants' | 'ledger'>('skills');
   const seq = useRef(0);
   const load = () => {
     const my = ++seq.current;
-    void act.conn.request(MsgType.SkillsQuery).then((r) => my === seq.current && r.ok && setV(r.payload as SkillsView));
+    void act.conn.request(MsgType.SkillsQuery).then((r) => my === seq.current && r.ok && (setV(r.payload as SkillsView), hydrateImplants((r.payload as SkillsView).implants)));
   };
   useEffect(load, [ver]);
   const levels = useMemo(() => Object.fromEntries((v?.skills ?? []).map((s) => [s.key, s])), [v]);
@@ -54,7 +57,23 @@ export function SkillsWindow() {
   const buyCost = pool ? purchaseCost(pack.training, pool.weekPurchased, Math.min(buy, buyLeft), pool.catchup) : 0;
   return (
     <Window id="skills-m4" title="技能" def={{ x: 160, y: 70, w: 900, h: 640 }} extra={<button onClick={() => toggleWindowKey('skills')}>×</button>}>
-      <div className="sk">
+      <div className="sk-root">
+      <div className="tabs sk-pages">
+        {(
+          [
+            ['skills', '技能与训练'],
+            ['implants', '植入体'],
+            ['ledger', '训练点流水'],
+          ] as const
+        ).map(([k, l]) => (
+          <button key={k} className={page === k ? 'active' : ''} onClick={() => setPage(k)}>
+            {l}
+          </button>
+        ))}
+      </div>
+      {page === 'implants' && <ImplantPanel v={v} />}
+      {page === 'ledger' && <LedgerPanel />}
+      <div className="sk" style={page === 'skills' ? undefined : { display: 'none' }}>
         <div className="sk-left">
           <div className="tabs sk-cats">
             {SKILL_CATEGORIES.map((c) => (
@@ -191,6 +210,7 @@ export function SkillsWindow() {
             </>
           )}
         </div>
+      </div>
       </div>
     </Window>
   );

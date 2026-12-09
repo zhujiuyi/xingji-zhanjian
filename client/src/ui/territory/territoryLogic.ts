@@ -422,6 +422,8 @@ export function territoryErrorText(code: string | undefined, params: Record<stri
     switch (p.reason) {
       case 'noCorp':
         return '你还没有加入军团';
+      case 'corpDisbanding':
+        return '军团正在解散，不能竞拍封地或修改领地设置';
       case 'closed':
         return '拍卖已截止';
       case 'faction':

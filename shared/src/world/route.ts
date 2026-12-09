@@ -1,4 +1,4 @@
-import type { GateDef, StarMap } from './starMap';
+import type { GateDef, SecurityBand, StarMap } from './starMap';
 
 /**
  * 路线规划（《操作与界面设计》6.4；M1 计划任务 3）。
@@ -10,6 +10,11 @@ export interface RouteOptions {
   avoid?: number[];
   /** 按顺序经过的航点星系 */
   waypoints?: number[];
+  /**
+   * 星系当前的安全档位（M6：按控制者算的安全等级，见 formulas/control 的 securityBandOf(securityForController(...))）。
+   * 不给时用星图静态 band（开服归属）。
+   */
+  bandOf?: (systemId: number) => SecurityBand;
 }
 
 const adjCache = new WeakMap<StarMap, Map<number, number[]>>();
@@ -30,7 +35,7 @@ function leg(map: StarMap, from: number, to: number, opts: RouteOptions, avoid: 
   const g = adjacency(map);
   const cost = (sysId: number): number => {
     if (sysId === to) return 1;
-    const band = map.systems[sysId].band;
+    const band = opts.bandOf ? opts.bandOf(sysId) : map.systems[sysId].band;
     if (opts.preference === 'shortest') return 1;
     if (opts.preference === 'safest') return band === 'high' ? 1 : 1_000;
     return band === 'high' ? 1 : Infinity; // avoidLowsec

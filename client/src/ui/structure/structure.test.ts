@@ -155,6 +155,8 @@ describe('M5 任务 17：客户端建筑', () => {
     expect(r.patch).toEqual({ dockAccess: 'faction', engineeringFee: 0.05 });
     expect(settingsPatch(cur, { ...draftOf(cur), refineryFeePct: '9' }, pack).error).toContain('精炼厂');
     expect(settingsPatch(cur, draftOf(cur), pack).patch).toEqual({});
+    // 市场附加税费（旧设置没有字段时按 0）
+    expect(settingsPatch(cur, { ...draftOf(cur), marketTaxPct: '3', brokerFeePct: '1.5' }, pack).patch).toEqual({ marketTax: 0.03, brokerFee: 0.015 });
   });
 
   it('structure update merge and removal', () => {

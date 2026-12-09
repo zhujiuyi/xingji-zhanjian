@@ -45,6 +45,8 @@ export interface PlanetDefenseView {
   turrets: PlanetTurretState[];
   /** 最近受伤时刻（10 min 没受伤开始回充） */
   lastDamagedAt: number | null;
+  /** 控制方手动关闭了护盾（PlanetShieldToggle 526；2026-12-09 追加，开着时省略） */
+  shieldOff?: boolean;
 }
 
 /** 无主星球的原住守卫状态（工程决定 9：清除后 7 天窗口内可以占领 / 建国） */

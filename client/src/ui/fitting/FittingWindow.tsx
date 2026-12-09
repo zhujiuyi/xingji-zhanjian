@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { MarketBuyDialog } from './MarketBuyDialog';
 import type { LocationRef } from '@xj/shared/asset/types';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { emptySlots, type FittedSlots, type SlotRef } from '@xj/shared/formulas/fitting';
@@ -257,6 +258,7 @@ export function FittingWindow() {
 /** 方案：保存（输入名字）、载入（服务器回缺件清单，显示在下方）、删除。 */
 function FittingsPanel(p: { ctx: FitContext; realType: string | null; fittings: SavedFitting[]; onSimLoad: (shipType: string, slots: FittedSlots) => void }) {
   const [name, setName] = useState('');
+  const [buyMissing, setBuyMissing] = useState<{ typeKey: string; count: number }[] | null>(null);
   const [missing, setMissing] = useState<{ name: string; list: { typeKey: string; count: number }[] } | null>(null);
   const [confirm, setConfirm] = useState<SavedFitting | null>(null);
   const [busy, setBusy] = useState(false);
@@ -333,7 +335,9 @@ function FittingsPanel(p: { ctx: FitContext; realType: string | null; fittings: 
             <>
               载入「{missing.name}」缺少：
               {missing.list.map((m) => `${shipTypeName(m.typeKey)} ×${m.count}`).join('、')}
-              <span className="dim">（一键购买缺件在后续版本）</span>
+              <button style={{ marginLeft: 6 }} onClick={() => setBuyMissing(missing.list)}>
+                一键购买缺件
+              </button>
             </>
           ) : (
             <span style={{ color: 'var(--ok)' }}>载入「{missing.name}」：模块齐全</span>
@@ -341,6 +345,7 @@ function FittingsPanel(p: { ctx: FitContext; realType: string | null; fittings: 
           <a onClick={() => setMissing(null)}>×</a>
         </div>
       )}
+      {buyMissing && <MarketBuyDialog title="一键购买缺件" needs={buyMissing} onClose={() => setBuyMissing(null)} />}
       {confirm && (
         <ConfirmDialog
           title="删除方案"

@@ -50,7 +50,7 @@ describe('M6 骨架', () => {
       [500, 509, ['NationQuery', 'NationFoundPreview', 'PlayerFactionAction', 'NationMembership', 'NationTreasury', 'NationWarehouse', 'ForceQuotaApply', 'FleetLoan']],
       [510, 519, ['DiplomacyQuery', 'DiplomacyAction', 'WarQuery', 'AmnestyRespond', 'CorpWarAction']],
       [520, 529, ['SiegeQuery', 'CaptureDeviceDeploy', 'SupplySettings', 'CaptiveAction', 'ShipyardRecruit', 'ConscriptionQuery', 'PlanetShieldToggle']],
-      [530, 539, ['TaskBoardQuery', 'TaskBoardJoin', 'PriceIndexQuery', 'ProcurementQuery']],
+      [530, 539, ['TaskBoardQuery', 'TaskBoardJoin', 'PriceIndexQuery', 'ProcurementQuery', 'TaskBoardDeliver']],
       // 542～545 已停用（2026-12-09 去掉邮件和浏览器推送）
       [540, 549, ['NotificationQuery', 'NotificationMark', 'OfflineSummaryQuery']],
     ];

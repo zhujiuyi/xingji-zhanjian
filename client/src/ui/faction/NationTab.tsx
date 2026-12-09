@@ -18,6 +18,7 @@ import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
 import { useUi } from '../../state/store';
 import { systemName } from '../battle/battleLogic';
+import { ReplicaPanel, ShipyardPanel } from './NationShipyard';
 
 const pack = loadConfigPack();
 const fmt = (n: number) => Math.round(n).toLocaleString('zh-CN');
@@ -44,11 +45,11 @@ export function countdown(at: number, now: number): string {
 }
 const day = (t: number) => new Date(t).toLocaleDateString('zh-CN');
 
-type Sub = 'overview' | 'fiefs' | 'org' | 'force' | 'treasury';
+type Sub = 'overview' | 'fiefs' | 'org' | 'force' | 'shipyard' | 'tech' | 'treasury';
 
 /**
  * 势力窗口“玩家势力”页签（M6 任务 13）：身在玩家势力时显示概况、分封、组织（军团、职务、申请、爵位名称、价格）、兵力（配额、借用舰队）、
- * 金库与仓库；不在玩家势力时显示建国预览和申请加入。消息 NationQuery 500 ～ FleetLoan 507，收到 NationUpdate 250 时刷新。
+ * 船坞招募、科技（仿制研发）（2026-12-09 补）、金库与仓库；不在玩家势力时显示建国预览和申请加入。消息 NationQuery 500 ～ FleetLoan 507，收到 NationUpdate 250 时刷新。
  */
 export function NationTab() {
   const ver = useUi((s) => s.m6Version.nation);
@@ -63,6 +64,8 @@ export function NationTab() {
     ['fiefs', '分封'],
     ['org', '组织'],
     ['force', '兵力'],
+    ['shipyard', '船坞'],
+    ['tech', '科技'],
     ['treasury', '金库与仓库'],
   ];
   return (
@@ -78,6 +81,8 @@ export function NationTab() {
       {sub === 'fiefs' && <Fiefs v={v} reload={load} />}
       {sub === 'org' && <Org v={v} reload={load} />}
       {sub === 'force' && <Force v={v} />}
+      {sub === 'shipyard' && <ShipyardPanel />}
+      {sub === 'tech' && <ReplicaPanel v={v} />}
       {sub === 'treasury' && <Treasury v={v} />}
     </div>
   );

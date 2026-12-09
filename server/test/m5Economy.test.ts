@@ -237,6 +237,35 @@ describe('M5 经济挂接', () => {
     expect(T.slice(-2).map((x) => Number(x.amount))).toEqual([-rateOf(value, 0.05), rateOf(value, 0.05)]);
   });
 
+  it('player station market owner surcharge', async () => {
+    const st = await station();
+    await settings(st, { marketTax: 0.03, brokerFee: 0.02, dockAccess: 'all' });
+    const buyer = await rich('买家乙');
+    const seller = await rich('卖家乙', 0);
+    await dockAt(buyer, st.stationId);
+    await dockAt(seller, st.stationId);
+    const M = marketOf(game).market;
+    const gross = coinsOf(1_000, 10_000);
+    const corp0 = await balanceOf(db, 'corp', st.corpId);
+    // 挂买单：挂单费 = 0.5% 回收（配置，至少 brokerFeeMinCoins）+ 业主 2%
+    const b0 = await balanceOf(db, 'character', buyer);
+    const placed = ok(await M.place(buyer, { typeKey: 'ore_greyrock', stationId: st.stationId, isBuy: true, price: 1_000, quantity: 10_000, durationDays: 7 } as never));
+    const broker = Math.max(pack.economy.market.brokerFeeMinCoins, rateOf(gross, PS.market.brokerFee)) + rateOf(gross, 0.02);
+    expect(placed.fees.broker).toBe(broker);
+    expect(b0 - (await balanceOf(db, 'character', buyer))).toBe(broker + gross);
+    expect((await balanceOf(db, 'corp', st.corpId)) - corp0).toBe(rateOf(gross, 0.02));
+    // 卖方：交易税 1% 回收（配置）+ 业主交易附加税 3%
+    const item = await game.assets.grant(seller, 'ore_greyrock', 10_000, st.stationId, 'GM');
+    const r = ok(await M.instant(seller, { typeKey: 'ore_greyrock', isBuy: false, stationId: st.stationId, itemId: item, limitPrice: 1_000, quantity: 10_000 } as never));
+    const tax = rateOf(gross, PS.market.salesTax);
+    const sur = rateOf(gross, 0.03);
+    expect(r.fees.tax).toBe(tax + sur);
+    expect(await balanceOf(db, 'character', seller)).toBe(gross - tax - sur);
+    expect((await balanceOf(db, 'corp', st.corpId)) - corp0).toBe(rateOf(gross, 0.02) + sur);
+    // 超上限被拒
+    expect(await S().manage(st.leader, { structureId: st.structureId, settings: { marketTax: PS.ownerFeeMax.marketTax + 0.01 } })).toMatchObject({ code: 'INVALID_INPUT', params: { field: 'marketTax' } });
+  });
+
   it('shipyard recipes need a player shipyard; kit jobs check skills and run 1', async () => {
     const kitL = 'kit_station_large';
     const kitS = 'kit_station_small';

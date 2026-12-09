@@ -56,7 +56,33 @@ export interface FittedShip {
 export const M0_SKILL_LEVEL = 3;
 
 /**
- * 计算装配后的舰船属性（《舰船装配与战斗设计》5.11 的简化版：同类先加值、后百分比，暂不做叠加惩罚）。
+ * 叠加权重（《舰船装配与战斗设计》5.11，暂定）：同属性、同方向的有惩罚百分比按数值绝对值从大到小排序，
+ * 第 1 个 100%，第 2 个 75%，第 3 个 50%，第 4 个 25%，第 5 个起 0。
+ */
+export const STACKING_WEIGHTS: readonly number[] = [1, 0.75, 0.5, 0.25];
+
+/** 第 i 个（从 0 起）有惩罚修正的叠加权重 */
+export const stackingWeight = (i: number): number => STACKING_WEIGHTS[i] ?? 0;
+
+/**
+ * 一组有惩罚百分比的合计倍率：正面一组、负面一组，各自按绝对值从大到小乘叠加权重后连乘。
+ * Π(1 + 百分比_i / 100 × 叠加权重_i)
+ */
+export function stackedMultiplier(pcts: number[]): number {
+  let k = 1;
+  for (const sign of [1, -1]) {
+    const g = pcts.filter((v) => Math.sign(v) === sign).sort((a, b) => Math.abs(b) - Math.abs(a));
+    g.forEach((v, i) => (k *= 1 + (v / 100) * stackingWeight(i)));
+  }
+  return k;
+}
+
+/**
+ * 计算装配后的舰船属性（《舰船装配与战斗设计》5.11）：
+ * 最终值 = (基础值 + Σ加值) × Π(1 + 无惩罚百分比) × Π(1 + 有惩罚百分比_i × 叠加权重_i)。
+ * - 加值（装甲板、护盾扩展器等）直接相加，不受叠加惩罚；
+ * - 无惩罚百分比：舰体加成（含路线固有）、技能（extraMods）逐项相乘；
+ * - 有惩罚百分比：装备（被动模块、激活中的主动模块）按目标属性（hpAll 拆到三层）和方向分组，按 stackedMultiplier 叠加。
  * activeModules：当前处于激活状态的主动模块（例如推进加力器），其修正器只在激活期间生效。
  */
 export function computeShipAttributes(
@@ -71,33 +97,45 @@ export function computeShipAttributes(
   const dmg: Record<ModuleSize, number> = { S: 1, M: 1, U: 1, L: 1, XL: 1, XXL: 1 };
   const trk: Record<ModuleSize, number> = { S: 1, M: 1, U: 1, L: 1, XL: 1, XXL: 1 };
 
-  const mods: Modifier[] = [];
-  for (const b of ship.bonuses) mods.push(b.perLevel ? { ...b, value: b.value * skillLevel } : b);
-  for (const m of modules) if (m.slotType === 'passive' && m.modifiers) mods.push(...m.modifiers);
-  for (const m of activeModules) if (m.modifiers) mods.push(...m.modifiers);
-  mods.push(...extraMods);
+  const free: Modifier[] = [];
+  for (const b of ship.bonuses) free.push(b.perLevel ? { ...b, value: b.value * skillLevel } : b);
+  free.push(...extraMods);
+  const penal: Modifier[] = [];
+  for (const m of modules) if (m.slotType === 'passive' && m.modifiers) penal.push(...m.modifiers);
+  for (const m of activeModules) if (m.modifiers) penal.push(...m.modifiers);
 
   const keyed = attrs as unknown as Record<string, number>;
-  // 先加值
-  for (const m of mods) {
+  // 1、2：基础值 + 加值
+  for (const m of [...free, ...penal]) {
     if (m.op === 'add' && m.attr in keyed) keyed[m.attr] += m.value;
   }
-  // 再百分比
-  for (const m of mods) {
-    if (m.op !== 'pct') continue;
-    const k = 1 + m.value / 100;
-    if (m.attr === 'hpAll') {
+  // 按目标属性乘倍率（hpAll 拆到三层）
+  const apply = (attr: string, k: number) => {
+    if (attr === 'hpAll') {
       attrs.shieldHp *= k;
       attrs.armorHp *= k;
       attrs.structureHp *= k;
-    } else if (m.attr.startsWith('weaponDamage:')) {
-      dmg[m.attr.slice(13) as ModuleSize] *= k;
-    } else if (m.attr.startsWith('weaponTracking:')) {
-      trk[m.attr.slice(15) as ModuleSize] *= k;
-    } else if (m.attr in keyed) {
-      keyed[m.attr] *= k;
+    } else if (attr.startsWith('weaponDamage:')) {
+      dmg[attr.slice(13) as ModuleSize] *= k;
+    } else if (attr.startsWith('weaponTracking:')) {
+      trk[attr.slice(15) as ModuleSize] *= k;
+    } else if (attr in keyed) {
+      keyed[attr] *= k;
+    }
+  };
+  // 3：无惩罚百分比逐项相乘
+  for (const m of free) if (m.op === 'pct') apply(m.attr, 1 + m.value / 100);
+  // 4：有惩罚百分比按属性分组叠加
+  const groups = new Map<string, number[]>();
+  for (const m of penal) {
+    if (m.op !== 'pct') continue;
+    for (const attr of m.attr === 'hpAll' ? ['shieldHp', 'armorHp', 'structureHp'] : [m.attr]) {
+      const g = groups.get(attr) ?? [];
+      g.push(m.value);
+      groups.set(attr, g);
     }
   }
+  for (const [attr, pcts] of groups) apply(attr, stackedMultiplier(pcts));
   return { attrs, weaponDamageMult: dmg, weaponTrackingMult: trk };
 }
 

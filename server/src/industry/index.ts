@@ -52,7 +52,7 @@ export function register(game: GameServer): void {
     const q = p as unknown as IndustryStartPayload;
     if (!isId(q.blueprintItemId)) return bad('blueprintItemId');
     if (!Number.isSafeInteger(q.runs) || q.runs < 1) return bad('runs');
-    const r = await mod.jobs.start(s.characterId, { blueprintItemId: q.blueprintItemId, runs: q.runs });
+    const r = await mod.jobs.start(s.characterId, { blueprintItemId: q.blueprintItemId, runs: q.runs, activity: q.activity, decryptor: q.decryptor });
     if (!('code' in r)) game.push(s.characterId, r.fee > 0 ? ['industry', 'inventory', 'wallet'] : ['industry', 'inventory']);
     return reply(r);
   });

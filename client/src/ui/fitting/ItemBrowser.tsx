@@ -4,6 +4,7 @@ import { CLASS_MODULE_SIZE, type SlotKind } from '@xj/shared/formulas/fitting';
 import { useDrag } from '../inventory/dragDrop';
 import { ItemIcon } from '../inventory/widgets';
 import { SLOT_NAME, type FitContext } from './fittingLogic';
+import { MarketBuyDialog } from './MarketBuyDialog';
 
 const pack = loadConfigPack();
 const KIND_ORDER = ['weapon', 'active', 'passive'];
@@ -15,7 +16,7 @@ export interface OwnedModule {
 }
 
 /**
- * 物品浏览器（右栏）：已拥有 / 全部两个页签（“市场”灰色）；按左侧选中的槽位过滤。
+ * 物品浏览器（右栏）：已拥有 / 全部 / 市场三个页签；按左侧选中的槽位过滤。市场页签：双击或点“购买”按当前星域最低卖单买 1 件（先确认总价）。
  * 拖模块到槽位 = 装上；双击 = 装到第一个可用槽；把槽位里的模块拖进来 = 卸下。
  */
 export function ItemBrowser(p: {
@@ -27,13 +28,15 @@ export function ItemBrowser(p: {
   onDrop: (e: React.DragEvent) => void;
   ownedNote: string | null;
 }) {
-  const [tab, setTab] = useState<'owned' | 'all'>('owned');
+  const [tab, setTab] = useState<'owned' | 'all' | 'market'>('owned');
+  const [buy, setBuy] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [over, setOver] = useState(false);
   const size = CLASS_MODULE_SIZE[p.ctx.ship.class];
   const s = q.trim().toLowerCase();
   const keys = (tab === 'owned' ? [...p.owned.keys()] : Object.keys(pack.modules))
     .filter((k) => pack.modules[k])
+    .filter((k) => tab !== 'market' || pack.items[k]?.tradable !== false)
     .filter((k) => !p.filterKind || pack.modules[k].slotType === p.filterKind)
     .filter((k) => !s || (pack.names[k] ?? k).toLowerCase().includes(s) || k.includes(s))
     .sort((a, b) => {
@@ -65,7 +68,7 @@ export function ItemBrowser(p: {
         <button className={tab === 'all' ? 'active' : ''} onClick={() => setTab('all')}>
           全部
         </button>
-        <button disabled title="后续版本">
+        <button className={tab === 'market' ? 'active' : ''} title="按当前星域最低卖单购买" onClick={() => setTab('market')}>
           市场
         </button>
       </div>
@@ -100,7 +103,7 @@ export function ItemBrowser(p: {
                 e.dataTransfer.setData('text/plain', `xj-module:${k}`);
               }}
               onDragEnd={() => useDrag.getState().set(null)}
-              onDoubleClick={() => p.onDoubleClick(k, own?.itemIds[0] ?? null)}
+              onDoubleClick={() => (tab === 'market' ? setBuy(k) : p.onDoubleClick(k, own?.itemIds[0] ?? null))}
             >
               <ItemIcon typeKey={k} size={28} />
               <div className="info">
@@ -110,10 +113,16 @@ export function ItemBrowser(p: {
                 </div>
               </div>
               {own && <span className="cnt mono">×{own.count}</span>}
+              {tab === 'market' && (
+                <button className="cnt" onClick={() => setBuy(k)}>
+                  购买
+                </button>
+              )}
             </div>
           );
         })}
       </div>
+      {buy && <MarketBuyDialog title={`购买 ${pack.names[buy] ?? buy}`} needs={[{ typeKey: buy, count: 1 }]} onClose={() => setBuy(null)} />}
     </div>
   );
 }

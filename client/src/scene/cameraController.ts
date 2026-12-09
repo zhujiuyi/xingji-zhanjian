@@ -18,6 +18,13 @@ export class CameraController {
   targetBlend = 0;
   /** 跟踪的目标（C 键） */
   trackWorld: Vec3 | null = null;
+  /** 镜头自动转向的目标角度（跃迁到小行星带后转向带中心；手动旋转即取消） */
+  aim: { yaw: number; pitch: number } | null = null;
+
+  /** 让舰长视角的镜头缓缓转到“从舰船后方看向 dir”（约 1 秒）。 */
+  faceDirection(dir: Vec3): void {
+    this.aim = facingAngles(dir);
+  }
 
   setShipLength(len: number): void {
     this.minDist = len * 1.2;
@@ -31,6 +38,7 @@ export class CameraController {
   }
 
   rotate(dx: number, dy: number): void {
+    this.aim = null;
     this.yaw -= dx * 0.005;
     this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch + dy * 0.005));
   }
@@ -51,6 +59,13 @@ export class CameraController {
 
   /** 推进过渡动画（1 秒）。 */
   update(dt: number): void {
+    if (this.aim) {
+      const k = 1 - Math.exp(-dt * 4);
+      const dyaw = angleDiff(this.aim.yaw, this.yaw);
+      this.yaw += dyaw * k;
+      this.pitch += (this.aim.pitch - this.pitch) * k;
+      if (Math.abs(dyaw) < 1e-3 && Math.abs(this.aim.pitch - this.pitch) < 1e-3) this.aim = null;
+    }
     const step = dt / 1.0;
     if (this.blend < this.targetBlend) this.blend = Math.min(this.targetBlend, this.blend + step);
     else if (this.blend > this.targetBlend) this.blend = Math.max(this.targetBlend, this.blend - step);
@@ -82,3 +97,32 @@ export class CameraController {
 }
 
 const smooth = (t: number): number => t * t * (3 - 2 * t);
+
+/** a − b 换算到 (−π, π]（最短转向） */
+export function angleDiff(a: number, b: number): number {
+  let d = (a - b) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d <= -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+/**
+ * 镜头看向 dir 时的 yaw / pitch（镜头在舰船背向 dir 的一侧，略微抬高 0.2 弧度便于看到舰船）。
+ * 与 pose() 的偏移公式互逆：offset = (sin yaw · cos pitch, sin pitch, cos yaw · cos pitch) ≈ −dir。
+ */
+export function facingAngles(dir: Vec3): { yaw: number; pitch: number } {
+  const len = Math.hypot(dir.x, dir.y, dir.z) || 1;
+  const d = { x: dir.x / len, y: dir.y / len, z: dir.z / len };
+  const yaw = Math.atan2(-d.x, -d.z);
+  const pitch = Math.max(-1.2, Math.min(1.2, Math.asin(Math.max(-1, Math.min(1, -d.y))) + 0.2));
+  return { yaw, pitch };
+}
+
+/**
+ * 跃迁结束检测：上一帧在跃迁、这一帧不在，且跃迁目标是小行星带 → 返回带编号。
+ * warpTarget：跃迁期间记住的目标实体（跃迁结束后指令可能已变成 stop）。
+ */
+export function warpArrivedAtBelt(prevWarping: boolean, nowWarping: boolean, warpTarget: number | null, isBelt: (id: number) => boolean): number | null {
+  if (!prevWarping || nowWarping || warpTarget == null) return null;
+  return isBelt(warpTarget) ? warpTarget : null;
+}

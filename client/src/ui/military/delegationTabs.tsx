@@ -3,6 +3,7 @@ import type { DefensePlan, DelegationOverview, DelegationPreset } from '@xj/shar
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
 import { useUi } from '../../state/store';
+import { DelegationStructureRules } from './DelegationStructure';
 import type { MilitaryCtx } from './MilitaryWindow';
 import { DURATIONS, PRESET_DESC, PRESET_NAME, searchSystems, systemName } from './militaryLogic';
 
@@ -253,6 +254,7 @@ export function DelegationTab({ ctx }: { ctx: MilitaryCtx }) {
           ))}
         </tbody>
       </table>
+      <DelegationStructureRules received={ov?.received ?? []} />
       <h4>托管记录</h4>
       <table className="grid">
         <tbody>

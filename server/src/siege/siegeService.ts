@@ -1,4 +1,4 @@
-import type { FactionKey } from '@xj/shared/config/types';
+import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
 import type { BSquad } from '@xj/shared/formulas/battle';
 import { hullCombatOf } from '@xj/shared/formulas/military';
 import {
@@ -125,6 +125,20 @@ interface FleetPolity {
  * 星球攻占服务（M6 任务 7）：星球防御状态缓存（护盾、发生器、炮台，实时与数值共用）、占领装置与攻占进度、易主事务、
  * 原住守卫与 7 天窗口、开疆拓土、围攻指令。接口说明见 index.ts。
  */
+/** 攻防实体的模型名：`<建筑名>_<势力中文名>`（素材/场景物体）；玩家势力和无主用玄穹外观。 */
+const SIEGE_MODEL: Record<string, string> = {
+  planet_shield_generator: '行星护盾发生器',
+  capture_device: '占领装置',
+  planet_turret_heavy: '重型炮台',
+  planet_turret_aa: '防空炮台',
+};
+export function siegeVisual(typeKey: string, polity: string | null): string {
+  const base = SIEGE_MODEL[typeKey];
+  if (!base) return typeKey;
+  const f = polity && polity in FACTION_NAME ? FACTION_NAME[polity as FactionKey] : FACTION_NAME.xuanqiong;
+  return `${base}_${f}`;
+}
+
 export class SiegeService {
   readonly hooks: SiegeHooks;
   private readonly defs = new Map<number, DefCache>();
@@ -401,7 +415,7 @@ export class SiegeService {
       name: o.name,
       typeKey: o.typeKey,
       radius: o.role === 'generator' ? 1_500 : 500,
-      visual: o.typeKey,
+      visual: siegeVisual(o.typeKey, o.polity),
       pos: { ...o.pos },
       vel: { x: 0, y: 0, z: 0 },
       structureId: -(planetId * 100 + (o.role === 'generator' ? 99 : o.role === 'device' ? 98 : (o.index ?? 0))),
@@ -1303,6 +1317,7 @@ export class SiegeService {
       rebuildAt: d.state.rebuildAt,
       turrets: d.state.turrets.map((t, index) => ({ index, kind: t.kind, hp: roundHp(t.hp), destroyed: t.destroyed })),
       lastDamagedAt: d.state.lastDamagedAt,
+      ...(d.state.shieldOff ? { shieldOff: true } : {}),
     };
   }
 

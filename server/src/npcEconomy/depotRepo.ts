@@ -145,3 +145,14 @@ export async function insertEvent(q: Queryable, e: { kind: string; regionId: num
   const [r] = await q.query<{ id: number }>(`insert into npc_economy_event (kind, region_id, starts_at, ends_at) values ($1, $2, $3, $4) returning id`, [e.kind, e.regionId, e.startsAt, e.endsAt]);
   return num(r.id);
 }
+
+/** 一份采购合同（交付时加锁） */
+export async function contractById(q: Queryable, id: number, lock = false): Promise<ContractRow | null> {
+  const [r] = await q.query<ContractRow>(`select * from procurement_contract where id = $1${lock ? ' for update' : ''}`, [id]);
+  return r ? normC(r) : null;
+}
+
+/** 交付后改剩余份数；交完置 done */
+export async function setContractSharesLeft(q: Queryable, id: number, left: number): Promise<void> {
+  await q.query(`update procurement_contract set shares_left = $2, status = case when $2 <= 0 then 'done' else status end where id = $1`, [id, Math.max(0, left)]);
+}

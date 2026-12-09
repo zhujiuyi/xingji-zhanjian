@@ -19,7 +19,7 @@ export const STRATEGIC_COMMANDS: { kind: StrategicOrderKind; label: string; need
   { kind: 'siege', label: '围攻', needsTarget: true, enabled: false, hint: '进入星系后 Alt + 右键星球下令（出发地空间站机库要有占领装置）' },
   { kind: 'garrison', label: '驻守', needsTarget: true, enabled: true },
   { kind: 'patrol', label: '巡逻', needsTarget: true, enabled: true, hint: '依次点 2～10 个星系，再点“完成巡逻点”' },
-  { kind: 'escort', label: '护航', needsTarget: false, enabled: false, hint: '后续版本（选择护航对象）' },
+  { kind: 'escort', label: '护航', needsTarget: false, enabled: true, hint: '点护航后在指令栏里选护航对象（自己、友方舰队的主人或联系人），再点“确认护航”' },
   { kind: 'follow', label: '跟随', needsTarget: false, enabled: true, hint: '跟随你本人所在的星系' },
   { kind: 'retreat', label: '撤退', needsTarget: false, enabled: true, hint: '回最近的本势力船坞停靠修理' },
   { kind: 'scout', label: '侦察', needsTarget: true, enabled: true, hint: '到达后看到相邻 1 跳' },
@@ -43,6 +43,8 @@ interface StrategicUi {
   coordMinutes: number;
   /** 右键菜单里预览的路线（第一支选中舰队） */
   preview: { systemId: number; result: RoutePreviewResult | null } | null;
+  /** 护航对象角色（空 = 自己） */
+  escortCharId: number | null;
   set: (p: Partial<StrategicUi>) => void;
 }
 
@@ -57,6 +59,7 @@ export const useStrategic = create<StrategicUi>((set) => ({
   coord: false,
   coordMinutes: 10,
   preview: null,
+  escortCharId: null,
   set: (p) => set(p),
 }));
 
@@ -93,6 +96,41 @@ export function buildOrder(kind: StrategicOrderKind, o: { systemId?: number; sys
   return order;
 }
 
+export interface EscortCandidate {
+  charId: number;
+  label: string;
+}
+
+/**
+ * 护航对象候选（服务器按角色护航：跟着对方所在星系走）：自己、友方舰队的主人（玩家角色，不含 NPC 势力军）、通讯录里的角色。
+ * 同一角色只出现一次；友方舰队标出所在星系。
+ */
+export function escortCandidates(
+  me: number | null,
+  fleets: Pick<StrategicFleetView, 'ownerId' | 'relation' | 'systemId'>[],
+  contacts: { targetType: string; targetId: number; name: string }[],
+  sysName: (id: number) => string,
+): EscortCandidate[] {
+  const out: EscortCandidate[] = [];
+  const seen = new Set<number>();
+  const nameOf = new Map(contacts.filter((c) => c.targetType === 'character').map((c) => [c.targetId, c.name] as const));
+  if (me != null) {
+    out.push({ charId: me, label: '我本人' });
+    seen.add(me);
+  }
+  for (const f of fleets) {
+    if (f.relation !== 'friendly' || f.ownerId <= 0 || seen.has(f.ownerId)) continue;
+    seen.add(f.ownerId);
+    out.push({ charId: f.ownerId, label: `${nameOf.get(f.ownerId) ?? `角色 #${f.ownerId}`}（友方舰队 · ${sysName(f.systemId)}）` });
+  }
+  for (const [id, name] of nameOf) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ charId: id, label: `${name}（联系人）` });
+  }
+  return out;
+}
+
 /** 下令：append = Shift（排到队尾）。成功返回 true。 */
 export async function issue(kind: StrategicOrderKind, systemId: number | null, append: boolean): Promise<boolean> {
   const st = useStrategic.getState();
@@ -105,7 +143,7 @@ export async function issue(kind: StrategicOrderKind, systemId: number | null, a
     systemIds: st.patrol,
     route: st.route,
     arriveAt: st.coord ? Date.now() + st.coordMinutes * 60_000 : undefined,
-    charId: useUi.getState().characterId,
+    charId: kind === 'escort' ? (st.escortCharId ?? useUi.getState().characterId) : useUi.getState().characterId,
   });
   const r = await act.req(MsgType.StrategicOrderSet, { fleetIds: st.selected, order, append });
   if (r.ok) {

@@ -69,6 +69,16 @@ export class Tutorial {
       const [n] = await q.query<{ n: number }>(`select count(*)::int as n from ship_fitting f join ship s on s.id = f.ship_id where s.pilot_character_id = $1`, [charId]);
       return Number(n.n) > 0;
     }
+    if (key === 'manufacture') {
+      // 开工过（进行中或已交付）指定产品的制造，合计次数够 params.runs
+      const p = this.steps.find((s) => s.key === 'manufacture')?.params ?? {};
+      const product = typeof p.product === 'string' ? p.product : null;
+      const [r] = await q.query<{ n: number }>(
+        `select coalesce(sum(runs), 0)::int as n from industry_job where character_id = $1 and activity = 'manufacture' and status <> 'cancelled' and ($2::text is null or product = $2)`,
+        [charId, product],
+      );
+      return Number(r.n) >= (typeof p.runs === 'number' ? p.runs : 1);
+    }
     return true;
   }
 
@@ -80,7 +90,9 @@ export class Tutorial {
     const station = s.items?.length ? await cloneStationOf(q, charId) : 0;
     for (const it of s.items ?? []) {
       const isShip = !!this.game.pack.ships[it.typeKey];
-      await createItem(q, { typeKey: it.typeKey, quantity: it.quantity, ownerId: charId, locationType: 'hangar', locationId: station, packaged: isShip, bound: !!it.bound }, 'MISSION', now);
+      const row = await createItem(q, { typeKey: it.typeKey, quantity: it.quantity, ownerId: charId, locationType: 'hangar', locationId: station, packaged: isShip, bound: !!it.bound }, 'MISSION', now);
+      // 蓝图拷贝（第 13 步发给第 14 步用）：补 blueprint 行，ME = TE = 0
+      if (it.runs) await q.query(`insert into blueprint (item_id, is_original, runs_left) values ($1, false, $2)`, [row.id, it.runs]);
     }
     fx.push(charId, 'wallet', 'faction', 'inventory', 'missions');
     fx.after(() => void skillsOf(this.game).pushUpdate(charId));

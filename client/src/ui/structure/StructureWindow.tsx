@@ -352,6 +352,18 @@ function SettingsSection({ v }: { v: StructureView }) {
           <span style={{ color: 'var(--text3)' }}>% （0～{pct(max.refinery)}）</span>
         </Row>
       )}
+      {sec.market && (
+        <>
+          <Row label="市场交易附加税">
+            <input style={{ width: 70 }} disabled={ro} value={d.marketTaxPct} onChange={(e) => setD({ ...d, marketTaxPct: e.target.value })} />
+            <span style={{ color: 'var(--text3)' }}>% （0～{pct(max.marketTax)}，卖方付；另 {pct(pack.structure.playerStation.market.salesTax)} 系统回收）</span>
+          </Row>
+          <Row label="市场挂单附加费">
+            <input style={{ width: 70 }} disabled={ro} value={d.brokerFeePct} onChange={(e) => setD({ ...d, brokerFeePct: e.target.value })} />
+            <span style={{ color: 'var(--text3)' }}>% （0～{pct(max.brokerFee)}；另 {pct(pack.structure.playerStation.market.brokerFee)} 系统回收）</span>
+          </Row>
+        </>
+      )}
       {sec.turret && (
         <div style={{ margin: '4px 0' }}>
           <div style={{ color: 'var(--text2)' }}>炮台交战规则</div>

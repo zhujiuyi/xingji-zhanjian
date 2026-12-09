@@ -32,7 +32,7 @@ const map = loadStarMap();
  * 本军团的建筑从 StructureQuery 490 取（尺寸、工程中心、船坞、业主费、所在星球）；所选蓝图所在站的星球产业等级从 PlanetInfoQuery 471 取。
  * 正停靠的别的军团的空间站查不到，按中型工程中心、业主费 0 估算。
  */
-function usePlayerStations(needed: boolean, dockedStationId: number | null, systemId: number | null, focusStationId: number | null): PlayerStationIndustry[] {
+export function usePlayerStations(needed: boolean, dockedStationId: number | null, systemId: number | null, focusStationId: number | null): PlayerStationIndustry[] {
   const ver = useUi((s) => s.dataVersion.structure);
   const [svs, setSvs] = useState<StructureListView['structures'] | null>(null);
   const [indLevels, setIndLevels] = useState<Record<number, number>>({});

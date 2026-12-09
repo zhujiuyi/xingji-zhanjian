@@ -35,6 +35,12 @@ export interface MapUiState {
   /** 我的资产：星系 → 件数 */
   assets: Map<number, number>;
   assetsVersion: number;
+  /** 数值数据层（在线玩家、击毁、资源、物价、战争前线）：星系 → 数值；layerVersion 变化时场景重写外圈颜色 */
+  layerValues: Map<number, number>;
+  layerMax: number;
+  layerVersion: number;
+  /** 叠加显示：我方 NPC 舰队位置（导航模式） */
+  showOwnFleets: boolean;
   draft: RouteDraft;
   draftOwner: number | null;
   set: (p: Partial<MapUiState>) => void;
@@ -55,6 +61,10 @@ export const useMapUi = create<MapUiState>((set) => ({
   ctx: null,
   assets: new Map(),
   assetsVersion: 0,
+  layerValues: new Map(),
+  layerMax: 0,
+  layerVersion: 0,
+  showOwnFleets: false,
   draft: DEFAULT_DRAFT,
   draftOwner: null,
   set: (p) => set(p),

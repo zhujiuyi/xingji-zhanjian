@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { actionScore, nextPunitiveAt, personalityMult, punitiveScale } from '@xj/shared/formulas/strategyAi';
+import { combatPower } from '@xj/shared/formulas/battle';
+import { hullCombatOf } from '@xj/shared/formulas/military';
+import { actionScore, memberBattlePower, nextPunitiveAt, personalityMult, punitiveScale } from '@xj/shared/formulas/strategyAi';
 import { openDb, type Db } from '../src/db/db';
 import { GameServer } from '../src/game';
 import { npcArmyOf } from '../src/npcArmy/index';
@@ -92,6 +94,44 @@ describe('M6 战略 AI（任务 18）', () => {
     expect(await AI().dispatchPunitive(warId, clock + DAY)).toBeNull();
     const [n] = await db.query<{ n: number }>(`select count(*)::int as n from notification where type = 'punitiveMustering' and character_id = $1`, [A.corp.leader]);
     expect(Number(n.n)).toBe(1);
+  });
+
+  it('strength counts member ships in recent battles', async () => {
+    // 纯公式：两个所有者的一方按成员占比折算，只对有成员参战的战斗取平均
+    const pw = (k: string) => (k === 'x' ? 100 : 10);
+    const battles = [
+      [{ ownerIds: [1, 2], squads: [{ typeKey: 'x', count: 3 }] }, { ownerIds: [9], squads: [{ typeKey: 'y', count: 5 }] }],
+      [{ ownerIds: [1], squads: [{ typeKey: 'y', count: 4 }] }, { ownerIds: [8], squads: [] }],
+      [{ ownerIds: [7], squads: [{ typeKey: 'x', count: 9 }] }, { ownerIds: [8], squads: [] }],
+    ];
+    expect(memberBattlePower(battles, new Set([1]), pw)).toBeCloseTo((150 + 40) / 2, 9);
+    expect(memberBattlePower(battles, new Set([42]), pw)).toBe(0);
+    // 实库：近 7 天战报里成员（效忠本势力的角色）的座舰按开战时的中队构成算战力值；8 天前的不算
+    const typeKey = Object.keys(pack.ships).find((k) => hullCombatOf(pack, k))!;
+    const h = hullCombatOf(pack, typeKey)!;
+    const report = async (at: number, count: number) => {
+      const [b] = await db.query<{ id: number }>(`insert into battle (system_id, mode, started_at, ended_at) values ($1, 'numeric', $2, $2) returning id`, [A.planet.systemId, at]);
+      const payload = {
+        sides: [{ ownerIds: [A.corp.leader, -77] }, { ownerIds: [] }],
+        replay: [{ t: 0, squads: [{ side: 'a', typeKey, x: 0, y: 0, hp: 1, count }] }],
+      };
+      await db.query(`insert into battle_report (battle_id, system_id, owner_ids, payload, created_at) values ($1, $2, $3::jsonb, $4::jsonb, $5)`, [
+        b.id,
+        A.planet.systemId,
+        JSON.stringify([A.corp.leader]),
+        JSON.stringify(payload),
+        at,
+      ]);
+    };
+    const before = await AI().strengthPartsOf(db, A.key);
+    await report(clock - 8 * DAY, 100);
+    await report(clock - DAY, 4);
+    const want = (combatPower(h.ehp, h.dps) * 4) / 2;
+    expect(before.members).toBe(0);
+    expect(await AI().memberBattlePowerOf(db, A.key, clock)).toBeCloseTo(want, 6);
+    const after = await AI().strengthPartsOf(db, A.key);
+    expect(after.members).toBeCloseTo(want, 6);
+    expect(after.total).toBe(Math.round(before.army + before.defense + want + before.territory));
   });
 
   it('border campaign flips at most 2 planets per 30 days', async () => {

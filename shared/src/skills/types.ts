@@ -117,6 +117,8 @@ export interface SkillsView {
   speedPerHour: number;
   /** 新手加速期截止（UTC 毫秒；过期或不适用为 null） */
   newbieBoostUntil: number | null;
+  /** 已安装的植入体（槽位 1～6） */
+  implants?: { slot: number; typeKey: string; bound: boolean }[];
 }
 
 /** SkillInject：注入背包或机库里的一本技能书（技能书消失，技能出现在技能表里，等级 0） */

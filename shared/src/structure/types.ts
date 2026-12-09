@@ -79,6 +79,10 @@ export interface StructureSettings {
   engineeringFee: number;
   /** 精炼厂业主费 0～5%（3.1，另 0.5% 回收 S03） */
   refineryFee: number;
+  /** 市场交易附加税 0～5%（卖方付，归业主；另 1% 回收 S01）；旧数据没有时为 0 */
+  marketTax?: number;
+  /** 市场挂单附加费 0～3%（挂单方付，归业主；另 0.5% 回收 S02）；旧数据没有时为 0 */
+  brokerFee?: number;
   turretRules: TurretRules;
 }
 

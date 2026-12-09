@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { auditOf } from '../src/audit/index';
+import { Effects } from '../src/contract/common';
 import { openDb, type Db } from '../src/db/db';
 import { addBalance, balanceOf, lockWallets } from '../src/db/repos/walletRepo';
 import { GameServer } from '../src/game';
@@ -43,6 +44,25 @@ describe.skipIf(!url)('M6 PostgreSQL 并发（任务 24）', () => {
     await Promise.all(Array.from({ length: 50 }, (_, i) => (i % 2 ? transfer(a.characterId, b.characterId) : transfer(b.characterId, a.characterId))));
     expect((await balanceOf(db, 'character', a.characterId)) + (await balanceOf(db, 'character', b.characterId))).toBe(2_000_000);
   }, 60_000);
+
+  it('retried tx collects effects once', async () => {
+    // 工程决定 32：第一次尝试收集了通知后遇到序列化失败（40001）整笔重试，提交后只发一次
+    const fx = new Effects();
+    fx.note(1, 'normal', '事务前');
+    let n = 0;
+    await db.tx(async (q) => {
+      await q.query('select 1');
+      fx.note(1, 'normal', '事务内');
+      fx.push(1, 'wallet');
+      if (++n === 1) throw Object.assign(new Error('模拟序列化失败'), { code: '40001' });
+    });
+    expect(n).toBe(2);
+    const notes: string[] = [];
+    const pushes: string[][] = [];
+    fx.flush({ notify: (_c: number, _l: string, t: string) => notes.push(t), push: (_c: number, k: string[]) => pushes.push(k) } as unknown as GameServer);
+    expect(notes).toEqual(['事务前', '事务内']);
+    expect(pushes).toEqual([['wallet']]);
+  });
 
   it('late commit is audited next round', async () => {
     const c = await makePlayer(game, `晚提交${Date.now() % 1e8}`);

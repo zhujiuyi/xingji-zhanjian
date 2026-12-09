@@ -262,6 +262,7 @@ export function settingSections(t: Pick<StructureTypeDef, 'functions' | 'turretS
   office: boolean;
   engineering: boolean;
   refinery: boolean;
+  market: boolean;
   turret: boolean;
   mining: boolean;
 } {
@@ -271,6 +272,7 @@ export function settingSections(t: Pick<StructureTypeDef, 'functions' | 'turretS
     office: f.has('office'),
     engineering: f.has('engineering'),
     refinery: f.has('refinery'),
+    market: f.has('market'),
     turret: !!t && (!!t.turret || t.turretSlots.heavy + t.turretSlots.aa > 0),
     mining: f.has('mining'),
   };
@@ -283,6 +285,9 @@ export interface SettingsDraft {
   officeRent: string;
   engineeringFeePct: string;
   refineryFeePct: string;
+  /** 市场交易附加税、挂单附加费（归业主） */
+  marketTaxPct: string;
+  brokerFeePct: string;
   turretRules: TurretRules;
 }
 
@@ -294,13 +299,15 @@ export function draftOf(s: StructureSettings): SettingsDraft {
     officeRent: String(s.officeRent),
     engineeringFeePct: p(s.engineeringFee),
     refineryFeePct: p(s.refineryFee),
+    marketTaxPct: p(s.marketTax ?? 0),
+    brokerFeePct: p(s.brokerFee ?? 0),
     turretRules: { ...s.turretRules },
   };
 }
 
 /**
  * 表单 → StructureManage 的 settings（只带改动的字段）。校验失败给中文原因。
- * 费率上限取常数 playerStation.ownerFeeMax（工程中心 10%、精炼厂 5%）。
+ * 费率上限取常数 playerStation.ownerFeeMax（工程中心 10%、精炼厂 5%、市场交易附加税 5%、挂单附加费 3%）。
  */
 export function settingsPatch(
   cur: StructureSettings,
@@ -319,11 +326,13 @@ export function settingsPatch(
   for (const [k, txt, m, label] of [
     ['engineeringFee', d.engineeringFeePct, max.engineering, '工程中心业主费'],
     ['refineryFee', d.refineryFeePct, max.refinery, '精炼厂业主费'],
+    ['marketTax', d.marketTaxPct, max.marketTax, '市场交易附加税'],
+    ['brokerFee', d.brokerFeePct, max.brokerFee, '市场挂单附加费'],
   ] as const) {
     const v = Number(txt);
     if (txt.trim() === '' || !Number.isFinite(v) || v < 0 || v / 100 > m + 1e-9) return { patch, error: `${label}要在 0～${pct(m)} 之间` };
     const dec = Math.round(v * 100) / 10_000;
-    if (Math.abs(dec - cur[k]) > 1e-9) patch[k] = dec;
+    if (Math.abs(dec - (cur[k] ?? 0)) > 1e-9) patch[k] = dec;
   }
   const r = d.turretRules;
   if (r.aggressors !== cur.turretRules.aggressors || r.hostileTagged !== cur.turretRules.hostileTagged || r.hostileNpc !== cur.turretRules.hostileNpc) {

@@ -10,6 +10,7 @@ import { clearIndustryBadge, industryErrorText } from './industryState';
 import { JobQueue } from './JobQueue';
 import { NewJobPanel } from './NewJobPanel';
 import { RefinePanel } from './RefinePanel';
+import { SciencePanel } from './SciencePanel';
 import './industry.css';
 
 const pack = loadConfigPack();
@@ -17,8 +18,8 @@ const pack = loadConfigPack();
 type Tab = 'manufacture' | 'research' | 'invention' | 'refine' | 'colony';
 const TABS: { key: Tab; label: string; later?: boolean }[] = [
   { key: 'manufacture', label: '生产' },
-  { key: 'research', label: '研究', later: true },
-  { key: 'invention', label: '发明', later: true },
+  { key: 'research', label: '研究' },
+  { key: 'invention', label: '发明' },
   { key: 'refine', label: '精炼' },
   { key: 'colony', label: '殖民地' },
 ];
@@ -45,7 +46,7 @@ function useIndustryList(): { data: IndustryListView | null; error: string | nul
 
 /**
  * 工业窗口（M2 任务 12；《操作与界面设计》3.11 工业行，《系统流程补遗》4.4：900×600）。
- * 顶部页签 生产、研究、发明、精炼、殖民地（研究、发明 M2 灰色“后续版本”，工程决定 2；殖民地 M5 任务 16 开放）；
+ * 顶部页签 生产、研究、发明、精炼、殖民地（研究（含复制）、发明随 M4 任务 11 开放；殖民地 M5 任务 16 开放）；
  * 生产页：左任务队列 55%，右新建任务面板 45%；精炼页：左本站机库矿石 55%，右预览 45%。
  * 物品右键“精炼”带 windowIntent 打开精炼页并预先勾选；意图 `{ tab: 'colony', planetId }` 打开殖民地页并选中这颗星球。
  */
@@ -91,6 +92,15 @@ export function IndustryWindow() {
             </div>
             <div className="ind-right">
               <NewJobPanel data={list.data} onStarted={list.reload} />
+            </div>
+          </div>
+        ) : tab === 'research' || tab === 'invention' ? (
+          <div className="ind-main">
+            <div className="ind-left">
+              <JobQueue data={list.data} error={list.error} />
+            </div>
+            <div className="ind-right">
+              <SciencePanel key={tab} mode={tab} data={list.data} onStarted={list.reload} />
             </div>
           </div>
         ) : tab === 'colony' ? (

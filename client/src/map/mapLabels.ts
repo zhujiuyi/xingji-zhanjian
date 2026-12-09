@@ -4,6 +4,8 @@ import { securityText } from '../ui/shellLogic';
 import type { MapLevel } from './levels';
 import { BAND_COLORS, bandOf, destinationSystem, OWNER_COLORS, OWNER_LABEL, ownerOf, type MapViewMode } from './mapLogic';
 import { useMapUi } from './mapState';
+import { clipOutsideCircle, interiorDisc } from './mapGeom';
+import { isValueLayer, valueLayerText } from './dataLayers';
 import type { InteriorObj, MapScene } from './mapScene';
 import { holderText, HOLDER_COLORS, lordLine, lordTagText, planetCountsText, planetTag, systemLord, territoryFactionOf, type SystemLord } from './territoryMap';
 import { FACTION_NAMES, RANK_NAMES, useTerritoryMap } from './territoryState';
@@ -121,23 +123,29 @@ export class MapLabels {
     const route = ui.route.systems;
     if (route.length > 1) {
       ctx.lineCap = 'round';
+      // 星系内部视图：路线不穿过内部图面（裁掉落在内部天体范围内的部分）
+      const hi = ms.interiorId != null ? idx(ms.interiorId) : -1;
+      const disc = hi >= 0 && s.sv[hi] ? { x: s.sx[hi], y: s.sy[hi], r: interiorDisc(s.sx[hi], s.sy[hi], s.interiorObjs) } : null;
       for (let k = 1; k < route.length; k++) {
         const a = idx(route[k - 1]);
         const b = idx(route[k]);
         if (a < 0 || b < 0 || !s.sv[a] || !s.sv[b]) continue;
         const sys = map.systems[route[k]];
-        ctx.strokeStyle = 'rgba(5,7,11,0.7)';
-        ctx.lineWidth = 6;
-        ctx.beginPath();
-        ctx.moveTo(s.sx[a], s.sy[a]);
-        ctx.lineTo(s.sx[b], s.sy[b]);
-        ctx.stroke();
-        ctx.strokeStyle = BAND_COLORS[bandOf(map, sys)];
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(s.sx[a], s.sy[a]);
-        ctx.lineTo(s.sx[b], s.sy[b]);
-        ctx.stroke();
+        const seg = { ax: s.sx[a], ay: s.sy[a], bx: s.sx[b], by: s.sy[b] };
+        const parts = disc ? clipOutsideCircle(seg, disc.x, disc.y, disc.r) : [seg];
+        for (const [style, width] of [
+          ['rgba(5,7,11,0.7)', 6],
+          [BAND_COLORS[bandOf(map, sys)], 3],
+        ] as const) {
+          ctx.strokeStyle = style;
+          ctx.lineWidth = width;
+          ctx.beginPath();
+          for (const p of parts) {
+            ctx.moveTo(p.ax, p.ay);
+            ctx.lineTo(p.bx, p.by);
+          }
+          ctx.stroke();
+        }
       }
     }
 
@@ -208,6 +216,8 @@ export class MapLabels {
 
     // —— 战略模式：舰队标记（行军中画在两星系之间）和交战标记（M3） ——
     if (mode === 'strategic') this.drawFleets(ctx, s, idx, on);
+    // 导航模式勾选“我方 NPC 舰队位置”时只画自己的舰队
+    else if (ms.showOwnFleets) this.drawFleets(ctx, s, idx, on, true);
 
     // —— 星系内部：天体名 ——
     if (kinds.interior) {
@@ -323,6 +333,7 @@ export class MapLabels {
           lines.push({ t: sys.name, c: '#E6EAF0' });
           lines.push({ t: `${securityText(sys.security)} ${band === 'neutralPort' ? '中立港' : { high: '高安', low: '低安', null: '无安' }[sys.band]} · ${map.regions[sys.regionId]?.name ?? ''}`, c: BAND_COLORS[band] });
           if (mode === 'strategic' || ms.layer === 'sovereignty') lines.push({ t: `势力：${OWNER_LABEL[ownerOf(map, sys)]}`, c: OWNER_COLORS[ownerOf(map, sys)] });
+          if (mode === 'nav' && isValueLayer(ms.layer)) lines.push({ t: valueLayerText(ms.layer, ms.layerValues.get(sys.id)), c: '#9AA4B2' });
           if (mode === 'nav' && ms.layer === 'assets') lines.push({ t: `我的资产：${(ms.assets.get(sys.id) ?? 0).toLocaleString()} 件`, c: '#9AA4B2' });
           // 封地领主（M5 任务 18）：领土数据到了就显示
           const terr = useTerritoryMap.getState();
@@ -356,11 +367,12 @@ export class MapLabels {
     }
   }
 
-  private drawFleets(ctx: CanvasRenderingContext2D, s: MapScene, idx: (id: number) => number, on: (i: number) => boolean): void {
+  private drawFleets(ctx: CanvasRenderingContext2D, s: MapScene, idx: (id: number) => number, on: (i: number) => boolean, ownOnly = false): void {
     const st = useStrategic.getState();
     const now = Date.now();
     const stack = new Map<string, number>();
     for (const f of st.fleets) {
+      if (ownOnly && f.relation !== 'own') continue;
       const i = idx(f.systemId);
       if (i < 0 || !s.sv[i]) continue;
       let x = s.sx[i];
@@ -406,7 +418,7 @@ export class MapLabels {
       }
       this.text(ctx, f.lastSeenAt != null ? `${f.ships}?` : String(f.ships), x + 12, y + 4, color, 11, true);
     }
-    for (const b of st.battles) {
+    for (const b of ownOnly ? [] : st.battles) {
       const i = idx(b.systemId);
       if (on(i)) this.text(ctx, '⚔', s.sx[i] - 12, s.sy[i] - 10, '#E5484D', 14, true);
     }

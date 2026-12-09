@@ -3,15 +3,15 @@
 # 基准价由套件配方（config/structureType/kitRecipes.yaml）推导，与 4.9 造价偏差 ≤ 5%；配方材料缺失时暂以造价作基准价。
 # 每种套件派生一份蓝图原件 <key>_bpo（价格 = 套件基准价 × 5，同舰船）。
 # 只列 M5 能建的 7 种；势力核心、超级船坞、跳跃桥、信标塔（拍板 6 不做）没有套件。
-# icon：套件专用图标还没有（素材/图标/物品/ 下缺 7 张），暂用“建筑预制模块”的图标。
+# icon：素材/图标/建筑/ 下的建筑图标（ITEM_ICON_DIR.structureKit = 建筑）；套件不分势力，统一用玄穹外观那一张。
 
-- { key: kit_station_small, category: structureKit, structureType: stationSmall, icon: 建筑预制模块 }
-- { key: kit_station_medium, category: structureKit, structureType: stationMedium, icon: 建筑预制模块 }
-- { key: kit_station_large, category: structureKit, structureType: stationLarge, icon: 建筑预制模块 }
-- { key: kit_mining_facility, category: structureKit, structureType: miningFacility, icon: 建筑预制模块 }
-- { key: kit_listening_post, category: structureKit, structureType: listeningPost, icon: 建筑预制模块 }
-- { key: kit_heavy_turret, category: structureKit, structureType: heavyTurret, icon: 建筑预制模块 }
-- { key: kit_aa_turret, category: structureKit, structureType: aaTurret, icon: 建筑预制模块 }
+- { key: kit_station_small, category: structureKit, structureType: stationSmall, icon: 小型空间站_玄穹 }
+- { key: kit_station_medium, category: structureKit, structureType: stationMedium, icon: 中型空间站_玄穹 }
+- { key: kit_station_large, category: structureKit, structureType: stationLarge, icon: 大型空间站_玄穹 }
+- { key: kit_mining_facility, category: structureKit, structureType: miningFacility, icon: 采矿设施_玄穹 }
+- { key: kit_listening_post, category: structureKit, structureType: listeningPost, icon: 监听站_玄穹 }
+- { key: kit_heavy_turret, category: structureKit, structureType: heavyTurret, icon: 重型炮台_玄穹 }
+- { key: kit_aa_turret, category: structureKit, structureType: aaTurret, icon: 防空炮台_玄穹 }
 # M6 任务 2：开放势力核心、超级船坞（建国，《经济与产业设计》4.9），各追加一个套件；中文名在 config/names/m6-structures.yaml
-- { key: kit_faction_core, category: structureKit, structureType: factionCore, icon: 建筑预制模块 }
-- { key: kit_super_shipyard, category: structureKit, structureType: superShipyard, icon: 建筑预制模块 }
+- { key: kit_faction_core, category: structureKit, structureType: factionCore, icon: 势力核心_玄穹 }
+- { key: kit_super_shipyard, category: structureKit, structureType: superShipyard, icon: 超级船坞_玄穹 }
