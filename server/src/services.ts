@@ -24,6 +24,18 @@ import type { MissionSource, MissionTemplateKey } from '@xj/shared/missions/type
 import type { SiteKind } from '@xj/shared/exploration/types';
 import type { DevDirection, FiefHolderType, FiefKind } from '@xj/shared/territory/types';
 import type { StructureState } from '@xj/shared/structure/types';
+import { register as registerNotify } from './notify/index';
+import { register as registerNation } from './nation/index';
+import { register as registerWar } from './war/index';
+import { register as registerSiege } from './siege/index';
+import { register as registerNpcArmy } from './npcArmy/index';
+import { register as registerNpcEconomy } from './npcEconomy/index';
+import { register as registerStrategyAi } from './strategyAi/index';
+import type { FoundingKind, NationChange, PolityKey } from '@xj/shared/nation/types';
+import type { DiplomacyState, WarEndKind, WarPartyKey, WarScoreReason } from '@xj/shared/war/types';
+import type { CaptureState, ControlChangeReason, ControlLevel } from '@xj/shared/siege/types';
+import type { CommanderFate, FleetOwnerType } from '@xj/shared/military/types';
+import type { NotifyEventType, NotifyGoto, NotifyLevel } from '@xj/shared/notify/types';
 
 /**
  * M2 模块之间的事件（《服务器架构与验收》1.3）。全部在发出方事务提交之后发出。
@@ -148,7 +160,71 @@ export interface M5Events {
   weekly: { weekStart: number; day: number };
 }
 
-export type GameEvents = M2Events & M3Events & M4Events & M5Events;
+/** 通知事件的接收人（任务 10 的通知服务解析成角色）：个人、军团全体成员、势力全体成员（NPC 势力 = 效忠者，玩家势力 = 成员）、某人的被授权人 */
+export type NotifyRecipient =
+  | { kind: 'character'; id: number }
+  | { kind: 'corp'; id: number }
+  | { kind: 'polity'; key: PolityKey }
+  | { kind: 'delegates'; ownerId: number };
+
+/**
+ * M6 模块之间的事件（同样在发出方事务提交之后发出；只做通知和刷新，记账在发出方事务里完成；监听必须幂等）。
+ * - nationFounded：建国完成（事务已建 player_faction、转效忠、换算爵位与贡献、控制者与封地已改）。
+ * - nationChanged：玩家势力的组织、职务、金库、分封、配额、核心、状态变化（瓦解 / 解散也走这里，changed 含 'status'）。
+ * - diplomacyChanged：一对关系的状态变化（宣战进入准备、开战、停战、结盟、附庸、恢复中立）。
+ * - warScored：战争分数或厌战度变化（delta 为本次变化量，scoreA / scoreB / weariness 为变化后的值）。
+ * - warEnded：战争结束（和约执行、招安、瓦解、军团宣战到期等；每场只发一次）。
+ * - captureProgress：攻占进度推进、暂停、衰减或完成（每 10 s 一轮只在状态变化或每满 5% 时发，任务 7 定节流）。
+ * - controlChanged：星球 / 星系 / 星域控制者变化（易主只发生一次，工程决定 3；from / to 为空 = 无主）。
+ * - garrisonChanged：NPC 势力星球驻军值变化（战后写回、补员、调动）。
+ * - commanderFate：指挥官阵亡、被俘、逃脱、释放、劝降成功。
+ * - conscriptionIssued：发出一批征召令（提前 24 h）。
+ * - notifyEvent：请通知服务发一条通知（各模块发这个事件即可，不直接依赖通知模块；任务 10 监听并落库、合并、外推）。
+ * - economyHourly：NPC 经济一小时结算完成（hourAt = 结算的整点时刻；物价指数、采购合同、战略 AI 据此刷新）。
+ */
+export interface M6Events {
+  nationFounded: { factionId: number; key: `pf:${number}`; corpId: number; leaderId: number; planetId: number; kind: FoundingKind; origin: FactionKey | null };
+  nationChanged: { factionId: number; changed: NationChange[]; charIds?: number[] };
+  diplomacyChanged: { a: WarPartyKey; b: WarPartyKey; from: DiplomacyState; to: DiplomacyState; warId: number | null };
+  warScored: { warId: number; reason: WarScoreReason; side: 'a' | 'b'; delta: number; scoreA: number; scoreB: number; weariness: number | null };
+  warEnded: { warId: number; kind: WarEndKind; a: WarPartyKey; b: WarPartyKey; treatyId: number | null };
+  captureProgress: { planetId: number; attacker: PolityKey; progress: number; state: CaptureState };
+  controlChanged: { level: ControlLevel; targetId: number; from: PolityKey | null; to: PolityKey | null; reason: ControlChangeReason; at: number };
+  garrisonChanged: { planetId: number; faction: FactionKey; strength: number; power: number; reason: 'battle' | 'replenish' | 'transfer' | 'worldInit' | 'gm' };
+  commanderFate: { commanderId: number; fate: CommanderFate; ownerType: FleetOwnerType; ownerId: number; captor: { type: FleetOwnerType; id: number } | null; battleId: number | null };
+  conscriptionIssued: { orderIds: number[]; issuer: PolityKey; musterSystemId: number; musterAt: number };
+  notifyEvent: {
+    type: NotifyEventType;
+    recipients: NotifyRecipient[];
+    title: string;
+    text: string;
+    /** 外推（邮件、浏览器推送）用的正文：只写星系、星球、大致兵力和时间（12.4）；缺省用 text */
+    externalText?: string;
+    goto?: NotifyGoto;
+    /** 合并键（事件类型 + 星球或舰队编号）；缺省按配置模板和 data 生成 */
+    mergeKey?: string;
+    /** 覆盖配置的级别（少用） */
+    level?: NotifyLevel;
+    data?: Record<string, unknown>;
+  };
+  economyHourly: { hourAt: number };
+}
+
+export type GameEvents = M2Events & M3Events & M4Events & M5Events & M6Events;
+
+/**
+ * 依次登记七个 M6 模块（顺序：通知 → 玩家势力 → 外交与战争 → 攻占 → NPC 军队 → NPC 经济 → 战略 AI）。
+ * 通知最先，其他模块的 notifyEvent 才有人接；战略 AI 最后，它读其余模块的服务。
+ */
+export function registerWarContent(game: GameServer): void {
+  registerNotify(game);
+  registerNation(game);
+  registerWar(game);
+  registerSiege(game);
+  registerNpcArmy(game);
+  registerNpcEconomy(game);
+  registerStrategyAi(game);
+}
 
 /** 依次登记三个 M5 模块（顺序：领地 → 殖民地 → 建筑）。 */
 export function registerTerritoryContent(game: GameServer): void {

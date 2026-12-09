@@ -45,7 +45,7 @@ import { recoverOnBoot } from './universe/recovery';
 import { saveShipState, Snapshotter } from './universe/shipPersistence';
 import { Universe } from './universe/universe';
 import { reservedNames, spawnLocator, stationLocator } from './world/worldInfo';
-import { registerEconomy, registerFactionContent, registerFleetCommand, registerTerritoryContent, type GameEvents } from './services';
+import { registerEconomy, registerFactionContent, registerFleetCommand, registerTerritoryContent, registerWarContent, type GameEvents } from './services';
 import { EventBus } from './util/eventBus';
 import { Scheduler } from './util/scheduler';
 
@@ -151,6 +151,7 @@ export class GameServer {
     registerFleetCommand(this);
     registerFactionContent(this);
     registerTerritoryContent(this);
+    registerWarContent(this);
   }
 
   // —— M2 扩展点 ——

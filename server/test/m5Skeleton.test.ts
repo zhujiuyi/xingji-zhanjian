@@ -58,7 +58,8 @@ describe('M5 骨架', () => {
       ]),
     ).toBe(true);
     // 新消息只占 470～499，不碰 M4 的 400～469
-    const m5 = vals.filter((v) => v >= 470 && v <= 499);
+    // 479 是 M5 给征召预留、M6 才启用的 ConscriptionRespond，不算 M5 的
+    const m5 = vals.filter((v) => v >= 470 && v <= 499 && v !== MsgType.ConscriptionRespond);
     expect(m5.length).toBe(25);
     // 新推送类型
     expect([MsgType.TerritoryUpdate, MsgType.StructureUpdate, MsgType.ColonyUpdate]).toEqual([240, 241, 242]);

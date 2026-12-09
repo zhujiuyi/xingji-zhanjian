@@ -6,6 +6,7 @@ import * as act from '../../game/actions';
 import { takeWindowIntent, toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
 import { AuctionTab } from './AuctionTab';
+import { ConscriptionTab } from './ConscriptionTab';
 import { FiefsTab } from './FiefsTab';
 import { PlanetDevTab } from './PlanetDevTab';
 import { rankName } from './territoryCommon';
@@ -15,7 +16,7 @@ import { TributeTab } from './TributeTab';
 import './territory.css';
 
 /**
- * 领地窗口（M5 任务 15；Alt + T，960×640）：顶部页签 我的封地、星球开发、拍卖大厅、贡赋账单、征召令（灰色“后续版本”），
+ * 领地窗口（M5 任务 15；Alt + T，960×640）：顶部页签 我的封地、星球开发、拍卖大厅、贡赋账单、征召令（M6 开放，ConscriptionTab 由 M6 任务 22 实现），
  * 每页表格加右侧详情 320 px（《系统流程补遗》4.4，《操作与界面设计》3.11）。
  * 窗口意图 territory { tab?, planetId?, lotId? }；收到 TerritoryUpdate（240）和 DataChanged territory 时刷新。
  */
@@ -80,7 +81,7 @@ export function TerritoryWindow() {
           {tv?.corp && tab === 'planetDev' && <PlanetDevTab tv={tv} focusPlanet={focusPlanet} />}
           {tv && tab === 'auction' && <AuctionTab tv={tv} focusLot={focusLot} />}
           {tv?.corp && tab === 'tribute' && <TributeTab tv={tv} />}
-          {tab === 'conscription' && <div className="tr-msg">征召令：后续版本（随边境战役和讨伐开放）。</div>}
+          {tab === 'conscription' && <ConscriptionTab />}
         </div>
       </div>
     </Window>

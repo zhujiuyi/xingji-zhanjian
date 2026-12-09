@@ -5,8 +5,11 @@ import { FACTION_NAME, FACTIONS, type FactionKey } from '@xj/shared/config/types
 import { AGENT_DEPT_NAME, AGENT_DEPTS, type ContributionLedgerPage, type FactionDonateResult, type FactionShopView, type FactionView } from '@xj/shared/faction/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
-import { toggleWindowKey, useUi } from '../../state/store';
+import { takeWindowIntent, toggleWindowKey, useUi, type FactionTab } from '../../state/store';
 import { Window } from '../Window';
+import { DiplomacyTab } from './DiplomacyTab';
+import { NationTab } from './NationTab';
+import { WarTab } from './WarTab';
 import './faction.css';
 
 const pack = loadConfigPack();
@@ -23,15 +26,22 @@ export function rankProgress(cumulative: number, thresholds: number[], rank: num
   return Math.max(0, Math.min(1, (cumulative - from) / Math.max(1, to - from)));
 }
 
-type Tab = 'rank' | 'shop' | 'donate' | 'standing' | 'loyalty';
+type Tab = FactionTab;
 
 /**
  * 势力窗口（M4 任务 17；Alt + L，960×640）：爵位与贡献（两个账户、晋升进度、解锁、贡献流水）、势力商店、
  * 物资捐献（本站机库物品，周上限）、部门与势力声望、转投 / 退籍。收到 DataChanged faction 时刷新。
+ * M6 加页签：玩家势力（NationTab，任务 13）、外交（DiplomacyTab，任务 13）、势力战争（WarTab，任务 22）；窗口意图 faction { tab }。
  */
 export function FactionWindow() {
   const ver = useUi((s) => s.dataVersion.faction);
   const [tab, setTab] = useState<Tab>('rank');
+  const intent = useUi((s) => s.windowIntent.faction);
+  useEffect(() => {
+    if (!intent) return;
+    const it = takeWindowIntent('faction');
+    if (it?.tab) setTab(it.tab);
+  }, [intent]);
   const [v, setV] = useState<FactionView | null>(null);
   const load = () => void act.conn.request(MsgType.FactionQuery).then((r) => r.ok && setV(r.payload as FactionView));
   useEffect(load, [ver]);
@@ -41,6 +51,9 @@ export function FactionWindow() {
     ['donate', '物资捐献'],
     ['standing', '声望'],
     ['loyalty', '转投 / 退籍'],
+    ['nation', '玩家势力'],
+    ['diplomacy', '外交'],
+    ['war', '势力战争'],
   ];
   return (
     <Window id="faction-m4" title="势力" def={{ x: 180, y: 80, w: 960, h: 640 }} extra={<button onClick={() => toggleWindowKey('faction')}>×</button>}>
@@ -64,6 +77,9 @@ export function FactionWindow() {
           {v && tab === 'donate' && <DonateTab v={v} />}
           {v && tab === 'standing' && <StandingTab v={v} />}
           {v && tab === 'loyalty' && <LoyaltyTab v={v} reload={load} />}
+          {tab === 'nation' && <NationTab />}
+          {tab === 'diplomacy' && <DiplomacyTab />}
+          {tab === 'war' && <WarTab />}
         </div>
       </div>
     </Window>

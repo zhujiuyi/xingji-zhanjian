@@ -1,3 +1,4 @@
+import type { FactionKey } from '../config/types';
 import type { TurretRules } from '../structure/types';
 
 /**
@@ -387,4 +388,113 @@ export interface DelegationOverview {
   received: Delegation[];
   /** 离线期间别人用授权做的事（11.6，最近 50 条） */
   log: { at: number; granteeName: string; fleetId: number | null; action: string }[];
+}
+
+// ———————————————— M6 追加：舰队所有者、补给、士气、指挥官命运、船坞招募（M6 任务 1；工程决定 7、10、11、15） ————————————————
+
+/**
+ * 舰队所有者类型（fleet.owner_type）：角色（M3 起的雇佣舰队、现有行）、玩家势力（船坞招募的势力 NPC 军队）、NPC 势力（机动 / 近卫 / 讨伐 /
+ * 据点守军 / 商船队）。npc_commander.owner_type 同样使用。
+ */
+export type FleetOwnerType = 'character' | 'playerFaction' | 'npcFaction';
+export const FLEET_OWNER_TYPES: readonly FleetOwnerType[] = ['character', 'playerFaction', 'npcFaction'];
+
+/**
+ * 舰队所有者编号的编码（fleet.owner_id、npc_commander.owner_id）：
+ * - character：角色编号（> 0，现有行不变）；
+ * - playerFaction：−player_faction.id；
+ * - npcFaction：−(NPC_FLEET_OWNER_BASE + NPC_FACTION_CODE[势力])。
+ * 非角色所有者一律为负数，现有按 `owner_id = 角色编号` 的查询、`f.owner_id === charId` 的判断天然不会命中势力舰队；
+ * 不同所有者的编号也互不相同（战略层“同一所有者不互打”的比较仍然成立）。迁移 0025 用 CHECK 约束保证符号与类型一致。
+ */
+export const NPC_FLEET_OWNER_BASE = 1_000_000_000;
+export const NPC_FACTION_CODE: Readonly<Record<FactionKey, number>> = { xuanqiong: 1, yaoguang: 2, nomos: 3, oseria: 4 };
+export type FleetOwner = { type: 'character'; id: number } | { type: 'playerFaction'; id: number } | { type: 'npcFaction'; faction: FactionKey };
+
+/** 所有者 → (owner_type, owner_id) */
+export function encodeFleetOwner(o: FleetOwner): { ownerType: FleetOwnerType; ownerId: number } {
+  if (o.type === 'character') return { ownerType: 'character', ownerId: o.id };
+  if (o.type === 'playerFaction') return { ownerType: 'playerFaction', ownerId: -o.id };
+  return { ownerType: 'npcFaction', ownerId: -(NPC_FLEET_OWNER_BASE + NPC_FACTION_CODE[o.faction]) };
+}
+/** (owner_type, owner_id) → 所有者；不合法返回 null */
+export function decodeFleetOwner(ownerType: string, ownerId: number): FleetOwner | null {
+  if (ownerType === 'character') return ownerId > 0 ? { type: 'character', id: ownerId } : null;
+  if (ownerType === 'playerFaction') return ownerId < 0 && -ownerId < NPC_FLEET_OWNER_BASE ? { type: 'playerFaction', id: -ownerId } : null;
+  if (ownerType === 'npcFaction') {
+    const code = -ownerId - NPC_FLEET_OWNER_BASE;
+    const f = (Object.keys(NPC_FACTION_CODE) as FactionKey[]).find((k) => NPC_FACTION_CODE[k] === code);
+    return f ? { type: 'npcFaction', faction: f } : null;
+  }
+  return null;
+}
+
+/** 士气（5.13；欠饷 1 天低落、3 天崩溃、7 天解散，工程决定 7） */
+export type Morale = 'normal' | 'low' | 'broken';
+
+/** 补给档（5.13：50%～100% 正常、20%～50% 低、0～20% 断供并减员） */
+export type SupplyBand = 'full' | 'low' | 'critical';
+
+/** 指挥官状态（M3：pool / idle / active；M6 追加：休整（逃脱后 24 h）、被俘、阵亡） */
+export type CommanderStatus = 'pool' | 'idle' | 'active' | 'resting' | 'captive' | 'dead';
+/** 指挥座舰被毁时的命运（8.5：40% 阵亡、30% 被俘、30% 逃脱）；released / persuaded 为俘虏的后续 */
+export type CommanderFate = 'killed' | 'captured' | 'escaped' | 'released' | 'persuaded';
+
+/** 俘虏（俘获方持有，可释放、劝降，30 天后自动释放） */
+export interface CaptiveView {
+  commanderId: number;
+  name: string;
+  level: number;
+  /** 原所有者（角色名 / 势力名） */
+  formerOwner: string;
+  capturedAt: number;
+  autoReleaseAt: number;
+  /** 下次可以劝降的时刻；成功率（0～1） */
+  persuadeAt: number;
+  persuadeChance: number;
+}
+
+/** SupplySettings（522）：舰队的补给仓库（玩家势力舰队从势力指定仓库扣燃料棒和弹药，8.3） */
+export interface SupplySettingsRequest {
+  fleetId: number;
+  /** 补给仓库所在空间站（势力仓库 factionHangar）；null = 用势力默认 */
+  depotStationId: number | null;
+}
+/** 舰队补给状态（NPC 军队窗口、战略地图边框颜色） */
+export interface FleetSupplyView {
+  fleetId: number;
+  supply: number;
+  band: SupplyBand;
+  morale: Morale;
+  /** 是否在远征（不在己方控制星系、没有补给舰、不在己方带船坞空间站 50 km 内） */
+  expedition: boolean;
+  depotStationId: number | null;
+  /** 欠饷天数（玩家势力舰队） */
+  unpaidDays: number;
+}
+
+/** CaptiveAction（523）：释放或劝降俘虏 */
+export interface CaptiveActionRequest {
+  commanderId: number;
+  action: 'release' | 'persuade';
+}
+
+/** ShipyardRecruit（524）：玩家势力在船坞招募 NPC 舰船（船体 + NPC 装配包 + 招募费 15% S09；时间 = 制造时间 × 0.5；`fleet.build`） */
+export interface ShipyardRecruitRequest {
+  /** 势力核心或带船坞的玩家空间站（空间站编号） */
+  stationId: number;
+  typeKey: string;
+  count: number;
+  /** 招进哪支势力舰队；缺省新建 */
+  fleetId?: number;
+}
+export interface ShipyardJobView {
+  id: number;
+  stationId: number;
+  typeKey: string;
+  count: number;
+  fee: number;
+  startedAt: number;
+  endsAt: number;
+  fleetId: number | null;
 }

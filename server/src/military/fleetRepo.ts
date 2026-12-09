@@ -83,8 +83,9 @@ export async function fleetsOf(q: Queryable, ownerId: number): Promise<FleetRow[
 }
 
 /** 租金到期的舰队（rent_paid_until ≤ at）。 */
+/** 日租只对角色雇佣的舰队（M6：势力舰队 owner_type = playerFaction / npcFaction 不按角色日租扣费）。 */
 export async function fleetsRentDue(q: Queryable, at: number): Promise<FleetRow[]> {
-  return (await q.query<FleetRow>(`select * from fleet where rent_paid_until <= $1 order by owner_id, id`, [at])).map(normFleet);
+  return (await q.query<FleetRow>(`select * from fleet where owner_type = 'character' and rent_paid_until <= $1 order by owner_id, id`, [at])).map(normFleet);
 }
 
 /** 开着自动补员、记住了模板、停在空间站的舰队。 */

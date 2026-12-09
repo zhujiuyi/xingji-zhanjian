@@ -9,6 +9,10 @@ import type { MinigameKind, SignalBand, SiteKind } from '../exploration/types';
 import type { CorpPermission } from '../corp/types';
 import type { PlanetKind } from '../world/starMap';
 import type { StructureFunction, StructurePlacement, StructureSize } from '../structure/types';
+import type { FiefKind } from '../territory/types';
+import type { FoundingRoleTier, NationPost } from '../nation/types';
+import type { NotifyChannel, NotifyEventType, NotifyLevel } from '../notify/types';
+import type { EconCategoryGroup, EconomyEventKind } from '../npcEconomy/types';
 
 export type DamageType = 'kin' | 'therm' | 'exp' | 'cor';
 export type DamageVector = Record<DamageType, number>;
@@ -1249,6 +1253,314 @@ export interface StructureConstants {
   kitVolume: Record<StructureSize, number>;
 }
 
+// —— M6 建国与战争（任务 1 定类型；任务 2 建国、攻占、补给、指挥官、通知，任务 3 NPC 军队、战略 AI、经济大类换成真实配置）——
+
+/** 区间（含两端） */
+export interface NumRange {
+  min: number;
+  max: number;
+}
+
+/** 玩家势力常数（`config/nation/`，任务 2；《势力爵位与领地系统》第 6、7 章，《宇宙结构与社交设计》9.2，《经济与产业设计》9.4、9.7；工程决定 4～7） */
+export interface NationConfig {
+  /** 势力核心、超级船坞的建筑类型 key（造价、部署时间、燃料、炮台位在 structureTypes） */
+  coreStructureType: string;
+  superShipyardStructureType: string;
+  /** 建国的军团长最低爵位（男爵 3） */
+  minLeaderRank: number;
+  /** 建国换算的保底爵位（9.2）：副军团长 5、其他官员 3、成员 2、新成员 1；领袖视为 leaderRank（7） */
+  floorRanks: Record<FoundingRoleTier, number>;
+  leaderRank: number;
+  /** 职务最低爵位（9.2）：军务 4、军需 3、金库 5、外交 5、科技 4 */
+  postMinRank: Record<NationPost, number>;
+  /** 势力名称、爵位名称长度（爵位名 2～6 字） */
+  nameLength: NumRange;
+  rankNameLength: NumRange;
+  /** 领地维持费 S11（9.4）：每颗星球每天 perPlanet × (1 + growth × (星球数 − 1))（20,000、0.05） */
+  upkeep: { perPlanet: number; growth: number };
+  /** 军饷 S09（9.4）：每天 = (船体 + 装配包)基准价 × dailyRate × (1 + scalePerPlanet × max(0, 星球数 − scaleFrom))（0.002、0.02、10） */
+  wages: { dailyRate: number; scalePerPlanet: number; scaleFrom: number };
+  /** 欠饷：低落、崩溃、解散的天数（1、3、7，工程决定 7） */
+  arrears: { lowDays: number; brokenDays: number; disbandDays: number };
+  /** 船坞招募（9.4）：招募费 = 船体基准价 × feeRate（0.15，S09）；时间 = 制造时间 × timeRatio（0.5） */
+  recruit: { feeRate: number; timeRatio: number };
+  /** 兵力配额（工程决定 7）：按爵位档可申领的兵力点（minRank 起：勋士 6、子爵 40、伯爵 200、公爵 600）；周价区间（点 / 兵力点 / 周，0～10） */
+  quota: { tiers: { minRank: number; points: number }[]; pricePerWeek: NumRange & { default: number } };
+  /** 借用势力舰队（9.7）：单价（点 / 兵力点 / 天，0～10，默认 3）；可借规模按同一套爵位档；最长天数 */
+  loan: { pricePerDay: NumRange & { default: number }; maxDays: number };
+  /** NPC 势力的“贡献雇佣”（工程决定 7）：10 点 / 兵力点 / 天，最低 100 点 / 天 */
+  contributionHire: { perStrengthPerDay: number; minPerDay: number };
+  /** 仓库兑换（9.7）：参考价 = 基准价 ÷ coinsPerPoint（7,000）；领袖标价在参考价 × ratio（1～3）之间 */
+  exchange: { coinsPerPoint: number; ratio: NumRange };
+  /** 捐献游戏币进金库的比例（0.5，其余记 S16） */
+  donationTreasuryShare: number;
+  /** 玩家势力贡赋（9.7，工程决定 6）：贡献部分 = NPC 标准 × (0.5～2)；游戏币部分 = 该封地星球税收 × (0～0.5)；留存 0.3；收回 24 h 后生效；欠缴 3 周收回 */
+  tribute: { contributionMult: NumRange; coinShare: NumRange; retainRatio: number; revokeDelayS: number; overdueRevokeWeeks: number };
+  /** 系统势力任务（9.7、PvE 5.8）：每天总数 = base + perMember × 成员数 + perPlanet × 星球数，封顶 cap（10、2、1、80）；奖励比例由领袖设 0～1 */
+  tasks: { base: number; perMember: number; perPlanet: number; cap: number; rewardRatio: NumRange };
+  /** 禅让确认的有效期（s） */
+  abdicateExpireS: number;
+}
+
+/** 战争常数（`config/war/`，任务 2；《势力爵位与领地系统》第 8 章、4.9，《经济与产业设计》9.8，《宇宙结构与社交设计》5.2；工程决定 12、17、18、20、21） */
+export interface WarConfig {
+  /** 宣战：对 NPC（1,000 万 S14、成立满 7 天、准备 24 h）、玩家势力之间（300 万、24 h）、军团宣战（50 万 S15、24 h、持续 7 天） */
+  declare: {
+    npc: { fee: number; minAgeDays: number; prepareS: number };
+    nation: { fee: number; prepareS: number };
+    corp: { fee: number; prepareS: number; durationDays: number };
+  };
+  /** 停战期（天）：对 NPC 14；玩家之间 7～30 协商 */
+  truceDays: { npc: number; nation: NumRange };
+  /** 战争分数（8.5）：普通星球 10、星系首府 30、星域首府 100；每 killPerPower 战力值 1 分（1,000）；打退讨伐 20 */
+  score: { planet: number; systemCapital: number; regionCapital: number; killPerPower: number; punitiveRepelled: number };
+  /** 厌战度（8.5）：每损失 1% 国力 +2、每失去一颗星球 +3、每持续 7 天 +5、连续 7 天没有交战 −10；0～100 */
+  weariness: { perPowerLossPct: number; perPlanetLost: number; perWeek: number; quietWeek: number; max: number };
+  /** 和谈（8.5）：玩家领先且厌战度 ≥ 40 接受；厌战度 ≥ 70 即使玩家落后也接受；提议有效期（s） */
+  peace: { acceptWhenLeading: number; acceptAlways: number; proposalExpireS: number };
+  /** 和约条款（8.5）：每 10 分 1 颗普通星球、首府 × 3；赔款每分 10 万 */
+  treaty: { pointsPerPlanet: number; capitalMult: number; reparationPerPoint: number };
+  /** 招安（8.5 细则）：实力评分 ≥ 国力 × 0.3 或分数领先 ≥ 100；领袖爵位下限侯爵 6，持有星域为公爵 7；提议有效期（s） */
+  amnesty: { strengthRatio: number; scoreLead: number; leaderRank: number; regionLeaderRank: number; proposalExpireS: number };
+  /** 讨伐难度系数（8.3、8.5）：初始 0.8～1.2；玩家每攻占 5 颗星球上下限各 +0.05，最高 1.0～1.5；全面战争另加 fullWarBonus */
+  difficulty: { initial: NumRange; stepPlanets: number; step: number; cap: NumRange; fullWarBonus: number };
+  /** 讨伐（8.3、工程决定 18）：开战后 24 h 内第一支；之后 3～5 天一支；全面战争 2 天；提前 12～24 h 集结；第 n 支被打退的奖励 × 0.8^(n−1)，下限 0.2 */
+  punitive: { firstWithinS: number; intervalDays: NumRange; fullWarIntervalDays: number; musterLeadS: NumRange; rewardDecay: number; rewardFloor: number };
+  /** 实力评分（8.4，工程决定 17）：近 7 天平均；领土项每颗星球 100 + 开发等级合计 × 10 */
+  strength: { windowDays: number; perPlanet: number; perDevLevel: number };
+  /** 征召（4.9，工程决定 21）：提前 24 h；每个封臣 14 天最多 1 次；规模星球 10 / 星系 40 / 星域 150 兵力点；集结后 1 h 内到场、留 2 h；不响应声望 −1 */
+  conscription: {
+    noticeS: number;
+    cooldownDays: number;
+    perFief: Record<FiefKind, number>;
+    arriveWithinS: number;
+    stayS: number;
+    standingPenalty: number;
+  };
+  /** 战争贡献（PvE 5.5，工程决定 20）：击毁敌舰按舰级、据点 3,000、守住 / 夺取星球 3,000、开疆（普通 5,000、富饶 10,000、遗迹 20,000）、响应征召 1,000～5,000；游戏币奖金 200 币 / 点（F08） */
+  contribution: {
+    killByClass: Partial<Record<ShipClassKey, number>>;
+    outpost: number;
+    planet: number;
+    expansion: { normal: number; rich: number; relic: number };
+    conscription: NumRange;
+    coinsPerPoint: number;
+  };
+}
+
+/** 星球攻占常数（`config/siege/`，任务 2；《舰船装配与战斗设计》9.2～9.5，工程决定 8、9；防御开发表与占领时长加成仍在 defenseDev） */
+export interface SiegeConfig {
+  /** 行星护盾（9.2）：覆盖半径 50 km；四类抗性 20%；10 min 没受伤后每分钟回充 2%；发生器装甲 / 结构 500k；被毁 24 h 重建 */
+  shield: { radiusM: number; resist: number; rechargeDelayS: number; rechargePerMin: number; generator: { armor: number; structure: number }; rebuildS: number };
+  /** 星球炮台参数（9.3；与 structure.turrets 同一写法，星球的可以单独调） */
+  turrets: { heavy: TurretSpec; aa: TurretSpec };
+  /** 守方加成（9.4）：己方星球 50 km 内守方三层抗性 +10%、维修量 +20% */
+  defenderBonus: { rangeM: number; resistAdd: number; repairMult: number };
+  /** 占领装置（9.5）：物品 key、部署距离 30 km、读条 120 s、血量、每 10 s 比较 50 km 内双方战力、被毁后每小时衰减 10% */
+  device: {
+    item: string;
+    deployRangeM: number;
+    deployS: number;
+    hp: { shield: number; armor: number; structure: number };
+    tickS: number;
+    compareRangeM: number;
+    decayPerHour: number;
+  };
+  /** 易主时每个开发方向降几级（工程决定 8：1；planetDev.captureLossRatio 是 M5 留下的另一种口径，任务 7 二选一并在报告里说明） */
+  captureDevLoss: number;
+  /** 无主星球原住守卫（工程决定 9）：站点强度（普通 3、富饶 4、遗迹 = 团队空间档）、清除后 7 天窗口 */
+  guards: { tier: { normal: number; rich: number; relic: number }; windowDays: number };
+  /** 数值结算里星球防御折算战力值的口径（shared/src/formulas/siege.ts 读，实时与数值共用） */
+  powerPerEhp: number;
+  powerPerDps: number;
+}
+
+/** 补给与士气（`config/military/supply.yaml`，任务 2；《舰船装配与战斗设计》5.13，《舰队指挥与战略层设计》8.1，《经济与产业设计》8.3；工程决定 10） */
+export interface SupplyConfig {
+  /** 结算间隔（s，600） */
+  tickS: number;
+  /** 远征扣减：非己方领土交战每分钟 −1%、行军每小时 −2%；否则每小时恢复 20% */
+  drain: { combatPerMin: number; marchPerHour: number };
+  recoverPerHour: number;
+  /** 己方带船坞的玩家空间站多少米内不扣（50 km） */
+  shipyardRangeM: number;
+  /** 算作“补给舰”的舰型 key（暂定：运输舰、后勤巡洋舰） */
+  supplyShipTypes: string[];
+  /** 档位（按补给值下限从高到低）：伤害、维修量倍率；断供档每小时减员比例（0.02） */
+  bands: { min: number; damage: number; repair: number; attritionPerHour?: number }[];
+  /** 士气修正：低落伤害 × 0.9；崩溃伤害 × 0.75、撤退阈值提前 0.2 */
+  morale: { low: { damage: number }; broken: { damage: number; retreatShift: number } };
+  /** 每兵力点每天的消耗（8.3）：平时燃料棒 2、中型弹药 10 发；交战或远征燃料棒 6、弹药 200 发 */
+  consumption: { peace: { fuel: number; ammo: number }; war: { fuel: number; ammo: number } };
+  /** 燃料棒、标准弹药箱的物品 key；每箱发数（100） */
+  fuelItem: string;
+  ammoItem: string;
+  ammoPerBox: number;
+}
+
+/** 指挥官命运（`config/military/commanderFate.yaml`，任务 2；《舰船装配与战斗设计》8.5，工程决定 11） */
+export interface CommanderFateConfig {
+  /** 指挥座舰被毁：阵亡 0.4、被俘 0.3、逃脱 0.3 */
+  chances: { killed: number; captured: number; escaped: number };
+  /** 逃脱后休整（s，24 h） */
+  restS: number;
+  /** 俘虏自动释放（天，30） */
+  autoReleaseDays: number;
+  /** 劝降：每 24 h 一次，成功率 = base − perLevel × 等级（0.5、0.04），不低于 min */
+  persuade: { intervalS: number; base: number; perLevel: number; min: number };
+}
+
+/** 一种通知事件的规则（12.1） */
+export interface NotifyEventDef {
+  level: NotifyLevel;
+  /** 默认渠道（站内总有） */
+  channels: NotifyChannel[];
+  /** 界面名（设置页矩阵的行名） */
+  name: string;
+  /** 合并键模板（12.3：事件类型 + 星球或舰队编号），例如 `planet:{planetId}`；缺省 = 不合并 */
+  mergeKey?: string;
+}
+
+/** 通知（`config/notify/`，任务 2；《宇宙结构与社交设计》第 12 章，《操作与界面设计》第 7 章；工程决定 14） */
+export interface NotifyConfig {
+  /** 事件类型表（键 = NOTIFY_EVENT_TYPES，构建时校验齐全） */
+  events: Record<NotifyEventType, NotifyEventDef>;
+  /** 合并窗口（s，600） */
+  mergeWindowS: number;
+  /** 在线且这么久内有操作只发站内（s，600） */
+  activeWindowS: number;
+  /** 外推重试间隔（s：60、300、900），用完标记“推送失败” */
+  retryDelaysS: number[];
+  /** 每人每个外部渠道每小时最多几条（20），超出合并成 1 条摘要 */
+  ratePerHour: number;
+  /** 浏览器推送正文上限（字，120） */
+  pushBodyMax: number;
+  /** 三套预设：all 全部、urgentOnly 只要紧急、inAppOnly 关闭外推（按级别给外推渠道） */
+  presets: Record<'all' | 'urgentOnly' | 'inAppOnly', Record<NotifyLevel, NotifyChannel[]>>;
+  /** 新玩家默认：预设、免打扰（当天分钟数，start = end 为关闭）、外推最低级别 */
+  defaults: { preset: 'all' | 'urgentOnly' | 'inAppOnly'; dnd: { start: number; end: number; urgentBypass: boolean }; minLevel: NotifyLevel };
+  /** 站内通知保留天数 */
+  keepDays: number;
+}
+
+/** NPC 部队编制的模板 key（《NPC 与任务清单》2.1、2.2）：巡逻中队 10 艘、标准舰队 30、主力舰队 60、近卫（主力编制，精英船员）、商船队 */
+export type NpcFormationKey = 'patrol' | 'standard' | 'main' | 'guard' | 'convoy';
+
+/** NPC 军队（`config/npcArmy/`，任务 3；《NPC 与任务清单》2.1～2.2，《战略 AI 与开服状态》1.4；工程决定 15、拍板 2、3） */
+export interface NpcArmyConfig {
+  /** 每个势力每种编制的舰型和数量（按势力路线比例换成本势力舰船；旗舰级按拍板 3 换成战列舰） */
+  formations: Record<FactionKey, Record<NpcFormationKey, { typeKey: string; count: number }[]>>;
+  /** 编制的船员等级 */
+  crewGrade: Record<NpcFormationKey, CrewGrade>;
+  /** 驻军比例（1.4）：首都星系 0.8、其他核心 0.5、邻境封地 0.5、其他封地 0.3（× 驻守上限） */
+  garrisonRatio: { capital: number; core: number; border: number; fief: number };
+  /** 驻军船员等级（驻军值参与数值结算时用） */
+  garrisonCrewGrade: CrewGrade;
+  /** 机动兵力：每势力标准舰队 6、主力舰队 2、首都近卫 1 */
+  mobile: { standard: number; main: number; guard: number };
+  /** NPC 指挥官：每势力 20 名、等级分布（权重） */
+  commanders: { perFaction: number; levels: { level: number; weight: number }[] };
+  /** 边境据点（2.5）：守军编制、血量、被毁后重建（s，24 h） */
+  outpost: { garrison: NpcFormationKey; hp: { shield: number; armor: number; structure: number }; rebuildS: number };
+  /** 商船队（拍板 7）：重装运输舰型 key、数量 2～6、每艘运量（大类单位）、护航编制 */
+  convoy: { haulerType: string; haulers: NumRange; capacityPerHauler: number; escort: NpcFormationKey };
+}
+
+/** 战略 AI 的行动（《战略 AI 与开服状态》1.3、1.6、1.7） */
+export type AiActionKey =
+  | 'defend'
+  | 'recover'
+  | 'replenish'
+  | 'borderCampaign'
+  | 'punitive'
+  | 'clearThreat'
+  | 'expand'
+  | 'peace'
+  | 'amnesty'
+  | 'declareWar'
+  | 'openFiefs';
+/** 领袖性格标签（1.3；《势力爵位与领地系统》2.7）：好战、保守、扩张、多疑、开放、重商 */
+export type AiPersonality = 'warlike' | 'conservative' | 'expansive' | 'suspicious' | 'open' | 'mercantile';
+
+/** 战略 AI（`config/strategyAi/`，任务 3；《战略 AI 与开服状态》第 1 章；工程决定 16、17、拍板 5） */
+export interface StrategyAiConfig {
+  /** 节奏：战略轮 600 s（四个势力错开）、重大决策 6 h */
+  roundS: number;
+  majorS: number;
+  /** 紧迫度：防守固定 10；收复每天 +1 最多 8 */
+  urgency: { defend: number; recoverPerDay: number; recoverMax: number };
+  /** 星球价值：基础、首府 × 3、首都 × 5 */
+  planetValue: { base: number; systemCapitalMult: number; capitalMult: number };
+  /** 性格系数：性格 → 行动 → 系数（好战：边境战役、讨伐 1.5，和谈 0.6……） */
+  personalities: Record<AiPersonality, Partial<Record<AiActionKey, number>>>;
+  /** 派系系数：派系 key → 行动 → 系数 */
+  factions: Record<string, Partial<Record<AiActionKey, number>>>;
+  /** 每个势力的固定输入（拍板 5）：现任领袖名、两个性格标签、开服当权派系 key；议会系数恒为 1 */
+  leaders: Record<FactionKey, { name: string; personalities: AiPersonality[]; faction: string }>;
+  /** 兵力分配：派出 = 预估所需 × 1.3；防守取来敌 × 1.2 */
+  dispatchMult: number;
+  defendMult: number;
+  /** 战争储备：每天每颗星球 +50 */
+  warReservePerPlanet: number;
+  /** 边境战役（2.5）：每 2～3 天一场、6～24 h、目标 1～3 座据点、连续 2 场后可围攻、每条国境每 30 天最多易手 2 颗、开服第一周不打核心区 */
+  borderCampaign: {
+    intervalDays: NumRange;
+    durationH: NumRange;
+    targets: NumRange;
+    siegeAfter: number;
+    flipLimit: { planets: number; days: number };
+    noCoreDays: number;
+  };
+  /** 势力间关系（1.5）：宿敌两组战役频率 × 1.5、其他 × 0.7；连续 30 天没有战役降一档 */
+  rivalry: { rivals: [FactionKey, FactionKey][]; rivalMult: number; otherMult: number; calmDays: number };
+  /** 对玩家势力主动宣战（1.6）：威胁度 ≥ 0.15 且占了相邻无主星系 ≥ 3 */
+  playerThreat: { ratio: number; adjacentSystems: number };
+  /** 开拓无主区（1.7）：一半封贵族、一半进拍卖 */
+  expandNobleShare: number;
+  /** 经济事件调度（经济 8.6）：同时最多 3 个；事件 → 权重、持续天数 */
+  economyEvents: { maxConcurrent: number; kinds: Partial<Record<EconomyEventKind, { weight: number; days: number }>> };
+}
+
+/** 一个经济大类（经济 8.1） */
+export interface EconCategoryDef {
+  key: string;
+  name: string;
+  group: EconCategoryGroup;
+  /** 大类基准价（整币 / 单位） */
+  basePrice: number;
+  /** 军需大类（舰船、弹药、燃料棒、口粮）：短缺时发采购合同 */
+  military?: boolean;
+}
+
+/** NPC 经济（`config/npcEconomy/`，任务 3；《经济与产业设计》第 8 章、5.6、11.4；工程决定 19、拍板 7） */
+export interface NpcEconomyConfig {
+  categories: Record<string, EconCategoryDef>;
+  /** 物品 → 大类与折算系数（= 物品基准价 ÷ 大类基准价）；所有可交易物品都要映射（构建校验） */
+  items: Record<string, { category: string; factor: number }>;
+  /** 目标库存 = 平时日需求 × 30 天；短缺率限制 −0.5～0.8 */
+  targetDays: number;
+  shortage: NumRange;
+  /** 平时产能 = 平时需求 × 1.1；前线星域矿业 × 0.5 */
+  capacityMult: number;
+  frontlineMiningMult: number;
+  /** 消耗基准（8.3）：每级人口每天（大类 → 量：口粮 50、医疗包 20）；建筑每天（小 / 中 / 大 燃料棒 240 / 600 / 1,440）；民用基线（每星域每天，大类 → 量） */
+  consumption: {
+    perPopLevel: Record<string, number>;
+    structure: Record<StructureSize, Record<string, number>>;
+    civilPerRegion: Record<string, number>;
+  };
+  /** 物流（8.4）：过剩 s < −0.2、短缺 s > 0.3 时派商船队 */
+  logistics: { surplus: number; shortage: number };
+  /** 采购合同（8.4）：军需大类短缺率 > 0.4；价格 × 1.15；每份货值按阶（一阶 5 万、二阶 30 万、三阶 100 万、四阶 300 万）；有效期（s） */
+  procurement: { threshold: number; priceMult: number; shareValueByTier: number[]; expireS: number };
+  /** 经济事件效果（8.6）：补给危机目标库存 × 2；海盗封锁海盗活跃 × 3 */
+  events: { supplyCrisisTargetMult: number; blockadeActivityMult: number };
+  /** 物价指数篮子（11.4）：物品 key → 权重 */
+  priceIndexBasket: Record<string, number>;
+  /** 国力的物资库项 = 物资库总价值 ÷ 10,000 */
+  powerDivisor: number;
+}
+
 export interface ConfigPack {
   version: string;
   ships: Record<string, ShipType>;
@@ -1312,6 +1624,25 @@ export interface ConfigPack {
   structureTypes: Record<string, StructureTypeDef>;
   /** 建筑常数（任务 4） */
   structure: StructureConstants;
+  // —— M6（任务 1 只放空占位，由任务 2（M6a）、任务 3（M6b）换成真实配置）——
+  /** 玩家势力常数（任务 2） */
+  nation: NationConfig;
+  /** 战争常数（任务 2） */
+  war: WarConfig;
+  /** 星球攻占常数（任务 2） */
+  siege: SiegeConfig;
+  /** 补给与士气（任务 2） */
+  supply: SupplyConfig;
+  /** 指挥官命运（任务 2） */
+  commanderFate: CommanderFateConfig;
+  /** 通知事件表与合并、限速参数（任务 2） */
+  notify: NotifyConfig;
+  /** NPC 部队编制、驻军、机动兵力、指挥官、据点、商船队（任务 3） */
+  npcArmy: NpcArmyConfig;
+  /** 战略 AI 权重与参数（任务 3） */
+  strategyAi: StrategyAiConfig;
+  /** 经济大类、物品映射、物资库与采购合同、物价指数篮子（任务 3） */
+  npcEconomy: NpcEconomyConfig;
   /** 星图版本（星图数据包单独输出，客户端握手时一起比对） */
   mapVersion: string;
 }

@@ -26,6 +26,7 @@ import { dayOf } from '../util/scheduler';
 import { initWorld, INVITE_TTL_MS, newInviteCode } from '../world/initWorld';
 import { reservedNames, spawnLocator, stationLocator } from '../world/worldInfo';
 import { runTerritoryGm, TERRITORY_GM_USAGE } from './gmTerritory';
+import { m6GmUsage, runM6Gm } from './gmM6';
 
 /**
  * GM 命令行（M1：网页后台以后做）。用法：npm run gm -- <命令> [参数]
@@ -55,6 +56,7 @@ import { runTerritoryGm, TERRITORY_GM_USAGE } from './gmTerritory';
  *   week-roll                     推进到下一个周一维护之后（每日维护 + weekly；连续执行一次推进一周）
  *   planet-dev <星球> <方向> <等级>  直接设星球开发等级
  *   structure-finish <建筑编号>     让建筑的部署 / 拆除读条现在结束
+ * M6：tools/gmM6.ts 按命令前缀分派到各模块目录的 gm.ts（跨模块命令在 gmWar.ts），用法随各任务补充
  *
  * 本地 PGlite 数据库同时只能一个进程打开：GM 命令要在服务器停着时运行。daily、job-finish 会在本进程里
  * 构造一个不启动网络的 GameServer 来调用各模块（连 PostgreSQL 时服务器可以开着，作业交付有行锁不会重复）。
@@ -283,12 +285,21 @@ async function main(): Promise<void> {
         });
         break;
       }
-      default:
+      default: {
+        // M6：各模块的 GM 子命令按前缀分派（tools/gmM6.ts）；不是 M6 命令才打印用法
+        const handled = await runM6Gm(cmd, args, {
+          db,
+          makeGame: (now) => new GameServer({ port: 0, pack, map, db, tickMs: 0, log: (m) => console.log(m), now }),
+          charIdOf: async (name) => (await byName(name)).id,
+          out: (m) => console.log(m),
+        });
+        if (handled) break;
         console.log(
           '命令：init-world | create-gm | invite | activate | reset-password | grant | isk | dev-account | audit | daily | econ-report | unfreeze | job-finish | starter-miner | fleet | march-finish | battle-sim' +
             ' | rank-set | pool-add | auction-finish | week-roll | planet-dev | structure-finish',
         );
-        console.log(['M5：', ...TERRITORY_GM_USAGE].join('\n'));
+        console.log(['M5：', ...TERRITORY_GM_USAGE, ...m6GmUsage()].join('\n'));
+      }
     }
   } finally {
     await db.close();

@@ -602,6 +602,16 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   const { territory, planetDev, defenseDev, nobles } = readTerritoryContent(configDir, { items, skills, starMap });
   // 行星加工配方、殖民地常数，给行星产品写 planetaryTier（M5 任务 3，tools/src/config/colony.ts）
   const { planetaryRecipes, colony } = readColonyConfig(configDir, { items, npcMarket, skills });
+  // M6 配置由任务 2（玩家势力、战争、攻占、补给、指挥官命运、通知，M6a）、任务 3（NPC 军队、战略 AI、经济大类，M6b）换成真实读取和校验
+  const nation = {} as ConfigPack['nation'];
+  const war = {} as ConfigPack['war'];
+  const siege = {} as ConfigPack['siege'];
+  const supply = {} as ConfigPack['supply'];
+  const commanderFate = {} as ConfigPack['commanderFate'];
+  const notify = {} as ConfigPack['notify'];
+  const npcArmy = {} as ConfigPack['npcArmy'];
+  const strategyAi = {} as ConfigPack['strategyAi'];
+  const npcEconomy = {} as ConfigPack['npcEconomy'];
   const body = {
     ships,
     modules,
@@ -638,6 +648,15 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     colony,
     structureTypes,
     structure,
+    nation,
+    war,
+    siege,
+    supply,
+    commanderFate,
+    notify,
+    npcArmy,
+    strategyAi,
+    npcEconomy,
   };
   const version = createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 8);
   return { pack: { version, ...body }, starMap };

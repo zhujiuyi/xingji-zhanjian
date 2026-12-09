@@ -35,6 +35,8 @@ import { ExplorationWindow } from './ui/exploration/ExplorationWindow';
 import { ContactsWindow } from './ui/contacts/ContactsWindow';
 import { TerritoryWindow } from './ui/territory/TerritoryWindow';
 import { StructureWindow } from './ui/structure/StructureWindow';
+import { NotifyBell } from './ui/notify/NotifyBell';
+import { NotificationCenter } from './ui/notify/NotificationCenter';
 
 function focusSquadrons(ids: number[]) {
   const ships = useUi
@@ -100,11 +102,13 @@ function Game() {
           {windows.contacts && <ContactsWindow />}
           {windows.territory && <TerritoryWindow />}
           {windows.structure && <StructureWindow />}
+          {windows.notifications && <NotificationCenter />}
           <MapView />
           <PendingIndicator />
           <ArrivalBanner />
           <Toasts />
           <Notifications />
+          <NotifyBell />
           <ContextMenu />
           <DevPanel />
           <JumpTransition />

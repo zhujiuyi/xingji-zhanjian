@@ -41,7 +41,16 @@ export type ContributionSource =
   | 'tributeRetain' // 贡赋逐级留存进上级军团贡献池（M5，只加可用贡献）
   | 'restore' // 回归时恢复冻结的累计贡献（3.5）
   | 'penalty' // 受罚
-  | 'gm';
+  | 'gm'
+  // —— M6 追加（工程决定 22）——
+  | 'founding' // 建国换算：累计贡献 = 历史转入原军团贡献池的总量（只加累计）；原军团贡献池余额转入公共贡献库
+  | 'factionPool' // 进出玩家势力公共贡献库（contribution_account.owner_type = factionPool）：贡赋入库、势力级支出销毁
+  | 'quota' // 申领兵力配额的周费（只减可用）
+  | 'fleetLoan' // 按天借用势力舰队的日费（只减可用）
+  | 'exchange' // 玩家势力仓库兑换（只减可用）
+  | 'conscription' // 响应征召的战争贡献（4.9、PvE 5.5）
+  | 'capture' // 攻占 / 守住星球、开疆拓土的贡献（按参与度分）
+  | 'restoreNation'; // 亡国后复国任务的贡献（8.8）
 
 /** 贡献账户（contribution_account）：累计只增不减（受罚除外），可用随获得同步增加、花掉减少（3.2） */
 export interface ContributionView {

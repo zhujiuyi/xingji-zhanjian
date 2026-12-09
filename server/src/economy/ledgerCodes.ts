@@ -12,6 +12,10 @@ export { LEDGER_CODE_LABEL, ledgerGroup } from '@xj/shared/formulas/economy';
  * M5 追加（《经济与产业设计》9.1、9.2；M5 计划工程决定 15）：F07 星球税收（人口开发，进军团主账户）、
  * S12 开发与设施（星球开发的游戏币投入、殖民地指挥中心升级和设施建造费）、S13 出口税（NPC 直辖星球 5%、NPC 贵族封地 10%）。
  * 领主和业主收的附加税、设施费、出口税、办公室租金记 T（ref_type 见下）。
+ * M6 追加（《经济与产业设计》9.1、9.2；M6 计划全局约束“货币与贡献守恒”、工程决定 22）：F08 战争收入（NPC 付的和谈赔款、边境战争与防御事件的
+ * 奖金、战争贡献的游戏币奖金）、S09 NPC 军队（玩家势力船坞招募费、军饷）、S11 领地维持费（玩家势力每颗星球每天）、
+ * S14 战争费用（宣战准备金、免役金、玩家付给 NPC 的赔款）、S16 玩家势力游戏币捐献的回收部分（50%）。军团宣战费记 S15。
+ * 玩家之间、玩家势力与成员之间、宗主与附庸势力之间的钱记 T。
  */
 export const WALLET_CODES = [
   'F01',
@@ -19,6 +23,7 @@ export const WALLET_CODES = [
   'F03',
   'F06',
   'F07',
+  'F08',
   'F10',
   'S01',
   'S02',
@@ -27,10 +32,14 @@ export const WALLET_CODES = [
   'S05',
   'S06',
   'S07',
+  'S09',
   'S10',
+  'S11',
   'S12',
   'S13',
+  'S14',
   'S15',
+  'S16',
   'S17',
   'S18',
   'S19',
@@ -41,8 +50,27 @@ export type WalletCode = (typeof WALLET_CODES)[number];
 /**
  * T 流水的 ref_type（M2 工程决定 11）。M5 追加：fiefTax 领主税（交易附加税、生产税转给星系领主）、exportTax 玩家封地殖民地出口税、
  * structureFee 玩家建筑业主费（工程中心、精炼厂、市场）、officeRent 玩家空间站军团办公室租金。
+ * M6 追加（工程决定 22）：treasury 玩家势力金库与成员之间（取款、存款、捐献进金库的一半、兑换的游戏币部分、任务奖励）、
+ * vassalTax 封臣贡赋的游戏币部分（封臣军团账户 → 金库）、vassalFaction 附庸势力每周向宗主缴纳、reparation 玩家势力之间的赔款、
+ * ransom 附庸势力赎身的赎金。
  */
-export const TRANSFER_REF_TYPES = ['order', 'trade', 'contract', 'bid', 'bounty', 'corp', 'fiefTax', 'exportTax', 'structureFee', 'officeRent'] as const;
+export const TRANSFER_REF_TYPES = [
+  'order',
+  'trade',
+  'contract',
+  'bid',
+  'bounty',
+  'corp',
+  'fiefTax',
+  'exportTax',
+  'structureFee',
+  'officeRent',
+  'treasury',
+  'vassalTax',
+  'vassalFaction',
+  'reparation',
+  'ransom',
+] as const;
 export type TransferRefType = (typeof TRANSFER_REF_TYPES)[number];
 
 /** M1 已有的物品流水代码。 */
@@ -70,8 +98,14 @@ export const ITEM_CODES_M4 = ['MISSION', 'MISSION_CARGO', 'CORP_HANGAR', 'CORP_D
  * COLONY 殖民地产出 / 加工 / 进出殖民地仓储、COLONY_XFER 发射台与轨道货站转运、STRUCTURE 建筑套件部署与拆除、FUEL 建筑燃料（加入与燃烧）。
  */
 export const ITEM_CODES_M5 = ['TRIBUTE', 'PLANET_DEV', 'UPKEEP', 'COLONY', 'COLONY_XFER', 'STRUCTURE', 'FUEL'] as const;
+/**
+ * M6 新增的物品流水代码（工程决定 22）：SIEGE 占领装置部署与销毁（含随军装置从机库 / 势力仓库扣出）、SUPPLY 补给扣减（燃料棒、标准弹药箱）、
+ * NATION 势力仓库进出（捐献物资、兑换给成员、建国时转入）、RECRUIT 船坞招募消耗船体与装配包。
+ */
+export const ITEM_CODES_M6 = ['SIEGE', 'SUPPLY', 'NATION', 'RECRUIT'] as const;
 export type ItemLedgerCode =
   | (typeof ITEM_CODES_M1)[number]
   | (typeof ITEM_CODES_M2)[number]
   | (typeof ITEM_CODES_M4)[number]
-  | (typeof ITEM_CODES_M5)[number];
+  | (typeof ITEM_CODES_M5)[number]
+  | (typeof ITEM_CODES_M6)[number];

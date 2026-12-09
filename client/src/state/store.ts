@@ -52,7 +52,8 @@ export interface ContextMenuState {
 
 /**
  * 可开关的窗口（星图单独按 MapMode 管理）。M2 加 市场、工业、合同、钱包；M3 加 NPC 军队、战报；M4 加 技能、势力、军团、任务、探索、通讯录；
- * M5 加 领地（侧边菜单 Alt+T）、建筑（建筑管理窗口，从建筑右键“管理”打开，不进侧边菜单）。
+ * M5 加 领地（侧边菜单 Alt+T）、建筑（建筑管理窗口，从建筑右键“管理”打开，不进侧边菜单）；
+ * M6 加 通知中心（右下角铃铛 Alt+V，不进侧边菜单，《操作与界面设计》7.2）。
  */
 export type WindowKey =
   | 'inventory'
@@ -71,7 +72,8 @@ export type WindowKey =
   | 'exploration'
   | 'contacts'
   | 'territory'
-  | 'structure';
+  | 'structure'
+  | 'notifications';
 export type WindowsState = Record<WindowKey, boolean> & { map: MapMode | null };
 
 /** 打开窗口时带的意图（物品右键“在市场出售”“精炼”等），窗口读取后自行清除。 */
@@ -84,7 +86,14 @@ export interface WindowIntent {
   territory?: { tab?: 'fiefs' | 'planetDev' | 'auction' | 'tribute' | 'conscription'; planetId?: number; lotId?: number };
   /** 建筑管理窗口（M5）：要管理的建筑 */
   structure?: { structureId: number };
+  /** 势力窗口（M6）：切到某个页签（玩家势力、外交、势力战争等） */
+  faction?: { tab?: FactionTab };
+  /** 通知中心（M6）：打开时的筛选 */
+  notifications?: { level?: 'urgent' | 'important' | 'normal'; type?: string };
 }
+
+/** 势力窗口的页签（M4 五个 + M6 玩家势力、外交、势力战争） */
+export type FactionTab = 'rank' | 'shop' | 'donate' | 'standing' | 'loyalty' | 'nation' | 'diplomacy' | 'war';
 
 /**
  * 侧边主菜单的窗口项（《操作与界面设计》3.8，顺序同该表）。M2 加 市场 Alt+R、工业 Alt+J、合同 Alt+K（钱包从顶部游戏币打开）；
@@ -108,9 +117,12 @@ export const SIDE_MENU_WINDOWS: { key: WindowKey; label: string; hotkey: string 
   { key: 'battleReports', label: '战报', hotkey: 'Alt+W', code: 'KeyW' },
 ];
 
-/** Alt + 按键 → 窗口（侧边主菜单快捷键）。 */
+/** 不在侧边菜单里、但有 Alt 快捷键的窗口（M6：通知中心 Alt+V，入口是右下角铃铛）。 */
+export const EXTRA_ALT_WINDOWS: { key: WindowKey; label: string; hotkey: string; code: string }[] = [{ key: 'notifications', label: '通知中心', hotkey: 'Alt+V', code: 'KeyV' }];
+
+/** Alt + 按键 → 窗口（侧边主菜单快捷键 + EXTRA_ALT_WINDOWS）。 */
 export function windowForAltKey(code: string): WindowKey | null {
-  return SIDE_MENU_WINDOWS.find((w) => w.code === code)?.key ?? null;
+  return SIDE_MENU_WINDOWS.find((w) => w.code === code)?.key ?? EXTRA_ALT_WINDOWS.find((w) => w.code === code)?.key ?? null;
 }
 
 /** 开关一个窗口（纯函数）。 */
@@ -203,6 +215,8 @@ export interface UiState {
   tick: number;
   toasts: Toast[];
   notifications: NotifyCard[];
+  /** 通知中心未读数（M6：铃铛角标；NotificationUpdate 253 和通知中心拉取后写入，未加载为 0） */
+  notifyUnread: number;
   contextMenu: ContextMenuState | null;
   tactical: boolean;
   hideUi: boolean;
@@ -271,6 +285,7 @@ export const useUi = create<UiState>((set, get) => ({
     contacts: false,
     territory: false,
     structure: false,
+    notifications: false,
     map: null,
   },
   windowIntent: {},
@@ -288,6 +303,7 @@ export const useUi = create<UiState>((set, get) => ({
   tick: 0,
   toasts: [],
   notifications: [],
+  notifyUnread: 0,
   contextMenu: null,
   tactical: false,
   hideUi: false,

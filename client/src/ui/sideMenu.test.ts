@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ItemView } from '@xj/shared/asset/types';
 import type { ConfigPack, ItemType } from '@xj/shared/config/types';
+import { unreadBadge } from './notify/NotifyBell';
 import {
+  EXTRA_ALT_WINDOWS,
   itemWindowActions,
   openWindowIntent,
   runItemWindowAction,
@@ -142,5 +144,29 @@ describe('side menu (M5)', () => {
     expect(useUi.getState().windows.structure).toBe(true);
     expect(takeWindowIntent('structure')).toEqual({ structureId: 5 });
     expect(useUi.getState().dataVersion).toMatchObject({ territory: 0, colony: 0, structure: 0 });
+  });
+});
+
+describe('side menu (M6)', () => {
+  it('Alt+V opens notification center and faction window takes tab intent', () => {
+    // 通知中心不进侧边菜单，入口是右下角铃铛；Alt+V 不和侧边菜单快捷键冲突
+    expect(SIDE_MENU_WINDOWS.map((w) => w.key)).not.toContain('notifications');
+    expect(EXTRA_ALT_WINDOWS.find((w) => w.key === 'notifications')).toMatchObject({ hotkey: 'Alt+V', code: 'KeyV' });
+    const codes = [...SIDE_MENU_WINDOWS, ...EXTRA_ALT_WINDOWS].map((w) => w.code).filter((c) => c != null);
+    expect(new Set(codes).size).toBe(codes.length);
+    expect(windowForAltKey('KeyV')).toBe('notifications');
+    expect(useUi.getState().windows.notifications).toBe(false);
+    toggleWindowKey('notifications');
+    expect(useUi.getState().windows.notifications).toBe(true);
+    toggleWindowKey('notifications');
+    expect(useUi.getState().windows.notifications).toBe(false);
+    expect(useUi.getState().notifyUnread).toBe(0);
+    expect([unreadBadge(0), unreadBadge(7), unreadBadge(120)]).toEqual([null, '7', '99+']);
+
+    openWindowIntent('faction', { tab: 'nation' });
+    expect(useUi.getState().windows.faction).toBe(true);
+    expect(takeWindowIntent('faction')).toEqual({ tab: 'nation' });
+    openWindowIntent('territory', { tab: 'conscription' });
+    expect(takeWindowIntent('territory')).toEqual({ tab: 'conscription' });
   });
 });

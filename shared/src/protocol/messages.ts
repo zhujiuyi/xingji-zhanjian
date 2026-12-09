@@ -202,6 +202,46 @@ export enum MsgType {
   StructureUnanchor = 495,
   StructureTransfer = 496,
   StructureMiningTake = 497,
+  // 征召（M5 预留的 479，M6 任务 19；负载见 war/types）
+  ConscriptionRespond = 479,
+  // 玩家势力（M6，500～509；负载见 nation/types）
+  NationQuery = 500,
+  NationFoundPreview = 501,
+  /** 沿用规格名（《数据与协议规格》2.3）：分封、收回、任命职务、设定贡赋、改爵位名、禅让、解散 */
+  PlayerFactionAction = 502,
+  NationMembership = 503,
+  NationTreasury = 504,
+  NationWarehouse = 505,
+  ForceQuotaApply = 506,
+  FleetLoan = 507,
+  // 外交与战争（M6，510～519；负载见 war/types）
+  DiplomacyQuery = 510,
+  /** 沿用规格名（《数据与协议规格》2.3）：宣战、和谈、结盟、附庸 */
+  DiplomacyAction = 511,
+  WarQuery = 512,
+  AmnestyRespond = 513,
+  CorpWarAction = 514,
+  // 攻占、补给、指挥官、征召（M6，520～529；负载见 siege/types、military/types、war/types）
+  SiegeQuery = 520,
+  CaptureDeviceDeploy = 521,
+  SupplySettings = 522,
+  CaptiveAction = 523,
+  ShipyardRecruit = 524,
+  ConscriptionQuery = 525,
+  // 势力任务板与 NPC 经济（M6，530～539；负载见 war/types、npcEconomy/types）
+  TaskBoardQuery = 530,
+  TaskBoardJoin = 531,
+  PriceIndexQuery = 532,
+  ProcurementQuery = 533,
+  // 通知（M6，540～549；负载见 notify/types）
+  NotificationQuery = 540,
+  NotificationMark = 541,
+  /** 沿用规格名（《数据与协议规格》2.3） */
+  NotificationSettings = 542,
+  PushSubscribe = 543,
+  PushUnsubscribe = 544,
+  NotificationTest = 545,
+  OfflineSummaryQuery = 546,
   // 开发
   DevCommand = 190,
   // 服务器 → 客户端
@@ -235,6 +275,14 @@ export enum MsgType {
   StructureUpdate = 241,
   /** 殖民地产出结算、设施变化、转运到达（M5，负载 ColonyUpdatePayload，colony/types） */
   ColonyUpdate = 242,
+  /** 玩家势力的组织、金库、仓库、分封、配额、借用、核心、状态变化（M6，负载 NationUpdatePayload，nation/types） */
+  NationUpdate = 250,
+  /** 外交关系、战争分数与厌战度、和约、讨伐预警、征召令、任务板变化（M6，负载 WarUpdatePayload，war/types） */
+  WarUpdate = 251,
+  /** 行星护盾、炮台、攻占进度、占领装置、控制者变化（M6，负载 SiegeUpdatePayload，siege/types） */
+  SiegeUpdate = 252,
+  /** 通知中心未读数和列表变化（M6，负载 NotificationUpdatePayload，notify/types；横幅仍用 Notify 206） */
+  NotificationUpdate = 253,
 }
 
 /** 飞行状态（《操作与界面设计》1.7 中 M0 用到的部分）。 */
@@ -452,6 +500,12 @@ export interface CombatEventsPayload {
 export interface NotifyPayload {
   level: 'urgent' | 'important' | 'normal';
   text: string;
+  /** M6 追加（通知服务发出的横幅 / 卡片才有）：事件类型（notify/types NotifyEventType） */
+  type?: string;
+  /** M6 追加：“前往”跳转目标（notify/types NotifyGoto，如 `system:30000001`） */
+  goto?: string;
+  /** M6 追加：对应的站内通知编号（点开后标为已读） */
+  id?: number;
 }
 
 export interface FleetQuickOrderPayload {

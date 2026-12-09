@@ -35,7 +35,7 @@ export const TERRITORY_TABS: { key: TerritoryTab; label: string; later?: boolean
   { key: 'planetDev', label: '星球开发' },
   { key: 'auction', label: '拍卖大厅' },
   { key: 'tribute', label: '贡赋账单' },
-  { key: 'conscription', label: '征召令', later: true },
+  { key: 'conscription', label: '征召令' },
 ];
 
 export const fmtInt = (n: number | null | undefined): string => (n == null ? '—' : Math.round(n).toLocaleString('zh-CN'));
