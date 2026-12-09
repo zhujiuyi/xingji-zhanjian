@@ -121,10 +121,15 @@ export async function participantCounts(q: Queryable, entryIds: number[], charId
   return new Map(rows.map((r) => [num(r.entry_id), { n: num(r.n), mine: !!r.mine }]));
 }
 
-/** 角色效忠的势力键（自由人为 null） */
+/** 角色实际效忠的势力键（没改过效忠的按出身势力；自由人为 null；同 faction/effectiveLoyalty） */
 export async function loyaltyOf(q: Queryable, charId: number): Promise<string | null> {
-  const [r] = await q.query<{ loyalty: string | null }>(`select loyalty from character where id = $1`, [charId]);
-  return r?.loyalty ?? null;
+  const [r] = await q.query<{ loyalty: string | null; origin_faction: string | null; loyalty_changed_at: number | null }>(
+    `select loyalty, origin_faction, loyalty_changed_at from character where id = $1`,
+    [charId],
+  );
+  if (!r) return null;
+  if (r.loyalty) return r.loyalty;
+  return r.loyalty_changed_at == null ? r.origin_faction : null;
 }
 
 /** 玩家势力设置里的系统任务游戏币比例（缺省 1） */
