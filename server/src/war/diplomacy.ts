@@ -18,6 +18,7 @@ import {
 } from '@xj/shared/war/types';
 import { AssetError, bail } from '../asset/assetService';
 import type { Queryable } from '../db/db';
+import { MAP_KILL_WINDOW_MS } from '@xj/shared/world/mapStats';
 import { addBalance, lockWallets } from '../db/repos/walletRepo';
 import type { GameServer } from '../game';
 import * as D from './diplomacyRepo';
@@ -373,6 +374,7 @@ export class DiplomacyService {
   }
 
   async warView(q: Queryable, w: W.WarRow, viewerNation: WarPartyKey | null): Promise<WarView> {
+    const now = this.game.now();
     const names = await this.state.namesOf(q, [w.side_a, w.side_b]);
     const pending = await T.pendingTreaty(q, { warId: Number(w.id), kind: 'peace' });
     const npc = w.kind === 'npc';
@@ -386,6 +388,7 @@ export class DiplomacyService {
       bName: names.get(w.side_b) ?? w.side_b,
       attacker: w.attacker as WarPartyKey,
       status: w.status,
+      ...(w.kind === 'corp' && w.status === 'active' ? { combatSystemIds: await W.recentCombatSystems(q, Number(w.id), now - MAP_KILL_WINDOW_MS, now) } : {}),
       declaredAt: Number(w.declared_at),
       startsAt: Number(w.starts_at),
       endedAt: w.ended_at == null ? null : Number(w.ended_at),

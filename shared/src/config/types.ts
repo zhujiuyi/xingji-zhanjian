@@ -845,6 +845,8 @@ export interface LootEntry {
   typeKey: string;
   weight: number;
   quantity: { min: number; max: number };
+  /** 蓝图拷贝每份可用的制造次数。 */
+  runs?: number;
 }
 
 /** 探索站点模板（`config/site/`，任务 3；《成长、探索与 PvE 设计》3.3～3.5）。异常空间仍用 SiteTemplate */

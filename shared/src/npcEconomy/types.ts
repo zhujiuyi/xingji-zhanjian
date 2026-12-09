@@ -75,6 +75,9 @@ export interface ProcurementContractView {
   unitPrice: number;
   sharesTotal: number;
   sharesLeft: number;
+  /** 当前角色可交付的份数，计入他人预留和代理人任务的空余名额。 */
+  deliverableShares?: number;
+  reservedByMe?: boolean;
   tier: number;
   expiresAt: number;
 }

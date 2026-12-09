@@ -157,6 +157,26 @@ describe('M5 封地竞拍与 NPC 贵族出价', () => {
     expect(n).toBe(6);
   });
 
+  it('a leading bid is refunded if the corp is in dissolution cooldown at settlement', async () => {
+    await setup();
+    const bidder = await baronCorp(9_000);
+    const [{ id }] = await planetLots('none');
+    const open = await lot(id);
+    const amount = pack.territory.fiefs.planet.startPrice;
+    ok(await bid(bidder.leader, id, amount));
+    expect(await escrow(id)).toBe(amount);
+    // 正常发起解散时会拦领先出价，这里准备已处于冷却且仍有冻结出价的存量状态。
+    await db!.query('update corp set disband_at = $2 where id = $1', [bidder.corpId, open.ends_at + 3_600_000]);
+    clock = open.ends_at;
+
+    expect(await AU().settle(id)).toBe('unsold');
+    expect(await lot(id)).toMatchObject({ status: 'unsold' });
+    expect(await T().fiefById(db!, open.fief_id)).toMatchObject({ holder_type: null, pending_source: 'unsold' });
+    expect(await pool(bidder.corpId)).toBe(9_000);
+    expect(await escrow(id)).toBe(0);
+    await audit();
+  });
+
   it('unsold lots go to next batch and outbid notices', async () => {
     const port = await setup();
     const a = await baronCorp(30_000 - 1, 3);

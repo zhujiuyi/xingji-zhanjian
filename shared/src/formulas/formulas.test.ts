@@ -8,7 +8,7 @@ import {
   missileDamageFactor,
   turretHitChance,
 } from './combat';
-import { computeShipAttributes, stackedMultiplier } from './fitting';
+import { computeShipAttributes, fittedDamage, stackedMultiplier } from './fitting';
 import { alignTimeFromTau, motionTau, stepVelocity } from './motion';
 
 describe('motion', () => {
@@ -179,5 +179,38 @@ describe('computeShipAttributes', () => {
     expect(computeShipAttributes(ship, [amp], 0, [], skill).attrs.shieldHp).toBeCloseTo(500 * 1.1 * 1.1, 6);
     // 加值不受叠加惩罚
     expect(computeShipAttributes(ship, [ext, ext, ext, ext, ext], 0).attrs.shieldHp).toBe(2000);
+  });
+
+  it('applies fitted rigs, damage types and resistance stacking', () => {
+    const rig: ModuleType = {
+      ...ext,
+      key: 'rig',
+      family: 'rig',
+      slotType: 'rig',
+      modifiers: [{ attr: 'maxSpeed', op: 'pct', value: -10 }, { attr: 'armorHp', op: 'pct', value: 15 }],
+      params: { armorResist_kin: 12 },
+    };
+    const coater: ModuleType = { ...ext, key: 'coat', family: 'resistCoating', modifiers: [], params: { resist_kin: 25 } };
+    const hardener: ModuleType = { ...ab, key: 'hardener', family: 'adaptiveHardener', modifiers: [], params: { resistAll: 15 } };
+    const amp: ModuleType = {
+      ...ext,
+      key: 'amp',
+      family: 'damageAmp',
+      modifiers: [
+        { attr: 'weaponDamageType:kin', op: 'pct', value: 10 },
+        { attr: 'missileDamage', op: 'pct', value: 20 },
+        { attr: 'droneDamage', op: 'pct', value: 30 },
+      ],
+    };
+    const fit = computeShipAttributes(ship, [rig, coater, hardener, amp], 2, [hardener]);
+    expect(fit.attrs.maxSpeed).toBeCloseTo(360);
+    expect(fit.attrs.armorHp).toBeCloseTo(575);
+    expect(fit.resists.armor.kin).toBeCloseTo(1 - 0.6 * 0.75 * (1 - 0.15 * 0.75) * (1 - 0.12 * 0.5));
+    expect(fit.resists.shield.therm).toBeCloseTo(1 - 0.8 * 0.85);
+
+    const damage = { kin: 30, therm: 10, exp: 0, cor: 0 };
+    expect(fittedDamage(fit, { family: 'turret', size: 'S' }, damage).kin).toBeCloseTo(30 * 1.1 * 1.1);
+    expect(fittedDamage(fit, { family: 'missile', size: 'S' }, damage).therm).toBeCloseTo(10 * 1.1 * 1.2);
+    expect(fittedDamage(fit, { family: 'drone', size: 'S' }, damage).therm).toBeCloseTo(10 * 1.3);
   });
 });

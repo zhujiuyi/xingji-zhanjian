@@ -261,6 +261,7 @@ export function register(game: GameServer): void {
   game.onBoot('warInit', async () => {
     await state.ensureLoaded();
     await state.scan();
+    await taskBoard.mirrorExistingProcurements(game.now());
   });
   game.scheduler.every('warScan', WAR_SCAN_MS, (at) => state.scan(at));
 }

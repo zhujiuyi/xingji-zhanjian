@@ -19,6 +19,7 @@ import type {
 } from '@xj/shared/territory/types';
 import type { CorpPermission } from '@xj/shared/corp/types';
 import { AssetError, bail } from '../asset/assetService';
+import { corpById } from '../corp/corpRepo';
 import type { Queryable } from '../db/db';
 import { addContribution } from '../faction/factionRepo';
 import { factionOf } from '../faction/index';
@@ -477,12 +478,12 @@ export class AuctionService {
       const now = this.game.now();
       const lot = await AR.lotById(q, lotId, true);
       if (!lot || lot.status !== 'open' || (!force && lot.ends_at > now)) return null;
+      const corp = lot.top_bidder_type === 'corp' && lot.top_bidder_id != null ? await corpById(q, lot.top_bidder_id, true) : null;
       const fief = (await this.fiefs.fiefById(q, lot.fief_id, true))!;
       const auctionable = await this.fiefs.isAuctionable(q, fief);
       let winner: { type: FiefHolderType; id: number } | null = null;
-      if (lot.top_bidder_type === 'corp' && lot.top_bidder_id != null) {
-        const [corp] = await R.corpsByIds(q, [lot.top_bidder_id]);
-        if (auctionable && corp && corp.disbanded_at == null && corp.faction_key === lot.faction_key) winner = { type: 'corp', id: corp.id };
+      if (lot.top_bidder_type === 'corp') {
+        if (auctionable && corp && corp.disband_at == null && corp.faction_key === lot.faction_key) winner = { type: 'corp', id: corp.id };
       } else if (lot.top_bidder_type === 'noble' && lot.top_bidder_id != null) {
         const [n] = await R.noblesByIds(q, [lot.top_bidder_id]);
         if (auctionable && n && n.removed_at == null) winner = { type: 'noble', id: n.id };

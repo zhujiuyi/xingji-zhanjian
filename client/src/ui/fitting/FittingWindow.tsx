@@ -3,6 +3,7 @@ import { MarketBuyDialog } from './MarketBuyDialog';
 import type { LocationRef } from '@xj/shared/asset/types';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { emptySlots, type FittedSlots, type SlotRef } from '@xj/shared/formulas/fitting';
+import { shipSkillContext } from '@xj/shared/formulas/skills';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { useUi } from '../../state/store';
 import { world } from '../../state/world';
@@ -79,10 +80,13 @@ export function FittingWindow() {
   const readOnly = stationId == null ? '太空中只能查看和模拟，不能装卸（停靠后再改装）' : !active ? '当前舰船不在这个空间站' : null;
 
   const sim = useFittingSim(pack, { shipType: realType, slots: realSlots });
+  const levels = useUi((s) => s.skillLevels);
+  const shownType = sim.sim.on ? sim.sim.shipType : realType;
+  const skills = useMemo(() => shownType && Object.keys(levels).length ? shipSkillContext(pack, levels, shownType) : undefined, [shownType, levels]);
   const ctx: FitContext | null = sim.sim.on
-    ? { mode: 'sim', ship: pack.ships[sim.sim.shipType], slots: sim.sim.slots, shipId: null, readOnly: null }
+    ? { mode: 'sim', ship: pack.ships[sim.sim.shipType], slots: sim.sim.slots, skills, shipId: null, readOnly: null }
     : realType && realSlots
-      ? { mode: 'real', ship: pack.ships[realType], slots: realSlots, shipId: active?.id ?? shipId, readOnly }
+      ? { mode: 'real', ship: pack.ships[realType], slots: realSlots, skills, shipId: active?.id ?? shipId, readOnly }
       : null;
 
   const [selected, setSelected] = useState<SlotRef | null>(null);
@@ -117,7 +121,7 @@ export function FittingWindow() {
       base = withSlot(ctx.slots, drag.slot, null);
     }
     if (!key) return null;
-    const r = slotReasons(ctx.ship, base, key, pack, ctx.mode === 'sim');
+    const r = slotReasons(ctx.ship, base, key, pack, ctx.mode === 'sim', ctx.skills);
     if (ctx.mode === 'real') {
       for (const k of r.keys()) {
         if (ctx.readOnly) r.set(k, ctx.readOnly);
@@ -125,7 +129,7 @@ export function FittingWindow() {
       }
     }
     return r;
-  }, [ctx?.mode, ctx?.ship, ctx?.slots, ctx?.readOnly, drag]);
+  }, [ctx?.mode, ctx?.ship, ctx?.slots, ctx?.readOnly, ctx?.skills, drag]);
 
   const apply = (out: { ok: boolean; reason?: string | null; slots?: FittedSlots }) => {
     if (out.ok && ctx?.mode === 'sim' && out.slots) sim.setSlots(out.slots);
@@ -139,7 +143,7 @@ export function FittingWindow() {
     if (d.kind === 'fitted') {
       if (!d.sim || ctx.mode !== 'sim') return toast('先把模块拖回右侧物品浏览器卸下，再装到别的槽位');
       if (d.slot.kind === slot.kind && d.slot.index === slot.index) return;
-      const r = placeCheck(ctx.ship, withSlot(ctx.slots, d.slot, null), d.typeKey, slot, pack, true);
+      const r = placeCheck(ctx.ship, withSlot(ctx.slots, d.slot, null), d.typeKey, slot, pack, true, ctx.skills);
       return r.ok ? sim.setSlots(r.next) : toast(r.reason);
     }
     let key: string;
@@ -235,7 +239,7 @@ export function FittingWindow() {
               <FittingsPanel ctx={ctx} realType={realType} fittings={data?.fittings ?? []} onSimLoad={sim.load} />
             </div>
             <div className="fit-mid">
-              <StatsPanel ship={ctx.ship} slots={ctx.slots} />
+              <StatsPanel ship={ctx.ship} slots={ctx.slots} skills={ctx.skills} />
             </div>
             <div className="fit-right">
               <ItemBrowser

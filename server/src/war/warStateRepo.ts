@@ -4,6 +4,19 @@ import type { Queryable } from '../db/db';
 
 const json = <T>(v: unknown): T => (typeof v === 'string' ? (JSON.parse(v) as T) : (v as T));
 
+/** 军团不占主权；用双方近期有击毁战报的星系显示实际交战地。 */
+export async function recentCombatSystems(q: Queryable, warId: number, from: number, now: number): Promise<number[]> {
+  const rows = await q.query<{ system_id: number }>(
+    `select distinct coalesce(s.system_id, b.system_id) as system_id from war_event e
+     left join player_ship_loss s on e.ref_type = 'ship' and s.ship_id = e.ref_id
+     left join battle b on e.ref_type = 'battle' and b.id = e.ref_id
+     where e.war_id = $1 and e.kind = 'kill' and e.at between $2 and $3
+       and (s.system_id is not null or b.system_id is not null) order by system_id`,
+    [warId, from, now],
+  );
+  return rows.map((r) => Number(r.system_id));
+}
+
 export interface WarRow {
   id: number;
   kind: 'npc' | 'nation' | 'corp';

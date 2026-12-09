@@ -139,6 +139,12 @@ export interface StructureView {
 /** StructureQuery（490）请求：带 structureId 查一座；不带列出本军团全部建筑 */
 export interface StructureQueryRequest {
   structureId?: number;
+  /** 用生效中的“建筑操作”授权查看该授权人管理的军团建筑。 */
+  grantorId?: number;
+}
+
+export interface DelegatedStructureList {
+  structures: { id: number; typeKey: string; name: string; systemId: number; ticker: string }[];
 }
 
 export interface StructureListView {

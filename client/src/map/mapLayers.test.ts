@@ -50,6 +50,7 @@ describe('星图数值数据层', () => {
     ]);
     const front = warFrontValues(graph, [{ a: 'xuanqiong', b: 'yaoguang', status: 'active' }], control);
     expect([...front.keys()].sort()).toEqual([2, 3]);
+    expect(warFrontValues(graph, [{ a: 'corp:21', b: 'corp:22', status: 'active', combatSystemIds: [4] }], control).get(4)).toBe(1);
     expect(warFrontValues(graph, [{ a: 'xuanqiong', b: 'yaoguang', status: 'ended' }], control).size).toBe(0);
   });
 });

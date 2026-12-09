@@ -8,7 +8,7 @@ import * as act from '../../game/actions';
 /**
  * 探索窗口的状态与纯逻辑（M4 任务 18；《成长、探索与 PvE 设计》3.2）：
  * - 打开窗口时 SignalsQuery 446 读本星系已知信号、我的探针和站点；
- * - SignalUpdate 231 推送：带 signals / removed / probes 时就地合并；只带 systemId（小游戏结束等）时重新查询；
+ * - SignalUpdate 231 推送：完整推送替换列表，增量推送按编号合并，只带 systemId 时重新查询；
  * - ProbeMove 443：整体平移到选中信号的估计位置、整体缩放（偏移和半径同比例，半径取可选档位）；
  * - ScanDirectional 441：锥形定向扫描（朝选中目标，或 360°）。
  */
@@ -33,14 +33,15 @@ export function mergeSignals(cur: readonly SignalView[], next: readonly SignalVi
  * 把 SignalUpdate 合进当前视图。换了星系时丢掉旧视图；返回 needsRefetch = true 表示推送只带了 systemId，要重新 SignalsQuery。
  */
 export function applySignalUpdate(view: SignalsView | null, u: SignalUpdatePayload): { view: SignalsView | null; needsRefetch: boolean } {
-  const onlyPing = u.signals === undefined && u.removed === undefined && u.probes === undefined;
+  const onlyPing = !u.complete && u.signals === undefined && u.removed === undefined && u.probes === undefined && u.sites === undefined;
   if (onlyPing) return { view, needsRefetch: true };
   const base: SignalsView = view && view.systemId === u.systemId ? view : { systemId: u.systemId, signals: [], probes: [], sites: [] };
   return {
     view: {
       ...base,
-      signals: mergeSignals(base.signals, u.signals ?? [], u.removed ?? []),
+      signals: u.complete ? (u.signals ?? []) : mergeSignals(base.signals, u.signals ?? [], u.removed ?? []),
       probes: u.probes ?? base.probes,
+      sites: u.sites ?? base.sites,
     },
     needsRefetch: false,
   };

@@ -300,6 +300,7 @@ describe('contracts', () => {
     expect(await game.assets.move(b.id, row.crate_item_id, null, { kind: 'cargo', shipId: ship.id })).toBeNull();
     // 承运方座舰被毁（走服务器的击毁流程：销毁货舱物品 → shipDestroyed）
     await (game as unknown as { onShipExplode(sys: number, ship: number, att: unknown[]): Promise<void> }).onShipExplode(ship.system_id, ship.id, []);
+    expect(await db.query('select system_id, owner_id from player_ship_loss where ship_id = $1', [ship.id])).toEqual([{ system_id: ship.system_id, owner_id: b.id }]);
     await waitFor(async () => (await status(c.id)) === 'failed');
     expect(await bal(a.id)).toBe(afterCreate + 7_000 + 30_000);
     expect(await bal(b.id)).toBe(10_000_000 - 30_000);

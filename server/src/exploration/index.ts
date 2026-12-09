@@ -38,4 +38,6 @@ export function register(game: GameServer): void {
   });
   game.registerHandler(MsgType.MinigameStep, async (ss, p) => reply(await s.stepMinigame(id(ss), p as unknown as MinigameStepPayload)));
   game.registerHandler(MsgType.MinigameQuit, async (ss, p) => reply(await s.quitMinigame(id(ss), Number((p as { sessionId?: number })?.sessionId))));
+  game.scheduler.every('probeExpiry', 1_000, () => s.expireProbes());
+  game.scheduler.every('explorationBossLoot', 1_000, () => s.settleBossDefeats());
 }

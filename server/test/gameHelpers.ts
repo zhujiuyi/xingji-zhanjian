@@ -9,6 +9,7 @@ import { decodeFrame, encodeFrame, type Frame } from '@xj/shared/protocol/codec'
 import { MsgType } from '@xj/shared/protocol/messages';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import { hashPassword } from '../src/auth/passwords';
+import type { BackgroundKey } from '../src/character/characterService';
 import { openDb, type Db } from '../src/db/db';
 import { insertAccount } from '../src/db/repos/accountRepo';
 import { GameServer } from '../src/game';
@@ -74,11 +75,13 @@ function maxByKey(list: [string, number][]): Record<string, number> {
   return out;
 }
 
-export async function makePlayer(game: GameServer, name: string, faction: FactionKey = 'xuanqiong', opts: { skills?: 'm3' | 'starter' } = {}) {
+export async function makePlayer(
+  game: GameServer, name: string, faction: FactionKey = 'xuanqiong', opts: { skills?: 'm3' | 'starter'; background?: BackgroundKey } = {},
+) {
   const email = `p${++seq}_${Date.now()}@test.local`;
   const password = 'password-123';
   const acc = await insertAccount(game.db, { email, passwordHash: await hashPassword(password), status: 'active', role: 'player' });
-  const c = await game.characters.create(acc.id, { name, faction, background: 'military' });
+  const c = await game.characters.create(acc.id, { name, faction, background: opts.background ?? 'military' });
   if ('code' in c) throw new Error(c.code);
   // M4 任务 8：技能改为真实等级；M0～M3 的测试按“技能统一 3 级”写，这里显式设好（M4 的测试用 skills: 'starter' 保留起步技能）
   if (opts.skills !== 'starter') {

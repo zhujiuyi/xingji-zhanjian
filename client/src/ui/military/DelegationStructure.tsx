@@ -1,28 +1,52 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import type { Delegation } from '@xj/shared/military/types';
+import type { DelegatedStructureList } from '@xj/shared/structure/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
 import { useUi } from '../../state/store';
-import { world } from '../../state/world';
 import { TURRET_RULE_LABELS } from '../structure/structureLogic';
-import { keepAll, structureGrantors, structureRulesPayload, visibleTurrets, type RuleChoice, type RuleChoices } from './delegationStructureLogic';
+import { delegatedTurrets, keepAll, structureGrantors, structureRulesPayload, type RuleChoice, type RuleChoices } from './delegationStructureLogic';
 
 const pack = loadConfigPack();
 
 /**
  * 托管授权页里的“建筑操作”（DelegationStructureRules 396）：收到带“建筑操作”权限的授权时显示，
- * 选一座建筑（当前星系看得到的炮台建筑，或填建筑编号），设置炮台交战规则（不改 / 开 / 关）。
+ * 查询授权人军团在各星系的建筑，再设置炮台交战规则。
  * 服务器核对授权人对该建筑所属军团有“管理建筑”权限，改动记进托管记录并通知授权人。
  */
 export function DelegationStructureRules({ received }: { received: readonly Delegation[] }) {
-  useUi((s) => s.tick);
   const grantors = structureGrantors(received);
+  const [selected, setSelected] = useState<number | null>(null);
+  const grantorId = grantors.find((g) => g.id === selected)?.id ?? grantors[0]?.id;
+  if (grantorId == null) return null;
+  return (
+    <div className="mil-form">
+      <h4 style={{ marginTop: 0 }}>建筑操作</h4>
+      <label>授权人 <select value={grantorId} onChange={(e) => setSelected(Number(e.target.value))}>
+        {grantors.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+      </select></label>
+      <TurretForm key={grantorId} grantorId={grantorId} />
+    </div>
+  );
+}
+
+function TurretForm({ grantorId }: { grantorId: number }) {
+  const [list, setList] = useState<DelegatedStructureList | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    let current = true;
+    void act.conn.request(MsgType.StructureQuery, { grantorId }).then((r) => {
+      if (!current) return;
+      if (r.ok) setList(r.payload as DelegatedStructureList);
+      else setUnavailable(true);
+    }).catch(() => { if (current) setUnavailable(true); });
+    return () => { current = false; };
+  }, [grantorId]);
   const [idText, setIdText] = useState('');
   const [choices, setChoices] = useState<RuleChoices>(keepAll);
   const [busy, setBusy] = useState(false);
-  if (!grantors.length) return null;
-  const turrets = visibleTurrets([...world.entities.values()].map((e) => e.snap), pack);
+  const turrets = list ? delegatedTurrets(list, pack) : [];
   const structureId = Number(idText);
   const payload = structureRulesPayload(structureId, choices);
   const submit = async () => {
@@ -37,15 +61,13 @@ export function DelegationStructureRules({ received }: { received: readonly Dele
   };
   return (
     <div className="mil-form">
-      <h4 style={{ marginTop: 0 }}>建筑操作</h4>
-      <div className="dim">替 {grantors.map((g) => g.name).join('、')} 设置其军团建筑的炮台交战规则（授权人要有该军团的“管理建筑”权限）。</div>
       <div className="row">
         <b>建筑</b>
-        <select value={turrets.some((t) => String(t.structureId) === idText) ? idText : ''} onChange={(e) => setIdText(e.target.value)}>
-          <option value="">{turrets.length ? '选择当前星系的炮台建筑' : '当前星系看不到炮台建筑'}</option>
+        <select value={turrets.some((t) => String(t.id) === idText) ? idText : ''} onChange={(e) => setIdText(e.target.value)}>
+          <option value="">{unavailable ? '当前无法查看授权建筑' : !list ? '正在查询建筑…' : turrets.length ? '选择军团炮台' : '该军团没有炮台建筑'}</option>
           {turrets.map((t) => (
-            <option key={t.structureId} value={t.structureId}>
-              [{t.ticker}] {t.name} #{t.structureId}
+            <option key={t.id} value={t.id}>
+              [{t.ticker}] {t.name} #{t.id}
             </option>
           ))}
         </select>

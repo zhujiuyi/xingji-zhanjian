@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { JobView, RefineQuoteView } from '@xj/shared/econ/types';
 import { facilityFee, jobTimeS, maxRunsOf, refineOutputs, refineYield } from '@xj/shared/formulas/industry';
 import { coinsOf } from '@xj/shared/formulas/economy';
-import { rateOf, salesTax } from '@xj/shared/formulas/market';
+import { rateOf, relistFee, salesTax } from '@xj/shared/formulas/market';
 import { playerStationIdOf, structureEntityIdOf } from '@xj/shared/formulas/structure';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType, type SystemEnterPayload } from '@xj/shared/protocol/messages';
@@ -254,14 +254,27 @@ describe('M5 经济挂接', () => {
     expect(placed.fees.broker).toBe(broker);
     expect(b0 - (await balanceOf(db, 'character', buyer))).toBe(broker + gross);
     expect((await balanceOf(db, 'corp', st.corpId)) - corp0).toBe(rateOf(gross, 0.02));
+    // 改价：按新价和剩余量结算，托管、回收费和业主收入分别记账。
+    const orderId = placed.restingOrderId!;
+    const newPrice = 1_200;
+    const newGross = coinsOf(newPrice, 10_000);
+    const ownerFee = rateOf(newGross, 0.02);
+    const fee = relistFee(newGross, pack.economy) + ownerFee;
+    const b1 = await balanceOf(db, 'character', buyer);
+    expect((await M.mine(buyer)).find((o) => o.id === orderId)?.relistSurchargeRate).toBe(0.02);
+    const modified = ok(await M.modify(buyer, orderId, newPrice));
+    expect(modified.fees.broker).toBe(fee);
+    expect(b1 - (await balanceOf(db, 'character', buyer))).toBe(newGross - gross + fee);
+    expect(await balanceOf(db, 'order', orderId)).toBe(newGross);
+    expect((await tLedger('structureFee')).slice(-2).map((x) => Number(x.amount))).toEqual([-ownerFee, ownerFee]);
     // 卖方：交易税 1% 回收（配置）+ 业主交易附加税 3%
     const item = await game.assets.grant(seller, 'ore_greyrock', 10_000, st.stationId, 'GM');
-    const r = ok(await M.instant(seller, { typeKey: 'ore_greyrock', isBuy: false, stationId: st.stationId, itemId: item, limitPrice: 1_000, quantity: 10_000 } as never));
-    const tax = rateOf(gross, PS.market.salesTax);
-    const sur = rateOf(gross, 0.03);
+    const r = ok(await M.instant(seller, { typeKey: 'ore_greyrock', isBuy: false, stationId: st.stationId, itemId: item, limitPrice: newPrice, quantity: 10_000 } as never));
+    const tax = rateOf(newGross, PS.market.salesTax);
+    const sur = rateOf(newGross, 0.03);
     expect(r.fees.tax).toBe(tax + sur);
-    expect(await balanceOf(db, 'character', seller)).toBe(gross - tax - sur);
-    expect((await balanceOf(db, 'corp', st.corpId)) - corp0).toBe(rateOf(gross, 0.02) + sur);
+    expect(await balanceOf(db, 'character', seller)).toBe(newGross - tax - sur);
+    expect((await balanceOf(db, 'corp', st.corpId)) - corp0).toBe(rateOf(gross, 0.02) + ownerFee + sur);
     // 超上限被拒
     expect(await S().manage(st.leader, { structureId: st.structureId, settings: { marketTax: PS.ownerFeeMax.marketTax + 0.01 } })).toMatchObject({ code: 'INVALID_INPUT', params: { field: 'marketTax' } });
   });

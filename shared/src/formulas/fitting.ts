@@ -1,7 +1,8 @@
 import type { ConfigPack } from '../config/types';
 import type { ErrorCode } from '../protocol/errors';
-import { BASE_RESISTS, effectiveHp } from './combat';
-import type { Modifier, ModuleSize, ModuleType, ShipAttributes, ShipClassKey, ShipType } from '../config/types';
+import { BASE_RESISTS, damageTotal, effectiveHp, type Layer, type Resists } from './combat';
+import type { ShipSkillContext } from './skills';
+import type { DamageType, DamageVector, Modifier, ModuleSize, ModuleType, ShipAttributes, ShipClassKey, ShipType } from '../config/types';
 
 /**
  * 舰级允许的模块尺寸（《舰船装配与战斗设计》2.7：必须与舰体允许的尺寸匹配）。
@@ -45,11 +46,16 @@ export function moduleSizeAllowed(ship: Pick<ShipType, 'class' | 'moduleSizes'>,
   return m.size === CLASS_MODULE_SIZE[ship.class] || !!ship.moduleSizes?.includes(m.size);
 }
 
-/** 舰船最终属性 + 武器修正倍率（按尺寸）。 */
+/** 舰船最终属性、伤害和追踪倍率、各层抗性。 */
 export interface FittedShip {
   attrs: ShipAttributes;
   weaponDamageMult: Record<ModuleSize, number>;
+  damageTypeMult: DamageVector;
+  missileDamageMult: number;
+  droneDamageMult: number;
   weaponTrackingMult: Record<ModuleSize, number>;
+  weaponRangeMult: number;
+  resists: Resists;
 }
 
 /** M0 角色技能统一按 3 级计算（技能体系在 M4 接入）。 */
@@ -77,12 +83,74 @@ export function stackedMultiplier(pcts: number[]): number {
   return k;
 }
 
+const DAMAGE_TYPES: readonly DamageType[] = ['kin', 'therm', 'exp', 'cor'];
+const RESIST_LAYERS: readonly Layer[] = ['shield', 'armor', 'structure'];
+const RESIST_ATTRIBUTE = /^(?:resist(?:All(?:Layers)?|_(?:kin|therm|exp|cor))|(?:shield|armor|structure)Resist(?:All|_(?:kin|therm|exp|cor)))$/;
+
+/** 《舰船装配与战斗设计》5.2。每层、每种伤害各自叠加抗性，负面效果直接扣百分点。 */
+function fittedResists(freeMods: Modifier[], equipmentMods: Modifier[], equipment: ModuleType[]): Resists {
+  const free = freeMods.filter((mod) => RESIST_ATTRIBUTE.test(mod.attr));
+  const stacked = equipmentMods.filter((mod) => RESIST_ATTRIBUTE.test(mod.attr));
+  for (const module of equipment) {
+    for (const [attr, value] of Object.entries(module.params ?? {})) {
+      if (RESIST_ATTRIBUTE.test(attr)) stacked.push({ attr, value, op: 'pct' });
+    }
+  }
+  if (!free.length && !stacked.length) return BASE_RESISTS;
+
+  const result: Resists = { shield: { ...BASE_RESISTS.shield }, armor: { ...BASE_RESISTS.armor }, structure: { ...BASE_RESISTS.structure } };
+  for (const layer of RESIST_LAYERS) {
+    for (const damage of DAMAGE_TYPES) {
+      const attrs = ['resistAll', 'resistAllLayers', `resist_${damage}`, `${layer}ResistAll`, `${layer}Resist_${damage}`];
+      let base = BASE_RESISTS[layer][damage];
+      let vulnerability = 1;
+      let reduction = 0;
+      const penalties: number[] = [];
+      for (const mod of free) {
+        if (!attrs.includes(mod.attr)) continue;
+        if (mod.value < 0) reduction -= mod.value / 100;
+        else if (mod.op === 'add') base += mod.value / 100;
+        else vulnerability *= 1 - mod.value / 100;
+      }
+      for (const mod of stacked) {
+        if (!attrs.includes(mod.attr)) continue;
+        if (mod.value < 0) reduction -= mod.value / 100;
+        else if (mod.op === 'add') base += mod.value / 100;
+        else penalties.push(-mod.value);
+      }
+      result[layer][damage] = Math.max(0, Math.min(0.8, 1 - (1 - base) * vulnerability * stackedMultiplier(penalties) - reduction));
+    }
+  }
+  return result;
+}
+
+/** 装配后的单发伤害，供实时战斗、数值结算和装配面板共用。 */
+export function fittedDamage(fitting: FittedShip, module: Pick<ModuleType, 'family' | 'size'>, damage: DamageVector): DamageVector {
+  const sizeBonus = module.family === 'drone' ? 1 : fitting.weaponDamageMult[module.size];
+  const familyBonus = module.family === 'missile' ? fitting.missileDamageMult : module.family === 'drone' ? fitting.droneDamageMult : 1;
+  const k = sizeBonus * familyBonus;
+  const byType = fitting.damageTypeMult;
+  return { kin: damage.kin * byType.kin * k, therm: damage.therm * byType.therm * k, exp: damage.exp * byType.exp * k, cor: damage.cor * byType.cor * k };
+}
+
+/** 射程改装件改变炮塔最佳和衰减距离，或延长导弹可飞行的时间。 */
+export function withFittedRange(module: ModuleType, multiplier: number): ModuleType {
+  if (multiplier === 1) return module;
+  if (module.family === 'turret') {
+    return { ...module, optimal: (module.optimal ?? 0) * multiplier, falloff: (module.falloff ?? 0) * multiplier };
+  }
+  if (module.family === 'missile' && module.missile) {
+    return { ...module, missile: { ...module.missile, flightTime: module.missile.flightTime * multiplier } };
+  }
+  return module;
+}
+
 /**
  * 计算装配后的舰船属性（《舰船装配与战斗设计》5.11）：
  * 最终值 = (基础值 + Σ加值) × Π(1 + 无惩罚百分比) × Π(1 + 有惩罚百分比_i × 叠加权重_i)。
  * - 加值（装甲板、护盾扩展器等）直接相加，不受叠加惩罚；
  * - 无惩罚百分比：舰体加成（含路线固有）、技能（extraMods）逐项相乘；
- * - 有惩罚百分比：装备（被动模块、激活中的主动模块）按目标属性（hpAll 拆到三层）和方向分组，按 stackedMultiplier 叠加。
+ * - 有惩罚百分比：被动模块、改装件、激活中的主动模块按目标属性和方向分组，按 stackedMultiplier 叠加。
  * activeModules：当前处于激活状态的主动模块（例如推进加力器），其修正器只在激活期间生效。
  */
 export function computeShipAttributes(
@@ -94,15 +162,24 @@ export function computeShipAttributes(
   extraMods: Modifier[] = [],
 ): FittedShip {
   const attrs: ShipAttributes = { ...ship.attributes };
-  const dmg: Record<ModuleSize, number> = { S: 1, M: 1, U: 1, L: 1, XL: 1, XXL: 1 };
-  const trk: Record<ModuleSize, number> = { S: 1, M: 1, U: 1, L: 1, XL: 1, XXL: 1 };
+  const weaponDamageMult: Record<ModuleSize, number> = { S: 1, M: 1, U: 1, L: 1, XL: 1, XXL: 1 };
+  const weaponTrackingMult: Record<ModuleSize, number> = { ...weaponDamageMult };
+  const damageTypeMult: DamageVector = { kin: 1, therm: 1, exp: 1, cor: 1 };
+  let missileDamageMult = 1;
+  let droneDamageMult = 1;
+  let weaponRangeMult = 1;
 
   const free: Modifier[] = [];
   for (const b of ship.bonuses) free.push(b.perLevel ? { ...b, value: b.value * skillLevel } : b);
   free.push(...extraMods);
-  const penal: Modifier[] = [];
-  for (const m of modules) if (m.slotType === 'passive' && m.modifiers) penal.push(...m.modifiers);
-  for (const m of activeModules) if (m.modifiers) penal.push(...m.modifiers);
+  const equipment = modules.filter((m) => m.slotType === 'passive' || m.slotType === 'rig');
+  equipment.push(...activeModules.filter((m) => m.slotType !== 'passive' && m.slotType !== 'rig'));
+  const penal = equipment.flatMap((m) => m.modifiers ?? []);
+  for (const module of equipment) {
+    if (module.slotType === 'rig' && module.params?.weaponRange != null) {
+      penal.push({ attr: 'weaponRange', op: 'pct', value: module.params.weaponRange });
+    }
+  }
 
   const keyed = attrs as unknown as Record<string, number>;
   // 1、2：基础值 + 加值
@@ -116,9 +193,17 @@ export function computeShipAttributes(
       attrs.armorHp *= k;
       attrs.structureHp *= k;
     } else if (attr.startsWith('weaponDamage:')) {
-      dmg[attr.slice(13) as ModuleSize] *= k;
+      weaponDamageMult[attr.slice(13) as ModuleSize] *= k;
     } else if (attr.startsWith('weaponTracking:')) {
-      trk[attr.slice(15) as ModuleSize] *= k;
+      weaponTrackingMult[attr.slice(15) as ModuleSize] *= k;
+    } else if (attr.startsWith('weaponDamageType:')) {
+      damageTypeMult[attr.slice('weaponDamageType:'.length) as DamageType] *= k;
+    } else if (attr === 'missileDamage') {
+      missileDamageMult *= k;
+    } else if (attr === 'droneDamage') {
+      droneDamageMult *= k;
+    } else if (attr === 'weaponRange') {
+      weaponRangeMult *= k;
     } else if (attr in keyed) {
       keyed[attr] *= k;
     }
@@ -136,7 +221,7 @@ export function computeShipAttributes(
     }
   }
   for (const [attr, pcts] of groups) apply(attr, stackedMultiplier(pcts));
-  return { attrs, weaponDamageMult: dmg, weaponTrackingMult: trk };
+  return { attrs, weaponDamageMult, damageTypeMult, missileDamageMult, droneDamageMult, weaponTrackingMult, weaponRangeMult, resists: fittedResists(free, penal, equipment) };
 }
 
 // —— 装配校验与装配统计（M1 任务 7；服务端裁决和客户端装配模拟共用）——
@@ -190,10 +275,9 @@ export const slotModules = (slots: FittedSlots, pack: ConfigPack): ModuleType[] 
  * 装配校验（《舰船装配与战斗设计》3.8 的顺序）：① 槽位类型和尺寸（采集船武器槽只能装采集器）→ ② 路线专属（M1 无）→ ③ 技能（M1 恒通过）
  * → ④ 同类限装（推进器限 1）→ ⑤ CPU、能源 → ⑥ 通过后由调用方重算属性。
  */
-export function validateFitting(ship: ShipType, slots: FittedSlots, pack: ConfigPack): FittingCheck {
+export function validateFitting(ship: ShipType, slots: FittedSlots, pack: ConfigPack, skills?: ShipSkillContext): FittingCheck {
   const errors: FittingCheck['errors'] = [];
-  let cpu = 0;
-  let power = 0;
+  const equipped: { module: ModuleType; slot: SlotRef }[] = [];
   let propulsion = 0;
   for (const kind of SLOT_KINDS) {
     const list = slots[kind] ?? [];
@@ -210,17 +294,25 @@ export function validateFitting(ship: ShipType, slots: FittedSlots, pack: Config
       if (kind === 'weapon' && ship.harvestOnly && !HARVEST_ONLY_FAMILIES.includes(m.family)) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'harvestOnly' });
       if (!moduleSizeAllowed(ship, m)) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'size' });
       if (m.limitGroup === 'propulsion' && ++propulsion > 1) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'limitGroup' });
-      cpu += m.cpu;
-      power += m.power;
-      if (cpu > ship.attributes.cpu) errors.push({ slot, code: 'NOT_ENOUGH_CPU', reason: 'cpu' });
-      else if (power > ship.attributes.power) errors.push({ slot, code: 'NOT_ENOUGH_POWER', reason: 'power' });
+      equipped.push({ module: m, slot });
     });
   }
-  return { ok: errors.length === 0, cpuUsed: cpu, cpuMax: ship.attributes.cpu, powerUsed: power, powerMax: ship.attributes.power, errors };
+  const modules = equipped.map(({ module }) => module);
+  const { cpu: cpuMax, power: powerMax } = computeShipAttributes(ship, modules, skills?.bonusLevel ?? M0_SKILL_LEVEL, [], skills?.mods).attrs;
+  let cpuUsed = 0;
+  let powerUsed = 0;
+  for (const { module, slot } of equipped) {
+    cpuUsed += module.cpu;
+    powerUsed += module.power;
+    if (cpuUsed > cpuMax + 1e-9) errors.push({ slot, code: 'NOT_ENOUGH_CPU', reason: 'cpu' });
+    else if (powerUsed > powerMax + 1e-9) errors.push({ slot, code: 'NOT_ENOUGH_POWER', reason: 'power' });
+  }
+  return { ok: errors.length === 0, cpuUsed, cpuMax, powerUsed, powerMax, errors };
 }
 
 export interface FittingStats {
   attrs: ShipAttributes;
+  resists: Resists;
   /** 有效血量（2.6） */
   ehp: number;
   /** 面板 DPS（2.6） */
@@ -232,21 +324,18 @@ export interface FittingStats {
 }
 
 /** 装配统计（装配窗口中间的属性面板）。 */
-export function fittingStats(ship: ShipType, slots: FittedSlots, pack: ConfigPack, skillLevel: number): FittingStats {
+export function fittingStats(ship: ShipType, slots: FittedSlots, pack: ConfigPack, skillLevel: number, skillMods: Modifier[] = []): FittingStats {
   const mods = slotModules(slots, pack);
-  const f = computeShipAttributes(ship, mods, skillLevel);
+  const f = computeShipAttributes(ship, mods, skillLevel, [], skillMods);
   const a = f.attrs;
-  const ehp = effectiveHp({ shield: a.shieldHp, armor: a.armorHp, structure: a.structureHp }, BASE_RESISTS);
+  const ehp = effectiveHp({ shield: a.shieldHp, armor: a.armorHp, structure: a.structureHp }, f.resists);
   let dps = 0;
   let drain = 0;
   for (const m of mods) {
-    if (m.damage && m.cycleTime) {
-      const d = m.damage.kin + m.damage.therm + m.damage.exp + m.damage.cor;
-      dps += (d * f.weaponDamageMult[m.size]) / m.cycleTime;
-    }
+    if (m.damage && m.cycleTime) dps += damageTotal(fittedDamage(f, m, m.damage)) / m.cycleTime;
     if (m.energyCost && m.cycleTime) drain += m.energyCost / m.cycleTime;
   }
   const net = drain - a.energyRegen;
   const capStable = net <= 0;
-  return { attrs: a, ehp, dps, alignTime: a.alignTime * (a.mass / ship.attributes.mass) * a.agility, capStable, capDurationS: capStable ? null : a.energyMax / net };
+  return { attrs: a, resists: f.resists, ehp, dps, alignTime: a.alignTime * (a.mass / ship.attributes.mass) * a.agility, capStable, capDurationS: capStable ? null : a.energyMax / net };
 }

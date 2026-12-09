@@ -216,6 +216,11 @@ describe('M5 领地底座与开服补生成', () => {
     // 非军团长不能退还
     expect(await T().returnFief(p.characterId, lot.fief.id)).toMatchObject({ code: 'INVALID_INPUT' });
 
+    expect(await corpOf(game).disband(c.leader, false)).toBeNull();
+    expect(await T().returnFief(c.leader, lot.fief.id)).toMatchObject({ code: 'INVALID_INPUT', params: { reason: 'corpDisbanding' } });
+    expect(await T().fiefById(db, lot.fief.id)).toMatchObject({ holder_type: 'corp', holder_id: c.corpId });
+    expect(await corpOf(game).disband(c.leader, true)).toBeNull();
+
     // 主动退还：失去持有者，待开拍来源 returned，重新可开拍
     const got: string[] = [];
     game.events.on('fiefChanged', (e) => {

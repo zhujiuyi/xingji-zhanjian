@@ -113,6 +113,11 @@ export function engineeredMaterials(recipe: Pick<RecipeDef, 'inputs'>, runs: num
   return out;
 }
 
+/** 工程中心和星球的时间减免分别相乘，最后向上取整到秒。 */
+export function engineeredTimeS(baseTimeS: number, reduction: number, planetReduction: number): number {
+  return Math.max(1, Math.ceil(baseTimeS * (1 - reduction) * (1 - planetReduction) - 1e-6));
+}
+
 /**
  * 作业时间（秒，4.2、4.6）= 单次时间 × 批数 ×（1 − 时间效率每级 2% × TE）×（1 − 制造学每级 4% × 等级），向上取整。
  * 制造学 3 级 = ×0.88。

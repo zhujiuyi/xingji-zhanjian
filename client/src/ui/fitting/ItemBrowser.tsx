@@ -84,7 +84,7 @@ export function ItemBrowser(p: {
         {tab === 'owned' && p.ownedNote && <div className="inv-msg">{p.ownedNote}</div>}
         {!keys.length && (
           <div className="inv-msg">
-            {p.filterKind === 'rig' ? 'M1 还没有改装件物品' : tab === 'owned' ? '本站机库和当前舰船货舱里没有符合条件的模块' : '没有符合条件的模块'}
+            {tab === 'owned' ? '本站机库和当前舰船货舱里没有符合条件的物品' : '没有符合条件的物品'}
           </div>
         )}
         {keys.map((k) => {

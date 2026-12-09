@@ -1,4 +1,4 @@
-import type { Modifier, ModuleType, ShipType, TurretSpec } from '@xj/shared/config/types';
+import type { DamageVector, MissileSpec, Modifier, ModuleType, ShipType, TurretSpec } from '@xj/shared/config/types';
 import type { StructureState, TurretRules } from '@xj/shared/structure/types';
 import type { FittedShip } from '@xj/shared/formulas/fitting';
 import type { LayerHp } from '@xj/shared/formulas/combat';
@@ -86,8 +86,9 @@ export interface PendingMissile {
   dst: number;
   arriveAt: number;
   count: number;
-  module: ModuleType;
-  damageMult: number;
+  spec: MissileSpec;
+  /** 发射时的伤害，命中时再按目标尺寸和速度折算。 */
+  damage: DamageVector;
 }
 
 export interface ShipEntity extends BaseEntity {
@@ -145,6 +146,8 @@ export interface ShipEntity extends BaseEntity {
    * 只记玩家座舰造成的伤害（NPC、僚舰不算），超过 15 分钟的记录丢弃。
    */
   damageBy: Map<number, { damage: number; at: number }>;
+  /** 探索战斗点首领，其伤害记录包含玩家雇佣的 NPC。 */
+  explorationBoss?: boolean;
   /** 舱位用量（m³，M2）：上舰时从库读，采矿时同步更新 */
   holdUsed: { cargo: number; ore: number };
 }

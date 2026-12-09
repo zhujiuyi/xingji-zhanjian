@@ -1,21 +1,23 @@
 import { FACTION_NAME, FACTIONS, type FactionKey, type ShipClassKey } from '@xj/shared/config/types';
 import type { ContributionSource } from '@xj/shared/faction/types';
-import { punitiveRewardMult } from '@xj/shared/formulas/war';
+import { materialDeliveryContributionCap, punitiveRewardMult } from '@xj/shared/formulas/war';
 import { NPC_FACTION_CODE, NPC_FLEET_OWNER_BASE, encodeFleetOwner } from '@xj/shared/military/types';
 import { isPlayerFactionKey, type PolityKey } from '@xj/shared/nation/types';
 import { fail, type Fail } from '@xj/shared/protocol/errors';
 import type { TaskBoardEntryView, TaskBoardJoinRequest, TaskBoardKind, TaskBoardQueryRequest, WarPartyKey } from '@xj/shared/war/types';
 import { reportById } from '../battle/battleRepo';
 import type { Queryable } from '../db/db';
-import { addBalance } from '../db/repos/walletRepo';
+import { addBalance, lockWallets } from '../db/repos/walletRepo';
+import { loyaltyRow } from '../faction/factionRepo';
 import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
+import { countActiveAgentTasks, lockAgentTaskSlots } from '../missions/repo';
+import { contractById, contractsIn, type ContractRow } from '../npcEconomy/depotRepo';
 import { siegeOf } from '../siege/index';
 import { controlOf } from '../territory/control';
-import { TREASURY } from './diplomacy';
+import { DAY_MS, dayOf } from '../util/scheduler';
 import * as R from './taskBoardRepo';
 
-const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 /** 系统任务各阶的贡献（暂定，按 5.3 的量级：一～五阶） */
 export const TIER_CONTRIBUTION = [0, 100, 300, 800, 2_000, 5_000];
@@ -109,16 +111,72 @@ export class TaskBoardService {
     return this.game.db.tx((q) => R.insertEntry(q, e));
   }
 
+  /** 一张采购合同对应一个条目，目标与进度均按份。每份在交付时单独结算。 */
+  async mirrorProcurement(q: Queryable, c: ContractRow): Promise<void> {
+    const category = this.game.pack.npcEconomy.categories[c.category]?.name ?? c.category;
+    const entryId = await R.insertEntry(q, {
+      polity: c.owner,
+      kind: 'procurement',
+      procurementId: c.id,
+      title: `采购合同：${category}`,
+      systemId: this.game.map.stations[c.station_id]?.systemId,
+      goal: c.shares_total,
+      rewardContribution: TIER_CONTRIBUTION[c.tier] ?? 0,
+      rewardCoins: Math.round(c.share_qty * c.unit_price),
+      params: { contractId: c.id, stationId: c.station_id, tier: c.tier },
+      at: c.created_at,
+      expiresAt: c.expires_at,
+    });
+    if (entryId != null && c.shares_left < c.shares_total) await R.setProgress(q, entryId, c.shares_total - c.shares_left);
+  }
+
+  /** 开服补齐旧版本生成、当前还可交付的合同。 */
+  async mirrorExistingProcurements(now: number): Promise<void> {
+    await this.game.db.tx(async (q) => {
+      for (const c of await contractsIn(q)) {
+        if (c.expires_at > now) await this.mirrorProcurement(q, c);
+      }
+    });
+  }
+
   /** TaskBoardJoin（531）：参加 / 退出本势力的条目 */
   async join(charId: number, p: TaskBoardJoinRequest): Promise<Fail | TaskBoardEntryView> {
-    return this.game.db.tx(async (q) => {
+    const result = await this.game.assets.queue.run(charId, () => this.game.db.tx(async (q) => {
+      const now = this.game.now();
       const e = await R.entryById(q, Number(p.entryId));
-      if (!e || e.status !== 'open') return fail('INVALID_INPUT', { what: 'entry' });
+      if (!e || e.status !== 'open' || (e.expires_at ?? Infinity) <= now) return fail('INVALID_INPUT', { what: 'entry' });
+      if (e.procurement_id != null) return this.joinProcurement(q, e, charId, p.leave === true, now);
+      const current = await R.entryById(q, e.id, true);
+      if (!current || current.status !== 'open') return fail('INVALID_INPUT', { what: 'entry' });
       if ((await R.loyaltyOf(q, charId)) !== e.polity) return fail('NO_PERMISSION', { reason: 'notMember' });
       if (p.leave) await R.leave(q, e.id, charId);
-      else await R.join(q, e.id, charId, this.game.now());
-      return (await this.views(q, [e], charId))[0];
-    });
+      else await R.join(q, e.id, charId, now);
+      return (await this.views(q, [current], charId))[0];
+    }));
+    if (!('code' in result)) {
+      const { warOf } = await import('./index');
+      warOf(this.game).state.pushTo([result.polity], ['taskBoard'], []);
+    }
+    return result;
+  }
+
+  private async joinProcurement(q: Queryable, entry: R.EntryRow, charId: number, leave: boolean, now: number): Promise<Fail | TaskBoardEntryView> {
+    await lockAgentTaskSlots(q, charId);
+    const c = await contractById(q, entry.procurement_id!, true);
+    if (!c || c.status !== 'open' || c.expires_at <= now) return fail('INVALID_INPUT', { reason: 'contractClosed' });
+    if (leave) {
+      await R.leave(q, entry.id, charId);
+    } else {
+      if ((await R.loyaltyOf(q, charId)) !== entry.polity) return fail('NO_PERMISSION', { reason: 'notMember' });
+      const reserved = (await R.participantCounts(q, [entry.id], charId)).get(entry.id);
+      if (!reserved?.mine) {
+        const max = this.game.pack.missionConstants.maxAgentMissions;
+        if ((await countActiveAgentTasks(q, charId, now)) >= max) return fail('INVALID_INPUT', { reason: 'agentLimit', max });
+        if ((reserved?.n ?? 0) >= c.shares_left) return fail('INVALID_INPUT', { reason: 'contractReserved' });
+        await R.join(q, entry.id, charId, now);
+      }
+    }
+    return (await this.views(q, [{ ...entry, progress: c.shares_total - c.shares_left }], charId))[0];
   }
 
   /** 推进共享进度（charId 给了就记它的份额）；满了结算奖励。返回是否完成 */
@@ -132,6 +190,7 @@ export class TaskBoardService {
 
   /** 同 addProgress，在调用方的事务里（条目已加锁读出；物资交付用） */
   async progressIn(q: Queryable, e: R.EntryRow, amount: number, charId: number | null, now: number): Promise<boolean> {
+    if (e.kind === 'procurement') return false;
     if (charId != null) await R.addShare(q, e.id, charId, amount, now);
     const progress = Math.min(e.goal, e.progress + amount);
     await R.setProgress(q, e.id, progress);
@@ -148,17 +207,33 @@ export class TaskBoardService {
     const total = ps.reduce((a, p) => a + p.share, 0);
     const ref = { type: 'taskBoard', id: e.id };
     const pf = isPlayerFactionKey(e.polity) ? Number(e.polity.slice(3)) : null;
-    let coinPool = e.reward_coins;
-    if (pf != null && coinPool > 0) {
-      // 玩家势力：游戏币从金库付（转移），金库不够只发贡献
-      if ((await addBalance(q, TREASURY, pf, -coinPool, 'T', { type: 'treasury', id: pf }, now)) == null) coinPool = 0;
-    }
+    const F = factionOf(this.game).service;
+    const payouts: { ownerType: string; ownerId: number; coins: number }[] = [];
     for (const p of ps) {
       const w = total > 0 ? p.share / total : 1 / ps.length;
-      const pts = Math.floor(e.reward_contribution * w);
-      if (pts > 0) await factionOf(this.game).service.grantContribution(q, p.character_id, pts, SOURCE[e.kind as TaskBoardKind] ?? 'mission', ref);
-      const coins = Math.floor(coinPool * w);
-      if (coins > 0) await addBalance(q, 'character', p.character_id, coins, pf != null ? 'T' : 'F08', pf != null ? { type: 'treasury', id: pf } : ref, now);
+      let pts = Math.floor(e.reward_contribution * w);
+      if (pts > 0 && pf != null && e.kind === 'nationTask' && e.params.need === 'deliver') {
+        const loyal = await loyaltyRow(q, p.character_id, true);
+        if (loyal?.loyalty !== e.polity) pts = 0;
+        else {
+          const cap = materialDeliveryContributionCap(await F.rankOf(p.character_id, q));
+          const used = await R.deliveryContributionSince(q, p.character_id, dayOf(now) * DAY_MS);
+          pts = Math.min(pts, Math.max(0, cap - used));
+        }
+      }
+      if (pts > 0) await F.grantContribution(q, p.character_id, pts, SOURCE[e.kind as TaskBoardKind] ?? 'mission', ref);
+      const coins = Math.floor(e.reward_coins * w);
+      if (coins > 0) payouts.push({ ownerType: 'character', ownerId: p.character_id, coins });
+    }
+    if (pf == null) {
+      for (const p of payouts) await addBalance(q, p.ownerType, p.ownerId, p.coins, 'F08', ref, now);
+    } else if (payouts.length) {
+      const { nationOf, TREASURY_OWNER } = await import('../nation/index');
+      const N = nationOf(this.game).service;
+      await lockWallets(q, [{ ownerType: TREASURY_OWNER, ownerId: pf }, ...payouts]);
+      if ((await N.treasuryBalance(q, pf)) >= e.reward_coins) {
+        for (const p of payouts) await N.transfer(q, pf, p, -p.coins, { kind: 'taskReward', charId: p.ownerId });
+      }
     }
   }
 
@@ -298,7 +373,7 @@ export class TaskBoardService {
   async query(charId: number, p: TaskBoardQueryRequest): Promise<{ entries: TaskBoardEntryView[] }> {
     const polity = p.polity ?? (await R.loyaltyOf(this.game.db, charId));
     if (!polity) return { entries: [] };
-    return { entries: await this.views(this.game.db, await R.openEntries(this.game.db, polity, p.kind), charId) };
+    return { entries: await this.views(this.game.db, await R.openEntries(this.game.db, polity, this.game.now(), p.kind), charId) };
   }
 }
 

@@ -10,16 +10,16 @@ export const HARVEST_YIELD_ATTR = 'harvestYield';
  * 采矿器每循环产量（m³，M2 工程决定 7）：
  * `harvest.m3` ×（1 + 舰体固有加成）×（1 + 舰体每级加成 × 等级）×（1 + 采矿学 5% × 等级）。
  * 舰体加成写在 `bonuses` 里：带 perLevel 的是每级加成，不带的是固有加成；同类多条逐条相乘。
- * skillLevel 同时作为舰船操作技能和采矿学的等级（M2 统一 3 级）。不是采集器时为 0。
+ * 舰体加成按驾驶技能等级，采矿学另计。旧模拟/测试可只传一个等效等级。
  */
-export function minerYieldM3(module: ModuleType, ship: ShipType, skillLevel: number): number {
+export function minerYieldM3(module: ModuleType, ship: ShipType, pilotLevel: number, miningLevel = pilotLevel): number {
   if (!module.harvest) return 0;
   let k = 1;
   for (const b of ship.bonuses) {
     if (b.attr !== HARVEST_YIELD_ATTR || b.op !== 'pct') continue;
-    k *= 1 + (b.perLevel ? b.value * skillLevel : b.value) / 100;
+    k *= 1 + (b.perLevel ? b.value * pilotLevel : b.value) / 100;
   }
-  return module.harvest.m3 * k * (1 + MINING_SKILL_PER_LEVEL * skillLevel);
+  return module.harvest.m3 * k * (1 + MINING_SKILL_PER_LEVEL * miningLevel);
 }
 
 /**

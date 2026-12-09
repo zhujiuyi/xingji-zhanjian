@@ -512,3 +512,9 @@ export interface ShipyardJobView {
   endsAt: number;
   fleetId: number | null;
 }
+
+/** ShipyardRecruit（524）不带 typeKey 时返回本势力作业和候选舰队。 */
+export interface ShipyardQueryResult {
+  jobs: ShipyardJobView[];
+  fleets: { id: number; name: string; stationId: number; quota: boolean }[];
+}

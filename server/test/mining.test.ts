@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { minerYieldM3 } from '@xj/shared/formulas/mining';
-import { emptySlots, validateFitting } from '@xj/shared/formulas/fitting';
+import { emptySlots, M0_SKILL_LEVEL, validateFitting } from '@xj/shared/formulas/fitting';
 import { dist } from '@xj/shared/math/vec3';
 import type { RegionDef, SystemDef } from '@xj/shared/world/starMap';
 import type { Db } from '../src/db/db';
-import { shipById, updateShip } from '../src/db/repos/shipRepo';
+import { pilotedShip, shipById, updateShip } from '../src/db/repos/shipRepo';
 import type { ItemRow } from '../src/db/rows';
 import type { GameServer } from '../src/game';
 import { asteroidRef, miningOf } from '../src/mining/index';
+import { skillsOf } from '../src/skills/index';
 import {
   ASTEROID_RADIUS_MAX,
   ASTEROID_RADIUS_MIN,
@@ -258,6 +259,7 @@ async function hangarItems(game: GameServer, charId: number, stationId: number):
 /** 新角色：组装出生送的掘蚁、装两个采矿器、换乘，放到新手星系一颗小行星旁边。 */
 async function minerInSpace(game: GameServer, name: string) {
   const { characterId: charId } = await makePlayer(game, name);
+  ok(await skillsOf(game).service.gmSetLevels(charId, { mining: M0_SKILL_LEVEL }));
   const c = await game.characterOf(charId);
   const station = c.clone_base_station_id;
   const items = await hangarItems(game, charId, station);
@@ -333,6 +335,43 @@ describe('mining (server)', () => {
     for (const r of led) expect(r).toMatchObject({ ref_type: 'asteroid', ref_id: asteroidRef(ast.beltId, ast.idx), to_loc: `oreHold:${shipId}` });
     const [st] = await db.query<{ mined: number }>(`select mined from asteroid_state where belt_id = $1 and idx = $2`, [ast.beltId, ast.idx]);
     expect(Number(st.mined)).toBe(mined);
+  });
+
+  it('mines and stores ore in cargo space granted by a fitted expansion rig', async () => {
+    g = await startGame({ tickMs: 0 });
+    const { game, db } = g;
+    const { characterId } = await makePlayer(game, '扩舱矿工');
+    const docked = (await pilotedShip(db, characterId))!;
+    const station = docked.station_id!;
+    const rig = await game.assets.grant(characterId, 'rig_engineering_cargo_expansion_s', 1, station, 'GM');
+    const miner = await game.assets.grant(characterId, 'miner_std', 1, station, 'GM');
+    ok(await game.fitting.unfit(characterId, docked.id, { kind: 'weapon', index: 0 }));
+    ok(await game.fitting.fit(characterId, docked.id, miner, { kind: 'weapon', index: 0 }));
+    ok(await game.fitting.fit(characterId, docked.id, rig, { kind: 'rig', index: 0 }));
+
+    const cargo = { kind: 'cargo' as const, shipId: docked.id };
+    const originalCapacity = pack.ships[docked.type_key].attributes.cargo;
+    const fuel = await game.assets.grant(characterId, 'fuel_rod', originalCapacity + 5, station, 'GM');
+    ok(await game.assets.move(characterId, fuel, null, cargo));
+    expect(ok(await game.assets.list(characterId, cargo)).capacity).toBeCloseTo(originalCapacity * 1.17);
+
+    const sys = game.universe.activate(docked.system_id);
+    const asteroid = [...sys.entities.values()].find((entity): entity is AsteroidEntity => entity.kind === 'asteroid')!;
+    const pos = { x: asteroid.pos.x - asteroid.radius - 2_000, y: asteroid.pos.y, z: asteroid.pos.z };
+    await updateShip(db, docked.id, { station_id: null, space_state: 'active', pos_x: pos.x, pos_y: pos.y, pos_z: pos.z });
+    await game.loadModules(docked.id);
+    const live = game.placeInSpace((await shipById(db, docked.id))!, pos);
+    await miningOf(game).idle();
+    expect(sys.lock(live.id, asteroid.id)).toBeNull();
+    await tickN(game, 3);
+    expect(sys.activateModule(live.id, live.modules.find((module) => module.type.family === 'miner')!.slot, asteroid.id)).toBeNull();
+    await tickN(game, 61);
+    await miningOf(game).idle();
+
+    const view = ok(await game.assets.list(characterId, cargo));
+    expect(view.items.find((item) => item.typeKey === asteroid.ore)?.quantity).toBeGreaterThan(0);
+    expect(view.used).toBeGreaterThan(originalCapacity + 5);
+    expect(view.used).toBeCloseTo(live.holdUsed.cargo);
   });
 
   it('depletion survives restart and resets at daily maintenance', async () => {

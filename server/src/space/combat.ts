@@ -1,11 +1,11 @@
 import type { DamageVector } from '@xj/shared/config/types';
 import {
   applyDamage,
-  BASE_RESISTS,
   missileDamageFactor,
   scaleDamage,
   turretHitChance,
 } from '@xj/shared/formulas/combat';
+import { fittedDamage } from '@xj/shared/formulas/fitting';
 import { scaleRepairParams } from '@xj/shared/formulas/military';
 import { cross, dist, len, norm, sub } from '@xj/shared/math/vec3';
 import type { ModuleRuntime, PendingMissile, ShipEntity, StructureEntity } from './entity';
@@ -24,7 +24,7 @@ export interface CombatContext {
 }
 
 /** 模块生效顺序：电子战 → 防御 → 武器 → 维修（2.1 第 ⑤ 步）。M0 只有推进和武器。 */
-const ORDER: Record<string, number> = { afterburner: 1, shieldExtender: 1, armorPlate: 1, turret: 2, missile: 2 };
+const ORDER: Record<string, number> = { afterburner: 1, shieldExtender: 1, armorPlate: 1, adaptiveHardener: 1, damageControl: 1, turret: 2, missile: 2 };
 
 /** 角速度 = 相对速度垂直于视线的分量 / 距离（5.4）。 */
 export function angularVelocity(a: ShipEntity, b: ShipEntity): number {
@@ -70,17 +70,15 @@ export function combatStep(sys: StarSystem, dt: number): void {
     // 打建筑的导弹（M5）：建筑静止，只按信号半径算伤害系数
     const st = structureTarget(sys, p.dst);
     if (st) {
-      const spec = p.module.missile!;
-      const factor = missileDamageFactor(st.signature, 0, spec.explosionRadius, spec.explosionVelocity);
-      const dealt = sys.structures.damage(sys, src ?? null, p.src, st, scaleDamage(p.module.damage!, p.damageMult * factor * p.count), damaged);
+      const factor = missileDamageFactor(st.signature, 0, p.spec.explosionRadius, p.spec.explosionVelocity);
+      const dealt = sys.structures.damage(sys, src ?? null, p.src, st, scaleDamage(p.damage, factor * p.count), damaged);
       sys.events.push({ kind: 'missileHit', src: p.src, dst: p.dst, dmg: Math.round(dealt) });
       continue;
     }
     const dst = sys.ship(p.dst);
     if (!dst || dst.warp) continue; // 目标已消失或跃迁离开：落空
-    const spec = p.module.missile!;
-    const factor = missileDamageFactor(dst.fitted.attrs.signature, len(dst.vel), spec.explosionRadius, spec.explosionVelocity);
-    const dmg = scaleDamage(p.module.damage!, p.damageMult * factor * p.count);
+    const factor = missileDamageFactor(dst.fitted.attrs.signature, len(dst.vel), p.spec.explosionRadius, p.spec.explosionVelocity);
+    const dmg = scaleDamage(p.damage, factor * p.count);
     const dealt = dealDamage(sys, src ?? null, p.src, dst, dmg, damaged);
     sys.events.push({ kind: 'missileHit', src: p.src, dst: p.dst, dmg: Math.round(dealt) });
   }
@@ -138,7 +136,7 @@ function runCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, damaged: 
   if (applyUtility(sys, ship, t, target, damaged)) return;
   if (!target) return;
   // 齐射（5.12）：武器进入超载 10 s，伤害 +15%（5.8），不产生热量
-  const mult = ship.fitted.weaponDamageMult[t.size] * (ship.buffs?.damageUntil != null && ship.buffs.damageUntil > sys.time ? VOLLEY_DAMAGE : 1);
+  const mult = ship.buffs?.damageUntil != null && ship.buffs.damageUntil > sys.time ? VOLLEY_DAMAGE : 1;
   if (t.family === 'turret') {
     const d = dist(ship.pos, target.pos);
     const p = turretHitChance({
@@ -162,13 +160,13 @@ function runCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, damaged: 
       k = p;
     }
     let dealt = 0;
-    if (k > 0) dealt = dealDamage(sys, ship, ship.id, target, scaleDamage(t.damage!, mult * k), damaged);
+    if (k > 0) dealt = dealDamage(sys, ship, ship.id, target, scaleDamage(fittedDamage(ship.fitted, t, t.damage!), mult * k), damaged);
     sys.events.push({ kind: 'fire', src: ship.id, dst: target.id, weapon: t.key, hit, dmg: Math.round(dealt) });
   } else if (t.family === 'missile') {
     const spec = t.missile!;
     const d = dist(ship.pos, target.pos);
     const arriveAt = sys.time + Math.max(1, Math.ceil(d / spec.speed));
-    sys.combat.missiles.push({ src: ship.id, dst: target.id, arriveAt, count: 1, module: t, damageMult: mult });
+    sys.combat.missiles.push({ src: ship.id, dst: target.id, arriveAt, count: 1, spec, damage: scaleDamage(fittedDamage(ship.fitted, t, t.damage!), mult) });
     sys.events.push({ kind: 'missileVolley', src: ship.id, dst: target.id, count: 1, arriveAt });
   }
 }
@@ -193,7 +191,7 @@ function structureCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, st:
   m.cycleStart = sys.time;
   m.nextCycleAt = sys.time + (t.cycleTime ?? 1);
   if (ship.owner != null) ship.combatTimerUntil = sys.time + 60;
-  const mult = ship.fitted.weaponDamageMult[t.size] * (ship.buffs?.damageUntil != null && ship.buffs.damageUntil > sys.time ? VOLLEY_DAMAGE : 1);
+  const mult = ship.buffs?.damageUntil != null && ship.buffs.damageUntil > sys.time ? VOLLEY_DAMAGE : 1;
   if (t.family === 'turret') {
     const los = sub(st.pos, ship.pos);
     const dl = len(los);
@@ -209,15 +207,15 @@ function structureCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, st:
     });
     const hit = sys.rng() < p;
     const k = hit ? 0.9 + sys.rng() * 0.2 : 0;
-    const dealt = k > 0 ? sys.structures.damage(sys, ship, ship.id, st, scaleDamage(t.damage!, mult * k), damaged) : 0;
+    const dealt = k > 0 ? sys.structures.damage(sys, ship, ship.id, st, scaleDamage(fittedDamage(ship.fitted, t, t.damage!), mult * k), damaged) : 0;
     sys.events.push({ kind: 'fire', src: ship.id, dst: st.id, weapon: t.key, hit, dmg: Math.round(dealt) });
   } else if (t.family === 'missile') {
     const spec = t.missile!;
     const arriveAt = sys.time + Math.max(1, Math.ceil(dist(ship.pos, st.pos) / spec.speed));
-    sys.combat.missiles.push({ src: ship.id, dst: st.id, arriveAt, count: 1, module: t, damageMult: mult });
+    sys.combat.missiles.push({ src: ship.id, dst: st.id, arriveAt, count: 1, spec, damage: scaleDamage(fittedDamage(ship.fitted, t, t.damage!), mult) });
     sys.events.push({ kind: 'missileVolley', src: ship.id, dst: st.id, count: 1, arriveAt });
   } else if (t.damage) {
-    sys.structures.damage(sys, ship, ship.id, st, scaleDamage(t.damage, 1), damaged);
+    sys.structures.damage(sys, ship, ship.id, st, fittedDamage(ship.fitted, t, t.damage), damaged);
   }
 }
 
@@ -227,7 +225,7 @@ export const DAMAGE_WINDOW_S = 15 * 60;
 /** 记一笔玩家伤害（只记玩家座舰造成的；NPC、僚舰不算），并丢弃超过 15 分钟的记录。 */
 export function recordDamage(dst: ShipEntity, src: ShipEntity | null, dealt: number, now: number): void {
   for (const [k, v] of dst.damageBy) if (now - v.at > DAMAGE_WINDOW_S) dst.damageBy.delete(k);
-  if (!src || !src.isPlayerShip || src.owner == null || dealt <= 0) return;
+  if (!src || src.owner == null || dealt <= 0 || (!src.isPlayerShip && !dst.explorationBoss)) return;
   const r = dst.damageBy.get(src.owner);
   if (r) {
     r.damage += dealt;
@@ -252,7 +250,7 @@ export function dealDamage(
   dmg: DamageVector,
   damaged: Set<number>,
 ): number {
-  const r = applyDamage(dst.hp, BASE_RESISTS, dmg);
+  const r = applyDamage(dst.hp, dst.fitted.resists, dmg);
   dst.hp = r.hp;
   dst.lastCombatAt = sys.time;
   if (src) src.lastCombatAt = sys.time;
@@ -349,7 +347,7 @@ function applyUtility(sys: StarSystem, ship: ShipEntity, t: ModuleType, target: 
       target.scrambled = { until: sys.time + (t.cycleTime ?? 5) + 1, points: Math.max(target.scrambled && target.scrambled.until > sys.time ? target.scrambled.points : 0, p.strength ?? 1) };
       return true;
     case 'drone':
-      if (t.damage) dealDamage(sys, ship, ship.id, target, scaleDamage(t.damage, 1), damaged);
+      if (t.damage) dealDamage(sys, ship, ship.id, target, fittedDamage(ship.fitted, t, t.damage), damaged);
       else if (p.repair) {
         target.hp.armor = cap(target.hp.armor + p.repair, target.hpMax.armor);
         damaged.add(target.id);

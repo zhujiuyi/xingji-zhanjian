@@ -3,7 +3,7 @@ import type { ItemView } from '@xj/shared/asset/types';
 import type { ConfigPack, RecipeDef } from '@xj/shared/config/types';
 import type { BlueprintView, JobView, RefineQuoteView } from '@xj/shared/econ/types';
 import { M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
-import { canStartRemotely, engineeredMaterials, facilityFee, jobMaterials, jobTimeS, maxRunsOf, refineFee, refineOutputs, refineYield, remoteJumps, sumOutputs } from '@xj/shared/formulas/industry';
+import { canStartRemotely, engineeredMaterials, engineeredTimeS, facilityFee, jobMaterials, jobTimeS, maxRunsOf, refineFee, refineOutputs, refineYield, remoteJumps, sumOutputs } from '@xj/shared/formulas/industry';
 import { rateOf } from '@xj/shared/formulas/market';
 import { structureIdOfStation } from '@xj/shared/formulas/structure';
 import { ERROR_TEXT, type ErrorCode } from '@xj/shared/protocol/errors';
@@ -149,7 +149,7 @@ export function playerStationIndustry(pack: StationPack, stationId: number, sv: 
 
 /** 玩家空间站的作业时间（秒）：NPC 口径时间（已向上取整）×（1 − 工程中心节省）×（1 − 星球加成），再向上取整（与服务器同口径） */
 export function playerStationTimeS(baseTimeS: number, ps: Pick<PlayerStationIndustry, 'timeReduction' | 'planetBonus'>): number {
-  return Math.max(1, Math.ceil(baseTimeS * (1 - ps.timeReduction) * (1 - ps.planetBonus) - 1e-6));
+  return engineeredTimeS(baseTimeS, ps.timeReduction, ps.planetBonus);
 }
 
 /** 玩家空间站的设施费 = 产品价值 × 业主费 + 产品价值 × 0.5%（各自四舍五入到整币，与服务器同口径） */
@@ -189,8 +189,8 @@ export function blueprintOptions(
   map: StarMap,
   blueprints: readonly BlueprintView[],
   where: { systemId: number | null; dockedStationId: number | null },
-  /** 已知的玩家空间站（本军团的、正停靠的；星图里没有它们） */
-  playerStations: readonly PlayerStationIndustry[] = [],
+  /** 已知的玩家空间站，星图不包含这些站点。 */
+  playerStations: readonly Pick<PlayerStationIndustry, 'stationId' | 'name' | 'systemId' | 'engineering'>[] = [],
 ): BlueprintOption[] {
   const maxJumps = remoteJumps(pack.economy, M0_SKILL_LEVEL);
   const jumpCache = new Map<number, number | null>();

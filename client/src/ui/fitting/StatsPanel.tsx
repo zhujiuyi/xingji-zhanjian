@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
-import { useUi } from '../../state/store';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import type { ShipType } from '@xj/shared/config/types';
-import { BASE_RESISTS, type Layer } from '@xj/shared/formulas/combat';
+import type { Layer } from '@xj/shared/formulas/combat';
 import { validateFitting, type FittedSlots } from '@xj/shared/formulas/fitting';
+import type { ShipSkillContext } from '@xj/shared/formulas/skills';
 import { statsOf } from './fittingLogic';
 
 const pack = loadConfigPack();
@@ -50,10 +50,9 @@ const Row = (p: { k: string; v: ReactNode; hint?: string }) => (
  * 属性面板（中栏）：CPU、能源占用条（超出变红）；三层血量与抗性；速度、对准时间、锁定距离和时间；DPS、EHP；能量是否可持续及能撑多久。
  * 数值全部来自 shared 的 validateFitting / fittingStats（与服务端同一份代码）。
  */
-export function StatsPanel(p: { ship: ShipType; slots: FittedSlots }) {
-  const check = validateFitting(p.ship, p.slots, pack);
-  const levels = useUi((s) => s.skillLevels);
-  const st = statsOf(p.ship, p.slots, pack, Object.keys(levels).length ? levels : undefined);
+export function StatsPanel(p: { ship: ShipType; slots: FittedSlots; skills?: ShipSkillContext }) {
+  const check = validateFitting(p.ship, p.slots, pack, p.skills);
+  const st = statsOf(p.ship, p.slots, pack, p.skills);
   const a = st.attrs;
   return (
     <div className="fit-stats">
@@ -82,7 +81,7 @@ export function StatsPanel(p: { ship: ShipType; slots: FittedSlots }) {
               </td>
               {DMG.map(([k]) => (
                 <td key={k} className="mono" style={{ textAlign: 'right', color: 'var(--text2)' }}>
-                  {Math.round(BASE_RESISTS[l.key][k] * 100)}%
+                  {Math.round(st.resists[l.key][k] * 100)}%
                 </td>
               ))}
             </tr>

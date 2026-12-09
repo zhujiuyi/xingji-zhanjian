@@ -1,7 +1,6 @@
 import type { ConfigPack } from '@xj/shared/config/types';
 import type { Delegation, DelegationStructureRulesPayload } from '@xj/shared/military/types';
-import type { EntitySnapshot } from '@xj/shared/protocol/messages';
-import type { TurretRules } from '@xj/shared/structure/types';
+import type { DelegatedStructureList, TurretRules } from '@xj/shared/structure/types';
 
 /**
  * 托管授权“建筑操作”（M5 任务 13；《宇宙结构与社交设计》11.3）的纯逻辑：
@@ -33,19 +32,6 @@ export function structureRulesPayload(structureId: number, c: RuleChoices): Dele
   return Number.isSafeInteger(structureId) && structureId > 0 && patch ? { structureId, turretRules: patch } : null;
 }
 
-export interface VisibleTurret {
-  structureId: number;
-  name: string;
-  ticker: string;
-}
-
-/** 当前星系里看得到的、带炮台的玩家建筑（从太空实体快照取；不是本军团的也列出，服务器核对权限） */
-export function visibleTurrets(snaps: Iterable<Pick<EntitySnapshot, 'name' | 'typeKey' | 'structure'>>, pack: Pick<ConfigPack, 'structureTypes' | 'names'>): VisibleTurret[] {
-  const out: VisibleTurret[] = [];
-  for (const s of snaps) {
-    const st = s.structure;
-    if (!st || !pack.structureTypes[st.typeKey]?.turret) continue;
-    out.push({ structureId: st.structureId, name: s.name || pack.names[st.typeKey] || st.typeKey, ticker: st.ownerTicker });
-  }
-  return out.sort((a, b) => a.structureId - b.structureId);
+export function delegatedTurrets(list: DelegatedStructureList, pack: Pick<ConfigPack, 'structureTypes'>) {
+  return list.structures.filter((s) => pack.structureTypes[s.typeKey]?.turret);
 }

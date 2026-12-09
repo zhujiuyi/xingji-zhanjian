@@ -139,6 +139,7 @@ export function App() {
     const m = await api.me();
     if (!m) return useUi.getState().set({ phase: 'login' });
     if (!m.character) return useUi.getState().set({ phase: 'character' });
+    useUi.getState().set({ originFaction: m.character.faction });
     try {
       await startGame();
     } catch (e) {

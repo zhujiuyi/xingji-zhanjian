@@ -2,8 +2,9 @@ import type { PriceIndexQueryRequest, ProcurementQueryRequest } from '@xj/shared
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { GameServer, Reply } from '../game';
 import { marketOf } from '../market/index';
+import { countActiveAgentTasks } from '../missions/repo';
 import { npcArmyOf } from '../npcArmy/index';
-import { contractsIn } from './depotRepo';
+import { contractReservations, contractsIn } from './depotRepo';
 import { NpcEconomyService } from './economyService';
 
 export { NpcEconomyService, SHORTAGE_PRICE_K, type DepotOwnerKey } from './economyService';
@@ -41,26 +42,35 @@ export function register(game: GameServer): void {
   );
   game.registerHandler(
     MsgType.ProcurementQuery,
-    async (_ss, p) => {
+    async (ss, p) => {
       const x = (p ?? {}) as ProcurementQueryRequest;
-      const rows = await contractsIn(game.db, x.regionId);
+      const now = game.now();
+      const rows = (await contractsIn(game.db, x.regionId)).filter((r) => r.expires_at > now);
+      const reservations = await contractReservations(game.db, ss.characterId, rows.map((r) => r.id));
+      const slots = game.pack.missionConstants.maxAgentMissions - (await countActiveAgentTasks(game.db, ss.characterId, now));
       return ok({
-        contracts: rows.map((r) => ({
-          id: r.id,
-          owner: r.owner,
-          regionId: r.region_id,
-          stationId: r.station_id,
-          category: r.category,
-          typeKeys: Object.entries(game.pack.npcEconomy.items)
-            .filter(([, m]) => m.category === r.category)
-            .map(([k]) => k),
-          shareQty: r.share_qty,
-          unitPrice: r.unit_price,
-          sharesTotal: r.shares_total,
-          sharesLeft: r.shares_left,
-          tier: r.tier,
-          expiresAt: r.expires_at,
-        })),
+        contracts: rows.map((r) => {
+          const reservation = reservations.get(r.id);
+          const mine = Number(reservation?.mine ?? false);
+          return {
+            id: r.id,
+            owner: r.owner,
+            regionId: r.region_id,
+            stationId: r.station_id,
+            category: r.category,
+            typeKeys: Object.entries(game.pack.npcEconomy.items)
+              .filter(([, m]) => m.category === r.category)
+              .map(([k]) => k),
+            shareQty: r.share_qty,
+            unitPrice: r.unit_price,
+            sharesTotal: r.shares_total,
+            sharesLeft: r.shares_left,
+            deliverableShares: Math.max(0, Math.min(r.shares_left - (reservation?.reserved ?? 0) + mine, slots + mine)),
+            reservedByMe: reservation?.mine ?? false,
+            tier: r.tier,
+            expiresAt: r.expires_at,
+          };
+        }),
       });
     },
     { readOnly: true },

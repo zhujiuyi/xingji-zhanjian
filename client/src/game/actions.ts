@@ -58,6 +58,9 @@ export function showError(r: Reply): void {
   if (r.code === 'INVALID_INPUT' && p.reason === 'size') text = '模块尺寸不适合这艘船';
   if (r.code === 'INVALID_INPUT' && p.reason === 'slotType') text = '槽位类型不对';
   if (r.code === 'INVALID_INPUT' && p.reason === 'limitGroup') text = '推进器只能装 1 个';
+  if (r.code === 'INVALID_INPUT' && p.reason === 'agentLimit') text = `代理人任务名额不足，同时最多 ${p.max} 份`;
+  if (r.code === 'INVALID_INPUT' && p.reason === 'contractReserved') text = '剩余采购份额已被预留';
+  if (r.code === 'INVALID_INPUT' && p.reason === 'contractClosed') text = '采购合同已结束';
   if (r.code === 'INVALID_INPUT' && p.field === 'destination') text = '目的地不可达';
   useUi.getState().toast(text);
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { dist, len } from '@xj/shared/math/vec3';
@@ -488,6 +488,20 @@ const isDockableStructure = (typeKey: string): boolean => {
 /** 右键菜单（3.7）：列出对对象可执行的操作。 */
 export function ContextMenu() {
   const m = useUi((s) => s.contextMenu);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = menuRef.current;
+    if (!m || !el) return;
+    const place = () => {
+      el.style.left = `${Math.max(0, Math.min(m.x, window.innerWidth - el.offsetWidth))}px`;
+      el.style.top = `${Math.max(0, Math.min(m.y, window.innerHeight - el.offsetHeight))}px`;
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(el);
+    window.addEventListener('resize', place);
+    return () => { observer.disconnect(); window.removeEventListener('resize', place); };
+  }, [m]);
   if (!m) return null;
   const close = () => useUi.getState().set({ contextMenu: null });
   const e = m.entityId != null ? world.entities.get(m.entityId) : undefined;
@@ -504,7 +518,7 @@ export function ContextMenu() {
     </div>
   );
   return (
-    <div className="ctxmenu" style={{ left: m.x, top: m.y }} onPointerDown={(ev) => ev.stopPropagation()}>
+    <div ref={menuRef} className="ctxmenu" style={{ maxHeight: '100vh', overflowY: 'auto', boxSizing: 'border-box' }} onPointerDown={(ev) => ev.stopPropagation()}>
       {e?.snap.kind === 'asteroid' ? (
         <AsteroidMenu id={e.snap.id} name={e.snap.name} close={close} />
       ) : e?.snap.kind === 'structure' ? (

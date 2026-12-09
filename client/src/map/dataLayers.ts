@@ -20,7 +20,7 @@ export const VALUE_LAYER_TITLE: Record<ValueLayer, string> = {
   kills: '近 1 小时击毁（外圈越红越多）',
   resources: '资源分布（小行星带数）',
   price: '商品价格（物价指数，基期 100）',
-  war: '战争前线',
+  war: '战争前线（势力交界，或军团近 1 小时有交战记录的星系）',
 };
 
 /** 无数据 / 0 时的外圈颜色 */
@@ -88,17 +88,17 @@ export function priceValues(map: Pick<StarMap, 'systems'>, byRegion: Map<number,
 
 /**
  * 战争前线：每场进行中（active）的战争，双方各自控制的星系里，经星门与对方控制星系相邻的星系算前线；
- * 值 = 该星系涉及的战争场数。控制者键与战争方键相同（势力键 / 玩家势力键；军团战没有领土，不计）。
+ * 军团战以前一小时内双方交战的星系为前线。每个星系按战争去重。
  */
 export function warFrontValues(
   graph: Map<number, number[]>,
-  wars: Pick<WarView, 'a' | 'b' | 'status'>[],
+  wars: Pick<WarView, 'a' | 'b' | 'status' | 'combatSystemIds'>[],
   control: Map<number, { controller: string | null }>,
 ): Map<number, number> {
   const m = new Map<number, number>();
   for (const w of wars) {
     if (w.status !== 'active') continue;
-    const front = new Set<number>();
+    const front = new Set<number>(w.combatSystemIds);
     for (const [sysId, c] of control) {
       const me = c.controller;
       if (me !== w.a && me !== w.b) continue;

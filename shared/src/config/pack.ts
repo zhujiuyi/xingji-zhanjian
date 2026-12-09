@@ -1,4 +1,4 @@
-import type { ConfigPack, ItemCategory, ItemType } from './types';
+import { FACTION_NAME, type ConfigPack, type FactionKey, type ItemCategory, type ItemType, type ModuleType } from './types';
 import packJson from '../../generated/configPack.json';
 
 /** 配置数据包（由 `npm run build:config` 从 config/ 生成）。客户端和服务器共用同一份。 */
@@ -26,6 +26,13 @@ export const ITEM_ICON_DIR: Record<ItemCategory, string> = {
 
 /** 物品图标相对 `素材/图标/` 的路径（不含扩展名），例如 `物品/灰岩`、`舰船/掘蚁_玄穹`。 */
 export const itemIconPath = (item: Pick<ItemType, 'category' | 'icon'>): string => `${ITEM_ICON_DIR[item.category]}/${item.icon}`;
+
+/** 无人机和舰载机各科技等级共用对应类别的四套势力外观。 */
+export function factionModuleIcon(module: ModuleType, skin?: string | null): string | null {
+  if (!skin || !Object.hasOwn(FACTION_NAME, skin) || !module.icon || (module.bay !== 'drone' && module.bay !== 'hangar')) return null;
+  const prefix = module.icon.slice(0, module.icon.lastIndexOf('_') + 1);
+  return prefix && module.icon === prefix + FACTION_NAME.xuanqiong ? prefix + FACTION_NAME[skin as FactionKey] : null;
+}
 
 /** 小行星贴图名（`素材/贴图/<名>.png`）：矿种_<矿石中文名>。 */
 export const oreTextureName = (pack: Pick<ConfigPack, 'names'>, oreKey: string): string => `矿种_${pack.names[oreKey] ?? oreKey}`;

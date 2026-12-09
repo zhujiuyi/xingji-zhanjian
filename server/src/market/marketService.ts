@@ -152,18 +152,26 @@ export class MarketService {
     return { tax: baseTax, lord: lord && lord.marketSurcharge > 0 ? { corpId: lord.corpId, amount: rateOf(amount, lord.marketSurcharge) } : null };
   }
 
-  /**
-   * 挂单费：玩家空间站按配置回收（0.5%，S02，每单至少 brokerFeeMinCoins）+ 业主附加 0～3%（T 给业主军团，ref = structureFee）；
-   * 其他按经纪学全额回收。返回总额（给挂单方的提示和余额校验）和其中归业主的部分。
-   */
-  private brokerAt(stationId: number, total: number, lvBroker: number): { total: number; owner: { corpId: number; amount: number } | null } {
+  /** 初次挂单按经纪学或玩家站配置回收，改价按改价费率回收；两种操作都收玩家站业主附加费。 */
+  private orderFeeAt(stationId: number, value: number, lvBroker?: number) {
     const ps = this.playerStationRates(stationId);
-    if (ps) {
-      const recycle = Math.max(this.k.market.brokerFeeMinCoins, rateOf(total, ps.brokerFee));
-      const owner = ps.ownerCorpId != null ? rateOf(total, ps.ownerBroker) : 0;
-      return { total: recycle + owner, owner: owner > 0 ? { corpId: ps.ownerCorpId!, amount: owner } : null };
+    let recycle = relistFee(value, this.k);
+    if (lvBroker != null) {
+      recycle = ps ? Math.max(this.k.market.brokerFeeMinCoins, rateOf(value, ps.brokerFee)) : brokerFee(value, lvBroker, this.k);
     }
-    return { total: brokerFee(total, lvBroker, this.k), owner: null };
+    const owner = ps?.ownerCorpId != null ? rateOf(value, ps.ownerBroker) : 0;
+    return { total: recycle + owner, recycle, owner, ownerCorpId: ps?.ownerCorpId ?? null };
+  }
+
+  private async chargeOrderFee(q: Queryable, charId: number, order: Pick<OrderRow, 'id' | 'station_id'>, value: number, now: number, lvBroker?: number): Promise<number> {
+    const fee = this.orderFeeAt(order.station_id, value, lvBroker);
+    if ((await addBalance(q, 'character', charId, -fee.recycle, 'S02', { type: 'order', id: order.id }, now)) == null) {
+      bail('NOT_ENOUGH_MONEY', { need: fee.total });
+    }
+    if (fee.ownerCorpId != null && fee.owner > 0 && !(await payCorp(q, charId, fee.ownerCorpId, fee.owner, { type: 'structureFee', id: order.id }, now))) {
+      bail('NOT_ENOUGH_MONEY', { need: fee.total });
+    }
+    return fee.total;
   }
 
   // —— 挂单 ——
@@ -200,7 +208,8 @@ export class MarketService {
         if (!isBuy) {
           item = await this.lockSellItem(q, charId, p.itemId!, p.stationId, p.typeKey, p.quantity);
         } else {
-          const need = coinsOf(p.price, p.quantity) + this.brokerAt(p.stationId, coinsOf(p.price, p.quantity), lvBroker).total;
+          const value = coinsOf(p.price, p.quantity);
+          const need = value + this.orderFeeAt(p.stationId, value, lvBroker).total;
           if ((await balanceOf(q, 'character', charId)) < need) bail('NOT_ENOUGH_MONEY', { need });
         }
         const o = await insertOrder(q, {
@@ -235,11 +244,7 @@ export class MarketService {
         if (inc.left > 0) {
           // 剩余部分挂在簿上：挂单费按剩余总额（立即成交的部分不收），买单托管 = coinsOf(限价, 剩余)
           const rest = coinsOf(p.price, inc.left);
-          const b = this.brokerAt(p.stationId, rest, lvBroker);
-          broker = b.total;
-          const recycle = b.total - (b.owner?.amount ?? 0);
-          if ((await addBalance(q, 'character', charId, -recycle, 'S02', { type: 'order', id: o.id }, now)) == null) bail('NOT_ENOUGH_MONEY', { need: broker });
-          if (b.owner && !(await payCorp(q, charId, b.owner.corpId, b.owner.amount, { type: 'structureFee', id: o.id }, now))) bail('NOT_ENOUGH_MONEY', { need: broker });
+          broker = await this.chargeOrderFee(q, charId, o, rest, now, lvBroker);
           if (isBuy) {
             if (!(await moveMoney(q, { ownerType: 'character', ownerId: charId }, { ownerType: 'order', ownerId: o.id }, rest, { type: 'order', id: o.id }, now)))
               bail('NOT_ENOUGH_MONEY', { need: rest });
@@ -335,8 +340,7 @@ export class MarketService {
         const esc = { ownerType: 'order' as const, ownerId: o!.id };
         // 买单：先把托管全部退回，按新价重新撮合（从角色钱包付），剩余再按新价托管
         if (o!.is_buy) await moveMoney(q, esc, me, await balanceOf(q, 'order', o!.id), ref, now);
-        const fee = relistFee(coinsOf(price, o!.qty_left), this.k);
-        if ((await addBalance(q, 'character', charId, -fee, 'S02', ref, now)) == null) bail('NOT_ENOUGH_MONEY', { need: fee });
+        const fee = await this.chargeOrderFee(q, charId, o!, coinsOf(price, o!.qty_left), now);
         await setOrderPrice(q, o!.id, price, now);
         const inc: Incoming = {
           orderId: o!.id,
@@ -428,7 +432,12 @@ export class MarketService {
 
   async mine(charId: number): Promise<OrderView[]> {
     const from = await this.currentSystem(this.game.db, charId);
-    return (await openOrdersOf(this.game.db, charId)).map((r) => this.view(r, charId, from));
+    return (await openOrdersOf(this.game.db, charId)).map((r) => {
+      const view = this.view(r, charId, from);
+      const station = this.playerStationRates(r.station_id);
+      if (station?.ownerCorpId != null) view.relistSurchargeRate = station.ownerBroker;
+      return view;
+    });
   }
 
   view(r: OrderRow, charId: number, fromSystem: number | null): OrderView {

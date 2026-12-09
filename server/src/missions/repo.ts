@@ -168,8 +168,20 @@ export async function openTaskOfAgent(q: Queryable, charId: number, agentId: num
   return r ? normTask(r) : null;
 }
 
-export async function countActiveAgentTasks(q: Queryable, charId: number): Promise<number> {
-  const [r] = await q.query<{ n: number }>(`select count(*)::int as n from task_instance where character_id = $1 and status = 'active' and source = 'agent'`, [charId]);
+/** 代理人与采购合同共用角色的任务名额，新增名额前先锁角色。 */
+export async function lockAgentTaskSlots(q: Queryable, charId: number): Promise<void> {
+  await q.query(`select id from character where id = $1 for no key update`, [charId]);
+}
+
+export async function countActiveAgentTasks(q: Queryable, charId: number, now: number, exceptProcurementEntryId?: number): Promise<number> {
+  const [r] = await q.query<{ n: number }>(`
+    select (
+      (select count(*) from task_instance where character_id = $1 and status = 'active' and source = 'agent') +
+      (select count(*) from task_board_participant p
+       join task_board_entry e on e.id = p.entry_id join procurement_contract c on c.id = e.procurement_id
+       where p.character_id = $1 and c.status = 'open' and c.expires_at > $2
+         and ($3::bigint is null or e.id <> $3))
+    )::int as n`, [charId, now, exceptProcurementEntryId ?? null]);
   return Number(r.n);
 }
 

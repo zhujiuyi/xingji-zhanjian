@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { loadConfigPack } from '@xj/shared/config/pack';
+import { factionModuleIcon, loadConfigPack } from '@xj/shared/config/pack';
 import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
 import { iconUrl } from '../../scene/assets';
+import { useUi } from '../../state/store';
 import { CATEGORY_NAME, itemInfoSections, SHIP_CLASS_NAME } from './itemInfo';
 import './inventory.css';
 
@@ -9,7 +10,11 @@ const pack = loadConfigPack();
 
 /** 物品图标键：模块用 `装备/<key>`（tools/importAssets 导入），舰船用模型名（有外观时按外观）。 */
 export function iconKeyOf(typeKey: string, skin?: string | null): string | null {
-  if (pack.modules[typeKey]) return `装备/${typeKey}`;
+  const module = pack.modules[typeKey];
+  if (module) {
+    const variant = factionModuleIcon(module, skin);
+    return variant ? `装备外观/${variant}` : `装备/${typeKey}`;
+  }
   const s = pack.ships[typeKey];
   if (s) return (skin && s.skins?.[skin as FactionKey]) || s.model;
   // 矿石、矿物、材料、蓝图、货箱（M2）：manifest 键为 物品/<key>
@@ -20,8 +25,9 @@ export function iconKeyOf(typeKey: string, skin?: string | null): string | null 
 /** 物品图标；没有图片时显示名称首字。 */
 export function ItemIcon(props: { typeKey: string; skin?: string | null; size?: number }) {
   const size = props.size ?? 40;
-  const key = iconKeyOf(props.typeKey, props.skin);
-  const url = key ? iconUrl(key) : null;
+  const origin = useUi((s) => s.originFaction);
+  const key = iconKeyOf(props.typeKey, props.skin ?? (pack.modules[props.typeKey] ? origin : null));
+  const url = (key && iconUrl(key)) || (pack.modules[props.typeKey] && iconUrl(`装备/${props.typeKey}`));
   const name = pack.names[props.typeKey] ?? props.typeKey;
   if (url) return <img className="inv-icon" src={url} width={size} height={size} alt={name} draggable={false} />;
   return (

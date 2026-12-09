@@ -1,6 +1,6 @@
 import { hullCombatOf, npcPackPriceOf, recruitFeeOf, recruitTimeSOf, strengthOf } from '@xj/shared/formulas/military';
 import { structureIdOfStation } from '@xj/shared/formulas/structure';
-import type { ShipyardJobView, ShipyardRecruitRequest } from '@xj/shared/military/types';
+import type { ShipyardJobView, ShipyardQueryResult, ShipyardRecruitRequest } from '@xj/shared/military/types';
 import { playerFactionKey } from '@xj/shared/nation/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { AssetError, bail } from '../asset/assetService';
@@ -61,6 +61,18 @@ export class ShipyardService {
     const role = await factionRoleOf(this.game, this.game.db, charId);
     if (!role) return [];
     return (await pendingJobsOf(this.game.db, role.factionId)).map((j) => this.jobView(j));
+  }
+
+  /** 可选的本势力停靠舰队。直属和本军团配额的候选分别返回。 */
+  async fleetOptions(charId: number): Promise<ShipyardQueryResult['fleets']> {
+    const q = this.game.db;
+    const role = await factionRoleOf(this.game, q, charId);
+    if (!role || !canRecruit(role)) return [];
+    const quotaCorp = role.corpPerms.has('fleet.build') ? role.corpId : null;
+    return (await fleetsOfOwner(q, 'playerFaction', -role.factionId)).flatMap((f) => {
+      if (f.station_id == null || (f.quota_corp_id != null && f.quota_corp_id !== quotaCorp)) return [];
+      return [{ id: f.id, name: f.name, stationId: f.station_id, quota: f.quota_corp_id != null }];
+    });
   }
 
   /** 招募站校验：运行中、有船坞功能、业主军团属于该势力、所在星球归该势力控制。返回所在星系。 */

@@ -1,7 +1,7 @@
 import type { SiteWaveEntry } from '@xj/shared/config/types';
 import type { Vec3 } from '@xj/shared/math/vec3';
 import type { AiHooks } from './hooks';
-import type { StarSystem } from './starSystem';
+import type { KillRecord, StarSystem } from './starSystem';
 
 /** 异常空间：清完一波 5 s 后刷下一波；全部清完 10 分钟后同一信标重新刷新（M0 规则）。 */
 export const WAVE_DELAY = 5;
@@ -24,6 +24,7 @@ interface SiteRuntime {
   /** 歼灭目标：第一波的第一个中队；被消灭时报告一次 */
   targetSquadronId?: number | null;
   targetReported?: boolean;
+  boss?: { shipId: number | null; onDefeated: (kill: KillRecord) => void };
 }
 
 /** 任务地点的选项 */
@@ -36,6 +37,8 @@ export interface MissionSiteOptions {
   startWave?: number;
   /** 第一波第一个中队是歼灭目标 */
   withTarget?: boolean;
+  /** 探索战斗点的单舰首领在守卫全部清完后出现。 */
+  boss?: { npc: string; onDefeated: (kill: KillRecord) => void };
 }
 
 export class SiteManager implements AiHooks {
@@ -59,9 +62,10 @@ export class SiteManager implements AiHooks {
       nextWaveAt: sys.time,
       bountyTotal: 0,
       clearedAt: null,
-      waves: o.waves,
+      waves: o.boss ? [...o.waves, [{ npc: o.boss.npc, count: 1 }]] : o.waves,
       once: true,
       targetSquadronId: o.withTarget ? null : undefined,
+      boss: o.boss ? { shipId: null, onDefeated: o.boss.onDefeated } : undefined,
     });
     return { siteId: id, beaconId: beacon.id };
   }
@@ -97,6 +101,14 @@ export class SiteManager implements AiHooks {
   afterCombat(sys: StarSystem): void {
     for (const site of [...this.sites.values()]) {
       const waves = site.waves ?? sys.pack.sites[site.templateKey].waves;
+      const boss = site.boss;
+      if (boss?.shipId != null) {
+        const kill = sys.kills.find((record) => record.shipId === boss.shipId);
+        if (kill) {
+          boss.shipId = null;
+          boss.onDefeated(kill);
+        }
+      }
       // 歼灭目标被消灭（任务地点）
       if (site.targetSquadronId != null && !site.targetReported && !sys.ai.squadrons.has(site.targetSquadronId)) {
         site.targetReported = true;
@@ -133,13 +145,15 @@ export class SiteManager implements AiHooks {
   }
 
   private spawnWave(sys: StarSystem, site: SiteRuntime): void {
-    const wave = (site.waves ?? sys.pack.sites[site.templateKey].waves)[site.wave];
+    const waves = site.waves ?? sys.pack.sites[site.templateKey].waves;
+    const wave = waves[site.wave];
+    const finalBoss = site.wave === waves.length - 1 ? site.boss : undefined;
     site.squadronIds = [];
     wave.forEach((entry, i) => {
       const npc = sys.pack.npcs[entry.npc];
       const a = (i / wave.length) * Math.PI * 2;
       const sq = sys.ai.createSquadron(sys, {
-        name: sys.pack.names[entry.npc] ?? entry.npc,
+        name: `${finalBoss ? '首领 · ' : ''}${sys.pack.names[entry.npc] ?? entry.npc}`,
         owner: null,
         side: 'unflagged',
         fitting: npc.fitting,
@@ -151,6 +165,14 @@ export class SiteManager implements AiHooks {
         crewGrade: npc.crewGrade,
       });
       site.squadronIds.push(sq.id);
+      if (finalBoss) {
+        const ship = sys.ship(sq.shipIds[0]);
+        if (ship) {
+          ship.explorationBoss = true;
+          ship.name = sq.name;
+          finalBoss.shipId = ship.id;
+        }
+      }
       if (site.targetSquadronId === null && i === 0) site.targetSquadronId = sq.id;
       site.bountyTotal += npc.bounty * entry.count;
     });

@@ -47,10 +47,6 @@ export function ExplorationWindow() {
   const [band, setBand] = useState<'wide' | SignalBand>('wide');
   const [target, setTarget] = useState<number | null>(null);
   const [game, setGame] = useState<MinigameState | null>(null);
-  const scan = async () => {
-    const r = await act.req(MsgType.ScanSystem, {});
-    if (r.ok) setV((cur) => ({ systemId: cur?.systemId ?? 0, probes: cur?.probes ?? [], sites: cur?.sites, signals: (r.payload as { signals: SignalView[] }).signals }));
-  };
   const launch = async () => {
     const sig = v?.signals.find((s) => s.id === target);
     const center = sig?.estimate && 'center' in sig.estimate ? sig.estimate.center : sig?.estimate?.shape === 'points' ? sig.estimate.points[0] : (shipPos ?? { x: 0, y: 0, z: 0 });
@@ -60,10 +56,6 @@ export function ExplorationWindow() {
       setV((cur) => (cur ? { ...cur, probes: r.payload as ProbeView[] } : cur));
     }
   };
-  const probeScan = async () => {
-    const r = await act.req(MsgType.ScanProbes, { band });
-    if (r.ok) setV(r.payload as SignalsView);
-  };
   const start = async (siteId: number, containerId: number) => {
     const r = await act.req(MsgType.MinigameStart, { siteId, containerId });
     if (r.ok) setGame(r.payload as MinigameState);
@@ -72,7 +64,7 @@ export function ExplorationWindow() {
     <Window id="exploration-m4" title="探索" def={{ x: 240, y: 100, w: 520, h: 600 }} extra={<button onClick={() => toggleWindowKey('exploration')}>×</button>}>
       <div className="ex">
         <div className="row">
-          <button className="primary" onClick={() => void scan()}>
+          <button className="primary" onClick={() => void act.req(MsgType.ScanSystem, {})}>
             全向扫描
           </button>
           <span className="dim">列出本星系信号（不给坐标）</span>
@@ -101,7 +93,7 @@ export function ExplorationWindow() {
           <button onClick={() => void launch()} title="以选中信号的估计位置为中心投放（没选中时以本舰为中心）">
             投放探针
           </button>
-          <button onClick={() => void probeScan()}>探针扫描</button>
+          <button onClick={() => void act.req(MsgType.ScanProbes, { band })}>探针扫描</button>
           <button
             onClick={async () => {
               if ((await act.req(MsgType.ProbeRecall, {})).ok) setV((cur) => (cur ? { ...cur, probes: [] } : cur));
@@ -163,7 +155,7 @@ function Minigame({ state, onChange }: { state: MinigameState; onChange: (s: Min
         {done ? (
           <>
             <b>{{ success: '成功：容器已打开', failed: '失败', quit: '已收手', playing: '' }[state.status]}</b>
-            {state.loot && state.loot.length > 0 && <span className="dim">获得：{state.loot.map((l) => `${l.typeKey} × ${l.quantity}`).join('、')}</span>}
+            {state.loot && state.loot.length > 0 && <span className="dim">获得：{state.loot.map((l) => `${pack.names[l.typeKey] ?? l.typeKey}${l.runs ? `（拷贝，每份 ${l.runs} 次）` : ''} × ${l.quantity}`).join('、')}</span>}
             <button onClick={() => onChange(null)}>关闭</button>
           </>
         ) : (

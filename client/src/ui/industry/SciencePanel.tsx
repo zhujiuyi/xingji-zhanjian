@@ -2,15 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import type { LocationRef } from '@xj/shared/asset/types';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import type { IndustryListView, JobView } from '@xj/shared/econ/types';
+import type { ScienceActivity } from '@xj/shared/formulas/science';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import { conn } from '../../game/actions';
 import { useUi } from '../../state/store';
 import { useContainer } from '../inventory/ItemActions';
 import { ItemIcon } from '../inventory/widgets';
-import { blueprintOptions, clampRuns, fmtDuration, isPlayerStationId, observeServerTime, stockOf } from './industryState';
-import { usePlayerStations } from './NewJobPanel';
-import { decryptorsInStock, SCIENCE_NAME, scienceErrorText, scienceOptions, sciencePayload, sciencePreview, type ScienceActivity } from './scienceState';
+import { blueprintOptions, clampRuns, fmtDuration, observeServerTime, stockOf } from './industryState';
+import { decryptorsInStock, SCIENCE_NAME, scienceErrorText, scienceOptions, sciencePayload, sciencePreview } from './scienceState';
 
 const pack = loadConfigPack();
 const map = loadStarMap();
@@ -35,12 +35,9 @@ export function SciencePanel(props: { mode: 'research' | 'invention'; data: Indu
   const [decryptor, setDecryptor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const needPs = (dockedStationId != null && isPlayerStationId(dockedStationId)) || !!props.data?.blueprints.some((b) => isPlayerStationId(b.stationId));
-  const pickedStation = props.data?.blueprints.find((b) => b.itemId === pickedId)?.stationId ?? dockedStationId;
-  const playerStations = usePlayerStations(needPs, dockedStationId, systemId, pickedStation);
   const options = useMemo(
-    () => scienceOptions(pack, blueprintOptions(pack, map, props.data?.blueprints ?? [], { systemId, dockedStationId }, playerStations), act),
-    [props.data, systemId, dockedStationId, playerStations, act],
+    () => scienceOptions(pack, blueprintOptions(pack, map, props.data?.blueprints ?? [], { systemId, dockedStationId }, props.data?.scienceStations), act),
+    [props.data, systemId, dockedStationId, act],
   );
   const opt = options.find((o) => o.bp.itemId === pickedId) ?? options.find((o) => !o.disabled) ?? null;
 
@@ -50,7 +47,7 @@ export function SciencePanel(props: { mode: 'research' | 'invention'; data: Indu
   );
   const hangar = useContainer(hangarLoc);
   const stock = hangarLoc && hangar?.view ? stockOf(hangar.view.items) : null;
-  const ps = opt ? (playerStations.find((x) => x.stationId === opt.bp.stationId) ?? null) : null;
+  const ps = opt ? (props.data?.scienceStations?.find((x) => x.stationId === opt.bp.stationId) ?? null) : null;
   const runs = Number(runsText) || 1;
   const preview = opt ? sciencePreview(pack, opt, act, runs, levels, stock, wallet, act === 'invention' ? decryptor : null, ps) : null;
 
@@ -195,7 +192,7 @@ export function SciencePanel(props: { mode: 'research' | 'invention'; data: Indu
             </table>
           )}
           {act === 'invention' && stock == null && <div className="ind-note">{hangarLoc ? '读取本站机库中…' : '拷贝不在当前停靠的空间站，看不到那里的库存；开工时由服务器核对材料。'}</div>}
-          {ps && <div className="ind-note">玩家空间站工程中心：时间 −{pct(ps.timeReduction)}；星球科研开发加成以服务器为准。</div>}
+          {ps && <div className="ind-note">工程中心耗时 −{pct(ps.timeReduction)}，星球科研耗时 −{pct(ps.researchTime)}{act === 'invention' && `，发明成功率 +${Math.round(ps.inventionChance * 1000) / 10} 个百分点`}。</div>}
           <div className="ind-note">技能按本人当前等级：研究学 {levels.research ?? 0} 级{act === 'invention' ? `、发明学 ${levels.invention ?? 0} 级` : ''}。作业期间蓝图锁定。</div>
           <div className="ind-sum">
             <span>耗时</span>

@@ -717,6 +717,7 @@ export class FiefService {
       const ctx = await this.corpCtx(q, charId, true);
       if (!ctx) bail('INVALID_INPUT', { reason: 'noCorp' });
       if (!ctx!.leader) bail('NO_PERMISSION', { permission: 'leader' });
+      if (ctx!.corp.disband_at != null) bail('INVALID_INPUT', { reason: 'corpDisbanding' });
       if (!Number.isSafeInteger(fiefId)) bail('INVALID_INPUT', { field: 'fiefId' });
       const f = await R.fiefById(q, fiefId, true);
       if (!f || f.holder_type !== 'corp' || f.holder_id !== ctx!.corp.id) bail('INVALID_INPUT', { field: 'fiefId', reason: 'notHeld' });

@@ -247,6 +247,7 @@ function Org({ v, reload }: { v: NationView; reload: () => void }) {
   const [post, setPost] = useState<{ charId: string; post: NationPost; limit: string }>({ charId: '', post: 'military', limit: '' });
   const [names, setNames] = useState(n.rankNames.join(' '));
   const [prices, setPrices] = useState({ quota: String(v.prices?.quotaPerWeek ?? ''), loan: String(v.prices?.loanPerDay ?? '') });
+  const [deliveryPercent, setDeliveryPercent] = useState(String(Number(((v.prices?.materialDeliveryPayRatio ?? 0) * 100).toFixed(2))));
   const loadM = () => void act.conn.request(MsgType.NationMembership, { action: 'list' }).then((r) => r.ok && setM(r.payload as NationMembershipView));
   useEffect(loadM, [v]);
   const action = async (p: object) => {
@@ -325,6 +326,13 @@ function Org({ v, reload }: { v: NationView; reload: () => void }) {
             兵力配额 <input className="num" value={prices.quota} onChange={(e) => setPrices({ ...prices, quota: e.target.value })} /> 点 / 兵力点 / 周（{pack.nation.quota.pricePerWeek.min}～{pack.nation.quota.pricePerWeek.max}）· 借用舰队{' '}
             <input className="num" value={prices.loan} onChange={(e) => setPrices({ ...prices, loan: e.target.value })} /> 点 / 兵力点 / 天（{pack.nation.loan.pricePerDay.min}～{pack.nation.loan.pricePerDay.max}）
             <button onClick={() => void action({ action: 'prices', quotaPerWeek: Number(prices.quota), loanPerDay: Number(prices.loan) })}>保存</button>
+          </div>
+          <div className="row">
+            <label>
+              物资交付额外付款（参考价）{' '}
+              <input className="num" type="number" min={0} max={100} step="any" value={deliveryPercent} onChange={(e) => setDeliveryPercent(e.target.value)} />%
+            </label>
+            <button disabled={!deliveryPercent || Number(deliveryPercent) < 0 || Number(deliveryPercent) > 100} onClick={() => void action({ action: 'prices', materialDeliveryPayRatio: Number(deliveryPercent) / 100 })}>保存</button>
           </div>
         </>
       )}
@@ -437,6 +445,7 @@ function Treasury({ v }: { v: NationView }) {
                 <tr key={l.id}>
                   <td>{new Date(l.at).toLocaleString('zh-CN')}</td>
                   <td>{l.charName ?? '系统'}</td>
+                  <td>{l.kind === 'materialDelivery' ? '物资交付额外付款' : l.kind === 'taskReward' ? '势力任务奖励' : ''}</td>
                   <td className="mono">{l.amount > 0 ? `+${fmt(l.amount)}` : fmt(l.amount)}</td>
                 </tr>
               ))}

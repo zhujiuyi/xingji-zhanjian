@@ -35,7 +35,6 @@ export function SlotMap(p: {
               <span className="mono">
                 {used} / {ship.slots[kind]}
               </span>
-              {kind === 'rig' && list.length > 0 && <span className="dim">（M1 暂无改装件）</span>}
             </div>
             {list.length === 0 ? (
               <div className="dim" style={{ padding: '2px 4px' }}>

@@ -1,4 +1,5 @@
 import type { Fail } from '@xj/shared/protocol/errors';
+import type { StructureQueryRequest } from '@xj/shared/structure/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { GameServer, Reply } from '../game';
 import { registerPlayerStations } from '../universe/playerStations';
@@ -29,7 +30,11 @@ export function register(game: GameServer): void {
   mods.set(game, s);
   attachHost(game, s);
 
-  game.registerHandler(MsgType.StructureQuery, async (ss, p) => reply(await s.query(ss.characterId, p as never)), { readOnly: true });
+  game.registerHandler(MsgType.StructureQuery, async (ss, p) => {
+    const req = (p ?? {}) as StructureQueryRequest;
+    if (req.grantorId != null) return reply(await s.delegatedList(ss.characterId, req.grantorId, req.structureId));
+    return reply(await s.query(ss.characterId, req));
+  }, { readOnly: true });
   game.registerHandler(MsgType.StructureSlotsQuery, async (ss, p) => reply(await s.slots(ss.characterId, Number((p as { planetId?: number })?.planetId))), { readOnly: true });
   game.registerHandler(MsgType.StructureDeploy, async (ss, p) => reply(await s.deploy(ss.characterId, p as never)));
   game.registerHandler(MsgType.StructureManage, async (ss, p) => reply(await s.manage(ss.characterId, p as never)));

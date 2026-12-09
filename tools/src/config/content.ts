@@ -276,8 +276,12 @@ class Checker {
   loot(key: string, v: unknown, items: Record<string, ItemType>): LootEntry[] {
     if (!Array.isArray(v) || v.length === 0) this.fail(key, '掉落表不能为空');
     v.forEach((e, i) => {
-      const r = this.keys(`${key}[${i}]`, e, ['typeKey', 'weight', 'quantity']);
-      this.item(`${key}[${i}].typeKey`, r.typeKey, items);
+      const r = this.keys(`${key}[${i}]`, e, ['typeKey', 'weight', 'quantity'], ['runs']);
+      const item = this.item(`${key}[${i}].typeKey`, r.typeKey, items);
+      if (r.runs !== undefined) {
+        this.int(`${key}[${i}].runs`, r.runs, 1, 100);
+        if (item.category !== 'blueprint') this.fail(`${key}[${i}].runs`, '只有蓝图能写拷贝次数');
+      }
       this.num(`${key}[${i}].weight`, r.weight, 0.0001, 1e6);
       this.range(`${key}[${i}].quantity`, r.quantity, 1, 1e6, { int: true });
     });

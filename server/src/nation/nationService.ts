@@ -400,6 +400,7 @@ export class NationService {
       prices: {
         quotaPerWeek: settings.quotaPerWeek ?? this.cfg.quota.pricePerWeek.default,
         loanPerDay: settings.loanPerDay ?? this.cfg.loan.pricePerDay.default,
+        materialDeliveryPayRatio: settings.materialDeliveryPayRatio ?? 0,
       },
       superShipyard: f.super_shipyard_state ? { state: f.super_shipyard_state, endsAt: f.super_shipyard_ends_at } : null,
       abdicate: showAbdicate ? { toCharId: f.abdicate_to!, toName: names.get(f.abdicate_to!) ?? '', expiresAt: f.abdicate_expires_at! } : null,

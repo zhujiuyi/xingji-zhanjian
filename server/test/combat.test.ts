@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { lockTime } from '@xj/shared/formulas/combat';
-import { makeSystem, offset, run, spawnNpc, spawnPlayer } from './helpers';
+import { effectiveHp, lockTime } from '@xj/shared/formulas/combat';
+import { hullCombatOf } from '@xj/shared/formulas/military';
+import { lifengLayout } from '@xj/shared/world/systemLayout';
+import { panelDps } from '../src/ai/targetScore';
+import { StarSystem } from '../src/space/starSystem';
+import { makeSystem, offset, origin, pack, run, spawnNpc, spawnPlayer } from './helpers';
 
 /** 掷骰永远命中、伤害随机系数取 0.9 的随机数源。 */
 const alwaysHit = () => 0;
@@ -29,6 +33,44 @@ describe('targeting', () => {
 });
 
 describe('modules and damage', () => {
+  it('fires within the extra range granted by a fitted range rig', () => {
+    const sys = makeSystem(alwaysHit);
+    const me = sys.spawnShip({
+      shipType: 'qicheng',
+      modules: ['rapid_gun_s', 'rig_weapon_range_extension_s'],
+      side: 'player',
+      owner: 1,
+      isPlayerShip: true,
+      pos: origin(),
+    });
+    const target = spawnNpc(sys, 'npc_raider', offset(14_200));
+    expect(sys.lock(me.id, target.id)).toBeNull();
+    run(sys, 5);
+    expect(sys.activateModule(me.id, 0)).toBeNull();
+    expect(sys.step(1).combat).toContainEqual(expect.objectContaining({ kind: 'fire', src: me.id, dst: target.id, hit: true }));
+  });
+
+  it('uses the same fitted damage and passive resistance for combat stats and realtime shots', () => {
+    const baseFit = pack.fittings.fit_spear_std;
+    const testFit = { ...baseFit, modules: ['rapid_gun_s', 'kinetic_loader', 'resist_coating_kin'] };
+    const config = { ...pack, fittings: { ...pack.fittings, [baseFit.key]: testFit } };
+    const sys = new StarSystem(lifengLayout(), config, alwaysHit);
+    const me = spawnPlayer(sys);
+    const t = sys.spawnShip({ fitting: baseFit.key, side: 'unflagged', owner: null, isPlayerShip: false, pos: offset(1_000) });
+    expect(hullCombatOf(config, baseFit.shipType)?.dps).toBeCloseTo(panelDps(me));
+    expect(hullCombatOf(config, baseFit.shipType)?.ehp).toBeCloseTo(effectiveHp(t.hp, t.fitted.resists));
+
+    sys.lock(me.id, t.id);
+    run(sys, 5);
+    expect(sys.activateModule(me.id, 0)).toBeNull();
+    const shield = t.hp.shield;
+    const weapon = config.modules.rapid_gun_s;
+    sys.step(1);
+    const expectedKin = weapon.damage!.kin * 1.1 * me.fitted.weaponDamageMult.S * 0.9 * (1 - 0.325);
+    const expectedExp = weapon.damage!.exp * me.fitted.weaponDamageMult.S * 0.9 * (1 - 0.3);
+    expect(shield - t.hp.shield).toBeCloseTo(expectedKin + expectedExp);
+  });
+
   it('turret cycle consumes ammo cycle and deals damage', () => {
     const sys = makeSystem(alwaysHit);
     const me = spawnPlayer(sys);

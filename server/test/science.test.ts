@@ -1,21 +1,27 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { IndustryListView, JobView } from '@xj/shared/econ/types';
+import { blueprintKeyOf, inventionTargetOf } from '@xj/shared/formulas/science';
+import { playerStationIdOf } from '@xj/shared/formulas/structure';
 import type { Fail } from '@xj/shared/protocol/errors';
+import { MsgType } from '@xj/shared/protocol/messages';
+import { insertCorp } from '../src/corp/corpRepo';
 import { openDb, type Db } from '../src/db/db';
 import { createItem } from '../src/db/repos/itemRepo';
 import { addBalance } from '../src/db/repos/walletRepo';
 import { GameServer } from '../src/game';
 import { industryOf } from '../src/industry/index';
-import { inventionTarget } from '../src/industry/science';
-import { makePlayer, map } from './gameHelpers';
+import { structuresOf } from '../src/structure/index';
+import { makePlayer, map, TestClient } from './gameHelpers';
 import { pack, seededRng } from './helpers';
 
 let clock = Date.UTC(2026, 11, 23, 12, 0, 0);
 let game: GameServer;
 let db: Db;
+let port: number;
 beforeAll(async () => {
   db = await openDb({ kind: 'pglite', dataDir: null });
   game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(12), log: () => {}, now: () => clock });
-  await game.start();
+  port = await game.start();
 });
 afterAll(async () => {
   await game.shutdown();
@@ -26,14 +32,14 @@ const ok = <T>(r: T | Fail): T => {
   if (r && typeof r === 'object' && 'code' in (r as object)) throw new Error(JSON.stringify(r));
   return r as T;
 };
-const bpKeyOf = (product: string) => Object.values(pack.items).find((i) => i.category === 'blueprint' && i.blueprintOf === product)!.key;
+const bpKeyOf = (product: string) => blueprintKeyOf(pack, product)!;
 const bpRow = async (itemId: number) => (await db.query<{ is_original: boolean; runs_left: number | null; material_level: number; time_level: number }>(`select * from blueprint where item_id = $1`, [itemId]))[0];
 
 describe('M4 研究、复制、发明', () => {
   it('research raises levels copy makes a copy and invention makes an improved copy', async () => {
     // 有改进型可发明的标准型模块
-    const std = Object.values(pack.modules).find((m) => (m.grade ?? 'std') === 'std' && inventionTarget(game, m.key) && pack.recipes[m.key])!;
-    const imp = inventionTarget(game, std.key)!;
+    const std = Object.values(pack.modules).find((m) => (m.grade ?? 'std') === 'std' && inventionTargetOf(pack, m.key) && pack.recipes[m.key])!;
+    const imp = inventionTargetOf(pack, std.key)!;
     const p = await makePlayer(game, '研究员');
     const id = p.characterId;
     await db.tx((q) => addBalance(q, 'character', id, 50_000_000, 'F10'));
@@ -73,5 +79,66 @@ describe('M4 研究、复制、发明', () => {
     expect(await bpRow(improved.id)).toMatchObject({ is_original: false, runs_left: 10, material_level: 2, time_level: 4 });
     expect(await db.query(`select id from item where id = $1`, [copy.id])).toHaveLength(0);
     expect(await db.query(`select id from item where owner_id = $1 and type_key in ('research_data', 'precision_instrument')`, [id])).toHaveLength(0);
+  });
+
+  it('quotes effective planet research bonuses at another corporation station and uses them on start', async () => {
+    const host = await makePlayer(game, '科研站长');
+    const guest = await makePlayer(game, '访站研究员', 'xuanqiong', { skills: 'starter' });
+    const planet = Object.values(map.planets).find((p) => map.systems[p.systemId].band === 'low')!;
+    const [structure] = await db.tx(async (q) => {
+      const corp = await insertCorp(q, { name: '科研站团', ticker: 'RSC', faction: 'xuanqiong', leaderId: host.characterId, description: '', at: clock });
+      await q.query(
+        `update planet_state set dev_res = 3, short_res = 0 where planet_id = $1`,
+        [planet.id],
+      );
+      return q.query<{ id: number }>(
+        `insert into structure (type_key, owner_corp_id, system_id, planet_id, moon_index, slot, state, deploy_ends_at,
+           fuel, fuel_frac, fuel_settled_at, shield_hp, armor_hp, structure_hp, settings, mining_ore, deployed_by, created_at, updated_at)
+         values ('stationLarge', $1, $2, $3, null, 0, 'online', null, 1000, 0, $4, 1, 1, 1, '{}'::jsonb, null, $5, $4, $4) returning id`,
+        [corp.id, planet.systemId, planet.id, clock, host.characterId],
+      );
+    });
+    const stationId = playerStationIdOf(structure.id);
+    await structuresOf(game).refresh(structure.id);
+    await db.query(`update ship set station_id = $2, system_id = $3, space_state = 'docked' where pilot_character_id = $1`, [guest.characterId, stationId, planet.systemId]);
+    await addBalance(db, 'character', guest.characterId, 1_000_000, 'F10');
+    const original = await createItem(db, { typeKey: bpKeyOf('afterburner_s'), quantity: 1, ownerId: guest.characterId, locationType: 'hangar', locationId: stationId }, 'GM');
+
+    const client = await TestClient.connect(port, guest.email, guest.password);
+    try {
+      await client.waitFor((frame) => frame.type === MsgType.Welcome);
+      const list = await client.request(MsgType.IndustryQuery);
+      expect(list.type).toBe(MsgType.Ok);
+      const station = (list.payload as IndustryListView).scienceStations?.find((s) => s.stationId === stationId);
+      expect(station).toMatchObject({ engineering: true, researchTime: 0.09, inventionChance: 0.015, timeReduction: pack.structure.playerStation.engineeringLarge.timeReduction });
+
+      const response = await client.request(MsgType.IndustryStart, { blueprintItemId: original.id, runs: 1, activity: 'researchME' });
+      expect(response.type).toBe(MsgType.Ok);
+      const job = response.payload as JobView;
+      const time = Math.ceil(600 * (1 - station!.timeReduction) * 0.91);
+      expect((job.endsAt - job.startedAt) / 1000).toBe(time);
+
+      const jobs = industryOf(game).jobs;
+      clock = job.endsAt;
+      await jobs.completeDue(clock);
+      const copy = await createItem(db, { typeKey: bpKeyOf('afterburner_s'), quantity: 1, ownerId: guest.characterId, locationType: 'hangar', locationId: stationId }, 'GM');
+      await db.query(`insert into blueprint (item_id, is_original, runs_left) values ($1, false, 1)`, [copy.id]);
+      await createItem(db, { typeKey: 'research_data', quantity: 10, ownerId: guest.characterId, locationType: 'hangar', locationId: stationId }, 'GM');
+      await createItem(db, { typeKey: 'precision_instrument', quantity: 1, ownerId: guest.characterId, locationType: 'hangar', locationId: stationId }, 'GM');
+      const invention = await client.request(MsgType.IndustryStart, { blueprintItemId: copy.id, runs: 1, activity: 'invention' });
+      expect(invention.type).toBe(MsgType.Ok);
+      // 0.36 高于基础成功率 0.35，星球加成使发明成功。
+      const rng = jobs.rng;
+      try {
+        jobs.rng = () => 0.36;
+        clock = (invention.payload as JobView).endsAt;
+        await jobs.completeDue(clock);
+      } finally {
+        jobs.rng = rng;
+      }
+      expect(await db.query(`select id from item where owner_id = $1 and type_key = $2`, [guest.characterId, bpKeyOf('afterburner_s_imp')])).toHaveLength(1);
+    } finally {
+      client.close();
+    }
   });
 });

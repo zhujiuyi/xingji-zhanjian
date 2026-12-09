@@ -92,6 +92,8 @@ export interface WarView {
   /** 宣战方 */
   attacker: WarPartyKey;
   status: WarStatus;
+  /** 军团战争近一小时有交战记录的星系，供前线图层使用。 */
+  combatSystemIds?: number[];
   declaredAt: number;
   startsAt: number;
   endedAt: number | null;
@@ -252,6 +254,8 @@ export interface TaskBoardDeliverRequest {
   shares?: number;
   entryId?: number;
   quantity?: number;
+  /** 同一次交付重试时沿用，新的交付使用新编号。 */
+  requestId?: string;
 }
 export interface TaskBoardDeliverResult {
   kind: 'procurement' | 'nationTask';
@@ -259,6 +263,7 @@ export interface TaskBoardDeliverResult {
   quantity: number;
   /** 采购合同：交了几份、得到的游戏币、贡献 */
   shares?: number;
+  /** 采购货款，或玩家势力按参考价即时支付的额外款。 */
   coins?: number;
   contribution?: number;
   /** 合同份数交完 / 任务板条目完成 */

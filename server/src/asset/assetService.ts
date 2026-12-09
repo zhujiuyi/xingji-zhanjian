@@ -1,12 +1,14 @@
 import type { AssetLocationSummary, InventoryView, ItemView, LocationRef, ShipView } from '@xj/shared/asset/types';
 import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
 import { computeShipAttributes, M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
+import { shipSkillContext } from '@xj/shared/formulas/skills';
 import type { Fail } from '@xj/shared/protocol/errors';
 import type { Db, Queryable } from '../db/db';
 import type { ItemRow, LocationType, ShipRow } from '../db/rows';
 import { createItem, ledger, locKey, lockItems } from '../db/repos/itemRepo';
-import { createFittedShip } from '../db/repos/shipRepo';
+import { createFittedShip, fittingOf } from '../db/repos/shipRepo';
 import type { ItemLedgerCode } from '../economy/ledgerCodes';
+import { skillLevelsOf } from '../skills/skillsRepo';
 import { KeyedQueue } from '../util/keyedQueue';
 
 /** 密封货箱（运输委托，任务 8）。 */
@@ -70,14 +72,15 @@ export class AssetService {
     return this.pack.items[typeKey]?.stackable ?? true;
   }
 
-  private cargoCapacity(ship: ShipRow): number {
-    return this.pack.ships[ship.type_key]?.attributes.cargo ?? 0;
-  }
-
-  /** 舰船某个舱的容量（m³）：货舱 = attributes.cargo，矿舱 = holds.ore（没有为 0）。 */
-  holdCapacity(ship: ShipRow, kind: 'cargo' | 'oreHold'): number {
-    if (kind === 'cargo') return this.cargoCapacity(ship);
-    return this.pack.ships[ship.type_key]?.holds?.ore ?? 0;
+  /** 货舱用装配后的容量，矿舱按舰型的专用舱容量。 */
+  async holdCapacity(q: Queryable, ship: ShipRow, kind: 'cargo' | 'oreHold'): Promise<number> {
+    const type = this.pack.ships[ship.type_key];
+    if (!type) return 0;
+    if (kind === 'oreHold') return type.holds?.ore ?? 0;
+    const modules = (await fittingOf(q, ship.id)).filter((row) => row.online).map((row) => this.pack.modules[row.type_key]).filter(Boolean);
+    const levels = await skillLevelsOf(q, ship.pilot_character_id ?? ship.owner_character_id);
+    const { bonusLevel, mods } = shipSkillContext(this.pack, levels, ship.type_key);
+    return computeShipAttributes(type, modules, bonusLevel, [], mods).attrs.cargo;
   }
 
   hpMax(ship: ShipRow, fittedKeys: string[] = []) {
@@ -211,7 +214,7 @@ export class AssetService {
   }
 
   async ensureCargoSpace(q: Queryable, ship: ShipRow, addVolume: number): Promise<void> {
-    const cap = this.cargoCapacity(ship);
+    const cap = await this.holdCapacity(q, ship, 'cargo');
     const used = await this.usedVolume(q, ship.id);
     if (used + addVolume > cap + 1e-9) bail('CARGO_FULL', { need: addVolume, free: Math.max(0, cap - used) });
   }
@@ -225,7 +228,7 @@ export class AssetService {
     const vol = qty * (typeKey === CRATE_KEY && itemId != null ? await this.crateVolume(q, itemId) : this.unitVolume(typeKey));
     if (loc.kind === 'cargo') return this.ensureCargoSpace(q, ship, vol);
     if (this.pack.items[typeKey]?.category !== 'ore') bail('INVALID_INPUT', { reason: 'oreOnly' });
-    const cap = this.holdCapacity(ship, 'oreHold');
+    const cap = await this.holdCapacity(q, ship, 'oreHold');
     if (cap <= 0) bail('INVALID_INPUT', { reason: 'noOreHold' });
     const used = await this.usedVolume(q, ship.id, 'oreHold');
     if (used + vol > cap + 1e-9) bail('CARGO_FULL', { need: vol, free: Math.max(0, cap - used) });
@@ -364,12 +367,12 @@ export class AssetService {
    */
   async list(charId: number, loc: LocationRef): Promise<Fail | InventoryView> {
     try {
-      let ship: ShipRow | null = null;
+      let capacity: number | null = null;
       if (loc.kind !== 'hangar') {
         const [s] = await this.db.query<ShipRow>(`select * from ship where id = $1`, [loc.shipId]);
         if (!s || s.owner_character_id !== charId) return { code: 'NO_PERMISSION' };
-        if (loc.kind === 'oreHold' && this.holdCapacity(s, 'oreHold') <= 0) return { code: 'INVALID_INPUT', params: { reason: 'noOreHold' } };
-        ship = s;
+        capacity = await this.holdCapacity(this.db, s, loc.kind);
+        if (loc.kind === 'oreHold' && capacity <= 0) return { code: 'INVALID_INPUT', params: { reason: 'noOreHold' } };
       }
       const { lt, lid } = locParts(loc);
       const rows = await this.db.query<ItemRow>(
@@ -397,7 +400,7 @@ export class AssetService {
         ]);
         ships = await Promise.all(srows.map((s) => this.shipView(s, charId)));
       }
-      return { location: loc, items, ships, capacity: ship ? this.holdCapacity(ship, loc.kind === 'oreHold' ? 'oreHold' : 'cargo') : null, used };
+      return { location: loc, items, ships, capacity, used };
     } catch (e) {
       if (e instanceof AssetError) return e.fail;
       throw e;

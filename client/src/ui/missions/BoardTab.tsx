@@ -29,7 +29,7 @@ export function BoardTab() {
     if ((await act.req(MsgType.TaskBoardJoin, { entryId, leave })).ok) load();
   };
   const now = Date.now();
-  if (!rows.length) return <div className="ms-msg">本势力任务板上暂时没有条目（边境战役、防御事件、玩家势力系统任务会自动出现）</div>;
+  if (!rows.length) return <div className="ms-msg">本势力任务板上暂时没有条目（边境战役、防御事件、采购合同、玩家势力系统任务会自动出现）</div>;
   return (
     <div className="ms-pad">
       {rows.map((e) => (
@@ -41,15 +41,16 @@ export function BoardTab() {
           </div>
           <div className="row">
             进度 <div className="ms-bar" style={{ width: 160, display: 'inline-block' }}><div style={{ width: `${Math.round(e.progress * 100)}%` }} /></div> {Math.round(e.progress * 100)}%
-            <span className="dim">参加 {e.participants} 人</span>
+            <span className="dim">{e.kind === 'procurement' ? `已预留 ${e.participants} 份` : `参加 ${e.participants} 人`}</span>
             <span className="mono">
               奖励 贡献 {e.reward.contribution.toLocaleString('zh-CN')}
-              {e.reward.coins > 0 && ` · ${e.reward.coins.toLocaleString('zh-CN')} 币`}（按份额分）
+              {e.reward.coins > 0 && ` · ${e.reward.coins.toLocaleString('zh-CN')} 币`}（{e.kind === 'procurement' ? '每份' : '按份额分'}）
             </span>
           </div>
           <div className="row">
             {e.systemId != null && <button onClick={() => runGoto(`system:${e.systemId}`)}>前往 {systemName(e.systemId)}</button>}
-            {e.joined ? <button onClick={() => void join(e.id, true)}>退出</button> : <button onClick={() => void join(e.id, false)}>参加</button>}
+            {e.joined ? <button onClick={() => void join(e.id, true)}>{e.kind === 'procurement' ? '放弃预留' : '退出'}</button> : <button onClick={() => void join(e.id, false)}>{e.kind === 'procurement' ? '预留 1 份' : '参加'}</button>}
+            {e.kind === 'procurement' && <button onClick={() => runGoto('window:faction:procure')}>查看交付</button>}
           </div>
         </div>
       ))}

@@ -1,7 +1,7 @@
 import type { ConfigPack } from '@xj/shared/config/types';
 import type { PricePoint } from '@xj/shared/econ/types';
 import { PRICE_SCALE } from '@xj/shared/formulas/economy';
-import type { Db } from '../db/db';
+import type { Db, Queryable } from '../db/db';
 import type { M2Events } from '../services';
 import { DAY_MS, dayOf } from '../util/scheduler';
 import { aggregateTrades, bucketRows, dayRows, pruneHistory, refreshBucket, upsertDay, vwapSince } from './historyRepo';
@@ -80,8 +80,8 @@ export class PriceHistory {
   }
 
   /** 参考价（0.01 币）：本区域近 7 天成交加权均价；没有成交时取 NPC 常态价（5.5）。 */
-  async referencePrice(regionId: number, typeKey: string): Promise<number> {
-    const v = await vwapSince(this.db, regionId, typeKey, this.now() - REFERENCE_WINDOW_MS);
+  async referencePrice(regionId: number, typeKey: string, q: Queryable = this.db): Promise<number> {
+    const v = await vwapSince(q, regionId, typeKey, this.now() - REFERENCE_WINDOW_MS);
     return v ?? npcNormalPrice(this.pack, typeKey);
   }
 }

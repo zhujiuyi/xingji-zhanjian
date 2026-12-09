@@ -4,8 +4,8 @@
 # 掉落按 3.3 的“主要产出”：数据站点 = 通用研究数据 + 推演芯片（稳健 / 精益 / 量产）；遗迹站点 = 未鉴定遗物（残损为主，
 # 四级起有完好，3.7 / 物品表注释）+ 遗迹零件 + 织星者合金碎片；战斗点首领 = 改进型装备、植入体（基础，四级站点出精制，2.2）、
 # 残损遗物。数量和权重暂定。
-# 未接：改进 / 先进型蓝图拷贝（掉落表只发物品，蓝图会变成原件，需要掉落条目支持拷贝次数）、星图情报、剧情碎片、外观收藏
-# （没有物品）；稀有冰、裂隙气体没有物品 key，资源点仍只有矿。守卫和首领先用无旗者 NPC（守墓者、荒巢的 NPC 类型另行决定）。
+# 星图情报、剧情碎片、外观收藏待对应物品接入；蓝图条目的 runs 为每份拷贝的制造次数。
+# 稀有冰与裂隙气体随资源系统接入。守卫和首领的原住势力随 M7a 接入。
 
 # —— 数据站点（青段，破译模块 + 频谱解码；2～5 个容器，个别站点有少量守卫）——
 - key: data_t1
@@ -32,7 +32,8 @@
     minigame: spectrum
     rolls: 2
     loot:
-      - { typeKey: research_data, weight: 94, quantity: { min: 2, max: 6 } }
+      - { typeKey: research_data, weight: 92, quantity: { min: 2, max: 6 } }
+      - { typeKey: afterburner_s_imp_bpo, runs: 2, weight: 2, quantity: { min: 1, max: 1 } }
       - { typeKey: decryptor_stable, weight: 2, quantity: { min: 1, max: 1 } }
       - { typeKey: decryptor_lean, weight: 2, quantity: { min: 1, max: 1 } }
       - { typeKey: decryptor_mass, weight: 2, quantity: { min: 1, max: 1 } }
@@ -46,7 +47,8 @@
     minigame: spectrum
     rolls: 3
     loot:
-      - { typeKey: research_data, weight: 88, quantity: { min: 4, max: 10 } }
+      - { typeKey: research_data, weight: 84, quantity: { min: 4, max: 10 } }
+      - { typeKey: afterburner_s_imp_bpo, runs: 3, weight: 4, quantity: { min: 1, max: 1 } }
       - { typeKey: decryptor_stable, weight: 4, quantity: { min: 1, max: 1 } }
       - { typeKey: decryptor_lean, weight: 4, quantity: { min: 1, max: 1 } }
       - { typeKey: decryptor_mass, weight: 4, quantity: { min: 1, max: 1 } }
@@ -63,7 +65,9 @@
     minigame: spectrum
     rolls: 3
     loot:
-      - { typeKey: research_data, weight: 82, quantity: { min: 8, max: 20 } }
+      - { typeKey: research_data, weight: 77, quantity: { min: 8, max: 20 } }
+      - { typeKey: afterburner_s_imp_bpo, runs: 3, weight: 4, quantity: { min: 1, max: 1 } }
+      - { typeKey: afterburner_s_adv_bpo, runs: 1, weight: 1, quantity: { min: 1, max: 1 } }
       - { typeKey: decryptor_stable, weight: 6, quantity: { min: 1, max: 2 } }
       - { typeKey: decryptor_lean, weight: 6, quantity: { min: 1, max: 2 } }
       - { typeKey: decryptor_mass, weight: 6, quantity: { min: 1, max: 2 } }
@@ -244,7 +248,8 @@
     npc: npc_blade_tooth
     clueChance: 0.2
     loot:
-      - { typeKey: rapid_gun_m_imp, weight: 25, quantity: { min: 1, max: 2 } }
+      - { typeKey: rapid_gun_m_imp, weight: 24, quantity: { min: 1, max: 2 } }
+      - { typeKey: rapid_gun_m_adv_bpo, runs: 1, weight: 1, quantity: { min: 1, max: 1 } }
       - { typeKey: armor_plate_m_imp, weight: 20, quantity: { min: 1, max: 2 } }
       - { typeKey: shield_booster_m_imp, weight: 20, quantity: { min: 1, max: 1 } }
       - { typeKey: implant_zhunxing_kin_refined, weight: 5, quantity: { min: 1, max: 1 } }

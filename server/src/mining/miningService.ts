@@ -81,7 +81,7 @@ export class MiningService {
         if (!ship) continue; // 本步已被击毁：矿石随船损失
         const type = this.game.pack.ships[ship.type_key];
         const lt = (type?.holds?.ore ?? 0) > 0 ? 'oreHold' : 'cargo';
-        const cap = lt === 'oreHold' ? type!.holds!.ore! : (type?.attributes.cargo ?? 0);
+        const cap = await this.game.assets.holdCapacity(q, ship, lt);
         let used = await this.usedVolume(q, ship.id, lt);
         for (const ev of evs) {
           if (ev.shipId !== shipId) continue;

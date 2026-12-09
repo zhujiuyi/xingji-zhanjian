@@ -22,6 +22,7 @@ import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type {
   StructureDeployRequest,
+  DelegatedStructureList,
   StructureFuelRequest,
   StructureListView,
   StructureManageRequest,
@@ -54,6 +55,7 @@ import { StructureSim, type StructureSimHost } from '../space/structures';
 import { controlOf } from '../territory/control';
 import { territoryOf } from '../territory/index';
 import * as R from './repo';
+import { militaryOf } from '../military/index';
 
 const DAY_MS = 86_400_000;
 const isInt = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n);
@@ -496,6 +498,19 @@ export class StructureService {
 
   // ———————————————— 查询 ————————————————
 
+  async delegatedList(charId: number, grantorId: number, structureId?: number): Promise<Fail | DelegatedStructureList> {
+    const denied: Fail = { code: 'NO_PERMISSION', params: { reason: 'structure' } };
+    if (!Number.isSafeInteger(grantorId) || !militaryOf(this.game).delegation.allowed(charId, grantorId, 'structure')) return denied;
+    const perms = await structurePermsOf(this.game.db, grantorId);
+    if (!perms?.manage) return denied;
+    const rows = await R.rowsOfCorp(this.game.db, perms.corpId);
+    const structures = rows.filter((r) => structureId == null || r.id === structureId).map((r) => ({
+      id: r.id, typeKey: r.type_key, name: r.settings.name || this.game.pack.names[r.type_key] || r.type_key,
+      systemId: r.system_id, ticker: r.corp_ticker,
+    }));
+    return { structures };
+  }
+
   async query(charId: number, p: { structureId?: number }): Promise<Fail | StructureView | StructureListView> {
     const q = this.game.db;
     const perms = await structurePermsOf(q, charId);
@@ -804,9 +819,9 @@ export class StructureService {
       this.inRange(pos, row);
       await this.settleRow(q, row, now);
       const items = await R.miningItems(q, row.id, true);
-      const oreCap = this.game.assets.holdCapacity(ship, 'oreHold');
+      const oreCap = await this.game.assets.holdCapacity(q, ship, 'oreHold');
       const kind: 'oreHold' | 'cargo' = oreCap > 0 ? 'oreHold' : 'cargo';
-      const cap = kind === 'oreHold' ? oreCap : this.game.assets.holdCapacity(ship, 'cargo');
+      const cap = kind === 'oreHold' ? oreCap : await this.game.assets.holdCapacity(q, ship, 'cargo');
       let free = cap - (await this.usedVolume(q, ship.id, kind));
       let want = p?.quantity ?? Infinity;
       let taken = 0;

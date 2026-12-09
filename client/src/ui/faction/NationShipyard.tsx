@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
-import type { ShipyardJobView } from '@xj/shared/military/types';
+import type { ShipyardQueryResult } from '@xj/shared/military/types';
 import type { NationView, NationWarehouseView } from '@xj/shared/nation/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
@@ -20,26 +20,28 @@ const hours = (s: number) => (s >= 3600 ? `${(s / 3600).toFixed(1)} 小时` : `$
  */
 export function ShipyardPanel() {
   const ver = useUi((s) => s.m6Version.nation);
+  const militaryVer = useUi((s) => s.dataVersion.military);
   const docked = useUi((s) => s.location?.stationId ?? null);
   const ships = useMemo(() => recruitableShips(pack), []);
-  const [jobs, setJobs] = useState<ShipyardJobView[]>([]);
+  const [{ jobs, fleets }, setShipyard] = useState<ShipyardQueryResult>({ jobs: [], fleets: [] });
   const [wh, setWh] = useState<number | null>(null);
   const [f, setF] = useState({ station: '', typeKey: ships[0] ?? '', count: '1', fleetId: '', quota: false });
   const load = () => {
-    void act.conn.request(MsgType.ShipyardRecruit, {}).then((r) => r.ok && setJobs((r.payload as { jobs: ShipyardJobView[] }).jobs));
+    void act.conn.request(MsgType.ShipyardRecruit, {}).then((r) => r.ok && setShipyard(r.payload as ShipyardQueryResult));
     void act.conn.request(MsgType.NationWarehouse, { action: 'query' }).then((r) => r.ok && setWh((r.payload as NationWarehouseView).stationId));
   };
-  useEffect(load, [ver]);
+  useEffect(load, [ver, militaryVer]);
   const station = f.station.trim() ? Number(f.station) : (docked ?? wh);
+  const options = fleets.filter((fleet) => fleet.stationId === station && fleet.quota === f.quota);
+  const selected = options.find((fleet) => String(fleet.id) === f.fleetId);
+  const targetUnavailable = f.fleetId !== '' && !selected;
   const est = recruitEstimate(pack, f.typeKey, Math.floor(Number(f.count)));
   const now = Date.now();
   const recruit = async () => {
-    if (station == null) return;
-    const p = { stationId: station, typeKey: f.typeKey, count: Math.floor(Number(f.count)), ...(f.fleetId.trim() ? { fleetId: Number(f.fleetId) } : {}), ...(f.quota ? { quota: true } : {}) };
-    if ((await act.req(MsgType.ShipyardRecruit, p)).ok) {
-      useUi.getState().toast('已下船坞招募', 'info');
-      load();
-    }
+    if (station == null || !Number.isSafeInteger(station) || targetUnavailable) return;
+    const p = { stationId: station, typeKey: f.typeKey, count: Math.floor(Number(f.count)), fleetId: selected?.id, ...(f.quota ? { quota: true } : {}) };
+    if ((await act.req(MsgType.ShipyardRecruit, p)).ok) useUi.getState().toast('已下船坞招募', 'info');
+    load();
   };
   return (
     <div>
@@ -48,7 +50,7 @@ export function ShipyardPanel() {
         另付招募费（船体基准价 × {Math.round(pack.nation.recruit.feeRate * 100)}%）和 NPC 装配包（× 80%），用时 = 制造时间 × {pack.nation.recruit.timeRatio}。旗舰级暂不开放。
       </div>
       <div className="row">
-        空间站编号 <input className="num" value={f.station} placeholder={station != null ? String(station) : ''} onChange={(e) => setF({ ...f, station: e.target.value })} />
+        空间站编号 <input className="num" value={f.station} placeholder={station != null ? String(station) : ''} onChange={(e) => setF({ ...f, station: e.target.value, fleetId: '' })} />
         <select value={f.typeKey} onChange={(e) => setF({ ...f, typeKey: e.target.value })}>
           {ships.map((k) => (
             <option key={k} value={k}>
@@ -56,12 +58,19 @@ export function ShipyardPanel() {
             </option>
           ))}
         </select>
-        × <input className="num" value={f.count} onChange={(e) => setF({ ...f, count: e.target.value })} /> 艘 · 编入舰队编号{' '}
-        <input className="num" value={f.fleetId} placeholder="新建" onChange={(e) => setF({ ...f, fleetId: e.target.value })} />
+        × <input className="num" value={f.count} onChange={(e) => setF({ ...f, count: e.target.value })} /> 艘
         <label>
-          <input type="checkbox" checked={f.quota} onChange={(e) => setF({ ...f, quota: e.target.checked })} /> 用本军团配额
+          编入舰队{' '}
+          <select aria-label="编入舰队" value={f.fleetId} onChange={(e) => setF({ ...f, fleetId: e.target.value })}>
+            <option value="">新建舰队</option>
+            {targetUnavailable && <option value={f.fleetId} disabled>所选舰队当前不可用</option>}
+            {options.map((fleet) => <option key={fleet.id} value={fleet.id}>{fleet.name}（#{fleet.id}）</option>)}
+          </select>
         </label>
-        <button disabled={!est || station == null} onClick={() => void recruit()}>
+        <label>
+          <input type="checkbox" checked={f.quota} onChange={(e) => setF({ ...f, quota: e.target.checked, fleetId: '' })} /> 用本军团配额
+        </label>
+        <button disabled={!est || !Number.isSafeInteger(station) || targetUnavailable} onClick={() => void recruit()}>
           招募
         </button>
       </div>

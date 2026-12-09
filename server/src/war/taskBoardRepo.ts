@@ -1,4 +1,5 @@
 import type { Queryable } from '../db/db';
+import type { TaskBoardDeliverResult } from '@xj/shared/war/types';
 
 /**
  * 势力任务板的仓储（M6 任务 20；迁移 0044 task_board_entry / task_board_participant）。
@@ -18,6 +19,7 @@ export interface EntryRow {
   progress: number;
   reward_contribution: number;
   reward_coins: number;
+  procurement_id: number | null;
   need_key: string | null;
   params: Record<string, unknown>;
   status: 'open' | 'done' | 'expired';
@@ -33,6 +35,7 @@ const norm = (r: EntryRow): EntryRow => ({
   progress: Number(r.progress),
   reward_contribution: num(r.reward_contribution),
   reward_coins: num(r.reward_coins),
+  procurement_id: numOrNull(r.procurement_id),
   params: typeof r.params === 'string' ? JSON.parse(r.params) : (r.params ?? {}),
   created_at: num(r.created_at),
   expires_at: numOrNull(r.expires_at),
@@ -47,6 +50,7 @@ export interface NewEntry {
   goal?: number;
   rewardContribution: number;
   rewardCoins: number;
+  procurementId?: number;
   needKey?: string | null;
   params?: Record<string, unknown>;
   at: number;
@@ -56,9 +60,9 @@ export interface NewEntry {
 /** 新建条目；同一需要已有进行中的条目时不建，返回 null */
 export async function insertEntry(q: Queryable, e: NewEntry): Promise<number | null> {
   const [r] = await q.query<{ id: number }>(
-    `insert into task_board_entry (polity, kind, title, system_id, planet_id, goal, reward_contribution, reward_coins, need_key, params, created_at, expires_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12) on conflict do nothing returning id`,
-    [e.polity, e.kind, e.title, e.systemId ?? null, e.planetId ?? null, e.goal ?? 1, e.rewardContribution, e.rewardCoins, e.needKey ?? null, JSON.stringify(e.params ?? {}), e.at, e.expiresAt ?? null],
+    `insert into task_board_entry (polity, kind, title, system_id, planet_id, goal, reward_contribution, reward_coins, need_key, params, created_at, expires_at, procurement_id)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13) on conflict do nothing returning id`,
+    [e.polity, e.kind, e.title, e.systemId ?? null, e.planetId ?? null, e.goal ?? 1, e.rewardContribution, e.rewardCoins, e.needKey ?? null, JSON.stringify(e.params ?? {}), e.at, e.expiresAt ?? null, e.procurementId ?? null],
   );
   return r ? num(r.id) : null;
 }
@@ -68,8 +72,16 @@ export async function entryById(q: Queryable, id: number, lock = false): Promise
   return r ? norm(r) : null;
 }
 
-export async function openEntries(q: Queryable, polity: string, kind?: string): Promise<EntryRow[]> {
-  return (await q.query<EntryRow>(`select * from task_board_entry where polity = $1 and status = 'open' and ($2::text is null or kind = $2) order by id`, [polity, kind ?? null])).map(norm);
+export async function procurementEntry(q: Queryable, contractId: number): Promise<EntryRow | null> {
+  const [r] = await q.query<EntryRow>(`select * from task_board_entry where procurement_id = $1`, [contractId]);
+  return r ? norm(r) : null;
+}
+
+export async function openEntries(q: Queryable, polity: string, now: number, kind?: string): Promise<EntryRow[]> {
+  return (await q.query<EntryRow>(`
+    select * from task_board_entry
+    where polity = $1 and status = 'open' and (expires_at is null or expires_at > $2) and ($3::text is null or kind = $3)
+    order by id`, [polity, now, kind ?? null])).map(norm);
 }
 
 /** 某势力今天（UTC 日）建的系统任务数 */
@@ -88,6 +100,33 @@ export async function closeEntry(q: Queryable, id: number, status: 'done' | 'exp
 
 export async function expireEntries(q: Queryable, now: number): Promise<number> {
   return (await q.query(`update task_board_entry set status = 'expired', done_at = $1 where status = 'open' and expires_at is not null and expires_at <= $1 returning id`, [now])).length;
+}
+
+/** 从贡献流水读取当天已经入账的物资交付贡献，跨效忠势力累加。 */
+export async function deliveryContributionSince(q: Queryable, charId: number, since: number): Promise<number> {
+  const [r] = await q.query<{ n: number }>(`
+    select coalesce(sum(l.delta_cumulative), 0)::bigint as n
+    from contribution_account a
+    join contribution_ledger l on l.account_key = concat(a.owner_type, ':', a.owner_id, ':', a.faction_key)
+    join task_board_entry e on e.id = l.ref_id
+    where a.owner_type = 'character' and a.owner_id = $1 and l.at >= $2 and l.ref_type = 'taskBoard'
+      and l.delta_cumulative > 0 and e.kind = 'nationTask' and e.params->>'need' = 'deliver'`, [charId, since]);
+  return num(r?.n ?? 0);
+}
+
+/** 插入成功返回 null，已有回执时返回原请求和结果。 */
+export async function claimDelivery(q: Queryable, charId: number, requestId: string, requestKey: string): Promise<{ request_key: string; result: TaskBoardDeliverResult } | null> {
+  const [inserted] = await q.query(`
+    insert into task_board_delivery_receipt (character_id, request_id, request_key)
+    values ($1, $2, $3) on conflict do nothing returning request_id`, [charId, requestId, requestKey]);
+  if (inserted) return null;
+  const [receipt] = await q.query<{ request_key: string; result: TaskBoardDeliverResult }>(`
+    select request_key, result from task_board_delivery_receipt where character_id = $1 and request_id = $2`, [charId, requestId]);
+  return receipt;
+}
+
+export async function finishDelivery(q: Queryable, charId: number, requestId: string, result: TaskBoardDeliverResult): Promise<void> {
+  await q.query(`update task_board_delivery_receipt set result = $3::jsonb where character_id = $1 and request_id = $2`, [charId, requestId, JSON.stringify(result)]);
 }
 
 export async function join(q: Queryable, entryId: number, charId: number, at: number): Promise<void> {

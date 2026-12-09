@@ -1,4 +1,5 @@
-import { effectiveHp, missileDamageFactor, turretHitChance } from '@xj/shared/formulas/combat';
+import { damageTotal, effectiveHp, missileDamageFactor, turretHitChance } from '@xj/shared/formulas/combat';
+import { fittedDamage } from '@xj/shared/formulas/fitting';
 import { dist, len } from '@xj/shared/math/vec3';
 import { angularVelocity } from '../space/combat';
 import type { ShipEntity } from '../space/entity';
@@ -39,8 +40,7 @@ export function panelDps(ship: ShipEntity): number {
   for (const m of ship.modules) {
     const t = m.type;
     if (!t.damage || !t.cycleTime) continue;
-    const dmg = t.damage.kin + t.damage.therm + t.damage.exp + t.damage.cor;
-    s += (dmg * ship.fitted.weaponDamageMult[t.size]) / t.cycleTime;
+    s += damageTotal(fittedDamage(ship.fitted, t, t.damage)) / t.cycleTime;
   }
   return s;
 }
@@ -63,4 +63,4 @@ export function targetScore(shooter: ShipEntity, target: ShipEntity, priority: P
 }
 
 /** 剩余有效血量。 */
-export const remainingEhp = (s: ShipEntity): number => effectiveHp(s.hp);
+export const remainingEhp = (s: ShipEntity): number => effectiveHp(s.hp, s.fitted.resists);

@@ -14,6 +14,7 @@ export interface NationSettings {
   quotaPerWeek?: number;
   loanPerDay?: number;
   taskRewardRatio?: number;
+  materialDeliveryPayRatio?: number;
 }
 
 export interface PlayerFactionRow {

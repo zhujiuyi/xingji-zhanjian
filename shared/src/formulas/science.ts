@@ -1,0 +1,77 @@
+import type { ConfigPack, RecipeDef, ShipClassKey } from '../config/types';
+
+export const SCIENCE_ACTIVITIES = ['researchME', 'researchTE', 'copy', 'invention'] as const;
+export type ScienceActivity = (typeof SCIENCE_ACTIVITIES)[number];
+
+/** 《经济与产业设计》4.3，按研究前的效率等级取值。 */
+const RESEARCH_COEFFICIENTS = {
+  me: [0.5, 0.8, 1.2, 1.7, 2.3, 3.0, 3.8, 4.7, 5.7, 7.0],
+  te: [0.4, 0.6, 1.0, 1.4, 1.8, 2.4, 3.0, 3.8, 4.6, 5.6],
+};
+export const RESEARCH_MAX_LEVEL = RESEARCH_COEFFICIENTS.me.length;
+
+/** 推演芯片（4.4）的成功率倍数、次数增减、材料效率增减。 */
+export const DECRYPTORS: Readonly<Record<string, { chance: number; runs: number; me: number }>> = {
+  decryptor_stable: { chance: 1.2, runs: -1, me: 0 },
+  decryptor_lean: { chance: 0.9, runs: 0, me: 2 },
+  decryptor_mass: { chance: 0.8, runs: 3, me: -1 },
+};
+
+type InventionPack = Pick<ConfigPack, 'ships' | 'modules'>;
+type Levels = Record<string, number>;
+const gradeOf = (pack: InventionPack, product: string) => pack.modules[product]?.grade ?? pack.ships[product]?.grade ?? 'std';
+const researchSpeed = (levels: Levels): number => 1 - 0.05 * (levels.research ?? 0);
+const SHIP_CLASS_FACTOR: Partial<Record<ShipClassKey, number>> = { frigate: 1, destroyer: 2, cruiser: 3, battlecruiser: 5, battleship: 8 };
+
+export function researchTimeS(recipe: Pick<RecipeDef, 'timeS'>, which: 'me' | 'te', currentLevel: number, levels: Levels): number {
+  const factor = RESEARCH_COEFFICIENTS[which][Math.max(0, Math.min(RESEARCH_MAX_LEVEL - 1, currentLevel))];
+  return Math.max(60, Math.round(recipe.timeS * factor * researchSpeed(levels)));
+}
+
+export function copyTimeS(recipe: Pick<RecipeDef, 'timeS'>, runs: number, levels: Levels): number {
+  return Math.max(60, Math.round(recipe.timeS * 0.3 * runs * researchSpeed(levels)));
+}
+
+export const inventionTimeS = (recipe: Pick<RecipeDef, 'timeS'>): number => Math.max(3600, Math.round(recipe.timeS * 1.5));
+
+/** 标准型出改进型、改进型出先进型，产物需要有配方和蓝图。 */
+export function inventionTargetOf(pack: Pick<ConfigPack, 'items' | 'ships' | 'modules' | 'recipes'>, product: string): string | null {
+  const grade = gradeOf(pack, product);
+  const next = grade === 'std' ? 'imp' : grade === 'imp' ? 'adv' : null;
+  if (!next) return null;
+  const target = [...Object.values(pack.modules), ...Object.values(pack.ships)]
+    .find((type) => type.upgradeOf === product && type.grade === next && pack.recipes[type.key]);
+  if (!target || !blueprintKeyOf(pack, target.key)) return null;
+  return target.key;
+}
+
+export function blueprintKeyOf(pack: Pick<ConfigPack, 'items'>, product: string): string | null {
+  return Object.values(pack.items).find((item) => item.category === 'blueprint' && item.blueprintOf === product)?.key ?? null;
+}
+
+export function inventionMaterials(pack: Pick<ConfigPack, 'ships'>, product: string, decryptor: string | null): Record<string, number> {
+  const ship = pack.ships[product];
+  const factor = ship ? (SHIP_CLASS_FACTOR[ship.class] ?? 10) : 0;
+  const materials: Record<string, number> = ship
+    ? { research_data: factor * 20, precision_instrument: Math.min(10, Math.max(2, factor)) }
+    : { research_data: 10, precision_instrument: 1 };
+  if (decryptor) materials[decryptor] = 1;
+  return materials;
+}
+
+/** 以发明目标判定基础成功率，星球科研加成是百分点。 */
+export function inventionChance(pack: InventionPack, target: string, levels: Levels, decryptor: string | null, planetBonus = 0): number {
+  const chip = decryptor && Object.hasOwn(DECRYPTORS, decryptor) ? DECRYPTORS[decryptor] : undefined;
+  const base = gradeOf(pack, target) === 'adv' ? 0.18 : pack.ships[target] ? 0.25 : 0.35;
+  const engineering = Math.max(levels.hull_engineering ?? 0, levels.weapon_engineering ?? 0, levels.propulsion_engineering ?? 0, levels.electronics_engineering ?? 0);
+  const skillFactor = 1 + 0.02 * (levels.invention ?? 0) + 0.02 * engineering;
+  return Math.min(1, base * skillFactor * (chip?.chance ?? 1) + planetBonus);
+}
+
+export function inventionOutput(pack: InventionPack, target: string, decryptor: string | null): { runs: number; me: number; te: number } {
+  const chip = decryptor && Object.hasOwn(DECRYPTORS, decryptor) ? DECRYPTORS[decryptor] : undefined;
+  const ship = pack.ships[target];
+  let runs = ship ? (ship.class === 'frigate' || ship.class === 'destroyer' ? 3 : 1) : 10;
+  if (gradeOf(pack, target) === 'adv') runs = Math.max(1, Math.floor(runs / 2));
+  return { runs: Math.max(1, runs + (chip?.runs ?? 0)), me: Math.max(0, 2 + (chip?.me ?? 0)), te: 4 };
+}

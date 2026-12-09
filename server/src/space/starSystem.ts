@@ -1,5 +1,5 @@
 import type { ConfigPack, Modifier } from '@xj/shared/config/types';
-import { computeShipAttributes, M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
+import { computeShipAttributes, M0_SKILL_LEVEL, withFittedRange } from '@xj/shared/formulas/fitting';
 import { motionTau } from '@xj/shared/formulas/motion';
 import { dist, type Vec3 } from '@xj/shared/math/vec3';
 import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
@@ -244,7 +244,9 @@ export class StarSystem {
     if (o.fitting && !fit) throw new Error(`未知装配方案 ${o.fitting}`);
     const shipType = this.pack.ships[fit ? fit.shipType : o.shipType!];
     if (!shipType) throw new Error(`未知舰船 ${o.shipType}`);
-    const modulesFitted = (fit ? fit.modules : (o.modules ?? [])).map((k) => this.pack.modules[k]).filter(Boolean);
+    // NPC 使用标准武器和模块，玩家模板还会装上改装件（6.2）。
+    const keys = fit ? [...fit.modules, ...(o.isPlayerShip ? fit.rigs ?? [] : [])] : (o.modules ?? []);
+    const modulesFitted = keys.map((k) => this.pack.modules[k]).filter(Boolean);
     const skillLevel = o.skillLevel ?? M0_SKILL_LEVEL;
     const skillMods = o.skillMods ?? [];
     const fitted = computeShipAttributes(shipType, modulesFitted, skillLevel, [], skillMods);
@@ -286,9 +288,9 @@ export class StarSystem {
       activeTarget: null,
       modules: modulesFitted
         .map((type, i) => ({ type, i }))
-        .filter(({ type }) => type.slotType !== 'passive')
+        .filter(({ type }) => type.slotType !== 'passive' && type.slotType !== 'rig')
         .map(({ type, i }) => ({
-          type,
+          type: withFittedRange(type, fitted.weaponRangeMult),
           slot: i,
           active: false,
           stopping: false,

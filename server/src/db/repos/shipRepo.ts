@@ -4,8 +4,8 @@ import type { Queryable } from '../db';
 import type { ShipFittingRow, ShipRow } from '../rows';
 import { createItem } from './itemRepo';
 
-export async function shipById(q: Queryable, id: number): Promise<ShipRow | null> {
-  const [r] = await q.query<ShipRow>(`select * from ship where id = $1`, [id]);
+export async function shipById(q: Queryable, id: number, forUpdate = false): Promise<ShipRow | null> {
+  const [r] = await q.query<ShipRow>(`select * from ship where id = $1${forUpdate ? ' for update' : ''}`, [id]);
   return r ?? null;
 }
 
@@ -76,7 +76,7 @@ export async function createFittedShip(q: Queryable, pack: ConfigPack, s: NewShi
   const type = pack.ships[s.typeKey];
   if (!type) throw new Error(`未知舰船 ${s.typeKey}`);
   const fit = s.fittingKey ? pack.fittings[s.fittingKey] : null;
-  const modules = fit ? fit.modules.map((k) => pack.modules[k]) : [];
+  const modules = fit ? [...fit.modules, ...(fit.rigs ?? [])].map((k) => pack.modules[k]) : [];
   const a = computeShipAttributes(type, modules, M0_SKILL_LEVEL).attrs;
   const now = Date.now();
   const [ship] = await q.query<ShipRow>(
@@ -85,7 +85,7 @@ export async function createFittedShip(q: Queryable, pack: ConfigPack, s: NewShi
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12) returning *`,
     [s.typeKey, s.skin, s.ownerId, s.pilotId, s.systemId, s.stationId, s.stationId ? 'docked' : 'active', a.shieldHp, a.armorHp, a.structureHp, s.bound ?? !!type.bound, now],
   );
-  const counters: Record<string, number> = { weapon: 0, active: 0, passive: 0 };
+  const counters: Record<string, number> = { weapon: 0, active: 0, passive: 0, rig: 0 };
   for (const m of modules) {
     const item = await createItem(q, { typeKey: m.key, quantity: 1, ownerId: s.ownerId, locationType: 'fitted', locationId: ship.id }, s.code, s.at);
     await q.query(`insert into ship_fitting (ship_id, slot_type, slot_index, item_id, online) values ($1, $2, $3, $4, true)`, [

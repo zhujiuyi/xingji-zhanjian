@@ -1,4 +1,6 @@
 import type { GameServer } from '../game';
+import { skillsOf } from '../skills/index';
+import { bindMiningSkill } from '../space/mining';
 import { BeltState } from './beltState';
 import { MiningService } from './miningService';
 
@@ -26,7 +28,11 @@ export function register(game: GameServer): void {
   services.set(game, svc);
 
   game.universe.minedOf = (beltId, idx) => belts.minedOf(beltId, idx);
-  game.universe.onShipPlaced = (sys, ship) => svc.loadHolds(sys, ship);
+  game.universe.onShipPlaced = (sys, ship, row) => {
+    const pilot = row.pilot_character_id;
+    if (pilot != null) bindMiningSkill(ship, () => skillsOf(game).service.levelCache.get(pilot)?.mining ?? 0);
+    svc.loadHolds(sys, ship);
+  };
   const prevUnload = game.universe.onBeforeUnload;
   game.universe.onBeforeUnload = async (sys) => {
     if (prevUnload) await prevUnload(sys);

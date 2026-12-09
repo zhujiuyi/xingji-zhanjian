@@ -25,6 +25,7 @@ import { fleetById, insertSquadron, squadronsOf } from '../src/military/fleetRep
 import { applySupplyToShip, militaryOf } from '../src/military/index';
 import { insertFactionFleet } from '../src/military/shipyardRepo';
 import { supplyFleetById } from '../src/military/supplyRepo';
+import { FACTION_HANGAR } from '../src/nation/index';
 import type { M6Events } from '../src/services';
 import { controlOf } from '../src/territory/index';
 import { DAY_MS } from '../src/util/scheduler';
@@ -456,6 +457,13 @@ describe('M6 补给、士气、指挥官命运与船坞招募', () => {
     expect(Number(fleets[0].station_id)).toBe(stationId);
     const sq = await squadronsOf(db, [Number(fleets[0].id)]);
     expect(sq.map((s) => [s.type_key, s.count])).toEqual([['axe_halberd', 3]]);
+    const options = await Y.fleetOptions(corp.leader);
+    expect(options).toEqual([{ id: Number(fleets[0].id), name: '势力第 1 舰队', stationId, quota: false }]);
+    await createItem(db, { typeKey: 'axe_halberd', quantity: 1, ownerId: fid, ownerType: 'playerFaction', locationType: FACTION_HANGAR, locationId: stationId, packaged: true }, 'GM', clock);
+    const add = ok(await Y.recruit(corp.leader, { stationId, typeKey: 'axe_halberd', count: 1, fleetId: options[0].id }));
+    clock = add.endsAt;
+    expect(await Y.completeDue(clock)).toBe(1);
+    expect((await squadronsOf(db, [options[0].id])).map((s) => [s.type_key, s.count])).toEqual([['axe_halberd', 4]]);
     // 补给设置：仓库设为该站；查询带回补给状态
     const v = ok(await M().supply.setDepot(corp.leader, { fleetId: Number(fleets[0].id), depotStationId: stationId }));
     expect(v.depotStationId).toBe(stationId);

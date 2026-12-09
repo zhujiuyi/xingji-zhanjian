@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfigPack } from '@xj/shared/config/pack';
-import type { BlueprintView } from '@xj/shared/econ/types';
-import { inventionChance, inventionOutput, inventionTargetOf, researchTimeS, scienceOptions, sciencePayload, sciencePreview } from './scienceState';
+import type { BlueprintView, ScienceStationView } from '@xj/shared/econ/types';
+import { inventionChance, inventionOutput, inventionTargetOf, researchTimeS } from '@xj/shared/formulas/science';
+import { scienceOptions, sciencePayload, sciencePreview } from './scienceState';
 
 const pack = loadConfigPack();
 const bp = (o: Partial<BlueprintView>): BlueprintView => ({ itemId: 1, product: 'afterburner_s', isOriginal: true, me: 0, te: 0, stationId: 1, locked: false, ...o });
@@ -35,9 +36,28 @@ describe('工业科研（研究、复制、发明）', () => {
     expect(p.invention?.target).toBe('afterburner_s_imp');
     expect(p.invention?.chance).toBeCloseTo(0.35 * 1.1);
     expect(p.timeS).toBe(3600);
-    expect(inventionChance(pack, 'afterburner_s', {}, 'decryptor_stable')).toBeCloseTo(0.42);
-    expect(inventionOutput(pack, 'afterburner_s', 'decryptor_mass')).toEqual({ runs: 13, me: 1, te: 4 });
+    expect(inventionChance(pack, 'afterburner_s_imp', {}, 'decryptor_stable')).toBeCloseTo(0.42);
+    expect(inventionOutput(pack, 'afterburner_s_imp', 'decryptor_mass')).toEqual({ runs: 13, me: 1, te: 4 });
     expect(sciencePayload(9, 'invention', 1, 'decryptor_lean')).toEqual({ blueprintItemId: 9, runs: 1, activity: 'invention', decryptor: 'decryptor_lean' });
+  });
+
+  it('includes the selected station planet in research and copy time and invention chance', () => {
+    const station: ScienceStationView = {
+      stationId: 1,
+      name: '研究站',
+      systemId: 10,
+      engineering: true,
+      timeReduction: 0.15,
+      ownerFee: 0.04,
+      systemFee: 0.005,
+      researchTime: 0.09,
+      inventionChance: 0.015,
+    };
+    expect(sciencePreview(pack, opt(bp({})), 'researchME', 1, {}, null, 1e9, null, station)?.timeS).toBe(465);
+    expect(sciencePreview(pack, opt(bp({})), 'copy', 2, {}, null, 1e9, null, station)?.timeS).toBe(557);
+    const invention = sciencePreview(pack, opt(bp({ isOriginal: false })), 'invention', 1, {}, null, 1e9, null, station);
+    expect(invention?.timeS).toBe(2785);
+    expect(invention?.invention?.chance).toBeCloseTo(0.365);
   });
 
   it('research tab lists originals, invention tab lists copies', () => {

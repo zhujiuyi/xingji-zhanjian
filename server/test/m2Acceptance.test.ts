@@ -18,6 +18,7 @@ import { marketOf, tradeHubOf } from '../src/market/index';
 import { hasMarket } from '../src/market/regions';
 import { miningOf } from '../src/mining/index';
 import type { M2Events } from '../src/services';
+import { skillsOf } from '../src/skills/index';
 import { systemBelts } from '../src/space/asteroids';
 import type { AsteroidEntity, ShipEntity } from '../src/space/entity';
 import { makePlayer, map } from './gameHelpers';
@@ -160,6 +161,7 @@ describe('M2 验收', () => {
     const ind = industryOf(game);
     const me = await playerAt(HUB, 0);
     const charId = me.id;
+    ok(await skillsOf(game).service.gmSetLevels(charId, { mining: M0_SKILL_LEVEL }));
     // GM 发放：深犁、3 个采矿器、600 万币
     const coins0 = 6_000_000;
     await addBalance(db, 'character', charId, coins0, 'F10', undefined, clock);

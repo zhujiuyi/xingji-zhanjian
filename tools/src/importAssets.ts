@@ -1,8 +1,8 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ITEM_ICON_DIR, itemIconPath, loadConfigPack, oreTextureName } from '@xj/shared/config/pack';
-import { FACTION_NAME } from '@xj/shared/config/types';
+import { factionModuleIcon, ITEM_ICON_DIR, itemIconPath, loadConfigPack, oreTextureName } from '@xj/shared/config/pack';
+import { FACTIONS, FACTION_NAME } from '@xj/shared/config/types';
 import type { StarMap } from '@xj/shared/world/starMap';
 import { starVisual } from '@xj/shared/world/systemLayout';
 
@@ -100,10 +100,20 @@ for (const t of textures) {
 }
 
 // 装备 PNG 图标：文件名由构建工具写进 ItemType.icon（“小型速射炮” → `速射炮_小型`，《技术方案》3.10）
+const moduleSkins = new Set<string>();
 for (const m of Object.values(pack.modules)) {
   const file = pack.items[m.key]?.icon;
   const rel = `icons/modules/${m.key}.png`;
   if (file && copy(join(src, '图标/装备', `${file}.png`), rel)) manifest.icons[`装备/${m.key}`] = rel;
+  for (const faction of FACTIONS) {
+    const skin = factionModuleIcon(m, faction);
+    if (skin) moduleSkins.add(skin);
+  }
+}
+for (const skin of moduleSkins) {
+  const rel = `icons/modules/skins/${skin}.png`;
+  if (copy(join(src, '图标/装备', `${skin}.png`), rel)) manifest.icons[`装备外观/${skin}`] = rel;
+  else manifest.missing.push(`图标/装备/${skin}.png`);
 }
 
 // 物品 PNG 图标（M2：矿石、矿物、材料、蓝图、货箱；建筑套件取 图标/建筑/ 下的建筑图标），图标键 `物品/<物品 key>`

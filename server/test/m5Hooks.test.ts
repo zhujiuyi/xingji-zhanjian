@@ -148,6 +148,7 @@ describe('M5 军团、军队、任务、战略层挂接', () => {
     ok(await socialOf(game).edit(b.id, { owner: 'self', targetType: 'character', targetId: c.leader, tag: 'friendly' }));
     const d = ok(await M().delegation.grant(c.leader, { granteeName: b.name, preset: 'guard' }));
     expect(d.permissions).toContain('structure');
+    expect(await S().delegatedList(b.id, c.leader)).toMatchObject({ structures: [{ id: v.id, systemId: c.planet.systemId }] });
     // 被授权人替军团长改炮台交战规则
     ok(await M().delegation.setStructureRules(b.id, v.id, { hostileNpc: false }));
     expect(S().cache.get(v.id)!.settings.turretRules).toMatchObject({ aggressors: true, hostileTagged: true, hostileNpc: false });

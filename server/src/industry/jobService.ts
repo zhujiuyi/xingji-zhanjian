@@ -1,5 +1,6 @@
-import type { BlueprintView, IndustryListView, IndustryStartPayload, JobView } from '@xj/shared/econ/types';
-import { canStartRemotely, engineeredMaterials, facilityFee, jobMaterials, jobTimeS, manufacturingLines, maxRunsOf, remoteJumps } from '@xj/shared/formulas/industry';
+import type { BlueprintView, IndustryListView, IndustryStartPayload, JobView, ScienceStationView } from '@xj/shared/econ/types';
+import { canStartRemotely, engineeredMaterials, engineeredTimeS, facilityFee, jobMaterials, jobTimeS, manufacturingLines, maxRunsOf, remoteJumps } from '@xj/shared/formulas/industry';
+import { SCIENCE_ACTIVITIES } from '@xj/shared/formulas/science';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { jumps } from '@xj/shared/world/route';
 import { AssetError, bail, whereIs } from '../asset/assetService';
@@ -8,7 +9,7 @@ import { lockItems, locKey } from '../db/repos/itemRepo';
 import { addBalance, lockWallets } from '../db/repos/walletRepo';
 import type { GameServer } from '../game';
 import { skillsOf } from '../skills/index';
-import { deliverScience, SCIENCE_ACTIVITIES, scienceJob } from './science';
+import { deliverScience, scienceJob } from './science';
 import {
   activeJobCount,
   blueprintsOf,
@@ -139,7 +140,7 @@ export class JobService {
       if ((await activeJobCount(q, charId)) >= lines) bail('INVALID_INPUT', { reason: 'lines', lines });
 
       // 材料
-      const eng = ps ? (ps.size === 'L' ? this.pack.structure.playerStation.engineeringLarge : this.pack.structure.playerStation.engineering) : null;
+      const eng = ps ? this.engineeringAt(ps) : null;
       const materials = sci ? sci.materials : eng ? engineeredMaterials(recipe!, p.runs, bpRow.material_level, eng.materialReduction) : jobMaterials(recipe!, p.runs, bpRow.material_level);
       const stacks = await lockHangarStacks(q, charId, stationId, Object.keys(materials));
       const missing: Record<string, number> = {};
@@ -200,7 +201,7 @@ export class JobService {
   private async feesAt(q: Queryable, stationId: number, ps: PlayerStationInfo | null, value: number, npcFee: number): Promise<{ recycle: number; to: { corpId: number; amount: number; refType: string } | null }> {
     if (ps) {
       const k = this.pack.structure.playerStation;
-      const owner = rateOf(value, Math.max(0, Math.min(k.ownerFeeMax.engineering, ps.settings.engineeringFee ?? 0)));
+      const owner = rateOf(value, this.ownerFeeAt(ps));
       return { recycle: rateOf(value, k.systemFee), to: owner > 0 ? { corpId: ps.ownerCorpId, amount: owner, refType: 'structureFee' } : null };
     }
     const lord = await stationLordOf(this.game, q, stationId);
@@ -208,11 +209,46 @@ export class JobService {
     return { recycle: split.recycle, to: lord && split.lord > 0 ? { corpId: lord.corpId, amount: split.lord, refType: 'fiefTax' } : null };
   }
 
+  private ownerFeeAt(ps: PlayerStationInfo): number {
+    return Math.max(0, Math.min(this.pack.structure.playerStation.ownerFeeMax.engineering, ps.settings.engineeringFee ?? 0));
+  }
+
+  private engineeringAt(ps: PlayerStationInfo) {
+    const { engineeringLarge, engineering } = this.pack.structure.playerStation;
+    return ps.size === 'L' ? engineeringLarge : engineering;
+  }
+
+  private async scienceStations(blueprints: BlueprintView[]): Promise<ScienceStationView[]> {
+    const bonuses = new Map<number, { researchTime: number; inventionChance: number }>();
+    const stations: ScienceStationView[] = [];
+    const dev = territoryOf(this.game).planetDev;
+    for (const stationId of new Set(blueprints.map((blueprint) => blueprint.stationId))) {
+      const ps = playerStationAt(this.game, stationId);
+      if (!ps) continue;
+      let bonus = bonuses.get(ps.planetId);
+      if (!bonus) {
+        bonus = (await dev?.researchBonus(this.game.db, ps.planetId)) ?? { researchTime: 0, inventionChance: 0 };
+        bonuses.set(ps.planetId, bonus);
+      }
+      stations.push({
+        stationId,
+        name: ps.name,
+        systemId: ps.systemId,
+        engineering: stationHas(ps, 'engineering'),
+        timeReduction: this.engineeringAt(ps).timeReduction,
+        ownerFee: this.ownerFeeAt(ps),
+        systemFee: this.pack.structure.playerStation.systemFee,
+        ...bonus,
+      });
+    }
+    return stations;
+  }
+
   /** 工程中心的时间（4.6、4.9；拍板 5）：×（1 − 工程中心节省）×（1 − 所在星球产业 / 科研加成），向上取整到秒 */
   private async engineeredTime(q: Queryable, ps: PlayerStationInfo, timeS: number, reduction: number, science: boolean): Promise<number> {
     const dev = territoryOf(this.game).planetDev;
     const planet = science ? ((await dev?.researchBonus(q, ps.planetId))?.researchTime ?? 0) : ((await dev?.industryBonus(q, ps.planetId))?.manufactureTime ?? 0);
-    return Math.max(1, Math.ceil(timeS * (1 - reduction) * (1 - planet) - 1e-6));
+    return engineeredTimeS(timeS, reduction, planet);
   }
 
   /** 取消进行中的作业：材料和蓝图退回开工站机库，设施费不退。 */
@@ -250,7 +286,12 @@ export class JobService {
       locked: r.location_type === 'industry',
       runsLeft: r.is_original === false ? (r.runs_left ?? 0) : null,
     }));
-    return { lines: manufacturingLines(await skillsOf(this.game).levelOf(charId, 'manufacturing'), this.pack.economy), jobs: jobs.map(jobView), blueprints };
+    return {
+      lines: manufacturingLines(await skillsOf(this.game).levelOf(charId, 'manufacturing'), this.pack.economy),
+      jobs: jobs.map(jobView),
+      blueprints,
+      scienceStations: await this.scienceStations(blueprints),
+    };
   }
 
   /**

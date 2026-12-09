@@ -140,7 +140,8 @@ export class NpcEconomyService {
   /** 一个小时的 6 步 + 物价指数（一个事务） */
   async settleHour(hourAt: number): Promise<void> {
     const c = this.cfg;
-    await this.game.db.tx(async (q) => {
+    const war = warOf(this.game);
+    const changed = await this.game.db.tx(async (q) => {
       const events = await R.activeEvents(q, hourAt);
       const byOwner = new Map<DepotOwnerKey, { regionId: number; rows: Map<string, R.DepotRow> }[]>();
       for (const d of this.depots()) {
@@ -185,7 +186,7 @@ export class NpcEconomyService {
       // ⑤ 短缺率、⑥ 采购合同；写回
       const hubs = new Map(tradeHubs(this.map, this.game.pack));
       const expire = c.procurement.expireS * 1000;
-      await R.expireContracts(q, hourAt);
+      const changed = new Set(await R.expireContracts(q, hourAt));
       for (const [owner, list] of byOwner) {
         for (const { regionId, rows } of list) {
           await R.saveDepot(q, [...rows.values()], hourAt);
@@ -201,7 +202,9 @@ export class NpcEconomyService {
             const tier = def.basePrice < 1_000 ? 1 : def.basePrice < 100_000 ? 2 : def.basePrice < 10_000_000 ? 3 : 4;
             const shareQty = Math.max(1, Math.round(c.procurement.shareValueByTier[tier - 1] / unitPrice));
             const shares = Math.max(1, Math.min(20, Math.ceil((r.target - r.stock) / shareQty)));
-            await R.insertContract(q, { owner, regionId, stationId: station, category: r.category, shareQty, unitPrice, shares, tier, at: hourAt, expiresAt: hourAt + expire });
+            const contract = await R.insertContract(q, { owner, regionId, stationId: station, category: r.category, shareQty, unitPrice, shares, tier, at: hourAt, expiresAt: hourAt + expire });
+            await war.taskBoard.mirrorProcurement(q, contract);
+            changed.add(owner);
           }
         }
       }
@@ -220,7 +223,9 @@ export class NpcEconomyService {
       if (cnt) points.push({ regionId: -1, at: hourAt, value: Math.round((sum / cnt) * 100) / 100 });
       await R.insertPricePoints(q, points);
       await R.setSettledHour(q, STATE_KEY, hourAt);
+      return [...changed];
     });
+    if (changed.length) war.state.pushTo(changed, ['taskBoard'], []);
   }
 
   /** 短缺率（限制在 −0.5～0.8；目标为 0 时为 0） */

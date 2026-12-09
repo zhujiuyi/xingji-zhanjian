@@ -2,7 +2,7 @@ import type { ConfigPack, EconomyConstants, ItemCategory } from '@xj/shared/conf
 import type { InstantTradePayload, MarketBookView, OrderRange, OrderView, PlaceOrderPayload, PricePoint, TradeResult } from '@xj/shared/econ/types';
 import { coinsOf, PRICE_SCALE } from '@xj/shared/formulas/economy';
 import { M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
-import { brokerFee, brokerFeeRate, rangeCovers, relistFee, salesTax, salesTaxRate, systemJumps } from '@xj/shared/formulas/market';
+import { brokerFee, brokerFeeRate, rangeCovers, rateOf, relistFee, salesTax, salesTaxRate, systemJumps } from '@xj/shared/formulas/market';
 import { ERROR_TEXT, type ErrorCode } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { StarMap } from '@xj/shared/world/starMap';
@@ -306,10 +306,11 @@ export function deliveries(fills: PreviewFill[]): { stationId: number; qty: numb
   return [...m].map(([stationId, qty]) => ({ stationId, qty }));
 }
 
-/** 改价预览：改价费 = relistFee(新价 × 剩余)；买单托管变化 = coinsOf(新价, 剩余) − coinsOf(旧价, 剩余)。 */
-export function previewModify(o: Pick<OrderView, 'isBuy' | 'price' | 'quantityLeft'>, newPrice: number, k: MarketK): { fee: number; escrowDelta: number } {
-  const fee = relistFee(coinsOf(newPrice, o.quantityLeft), k);
-  const escrowDelta = o.isBuy ? coinsOf(newPrice, o.quantityLeft) - coinsOf(o.price, o.quantityLeft) : 0;
+/** 改价费由系统回收部分和玩家站业主附加费组成，买单另计算托管变化。 */
+export function previewModify(o: Pick<OrderView, 'isBuy' | 'price' | 'quantityLeft' | 'relistSurchargeRate'>, newPrice: number, k: MarketK): { fee: number; escrowDelta: number } {
+  const value = coinsOf(newPrice, o.quantityLeft);
+  const fee = relistFee(value, k) + rateOf(value, o.relistSurchargeRate ?? 0);
+  const escrowDelta = o.isBuy ? value - coinsOf(o.price, o.quantityLeft) : 0;
   return { fee, escrowDelta };
 }
 

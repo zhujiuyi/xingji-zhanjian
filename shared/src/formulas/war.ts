@@ -17,6 +17,11 @@ import type { TreatyTerm, WarScoreReason } from '../war/types';
 export const DAY_MS = 86_400_000;
 export const WEEK_MS = 7 * DAY_MS;
 
+/** 每天可从本势力的物资交付任务获得多少贡献（成长探索与 PvE 5.8）。 */
+export function materialDeliveryContributionCap(rank: number): number {
+  return 1_000 * (rank + 1);
+}
+
 // ———————————————— 战争分数 ————————————————
 
 /** 星球在攻占计分里的档：普通星球 / 星系首府 / 星域首府（星域首府星系的首府星球） */

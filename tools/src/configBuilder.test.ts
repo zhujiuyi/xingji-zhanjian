@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { factionModuleIcon } from '@xj/shared/config/pack';
+import { FACTIONS, FACTION_NAME } from '@xj/shared/config/types';
 import { buildConfigPack, ConfigError } from './configBuilder';
 
 const configDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../config');
@@ -21,6 +23,10 @@ function copyDir(src: string, dst: string): void {
 describe('buildConfigPack', () => {
   it('buildConfig produces pack with all keys', () => {
     const pack = buildConfigPack(configDir);
+    for (const f of FACTIONS) {
+      expect(factionModuleIcon(pack.modules.drone_light_imp, f)).toBe(`无人机_轻型_${FACTION_NAME[f]}`);
+      expect(factionModuleIcon(pack.modules.fighter, f)).toBe(`舰载机_${FACTION_NAME[f]}`);
+    }
     expect(pack.version).toMatch(/^[0-9a-f]{8}$/);
     expect(Object.keys(pack.ships)).toEqual(
       expect.arrayContaining(['shuttle_spear', 'axe_halberd', 'long_ji', 'raider_boat', 'waylayer', 'blade_tooth']),

@@ -1,5 +1,6 @@
 import type { ConfigPack } from '../config/types';
-import { fittingStats, slotsFromModules } from './fitting';
+import { damageTotal, effectiveHp } from './combat';
+import { computeShipAttributes, fittedDamage, M0_SKILL_LEVEL, withFittedRange } from './fitting';
 import type { Morale, SupplyBand } from '../military/types';
 
 /**
@@ -73,46 +74,46 @@ export function hullCombatOf(pack: ConfigPack, typeKey: string): HullCombat | nu
   const fit = standardFittingOf(pack, typeKey);
   let r: HullCombat | null = null;
   if (ship && fit) {
-    const slots = slotsFromModules(ship, pack.fittings[fit].modules, pack);
-    const st = fittingStats(ship, slots, pack, 3);
+    // NPC 使用标准武器和模块，不装改装件（《舰船装配与战斗设计》6.2）。
+    const modules = pack.fittings[fit].modules.map((key) => pack.modules[key]).filter(Boolean);
+    const fitted = computeShipAttributes(ship, modules, M0_SKILL_LEVEL);
+    const a = fitted.attrs;
     let range = 0;
     let best = -1;
     let weaponFamily: string | null = null;
     let weaponSize: string | null = null;
-    for (const k of pack.fittings[fit].modules) {
-      const mod = pack.modules[k];
-      if (!mod?.damage) continue;
-      range = Math.max(range, mod.missile ? mod.missile.speed * mod.missile.flightTime : (mod.optimal ?? 0) + (mod.falloff ?? 0));
-      const d = (mod.damage.kin + mod.damage.therm + mod.damage.exp + mod.damage.cor) / (mod.cycleTime || 1);
-      if (d > best) {
-        best = d;
-        weaponFamily = mod.family;
-        weaponSize = mod.size;
-      }
-    }
-    // 维修模块和无人机（M4 任务 4d）
     let repairPerS = 0;
+    let dps = 0;
     let droneDps = 0;
-    for (const k of pack.fittings[fit].modules) {
-      const mod = pack.modules[k];
-      if (!mod) continue;
+    for (const mod of modules) {
       const p = mod.params ?? {};
       const cyc = mod.cycleTime || p.cycleS || 1;
+      if (mod.damage) {
+        const weapon = withFittedRange(mod, fitted.weaponRangeMult);
+        range = Math.max(range, weapon.missile ? weapon.missile.speed * weapon.missile.flightTime : (weapon.optimal ?? 0) + (weapon.falloff ?? 0));
+        const damagePerS = damageTotal(fittedDamage(fitted, mod, mod.damage)) / cyc;
+        if (mod.cycleTime || mod.family === 'drone') dps += damagePerS;
+        if (mod.family === 'drone') droneDps += damagePerS;
+        if (damagePerS > best) {
+          best = damagePerS;
+          weaponFamily = mod.family;
+          weaponSize = mod.size;
+        }
+      }
       if (['shieldBooster', 'armorRepairer', 'remoteShield', 'remoteArmor', 'remoteHull'].includes(mod.family)) repairPerS += (p.shieldRepair ?? p.armorRepair ?? p.hullRepair ?? 0) / cyc;
-      if (mod.family === 'drone' && mod.damage) droneDps += (mod.damage.kin + mod.damage.therm + mod.damage.exp + mod.damage.cor) / cyc;
       if (mod.family === 'drone' && !mod.damage && p.repair) repairPerS += p.repair / cyc;
     }
     r = {
       fitting: fit,
-      shield: st.attrs.shieldHp,
-      armor: st.attrs.armorHp,
-      hull: st.attrs.structureHp,
-      ehp: st.ehp + repairPerS * REPAIR_HORIZON_S,
-      dps: st.dps + droneDps,
+      shield: a.shieldHp,
+      armor: a.armorHp,
+      hull: a.structureHp,
+      ehp: effectiveHp({ shield: a.shieldHp, armor: a.armorHp, structure: a.structureHp }, fitted.resists) + repairPerS * REPAIR_HORIZON_S,
+      dps,
       repairPerS,
       droneDps,
-      maxSpeed: st.attrs.maxSpeed,
-      signature: st.attrs.signature,
+      maxSpeed: a.maxSpeed,
+      signature: a.signature,
       range,
       weaponFamily,
       weaponSize,

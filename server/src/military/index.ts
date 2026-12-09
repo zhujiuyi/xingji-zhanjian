@@ -144,7 +144,10 @@ export function register(game: GameServer): void {
   });
   game.registerHandler(MsgType.ShipyardRecruit, async (s, p) => {
     const x = p as unknown as Partial<ShipyardRecruitRequest>;
-    if (x?.typeKey == null) return reply({ jobs: await shipyard.jobsOf(s.characterId) });
+    if (x?.typeKey == null) {
+      const [jobs, fleets] = await Promise.all([shipyard.jobsOf(s.characterId), shipyard.fleetOptions(s.characterId)]);
+      return reply({ jobs, fleets });
+    }
     return reply(await shipyard.recruit(s.characterId, x as ShipyardRecruitRequest));
   });
   game.scheduler.every('fleetSupply', game.pack.supply.tickS * 1000, async (at) => {

@@ -159,7 +159,7 @@ export function MyOrders(props: {
   );
 }
 
-/** 改价对话框：新单价（两位小数）、改价费 = 剩余总额 × 0.3%（至少 100 币）、买单托管变化。 */
+/** 改价对话框：新单价、改价费（含玩家站业主附加费）、买单托管变化。 */
 function ModifyDialog(props: {
   order: OrderView;
   pack: ConfigPack;

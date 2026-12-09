@@ -66,6 +66,7 @@ export interface ContractRow {
   shares_left: number;
   tier: number;
   status: 'open' | 'done' | 'expired';
+  created_at: number;
   expires_at: number;
 }
 const normC = (r: ContractRow): ContractRow => ({
@@ -78,6 +79,7 @@ const normC = (r: ContractRow): ContractRow => ({
   shares_total: num(r.shares_total),
   shares_left: num(r.shares_left),
   tier: num(r.tier),
+  created_at: num(r.created_at),
   expires_at: num(r.expires_at),
 });
 
@@ -89,13 +91,13 @@ export async function openContract(q: Queryable, owner: string, regionId: number
 export async function insertContract(
   q: Queryable,
   c: { owner: string; regionId: number; stationId: number; category: string; shareQty: number; unitPrice: number; shares: number; tier: number; at: number; expiresAt: number },
-): Promise<number> {
-  const [r] = await q.query<{ id: number }>(
+): Promise<ContractRow> {
+  const [r] = await q.query<ContractRow>(
     `insert into procurement_contract (owner, region_id, station_id, category, share_qty, unit_price, shares_total, shares_left, tier, created_at, expires_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $7, $8, $9, $10) returning id`,
+     values ($1, $2, $3, $4, $5, $6, $7, $7, $8, $9, $10) returning *`,
     [c.owner, c.regionId, c.stationId, c.category, c.shareQty, c.unitPrice, c.shares, c.tier, c.at, c.expiresAt],
   );
-  return num(r.id);
+  return normC(r);
 }
 
 export async function contractsIn(q: Queryable, regionId?: number): Promise<ContractRow[]> {
@@ -104,9 +106,18 @@ export async function contractsIn(q: Queryable, regionId?: number): Promise<Cont
   ).map(normC);
 }
 
-export async function expireContracts(q: Queryable, now: number): Promise<number> {
-  const r = await q.query(`update procurement_contract set status = 'expired' where status = 'open' and expires_at <= $1 returning id`, [now]);
-  return r.length;
+export async function contractReservations(q: Queryable, charId: number, ids: number[]): Promise<Map<number, { reserved: number; mine: boolean }>> {
+  if (!ids.length) return new Map();
+  const rows = await q.query<{ procurement_id: number; reserved: number; mine: boolean }>(`
+    select e.procurement_id, count(*)::int as reserved, bool_or(p.character_id = $1) as mine
+    from task_board_entry e join task_board_participant p on p.entry_id = e.id
+    where e.procurement_id = any($2::bigint[]) group by e.procurement_id`, [charId, ids]);
+  return new Map(rows.map((r) => [num(r.procurement_id), { reserved: r.reserved, mine: r.mine }]));
+}
+
+export async function expireContracts(q: Queryable, now: number): Promise<string[]> {
+  const rows = await q.query<{ owner: string }>(`update procurement_contract set status = 'expired' where status = 'open' and expires_at <= $1 returning owner`, [now]);
+  return rows.map((r) => r.owner);
 }
 
 export async function insertPricePoints(q: Queryable, rows: { regionId: number; at: number; value: number }[]): Promise<void> {

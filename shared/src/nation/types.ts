@@ -120,8 +120,8 @@ export interface NationView {
   wagesPerDay: number | null;
   /** 兵力上限 / 已用（兵力点，7.2） */
   force: { cap: number; used: number; quotaAllocated: number } | null;
-  /** 领袖设定的价格：配额（点 / 兵力点 / 周）、借用（点 / 兵力点 / 天） */
-  prices: { quotaPerWeek: number; loanPerDay: number } | null;
+  /** 领袖设定的价格：配额（点 / 兵力点 / 周）、借用（点 / 兵力点 / 天）、物资交付额外付款比例（0～1） */
+  prices: { quotaPerWeek: number; loanPerDay: number; materialDeliveryPayRatio: number } | null;
   // —— M6 任务 5 追加 ——
   /** 超级船坞（势力核心的附加设施，加装 7 天）：null = 没有加装 */
   superShipyard?: { state: NationSuperShipyardState; endsAt: number | null } | null;
@@ -213,7 +213,7 @@ export type PlayerFactionActionRequest =
   | { action: 'enfeoff'; kind: FiefKind; targetId: number; corpId: number }
   | { action: 'revoke'; fiefId: number }
   | { action: 'tributeRate'; fiefId: number; contribution: number; coinShare: number }
-  | { action: 'prices'; quotaPerWeek?: number; loanPerDay?: number; taskRewardRatio?: number }
+  | { action: 'prices'; quotaPerWeek?: number; loanPerDay?: number; taskRewardRatio?: number; materialDeliveryPayRatio?: number }
   | { action: 'abdicate'; toCharId: number }
   | { action: 'abdicateAccept' | 'abdicateDecline' }
   | { action: 'dissolve' }
@@ -333,7 +333,7 @@ export interface NationMembershipView {
 }
 
 /** 金库流水的种类：存款、取款、捐献进金库的一半、兑换的游戏币部分、瓦解或解散时转入主体军团 */
-export type NationTreasuryLogKind = 'deposit' | 'withdraw' | 'donation' | 'exchange' | 'closing' | 'tribute' | 'quotaRecruit' | 'quotaWages';
+export type NationTreasuryLogKind = 'deposit' | 'withdraw' | 'donation' | 'exchange' | 'closing' | 'tribute' | 'quotaRecruit' | 'quotaWages' | 'taskReward' | 'materialDelivery';
 export interface NationTreasuryLogEntry {
   id: number;
   kind: NationTreasuryLogKind;

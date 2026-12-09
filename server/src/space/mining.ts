@@ -13,6 +13,12 @@ import { isLocked } from './targeting';
 
 /** 每个采矿器不足 1 单位的余数（m³），挂在模块运行时上（舰船重新放进模拟时清零）。 */
 const carry = new WeakMap<ModuleRuntime, number>();
+const miningSkillByShip = new WeakMap<ShipEntity, () => number>();
+
+/** 真实角色在每次采矿循环读取驾驶员当前的采矿学等级。 */
+export function bindMiningSkill(ship: ShipEntity, levelOf: () => number): void {
+  miningSkillByShip.set(ship, levelOf);
+}
 
 /** 采矿距离：舰船外壳到小行星外壳（工程决定 7 的射程按外壳计）。 */
 export function miningDistance(ship: ShipEntity, a: AsteroidEntity): number {
@@ -23,7 +29,7 @@ export function miningDistance(ship: ShipEntity, a: AsteroidEntity): number {
 export function holdOf(ship: ShipEntity): { kind: 'ore' | 'cargo'; cap: number; used: number } {
   const ore = ship.shipType.holds?.ore ?? 0;
   if (ore > 0) return { kind: 'ore', cap: ore, used: ship.holdUsed.ore };
-  return { kind: 'cargo', cap: ship.shipType.attributes.cargo, used: ship.holdUsed.cargo };
+  return { kind: 'cargo', cap: ship.fitted.attrs.cargo, used: ship.holdUsed.cargo };
 }
 
 /** 舱里还能装多少单位某种体积的矿石。 */
@@ -66,7 +72,9 @@ export function activateMiner(sys: StarSystem, ship: ShipEntity, m: ModuleRuntim
 function yieldCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, a: AsteroidEntity): void {
   if (sys.holdsLoading.has(ship.id)) return; // 舱位用量还没从库里读完：本循环不出矿
   const vol = oreVolume(sys, a.ore);
-  const r = harvestUnits(minerYieldM3(m.type, ship.shipType, ship.skillLevel), carry.get(m) ?? 0, vol, Math.min(a.remaining, holdRoomUnits(ship, vol)));
+  const miningLevel = miningSkillByShip.get(ship)?.();
+  const m3 = minerYieldM3(m.type, ship.shipType, ship.skillLevel, miningLevel);
+  const r = harvestUnits(m3, carry.get(m) ?? 0, vol, Math.min(a.remaining, holdRoomUnits(ship, vol)));
   carry.set(m, r.carry);
   const units = r.units;
   a.remaining -= units;

@@ -34,6 +34,7 @@ import {
   firstFlagsOf,
   insertAgent,
   insertTask,
+  lockAgentTaskSlots,
   openTaskOfAgent,
   periodic,
   savePeriodic,
@@ -198,7 +199,7 @@ export class MissionService {
       if (sid == null) bail('NOT_DOCKED');
       const list = await this.ensureAgents(q, sid!);
       const me = await this.tiersFor(q, charId);
-      const active = await countActiveAgentTasks(q, charId);
+      const active = await countActiveAgentTasks(q, charId, now);
       const agents: AgentView[] = [];
       for (const a of list) {
         const ap = await agentPlayer(q, a.id, charId);
@@ -367,12 +368,13 @@ export class MissionService {
 
   async accept(charId: number, missionId: number): Promise<Fail | MissionView> {
     return this.op(charId, async (q, fx, now) => {
+      await lockAgentTaskSlots(q, charId);
       const t = await taskById(q, missionId, true);
       if (!t || t.character_id !== charId || t.status !== 'offered') bail('INVALID_INPUT', { field: 'missionId' });
       if (t!.source === 'agent') {
         const me = await this.tiersFor(q, charId);
         if (!me.tiers.includes(t!.tier as MissionTier) && !t!.first_time) bail('NO_PERMISSION', { reason: 'rank' });
-        if ((await countActiveAgentTasks(q, charId)) >= this.k.maxAgentMissions) bail('INVALID_INPUT', { reason: 'agentLimit', max: this.k.maxAgentMissions });
+        if ((await countActiveAgentTasks(q, charId, now)) >= this.k.maxAgentMissions) bail('INVALID_INPUT', { reason: 'agentLimit', max: this.k.maxAgentMissions });
       }
       if (t!.deposit > 0 && (await balanceOf(q, 'character', charId)) < t!.deposit) bail('NOT_ENOUGH_MONEY', { need: t!.deposit });
       await this.activateIn(q, fx, t!, now, true);

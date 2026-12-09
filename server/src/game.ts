@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { DataKind, LocationRef } from '@xj/shared/asset/types';
 import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
-import type { SlotRef } from '@xj/shared/formulas/fitting';
+import { SLOT_KINDS, type SlotRef } from '@xj/shared/formulas/fitting';
 import { PROTOCOL_VERSION } from '@xj/shared/index';
 import { add, dist, norm, scale, type Vec3 } from '@xj/shared/math/vec3';
 import { decodeFrame } from '@xj/shared/protocol/codec';
@@ -406,7 +406,7 @@ export class GameServer {
 
   async loadModules(shipId: number): Promise<string[]> {
     const slots = await this.fitting.slotsOf(shipId);
-    const keys = [...slots.weapon, ...slots.active, ...slots.passive].filter((k): k is string => !!k);
+    const keys = SLOT_KINDS.flatMap((kind) => slots[kind]).filter((k): k is string => !!k);
     this.moduleCache.set(shipId, keys);
     return keys;
   }
@@ -746,10 +746,9 @@ export class GameServer {
    * M2：事务提交后发 shipDestroyed（悬赏支付、运输委托货箱检查）。
    */
   private async onShipExplode(systemId: number, shipId: number, attackers: { charId: number; damage: number }[]): Promise<void> {
-    const row = await shipById(this.db, shipId);
-    if (!row) return; // NPC
-    const charId = row.pilot_character_id ?? row.owner_character_id;
-    const fitted = await this.db.tx(async (q) => {
+    const loss = await this.db.tx(async (q) => {
+      const row = await shipById(q, shipId, true);
+      if (!row) return null;
       const items = await q.query<ItemRow>(
         `select * from item where location_type in ('fitted', 'cargo', 'oreHold') and location_id = $1 order by id for update`,
         [shipId],
@@ -760,8 +759,13 @@ export class GameServer {
         await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -it.quantity, ownerId: it.owner_id, from: locKey(it.location_type, it.location_id), code: 'DESTROY', at: this.now() });
       }
       await q.query(`delete from ship where id = $1`, [shipId]);
-      return items.filter((it) => it.location_type === 'fitted').flatMap((it) => Array<string>(it.quantity).fill(it.type_key));
+      await q.query(`insert into player_ship_loss (ship_id, owner_id, type_key, system_id, destroyed_at) values ($1,$2,$3,$4,$5)`,
+        [shipId, row.owner_character_id, row.type_key, systemId, this.now()]);
+      return { row, fitted: items.filter((it) => it.location_type === 'fitted').flatMap((it) => Array<string>(it.quantity).fill(it.type_key)) };
     });
+    if (!loss) return;
+    const { row, fitted } = loss;
+    const charId = row.pilot_character_id ?? row.owner_character_id;
     void this.events.emit('shipDestroyed', { shipId, ownerId: row.owner_character_id, typeKey: row.type_key, fitted, systemId, attackers });
     this.linger.cancel(shipId);
     this.moduleCache.delete(shipId);

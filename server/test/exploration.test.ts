@@ -1,21 +1,26 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { MinigameState, SignalsView } from '@xj/shared/exploration/types';
+import type { MinigameState, ScanDirectionalResult, SignalsView, SignalUpdatePayload } from '@xj/shared/exploration/types';
 import type { PipeShape } from '@xj/shared/exploration/types';
 import { AU_M, rotateSteps } from '@xj/shared/formulas/exploration';
+import { dist } from '@xj/shared/math/vec3';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { openDb, type Db } from '../src/db/db';
 import { explorationOf } from '../src/exploration/index';
+import { awardSiteLoot } from '../src/exploration/loot';
 import { GameServer } from '../src/game';
-import { makePlayer, map, TestClient } from './gameHelpers';
+import { destroyShip, recordDamage } from '../src/space/combat';
+import type { StructureEntity } from '../src/space/entity';
+import { makePlayer, map, TestClient, tickUntil } from './gameHelpers';
 import { pack, seededRng } from './helpers';
 
 let game: GameServer;
 let db: Db;
 let port = 0;
+let clock = Date.UTC(2026, 11, 22, 12);
 beforeAll(async () => {
   db = await openDb({ kind: 'pglite', dataDir: null });
-  game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(11), log: () => {}, now: () => Date.UTC(2026, 11, 22, 12) });
+  game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(11), log: () => {}, now: () => clock });
   port = await game.start();
 });
 afterAll(async () => {
@@ -41,11 +46,11 @@ async function explorer(name: string) {
   return { id: p.characterId, c, sys: f.sys, ship: f.ship };
 }
 /** 在本星系放一个指定模板的信号 */
-async function plantSignal(systemId: number, siteKey: string, pos: { x: number; y: number; z: number }) {
+async function plantSignal(systemId: number, siteKey: string, pos: { x: number; y: number; z: number }, expiresAt = Date.UTC(2027, 0, 1)) {
   const t = pack.explorationSites[siteKey];
   const [r] = await db.query<{ id: number }>(
     `insert into signal (system_id, code, kind, tier, band, hiddenness, pos_x, pos_y, pos_z, site_key, expires_at, created_at) values ($1, 'TST-001', $2, $3, $4, $5, $6, $7, $8, $9, $10, 0) returning id`,
-    [systemId, t.kind, t.tier, t.band, pack.signals.hiddennessByTier[t.tier - 1], pos.x, pos.y, pos.z, siteKey, Date.UTC(2027, 0, 1)],
+    [systemId, t.kind, t.tier, t.band, pack.signals.hiddennessByTier[t.tier - 1], pos.x, pos.y, pos.z, siteKey, expiresAt],
   );
   return Number(r.id);
 }
@@ -54,11 +59,15 @@ describe('M4 探索', () => {
   it('unresolved signal hides true position and probes resolve it', async () => {
     const x = await explorer('探索甲');
     const pos = { x: x.ship.pos.x + 2 * AU_M, y: x.ship.pos.y, z: x.ship.pos.z };
-    const sid = await plantSignal(x.sys.layout.systemId, 'data_t1', pos);
+    const systemId = x.sys.layout.systemId;
+    const sid = await plantSignal(systemId, 'data_t1', pos);
+    const fading = await plantSignal(systemId, 'relic_t1', { ...pos, x: pos.x + 4 * AU_M }, clock + 60_000);
     const sys = ok(await E().scanSystem(x.id));
     const sig = sys.signals.find((s) => s.id === sid)!;
     expect(sig.strength).toBeLessThanOrEqual(pack.signals.scan.systemMaxStrength);
     expect(sig.pos).toBeUndefined();
+    const omniPush = await x.c.waitFor((f) => f.type === MsgType.SignalUpdate);
+    expect(omniPush.payload).toMatchObject({ systemId, complete: true, signals: sys.signals, probes: [] });
     // 远处投 4 个大半径探针：只有带误差的估计，没有真实坐标
     ok(E().launchProbes(x.id, { formation: 'cross', center: { x: pos.x + 3 * AU_M, y: pos.y, z: pos.z }, radiusAu: 8, count: 4 }));
     const far = ok<SignalsView>(await E().scanProbes(x.id, 'wide')).signals.find((s) => s.id === sid)!;
@@ -67,12 +76,148 @@ describe('M4 探索', () => {
     expect(far.estimate).toBeTruthy();
     // 缩小半径、对准：定位到 100%，给出真实坐标，生成站点
     ok(E().launchProbes(x.id, { formation: 'compact', center: pos, radiusAu: 0.5, count: 4 }));
-    const near = ok<SignalsView>(await E().scanProbes(x.id, 'wide'));
+    const from = x.c.frames.length;
+    const scanReply = await x.c.request(MsgType.ScanProbes, { band: 'wide' });
+    expect(scanReply.type).toBe(MsgType.Ok);
+    const near = scanReply.payload as SignalsView;
     const s = near.signals.find((v) => v.id === sid)!;
     expect(s.resolved).toBe(true);
     expect(s.pos).toEqual(pos);
+    expect(near.signals.some((v) => v.id === fading)).toBe(true);
     expect(near.sites!.some((v) => v.signalId === sid && v.containers.length >= 2)).toBe(true);
-    x.c.close();
+    const scanPush = await x.c.waitFor((f) => f.type === MsgType.SignalUpdate && (f.payload as SignalUpdatePayload).signals?.some((v) => v.id === sid && v.resolved) === true, 5_000, from);
+    expect(scanPush.payload).toEqual({ ...near, complete: true });
+
+    const start = clock;
+    try {
+      expect(game.scheduler.nextAt('probeExpiry')).not.toBeNull();
+      clock = near.probes[0].expiresAt;
+      const beforeExpiry = x.c.frames.length;
+      await E().expireProbes();
+      const expiry = await x.c.waitFor((f) => f.type === MsgType.SignalUpdate, 5_000, beforeExpiry);
+      const view = ok<SignalsView>(await E().signalsView(x.id));
+      expect(expiry.payload).toEqual({ ...view, complete: true });
+      expect(view.probes).toEqual([]);
+      expect(view.signals.find((v) => v.id === sid)).toEqual(s);
+      expect(view.signals.some((v) => v.id === fading)).toBe(false);
+    } finally {
+      clock = start;
+      x.c.close();
+    }
+  });
+
+  it('directional scan reports a player structure as a building', async () => {
+    const x = await explorer('探索建筑');
+    const hp = { shield: 100, armor: 100, structure: 100 };
+    const station: StructureEntity = {
+      id: 90_000_001,
+      structureId: 1,
+      kind: 'structure',
+      typeKey: 'stationMedium',
+      name: '探索测试站',
+      visual: 'stationMedium',
+      radius: 1_000,
+      pos: { ...x.ship.pos, x: x.ship.pos.x + AU_M },
+      vel: { x: 0, y: 0, z: 0 },
+      ownerCorpId: 1,
+      ownerTicker: 'SCAN',
+      state: 'online',
+      timerEndsAt: null,
+      hp,
+      hpMax: hp,
+      resist: 0,
+      signature: 1_000,
+      turrets: [],
+      rules: { aggressors: true, hostileTagged: false, hostileNpc: false },
+      aggressors: new Map(),
+      lastDamagedAt: 0,
+      dirty: false,
+      destroyed: false,
+    };
+    x.sys.entities.set(station.id, station);
+    try {
+      const response = await x.c.request(MsgType.ScanDirectional, { dir: { x: 1, y: 0, z: 0 }, angleDeg: 30, rangeAu: 2 });
+      expect(response.type).toBe(MsgType.Ok);
+      expect((response.payload as ScanDirectionalResult).hits).toContainEqual({ kind: 'structure', typeKey: station.typeKey, name: station.name, distanceAu: 1 });
+    } finally {
+      x.sys.entities.delete(station.id);
+      x.c.close();
+    }
+  });
+
+  it('clearing the guards spawns the boss and credits a limited-run copy to the attacking NPC crew owner once', async () => {
+    const x = await explorer('探索首领');
+    const table = pack.explorationSites;
+    const key = 'combat_t1';
+    const template = table[key];
+    const npc = template.boss!.npc;
+    const typeKey = 'afterburner_s_imp_bpo';
+    table[key] = { ...template, boss: { ...template.boss!, loot: [{ typeKey, weight: 1, quantity: { min: 1, max: 1 }, runs: 2 }] } };
+    try {
+      const systemId = x.sys.layout.systemId;
+      const pos = { ...x.ship.pos, x: x.ship.pos.x + 5 * AU_M };
+      const signalId = await plantSignal(systemId, key, pos);
+      ok(E().launchProbes(x.id, { formation: 'compact', center: pos, radiusAu: 0.5, count: 4 }));
+      const view = ok<SignalsView>(await E().scanProbes(x.id, 'wide'));
+      const persisted = view.sites!.find((site) => site.signalId === signalId)!;
+      expect(persisted.kind).toBe('combat');
+      const runtime = x.sys.sites.list().find((s) => {
+        const beacon = x.sys.get(s.beaconId);
+        return beacon && dist(beacon.pos, pos) < 1;
+      })!;
+      const siteShips = () => x.sys.ships().filter((ship) => ship.side === 'unflagged' && dist(ship.pos, pos) < 100_000);
+      x.ship.pos = { ...pos };
+
+      for (const [index, wave] of template.guards!.entries()) {
+        await tickUntil(game, () => x.sys.sites.list().some((s) => s.id === runtime.id && s.wave === index + 1), 12);
+        const guards = siteShips();
+        expect(guards).toHaveLength(wave.reduce((sum, entry) => sum + entry.count, 0));
+        expect(guards.every((ship) => !ship.explorationBoss)).toBe(true);
+        for (const ship of guards) destroyShip(x.sys, ship, x.ship);
+      }
+
+      await tickUntil(game, () => siteShips().some((s) => s.explorationBoss), 12);
+      const [boss] = siteShips();
+      expect(boss).toMatchObject({ npcKey: npc, explorationBoss: true, name: expect.stringContaining('首领') });
+      const wing = x.sys.ai.createSquadron(x.sys, { name: '友军', owner: x.id, side: 'player', fitting: pack.npcs[npc].fitting, count: 1, pos });
+      const wingman = x.sys.ship(wing.shipIds[0])!;
+      recordDamage(boss, wingman, 100, x.sys.time);
+      destroyShip(x.sys, boss, wingman);
+      await game.tick();
+
+      clock = game.scheduler.nextAt('explorationBossLoot')!;
+      expect(await game.scheduler.runDue(clock)).toContain('explorationBossLoot');
+      const copies = () => db.query(
+        `select b.is_original, b.runs_left from item i join blueprint b on b.item_id = i.id
+           where i.owner_id = $1 and i.location_type = 'cargo' and i.location_id = $2 and i.type_key = $3`,
+        [x.id, x.ship.id, typeKey],
+      );
+      expect(await copies()).toEqual([{ is_original: false, runs_left: 2 }]);
+      expect((await db.query(`select status from site_state where id = $1`, [persisted.id]))[0]).toMatchObject({ status: 'completed' });
+      const refreshed = ok<SignalsView>(await E().signalsView(x.id));
+      expect(refreshed.signals.some((signal) => signal.id === signalId)).toBe(false);
+      expect(refreshed.sites!.some((site) => site.id === persisted.id)).toBe(false);
+      clock += 1_000;
+      await game.scheduler.runDue(clock);
+      expect(await copies()).toHaveLength(1);
+    } finally {
+      table[key] = template;
+      x.c.close();
+    }
+  });
+
+  it('data site drops a usable limited-run blueprint copy into the ship hold', async () => {
+    const x = await explorer('寻图员');
+    try {
+      const table = pack.explorationSites.data_t2.containers!.loot;
+      const loot = await db.tx((q) => awardSiteLoot(q, table, 1, 1, () => 0.925, x.id, x.ship.id, game.now()));
+      expect(loot).toEqual([{ typeKey: 'afterburner_s_imp_bpo', quantity: 1, runs: 2 }]);
+      const rows = await db.query(`select b.is_original,b.runs_left from item i join blueprint b on b.item_id=i.id
+        where i.owner_id=$1 and i.location_type='cargo' and i.location_id=$2 and i.type_key=$3`, [x.id, x.ship.id, loot[0].typeKey]);
+      expect(rows).toEqual([{ is_original: false, runs_left: 2 }]);
+    } finally {
+      x.c.close();
+    }
   });
 
   it('spectrum decode answer stays on server and opens the container', async () => {

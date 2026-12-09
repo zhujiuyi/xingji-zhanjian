@@ -55,6 +55,16 @@ describe('validateFitting（3.8）', () => {
     expect(st.dps).toBeGreaterThan(0);
     expect(st.ehp).toBeGreaterThan(a.shieldHp + a.armorHp + a.structureHp);
   });
+
+  it('shows installed CPU expansion and the power cost of a range rig in the budget', () => {
+    const ship = pack.ships.qicheng;
+    const slots = emptySlots(ship);
+    slots.rig = ['rig_engineering_cpu_expansion_s', 'rig_weapon_range_extension_s'];
+    const result = validateFitting(ship, slots, pack);
+    expect(result.ok).toBe(true);
+    expect(result.cpuMax).toBeCloseTo(132);
+    expect(result.powerMax).toBeCloseTo(43.2);
+  });
 });
 
 const dbs: Db[] = [];
@@ -122,6 +132,22 @@ describe('fitting service', () => {
     });
     expect((await fitting.slotsOf(shipId)).weapon.filter(Boolean)).toHaveLength(2);
     expect((await fitting.list(charId)).map((f) => f.name)).toEqual(['梭镖标准']);
+  });
+
+  it('applies all modules of a saved fit supported by a CPU rig', async () => {
+    const { assets, fitting, charId, shipId } = await setup();
+    const type = pack.ships.qicheng;
+    const slots = slotsFromModules(type, [
+      'missile_light', 'missile_light', 'adaptive_hardener', 'adaptive_hardener',
+      'shield_extender_s', 'shield_extender_s', 'rig_engineering_cpu_expansion_s',
+    ], pack);
+    for (const key of ['missile_light', 'adaptive_hardener', 'shield_extender_s']) await assets.grant(charId, key, 2, STATION, 'GM');
+    await assets.grant(charId, 'rig_engineering_cpu_expansion_s', 1, STATION, 'GM');
+    const saved = await fitting.save(charId, 'CPU 改装', type.key, slots);
+    if ('code' in saved) throw new Error(saved.code);
+    expect(await fitting.apply(charId, shipId, saved.id)).toEqual({ missing: [] });
+    expect(await fitting.slotsOf(shipId)).toEqual(slots);
+    expect(validateFitting(type, slots, pack).cpuUsed).toBe(130);
   });
 
   it('board ship switches active ship', async () => {

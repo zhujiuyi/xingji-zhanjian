@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import type { MarketBookView, OrderView, PricePoint } from '@xj/shared/econ/types';
 import { coinsOf } from '@xj/shared/formulas/economy';
-import { brokerFee, rangeCovers, relistFee, salesTax } from '@xj/shared/formulas/market';
+import { brokerFee, rangeCovers, rateOf, relistFee, salesTax } from '@xj/shared/formulas/market';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import {
@@ -106,6 +106,8 @@ describe('market window logic', () => {
     const m = previewModify({ isBuy: true, price: 1000, quantityLeft: 5000 }, 1100, k);
     expect(m.fee).toBe(relistFee(coinsOf(1100, 5000), k));
     expect(m.escrowDelta).toBe(coinsOf(1100, 5000) - coinsOf(1000, 5000));
+    const playerStation = previewModify({ isBuy: true, price: 1000, quantityLeft: 5000, relistSurchargeRate: 0.02 }, 1100, k);
+    expect(playerStation.fee).toBe(m.fee + rateOf(coinsOf(1100, 5000), 0.02));
   });
 
   it('price input accepts two decimals and clamps quantity', () => {

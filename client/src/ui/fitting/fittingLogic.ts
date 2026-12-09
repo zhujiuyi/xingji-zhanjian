@@ -1,5 +1,5 @@
 import type { ConfigPack, ShipType } from '@xj/shared/config/types';
-import { shipSkillContext } from '@xj/shared/formulas/skills';
+import type { ShipSkillContext } from '@xj/shared/formulas/skills';
 import {
   CLASS_MODULE_SIZE,
   emptySlots,
@@ -71,20 +71,22 @@ export type PlaceResult = { ok: true; next: FittedSlots; check: FittingCheck } |
  * 试着把模块放进某个槽位（不发请求）。replace：槽位已有模块时直接替换（模拟模式）。
  * 只把“这次放入带来的”问题算作失败：本槽位的错误，或者错误数比放入前多了。
  */
-export function placeCheck(ship: ShipType, slots: FittedSlots, moduleKey: string, slot: SlotRef, pack: ConfigPack, replace = false): PlaceResult {
+export function placeCheck(ship: ShipType, slots: FittedSlots, moduleKey: string, slot: SlotRef, pack: ConfigPack, replace = false, skills?: ShipSkillContext): PlaceResult {
   const m = pack.modules[moduleKey];
   if (!m) return { ok: false, reason: '这不是可以装配的模块' };
   if (slot.index < 0 || slot.index >= (slots[slot.kind]?.length ?? 0)) return { ok: false, reason: '没有这个槽位' };
   const cur = slots[slot.kind][slot.index];
   if (cur && !replace) return { ok: false, reason: `槽位已装 ${pack.names[cur] ?? cur}，先卸下` };
   if (m.slotType !== slot.kind) return { ok: false, reason: `这是${SLOT_NAME[m.slotType]}模块，不能装进${SLOT_NAME[slot.kind]}` };
-  const before = validateFitting(ship, slots, pack);
   const next = withSlot(slots, slot, moduleKey);
-  const check = validateFitting(ship, next, pack);
+  const check = validateFitting(ship, next, pack, skills);
   if (!check.ok) {
     const own = check.errors.find((e) => e.slot.kind === slot.kind && e.slot.index === slot.index);
     if (own) return { ok: false, reason: checkReason(own, check, ship, pack, moduleKey) };
-    if (check.errors.length > before.errors.length) {
+    const before = validateFitting(ship, slots, pack, skills);
+    const higherCpuDeficit = check.cpuUsed - check.cpuMax > Math.max(0, before.cpuUsed - before.cpuMax) + 1e-9;
+    const higherPowerDeficit = check.powerUsed - check.powerMax > Math.max(0, before.powerUsed - before.powerMax) + 1e-9;
+    if (check.errors.length > before.errors.length || higherCpuDeficit || higherPowerDeficit) {
       const e = check.errors.find((x) => x.reason === 'cpu' || x.reason === 'power') ?? check.errors[0];
       return { ok: false, reason: checkReason(e, check, ship, pack, moduleKey) };
     }
@@ -93,11 +95,11 @@ export function placeCheck(ship: ShipType, slots: FittedSlots, moduleKey: string
 }
 
 /** 拖动模块时每个槽位能不能放（null = 能放；否则是原因）。 */
-export function slotReasons(ship: ShipType, slots: FittedSlots, moduleKey: string, pack: ConfigPack, replace = false): Map<string, string | null> {
+export function slotReasons(ship: ShipType, slots: FittedSlots, moduleKey: string, pack: ConfigPack, replace = false, skills?: ShipSkillContext): Map<string, string | null> {
   const out = new Map<string, string | null>();
   for (const kind of SLOT_KINDS) {
     slots[kind].forEach((_, index) => {
-      const r = placeCheck(ship, slots, moduleKey, { kind, index }, pack, replace);
+      const r = placeCheck(ship, slots, moduleKey, { kind, index }, pack, replace, skills);
       out.set(slotKey({ kind, index }), r.ok ? null : r.reason);
     });
   }
@@ -105,7 +107,7 @@ export function slotReasons(ship: ShipType, slots: FittedSlots, moduleKey: strin
 }
 
 /** 双击浏览器里的模块：装到第一个可用的空槽；没有时返回第一个原因。 */
-export function firstFreeSlot(ship: ShipType, slots: FittedSlots, moduleKey: string, pack: ConfigPack): { slot: SlotRef } | { reason: string } {
+export function firstFreeSlot(ship: ShipType, slots: FittedSlots, moduleKey: string, pack: ConfigPack, skills?: ShipSkillContext): { slot: SlotRef } | { reason: string } {
   const m = pack.modules[moduleKey];
   if (!m) return { reason: '这不是可以装配的模块' };
   // 无人机、舰载机、部署件放在舱位里，不占槽位（M4 任务 4）
@@ -115,17 +117,18 @@ export function firstFreeSlot(ship: ShipType, slots: FittedSlots, moduleKey: str
   let reason: string | null = null;
   for (let index = 0; index < list.length; index++) {
     if (list[index]) continue;
-    const r = placeCheck(ship, slots, moduleKey, { kind: m.slotType, index }, pack);
+    const r = placeCheck(ship, slots, moduleKey, { kind: m.slotType, index }, pack, false, skills);
     if (r.ok) return { slot: { kind: m.slotType, index } };
     reason ??= r.reason;
   }
   return { reason: reason ?? `${SLOT_NAME[m.slotType]}已经装满` };
 }
 
-/** 属性面板的数据：与服务端、shared 的 fittingStats 完全一致（技能按 M1 的 3 级）。 */
+/** 属性面板使用舰船实际技能，未加载技能时按默认 3 级预览。 */
 /** levels 不传按 M0 的 3 级；传了按驾驶技能等级算舰体加成（M4 任务 15） */
-export const statsOf = (ship: ShipType, slots: FittedSlots, pack: ConfigPack, levels?: Record<string, number>): FittingStats =>
-  levels ? fittingStats(ship, slots, pack, shipSkillContext(pack, levels, ship.key).bonusLevel) : fittingStats(ship, slots, pack, M0_SKILL_LEVEL);
+export function statsOf(ship: ShipType, slots: FittedSlots, pack: ConfigPack, skills?: ShipSkillContext): FittingStats {
+  return fittingStats(ship, slots, pack, skills?.bonusLevel ?? M0_SKILL_LEVEL, skills?.mods);
+}
 
 // —— 装配上下文：真实装配或模拟模式 ——
 
@@ -133,6 +136,7 @@ export interface FitContext {
   mode: 'real' | 'sim';
   ship: ShipType;
   slots: FittedSlots;
+  skills?: ShipSkillContext;
   /** 真实模式的舰船编号 */
   shipId: number | null;
   /** 真实模式下不能装卸时的原因（太空中只读等）；模拟模式忽略 */
@@ -147,7 +151,7 @@ export type FitOutcome = { ok: true; slots: FittedSlots } | { ok: false; reason:
  */
 export async function dropModuleOnSlot(ctx: FitContext, typeKey: string, itemId: number | null, slot: SlotRef, pack: ConfigPack, send: Send): Promise<FitOutcome> {
   if (ctx.mode === 'real' && ctx.readOnly) return { ok: false, reason: ctx.readOnly };
-  const r = placeCheck(ctx.ship, ctx.slots, typeKey, slot, pack, ctx.mode === 'sim');
+  const r = placeCheck(ctx.ship, ctx.slots, typeKey, slot, pack, ctx.mode === 'sim', ctx.skills);
   if (!r.ok) return { ok: false, reason: r.reason };
   if (ctx.mode === 'sim') return { ok: true, slots: r.next };
   if (ctx.shipId == null) return { ok: false, reason: '当前没有舰船' };
@@ -169,7 +173,7 @@ export async function removeFromSlot(ctx: FitContext, slot: SlotRef, send: Send)
 /** 双击：装到第一个可用槽位。 */
 export async function fitToFirstSlot(ctx: FitContext, typeKey: string, itemId: number | null, pack: ConfigPack, send: Send): Promise<FitOutcome> {
   if (ctx.mode === 'real' && ctx.readOnly) return { ok: false, reason: ctx.readOnly };
-  const f = firstFreeSlot(ctx.ship, ctx.slots, typeKey, pack);
+  const f = firstFreeSlot(ctx.ship, ctx.slots, typeKey, pack, ctx.skills);
   if ('reason' in f) return { ok: false, reason: f.reason };
   return dropModuleOnSlot(ctx, typeKey, itemId, f.slot, pack, send);
 }

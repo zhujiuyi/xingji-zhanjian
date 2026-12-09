@@ -1,3 +1,5 @@
+import type { ScienceActivity } from '../formulas/science';
+
 /**
  * M2 经济类消息的负载类型（市场、合同与悬赏、工业、钱包与服务）。服务器和客户端共用。
  *
@@ -32,6 +34,8 @@ export interface OrderView {
   npc: boolean;
   /** 上次改价时间（客户端算 3 分钟冷却；没改过为 null） */
   lastPriceChangeAt?: number | null;
+  /** 玩家站业主对改价后剩余总额收取的附加费率（我的订单）。 */
+  relistSurchargeRate?: number;
 }
 
 /** MarketQuery = 320 */
@@ -253,7 +257,7 @@ export interface JobView {
   /** 设施费（整币） */
   fee: number;
   /** 作业类型（缺省为制造） */
-  activity?: 'manufacture' | 'researchME' | 'researchTE' | 'copy' | 'invention';
+  activity?: 'manufacture' | ScienceActivity;
 }
 
 export interface BlueprintView {
@@ -276,6 +280,21 @@ export interface IndustryListView {
   lines: number;
   jobs: JobView[];
   blueprints: BlueprintView[];
+  /** 蓝图所在玩家空间站的科研开工参数。 */
+  scienceStations?: ScienceStationView[];
+}
+
+export interface ScienceStationView {
+  stationId: number;
+  name: string;
+  systemId: number;
+  engineering: boolean;
+  timeReduction: number;
+  ownerFee: number;
+  systemFee: number;
+  /** 星球科研开发的有效加成，已计入维持物资状态。 */
+  researchTime: number;
+  inventionChance: number;
 }
 
 /** IndustryStart = 341 */

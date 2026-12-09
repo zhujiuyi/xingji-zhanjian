@@ -18,6 +18,12 @@ describe('探索：信号推送、探针移动、定向扫描', () => {
     expect(applySignalUpdate(v, { systemId: 1 }).needsRefetch).toBe(true);
   });
 
+  it('complete signal updates replace the list and clear expired probes', () => {
+    const previous = { systemId: 1, signals: [sig(1, 10), sig(2, 20)], probes, sites: [] };
+    const current = { systemId: 1, signals: [sig(2, 55)], probes: [], sites: [] };
+    expect(applySignalUpdate(previous, { ...current, complete: true })).toEqual({ view: current, needsRefetch: false });
+  });
+
   it('probes move and scale around their center', () => {
     expect(moveProbesTo(probes, { x: 100, y: 0, z: 0 }).map((p) => p.pos.x)).toEqual([96, 104]);
     const s = scaleProbesTo(probes, 4);

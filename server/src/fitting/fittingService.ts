@@ -10,12 +10,14 @@ import {
 } from '@xj/shared/formulas/fitting';
 import type { LayerHp } from '@xj/shared/formulas/combat';
 import { DEFAULT_REPAIR, repairCost } from '@xj/shared/formulas/economy';
+import { shipSkillContext, type ShipSkillContext } from '@xj/shared/formulas/skills';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { bail, type AssetService } from '../asset/assetService';
 import type { Db, Queryable } from '../db/db';
 import { createItem, ledger, locKey } from '../db/repos/itemRepo';
 import { addBalance } from '../db/repos/walletRepo';
 import type { SavedFittingRow, ShipRow } from '../db/rows';
+import { skillLevelsOf } from '../skills/skillsRepo';
 
 export interface SavedFitting {
   id: number;
@@ -82,7 +84,20 @@ export class FittingService {
     ]);
   }
 
-  private async fitOne(q: Queryable, charId: number, here: number, ship: ShipRow, itemId: number, slot: SlotRef, slots: FittedSlots) {
+  private async fittingSkills(q: Queryable, charId: number, shipType: string): Promise<ShipSkillContext> {
+    return shipSkillContext(this.pack, await skillLevelsOf(q, charId), shipType);
+  }
+
+  /** 装配方案一起校验资源，先装武器时仍能由方案中的 CPU 改装件提供容量。 */
+  private assertFitting(shipType: string, slots: FittedSlots, skills: ShipSkillContext | null): void {
+    const check = validateFitting(this.pack.ships[shipType], slots, this.pack, skills ?? undefined);
+    const error = check.errors.find((error) => skills != null || (error.code !== 'NOT_ENOUGH_CPU' && error.code !== 'NOT_ENOUGH_POWER'));
+    if (error) {
+      bail(error.code, { reason: error.reason, cpu: check.cpuUsed, cpuMax: check.cpuMax, power: check.powerUsed, powerMax: check.powerMax });
+    }
+  }
+
+  private async fitOne(q: Queryable, charId: number, here: number, ship: ShipRow, itemId: number, slot: SlotRef, slots: FittedSlots, skills: ShipSkillContext | null) {
     const it = await this.assets.lockOwnItem(q, charId, here, itemId);
     const mod = this.pack.modules[it.type_key];
     if (!mod) bail('INVALID_INPUT', { reason: 'notModule' });
@@ -91,11 +106,7 @@ export class FittingService {
     if (!Number.isInteger(slot.index) || slot.index < 0 || slot.index >= (slots[slot.kind]?.length ?? 0)) bail('INVALID_INPUT', { field: 'slot' });
     if (slots[slot.kind][slot.index]) bail('INVALID_INPUT', { reason: 'slotTaken' });
     const next: FittedSlots = { ...slots, [slot.kind]: slots[slot.kind].map((k, i) => (i === slot.index ? it.type_key : k)) };
-    const check = validateFitting(this.pack.ships[ship.type_key], next, this.pack);
-    if (!check.ok) {
-      const e = check.errors[0];
-      bail(e.code, { reason: e.reason, cpu: check.cpuUsed, cpuMax: check.cpuMax, power: check.powerUsed, powerMax: check.powerMax });
-    }
+    this.assertFitting(ship.type_key, next, skills);
     await this.assets.takeFrom(q, it, 1, 'FIT', locKey('fitted', ship.id));
     const fitted = await createItem(q, { typeKey: it.type_key, quantity: 1, ownerId: charId, locationType: 'fitted', locationId: ship.id }, 'FIT', this.assets.now());
     await q.query(`insert into ship_fitting (ship_id, slot_type, slot_index, item_id, online) values ($1, $2, $3, $4, true)`, [
@@ -115,11 +126,11 @@ export class FittingService {
     ]);
     if (!row) bail('INVALID_INPUT', { reason: 'slotEmpty' });
     const [it] = await q.query<{ id: number; type_key: string }>(`select id, type_key from item where id = $1 for update`, [row.item_id]);
+    await q.query(`delete from ship_fitting where ship_id = $1 and slot_type = $2 and slot_index = $3`, [ship.id, slot.kind, slot.index]);
     if (to.kind !== 'hangar') {
       const target = await this.assets.checkLocation(q, charId, ship.station_id!, to);
       await this.assets.ensureRoom(q, target!, to, it.type_key, 1);
     }
-    await q.query(`delete from ship_fitting where ship_id = $1 and slot_type = $2 and slot_index = $3`, [ship.id, slot.kind, slot.index]);
     await q.query(`delete from item where id = $1`, [it.id]);
     await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -1, ownerId: charId, from: locKey('fitted', ship.id), code: 'UNFIT', at: this.assets.now() });
     await this.assets.putInto(q, charId, { type_key: it.type_key, packaged: false, bound: false }, 1, to, 'UNFIT', locKey('fitted', ship.id));
@@ -130,7 +141,7 @@ export class FittingService {
     return this.assets.runOp(charId, async (q, here) => {
       const ship = await this.ownShipHere(q, charId, here, shipId);
       const before = await this.slotsOf(shipId, q);
-      const after = await this.fitOne(q, charId, here, ship, itemId, slot, before);
+      const after = await this.fitOne(q, charId, here, ship, itemId, slot, before, await this.fittingSkills(q, charId, ship.type_key));
       await this.keepDamage(q, ship, before, after);
       return null;
     });
@@ -161,7 +172,7 @@ export class FittingService {
     if (!ship) return { code: 'INVALID_INPUT', params: { field: 'shipType' } };
     const norm = { ...emptySlots(ship) };
     for (const k of SLOT_KINDS) norm[k] = norm[k].map((_, i) => slots?.[k]?.[i] ?? null);
-    const check = validateFitting(ship, norm, this.pack);
+    const check = validateFitting(ship, norm, this.pack, await this.fittingSkills(this.db, charId, shipType));
     if (!check.ok) return { code: check.errors[0].code, params: { reason: check.errors[0].reason } };
     const now = Date.now();
     const [r] = await this.db.query<{ id: number }>(
@@ -207,9 +218,10 @@ export class FittingService {
             missing.set(key, (missing.get(key) ?? 0) + 1);
             continue;
           }
-          cur = await this.fitOne(q, charId, here, ship, src.id, { kind, index: i }, cur);
+          cur = await this.fitOne(q, charId, here, ship, src.id, { kind, index: i }, cur, null);
         }
       }
+      this.assertFitting(ship.type_key, cur, await this.fittingSkills(q, charId, ship.type_key));
       await this.keepDamage(q, ship, before, cur);
       return { missing: [...missing].map(([typeKey, count]) => ({ typeKey, count })) };
     });

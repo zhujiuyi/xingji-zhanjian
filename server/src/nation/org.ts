@@ -132,9 +132,14 @@ export class OrgService {
           const qp = chk(p.quotaPerWeek, this.cfg.quota.pricePerWeek, 'quotaPerWeek', true);
           const lp = chk(p.loanPerDay, this.cfg.loan.pricePerDay, 'loanPerDay', true);
           const tr = chk(p.taskRewardRatio, this.cfg.tasks.rewardRatio, 'taskRewardRatio', false);
+          const mr = chk(p.materialDeliveryPayRatio, { min: 0, max: 1 }, 'materialDeliveryPayRatio', false);
           if (qp != null) s.quotaPerWeek = qp;
           if (lp != null) s.loanPerDay = lp;
           if (tr != null) s.taskRewardRatio = tr;
+          if (mr != null) {
+            s.materialDeliveryPayRatio = mr;
+            changed.push('org');
+          }
           await R.updateFaction(q, f.id, { settings: s }, now);
           changed.push('quota', 'loan');
           break;

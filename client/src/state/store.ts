@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { ShipStatePayload, SquadronInfo, TacticSkillState } from '@xj/shared/protocol/messages';
 import type { DataKind, ItemView } from '@xj/shared/asset/types';
-import type { ConfigPack } from '@xj/shared/config/types';
+import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
 import type { SecurityBand } from '@xj/shared/world/starMap';
 
 export interface LocationState {
@@ -184,6 +184,7 @@ export interface UiState {
   phase: 'login' | 'character' | 'connecting' | 'game' | 'disconnected';
   characterId: number | null;
   characterName: string;
+  originFaction: FactionKey | null;
   location: LocationState | null;
   /** 当前座舰（停靠或太空中） */
   shipId: number | null;
@@ -244,6 +245,7 @@ export const useUi = create<UiState>((set, get) => ({
   phase: 'login',
   characterId: null,
   characterName: '',
+  originFaction: null,
   location: null,
   shipId: null,
   wallet: 0,

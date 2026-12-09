@@ -156,6 +156,10 @@ export async function skillRows(q: Queryable, charId: number): Promise<SkillRow[
   return q.query<SkillRow>(`select skill_key, level, points from character_skill where character_id = $1 order by skill_key`, [charId]);
 }
 
+export async function skillLevelsOf(q: Queryable, charId: number): Promise<Record<string, number>> {
+  return Object.fromEntries((await skillRows(q, charId)).map((row) => [row.skill_key, row.level]));
+}
+
 export async function lockSkillRows(q: Queryable, charId: number): Promise<SkillRow[]> {
   return q.query<SkillRow>(`select skill_key, level, points from character_skill where character_id = $1 order by skill_key for update`, [charId]);
 }

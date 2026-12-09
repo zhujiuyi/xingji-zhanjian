@@ -192,7 +192,7 @@ export interface MinigameState {
   puzzle: SpectrumPuzzle | CircuitPuzzle;
   status: 'playing' | 'success' | 'failed' | 'quit';
   /** 结束时拿到的物品（回路复原收手按比例） */
-  loot?: { typeKey: string; quantity: number }[];
+  loot?: { typeKey: string; quantity: number; runs?: number }[];
 }
 /** MinigameStart：对容器开始小游戏 */
 export interface MinigameStartPayload {
@@ -218,6 +218,9 @@ export interface SignalUpdatePayload {
   probes?: ProbeView[];
   /** 正在扫描（探针），结果出来的时刻 */
   scanningUntil?: number | null;
+  /** 本星系完整的列表，客户端替换已有信号。 */
+  complete?: boolean;
+  sites?: SiteView[];
 }
 
 /** 站点类型 → 频段（3.2） */
