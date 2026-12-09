@@ -1,11 +1,51 @@
 import type { GameServer } from '../game';
+import { StrategyAiService } from './aiService';
+
+export { StrategyAiService, type AiCandidate, type PunitiveDispatch } from './aiService';
+
+/** 调度扫描间隔（战略轮 10 分钟、四个势力错开，扫描密一些） */
+export const AI_SCAN_MS = 60_000;
+
+interface StrategyAiModule {
+  service: StrategyAiService;
+  /** 等待挂着的易主连带处理做完（测试用） */
+  idle(): Promise<void>;
+}
+const mods = new WeakMap<GameServer, StrategyAiModule>();
+
+/** 取战略 AI 模块（测试、GM 用） */
+export function strategyAiOf(game: GameServer): StrategyAiModule {
+  const m = mods.get(game);
+  if (!m) throw new Error('战略 AI 模块还没有登记');
+  return m;
+}
 
 /**
- * 战略 AI 模块（M6 任务 18，工程决定 16～18、拍板 5）：世界快照、国力与战争储备（npc_faction_state）、实力评分快照（strength_snapshot）、
- * 候选行动与打分（紧迫度 × 价值 × 性格 × 派系 × 议会恒 1）、兵力分配与调动、防守增援、收复失地、补员、边境战役、讨伐（规模、频率、预警集结、
- * 难度递增）、主动宣战、和谈与招安的重大决策、开拓无主区、全面战争、迁都、亡国与复国、贵族被攻灭与补充、日志与 GM 暂停。
- * 随机一律用“势力 + 轮次”做种子。GM 子命令（ai-report、ai-pause 等）写在本目录 gm.ts。任务 1 只登记空壳。
+ * 战略 AI 模块（M6 任务 18，工程决定 16～18、拍板 5）：每分钟扫描一次，四个势力错开跑 10 分钟一轮的战略轮和 6 小时一次的重大决策；
+ * 每日维护时日结（战争储备、国力、实力评分快照）；监听 controlChanged 处理全面战争、迁都、亡国。详见 aiService.ts。
+ * GM 子命令（ai-report、ai-pause、ai-resume、ai-round）写在本目录 gm.ts。
  */
 export function register(game: GameServer): void {
-  void game;
+  const service = new StrategyAiService(game);
+  const pending = new Set<Promise<unknown>>();
+  const track = (p: Promise<unknown>) => {
+    pending.add(p);
+    void p.catch((e: unknown) => game.log(`战略 AI 处理易主出错：${String(e)}`)).finally(() => pending.delete(p));
+  };
+  mods.set(game, {
+    service,
+    async idle() {
+      while (pending.size) await Promise.allSettled([...pending]);
+    },
+  });
+  game.events.on('controlChanged', (e) => track(service.onControlChanged(e)));
+  game.onBoot('strategyAiInit', async () => {
+    await service.ensureStates();
+  });
+  game.scheduler.every('strategyAiTick', AI_SCAN_MS, async (at) => {
+    await service.tick(at);
+  });
+  game.scheduler.daily('strategyAiDaily', 0, async (at) => {
+    await service.daily(at);
+  });
 }
