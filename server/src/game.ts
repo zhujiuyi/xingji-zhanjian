@@ -37,6 +37,10 @@ import { FittingService } from './fitting/fittingService';
 import { insuranceOf } from './insurance/index';
 import { makeApiHandler } from './net/api';
 import { PlayerSession } from './net/session';
+import { protectedPilot } from './security/authorization';
+import { registerSecurity } from './security/index';
+import { clearResponse } from './security/repo';
+import type { SecurityRuntime } from './security/runtime';
 import { canSeeEntity, type ShipEntity } from './space/entity';
 import { DEFAULT_KEEP_RANGE, DEFAULT_ORBIT } from './space/movement';
 import type { KillRecord, StarSystem, StepResult, TransitEvent } from './space/starSystem';
@@ -133,6 +137,7 @@ export class GameServer {
   readonly events: EventBus<GameEvents>;
   /** M2：定时任务（真实运行时每秒 runDue；tickMs = 0 时由测试手动调用） */
   readonly scheduler: Scheduler;
+  readonly security: SecurityRuntime;
   private schedTimer: NodeJS.Timeout | null = null;
   /** 本次开服读到的上次存活时间（UTC 毫秒） */
   lastAliveAt: number | null = null;
@@ -163,6 +168,7 @@ export class GameServer {
     registerTerritoryContent(this);
     registerWarContent(this);
     registerPveContent(this);
+    this.security = registerSecurity(this, (systemId, shipId) => this.onShipExplode(systemId, shipId, [], { shipId, attackers: [], lossCause: 'enforcement' }));
   }
 
   // —— M2 扩展点 ——
@@ -712,6 +718,7 @@ export class GameServer {
     if (this.ticking) return; // 上一步的异步处理还没完成
     this.ticking = true;
     try {
+      await this.security.beforeStep().catch((err) => this.log(`治安响应待重试：${String(err)}`));
       this.autopilot.beforeStep();
       const r = this.universe.tick();
       this.stepTimes.push(r.durationMs);
@@ -801,6 +808,13 @@ export class GameServer {
       const wreckService = wreckOf(this).service;
       const wreck = await wreckService.losePlayerShip(q, row, items, { systemId, position, owner, at }, seed);
       const payout = await insuranceOf(this).settleLoss(q, row, kill?.lossCause ?? 'combat', at);
+      await clearResponse(q, row.id);
+      const attacker = kill?.finisherOwner;
+      const victim = row.pilot_character_id;
+      if (kill?.lossCause !== 'enforcement' && attacker != null && attacker > 0 && victim != null && band !== 'null') {
+        const rookie = band === 'high' && await protectedPilot(q, victim, at, this.pack.security.rookieDays);
+        await this.security.service.recordIllegalLoss(q, { attacker, victim, band, rookie, now: at }, shipId, row.type_key === capsuleType);
+      }
       await q.query(`delete from ship where id = $1`, [shipId]);
       await q.query(`insert into player_ship_loss (ship_id, owner_id, type_key, system_id, destroyed_at) values ($1,$2,$3,$4,$5)`,
         [shipId, row.owner_character_id, row.type_key, systemId, at]);
@@ -956,6 +970,7 @@ export class GameServer {
       protection: ship.protection,
       combatTimerUntil: ship.combatTimerUntil > sys.time ? ship.combatTimerUntil : null,
       autopilot: this.autopilot.isOn(s.characterId),
+      securityMarks: this.security.localMarks(sys, s.known),
       holds: {
         cargo: { used: ship.holdUsed.cargo, cap: ship.fitted.attrs.cargo },
         ore: ship.shipType.holds?.ore ? { used: ship.holdUsed.ore, cap: ship.shipType.holds.ore } : null,

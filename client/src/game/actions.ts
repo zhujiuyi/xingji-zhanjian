@@ -47,6 +47,11 @@ export function showError(r: Reply, type?: MsgType): void {
   if (r.code === 'INVALID_INPUT' && p.reason === 'docking') text = '停靠中，无法执行';
   if (r.code === 'ILLEGAL_TARGET' && p.reason === 'protected') text = '目标处于保护期，无法锁定';
   if (r.code === 'ILLEGAL_TARGET' && p.reason === 'highsecNoPvp') text = '高安星系里不能攻击其他玩家（执法上线前的临时规则）';
+  if (p.reason === 'securityOfficer') text = '执法舰不接受锁定';
+  if (p.reason === 'safetyLock') text = '交战安全锁拦截了非法攻击';
+  if (p.reason === 'criminalDock') text = '罪犯标记期间无法驾驶舰船停靠';
+  if (p.reason === 'criminalGate') text = '高安罪犯标记期间无法驾驶舰船跳门';
+  if (p.reason === 'wantedNewbie') text = '通缉角色无法进入新手星系';
   if (r.code === 'COMBAT_TIMER') text = `交战计时中，${p.remaining ?? ''} 秒内不能跳门或停靠`;
   if (r.code === 'CARGO_FULL' && p.need != null) {
     const hold = labelForHold(p.reason) ?? HOLD_LABELS.cargo;
@@ -77,7 +82,11 @@ export function showError(r: Reply, type?: MsgType): void {
 }
 
 export async function req(type: MsgType, payload?: unknown): Promise<Reply> {
-  const r = await conn.request(type, payload);
+  let r = await conn.request(type, payload);
+  if (type === MsgType.ModuleActivate && r.params?.reason === 'safetyConfirm') {
+    if (!window.confirm('攻击会扣除治安值并触发罪犯标记。在高安星系，执法舰队会击毁你的舰船。确认攻击？')) return r;
+    r = await conn.request(type, { ...(payload as Record<string, unknown>), target: r.params.target, confirmed: true });
+  }
   showError(r, type);
   return r;
 }

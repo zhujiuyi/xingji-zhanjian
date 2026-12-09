@@ -78,6 +78,8 @@ export function validateMove(sys: StarSystem, ship: ShipEntity, cmd: MoveCmd): F
           // 玩家空间站（M5 任务 12）：由建筑宿主按业主的停靠权限判断
           if (target.threat || ship.owner == null || !sys.structures.host?.canDock?.(target, ship.owner)) return { code: 'ILLEGAL_TARGET', params: { reason: 'dockAccess' } };
         } else if (target.kind !== 'celestial' || target.celestial !== want) return { code: 'ILLEGAL_TARGET' };
+        const restricted = sys.moveRestriction?.(sys, ship, cmd, target);
+        if (restricted) return restricted;
         if (ship.combatTimerUntil > sys.time) {
           return { code: 'COMBAT_TIMER', params: { remaining: Math.ceil(ship.combatTimerUntil - sys.time) } };
         }
@@ -171,6 +173,11 @@ export function moveShips(sys: StarSystem, dt: number): void {
     if ((cmd.kind === 'jump' || cmd.kind === 'dock') && target) {
       const gap = dist(ship.pos, target.pos) - target.radius - ship.radius;
       if (gap <= TRANSIT_RANGE) {
+        if (sys.moveRestriction?.(sys, ship, cmd, sys.get(tid))) {
+          ship.cmd = { kind: 'stop' };
+          ship.state = 'idle';
+          continue;
+        }
         // 进入范围：下一步激活星门（约 1.5 s 取整为 1 步）；停靠占 2 步（M1 工程决定 18）
         ship.vel = v3();
         ship.state = cmd.kind === 'jump' ? 'jumping' : 'docking';

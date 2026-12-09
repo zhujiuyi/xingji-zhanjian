@@ -168,6 +168,7 @@ export interface ShipEntity extends BaseEntity {
   wreckSquadronId?: number;
   /** 探索战斗点首领，其伤害记录包含玩家雇佣的 NPC。 */
   explorationBoss?: boolean;
+  securityOfficer?: boolean;
   /** 舱位用量（m³，M2）：上舰时从库读，采矿时同步更新 */
   holdUsed: { cargo: number; ore: number; ice?: number; gas?: number };
 }

@@ -41,6 +41,7 @@ import { NotificationCenter } from './ui/notify/NotificationCenter';
 import { OfflineSummaryCard } from './ui/notify/OfflineSummary';
 import { consumeUrlGoto } from './ui/notify/goto';
 import { WreckPanel } from './ui/WreckPanel';
+import { SecurityControls } from './ui/security/SecurityControls';
 
 function focusSquadrons(ids: number[]) {
   const ships = useUi
@@ -119,6 +120,7 @@ function Game() {
           <Toasts />
           <Notifications />
           <NotifyBell />
+          {!windows.map && phase === 'game' && <SecurityControls />}
           <OfflineSummaryCard />
           <ContextMenu />
           <DevPanel />

@@ -43,6 +43,7 @@ export function lock(sys: StarSystem, shipId: number, targetId: number): Fail | 
   if (entity && !canSeeEntity(entity, ship.owner ?? ship.privateTo ?? null)) return { code: 'ILLEGAL_TARGET' };
   if (!asteroid && !structure && !wreck) {
     if (!target || target.id === ship.id || target.warp) return { code: 'ILLEGAL_TARGET' };
+    if (target.securityOfficer) return { code: 'ILLEGAL_TARGET', params: { reason: 'securityOfficer' } };
     if (target.protection || target.transit) return { code: 'ILLEGAL_TARGET', params: { reason: 'protected' } };
   }
   if (ship.locks.some((l) => l.targetId === targetId)) return null;

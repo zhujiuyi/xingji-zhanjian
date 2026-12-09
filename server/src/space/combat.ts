@@ -259,8 +259,9 @@ export function dealDamage(
   dmg: DamageVector,
   damaged: Set<number>,
   missileOwnerId?: number | null,
+  lossCause?: InsuredShipLossCause,
 ): number {
-  if (dst.protection?.kind === 'ejection' && dst.protection.until > sys.time) return 0;
+  if (dst.securityOfficer || (dst.protection?.kind === 'ejection' && dst.protection.until > sys.time)) return 0;
   const r = applyDamage(dst.hp, dst.fitted.resists, dmg);
   if (dst.damageFloor != null) {
     const maxDamage = Math.max(0, dst.hp.shield + dst.hp.armor + dst.hp.structure - dst.damageFloor);
@@ -286,18 +287,18 @@ export function dealDamage(
   // 玩家之间的攻击记录（M5：建筑炮台“攻击过本军团成员”）
   if (src?.owner != null && dst.owner != null && src.owner !== dst.owner && r.dealt > 0) sys.structures.noteAggression(src.owner, dst.owner, sys.time);
   damaged.add(dst.id);
-  if (r.destroyed) destroyShip(sys, dst, src);
+  if (r.destroyed) destroyShip(sys, dst, src, lossCause, missileOwnerId ?? undefined);
   return r.dealt;
 }
 
 /** 记录舰船击毁的位置与残骸归属，由宿主在模拟步后结算。 */
-export function destroyShip(sys: StarSystem, ship: ShipEntity, killer: ShipEntity | null, lossCause?: InsuredShipLossCause): void {
-  if (ship.destroyed || (ship.protection?.kind === 'ejection' && ship.protection.until > sys.time)) return;
+export function destroyShip(sys: StarSystem, ship: ShipEntity, killer: ShipEntity | null, lossCause?: InsuredShipLossCause, missileOwnerId?: number): void {
+  if (ship.destroyed || ship.securityOfficer || (ship.protection?.kind === 'ejection' && ship.protection.until > sys.time)) return;
   ship.destroyed = true;
   sys.events.push({ kind: 'explode', id: ship.id });
   const wreck = wreckDeath(sys, ship, killer, DAMAGE_WINDOW_S);
   if (ship.threat) sys.threats.recordKill(sys, ship, killer, wreck);
-  else sys.kills.push({ shipId: ship.id, attackers: attackersOf(ship, sys.time), wreck, lossCause, combatTimerUntil: ship.combatTimerUntil });
+  else sys.kills.push({ shipId: ship.id, attackers: attackersOf(ship, sys.time), wreck, lossCause, finisherOwner: killer?.owner ?? missileOwnerId, combatTimerUntil: ship.combatTimerUntil });
   if (!ship.threat && ship.bounty > 0 && killer?.owner != null) {
     const owner = killer.owner;
     sys.wallets.set(owner, (sys.wallets.get(owner) ?? 0) + ship.bounty);

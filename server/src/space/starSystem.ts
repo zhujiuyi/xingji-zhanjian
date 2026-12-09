@@ -11,8 +11,8 @@ import type {
   MoveCmd,
   Standing,
 } from '@xj/shared/protocol/messages';
-import type { InsuredShipLossCause } from '@xj/shared/insurance/types';
 import type { Fail } from '@xj/shared/protocol/errors';
+import type { InsuredShipLossCause } from '@xj/shared/insurance/types';
 import { combatStep, type CombatContext } from './combat';
 import type { AsteroidEntity, BeaconEntity, CelestialEntity, Entity, ShipEntity, Side } from './entity';
 import { isShip, isWreck } from './entity';
@@ -89,6 +89,7 @@ export interface KillRecord {
   attackers: { charId: number; damage: number; repair?: number }[];
   wreck?: WreckDeath;
   lossCause?: InsuredShipLossCause;
+  finisherOwner?: number;
   combatTimerUntil?: number;
   threat?: {
     npcKey: string;
@@ -122,6 +123,7 @@ export interface StarSystemOptions {
   environmentMods?: (owner: number | null) => Modifier[];
   resourceYieldMultiplier?: () => number;
   rewardBand?: () => SecurityBand;
+  moveRestriction?: (sys: StarSystem, ship: ShipEntity, cmd: MoveCmd, target?: Entity) => Fail | null;
 }
 
 export interface StepResult {
@@ -173,6 +175,7 @@ export class StarSystem {
   private readonly environmentMods?: (owner: number | null) => Modifier[];
   readonly resourceYieldMultiplier: () => number;
   readonly rewardBand: () => SecurityBand;
+  readonly moveRestriction?: StarSystemOptions['moveRestriction'];
   /** 舱位用量还在从库里读的舰船（M2：读完之前采矿循环不出矿，避免按 0 判断满舱） */
   readonly holdsLoading = new Set<number>();
   /** 玩家建筑（M5 任务 8）：受击、炮台自动交战；建筑实体由 structure 模块在星系激活时摆放 */
@@ -192,6 +195,7 @@ export class StarSystem {
     this.environmentMods = opts.environmentMods;
     this.resourceYieldMultiplier = opts.resourceYieldMultiplier ?? (() => 1);
     this.rewardBand = opts.rewardBand ?? (() => layout.band);
+    this.moveRestriction = opts.moveRestriction;
     this.ids = opts.ids ?? new IdAllocator(1);
     this.combat = { missiles: [] };
     this.hooks.push(this.ai, this.threats, this.sites, this.structures, this.siege);

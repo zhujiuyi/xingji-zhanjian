@@ -1,0 +1,16 @@
+# 《宇宙结构与社交设计》5.2～5.5。炮台为暂定值，伤害用每秒原始伤害表示。
+minStatus: -10
+maxStatus: 10
+wantedStatus: -2
+enforcementStatus: -5
+markS: 900
+rookieDays: 14
+rookiePenaltyMultiplier: 3
+penalty:
+  high: { attack: 1, ship: 1.5 }
+  low: { attack: 0.5, ship: 0.5 }
+  pod: 1
+pirateReward: { min: 0.01, max: 0.05, dailyCap: 0.5 }
+dailyRecovery: 0.1
+response: { capitalS: 5, coreS: 10, lingerS: 60 }
+sentry: { rangeM: 150000, damagePerSecond: 700 }

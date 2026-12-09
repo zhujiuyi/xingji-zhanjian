@@ -281,6 +281,10 @@ export enum MsgType {
   ReactionQuote = 651,
   ReactionStart = 652,
   ReactionCancel = 653,
+  // 治安与执法（M7b，660～669；负载见 security/types）
+  SecurityQuery = 660,
+  SecuritySafetySet = 661,
+  SecurityUpdate = 662,
   // 开发
   DevCommand = 190,
   // 服务器 → 客户端
@@ -441,6 +445,7 @@ export interface ShipStatePayload {
   /** 交战计时结束时间 */
   combatTimerUntil: number | null;
   autopilot: boolean;
+  securityMarks?: Record<number, import('../security/types').SecurityMark>;
   /** 舱位用量（m³）。只有装有对应专用舱的舰船才有容量。 */
   holds: {
     cargo: { used: number; cap: number };

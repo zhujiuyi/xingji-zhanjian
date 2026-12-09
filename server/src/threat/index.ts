@@ -31,6 +31,7 @@ const dropSelect = `select d.id,d.kill_id,d.owner_id,d.type_key,d.quantity,d.run
 const position = (r: DropRow): Vec3 => ({ x: r.pos_x, y: r.pos_y, z: r.pos_z });
 
 class ThreatService {
+  creditSecurity?: (q: Queryable, charId: number, tier: number, now: number) => Promise<void>;
   readonly wrecks: {
     created?: (q: Queryable, kill: LegacyThreatKill, death?: WreckDeath) => Promise<WreckRow | null>;
     committed?: (wreck: WreckRow) => void;
@@ -151,6 +152,8 @@ class ThreatService {
             values ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11) on conflict (spawn_epoch,entity_id) do nothing returning id`,
             [this.epoch, entityId, t.npcKey, death.systemId, t.tier, JSON.stringify(kill.attackers), t.pos.x,t.pos.y,t.pos.z, expiresAt, at]);
           if (!record) return false;
+          const attacker = kill.attackers.find((entry) => entry.damage > 0);
+          if (attacker && attacker.charId > 0) await this.creditSecurity?.(q, attacker.charId, t.tier, at);
           const wreck = await this.wrecks.created?.(q, {
             id: record.id, npc_key: t.npcKey, system_id: death.systemId, participants: kill.attackers,
             pos_x: t.pos.x, pos_y: t.pos.y, pos_z: t.pos.z, at, expires_at: expiresAt,

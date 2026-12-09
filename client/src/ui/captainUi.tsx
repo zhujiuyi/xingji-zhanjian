@@ -20,6 +20,7 @@ import { structureTypeLabel } from './structure/structureLogic';
 import { StructureMenu, StructureSelectedInfo } from './structure/StructureMenu';
 import { dockAtStructure, installStructureUpdates } from './structure/structureState';
 import { activateWreckTools, openWreckPanel } from './WreckPanel';
+import { securityMarkLabel } from './security/SecurityControls';
 
 /** 当前移动指令目标的名字。 */
 function cmdTargetName(cmd: MoveCmd): string | null {
@@ -149,6 +150,8 @@ export function Overview() {
         </thead>
         <tbody>
           {rows.map((r) => {
+              const owner = world.entities.get(r.id)?.snap.owner;
+              const security = owner == null ? null : securityMarkLabel(shipState?.securityMarks?.[owner]);
             const locked = locks.some((l) => l.targetId === r.id);
             return (
               <tr
@@ -172,6 +175,7 @@ export function Overview() {
                 <td style={{ color: r.kind === 'ship' ? STANDING_COLOR[r.standing] : undefined }}>
                   {locked ? '◎ ' : ''}
                   {r.name}
+                  {security && <span className={`security-mark ${security === '罪犯' ? 'security-criminal' : 'security-suspect'}`}>{security}</span>}
                 </td>
                 {tab === 'mining' ? (
                   <td className="mono">{formatReserve(r.remaining)}</td>

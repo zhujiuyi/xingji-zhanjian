@@ -40,6 +40,7 @@ import { readWorldEventConfig } from './config/worldEvents';
 import { readRaidConfig } from './config/raid';
 import { readReactionConfig, readResourceCatalog } from './config/resources';
 import { readWreckConfig } from './config/wreck';
+import { readSecurityConfig } from './config/security';
 import { readCloneConfig, readInsuranceConfig } from './config/medical';
 import { readFusionConfig } from './config/fusion';
 
@@ -554,6 +555,7 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   const worldEvent = readWorldEventConfig(configDir, { npcs, items }, opts.assetDir);
   const raid = readRaidConfig(configDir, { npcs, items, ships });
   const wreck = readWreckConfig(configDir, { items }, opts.assetDir);
+  const security = readSecurityConfig(configDir);
   const insurance = readInsuranceConfig(configDir);
   const clones = readCloneConfig(configDir, { ships });
 
@@ -641,6 +643,7 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     resourceCatalog,
     reactions,
     wreck,
+    security,
     insurance,
     clones,
     items,

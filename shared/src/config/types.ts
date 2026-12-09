@@ -1655,6 +1655,7 @@ export interface ConfigPack {
   resourceCatalog?: ResourceCatalog;
   reactions?: ReactionConfig;
   wreck: WreckConfig;
+  security: import('../security/types').SecurityConfig;
   /** M7b 的舰体保险与克隆服务配置。 */
   insurance: import('../insurance/types').InsuranceConfig;
   clones: import('../clones/types').CloneConfig;

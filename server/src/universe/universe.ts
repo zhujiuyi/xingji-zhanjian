@@ -5,7 +5,7 @@ import { layoutFromMap, type SystemLayout } from '@xj/shared/world/systemLayout'
 import type { ShipRow } from '../db/rows';
 import { populateAsteroids, type MinedLookup } from '../space/asteroids';
 import type { ShipEntity } from '../space/entity';
-import { IdAllocator, StarSystem, type StepResult } from '../space/starSystem';
+import { IdAllocator, StarSystem, type StarSystemOptions, type StepResult } from '../space/starSystem';
 
 /** 星系空了多久卸载（秒，M1 工程决定 11）。 */
 export const UNLOAD_AFTER = 60;
@@ -29,6 +29,7 @@ export class Universe {
   /** 公共异常由持久化模块在星系激活时挂入。 */
   populateAnomalies?: (sys: StarSystem) => void;
   resourceYieldOf: (systemId: number) => number = () => 1;
+  moveRestriction?: StarSystemOptions['moveRestriction'];
   time = 0;
   readonly systems = new Map<number, StarSystem>();
   readonly riftLayouts = new Map<number, { layout: SystemLayout; modsFor: (owner: number | null) => Modifier[] }>();
@@ -72,6 +73,7 @@ export class Universe {
       raid: !!raid,
       environmentMods: rift?.modsFor,
       resourceYieldMultiplier: () => this.resourceYieldOf(systemId),
+      moveRestriction: this.moveRestriction,
       startTime: this.time,
       ids: this.ids,
       rewardBand: raid?.rewardBand ?? (() => rift ? layout.band : (this.rewardBandOf?.(systemId) ?? layout.band)),

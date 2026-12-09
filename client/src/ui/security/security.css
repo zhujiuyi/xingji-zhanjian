@@ -1,0 +1,18 @@
+.security-controls {
+  position: absolute;
+  right: 50px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel);
+  pointer-events: auto;
+  font-size: 12px;
+}
+
+.security-criminal { color: var(--danger); }
+.security-suspect { color: #eac462; }
+.security-mark { margin-left: 5px; font-size: 11px; }

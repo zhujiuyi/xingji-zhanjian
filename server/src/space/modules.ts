@@ -47,21 +47,23 @@ export function activate(
   slot: number,
   targetId: number | null,
   once: boolean,
+  options: { authorizedPvp?: boolean; preview?: boolean } = {},
 ): Fail | null {
   const ship = sys.ship(shipId);
   if (!ship) return { code: 'INVALID_INPUT', params: { field: 'shipId' } };
   if (ship.warp) return { code: 'INVALID_INPUT', params: { reason: 'warping' } };
+  if (ship.transit) return { code: 'INVALID_INPUT', params: { reason: ship.state } };
   const m = moduleAt(ship, slot);
   if (!m) return { code: 'INVALID_INPUT', params: { field: 'slot' } };
   if (m.active) {
     // 循环中再次激活：取消“待停止”
-    m.stopping = false;
+    if (!options.preview) m.stopping = false;
     return null;
   }
   if (m.type.family === 'miner') return activateMiner(sys, ship, m, targetId, once);
   if (isWreckModule(m.type)) return activateWreckModule(sys, ship, m, sys.wreck(targetId ?? ship.activeTarget), once);
   let tid: number | null = null;
-  ship.protection = null; // 激活任何模块立即解除保护（1.4）
+  let startsCombat = false;
   if (needsTarget(m.type)) {
     tid = targetId ?? ship.activeTarget;
     if (tid == null || !isLocked(sys, ship, tid)) return { code: 'ILLEGAL_TARGET', params: { reason: 'notLocked' } };
@@ -69,7 +71,7 @@ export function activate(
     const structure = structureTarget(sys, tid);
     if (structure) {
       if (!isStructureWeapon(m.type)) return { code: 'ILLEGAL_TARGET' };
-      if (ship.owner != null) ship.combatTimerUntil = sys.time + COMBAT_TIMER_S;
+      startsCombat = ship.owner != null;
       const ds = Math.max(0, dist(ship.pos, structure.pos) - structure.radius);
       const rs = maxRangeOf(m.type);
       if (ds > rs) return { code: 'OUT_OF_RANGE', params: { distance: Math.round(ds), required: Math.round(rs) } };
@@ -79,9 +81,8 @@ export function activate(
     if (target) {
       const friendly = (FRIENDLY_FAMILIES as readonly string[]).includes(m.type.family);
       const pvp = !friendly && ship.owner != null && target.owner != null && target.owner !== ship.owner && target.isPlayerShip;
-      // 执法上线前：高安星系禁止对其他玩家的舰船开火（M1 已拍板）
-      if (pvp && sys.layout.band === 'high') return { code: 'ILLEGAL_TARGET', params: { reason: 'highsecNoPvp' } };
-      if (pvp) ship.combatTimerUntil = sys.time + COMBAT_TIMER_S;
+      if (pvp && sys.layout.band === 'high' && !options.authorizedPvp) return { code: 'ILLEGAL_TARGET', params: { reason: 'highsecNoPvp' } };
+      startsCombat = pvp;
       const d = dist(ship.pos, target.pos);
       const range = maxRangeOf(m.type);
       if (d > range) return { code: 'OUT_OF_RANGE', params: { distance: Math.round(d), required: Math.round(range) } };
@@ -90,6 +91,9 @@ export function activate(
   if ((m.type.energyCost ?? 0) > ship.energy) {
     return { code: 'NOT_ENOUGH_ENERGY', params: { need: m.type.energyCost, have: Math.floor(ship.energy) } };
   }
+  if (options.preview) return null;
+  if (ship.protection?.kind !== 'ejection') ship.protection = null;
+  if (startsCombat) ship.combatTimerUntil = sys.time + COMBAT_TIMER_S;
   m.active = true;
   m.stopping = false;
   m.once = once;

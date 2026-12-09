@@ -53,6 +53,7 @@ export interface BattleHooks {
   onFinish?(q: Queryable, b: LiveBattle): Promise<unknown>;
   /** 数值击毁的残骸与战报一起落库。 */
   settleWrecks?(q: Queryable, b: LiveBattle, at: number): Promise<void>;
+  settleSecurity?(q: Queryable, b: LiveBattle, at: number): Promise<void>;
   /** 实时战斗中有舰队加入：把新舰队落地（任务 7） */
   joinRealtime?(b: LiveBattle, fleetIds: number[]): Promise<void>;
   /** M6 任务 7：数值结算每轮之前 / 之后（星球防御静态中队的同步与炮台还击） */
@@ -415,6 +416,7 @@ export class BattleService {
     this.lostFleets = [];
     const reportId = await this.game.db.tx(async (q) => {
       await this.hooks.settleWrecks?.(q, b, now);
+      await this.hooks.settleSecurity?.(q, b, now);
       // M6 任务 8：指挥官命运（写回之前：舰队还在、指挥官还挂在舰队上）
       await this.hooks.onFinish?.(q, b);
       for (const side of st.sides) {
