@@ -54,8 +54,13 @@ describe('M4 content config', () => {
         void tpl;
         expect(t.simplified).toBeFalsy();
       }
-      // 第 2～5 章登记为“后续版本”
-      for (let n = 2; n <= 5; n++) expect(pack.storylines[`${f}_${n}`]?.later).toBe(true);
+      // M7 已开放四势力后续章节。
+      for (let n = 2; n <= 5; n++) {
+        const laterChapter = pack.storylines[`${f}_${n}`];
+        expect(laterChapter).toBeDefined();
+        expect(laterChapter.later).toBeFalsy();
+        expect(laterChapter.tasks.length).toBeGreaterThan(0);
+      }
     }
     expect(pack.storylines.xuanqiong_1.tasks.map((t) => t.template)).toEqual(['clear', 'supply', 'escort', 'eliminate', 'defend']);
   });

@@ -16,14 +16,14 @@ const exclusive = ships.filter((s) => !!s.faction);
 const RANK: Record<string, number> = { frigate: 1, destroyer: 1, cruiser: 3, battlecruiser: 4, battleship: 4, carrier: 6, dreadnought: 6, supercarrier: 7, titan: 7 };
 
 describe('M4 任务 4 舰船与装备', () => {
-  it('ship counts: 36 generic, 62 exclusive incl. 2 drones', () => {
+  it('ship counts: 36 generic and 63 faction hulls including NPC-only hulls', () => {
     expect(generic).toHaveLength(36);
     for (const k of ['qicheng', 'escape_pod', 'shuttle_spear', 'gousuo', 'luopan', 'junu', 'dizhu', 'louchuan', 'pili', 'jukun', 'kaitian', 'mining_ant', 'kuangcheng', 'yuandu']) {
       expect(generic.map((s) => s.key)).toContain(k);
     }
-    expect(exclusive).toHaveLength(62);
-    const drones = exclusive.filter((s) => s.npcOnly);
-    expect(drones.map((s) => s.key).sort()).toEqual(['na_u1', 'na_u2']);
+    expect(exclusive).toHaveLength(63);
+    const npcHulls = exclusive.filter((s) => s.npcOnly);
+    expect(npcHulls.map((s) => s.key).sort()).toEqual(['na_u1', 'na_u2', 'swarm_spore_hull']);
     const variants = exclusive.filter((s) => s.grade === 'adv');
     expect(variants.map((s) => s.key).sort()).toEqual(['ciguang', 'guben', 'ns_07x', 'suoweina']);
     // 8 条路线各 7 艘（护卫到超级旗舰）

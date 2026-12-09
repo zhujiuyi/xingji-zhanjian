@@ -459,7 +459,12 @@ describe('M4 压测', () => {
       const second = await round();
       expect(first.n).toBeGreaterThan(0);
       expect(second.n).toBeGreaterThan(0);
-      const [{ n }] = await db.query<{ n: number }>(`select count(*)::int as n from signal where expires_at <= $1`, [clock]);
+      // 裂隙通道与临时裂隙星系由世界事件调度结算，本轮只刷新常规星图。
+      const [{ n }] = await db.query<{ n: number }>(
+        `select count(*)::int as n from signal
+         where expires_at <= $1 and system_id = any($2::bigint[]) and kind <> 'riftEntry'`,
+        [clock, systems],
+      );
       expect(Number(n)).toBe(0);
       console.log(`信号压测：277 个星系，首轮 ${first.n} 个 ${first.ms.toFixed(0)} ms，到期重刷 ${second.n} 个 ${second.ms.toFixed(0)} ms`);
       expect(Math.max(first.ms, second.ms)).toBeLessThan(SIGNAL_REFRESH_BUDGET_MS);
