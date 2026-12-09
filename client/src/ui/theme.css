@@ -37,7 +37,7 @@ input, select {
 .ui-root > * { pointer-events: auto; }
 
 /* 窗口 */
-.win { position: absolute; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; display: flex; flex-direction: column; min-width: 200px; min-height: 120px; }
+.win { position: absolute; z-index: 6; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; display: flex; flex-direction: column; min-width: 200px; min-height: 120px; }
 .win-title { height: 28px; line-height: 28px; padding: 0 8px; font-size: 14px; border-bottom: 1px solid var(--border); cursor: move; display: flex; gap: 6px; align-items: center; }
 .win-body { flex: 1; overflow: auto; }
 .win-resize { position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; cursor: nwse-resize; }

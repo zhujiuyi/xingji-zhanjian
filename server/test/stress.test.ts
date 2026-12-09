@@ -211,3 +211,214 @@ describe('M3 压测', () => {
 const STRATEGIC_BUDGET_MS = 500;
 /** 50 场数值战斗推进一轮的预算（每 2 s 扫一次，每场 10 s 一轮） */
 const BATTLE_BUDGET_MS = 1_500;
+
+// —— M5 压测（任务 19）——
+describe('M5 压测', () => {
+  it('500 colonies hourly settle under budget', async () => {
+    const { openDb } = await import('../src/db/db');
+    const { GameServer } = await import('../src/game');
+    const { colonyOf } = await import('../src/colony/index');
+    const R = await import('../src/colony/colonyRepo');
+    const { territoryOf } = await import('../src/territory/index');
+    const { seededRng } = await import('./helpers');
+    const HOUR = 3_600_000;
+    const T0 = Date.UTC(2026, 11, 16, 6, 0, 0); // 整点、每日维护之后
+    let clock = T0;
+    const db = await openDb({ kind: 'pglite', dataDir: null });
+    const game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(21), log: () => {}, now: () => clock });
+    await game.start();
+    try {
+      await territoryOf(game).ensureInitialized();
+      // 25 名殖民者；100 颗有原料的星球，每颗 5 个殖民地（殖民者互不相同）：仓储 + 开采头 + 初级加工厂
+      const owners: number[] = [];
+      for (let i = 0; i < 25; i++) owners.push((await makePlayer(game, `殖民压测${i}`)).characterId);
+      const planets = Object.values(map.planets)
+        .filter((p) => pack.colony.planetResources[p.type].length > 0)
+        .sort((a, b) => a.id - b.id);
+      const step = Math.floor(planets.length / 100);
+      const chosen = Array.from({ length: 100 }, (_, i) => planets[i * step]);
+      for (const [i, p] of chosen.entries()) {
+        const res = pack.colony.planetResources[p.type][0];
+        const recipe = Object.values(pack.planetaryRecipes).find((r) => r.tier === 1 && r.inputs[res])!;
+        await db.tx(async (q) => {
+          for (let j = 0; j < 5; j++) {
+            const c = await R.insertColony(q, owners[(i * 5 + j) % owners.length], p.id, T0, T0);
+            await R.insertFacility(q, c.id, 'storage', T0);
+            const ex = await R.insertFacility(q, c.id, 'extractor', T0);
+            await R.setExtractor(q, ex.id, { resource: res, cell: j, programDays: 7, startedAt: T0, endsAt: T0 + 7 * 86_400_000 }, T0);
+            const bp = await R.insertFacility(q, c.id, 'basicPlant', T0);
+            await R.setPlant(q, bp.id, recipe.key, null, T0);
+          }
+        });
+      }
+      const C = colonyOf(game);
+      const [{ n: colonies }] = await db.query<{ n: number }>(`select count(*)::int as n from colony`);
+      expect(colonies).toBe(500);
+      // 首次结算补齐浓度图（不计时）
+      await C.settleAll(T0);
+      const times: number[] = [];
+      for (let h = 1; h <= 3; h++) {
+        clock = T0 + h * HOUR + 30_000;
+        const t0 = performance.now();
+        const settled = await C.settleAll(clock);
+        times.push(performance.now() - t0);
+        expect(settled).toBe(500);
+      }
+      // 每个殖民地的仓储里都有开采出来的原料
+      const [{ n: produced }] = await db.query<{ n: number }>(`select count(distinct location_id)::int as n from item where location_type = 'colonyStorage'`);
+      expect(produced).toBe(500);
+      const worst = Math.max(...times);
+      console.log(`殖民地压测：500 个殖民地（100 颗星球）每小时结算 ${times.map((t) => t.toFixed(0)).join('/')} ms`);
+      expect(worst).toBeLessThan(COLONY_HOURLY_BUDGET_MS);
+    } finally {
+      await game.shutdown();
+      await db.close();
+    }
+  }, 300_000);
+
+  it('weekly tribute and auction batch under budget', async () => {
+    const { openDb } = await import('../src/db/db');
+    const { GameServer } = await import('../src/game');
+    const { territoryOf } = await import('../src/territory/index');
+    const { weekStartOf, WEEK_MS } = await import('@xj/shared/formulas/faction');
+    const { FACTIONS } = await import('@xj/shared/config/types');
+    const { createItem } = await import('../src/db/repos/itemRepo');
+    const { baronCorp, grantFief } = await import('./territoryHelpers');
+    const { seededRng } = await import('./helpers');
+    let clock = Date.UTC(2026, 11, 16, 12, 0, 0); // 周三
+    const db = await openDb({ kind: 'pglite', dataDir: null });
+    const logs: string[] = [];
+    const game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(22), log: (m) => logs.push(m), now: () => clock });
+    await game.start();
+    try {
+      const T = territoryOf(game);
+      await T.ensureInitialized();
+      await T.auction!.tick(); // 开服第一批开拍
+      // 每个势力一个玩家军团，持有 2 块星球封地，贡献和资源备足（账单出账即自动扣清）
+      for (const faction of FACTIONS) {
+        const c = await baronCorp(game, { faction, pool: 10_000 });
+        for (let i = 0; i < 2; i++) await grantFief(game, c.corpId, { faction });
+        await db.tx(async (q) => {
+          for (const [k, n] of Object.entries(pack.territory.fiefs.planet.tributeResources))
+            await createItem(q, { typeKey: k, quantity: n * 3, ownerId: c.corpId, ownerType: 'corp', locationType: 'corpHangar', locationId: c.hid }, 'GM', clock);
+        });
+      }
+      // 第一批到周四截止：都没人出价，流拍进下一批
+      const [{ n: firstLots }] = await db.query<{ n: number }>(`select count(*)::int as n from fief_auction where status = 'open'`);
+      clock = T.auction!.closeAtOfWeek(weekStartOf(clock)) + 1;
+      await T.auction!.settleDue();
+      const [{ n: stillOpen }] = await db.query<{ n: number }>(`select count(*)::int as n from fief_auction where status = 'open'`);
+      expect(stillOpen).toBe(0);
+      // 下周一维护后：weekly（四个势力全部已封出封地出账单 + 本周批次开拍）
+      const week = weekStartOf(clock) + WEEK_MS;
+      clock = week + 60_000;
+      const [{ n: held }] = await db.query<{ n: number }>(`select count(*)::int as n from fief where holder_type is not null`);
+      const t0 = performance.now();
+      await game.events.emit('weekly', { weekStart: week, day: Math.floor(week / 86_400_000) });
+      const ms = performance.now() - t0;
+      const [{ n: bills }] = await db.query<{ n: number }>(`select count(*)::int as n from tribute_bill where week = $1`, [week]);
+      const [{ n: lots }] = await db.query<{ n: number }>(`select count(*)::int as n from fief_auction where status = 'open' and week = $1`, [week]);
+      const [{ n: paid }] = await db.query<{ n: number }>(`select count(*)::int as n from tribute_bill where week = $1 and status = 'paid'`, [week]);
+      expect(bills).toBe(held);
+      expect(paid).toBe(held);
+      expect(lots).toBeGreaterThan(0);
+      expect(logs.filter((m) => m.includes('出错'))).toEqual([]);
+      console.log(`周维护压测：已封出 ${held} 块封地出账单（缴清 ${paid}），开拍 ${lots} 件（上周第一批 ${firstLots} 件流拍），weekly 用时 ${ms.toFixed(0)} ms`);
+      expect(ms).toBeLessThan(WEEKLY_BUDGET_MS);
+    } finally {
+      await game.shutdown();
+      await db.close();
+    }
+  }, 300_000);
+
+  it('200 structures fuel tick under budget', async () => {
+    const { openDb } = await import('../src/db/db');
+    const { GameServer } = await import('../src/game');
+    const { structuresOf } = await import('../src/structure/index');
+    const { insertCorp, insertMember } = await import('../src/corp/corpRepo');
+    const { createItem } = await import('../src/db/repos/itemRepo');
+    const { seededRng } = await import('./helpers');
+    let clock = Date.UTC(2026, 11, 16, 12, 0, 0);
+    const db = await openDb({ kind: 'pglite', dataDir: null });
+    const game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(23), log: () => {}, now: () => clock });
+    await game.start();
+    try {
+      const S = structuresOf(game);
+      const K = pack.structure;
+      const { characterId: charId } = await makePlayer(game, '建筑压测');
+      const corp = await db.tx(async (q) => {
+        const c = await insertCorp(q, { name: '建筑压测团', ticker: 'JZYC', faction: 'xuanqiong', leaderId: charId, description: '', at: clock });
+        await insertMember(q, charId, c.id, [], clock);
+        return Number(c.id);
+      });
+      const [ship] = await db.query<{ id: number }>(`select id from ship where pilot_character_id = $1`, [charId]);
+      const shipId = Number(ship.id);
+      await db.query(`update ship set type_key = 'tieduo', station_id = null, space_state = 'active' where id = $1`, [shipId]);
+      // 非高安星球：星球 3 个设施位 + 每颗卫星 1 个；本军团持有这些星球封地；建筑类型轮流取
+      const planets = Object.values(map.planets)
+        .filter((p) => map.systems[p.systemId].band !== 'high')
+        .sort((a, b) => a.id - b.id);
+      const kinds = Object.values(pack.structureTypes).filter((t) => !t.later && pack.items[t.kitItem]);
+      const ids: number[] = [];
+      for (const p of planets) {
+        if (ids.length >= 200) break;
+        await db.query(
+          `insert into fief (kind, target_id, faction_key, holder_type, holder_id, acquired_at, created_at, updated_at)
+           values ('planet', $1, 'xuanqiong', 'corp', $2, $3, $3, $3)
+           on conflict (kind, target_id) do update set holder_type = 'corp', holder_id = excluded.holder_id`,
+          [p.id, corp, clock],
+        );
+        await db.query(`update ship set system_id = $2 where id = $1`, [shipId, p.systemId]);
+        await S.reloadRelations();
+        const slots: [number | null, number][] = [
+          ...Array.from({ length: K.slotsPerPlanet }, (_, s) => [null, s] as [null, number]),
+          ...p.moons.map((_, m) => [m, 0] as [number, number]),
+        ];
+        for (const [moon, slot] of slots) {
+          if (ids.length >= 200) break;
+          const placement = moon == null ? 'planet' : 'moon';
+          const fit = kinds.filter((t) => t.placements.includes(placement));
+          const t = fit[ids.length % fit.length];
+          const pos = S.slotPos(p.id, moon, slot);
+          await db.query(`update ship set pos_x = $2, pos_y = $3, pos_z = $4 where id = $1`, [shipId, pos.x + 3_000, pos.y, pos.z]);
+          const kit = await db.tx((q) => createItem(q, { typeKey: t.kitItem, quantity: 1, ownerId: charId, locationType: 'cargo', locationId: shipId }, 'GM'));
+          const r = ok(await S.deploy(charId, { itemId: Number(kit.id), planetId: p.id, moonIndex: moon, slot }));
+          const id = r.structure!.id;
+          const rod = await db.tx((q) => createItem(q, { typeKey: K.fuelItem, quantity: 500, ownerId: charId, locationType: 'cargo', locationId: shipId }, 'GM'));
+          ok(await S.fuel(charId, { structureId: id, itemId: Number(rod.id), quantity: 500 }));
+          await S.finishTimers(id);
+          ids.push(id);
+        }
+      }
+      expect(ids).toHaveLength(200);
+      const [{ n: online }] = await db.query<{ n: number }>(`select count(*)::int as n from structure where state = 'online'`);
+      expect(online).toBe(200);
+      // 定时任务每 10 s 扫一次；燃料每 60 s 扣一次（200 座全部到期）
+      const snap = () => db.query<{ id: number; fuel: number; fuel_frac: number }>(`select id, fuel, fuel_frac from structure order by id`);
+      const before = await snap();
+      const times: number[] = [];
+      for (let i = 0; i < 18; i++) {
+        clock += 10_000;
+        const t0 = performance.now();
+        await S.settleDue(clock);
+        times.push(performance.now() - t0);
+      }
+      const after = await snap();
+      const burned = after.filter((a, i) => Number(a.fuel) !== Number(before[i].fuel) || Number(a.fuel_frac) !== Number(before[i].fuel_frac)).length;
+      expect(burned).toBe(200);
+      const worst = Math.max(...times);
+      console.log(`建筑燃料压测：200 座建筑，每 10 s 扫描用时 ${times.map((t) => t.toFixed(0)).join('/')} ms`);
+      expect(worst).toBeLessThan(FUEL_TICK_BUDGET_MS);
+    } finally {
+      await game.shutdown();
+      await db.close();
+    }
+  }, 300_000);
+});
+
+/** 500 个殖民地每小时结算一轮的预算（暂定；每小时一次的后台任务） */
+const COLONY_HOURLY_BUDGET_MS = 10_000;
+/** 周一维护后 weekly（全部已封出封地出账单 + 本周拍品开拍）的预算（暂定；每周一次） */
+const WEEKLY_BUDGET_MS = 10_000;
+/** 200 座建筑燃料扫描一轮的预算（暂定；每 10 s 扫一次，到期的每 60 s 扣一次） */
+const FUEL_TICK_BUDGET_MS = 2_000;

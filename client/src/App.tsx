@@ -95,7 +95,7 @@ function Game() {
           {windows.faction && <FactionWindow />}
           {windows.corp && <CorpWindow />}
           {windows.missions && <MissionsWindow />}
-          <MissionTracker />
+          {windows.map ? null : <MissionTracker />}
           {windows.exploration && <ExplorationWindow />}
           {windows.contacts && <ContactsWindow />}
           {windows.territory && <TerritoryWindow />}
