@@ -74,6 +74,8 @@ export type WindowKey =
   | 'exploration'
   | 'pve'
   | 'contacts'
+  | 'chat'
+  | 'mail'
   | 'territory'
   | 'structure'
   | 'notifications';
@@ -82,6 +84,8 @@ export type WindowsState = Record<WindowKey, boolean> & { map: MapMode | null };
 /** 打开窗口时带的意图（物品右键“在市场出售”“精炼”等），窗口读取后自行清除。 */
 export interface WindowIntent {
   pve?: { tab: 'threat' | 'anomaly' | 'worldEvent' | 'raid' };
+  mail?: { id?: number };
+  battleReports?: { reportId: number };
   /** regionId：打开时切到这个星域（null/缺省 = 当前星域） */
   market?: { typeKey?: string; sellItemId?: number; regionId?: number | null };
   industry?: { tab: 'manufacture' | 'refine' | 'colony'; itemIds?: number[]; /** 殖民地页签：选中这颗星球（M5） */ planetId?: number };
@@ -119,6 +123,8 @@ export const SIDE_MENU_WINDOWS: { key: WindowKey; label: string; hotkey: string 
   { key: 'pve', label: 'PvE 活动', hotkey: 'Alt+P', code: 'KeyP' },
   { key: 'contracts', label: '合同', hotkey: 'Alt+K', code: 'KeyK' },
   { key: 'contacts', label: '通讯录', hotkey: 'Alt+N', code: 'KeyN' },
+  { key: 'chat', label: '聊天', hotkey: 'Alt+C', code: 'KeyC' },
+  { key: 'mail', label: '邮件', hotkey: 'Alt+I', code: 'KeyI' },
   { key: 'battleReports', label: '战报', hotkey: 'Alt+W', code: 'KeyW' },
 ];
 
@@ -294,6 +300,8 @@ export const useUi = create<UiState>((set, get) => ({
     exploration: false,
     pve: false,
     contacts: false,
+    chat: false,
+    mail: false,
     territory: false,
     structure: false,
     notifications: false,

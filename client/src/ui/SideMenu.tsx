@@ -1,4 +1,5 @@
 import { SIDE_MENU_WINDOWS, toggleWindowKey, useUi, type UiState } from '../state/store';
+import { useCommunications } from './communications/state';
 import { useIndustryBadge } from './industry/industryState';
 
 /**
@@ -11,6 +12,7 @@ export function SideMenu() {
   const contribution = useUi((s) => s.contribution);
   const windows = useUi((s) => s.windows);
   const jobBadge = useIndustryBadge((s) => s.unseen);
+  const unreadMail = useCommunications((s) => s.mailUnread);
   const map = (m: NonNullable<UiState['windows']['map']>) => {
     const w = useUi.getState().windows;
     useUi.getState().set({ windows: { ...w, map: w.map === m ? null : m } });
@@ -41,7 +43,7 @@ export function SideMenu() {
         )}
       </div>
       {SIDE_MENU_WINDOWS.map((w) =>
-        item(w.label, w.hotkey ?? '', windows[w.key], () => toggleWindowKey(w.key), w.key === 'industry' ? jobBadge : 0),
+        item(w.label, w.hotkey ?? '', windows[w.key], () => toggleWindowKey(w.key), w.key === 'industry' ? jobBadge : w.key === 'mail' ? unreadMail : 0),
       )}
       {item('星图', 'Alt+M', windows.map === 'nav', () => map('nav'))}
       {item('战略', 'Alt+B', windows.map === 'strategic', () => map('strategic'))}

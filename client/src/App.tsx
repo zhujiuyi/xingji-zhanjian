@@ -34,6 +34,8 @@ import { MissionTracker } from './ui/missions/MissionTracker';
 import { ExplorationWindow } from './ui/exploration/ExplorationWindow';
 import { PveWindow } from './ui/pve/PveWindow';
 import { ContactsWindow } from './ui/contacts/ContactsWindow';
+import { ChatWindow } from './ui/communications/ChatWindow';
+import { MailWindow } from './ui/communications/MailWindow';
 import { TerritoryWindow } from './ui/territory/TerritoryWindow';
 import { StructureWindow } from './ui/structure/StructureWindow';
 import { NotifyBell } from './ui/notify/NotifyBell';
@@ -102,7 +104,6 @@ function Game() {
           {windows.contracts && <ContractWindow />}
           {windows.wallet && <WalletWindow />}
           {windows.military && <MilitaryWindow />}
-          {windows.battleReports && <BattleReportWindow />}
           {windows.skills && <SkillsWindow />}
           {windows.faction && <FactionWindow />}
           {windows.corp && <CorpWindow />}
@@ -111,6 +112,9 @@ function Game() {
           {windows.exploration && <ExplorationWindow />}
           {windows.pve && <PveWindow />}
           {windows.contacts && <ContactsWindow />}
+          {windows.chat && <ChatWindow />}
+          {windows.mail && <MailWindow />}
+          {windows.battleReports && <BattleReportWindow />}
           {windows.territory && <TerritoryWindow />}
           {windows.structure && <StructureWindow />}
           {windows.notifications && <NotificationCenter />}

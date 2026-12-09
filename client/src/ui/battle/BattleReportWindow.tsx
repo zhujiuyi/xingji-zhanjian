@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { BattleReport, BattleReportSummary } from '@xj/shared/military/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
-import { toggleWindowKey, useUi } from '../../state/store';
+import { takeWindowIntent, toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
 import { fmtDuration, fmtTime, frameAt, MODE_NAME, OUTCOME_NAME, replayLength, shipName, summaryText, systemName } from './battleLogic';
 import './battle.css';
@@ -14,6 +14,7 @@ import './battle.css';
  */
 export function BattleReportWindow() {
   const ver = useUi((s) => s.dataVersion.military);
+  const intent = useUi((s) => s.windowIntent.battleReports);
   const [list, setList] = useState<BattleReportSummary[]>([]);
   const [sel, setSel] = useState<number | null>(null);
   const [report, setReport] = useState<BattleReport | null>(null);
@@ -26,8 +27,17 @@ export function BattleReportWindow() {
     });
   }, [ver]);
   useEffect(() => {
-    if (sel == null) return setReport(null);
-    void act.conn.request(MsgType.BattleReportGet, { reportId: sel }).then((r) => r.ok && setReport(r.payload as BattleReport));
+    if (intent) {
+      takeWindowIntent('battleReports');
+      setSel(intent.reportId);
+    }
+  }, [intent]);
+  useEffect(() => {
+    setReport(null);
+    if (sel == null) return;
+    let current = true;
+    void act.conn.request(MsgType.BattleReportGet, { reportId: sel }).then((r) => current && r.ok && setReport(r.payload as BattleReport));
+    return () => { current = false; };
   }, [sel]);
   return (
     <Window id="battle-m3" title="战报" def={{ x: 200, y: 90, w: 960, h: 640 }} extra={<button onClick={() => toggleWindowKey('battleReports')}>×</button>}>

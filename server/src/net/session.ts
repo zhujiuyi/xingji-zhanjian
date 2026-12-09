@@ -14,7 +14,8 @@ export class PlayerSession {
   closed = false;
 
   /** 当前所在星系和停靠的空间站 */
-  systemId = 0;
+  private currentSystemId = 0;
+  private visit = 0;
   dockedStationId: number | null = null;
   shipId: number | null = null;
   wallet = 0;
@@ -26,6 +27,17 @@ export class PlayerSession {
     /** 人为延迟（毫秒），用于验收弱网表现 */
     private readonly latencyMs: number,
   ) {}
+
+  get systemId(): number { return this.currentSystemId; }
+
+  set systemId(id: number) {
+    if (this.currentSystemId === id) return;
+    this.currentSystemId = id;
+    this.visit++;
+  }
+
+  /** 区分同一次停留与离开后返回同一星系。 */
+  get systemVisit(): number { return this.visit; }
 
   send(type: MsgType, payload: unknown, seq = 0): void {
     if (this.closed) return;

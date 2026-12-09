@@ -1,0 +1,31 @@
+.comms { display: flex; flex-direction: column; gap: 9px; height: 100%; padding: 10px; color: var(--text); font-size: 13px; }
+.comms-row { display: flex; gap: 6px; align-items: center; }
+.comms-wrap { flex-wrap: wrap; }
+.comms-spread { justify-content: space-between; }
+.comms-end { margin-left: auto; }
+.comms-row > input:not([type="checkbox"]) { flex: 1; min-width: 0; }
+.comms-scroll { overflow: auto; min-height: 0; min-width: 0; }
+.comms-dim { color: var(--text2); font-size: 12px; }
+.comms-picker { display: flex; flex-direction: column; gap: 5px; }
+.comms-chat-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 24%); min-height: 0; flex: 1; border: 1px solid var(--border); }
+.comms-log, .comms-roster { padding: 8px; }
+.comms-roster { border-left: 1px solid var(--border); display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.comms-roster > b { margin-bottom: 3px; }
+.comms-link { padding: 0; border: 0; background: none; color: var(--info); text-align: left; overflow-wrap: anywhere; }
+.comms-message { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.comms-message:first-child { padding-top: 0; }
+.comms-message:last-child { border: 0; }
+.comms-message-text, .comms-mail-text { white-space: pre-wrap; overflow-wrap: anywhere; padding-top: 3px; user-select: text; }
+.comms-message details { color: var(--text2); font-size: 12px; }
+.comms-message summary { cursor: pointer; text-align: right; }
+.comms-mail-body { display: grid; grid-template-columns: minmax(0, 34%) minmax(0, 1fr); min-height: 0; flex: 1; border-top: 1px solid var(--border); }
+.comms-mail-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; padding: 7px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; }
+.comms-mail-row > :is(b, span) { width: 100%; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.comms-mail-row:not(.unread) > b { font-weight: normal; }
+.comms-mail-row > span { color: var(--text2); font-size: 11px; }
+.comms-mail-detail { display: flex; flex-direction: column; align-items: stretch; gap: 9px; padding: 0 8px 8px 12px; border-left: 1px solid var(--border); }
+.comms-mail-detail h3 { margin: 8px 0 0; overflow-wrap: anywhere; }
+.comms-mail-text { padding: 9px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.comms-compose, .comms-compose label:not(.comms-row) { display: flex; flex-direction: column; gap: 6px; }
+.comms-compose { gap: 10px; }
+.comms textarea { padding: 6px; resize: vertical; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--border); }

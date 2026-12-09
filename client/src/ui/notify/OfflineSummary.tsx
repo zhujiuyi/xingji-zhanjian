@@ -4,13 +4,14 @@ import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
 import { useUi } from '../../state/store';
 import { systemName } from '../battle/battleLogic';
+import { updateUnread, useCommunications } from '../communications/state';
 import { runGoto } from './goto';
 
 const LOSS_NAME = { ship: '舰船', fleet: '舰队', structure: '建筑' } as const;
 
 /** 摘要里有没有值得弹出的内容 */
 export function hasSummary(s: OfflineSummary | null): boolean {
-  return !!s && (s.reports.length > 0 || s.territory.length > 0 || s.losses.length > 0 || s.unreadNotifications > 0);
+  return !!s && (s.reports.length > 0 || s.territory.length > 0 || s.losses.length > 0 || s.unreadNotifications > 0 || s.unreadMail > 0);
 }
 
 /**
@@ -21,7 +22,13 @@ export function OfflineSummaryCard() {
   const [s, setS] = useState<OfflineSummary | null>(null);
   useEffect(() => {
     if (phase !== 'game') return;
-    void act.conn.request(MsgType.OfflineSummaryQuery, {}).then((r) => r.ok && setS(r.payload as OfflineSummary));
+    const revision = useCommunications.getState().mailRevision;
+    void act.conn.request(MsgType.OfflineSummaryQuery, {}).then((r) => {
+      if (!r.ok) return;
+      const summary = r.payload as OfflineSummary;
+      setS(summary);
+      updateUnread(summary.unreadMail, revision);
+    });
   }, [phase]);
   if (!hasSummary(s)) return null;
   const close = () => setS(null);
@@ -79,6 +86,12 @@ export function OfflineSummaryCard() {
           >
             打开通知中心
           </button>
+        </div>
+      )}
+      {s!.unreadMail > 0 && (
+        <div className="row">
+          未读邮件 {s!.unreadMail} 封
+          <button onClick={() => { runGoto('window:mail'); close(); }}>打开收件箱</button>
         </div>
       )}
     </div>

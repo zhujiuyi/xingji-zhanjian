@@ -56,6 +56,7 @@ const HOUR_MS = 3_600_000;
  */
 export class NotifyService {
   private readonly watched = new WeakSet<PlayerSession>();
+  unreadMailOf: (charId: number) => Promise<number> = async () => 0;
 
   constructor(private readonly game: GameServer) {}
 
@@ -242,7 +243,8 @@ export class NotifyService {
       if (!l || (l.kind !== 'ship' && l.kind !== 'fleet' && l.kind !== 'structure')) continue;
       losses.push({ kind: l.kind, name: String(l.name ?? ''), systemId: Number(l.systemId ?? 0), at: Number(n.created_at) });
     }
-    return { since, until, reports, territory, losses, unreadNotifications: await repo.unreadCount(db, charId), unreadMail: 0 };
+    const [unreadNotifications, unreadMail] = await Promise.all([repo.unreadCount(db, charId), this.unreadMailOf(charId)]);
+    return { since, until, reports, territory, losses, unreadNotifications, unreadMail };
   }
 
   /** 每日清理：站内通知保留 keepDays 天 */

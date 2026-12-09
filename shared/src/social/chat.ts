@@ -1,0 +1,62 @@
+import type { StandingTag } from './types';
+
+export const CHAT_LIMIT = 500;
+export const REPORT_LIMIT = 300;
+
+export type ChatChannel =
+  | { kind: 'local' | 'system' | 'corp' | 'faction' }
+  | { kind: 'private'; peerId: number };
+
+export interface ChatMember {
+  charId: number;
+  name: string;
+  tag?: StandingTag;
+}
+
+export interface ChatRoom {
+  key: string;
+  channel: ChatChannel;
+  name: string;
+}
+
+export interface ChatMessageView {
+  id: number;
+  sender: ChatMember;
+  text: string;
+  at: number;
+}
+
+export interface ChatQueryRequest {
+  channel?: ChatChannel;
+  before?: number;
+}
+
+export interface ChatView {
+  room: ChatRoom;
+  channels: ChatRoom[];
+  messages: ChatMessageView[];
+  members: ChatMember[];
+  joined: boolean;
+  hasMore: boolean;
+}
+
+export interface ChatSendRequest {
+  channel: ChatChannel;
+  text: string;
+}
+
+export interface ChatSendResult {
+  /** 离线私聊转为游戏内邮件。 */
+  sentAsMail: boolean;
+}
+
+export interface ChatPush {
+  room: ChatRoom;
+  message: ChatMessageView;
+}
+
+export interface CommunicationReportRequest {
+  source: 'chat' | 'mail';
+  id: number;
+  reason: string;
+}

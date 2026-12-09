@@ -43,7 +43,7 @@ export const NOTIFY_EVENT_TYPES = [
   'skillTrained', // 技能训练完成
   'jobCompleted', // 生产、研究完成
   'contractUpdated', // 合同被接受或完成
-  'mailReceived', // 收到邮件、离线私聊（M6 不做聊天和邮件，保留类型）
+  'mailReceived', // 收到游戏内邮件或离线私聊（M7）
   'calendarReminder', // 活动日历提醒（保留类型）
   'system', // 系统消息（测试通知、维护公告）
 ] as const;

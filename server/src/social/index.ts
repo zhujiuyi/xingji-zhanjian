@@ -5,6 +5,7 @@ import { corpOf } from '../corp/index';
 import type { Queryable } from '../db/db';
 import type { GameServer, Reply } from '../game';
 import { militaryOf } from '../military/index';
+import { registerCommunications } from './communications';
 import { SocialService } from './socialService';
 
 export { SocialService } from './socialService';
@@ -45,4 +46,5 @@ export function register(game: GameServer): void {
     return reply(await s.block(ss.characterId, Number(b?.charId), !!b?.blocked));
   });
   game.registerHandler(MsgType.ContactSearch, async (ss, p) => reply(await s.search((p as unknown as ContactSearchPayload)?.name)), { readOnly: true });
+  registerCommunications(game);
 }

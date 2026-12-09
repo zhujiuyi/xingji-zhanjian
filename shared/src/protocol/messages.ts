@@ -286,6 +286,18 @@ export enum MsgType {
   SecurityQuery = 660,
   SecuritySafetySet = 661,
   SecurityUpdate = 662,
+  // 游戏内聊天与邮件（M7c，负载见 social/chat、social/mail）
+  ChatSend = 700,
+  ChatJoin = 701,
+  ChatLeave = 702,
+  ChatQuery = 703,
+  ChatReport = 704,
+  ChatMessage = 705,
+  MailSend = 710,
+  MailMark = 711,
+  MailQuery = 712,
+  MailRead = 713,
+  MailArrived = 714,
   // 开发
   DevCommand = 190,
   // 服务器 → 客户端

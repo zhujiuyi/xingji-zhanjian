@@ -20,11 +20,16 @@ export function runGoto(goto: string | null | undefined): void {
     return;
   }
   if (kind === 'report') {
-    ui.set({ windows: { ...ui.windows, battleReports: true } });
+    const reportId = Number(a);
+    openWindowIntent('battleReports', Number.isSafeInteger(reportId) && reportId > 0 ? { reportId } : undefined);
     return;
   }
   if (kind === 'window' && a) {
     if (a === 'faction') openWindowIntent('faction', b ? { tab: b as FactionTab } : undefined);
+    else if (a === 'mail') {
+      const id = Number(b);
+      openWindowIntent('mail', { id: Number.isSafeInteger(id) && id > 0 ? id : undefined });
+    }
     else if (a in ui.windows) ui.set({ windows: { ...ui.windows, [a as WindowKey]: true } });
   }
 }
