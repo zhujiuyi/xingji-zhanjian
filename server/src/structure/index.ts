@@ -4,7 +4,7 @@ import type { GameServer, Reply } from '../game';
 import { registerPlayerStations } from '../universe/playerStations';
 import { attachHost, StructureService } from './structureService';
 
-export { StructureService, structurePermsOf, defaultRules, defaultSettings, STRUCTURE_MINING_LOC, type StructurePerms, type PlayerStationInfo } from './structureService';
+export { StructureService, structurePermsOf, defaultRules, defaultSettings, STRUCTURE_MINING_LOC, type StructurePerms, type PlayerStationInfo, type StructureDeployCtx, type StructureDeployHook } from './structureService';
 
 const mods = new WeakMap<GameServer, StructureService>();
 

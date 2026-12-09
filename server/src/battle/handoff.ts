@@ -3,7 +3,8 @@ import { hullCombatOf } from '@xj/shared/formulas/military';
 import { DEFAULT_TACTICS } from '@xj/shared/military/types';
 import { add, type Vec3 } from '@xj/shared/math/vec3';
 import type { GameServer } from '../game';
-import { fleetsByIds } from '../military/fleetRepo';
+import { fleetsByIds, type FleetRow } from '../military/fleetRepo';
+import { applySupplyToShip } from '../military/supplyService';
 import type { StarSystem } from '../space/starSystem';
 import type { BattleService, LiveBattle } from './battleService';
 
@@ -41,6 +42,8 @@ const fittingOf = (game: GameServer, q: BSquad): string | null => {
  */
 export class Handoff {
   private readonly rt = new Map<number, RtBattle>();
+  /** M6 任务 8：舰队编号 → 补给与士气修正（落地时写进实时舰船；没有修正的不记） */
+  private readonly supplyK = new Map<number, { damage: number; repair: number }>();
 
   constructor(
     private readonly game: GameServer,
@@ -59,6 +62,7 @@ export class Handoff {
     const info = this.rt.get(b.id);
     const sys = this.sys(b.systemId);
     if (!info || !sys) return;
+    for (const f of await fleetsByIds(this.game.db, fleetIds)) this.noteSupply(f);
     const pvp = b.saved.state.sides[1].forces.some((f) => f.fleetId != null);
     b.saved.state.sides.forEach((side, si) => {
       side.squads.forEach((q, k) => {
@@ -102,6 +106,7 @@ export class Handoff {
         )
       ).map((f) => [f.id, f]),
     );
+    for (const f of fleets.values()) this.noteSupply(f);
     const pvp = b.saved.state.sides[1].forces.some((f) => f.fleetId != null);
     const cmdIds = [...fleets.values()].map((f) => f.commander_id).filter((x): x is number => x != null);
     const levels = new Map(
@@ -159,7 +164,20 @@ export class Handoff {
       if (!s || !h) return;
       s.hp = { shield: Math.min(s.hpMax.shield, h.s / f.hpK), armor: Math.min(s.hpMax.armor, h.a / f.hpK), structure: Math.min(s.hpMax.structure, h.h / f.hpK) };
     });
+    // M6 任务 8：补给与士气修正（伤害、维修量）
+    const sk = q.fleetId != null ? this.supplyK.get(q.fleetId) : undefined;
+    if (sk) for (const id of ids) {
+      const s = sys.ship(id);
+      if (s) applySupplyToShip(s, sk);
+    }
     info.ships.set(keyOf(si, q), ids);
+  }
+
+  /** M6 任务 8：记下一支舰队落地时的补给与士气修正 */
+  private noteSupply(f: FleetRow): void {
+    const m = this.battles.hooks.supplyMods?.(f);
+    if (m && (m.damage !== 1 || m.repair !== 1)) this.supplyK.set(f.id, { damage: m.damage, repair: m.repair });
+    else this.supplyK.delete(f.id);
   }
 
   private forceOf(side: BSide, q: BSquad): BForce {

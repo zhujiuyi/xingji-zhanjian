@@ -1,12 +1,119 @@
-import type { GameServer } from '../game';
+import type {
+  NationFoundPreviewRequest,
+  NationMembershipRequest,
+  NationQueryRequest,
+  NationTreasuryRequest,
+  NationWarehouseRequest,
+  PlayerFactionActionRequest,
+} from '@xj/shared/nation/types';
+import type { Fail } from '@xj/shared/protocol/errors';
+import { MsgType } from '@xj/shared/protocol/messages';
+import type { GameServer, Reply } from '../game';
+import { structuresOf } from '../structure/index';
+import { territoryOf } from '../territory/index';
+import { warOf } from '../war/index';
+import { FoundingService } from './founding';
+import { NationService } from './nationService';
+import { OrgService } from './org';
+import { TreasuryService } from './treasury';
+
+export { EXILE_FACTION_KEY, NationService, POOL_OWNER, TREASURY_OWNER, type FiefActionRequest, type GuardState, type NationHooks, type NationMemberCtx, type RebellionAlert, type RebellionWarRequest } from './nationService';
+export { FoundingService, type MemberConversion } from './founding';
+export { OrgService, polityName } from './org';
+export { TreasuryService } from './treasury';
+export type { PlayerFactionRow, NationSettings } from './nationServiceRepo';
+export { FACTION_HANGAR, FACTION_OWNER } from './treasuryRepo';
+
+/** 定时扫描间隔：进行中的建国（建筑行没了 / 部署已完成）、到期的超级船坞 */
+export const NATION_TICK_MS = 10_000;
+
+/** 玩家势力模块对外提供的服务（任务 6、11、12、13 等用；只追加字段） */
+export interface NationModule {
+  /** 公共部分：缓存、成员上下文、金库 / 公共贡献库记账、推送、挂接 */
+  service: NationService;
+  founding: FoundingService;
+  org: OrgService;
+  treasury: TreasuryService;
+  /** 可替换挂接（startRebellionWar、rebellionAlert、guardState、fiefAction、onNationEnd、onVassalLeave、viewExtras） */
+  hooks: NationService['hooks'];
+}
+
+const mods = new WeakMap<GameServer, NationModule>();
+
+/** 取玩家势力模块（其他模块、测试、GM 命令用） */
+export function nationOf(game: GameServer): NationModule {
+  const m = mods.get(game);
+  if (!m) throw new Error('玩家势力模块还没有登记');
+  return m;
+}
+
+const reply = <T>(r: Fail | T): Reply =>
+  r && typeof r === 'object' && 'code' in (r as object) && typeof (r as Fail).code === 'string' ? { err: r as Fail } : { err: null, payload: r ?? {} };
 
 /**
  * 玩家势力模块（M6 任务 5、6）：建国（势力核心部署条件、带地叛乱警报、完成事务与换算）、组织（成员与附庸军团、职务、禅让、解散、瓦解与流亡）、
  * 金库与额度、公共贡献库、势力仓库与兑换（nationService、founding、org、treasury*，任务 5）；分封与 24 小时收回、贡赋费率、维持费 S11 与欠款、
  * 兵力上限与配额、借用舰队、贡献雇佣（fief、upkeep、quota、loan*，任务 6）。
  * 消息 NationQuery 500 ～ FleetLoan 507；推送 NationUpdate 250；事件 nationFounded、nationChanged。
- * 两个任务按文件前缀分开，互相只通过服务接口调用；GM 子命令写在本目录 gm.ts（tools/gmM6.ts 按前缀分派）。任务 1 只登记空壳。
+ * 两个任务按文件前缀分开，互相只通过服务接口调用；GM 子命令写在本目录 gm.ts（tools/gmM6.ts 按前缀分派）。
+ *
+ * 任务 5 登记：消息 500～505（502 里的分封、收回、贡赋费率交给挂接 fiefAction，任务 6 接）；势力核心的部署挂接；
+ * structureChanged（建国完成 / 失败、核心被毁）、controlChanged（失去全部星球即瓦解）监听；每 10 s 扫描；开服扫描（停机期间完成的部署补建国）。
  */
 export function register(game: GameServer): void {
-  void game;
+  const service = new NationService(game);
+  const founding = new FoundingService(service);
+  const org = new OrgService(service);
+  const treasury = new TreasuryService(service);
+  service.founding = founding;
+  service.org = org;
+  service.treasury = treasury;
+  mods.set(game, { service, founding, org, treasury, hooks: service.hooks });
+
+  // 势力核心的建国专属条件（建筑模块已先登记）
+  founding.attach();
+  // 超级船坞在线时势力核心燃料 +30/小时（4.9）
+  structuresOf(game).extraFuelPerHour = (row) => {
+    if (row.type_key !== game.pack.nation.coreStructureType) return 0;
+    const f = [...service.cache.values()].find((x) => x.status === 'active' && x.core_structure_id === row.id);
+    return f?.super_shipyard_state === 'online' ? (game.pack.structureTypes[game.pack.nation.superShipyardStructureType]?.fuelPerHour ?? 0) : 0;
+  };
+
+  game.registerHandler(MsgType.NationQuery, async (ss, p) => reply(await service.view(ss.characterId, (p as NationQueryRequest | undefined)?.factionId)), { readOnly: true });
+  game.registerHandler(
+    MsgType.NationFoundPreview,
+    async (ss, p) => {
+      await territoryOf(game).ensureInitialized();
+      return reply(await founding.preview(ss.characterId, Number((p as unknown as NationFoundPreviewRequest)?.planetId)));
+    },
+    { readOnly: true },
+  );
+  game.registerHandler(MsgType.PlayerFactionAction, async (ss, p) => reply(await org.action(ss.characterId, p as unknown as PlayerFactionActionRequest)));
+  game.registerHandler(MsgType.NationMembership, async (ss, p) => {
+    const req = p as unknown as NationMembershipRequest;
+    return reply(await org.membership(ss.characterId, req));
+  });
+  game.registerHandler(MsgType.NationTreasury, async (ss, p) => reply(await treasury.treasury(ss.characterId, p as unknown as NationTreasuryRequest)));
+  game.registerHandler(MsgType.NationWarehouse, async (ss, p) => reply(await treasury.warehouse(ss.characterId, p as unknown as NationWarehouseRequest)));
+
+  game.events.on('structureChanged', (e) => service.track(founding.onStructureChanged(e)).then(() => undefined));
+  // 别的模块结束了玩家势力（招安并入，任务 9）：刷新缓存
+  game.events.on('nationChanged', async (e) => {
+    if (e.changed.includes('status')) await service.reload();
+  });
+  game.events.on('controlChanged', (e) => service.track(org.onControlChanged(e)).then(() => undefined));
+
+  // 开服：载入缓存；停机期间完成或被毁的部署补处理（建筑模块的开服结算在前）
+  game.onBoot('nationBoot', async () => {
+    // 招安并入前的收尾挂到外交与战争模块（它在本模块之后登记，开服时再挂）
+    warOf(game).treaty.hooks.beforeAmnesty.push((q, ctx) => org.beforeAmnesty(q, ctx.nationId, ctx.at));
+    await territoryOf(game).ensureInitialized();
+    await service.reload();
+    await founding.scan();
+    await org.shipyardsDue(game.now());
+  });
+  game.scheduler.every('nationTick', NATION_TICK_MS, async () => {
+    await founding.scan();
+    await org.shipyardsDue(game.now());
+  });
 }

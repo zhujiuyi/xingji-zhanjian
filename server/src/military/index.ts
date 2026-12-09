@@ -12,21 +12,30 @@ import type {
   FleetTacticsPayload,
   FleetTemplateApplyPayload,
   FleetTemplateSavePayload,
+  CaptiveActionRequest,
+  ShipyardRecruitRequest,
+  SupplySettingsRequest,
 } from '@xj/shared/military/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { GameServer, Reply } from '../game';
 import { NpcAi } from '../ai/npcAi';
 import type { StrategicService } from '../strategic/strategicService';
+import { CommanderFateService } from './commanderFateService';
 import { CommanderService } from './commanderService';
 import { DefenseService } from './defenseService';
 import { DelegationService } from './delegationService';
 import { FleetService } from './fleetService';
+import { ShipyardService } from './shipyardService';
+import { SupplyService } from './supplyService';
 
 export { CommanderService, statsOf } from './commanderService';
 export { DefenseService } from './defenseService';
 export { DelegationService } from './delegationService';
 export { DAY_MS, FleetService, poolOf, RENT_CODE } from './fleetService';
+export { applySupplyToShip, canManageFleets, factionRoleOf, SupplyService, type FactionRole } from './supplyService';
+export { CommanderFateService, NEVER_DUE, type FateOutcome } from './commanderFateService';
+export { canRecruit, ShipyardService } from './shipyardService';
 
 /** 收租和自动补员的扫描间隔。 */
 export const RENT_SCAN_MS = 60_000;
@@ -36,6 +45,10 @@ export interface MilitaryModule {
   commanders: CommanderService;
   delegation: DelegationService;
   defense: DefenseService;
+  /** M6 任务 8：补给、士气与军饷；指挥官命运与俘虏；船坞招募 */
+  supply: SupplyService;
+  fate: CommanderFateService;
+  shipyard: ShipyardService;
   /** 战略层服务（战略层模块登记时填入） */
   strategic?: StrategicService;
 }
@@ -69,7 +82,10 @@ export function register(game: GameServer): void {
     if (!s) throw new Error('战略层模块还没有登记');
     return s;
   });
-  mods.set(game, { fleets, commanders, delegation, defense });
+  const supply = new SupplyService(game);
+  const fate = new CommanderFateService(game, supply);
+  const shipyard = new ShipyardService(game, supply);
+  mods.set(game, { fleets, commanders, delegation, defense, supply, fate, shipyard });
   // 实时指挥：所有者，或持有“实时指挥”授权的人（仍需身在该星系，由实时指令本身保证）
   NpcAi.canCommand = (by, owner) => owner != null && delegation.allowed(by, owner, 'realtime');
 
@@ -107,4 +123,37 @@ export function register(game: GameServer): void {
   });
   game.onBoot('delegationLoad', () => delegation.load());
   game.events.on('daily', () => delegation.load());
+
+  // —— M6 任务 8：补给与士气、军饷、指挥官命运与俘虏、船坞招募（消息 522～524）——
+  // 不带 fleetId 的 SupplySettings、不带 commanderId 的 CaptiveAction、不带 typeKey 的 ShipyardRecruit 作查询用
+  game.registerHandler(MsgType.SupplySettings, async (s, p) => {
+    const x = p as unknown as Partial<SupplySettingsRequest>;
+    if (x?.fleetId == null) return reply({ fleets: await supply.views(s.characterId) });
+    return reply(await supply.setDepot(s.characterId, x as SupplySettingsRequest));
+  });
+  game.registerHandler(MsgType.CaptiveAction, async (s, p) => {
+    const x = p as unknown as Partial<CaptiveActionRequest>;
+    if (x?.commanderId == null) return reply({ captives: await fate.captives(s.characterId) });
+    return reply(await fate.act(s.characterId, x as CaptiveActionRequest));
+  });
+  game.registerHandler(MsgType.ShipyardRecruit, async (s, p) => {
+    const x = p as unknown as Partial<ShipyardRecruitRequest>;
+    if (x?.typeKey == null) return reply({ jobs: await shipyard.jobsOf(s.characterId) });
+    return reply(await shipyard.recruit(s.characterId, x as ShipyardRecruitRequest));
+  });
+  game.scheduler.every('fleetSupply', game.pack.supply.tickS * 1000, async (at) => {
+    await supply.settle(Math.max(at, game.now()));
+  });
+  game.scheduler.every('commanderFate', RENT_SCAN_MS, async () => {
+    await fate.settleDue();
+  });
+  game.scheduler.every('shipyardRecruit', 10_000, async () => {
+    await shipyard.completeDue();
+  });
+  game.events.on('daily', async (e) => {
+    await supply.settleWages(e.day);
+  });
+  game.events.on('battleEnded', async (e) => {
+    await fate.flushBattle(e.battleId, e.systemId);
+  });
 }

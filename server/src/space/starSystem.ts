@@ -22,6 +22,7 @@ import type { AiHooks } from './hooks';
 import { NpcAi } from '../ai/npcAi';
 import { SiteManager } from './site';
 import { StructureSim, structureInfo } from './structures';
+import { SiegeSim } from './siegeSim';
 
 export interface SpawnShipOptions {
   /** 配置装配方案；与 shipType + modules 二选一 */
@@ -133,6 +134,8 @@ export class StarSystem {
   readonly holdsLoading = new Set<number>();
   /** 玩家建筑（M5 任务 8）：受击、炮台自动交战；建筑实体由 structure 模块在星系激活时摆放 */
   readonly structures = new StructureSim();
+  /** 星球防御（护盾发生器、轨道炮台）与占领装置（M6 任务 7）：实体由 siege 模块在星系激活时摆放 */
+  readonly siege = new SiegeSim();
 
   constructor(
     readonly layout: SystemLayout,
@@ -143,7 +146,7 @@ export class StarSystem {
     this.time = opts.startTime ?? 0;
     this.ids = opts.ids ?? new IdAllocator(1);
     this.combat = { missiles: [] };
-    this.hooks.push(this.ai, this.sites, this.structures);
+    this.hooks.push(this.ai, this.sites, this.structures, this.siege);
     for (const c of layout.celestials) {
       const e: CelestialEntity = {
         id: this.allocId(),
@@ -164,6 +167,8 @@ export class StarSystem {
     }
     // M5：玩家建筑（按本宇宙登记的宿主摆放）
     this.structures.attach(this, this.ids);
+    // M6：星球防御与占领装置
+    this.siege.attach(this, this.ids);
   }
 
   /** 放一个实体（M5 建筑等）。announce 为真时记入本步出现列表。 */

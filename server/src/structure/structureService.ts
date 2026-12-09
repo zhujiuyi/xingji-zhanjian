@@ -113,6 +113,26 @@ export interface PlayerStationInfo {
 
 type SettleResult = { kind: 'none' | 'updated' | 'destroyed' | 'removed'; hpReset?: boolean };
 
+/** 部署挂接的上下文（M6 任务 5） */
+export interface StructureDeployCtx {
+  charId: number;
+  corpId: number;
+  typeKey: string;
+  planetId: number;
+  systemId: number;
+  regionId: number;
+  now: number;
+}
+
+/**
+ * 按建筑类型登记的部署挂接（M6 任务 5：势力核心的建国专属条件）。都在部署事务里调用，不满足条件时用 bail 抛错。
+ * check 返回 true = 这类建筑自己校验了安放星球的归属，跳过通用的“本军团封地”检查；deployed 在建筑行写入后调用（同一事务）。
+ */
+export interface StructureDeployHook {
+  check(q: Queryable, ctx: StructureDeployCtx): Promise<boolean>;
+  deployed?(q: Queryable, ctx: StructureDeployCtx & { structureId: number }): Promise<void>;
+}
+
 /**
  * 玩家建筑服务（M5 任务 8；工程决定 12、13）。
  * - 内存缓存全部建筑行（星系激活时同步摆放实体；数量少）；写操作一个事务、按角色串行，提交后刷新缓存、模拟实体并推送。
@@ -129,6 +149,10 @@ export class StructureService {
   private friendlyCorps = new Map<number, Set<number>>();
   private readonly attackNotified = new Map<number, number>();
   readonly host: StructureSimHost;
+  /** 部署挂接（M6 任务 5 登记势力核心）：建筑类型 key → 挂接 */
+  readonly deployHooks = new Map<string, StructureDeployHook>();
+  /** 额外的每小时燃料（M6 任务 5：势力核心加装超级船坞后 +30）；同步读，按建筑行返回 */
+  extraFuelPerHour: ((row: R.StructureRow) => number) | null = null;
 
   constructor(private readonly game: GameServer) {
     this.host = {
@@ -150,6 +174,11 @@ export class StructureService {
 
   typeOf(key: string): StructureTypeDef | undefined {
     return this.game.pack.structureTypes[key];
+  }
+
+  /** 每小时燃料：类型配置 + 挂接的额外燃料 */
+  fuelPerHourOf(r: R.StructureRow, t: StructureTypeDef): number {
+    return t.fuelPerHour + (this.extraFuelPerHour?.(r) ?? 0);
   }
 
   // ———————————————— 开服、缓存、关系 ————————————————
@@ -363,7 +392,7 @@ export class StructureService {
       underAttack: !!live && live.sys.time - live.e.lastDamagedAt < UNDER_ATTACK_S,
       deployEndsAt: r.deploy_ends_at,
       unanchorEndsAt: r.unanchor_ends_at,
-      fuel: { rods: r.fuel, perHour: t.fuelPerHour, hoursLeft: fuelHoursLeft(r.fuel, frac60, t.fuelPerHour), emptySince: r.empty_since },
+      fuel: { rods: r.fuel, perHour: this.fuelPerHourOf(r, t), hoursLeft: fuelHoursLeft(r.fuel, frac60, this.fuelPerHourOf(r, t)), emptySince: r.empty_since },
       hp: live ? { ...live.e.hp } : { shield: r.shield_hp, armor: r.armor_hp, structure: r.structure_hp },
       hpMax: this.hpMaxOf(t, r.state),
       settings: { ...defaultSettings(this.game.pack.names[t.key] ?? t.key), ...r.settings, turretRules: { ...defaultRules(), ...(r.settings.turretRules ?? {}) } },
@@ -490,8 +519,13 @@ export class StructureService {
       if (!perms!.manage) bail('NO_PERMISSION', { permission: 'structure.manage' });
       // 任务 12：军团解散冷静期内不能部署
       if ((await corpById(q, perms!.corpId))?.disband_at != null) bail('INVALID_INPUT', { reason: 'corpDisbanding' });
-      const holder = await R.planetHolder(q, planet.id, sysDef.id, sysDef.regionId);
-      if (!holder || holder.type !== 'corp' || holder.id !== perms!.corpId) bail('NO_PERMISSION', { reason: 'notOwnFief' });
+      // M6 任务 5：按类型登记的部署挂接（势力核心的建国条件）可以接管安放星球的归属检查
+      const hook = this.deployHooks.get(t!.key);
+      const hookCtx: StructureDeployCtx = { charId, corpId: perms!.corpId, typeKey: t!.key, planetId: planet.id, systemId: sysDef.id, regionId: sysDef.regionId, now };
+      if (!(hook && (await hook.check(q, hookCtx)))) {
+        const holder = await R.planetHolder(q, planet.id, sysDef.id, sysDef.regionId);
+        if (!holder || holder.type !== 'corp' || holder.id !== perms!.corpId) bail('NO_PERMISSION', { reason: 'notOwnFief' });
+      }
       if (Number(ship.system_id) !== planet.systemId) bail('OUT_OF_RANGE', { reason: 'otherSystem' });
       const body = moon == null ? { pos: planet.pos, radius: planet.radius } : planet.moons[moon];
       const d = Math.max(0, dist(pos, body.pos) - body.radius);
@@ -518,6 +552,7 @@ export class StructureService {
       });
       // 套件进建筑（部署期间被毁则损失）
       await this.game.assets.takeFrom(q, it!, 1, 'STRUCTURE', locKey('structure', row.id), { type: 'structure', id: row.id });
+      if (hook?.deployed) await hook.deployed(q, { ...hookCtx, structureId: row.id });
       return row.id;
     });
     if (typeof r !== 'number') return r;
@@ -816,7 +851,7 @@ export class StructureService {
     }
     // 运行：按 60 s 一次燃烧；采矿设施只在运行期间每满 1 小时产出
     if (r.state === 'online') {
-      const b = burnFuel({ fuel: r.fuel, frac60: fracFromDb(r.fuel_frac), settledAt: r.fuel_settled_at }, t.fuelPerHour, now, this.k.fuelTickS * 1000);
+      const b = burnFuel({ fuel: r.fuel, frac60: fracFromDb(r.fuel_frac), settledAt: r.fuel_settled_at }, this.fuelPerHourOf(r, t), now, this.k.fuelTickS * 1000);
       if (b.settledAt !== r.fuel_settled_at || b.emptyAt != null) {
         if (r.mining_ore) await this.produce(q, r, b.emptyAt ?? now, patch);
         Object.assign(patch, { fuel: b.fuel, fuel_frac: fracToDb(b.frac60), fuel_settled_at: b.settledAt });

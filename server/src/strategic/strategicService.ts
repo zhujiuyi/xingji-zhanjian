@@ -32,7 +32,7 @@ import type { FleetService } from '../military/fleetService';
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
 const KINDS: StrategicOrderKind[] = ['move', 'attack', 'siege', 'garrison', 'patrol', 'escort', 'follow', 'retreat', 'scout'];
 /** 到达后作为“常驻指令”留在队首的指令（队列里只剩它时）。 */
-const STANDING: StrategicOrderKind[] = ['garrison', 'patrol', 'follow', 'escort', 'scout'];
+const STANDING: StrategicOrderKind[] = ['garrison', 'patrol', 'follow', 'escort', 'scout', 'siege'];
 const ORDER_NAME: Record<StrategicOrderKind, string> = { move: '移动', attack: '进攻', siege: '围攻', garrison: '驻守', patrol: '巡逻', escort: '护航', follow: '跟随', retreat: '撤退', scout: '侦察' };
 /** 推进时一支舰队最多连续补算的跳数（停机很久后开服的追赶上限）。 */
 const MAX_CATCHUP_HOPS = 200;
@@ -49,6 +49,10 @@ export interface StrategicHooks {
   battles(): { battleId: number; systemId: number; mode: BattleMode }[];
   /** 监听站视野（M5 任务 13）：本军团运行中的监听站覆盖的星系和规模误差（±20% 记 0.2） */
   listening(charId: number): Promise<{ systemIds: number[]; sizeError: number }>;
+  /** M6 任务 7：校验围攻指令（星球存在、可以攻打），返回补全了 planetId、systemId 的指令；没有挂接时围攻仍是“后续版本” */
+  checkSiege?(q: Queryable, charId: number, o: StrategicOrder): Promise<StrategicOrder>;
+  /** M6 任务 7：对某支舰队下围攻指令时（同一事务）：从出发地空间站机库扣随军占领装置，返回该舰队的指令 */
+  prepareSiege?(q: Queryable, charId: number, f: FleetRow, o: StrategicOrder): Promise<StrategicOrder>;
 }
 
 /** 监听站视野里的规模估计：按舰队和小时固定的 ±sizeError 偏差（同一小时内不跳动） */
@@ -111,7 +115,7 @@ export class StrategicService {
   /** 校验一条指令（目标存在、不进万象星域、高安不能进攻玩家舰队、围攻在 M6）。 */
   private async checkOrder(q: Queryable, charId: number, o: StrategicOrder): Promise<StrategicOrder> {
     if (!o || !KINDS.includes(o.kind)) bail('INVALID_INPUT', { field: 'order' });
-    if (o.kind === 'siege') bail('INVALID_INPUT', { reason: 'notYet' });
+    if (o.kind === 'siege' && !this.hooks.checkSiege) bail('INVALID_INPUT', { reason: 'notYet' });
     const map = this.game.map;
     const wx = wanxiangSystems(map);
     const sys = (id: unknown) => {
@@ -166,6 +170,10 @@ export class StrategicService {
       }
       case 'retreat':
         break;
+      case 'siege':
+        Object.assign(out, await this.hooks.checkSiege!(q, charId, o));
+        sys(out.systemId);
+        break;
     }
     return out;
   }
@@ -179,7 +187,8 @@ export class StrategicService {
         const f = await this.commandable(q, charId, id, order.kind);
         if (f.owner_id !== charId) fx.after(() => void this.hooks.delegated(charId, f.owner_id, f.id, `下达${ORDER_NAME[order.kind]}指令`));
         if (order.kind === 'attack' && order.targetFleetId === f.id) bail('INVALID_INPUT', { field: 'targetFleetId' });
-        const orders = p.append ? [...f.orders, order] : [order];
+        const own = order.kind === 'siege' && this.hooks.prepareSiege ? await this.hooks.prepareSiege(q, charId, f, order) : order;
+        const orders = p.append ? [...f.orders, own] : [own];
         if (!p.append) this.forgetAttack(f.id);
         if (f.status === 'combat') {
           await updateFleet(q, f.id, { orders }, now);
@@ -301,7 +310,8 @@ export class StrategicService {
         if (keepHop) return { orders };
         this.noteAttack(f, o);
         const done = await this.complete(q, f, o, target, now);
-        if (STANDING.includes(o.kind) && orders.length === 1) return { ...done, orders };
+        // 围攻（M6）留在队首直到攻占模块把它移走（攻下、无法攻打或改令）
+        if (STANDING.includes(o.kind) && (orders.length === 1 || o.kind === 'siege')) return { ...done, orders };
         orders = orders.slice(1);
         if (!orders.length) return { ...done, orders };
         Object.assign(f, done);

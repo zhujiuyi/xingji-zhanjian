@@ -46,6 +46,10 @@ export function register(game: GameServer): void {
   // 防御预案（任务 8）：死守的驻军不撤退；开战或有舰队加入时按增援规则调兵
   const defense = militaryOf(game).defense;
   svc.hooks.retreatOverride = (q, f) => defense.retreatOverride(q, f);
+  // M6 任务 8：补给与士气修正（数值结算、实时落地共用）；战斗结束时判定指挥官命运
+  const mil = militaryOf(game);
+  svc.hooks.supplyMods = (f) => mil.supply.modsOfRow(f);
+  svc.hooks.onFinish = (q, b) => mil.fate.onBattleFinish(q, b);
   game.events.on('battleStarted', async (e) => {
     await defense.onBattle(e.battleId, e.systemId, e.fleetIds);
   });

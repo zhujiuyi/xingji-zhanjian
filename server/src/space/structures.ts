@@ -86,15 +86,16 @@ export class StructureSim implements AiHooks {
     return e;
   }
 
-  /** 按建筑编号取实体 */
+  /** 按建筑编号取实体（星球防御与占领装置实体不算，M6） */
   get(sys: StarSystem, structureId: number): StructureEntity | undefined {
-    for (const e of sys.entities.values()) if (isStructure(e) && e.structureId === structureId && !e.destroyed) return e;
+    for (const e of sys.entities.values()) if (isStructure(e) && !e.siege && e.structureId === structureId && !e.destroyed) return e;
     return undefined;
   }
 
+  /** 玩家建筑实体（星球防御与占领装置实体不算，M6） */
   all(sys: StarSystem): StructureEntity[] {
     const out: StructureEntity[] = [];
-    for (const e of sys.entities.values()) if (isStructure(e) && !e.destroyed) out.push(e);
+    for (const e of sys.entities.values()) if (isStructure(e) && !e.siege && !e.destroyed) out.push(e);
     return out;
   }
 
@@ -116,6 +117,10 @@ export class StructureSim implements AiHooks {
    */
   damage(sys: StarSystem, src: ShipEntity | null, srcId: number, dst: StructureEntity, dmg: DamageVector, damaged: Set<number>): number {
     if (dst.destroyed) return 0;
+    // M6 任务 7：星球防御与占领装置由 SiegeSim 结算；护盾在线时受保护的玩家建筑，伤害打到行星护盾上（9.2、9.6）
+    if (dst.siege) return sys.siege.damage(sys, src, srcId, dst, dmg, damaged);
+    const shield = sys.siege.protectorOf(sys, dst);
+    if (shield) return sys.siege.damage(sys, src, srcId, shield, dmg, damaged);
     const r = applyDamage(dst.hp, structureResists(dst.resist), dmg);
     dst.hp = r.hp;
     dst.lastDamagedAt = sys.time;

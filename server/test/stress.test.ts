@@ -358,7 +358,8 @@ describe('M5 压测', () => {
       const planets = Object.values(map.planets)
         .filter((p) => map.systems[p.systemId].band !== 'high')
         .sort((a, b) => a.id - b.id);
-      const kinds = Object.values(pack.structureTypes).filter((t) => !t.later && pack.items[t.kitItem]);
+      // 势力核心有建国专属条件（M6 任务 5：军团长男爵、每个军团 1 座、无主或本军团封地星球），不参与通用建筑压测
+      const kinds = Object.values(pack.structureTypes).filter((t) => !t.later && pack.items[t.kitItem] && t.key !== pack.nation.coreStructureType);
       const ids: number[] = [];
       for (const p of planets) {
         if (ids.length >= 200) break;

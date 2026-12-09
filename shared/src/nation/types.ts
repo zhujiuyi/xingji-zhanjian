@@ -4,7 +4,7 @@
  * M6 计划工程决定 2、4～7）。消息负载两端共用，字段只追加不改名。贡献、游戏币一律整数；比例写小数；时间一律 UTC 毫秒。
  */
 import { FACTIONS, type FactionKey } from '../config/types';
-import type { RankLevel } from '../faction/types';
+import type { ContributionLedgerEntry, RankLevel } from '../faction/types';
 import type { FiefKind } from '../territory/types';
 
 // ———————————————— 势力键（工程决定 2） ————————————————
@@ -122,6 +122,13 @@ export interface NationView {
   force: { cap: number; used: number; quotaAllocated: number } | null;
   /** 领袖设定的价格：配额（点 / 兵力点 / 周）、借用（点 / 兵力点 / 天） */
   prices: { quotaPerWeek: number; loanPerDay: number } | null;
+  // —— M6 任务 5 追加 ——
+  /** 超级船坞（势力核心的附加设施，加装 7 天）：null = 没有加装 */
+  superShipyard?: { state: NationSuperShipyardState; endsAt: number | null } | null;
+  /** 待对方确认的禅让（领袖发起；只有领袖和被禅让者看得到） */
+  abdicate?: { toCharId: number; toName: string; expiresAt: number } | null;
+  /** 核心被毁后的限制（6.6）：不能宣战、不能新分封、不能建造超级旗舰，直到在本势力星球上重建 */
+  restricted?: boolean;
 }
 
 // ———————————————— 请求 ————————————————
@@ -186,7 +193,9 @@ export type PlayerFactionActionRequest =
   | { action: 'prices'; quotaPerWeek?: number; loanPerDay?: number; taskRewardRatio?: number }
   | { action: 'abdicate'; toCharId: number }
   | { action: 'abdicateAccept' | 'abdicateDecline' }
-  | { action: 'dissolve' };
+  | { action: 'dissolve' }
+  // —— M6 任务 5 追加：在势力核心上加装超级船坞（套件在势力仓库或领袖在核心空间站的机库里） ——
+  | { action: 'superShipyard'; itemId: number };
 
 /** NationMembership（503）：军团申请加入 / 退出，领袖批准 / 拒绝 / 开除 */
 export type NationMembershipRequest =
@@ -265,4 +274,82 @@ export type NationChange =
 export interface NationUpdatePayload {
   factionId: number;
   changed: NationChange[];
+}
+
+// ———————————————— M6 任务 5 追加：回应类型 ————————————————
+
+/** 超级船坞状态：加装中 / 在线 */
+export type NationSuperShipyardState = 'deploying' | 'online';
+
+/** 军团加入申请（NationMembership 503） */
+export interface NationApplicationView {
+  id: number;
+  factionId: number;
+  factionName: string;
+  corpId: number;
+  corpName: string;
+  ticker: string;
+  leaderId: number;
+  leaderName: string;
+  memberCount: number;
+  createdAt: number;
+}
+/** NationMembership 的回应：领袖看本势力收到的申请；军团长看自己军团的申请 */
+export interface NationMembershipView {
+  applications: NationApplicationView[];
+  mine: NationApplicationView | null;
+}
+
+/** 金库流水的种类：存款、取款、捐献进金库的一半、兑换的游戏币部分、瓦解或解散时转入主体军团 */
+export type NationTreasuryLogKind = 'deposit' | 'withdraw' | 'donation' | 'exchange' | 'closing';
+export interface NationTreasuryLogEntry {
+  id: number;
+  kind: NationTreasuryLogKind;
+  charId: number | null;
+  charName: string | null;
+  /** 金库方向：进为正、出为负（整币） */
+  amount: number;
+  at: number;
+}
+/** NationTreasury 的回应 */
+export interface NationTreasuryView {
+  balance: number;
+  arrears: number;
+  /** 今天还能取多少（领袖不限为 null；没有金库职务为 0） */
+  remainingToday: number | null;
+  log: NationTreasuryLogEntry[];
+  more: boolean;
+}
+/** NationTreasury poolLedger 的回应：公共贡献库余额与流水 */
+export interface NationPoolLedgerView {
+  available: number;
+  entries: ContributionLedgerEntry[];
+  more: boolean;
+}
+
+/** NationWarehouse 的回应 */
+export interface NationWarehouseView {
+  /** 势力仓库所在空间站（核心被毁时为 null） */
+  stationId: number | null;
+  entries: NationWarehouseEntry[];
+  /** 我能不能标价（领袖） */
+  canPrice: boolean;
+  /** 本周捐献额度（与 NPC 势力捐献共用规则，9.7） */
+  donation: { weekUsed: number; weekCap: number };
+}
+/** 捐献结果 */
+export interface NationDonateResult {
+  valuation: number;
+  points: number;
+  /** 游戏币部分：进金库与回收 S16 */
+  treasury: number;
+  sink: number;
+  weekUsed: number;
+  weekCap: number;
+}
+/** 兑换结果（物品进成员在核心空间站的机库） */
+export interface NationExchangeResult {
+  itemId: number;
+  contribution: number;
+  coins: number;
 }

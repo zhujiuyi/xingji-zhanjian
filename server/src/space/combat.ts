@@ -6,6 +6,7 @@ import {
   scaleDamage,
   turretHitChance,
 } from '@xj/shared/formulas/combat';
+import { scaleRepairParams } from '@xj/shared/formulas/military';
 import { cross, dist, len, norm, sub } from '@xj/shared/math/vec3';
 import type { ModuleRuntime, PendingMissile, ShipEntity, StructureEntity } from './entity';
 import { isStructureWeapon, moduleAt, maxRangeOf, needsTarget, refreshFitted, TARGETED_UTILITY } from './modules';
@@ -293,7 +294,8 @@ function rangeFactor(t: ModuleType, d: number): number {
  * 辅助模块一个周期的效果（M4 任务 4d；参数在 ModuleType.params）。处理了返回 true（不再走武器逻辑）。
  */
 function applyUtility(sys: StarSystem, ship: ShipEntity, t: ModuleType, target: ShipEntity | undefined, damaged: Set<number>): boolean {
-  const p = t.params ?? {};
+  // M6 任务 8：补给不足时自身 / 远程维修量按倍率下降（5.13）
+  const p = scaleRepairParams(t.params ?? {}, ship.supplyRepairMult ?? 1);
   const cap = (n: number, max: number) => Math.min(max, n);
   switch (t.family) {
     case 'shieldBooster':

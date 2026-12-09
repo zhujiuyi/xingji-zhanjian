@@ -137,6 +137,8 @@ export interface ShipEntity extends BaseEntity {
   skillLevel: number;
   /** 驾驶员技能给的属性修正器（M4 任务 8；NPC 为空） */
   skillMods: Modifier[];
+  /** M6 任务 8：补给不足时的维修量倍率（NPC 舰队实时落地时设置；缺省 1，5.13） */
+  supplyRepairMult?: number;
   destroyed: boolean;
   /**
    * 玩家角色造成的伤害（M2，悬赏按伤害比例分配）：攻击方角色编号 → 累计伤害和最近一次的星系时间（s）。
@@ -174,6 +176,18 @@ export interface StructureEntity extends BaseEntity {
   /** 血量变化后还没写库 */
   dirty: boolean;
   destroyed: boolean;
+  /** M6 任务 7：行星护盾发生器、轨道炮台、占领装置（不是玩家建筑；由 space/siegeSim.ts 管理，structure 模块不处理） */
+  siege?: SiegeEntityTag;
+}
+
+/** 星球防御与占领装置实体的标记（M6 任务 7） */
+export interface SiegeEntityTag {
+  role: 'generator' | 'turret' | 'device';
+  planetId: number;
+  /** 炮台序号（role = turret） */
+  index?: number;
+  /** 星球控制者（发生器、炮台）或攻方势力键（装置）；无主为 null */
+  polity: string | null;
 }
 
 /** 建筑上的一门炮台（空间站炮台位或独立炮台） */

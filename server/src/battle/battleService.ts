@@ -47,8 +47,17 @@ export interface BattleHooks {
   syncRealtime(b: LiveBattle): Promise<'continue' | 'toNumeric' | 'ended'>;
   /** 撤退条件覆盖（任务 8：防御预案“死守”返回 1），null = 按舰队自己的 */
   retreatOverride(q: Queryable, f: FleetRow): Promise<number | null>;
+  /** M6 任务 8：补给与士气修正（伤害倍率、维修倍率、撤退阈值提前量；5.13），null = 无修正 */
+  supplyMods?(f: FleetRow): { damage: number; repair: number; retreatShift: number } | null;
+  /** M6 任务 8：战斗结束的结算事务里、写回之前（指挥官阵亡 / 被俘 / 逃脱，8.5） */
+  onFinish?(q: Queryable, b: LiveBattle): Promise<unknown>;
   /** 实时战斗中有舰队加入：把新舰队落地（任务 7） */
   joinRealtime?(b: LiveBattle, fleetIds: number[]): Promise<void>;
+  /** M6 任务 7：数值结算每轮之前 / 之后（星球防御静态中队的同步与炮台还击） */
+  beforeRound?(b: LiveBattle): Promise<void>;
+  afterRound?(b: LiveBattle): Promise<void>;
+  /** M6 任务 7：加入进行中的战斗时站哪一方（0 / 1；-1 = 不加入；null / undefined = 按原规则） */
+  sideFor?(b: LiveBattle, f: FleetRow): Promise<0 | 1 | -1 | null | undefined>;
 }
 
 /** mulberry32，按战斗编号和轮数取种子，结算可复现。 */
@@ -104,6 +113,7 @@ export class BattleService {
     const stanceAdj = tactics.stance === 'aggressive' ? 0.1 : tactics.stance === 'cautious' ? -0.1 : 0;
     const override = await this.hooks.retreatOverride(q, f);
     if (override != null) tactics.retreatAt = override;
+    const sm = this.hooks.supplyMods?.(f) ?? null;
     const squads: BSquad[] = [];
     for (const s of await squadronsOf(q, [f.id])) {
       if (s.count <= 0) continue;
@@ -114,10 +124,10 @@ export class BattleService {
       fleetId: f.id,
       ownerId: f.owner_id,
       commanderId: f.commander_id,
-      damageK: mods.damage,
+      damageK: mods.damage * (sm?.damage ?? 1),
       hpK: mods.hp,
       resist: mods.resist,
-      retreatAt: tactics.retreatAt >= 1 ? 1 : Math.max(0.05, Math.min(0.95, tactics.retreatAt + stanceAdj + mods.retreatAt)),
+      retreatAt: tactics.retreatAt >= 1 ? 1 : Math.max(0.05, Math.min(0.95, tactics.retreatAt + stanceAdj + mods.retreatAt - (sm?.retreatShift ?? 0))),
       priority: tactics.priority,
       startPower: squads.reduce((n, x) => n + squadPower(x), 0),
       withdrawing: null,
@@ -214,6 +224,56 @@ export class BattleService {
     });
   }
 
+  /**
+   * M6 任务 7：直接开一场战斗（星球攻防、原住守卫）。side 0 = 攻方舰队；side 1 = 守方舰队 + 额外的静态 / NPC 中队（extra，
+   * 有 NPC 中队时带一支 fleetId = null 的部队）。同一星系已有战斗时把攻方、守方舰队按 sideFor 加入那一场并返回它的编号。
+   * marker 记在守方 BSide 上（随战斗状态存库），供挂接方在重启后认出这场战斗。
+   */
+  async openBattle(
+    systemId: number,
+    attackers: FleetRow[],
+    defenders: FleetRow[],
+    extra: { label: string; squads: BSquad[]; waves?: BSquad[][]; resistAdd?: number; marker?: Record<string, unknown> },
+  ): Promise<number | null> {
+    const existing = this.battleIn(systemId);
+    if (existing) {
+      await this.join(existing, [...attackers, ...defenders]);
+      return existing.id;
+    }
+    const usable = (fs: FleetRow[]) => fs.filter((f) => f.system_id === systemId && f.status !== 'marching' && f.status !== 'combat');
+    const att = usable(attackers);
+    if (!att.length) return null;
+    const now = this.game.now();
+    const id = await this.game.db.tx(async (q) => {
+      const a = this.emptySide('进攻方');
+      for (const f of att) await this.addFleet(q, a, f);
+      const b: BSide = { ...this.emptySide(extra.label), waves: extra.waves ?? [] };
+      for (const f of usable(defenders)) await this.addFleet(q, b, f);
+      if (extra.resistAdd) for (const f of b.forces) f.resist += extra.resistAdd;
+      if (extra.squads.length || b.waves.length) {
+        const force: BForce = { fleetId: null, ownerId: null, commanderId: null, damageK: 1, hpK: 1, resist: extra.resistAdd ?? 0, retreatAt: 1, priority: 'large', startPower: 0, withdrawing: null, gone: false };
+        force.startPower = extra.squads.reduce((n, x) => n + squadPower(x), 0);
+        b.forces.push(force);
+        b.squads.push(...extra.squads);
+      }
+      if (extra.marker) Object.assign(b, { marker: extra.marker });
+      if (!a.squads.length || (!b.squads.length && !b.waves.length)) return null;
+      if (!b.squads.length) b.squads.push(...b.waves.shift()!);
+      const state: BState = { round: 0, sides: [a, b], events: [], kills: [], replay: [], damageByOwner: {}, ended: null };
+      const saved: BattleSaved = { state, nextRoundAt: now + ROUND_MS, switches: [{ at: now, mode: 'numeric' }], siteSystemId: null };
+      const bid = await insertBattle(q, { systemId, mode: 'numeric', state: saved, at: now });
+      for (const side of state.sides) for (const f of side.forces) if (f.fleetId != null) await updateFleet(q, f.fleetId, { status: 'combat', next_system_id: null, next_arrive_at: null }, now);
+      this.live.set(bid, { id: bid, systemId, mode: 'numeric', startedAt: now, saved });
+      return bid;
+    });
+    if (id == null) return null;
+    const b0 = this.live.get(id)!;
+    await this.notifyChanged(b0);
+    await this.game.events.emit('battleStarted', { battleId: id, systemId, fleetIds: this.fleetIdsOf(b0) });
+    if (this.hooks.playerPresent(systemId)) await this.switchTo(b0, 'realtime');
+    return id;
+  }
+
   fleetIdsOf(b: LiveBattle): number[] {
     return b.saved.state.sides.flatMap((s) => s.forces.map((f) => f.fleetId)).filter((x): x is number => x != null);
   }
@@ -228,6 +288,17 @@ export class BattleService {
       const rows = new Map((await fleetsByIds(q, [...inBattle].filter((x): x is number => x != null))).map((f) => [f.id, f]));
       for (const f of fleets) {
         if (inBattle.has(f.id) || f.status === 'combat') continue;
+        // M6 任务 7：星球攻防战按势力分边
+        const forced = await this.hooks.sideFor?.(b, f);
+        if (forced === -1) continue;
+        if (forced === 0 || forced === 1) {
+          const side = st.sides[forced];
+          await this.addFleet(q, side, f);
+          await updateFleet(q, f.id, { status: 'combat', next_system_id: null, next_arrive_at: null }, now);
+          st.events.push({ round: st.round, text: `舰队 #${f.id} 加入${side.label}` });
+          joined.push(f.id);
+          continue;
+        }
         const hostileTo = (side: BSide) => side.forces.some((x) => x.fleetId == null || (rows.get(x.fleetId!) && (this.strategic.isHostile(f, rows.get(x.fleetId!)!) || this.strategic.isHostile(rows.get(x.fleetId!)!, f))));
         const sameOwner = (side: BSide) => side.forces.some((x) => x.ownerId === f.owner_id);
         const target = hostileTo(st.sides[1]) || sameOwner(st.sides[0]) ? st.sides[0] : hostileTo(st.sides[0]) || sameOwner(st.sides[1]) ? st.sides[1] : null;
@@ -263,7 +334,9 @@ export class BattleService {
       }
       let ended = false;
       for (let i = 0; i < MAX_CATCHUP_ROUNDS && b.saved.nextRoundAt <= now && !ended; i++) {
+        await this.hooks.beforeRound?.(b);
         ended = resolveRound(b.saved.state, rngOf(b.id * 1009 + b.saved.state.round));
+        await this.hooks.afterRound?.(b);
         b.saved.nextRoundAt += ROUND_MS;
         await this.releaseWithdrawn(b);
       }
@@ -334,6 +407,8 @@ export class BattleService {
     const ownerIds = [...new Set(st.sides.flatMap((s) => s.forces.map((f) => f.ownerId)).filter((x): x is number => x != null))];
     const bountyTotal = st.kills.filter((k) => k.bounty > 0).reduce((n, k) => n + k.bounty, 0);
     const reportId = await this.game.db.tx(async (q) => {
+      // M6 任务 8：指挥官命运（写回之前：舰队还在、指挥官还挂在舰队上）
+      await this.hooks.onFinish?.(q, b);
       for (const side of st.sides) {
         for (const f of side.forces) {
           if (f.fleetId == null || f.released) continue;

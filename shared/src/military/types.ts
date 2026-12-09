@@ -49,6 +49,10 @@ export interface StrategicOrder {
   route?: RoutePreference;
   /** 协同到达：约定到达时间（UTC 毫秒），先到的在前一星系等待 */
   arriveAt?: number;
+  /** M6 任务 7：围攻的目标星球（siege；systemId 由服务器按星球补上） */
+  planetId?: number;
+  /** M6 任务 7：随军占领装置（下令时从出发地空间站机库扣 1 个；护盾消失后自动部署，部署后清为 false） */
+  device?: boolean;
 }
 
 /** 中队（同一型号，《舰队指挥与战略层设计》3.1） */
