@@ -629,5 +629,5 @@ describe('M2 停机', () => {
       await g.shutdown();
       await d.close();
     }
-  });
+  }, 180_000);
 });

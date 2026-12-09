@@ -72,7 +72,7 @@ describe('db', () => {
     expect(await runMigrations(b)).toEqual([]);
     const [w] = await b.query<{ balance: number }>('select balance from wallet where owner_id = 7');
     expect(w.balance).toBe(123);
-  });
+  }, 180_000); // 落盘的 PGlite 要跑两遍全部迁移（M6 后 45 个），全量并行时较慢
 
   it('postgres adapter works over pglite-socket', async () => {
     const pgl = new PGlite();

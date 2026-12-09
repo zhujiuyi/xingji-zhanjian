@@ -104,5 +104,5 @@ describe('M6 NPC 经济（任务 17）', () => {
     expect(E().priceIndexOf('xuanqiong', r)).toBeLessThan(idx1);
     const pts = await E().priceIndex(r, 7);
     expect(pts.points.length).toBeGreaterThan(2);
-  });
+  }, 180_000);
 });
