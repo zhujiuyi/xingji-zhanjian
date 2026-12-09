@@ -603,11 +603,14 @@ export class AssetService {
 
   /** 发放物品到指定空间站机库（GM、开发面板）。不要求停靠。 */
   async grant(charId: number, typeKey: string, qty: number, stationId: number, code: 'GM' | 'CREATE'): Promise<number> {
+    return this.queue.run(charId, () => this.db.tx((q) => this.grantIn(q, charId, typeKey, qty, stationId, code)));
+  }
+
+  /** 已在事务中发放物品，供需要同步记审计的调用方使用。 */
+  grantIn(q: Queryable, charId: number, typeKey: string, qty: number, stationId: number, code: 'GM' | 'CREATE'): Promise<number> {
     if (!this.pack.items[typeKey]) throw new Error(`未知物品 ${typeKey}`);
     const packaged = this.pack.items[typeKey].category === 'ship';
     const bound = !!this.pack.ships[typeKey]?.bound;
-    return this.queue.run(charId, () =>
-      this.db.tx((q) => this.putInto(q, charId, { type_key: typeKey, packaged, bound }, qty, { kind: 'hangar', stationId }, code, null)),
-    );
+    return this.putInto(q, charId, { type_key: typeKey, packaged, bound }, qty, { kind: 'hangar', stationId }, code, null);
   }
 }

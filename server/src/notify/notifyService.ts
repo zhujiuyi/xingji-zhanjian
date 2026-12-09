@@ -134,6 +134,11 @@ export class NotifyService {
     return out;
   }
 
+  /** 已落库的 GM 公告走站内通知和横幅。 */
+  publishAnnouncements(rows: repo.NotificationRow[]): Promise<void> {
+    return this.pushInApp(rows, []);
+  }
+
   /** 站内渠道：在线的人推 NotificationUpdate（253），新建的紧急 / 重要级再弹横幅（Notify 206，负载带 type、goto、id） */
   private async pushInApp(added: repo.NotificationRow[], updated: repo.NotificationRow[], withBanner = true): Promise<void> {
     const by = new Map<number, { added: NotificationView[]; updated: NotificationView[] }>();

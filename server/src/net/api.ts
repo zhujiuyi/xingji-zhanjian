@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { FactionKey } from '@xj/shared/config/types';
+import type { GmRoute } from '../admin/router';
 import type { AuthService } from '../auth/authService';
 import { SESSION_TTL_MS } from '../auth/authService';
 import type { BackgroundKey, CharacterService } from '../character/characterService';
@@ -18,7 +19,7 @@ export function parseCookie(header: string | undefined): Record<string, string> 
   return out;
 }
 
-async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+export async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const c of req) {
@@ -31,7 +32,7 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
   return v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
 }
 
-function json(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+export function json(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', ...headers });
   res.end(JSON.stringify(body));
 }
@@ -44,6 +45,7 @@ export interface ApiDeps {
   auth: AuthService;
   characters: CharacterService;
   status: () => unknown;
+  gm?: GmRoute;
   /** HTTPS 部署时给 Cookie 加 Secure */
   secureCookie?: boolean;
 }
@@ -60,6 +62,7 @@ export function makeApiHandler(d: ApiDeps) {
     try {
       const url = new URL(req.url ?? '/', 'http://x');
       const path = url.pathname;
+      if (path.startsWith('/api/gm/') && d.gm) return d.gm(req, res, url);
       const token = parseCookie(req.headers.cookie)[COOKIE];
       if (req.method === 'GET' && path === '/status') return json(res, 200, d.status());
 

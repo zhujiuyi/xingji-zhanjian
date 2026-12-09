@@ -61,6 +61,15 @@ export class AuthService {
   }
 
   async login(emailRaw: string, password: string, ip: string): Promise<Fail | { token: string; accountId: number }> {
+    const account = await this.checkCredentials(emailRaw, password, ip);
+    if ('code' in account) return account;
+    const token = randomBytes(32).toString('hex');
+    await insertSession(this.db, account.id, sha256(token), this.now() + SESSION_TTL_MS, ip);
+    return { token, accountId: account.id };
+  }
+
+  /** 共用密码校验和登录限速，调用方决定签发哪一种会话。 */
+  async checkCredentials(emailRaw: string, password: string, ip: string): Promise<Fail | { id: number; role: AccountRole }> {
     if (!this.limiter.attempt(ip)) return { code: 'RATE_LIMITED' };
     const email = normalizeEmail(String(emailRaw ?? ''));
     const acc = await findAccountByEmail(this.db, email);
@@ -77,9 +86,11 @@ export class AuthService {
     if (acc.status === 'pending') return { code: 'NO_PERMISSION', params: { reason: 'pending' } };
     if (acc.status !== 'active') return { code: 'NO_PERMISSION', params: { reason: acc.status } };
     if (acc.failed_logins || acc.locked_until) await updateAccount(this.db, acc.id, { failed_logins: 0, locked_until: null });
-    const token = randomBytes(32).toString('hex');
-    await insertSession(this.db, acc.id, sha256(token), t + SESSION_TTL_MS, ip);
-    return { token, accountId: acc.id };
+    return { id: acc.id, role: acc.role };
+  }
+
+  async accountIsActive(id: number): Promise<boolean> {
+    return (await findAccountById(this.db, id))?.status === 'active';
   }
 
   async verifySession(token: string | null | undefined): Promise<{ accountId: number; role: AccountRole } | null> {
@@ -107,6 +118,10 @@ export class AuthService {
     this.tickets.delete(ticket);
     if (!t || t.expires < this.now()) return null;
     return t.accountId;
+  }
+
+  revokeAccountTickets(accountId: number): void {
+    for (const [token, ticket] of this.tickets) if (ticket.accountId === accountId) this.tickets.delete(token);
   }
 }
 

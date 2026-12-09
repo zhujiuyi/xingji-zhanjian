@@ -5,7 +5,8 @@ import { GameServer } from './game';
 
 /**
  * 服务器入口。环境变量：PORT（默认 3001）、DATABASE_URL（有则用 PostgreSQL）或 DATA_DIR（PGlite 数据目录，
- * 默认 <仓库>/data/pglite）、SIM_LATENCY_MS（人为延迟，验收用）、TICK_MS（每步真实毫秒，默认 1000）。
+ * 默认 <仓库>/data/pglite）、SIM_LATENCY_MS（人为延迟，验收用）、TICK_MS（每步真实毫秒，默认 1000）、
+ * SECURE_COOKIE=1（以 HTTPS 提供游戏接口时启用）。
  * SIGINT / SIGTERM 时写最后一次快照再关库（《系统流程补遗》1.3）。
  */
 async function main(): Promise<void> {
@@ -18,6 +19,7 @@ async function main(): Promise<void> {
     map: loadStarMap(),
     db,
     latencyMs,
+    secureCookie: process.env.SECURE_COOKIE === '1',
     tickMs: Number(process.env.TICK_MS ?? 1000),
   });
   const p = await game.start();

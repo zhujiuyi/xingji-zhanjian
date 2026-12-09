@@ -1,0 +1,134 @@
+import { useEffect, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import type { GmAction, GmActionResult, GmIdentity } from '@xj/shared/admin/types';
+import { AccountPanel } from './AccountPanel';
+import { ApiError, request, requestKey } from './api';
+import { AuditPanel } from './AuditPanel';
+import { LeaguePanel } from './LeaguePanel';
+import { MapPanel } from './MapPanel';
+import '../ui/theme.css';
+import './admin.css';
+
+export type Mutate = (action: GmAction) => Promise<GmActionResult | null>;
+const TABS = { accounts: '账号与角色', audit: '经济审计', announcements: '全服公告', starMap: '星图编辑器', leagues: '联赛' } as const;
+type Tab = keyof typeof TABS;
+
+function AdminApp() {
+  const [actor, setActor] = useState<GmIdentity | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<Tab>('accounts');
+  const [pending, setPending] = useState(false);
+  const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
+  const retries = useRef(new Map<string, string>());
+  const busy = useRef(false);
+  const editable = actor?.role === 'gmAdmin';
+  const reportError = (e: unknown) => {
+    if (e instanceof ApiError && e.status === 401) setActor(null);
+    setStatus({ text: e instanceof Error ? e.message : '请求失败', error: true });
+  };
+
+  useEffect(() => {
+    void request<GmIdentity>('me').then(setActor).catch((e) => {
+      if (!(e instanceof ApiError) || e.status !== 401) reportError(e);
+    }).finally(() => setLoading(false));
+  }, []);
+
+  const mutate: Mutate = async (action) => {
+    if (busy.current) return null;
+    busy.current = true;
+    setPending(true);
+    setStatus(null);
+    const key = JSON.stringify(action);
+    const token = retries.current.get(key) ?? requestKey();
+    retries.current.set(key, token);
+    try {
+      const result = await request<GmActionResult>('action', { action, requestKey: token });
+      retries.current.delete(key);
+      setStatus({ text: `已完成 · 审计记录 #${result.auditId}`, error: false });
+      return result;
+    } catch (error) {
+      if (error instanceof ApiError && error.status < 500) retries.current.delete(key);
+      reportError(error);
+      return null;
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  };
+
+  if (loading) return <div className="gm-loading">正在验证会话…</div>;
+  if (!actor) return <Login error={status?.text} onLogin={(identity) => { retries.current.clear(); setStatus(null); setActor(identity); setTab('accounts'); }} />;
+
+  return (
+    <main className="gm-shell">
+      <header className="gm-header">
+        <div><h1>星际战舰运维后台</h1><span className="gm-muted">{actor.role === 'gmAdmin' ? 'GM 管理员' : 'GM 观察员'} · {actor.email}</span></div>
+        <button disabled={pending} onClick={async () => {
+          try { await request('logout', {}); setStatus(null); setActor(null); } catch (error) { reportError(error); }
+        }}>登出</button>
+      </header>
+      <div className="gm-layout">
+        <nav className="gm-nav" aria-label="管理模块">
+          {(Object.keys(TABS) as Tab[]).filter((key) => editable || key !== 'announcements').map((key) => (
+            <button key={key} className={tab === key ? 'active' : ''} aria-current={tab === key ? 'page' : undefined}
+              onClick={() => { setStatus(null); setTab(key); }}>{TABS[key]}</button>
+          ))}
+        </nav>
+        <section className="gm-content" aria-label={TABS[tab]}>
+          <div className="gm-heading"><h2>{TABS[tab]}</h2>{status && <span role={status.error ? 'alert' : 'status'} className={status.error ? 'gm-error' : 'gm-success'}>{status.text}</span>}</div>
+          {tab === 'accounts' && <AccountPanel {...{ editable, pending, mutate, reportError }} />}
+          {tab === 'audit' && <AuditPanel reportError={reportError} />}
+          {tab === 'announcements' && editable && <Announcements {...{ pending, mutate }} />}
+          {tab === 'starMap' && <MapPanel {...{ editable, pending, mutate, reportError }} />}
+          {tab === 'leagues' && <LeaguePanel {...{ editable, pending, mutate, reportError }} />}
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function Login({ error, onLogin }: { error?: string; onLogin: (identity: GmIdentity) => void }) {
+  const [pending, setPending] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [failure, setFailure] = useState('');
+  return (
+    <main className="gm-login">
+      <form className="gm-card gm-form" onSubmit={async (e) => {
+        e.preventDefault();
+        if (pending) return;
+        setPending(true);
+        setFailure('');
+        try { onLogin(await request('login', { email, password })); }
+        catch (e) { setFailure((e as Error).message); }
+        finally { setPassword(''); setPending(false); }
+      }}>
+        <h1>星际战舰运维后台</h1>
+        <label>GM 邮箱<input autoComplete="username" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <label>密码<input autoComplete="current-password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+        {(failure || error) && <p className="gm-error" role="alert">{failure || error}</p>}
+        <button type="submit" disabled={pending}>{pending ? '正在登录…' : '登录'}</button>
+      </form>
+    </main>
+  );
+}
+
+function Announcements({ pending, mutate }: { pending: boolean; mutate: Mutate }) {
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [level, setLevel] = useState<'important' | 'urgent'>('important');
+  return (
+    <form className="gm-card gm-form gm-narrow" onSubmit={async (e) => {
+      e.preventDefault();
+      if (!title.trim() || !body.trim() || !window.confirm('发布公告给全服玩家？')) return;
+      if (await mutate({ kind: 'announce', title, text: body, level })) { setTitle(''); setBody(''); }
+    }}>
+      <label>标题<input maxLength={100} required value={title} onChange={(e) => setTitle(e.target.value)} /></label>
+      <label>级别<select value={level} onChange={(e) => setLevel(e.target.value === 'urgent' ? 'urgent' : 'important')}><option value="important">重要</option><option value="urgent">紧急</option></select></label>
+      <label>公告内容<textarea maxLength={1000} required rows={8} value={body} onChange={(e) => setBody(e.target.value)} /></label>
+      <div><button type="submit" disabled={pending}>发布站内公告</button></div>
+    </form>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(<AdminApp />);

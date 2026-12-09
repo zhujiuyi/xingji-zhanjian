@@ -107,6 +107,17 @@ export async function insertNotification(
   return normNote(r);
 }
 
+/** GM 全服公告与操作记录同一事务写入。 */
+export async function insertAnnouncement(q: Queryable, n: { title: string; text: string; level: string; auditId: number; at: number }): Promise<NotificationRow[]> {
+  const rows = await q.query<NotificationRow>(
+    `insert into notification (character_id, type, level, title, text, data, created_at, updated_at)
+     select c.id, 'system', $1, $2, $3, jsonb_build_object('gmAuditId', $4::bigint), $5, $5
+     from character c join account a on a.id = c.account_id where a.status = 'active' and c.delete_requested_at is null returning *`,
+    [n.level, n.title, n.text, n.auditId, n.at],
+  );
+  return rows.map(normNote);
+}
+
 /** 合并：计数 +1，内容换成最新的，重新标为未读 */
 export async function bumpNotification(
   q: Queryable,

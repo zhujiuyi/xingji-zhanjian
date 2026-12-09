@@ -60,7 +60,9 @@ export class Connection {
             ? '客户端版本过旧，请刷新页面'
             : ev.code === 4002
               ? '还没有角色'
-              : '与服务器的连接已断开',
+              : ev.code === 4003
+                ? '账号已封禁或停用'
+                : '与服务器的连接已断开',
       );
     };
     const reply = await this.request(MsgType.Hello, { protocol: PROTOCOL_VERSION, configVersion: loadConfigPack().version });

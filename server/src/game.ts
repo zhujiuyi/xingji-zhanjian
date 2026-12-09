@@ -24,6 +24,7 @@ import {
   type SystemEnterPayload,
 } from '@xj/shared/protocol/messages';
 import type { StarMap } from '@xj/shared/world/starMap';
+import { makeGmRouter } from './admin/router';
 import { AssetService } from './asset/assetService';
 import { AuthService } from './auth/authService';
 import { CharacterService } from './character/characterService';
@@ -256,7 +257,10 @@ export class GameServer {
     await this.writeAlive();
     if (!this.scheduler.names().includes('aliveHeartbeat')) this.scheduler.every('aliveHeartbeat', ALIVE_EVERY_MS, () => this.writeAlive());
     this.http = createServer(
-      makeApiHandler({ db: this.db, auth: this.auth, characters: this.characters, status: () => this.status(), secureCookie: this.opts.secureCookie }),
+      makeApiHandler({
+        db: this.db, auth: this.auth, characters: this.characters, status: () => this.status(),
+        secureCookie: this.opts.secureCookie, gm: makeGmRouter(this, !!this.opts.secureCookie),
+      }),
     );
     this.wss = new WebSocketServer({ noServer: true });
     this.http.on('upgrade', (req, socket, head) => {
@@ -312,6 +316,11 @@ export class GameServer {
 
   private async onConnect(accountId: number, ws: WebSocket): Promise<void> {
     const c = await this.characters.byAccount(accountId);
+    if (!await this.auth.accountIsActive(accountId)) {
+      ws.close(4003, 'account inactive');
+      return;
+    }
+    if (ws.readyState !== ws.OPEN) return;
     if (!c) {
       ws.close(4002, 'no character');
       return;
@@ -326,7 +335,7 @@ export class GameServer {
     const session = new PlayerSession(c.id, c.name, ws, this.opts.latencyMs ?? 0);
     this.sessions.set(c.id, session);
     ws.on('message', (data: Buffer) => {
-      if (!this.stopped) void this.track(this.onMessage(session, data));
+      if (!this.stopped && !session.closed) void this.track(this.onMessage(session, data));
     });
     ws.on('close', () => {
       session.closed = true;
