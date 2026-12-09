@@ -281,6 +281,7 @@ export enum MsgType {
   ReactionQuote = 651,
   ReactionStart = 652,
   ReactionCancel = 653,
+  ResourceReserve = 654,
   // 治安与执法（M7b，660～669；负载见 security/types）
   SecurityQuery = 660,
   SecuritySafetySet = 661,

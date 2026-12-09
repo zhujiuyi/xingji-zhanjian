@@ -33,10 +33,11 @@ export async function plantDeposits(q: Queryable, signalId: number, seeds: reado
 
 /** 与入舱流水共同提交。所有结点采空时，结束该信号的寿命并唤醒星域补位。 */
 export async function consumeDeposit(
-  q: Queryable, signalId: number, ordinal: number, requested: number, now: number,
-): Promise<{ units: number; depleted: boolean }> {
+  q: Queryable, signalId: number, ordinal: number, requested: number, now: number, permitted: () => Promise<boolean>,
+): Promise<{ units: number; depleted: boolean; denied?: boolean }> {
   const [signal] = await q.query('select id from signal where id=$1 and expires_at>$2 for update', [signalId, now]);
   if (!signal) return { units: 0, depleted: false };
+  if (!await permitted()) return { units: 0, depleted: false, denied: true };
   const [node] = await q.query<Pick<DepositRow, 'remaining'>>(
     'select remaining from resource_deposit_node where signal_id=$1 and ordinal=$2 for update',
     [signalId, ordinal],

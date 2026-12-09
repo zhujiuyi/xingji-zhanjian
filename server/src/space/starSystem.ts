@@ -69,6 +69,7 @@ export type TransitEvent =
 /** 一次采矿循环的产出（M2）：由 mining 模块在步后写库（矿舱或货舱，流水 MINE）。 */
 export interface HarvestEvent {
   shipId: number;
+  charId?: number;
   /** 采矿器所在模块槽位 */
   slot: number;
   asteroidId: number;

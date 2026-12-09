@@ -40,6 +40,12 @@ export function register(game: GameServer): void {
   });
   game.registerHandler(MsgType.MinigameStep, async (ss, p) => reply(await s.stepMinigame(id(ss), p as unknown as MinigameStepPayload)));
   game.registerHandler(MsgType.MinigameQuit, async (ss, p) => reply(await s.quitMinigame(id(ss), Number((p as { sessionId?: number })?.sessionId))));
+  game.registerHandler(MsgType.ResourceReserve, async (ss, p) => {
+    const signalId = Number(p.signalId);
+    if (!Number.isSafeInteger(signalId) || signalId < 1 || typeof p.reserved !== 'boolean'
+      || !Array.isArray(p.guests) || !p.guests.every((guest) => typeof guest === 'string')) return { err: { code: 'INVALID_INPUT' } };
+    return reply(await s.reserveResource(id(ss), signalId, p.reserved, p.guests));
+  });
   game.scheduler.every('probeExpiry', 1_000, () => s.expireProbes());
   game.scheduler.every('resourceSiteExpiry', 1_000, async () => s.resources.expire());
   game.scheduler.every('explorationBossLoot', 1_000, () => s.settleBossDefeats());

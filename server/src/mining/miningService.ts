@@ -11,6 +11,7 @@ import type { M2Events } from '../services';
 import { consumeDeposit } from '../resource/deposits';
 import { populateAsteroids } from '../space/asteroids';
 import type { ShipEntity } from '../space/entity';
+import { stopMiner } from '../space/mining';
 import type { StarSystem } from '../space/starSystem';
 import type { BeltState } from './beltState';
 
@@ -82,10 +83,12 @@ export class MiningService {
       touched.set(`${ev.beltId}:${ev.idx}`, { beltId: ev.beltId, idx: ev.idx });
     }
     const now = this.game.now();
-    const { owners, depletion, rejected } = await this.game.db.tx(async (q) => {
+    const exploration = explorationOf(this.game);
+    const { owners, depletion, rejected, denied } = await this.game.db.tx(async (q) => {
       const owners = new Set<number>();
       const depletion = new Set<number>();
       const rejected: { shipId: number; hold: HarvestHold; volume: number }[] = [];
+      const denied: M2Events['harvest']['events'] = [];
       const shipIds = [...new Set(evs.map((x) => x.shipId))].sort((a, b) => a - b);
       for (const shipId of shipIds) {
         const [ship] = await q.query<ShipRow>(`select * from ship where id = $1 for update`, [shipId]);
@@ -93,8 +96,12 @@ export class MiningService {
         const capacities = new Map<ShipHoldLocation, { cap: number; used: number }>();
         for (const ev of evs) {
           if (ev.shipId !== shipId) continue;
-          const deposit = ev.signalId == null ? null : await consumeDeposit(q, ev.signalId, ev.idx, ev.units, now);
-          if (deposit?.depleted) depletion.add(ev.signalId!);
+          const signalId = ev.signalId;
+          const actor = ship?.pilot_character_id ?? ev.charId ?? ship?.owner_character_id;
+          const deposit = signalId == null ? null : await consumeDeposit(q, signalId, ev.idx, ev.units, now,
+            () => actor == null ? Promise.resolve(false) : exploration.resourceRights.allowed(q, e.systemId, signalId, actor));
+          if (deposit?.depleted) depletion.add(signalId!);
+          if (deposit?.denied) denied.push(ev);
           if (!ship) continue; // 本步已被击毁：产出随舰损失，结点仍消耗储量
           const hold = ev.hold ?? (type?.holds?.ore ? 'ore' : 'cargo');
           const lt = LOCATION_BY_HOLD[hold];
@@ -116,7 +123,7 @@ export class MiningService {
         if (ship) owners.add(ship.owner_character_id);
       }
       await this.belts.write(q, [...touched.values()]);
-      return { owners, depletion, rejected };
+      return { owners, depletion, rejected, denied };
     });
     for (const { shipId, hold, volume } of rejected) {
       const ship = this.game.universe.locate(shipId)?.ship;
@@ -124,7 +131,15 @@ export class MiningService {
     }
     const regionId = this.game.map.systems[e.systemId]?.regionId;
     if (depletion.size && regionId != null) await this.game.db.query('update signal_region_pool set next_due_at=least(next_due_at,$2) where region_id=$1', [regionId, now]);
-    for (const signalId of depletion) explorationOf(this.game).resources.remove(e.systemId, signalId);
+    for (const ev of denied) {
+      const restored = exploration.resources.restore(e.systemId, ev.signalId!, ev.idx, ev.units);
+      if (restored) this.pushAsteroidUpdates(e.systemId, [restored]);
+      const place = this.game.universe.locate(ev.shipId);
+      const module = place?.ship.modules.find((candidate) => candidate.slot === ev.slot && candidate.targetId === ev.asteroidId);
+      if (module) stopMiner(module);
+      if (ev.charId != null) this.game.notify(ev.charId, 'important', '此资源点已被领主保留，采集已停止');
+    }
+    for (const signalId of depletion) exploration.resources.remove(e.systemId, signalId);
     for (const charId of owners) this.game.push(charId, ['inventory']);
   }
 

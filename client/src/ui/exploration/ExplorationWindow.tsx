@@ -12,6 +12,7 @@ import { directionalPayload, moveProbesTo, refreshSignals, scaleProbesTo, signal
 import './exploration.css';
 import { ExplorationIntelPane } from './ExplorationIntelPane';
 import { RiftPane } from './RiftPane';
+import { ResourceReservation } from './ResourceReservation';
 
 const pack = loadConfigPack();
 const DIR_ANGLES = [5, 15, 30, 60, 90, 180, 360];
@@ -139,6 +140,7 @@ export function ExplorationWindow() {
           <div key={site.id} className="ex-site">
             <b>{site.name}</b> <span className="dim">{KIND_NAME[site.kind]} · {site.tier} 级</span>
             {site.beaconId != null && <button onClick={() => void act.warpTo(site.beaconId!, 0)}>跃迁至站点</button>}
+            {site.access && <ResourceReservation signalId={site.signalId} access={site.access} />}
             {site.containers.map((c) => (
               <div key={c.id} className="row">
                 {c.name} · {{ sealed: '未打开', open: '已打开', locked: '锁定中', destroyed: '已损毁' }[c.state]}
@@ -147,7 +149,7 @@ export function ExplorationWindow() {
                 ) : null}
               </div>
             ))}
-            <div className="dim">靠近容器 2.5 km 内，装好破译模块（数据）或遗迹勘测模块（遗迹）再开始。</div>
+            {site.containers.length > 0 && <div className="dim">靠近容器 2.5 km 内，装好破译模块（数据）或遗迹勘测模块（遗迹）再开始。</div>}
           </div>
         ))}
         {game && <Minigame state={game} onChange={setGame} />}

@@ -30,6 +30,7 @@ import { shipById } from '../db/repos/shipRepo';
 import { awardSiteLoot } from './loot';
 import type { GameServer } from '../game';
 import { ResourceSites } from '../resource/sites';
+import { ResourceRights } from '../resource/rights';
 import { skillsOf } from '../skills/index';
 import { canSeeEntity } from '../space/entity';
 import type { KillRecord, StarSystem } from '../space/starSystem';
@@ -121,11 +122,13 @@ export class ExplorationService {
   private nextProbe = 1;
   private nextSession = 1;
   readonly resources: ResourceSites;
+  readonly resourceRights: ResourceRights;
 
   private readonly neighbors: Map<number, number[]>;
   constructor(private readonly game: GameServer) {
     this.neighbors = systemGraph(game.map);
     this.resources = new ResourceSites(game, (systemId, signalId) => this.forgetSignals(systemId, [signalId]));
+    this.resourceRights = new ResourceRights(game);
   }
 
   private get k() {
@@ -689,6 +692,16 @@ export class ExplorationService {
     return row?.systemId === systemId && row.resolved === true;
   }
 
+  async reserveResource(charId: number, signalId: number, reserved: boolean, guests: string[]) {
+    const here = this.here(charId);
+    if (!here) return { code: 'MUST_BE_IN_SPACE' } as const;
+    const systemId = here.sys.layout.systemId;
+    if (!this.resolvedSignalOf(charId, signalId, systemId)) return { code: 'NO_PERMISSION', params: { reason: 'resourceNeedsScan' } } as const;
+    const [signal] = await this.game.db.query<Pick<SignalRow, 'kind' | 'site_key'>>('select kind,site_key from signal where id=$1 and system_id=$2', [signalId, systemId]);
+    if (signal?.kind !== 'resource') return { code: 'INVALID_INPUT' } as const;
+    return this.resourceRights.set(charId, { signalId, systemId, siteKey: signal.site_key }, reserved, guests);
+  }
+
   forgetSignals(systemId: number, ids: readonly number[]): void {
     for (const [charId, known] of this.known) {
       const removed = ids.filter((id) => known.get(id)?.systemId === systemId && known.delete(id));
@@ -703,7 +716,12 @@ export class ExplorationService {
     for (const clue of await this.clueRows(charId, systemId)) known.set(clue.id, { ...this.signalView(clue, 100), band: clue.band });
     signals = [...known.values()];
     const resolved = new Set(signals.filter((s) => s.resolved).map((s) => s.id));
-    const sites = (await this.sitesIn(systemId)).filter((s) => resolved.has(s.signalId));
+    const sites = await Promise.all((await this.sitesIn(systemId)).filter((s) => resolved.has(s.signalId)).map(async (site) => {
+      if (site.kind !== 'resource') return site;
+      const [signal] = await this.game.db.query<Pick<SignalRow, 'site_key'>>('select site_key from signal where id=$1', [site.signalId]);
+      if (signal) site.access = await this.resourceRights.view(charId, { signalId: site.signalId, systemId, siteKey: signal.site_key });
+      return site;
+    }));
     const cur = this.probes.get(charId);
     const now = this.game.now();
     return {

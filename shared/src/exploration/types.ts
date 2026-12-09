@@ -129,6 +129,13 @@ export interface ContainerView {
   lockedUntil: number | null;
   failures: number;
 }
+export interface ResourceAccessView {
+  reserved: boolean;
+  canManage: boolean;
+  allowed: boolean;
+  guestNames?: string[];
+}
+
 /** 探索站点（site_state） */
 export interface SiteView {
   id: number;
@@ -142,6 +149,7 @@ export interface SiteView {
   pos: Vec3;
   containers: ContainerView[];
   expiresAt: number;
+  access?: ResourceAccessView;
 }
 
 export interface TrackingClueView {

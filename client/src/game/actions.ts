@@ -52,6 +52,10 @@ export function showError(r: Reply, type?: MsgType): void {
   if (p.reason === 'criminalDock') text = '罪犯标记期间无法驾驶舰船停靠';
   if (p.reason === 'criminalGate') text = '高安罪犯标记期间无法驾驶舰船跳门';
   if (p.reason === 'wantedNewbie') text = '通缉角色无法进入新手星系';
+  if (p.reason === 'resourceReserved') text = '领主已保留该资源点，你没有开采权限';
+  if (p.reason === 'resourceLord') text = '只有当前持有封地的军团团长可以管理开采权限';
+  if (p.reason === 'resourceNeedsScan') text = '请先扫描定位资源点';
+  if (p.reason === 'unknownResourceGuest') text = '有授权角色名无法找到';
   if (r.code === 'COMBAT_TIMER') text = `交战计时中，${p.remaining ?? ''} 秒内不能跳门或停靠`;
   if (r.code === 'CARGO_FULL' && p.need != null) {
     const hold = labelForHold(p.reason) ?? HOLD_LABELS.cargo;

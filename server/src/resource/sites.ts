@@ -6,13 +6,14 @@ import { buildDepositSeeds } from '@xj/shared/resource/deposits';
 import { resourceTemplateKind } from '@xj/shared/resource/templates';
 import type { GameServer } from '../game';
 import { ASTEROID_MODELS } from '../space/asteroids';
+import type { AsteroidEntity } from '../space/entity';
 import type { StarSystem } from '../space/starSystem';
 import { controlOf } from '../territory/control';
 import { plantDeposits } from './deposits';
 
 type ResourceSite = {
   expiresAt: number;
-  nodeIds: number[];
+  nodes: Map<number, AsteroidEntity>;
   cleanup: () => void;
 };
 
@@ -36,7 +37,7 @@ export class ResourceSites {
     const sites = this.live.get(sys) ?? new Map<number, ResourceSite>();
     this.live.set(sys, sites);
     if (sites.has(signalId)) return;
-    const nodeIds: number[] = [];
+    const nodes = new Map<number, AsteroidEntity>();
     for (const node of rows) {
       if (node.remaining <= 0) continue;
       const kind = depositKind(catalog, node.type_key);
@@ -49,9 +50,21 @@ export class ResourceSites {
         remaining: node.remaining, pos: { x: node.pos_x, y: node.pos_y, z: node.pos_z }, vel: { x: 0, y: 0, z: 0 },
         deposit: { signalId, expiresAt }, revealedTo,
       });
-      nodeIds.push(entity.id);
+      nodes.set(node.ordinal, entity);
     }
-    sites.set(signalId, { expiresAt, nodeIds, cleanup });
+    sites.set(signalId, { expiresAt, nodes, cleanup });
+  }
+
+  restore(systemId: number, signalId: number, ordinal: number, units: number): { id: number; remaining: number } | undefined {
+    const sys = this.game.universe.systems.get(systemId);
+    if (!sys) return;
+    const site = this.live.get(sys)?.get(signalId);
+    if (!site || site.expiresAt <= this.game.now()) return;
+    const node = site.nodes.get(ordinal);
+    if (!node) return;
+    node.remaining += units;
+    if (!sys.asteroid(node.id)) sys.addAsteroid(node);
+    return { id: node.id, remaining: node.remaining };
   }
 
   remove(systemId: number, signalId: number): void {
@@ -60,7 +73,7 @@ export class ResourceSites {
     const site = sites?.get(signalId);
     if (sys && site) {
       sites!.delete(signalId);
-      for (const id of site.nodeIds) if (sys.asteroid(id)) sys.removeAsteroid(id);
+      for (const node of site.nodes.values()) if (sys.asteroid(node.id)) sys.removeAsteroid(node.id);
       site.cleanup();
     }
     this.onExpiry(systemId, signalId);

@@ -51,7 +51,7 @@ function levelsOf(ship: ShipEntity): MiningLevels {
   return pilot ? { ...defaultLevels, ...pilot() } : { ...defaultLevels, mining: ship.skillLevel };
 }
 
-function stopMiner(m: ModuleRuntime): void {
+export function stopMiner(m: ModuleRuntime): void {
   m.active = false;
   m.stopping = false;
   m.targetId = null;
@@ -100,6 +100,7 @@ function yieldCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, a: Aste
   if (units > 0 || full) {
     sys.harvests.push({
       shipId: ship.id,
+      charId: a.deposit ? ship.owner ?? undefined : undefined,
       slot: m.slot,
       asteroidId: a.id,
       beltId: a.beltId,
