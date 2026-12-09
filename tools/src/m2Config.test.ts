@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ITEM_ICON_DIR as SHARED_ICON_DIR } from '@xj/shared/config/pack';
 import { validateFitting } from '@xj/shared/formulas/fitting';
+import { isReplicaModuleKey } from '@xj/shared/nation/fusion';
 import { buildConfigPack, ConfigError, ITEM_ICON_DIR, readTargets } from './configBuilder';
 import { deriveBasePrices, generateRecipes } from './recipes';
 
@@ -90,8 +91,10 @@ describe('M2 config', () => {
 
   it('generated recipes within 5% of target', () => {
     const targets = readTargets(configDir);
-    // 建筑套件配方（M5 任务 4）、战争物品配方（M6 任务 2，产品是 material）不在 shipType / moduleType 的目标价里，另由 m5Structures、m6Config 测试校验
-    expect(Object.keys(targets).sort()).toEqual(Object.keys(pack.recipes).filter((k) => !['structureKit', 'material'].includes(pack.items[k]?.category)).sort());
+    // 建筑套件、战争物品、仿制装备和融合舰使用各自的配方规则。
+    expect(Object.keys(targets).sort()).toEqual(Object.keys(pack.recipes).filter((key) =>
+      !['structureKit', 'material'].includes(pack.items[key]?.category) && !isReplicaModuleKey(key) && !pack.fusion?.designs[key]
+    ).sort());
     expect(Object.keys(targets)).toEqual(expect.arrayContaining(['shuttle_spear', 'axe_halberd', 'mining_ant', 'deep_plow', 'pack_beast', 'miner_std', 'rapid_gun_s', 'afterburner_m']));
     // 启程（绑定）和 NPC 舰船不生成配方
     for (const k of ['qicheng', 'raider_boat', 'waylayer', 'blade_tooth']) expect(pack.recipes[k]).toBeUndefined();
@@ -117,7 +120,8 @@ describe('M2 config', () => {
     const m2Products = ['afterburner_m', 'afterburner_s', 'armor_plate_m', 'armor_plate_s', 'axe_halberd', 'deep_plow', 'miner_std', 'mining_ant', 'missile_light', 'missile_standard', 'pack_beast', 'rapid_gun_m', 'rapid_gun_s', 'shield_extender_m', 'shield_extender_s', 'shuttle_spear', 'long_ji'];
     for (const bp of bpos) {
       const product = bp.blueprintOf!;
-      const exclusive = !!(pack.ships[product]?.route ?? pack.modules[product]?.route);
+      const exclusive = Boolean(pack.ships[product]?.route ?? pack.modules[product]?.route)
+        || isReplicaModuleKey(product) || Boolean(pack.fusion?.designs[product]);
       expect(bp.key).toBe(`${product}_bpo`);
       expect(bp).toMatchObject({ volume: 0.01, stackable: false, tradable: !exclusive, icon: '蓝图原件' });
       // 建筑套件蓝图同舰船 × 5（M5 任务 4）

@@ -16,7 +16,8 @@ import { bail, type AssetService } from '../asset/assetService';
 import type { Db, Queryable } from '../db/db';
 import { createItem, ledger, locKey } from '../db/repos/itemRepo';
 import { addBalance } from '../db/repos/walletRepo';
-import type { SavedFittingRow, ShipRow } from '../db/rows';
+import type { ItemRow, SavedFittingRow, ShipRow } from '../db/rows';
+import { moveTechnologyItem } from '../nation/fusionOwnership';
 import { skillLevelsOf } from '../skills/skillsRepo';
 
 export interface SavedFitting {
@@ -39,6 +40,7 @@ export class FittingService {
 
   /** 查角色技能等级（M4 任务 8：技能模块登记时填入；没填时不校验技能需求） */
   skillLevelOf: ((q: Queryable, charId: number, skill: string) => Promise<number>) | null = null;
+  canUseTechnology: (q: Queryable, charId: number, polity: string) => Promise<boolean> = async () => false;
 
   /** 技能需求校验（舰船驾驶要求、装备要求），不满足时 SKILL_REQUIRED {skill, level, have}。 */
   private async checkSkills(q: Queryable, charId: number, reqs: { skill: string; level: number }[] | undefined): Promise<void> {
@@ -101,6 +103,10 @@ export class FittingService {
     const it = await this.assets.lockOwnItem(q, charId, here, itemId);
     const mod = this.pack.modules[it.type_key];
     if (!mod) bail('INVALID_INPUT', { reason: 'notModule' });
+    if ((it.replica_of && (it.replica_of !== ship.replica_of || !(await this.canUseTechnology(q, charId, it.replica_of))))
+      || (!it.replica_of && (it.type_key.startsWith('replica_') || (ship.replica_of && mod!.route)))) {
+      bail('NO_PERMISSION', { reason: 'replicaEquipment' });
+    }
     // 拍板 6：装在 skillFreeOn 列出的舰型上（新手舰「启程」的标准武器）不查技能
     if (!mod!.skillFreeOn?.includes(ship.type_key)) await this.checkSkills(q, charId, mod!.requiredSkills);
     if (!Number.isInteger(slot.index) || slot.index < 0 || slot.index >= (slots[slot.kind]?.length ?? 0)) bail('INVALID_INPUT', { field: 'slot' });
@@ -108,7 +114,7 @@ export class FittingService {
     const next: FittedSlots = { ...slots, [slot.kind]: slots[slot.kind].map((k, i) => (i === slot.index ? it.type_key : k)) };
     this.assertFitting(ship.type_key, next, skills);
     await this.assets.takeFrom(q, it, 1, 'FIT', locKey('fitted', ship.id));
-    const fitted = await createItem(q, { typeKey: it.type_key, quantity: 1, ownerId: charId, locationType: 'fitted', locationId: ship.id }, 'FIT', this.assets.now());
+    const fitted = await createItem(q, { typeKey: it.type_key, quantity: 1, ownerId: charId, locationType: 'fitted', locationId: ship.id, replicaOf: it.replica_of }, 'FIT', this.assets.now());
     await q.query(`insert into ship_fitting (ship_id, slot_type, slot_index, item_id, online) values ($1, $2, $3, $4, true)`, [
       ship.id,
       slot.kind,
@@ -125,15 +131,20 @@ export class FittingService {
       slot.index,
     ]);
     if (!row) bail('INVALID_INPUT', { reason: 'slotEmpty' });
-    const [it] = await q.query<{ id: number; type_key: string }>(`select id, type_key from item where id = $1 for update`, [row.item_id]);
+    const [it] = await q.query<ItemRow>(`select * from item where id = $1 for update`, [row.item_id]);
     await q.query(`delete from ship_fitting where ship_id = $1 and slot_type = $2 and slot_index = $3`, [ship.id, slot.kind, slot.index]);
     if (to.kind !== 'hangar') {
       const target = await this.assets.checkLocation(q, charId, ship.station_id!, to);
       await this.assets.ensureRoom(q, target!, to, it.type_key, 1);
     }
-    await q.query(`delete from item where id = $1`, [it.id]);
-    await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -1, ownerId: charId, from: locKey('fitted', ship.id), code: 'UNFIT', at: this.assets.now() });
-    await this.assets.putInto(q, charId, { type_key: it.type_key, packaged: false, bound: false }, 1, to, 'UNFIT', locKey('fitted', ship.id));
+    if (it.replica_of) {
+      const locationId = to.kind === 'hangar' ? to.stationId : to.shipId;
+      await moveTechnologyItem(q, it, { ownerType: 'character', ownerId: charId, locationType: to.kind, locationId }, 'UNFIT', this.assets.now());
+    } else {
+      await q.query(`delete from item where id = $1`, [it.id]);
+      await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -1, ownerId: charId, from: locKey('fitted', ship.id), code: 'UNFIT', at: this.assets.now() });
+      await this.assets.putInto(q, charId, { type_key: it.type_key, packaged: false, bound: false }, 1, to, 'UNFIT', locKey('fitted', ship.id));
+    }
     return { ...slots, [slot.kind]: slots[slot.kind].map((k, i) => (i === slot.index ? null : k)) };
   }
 
@@ -235,7 +246,7 @@ export class FittingService {
     return this.assets.runOp(charId, async (q, here) => {
       const ship = await this.ownShipHere(q, charId, here, shipId);
       if (ship.pilot_character_id === charId) return null;
-      if (!(await this.canBoard(q, charId, shipId))) bail('NO_PERMISSION', { reason: 'replicaNotMember' });
+      if ((!ship.replica_of && this.pack.fusion?.designs[ship.type_key]) || !(await this.canBoard(q, charId, shipId))) bail('NO_PERMISSION', { reason: 'replicaNotMember' });
       await this.checkSkills(q, charId, this.pack.ships[ship.type_key]?.requiredSkills);
       await q.query(`update ship set pilot_character_id = null, updated_at = $2 where pilot_character_id = $1`, [charId, Date.now()]);
       await q.query(`update ship set pilot_character_id = $1, updated_at = $3 where id = $2`, [charId, shipId, Date.now()]);

@@ -1,6 +1,7 @@
 import type { AssetLocationSummary, InventoryView, ItemView, LocationRef, ShipView } from '@xj/shared/asset/types';
 import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
 import { computeShipAttributes, M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
+import { mountedReplicaEquipment, replicaHullSpec } from '@xj/shared/formulas/fusion';
 import { shipSkillContext } from '@xj/shared/formulas/skills';
 import type { Fail } from '@xj/shared/protocol/errors';
 import type { Db, Queryable } from '../db/db';
@@ -86,8 +87,10 @@ export class AssetService {
   }
 
   hpMax(ship: ShipRow, fittedKeys: string[] = []) {
-    const t = this.pack.ships[ship.type_key];
-    const a = computeShipAttributes(t, fittedKeys.map((k) => this.pack.modules[k]).filter(Boolean), M0_SKILL_LEVEL).attrs;
+    const type = replicaHullSpec(this.pack.fusion, this.pack.ships[ship.type_key], ship.replica_of != null);
+    const modules = fittedKeys.map((key) => this.pack.modules[key]).filter(Boolean)
+      .map((module) => mountedReplicaEquipment(this.pack.fusion, type.key, module));
+    const a = computeShipAttributes(type, modules, M0_SKILL_LEVEL).attrs;
     return { shield: a.shieldHp, armor: a.armorHp, structure: a.structureHp };
   }
 
@@ -157,7 +160,7 @@ export class AssetService {
   async putInto(
     q: Queryable,
     charId: number,
-    proto: Pick<ItemRow, 'type_key' | 'packaged' | 'bound'>,
+    proto: Pick<ItemRow, 'type_key' | 'packaged' | 'bound' | 'replica_of'>,
     qty: number,
     loc: LocationRef,
     code: AssetCode,
@@ -170,7 +173,7 @@ export class AssetService {
       for (let i = 0; i < qty; i++) {
         const it = await createItem(
           q,
-          { typeKey: proto.type_key, quantity: 1, ownerId: charId, locationType: lt, locationId: lid, packaged: proto.packaged, bound: proto.bound },
+          { typeKey: proto.type_key, quantity: 1, ownerId: charId, locationType: lt, locationId: lid, packaged: proto.packaged, bound: proto.bound, replicaOf: proto.replica_of },
           code,
           this.now(),
         );
@@ -180,8 +183,8 @@ export class AssetService {
     }
     const [same] = await q.query<ItemRow>(
       `select * from item where owner_type = 'character' and owner_id = $1 and location_type = $2 and location_id = $3
-         and type_key = $4 and packaged = $5 and bound = $6 order by id limit 1 for update`,
-      [charId, lt, lid, proto.type_key, proto.packaged, proto.bound],
+         and type_key = $4 and packaged = $5 and bound = $6 and replica_of is not distinct from $7 order by id limit 1 for update`,
+      [charId, lt, lid, proto.type_key, proto.packaged, proto.bound || !!proto.replica_of, proto.replica_of ?? null],
     );
     if (same) {
       await q.query(`update item set quantity = quantity + $2, updated_at = $3 where id = $1`, [same.id, qty, Date.now()]);
@@ -190,7 +193,7 @@ export class AssetService {
     }
     const it = await createItem(
       q,
-      { typeKey: proto.type_key, quantity: qty, ownerId: charId, locationType: lt, locationId: lid, packaged: proto.packaged, bound: proto.bound },
+      { typeKey: proto.type_key, quantity: qty, ownerId: charId, locationType: lt, locationId: lid, packaged: proto.packaged, bound: proto.bound, replicaOf: proto.replica_of },
       code,
       this.now(),
     );
@@ -242,7 +245,7 @@ export class AssetService {
   assertTradable(it: ItemRow): void {
     const t = this.pack.items[it.type_key];
     const bad =
-      it.bound || !t || !t.tradable || t.category === 'crate' || (t.category === 'ship' && !it.packaged) || !!this.pack.ships[it.type_key]?.bound;
+      it.bound || !!it.replica_of || !t || !t.tradable || t.category === 'crate' || (t.category === 'ship' && !it.packaged) || !!this.pack.ships[it.type_key]?.bound;
     if (bad) bail('INVALID_INPUT', { reason: 'notTradable' });
   }
 
@@ -270,8 +273,8 @@ export class AssetService {
     if (opts.merge && this.stackable(it.type_key)) {
       [target] = await q.query<ItemRow>(
         `select * from item where owner_type = $1 and owner_id = $2 and location_type = $3 and location_id = $4
-           and type_key = $5 and packaged = $6 and bound = $7 and id <> $8 order by id limit 1 for update`,
-        [owner.type, owner.id, dest.type, dest.id, it.type_key, it.packaged, it.bound, it.id],
+           and type_key = $5 and packaged = $6 and bound = $7 and id <> $8 and replica_of is not distinct from $9 order by id limit 1 for update`,
+        [owner.type, owner.id, dest.type, dest.id, it.type_key, it.packaged, it.bound, it.id, it.replica_of ?? null],
       );
     }
     const at = this.now();
@@ -292,9 +295,9 @@ export class AssetService {
       return row;
     }
     const [row] = await q.query<ItemRow>(
-      `insert into item (type_key, quantity, owner_type, owner_id, location_type, location_id, packaged, bound, created_at, updated_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9) returning *`,
-      [it.type_key, qty, owner.type, owner.id, dest.type, dest.id, it.packaged, it.bound, now],
+      `insert into item (type_key, quantity, owner_type, owner_id, location_type, location_id, packaged, bound, created_at, updated_at, replica_of)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10) returning *`,
+      [it.type_key, qty, owner.type, owner.id, dest.type, dest.id, it.packaged, it.bound, now, it.replica_of ?? null],
     );
     await plus(row);
     return row;
@@ -487,7 +490,8 @@ export class AssetService {
       await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -qty, ownerId: charId, from: locKey(it.location_type, it.location_id), code: 'SPLIT', at: this.now() });
       const n = await createItem(
         q,
-        { typeKey: it.type_key, quantity: qty, ownerId: charId, locationType: it.location_type, locationId: it.location_id, packaged: it.packaged, bound: it.bound },
+        { typeKey: it.type_key, quantity: qty, ownerId: charId, locationType: it.location_type, locationId: it.location_id, packaged: it.packaged,
+          bound: it.bound, replicaOf: it.replica_of },
         'SPLIT',
         this.now(),
       );
@@ -509,6 +513,7 @@ export class AssetService {
           s.type_key === target.type_key &&
           s.packaged === target.packaged &&
           s.bound === target.bound &&
+          s.replica_of === target.replica_of &&
           s.location_type === target.location_type &&
           s.location_id === target.location_id;
         if (!same) bail('INVALID_INPUT', { reason: 'notStackable' });
@@ -540,10 +545,14 @@ export class AssetService {
       if (!full) bail('INVALID_INPUT', { reason: 'damaged' });
       await this.cancelInsurance?.(q, shipId, this.now());
       await q.query(`delete from ship where id = $1`, [shipId]);
-      const itemId = await this.putInto(q, charId, { type_key: s.type_key, packaged: true, bound: s.bound }, 1, { kind: 'hangar', stationId: here }, 'PACK', `ship:${shipId}`);
+      const itemId = await this.putInto(q, charId, { type_key: s.type_key, packaged: true, bound: s.bound, replica_of: s.replica_of }, 1,
+        { kind: 'hangar', stationId: here }, 'PACK', `ship:${shipId}`);
       return { itemId };
     });
   }
+
+  /** 势力玩法登记所属势力的装配和持有权限。 */
+  canUseTechnology: (q: Queryable, charId: number, polity: string) => Promise<boolean> = async () => false;
 
   /** 组装：机库里的打包舰船减 1，生成停在本站的满血舰船（外观按角色出身势力）。 */
   assemble(charId: number, itemId: number): Promise<Fail | { shipId: number }> {
@@ -551,6 +560,9 @@ export class AssetService {
       const it = await this.lockOwnItem(q, charId, here, itemId);
       if (!it.packaged || this.pack.items[it.type_key]?.category !== 'ship') bail('INVALID_INPUT', { reason: 'notPackagedShip' });
       if (it.location_type !== 'hangar') bail('INVALID_INPUT', { reason: 'notInHangar' });
+      if ((it.replica_of && !(await this.canUseTechnology(q, charId, it.replica_of))) || (!it.replica_of && this.pack.fusion?.designs[it.type_key])) {
+        bail('NO_PERMISSION', { reason: 'replicaNotMember' });
+      }
       const [c] = await q.query<{ origin_faction: FactionKey }>(`select origin_faction from character where id = $1`, [charId]);
       const [st] = await q.query<{ system_id: number }>(`select system_id from ship where station_id = $1 limit 1`, [here]);
       const systemId = this.stationLocator(here)?.systemId ?? st?.system_id ?? 0;
@@ -567,8 +579,7 @@ export class AssetService {
         bound: it.bound || !!this.pack.ships[it.type_key]?.bound,
       });
       // M6 任务 21：玩家势力仿制型舰船，组装后仍只限该势力成员驾驶
-      const replicaOf = (it as { replica_of?: string | null }).replica_of;
-      if (replicaOf) await q.query(`update ship set replica_of = $2 where id = $1`, [ship.id, replicaOf]);
+      if (it.replica_of) await q.query(`update ship set replica_of = $2 where id = $1`, [ship.id, it.replica_of]);
       return { shipId: ship.id };
     });
   }

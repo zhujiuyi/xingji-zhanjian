@@ -1,0 +1,30 @@
+# 《经济与产业设计》4.5、《舰船装配与战斗设计》4.4。
+# 谐振体数量、融合型舰体研制后的制造费率暂定。两份仿制型原件以势力仓库实物扣除。
+researchDataFraction: 0.5
+researchMaterials: { void_resonator: 1, relic_pristine: 3 }
+replicaEffect: 0.85
+fusionEffect: 0.70
+manufacturingRatio: 1.10
+designs:
+  fusion_chenjia:
+    name: 辰甲
+    components:
+      - hull: zhenyue
+        mechanic: compoundArmor
+        parameters: [armorResistExp, armorResistCor]
+        equipment: mega_gun_m
+      - hull: daiweina
+        mechanic: regen
+        parameters: [regenArmorPctPerS, regenHullPctPerS]
+        equipment: spore_sprayer_m
+  fusion_jingluo:
+    name: 镜络
+    components:
+      - hull: zhaobi
+        mechanic: prismShield
+        parameters: [prismStepPct, prismMaxPct]
+        equipment: lance_beam_m
+      - hull: ns_03
+        mechanic: intrusion
+        parameters: []
+        equipment: intrusion_link_m

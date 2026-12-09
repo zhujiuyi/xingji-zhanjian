@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
+import { playerStationIdOf } from '@xj/shared/formulas/structure';
 import type { ShipyardQueryResult } from '@xj/shared/military/types';
+import type { FusionListView, ReplicaBlueprintView, ReplicaFinishedItemView } from '@xj/shared/nation/fusion';
 import type { NationView, NationWarehouseView } from '@xj/shared/nation/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
@@ -106,22 +108,42 @@ export function ShipyardPanel() {
  */
 export function ReplicaPanel({ v }: { v: NationView }) {
   const ver = useUi((s) => s.m6Version.nation);
+  const inventoryVer = useUi((s) => s.dataVersion.inventory);
   const ships = useMemo(() => replicableShips(pack), []);
-  const [list, setList] = useState<ReplicaProjectView[]>([]);
+  const [{ projects: list, blueprints, finishedItems }, setList] = useState<{
+    projects: ReplicaProjectView[]; blueprints: ReplicaBlueprintView[]; finishedItems: ReplicaFinishedItemView[];
+  }>({ projects: [], blueprints: [], finishedItems: [] });
+  const [fusion, setFusion] = useState<FusionListView | null>(null);
   const [pick, setPick] = useState(ships[0] ?? '');
-  const load = () => void act.conn.request(MsgType.PlayerFactionAction, { action: 'replicaList' }).then((r) => r.ok && setList((r.payload as { projects: ReplicaProjectView[] }).projects));
-  useEffect(load, [ver]);
+  const [working, setWorking] = useState(false);
+  const load = () => {
+    void act.conn.request(MsgType.PlayerFactionAction, { action: 'replicaList' }).then((r) => {
+      if (r.ok) setList(r.payload as { projects: ReplicaProjectView[]; blueprints: ReplicaBlueprintView[]; finishedItems: ReplicaFinishedItemView[] });
+    });
+    void act.conn.request(MsgType.PlayerFactionAction, { action: 'fusionList' }).then((r) => {
+      if (r.ok) setFusion(r.payload as FusionListView);
+    });
+  };
+  useEffect(load, [ver, inventoryVer]);
   const can = v.me!.leader || v.me!.posts.includes('tech');
+  const core = v.nation?.core.structureId;
+  const warehouse = core == null ? null : playerStationIdOf(core);
   const call = async (p: object) => {
-    if ((await act.req(MsgType.PlayerFactionAction, p)).ok) load();
+    if (working) return;
+    setWorking(true);
+    try {
+      await act.req(MsgType.PlayerFactionAction, p);
+      load();
+    } finally {
+      setWorking(false);
+    }
   };
   const cost = pack.ships[pick] ? REPLICA_COST[pack.ships[pick].class] : undefined;
   const fac = (k: string) => FACTION_NAME[k as FactionKey] ?? k;
   return (
     <div>
       <div className="dim">
-        仿制 NPC 势力专属舰：从势力仓库投入该势力的研究数据和精密仪器，投满得到绑定的仿制型蓝图原件（进势力仓库），造出的舰船只限本势力成员驾驶。
-        研究数据来自攻占 NPC 星球和成员击毁专属舰。融合路线、仿制型专属装备留到后续。
+        从势力仓库投入研究数据和精密仪器，领取仿制舰体和同级专属装备的蓝图。仿制装备保留 85% 效果，融合路线选用的装备在对应舰体上发挥 70% 效果。
       </div>
       {can && (
         <div className="row">
@@ -137,7 +159,7 @@ export function ReplicaPanel({ v }: { v: NationView }) {
               需要 {fmt(cost.data)} 研究数据 + {fmt(cost.instruments)} 精密仪器
             </span>
           )}
-          <button disabled={!pick} onClick={() => void call({ action: 'replicaStart', shipType: pick })}>
+          <button disabled={!pick || working} onClick={() => void call({ action: 'replicaStart', shipType: pick })}>
             立项
           </button>
         </div>
@@ -160,13 +182,75 @@ export function ReplicaPanel({ v }: { v: NationView }) {
               </td>
               <td>
                 {p.status === 'done' ? (
-                  <span className="ok">已完成（原件在势力仓库）</span>
+                  <span className="ok">已完成</span>
                 ) : p.status === 'cancelled' ? (
                   <span className="dim">已取消</span>
                 ) : (
-                  can && <button onClick={() => void call({ action: 'replicaInvest', projectId: p.id })}>从仓库投入</button>
+                  can && <button disabled={working} onClick={() => void call({ action: 'replicaInvest', projectId: p.id })}>从仓库投入</button>
                 )}
               </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!!fusion?.projects.length && (
+        <>
+          <h4>融合路线</h4>
+          <table className="fc-table">
+            <tbody>
+              {fusion.projects.map((project) => {
+                const [first, second] = project.originals;
+                const ready = first.itemId != null && second.itemId != null && project.materials.every(({ need, have }) => have >= need);
+                return (
+                  <tr key={project.hull}>
+                    <th scope="row">{nameOf(project.hull)}</th>
+                    <td>
+                      {project.originals.map((original) => (
+                        <div key={original.hull} className={original.itemId == null ? 'dim' : 'ok'}>
+                          {fac(original.faction)} · {nameOf(original.hull)}原件 {original.itemId == null ? '待入库' : '已入库'}
+                        </div>
+                      ))}
+                    </td>
+                    <td>
+                      {project.materials.map((material) => (
+                        <div key={material.typeKey} className={material.have < material.need ? 'dim' : ''}>
+                          {nameOf(material.typeKey)} {fmt(material.have)} / {fmt(material.need)}
+                        </div>
+                      ))}
+                    </td>
+                    <td>
+                      {project.researched ? <span className="ok">已解锁</span> : fusion.canResearch && (
+                        <button disabled={working || !ready} onClick={() => void call({ action: 'fusionResearch', hull: project.hull, originalIds: [first.itemId, second.itemId] })}>
+                          消耗原件并融合
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </>
+      )}
+      <h4>势力科技蓝图</h4>
+      {!blueprints.length && <div className="dim">暂无势力科技蓝图</div>}
+      <table className="fc-table">
+        <tbody>
+          {blueprints.map((blueprint) => (
+            <tr key={blueprint.itemId}>
+              <td>{nameOf(blueprint.product)}</td>
+              <td>{blueprint.stock ? '势力仓库' : blueprint.locked ? '作业中' : `站点 #${blueprint.stationId} 的机库`}</td>
+              <td>{can && !blueprint.locked && blueprint.stationId === warehouse && (
+                <button disabled={working} onClick={() => void call({ action: blueprint.stock ? 'replicaCheckout' : 'replicaReturn', itemId: blueprint.itemId })}>
+                  {blueprint.stock ? '领用' : '归还'}
+                </button>
+              )}</td>
+            </tr>
+          ))}
+          {can && finishedItems.map((product) => (
+            <tr key={product.itemId}>
+              <td>{nameOf(product.typeKey)} × {product.quantity}</td><td>势力核心站个人机库</td>
+              <td><button disabled={working} onClick={() => void call({ action: 'replicaReturn', itemId: product.itemId })}>移入势力仓库</button></td>
             </tr>
           ))}
         </tbody>

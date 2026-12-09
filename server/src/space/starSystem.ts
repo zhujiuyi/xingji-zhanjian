@@ -1,5 +1,6 @@
 import type { ConfigPack, Modifier } from '@xj/shared/config/types';
 import { computeShipAttributes, M0_SKILL_LEVEL, withFittedRange } from '@xj/shared/formulas/fitting';
+import { mountedReplicaEquipment, replicaHullSpec } from '@xj/shared/formulas/fusion';
 import { motionTau } from '@xj/shared/formulas/motion';
 import { dist, type Vec3 } from '@xj/shared/math/vec3';
 import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
@@ -34,6 +35,7 @@ export interface SpawnShipOptions {
   /** 配置装配方案；与 shipType + modules 二选一 */
   fitting?: string;
   shipType?: string;
+  replica?: boolean;
   /** 模块 key，按 武器、主动、被动 顺序 */
   modules?: string[];
   /** 指定实体编号（玩家舰船 = 数据库 ship.id） */
@@ -291,11 +293,13 @@ export class StarSystem {
   spawnShip(o: SpawnShipOptions): ShipEntity {
     const fit = o.fitting ? this.pack.fittings[o.fitting] : null;
     if (o.fitting && !fit) throw new Error(`未知装配方案 ${o.fitting}`);
-    const shipType = this.pack.ships[fit ? fit.shipType : o.shipType!];
-    if (!shipType) throw new Error(`未知舰船 ${o.shipType}`);
+    const baseShip = this.pack.ships[fit ? fit.shipType : o.shipType!];
+    if (!baseShip) throw new Error(`未知舰船 ${o.shipType}`);
+    const shipType = replicaHullSpec(this.pack.fusion, baseShip, !!o.replica);
     // NPC 使用标准武器和模块，玩家模板还会装上改装件（6.2）。
     const keys = fit ? [...fit.modules, ...(o.isPlayerShip ? fit.rigs ?? [] : [])] : (o.modules ?? []);
-    const modulesFitted = keys.map((k) => this.pack.modules[k]).filter(Boolean);
+    const modulesFitted = keys.map((k) => this.pack.modules[k]).filter(Boolean)
+      .map((module) => mountedReplicaEquipment(this.pack.fusion, shipType.key, module));
     const skillLevel = o.skillLevel ?? M0_SKILL_LEVEL;
     const skillMods = [...(o.skillMods ?? []), ...(this.environmentMods?.(o.owner) ?? [])];
     const fitted = computeShipAttributes(shipType, modulesFitted, skillLevel, [], skillMods);

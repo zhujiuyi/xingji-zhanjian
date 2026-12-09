@@ -218,7 +218,12 @@ export type PlayerFactionActionRequest =
   | { action: 'abdicateAccept' | 'abdicateDecline' }
   | { action: 'dissolve' }
   // —— M6 任务 5 追加：在势力核心上加装超级船坞（套件在势力仓库或领袖在核心空间站的机库里） ——
-  | { action: 'superShipyard'; itemId: number };
+  | { action: 'superShipyard'; itemId: number }
+  | { action: 'replicaList' | 'fusionList' }
+  | { action: 'replicaStart'; shipType: string }
+  | { action: 'replicaInvest'; projectId: number }
+  | { action: 'replicaCheckout' | 'replicaReturn'; itemId: number }
+  | ({ action: 'fusionResearch' } & import('./fusion').FusionResearchRequest);
 
 /** NationMembership（503）：军团申请加入 / 退出，领袖批准 / 拒绝 / 开除 */
 export type NationMembershipRequest =

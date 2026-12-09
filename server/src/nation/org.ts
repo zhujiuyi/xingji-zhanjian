@@ -24,11 +24,13 @@ import type { Queryable } from '../db/db';
 import { lockItems } from '../db/repos/itemRepo';
 import { addContribution, contributionAccount, ensureRankRecord, rankRecord, setLoyalty, updateRankRecord } from '../faction/factionRepo';
 import { factionOf } from '../faction/index';
+import { insuranceOf } from '../insurance/index';
 import { structuresOf } from '../structure/index';
 import { controlOf, type ControlUpdate } from '../territory/control';
 import { territoryOf, type FiefChange } from '../territory/index';
 import { warOf } from '../war/index';
 import * as FR from './foundingRepo';
+import { reclaimFactionTechnology } from './fusionAmnesty';
 import { EXILE_FACTION_KEY, isInt, type NationService } from './nationService';
 import * as R from './nationServiceRepo';
 import { FACTION_HANGAR, FACTION_OWNER } from './treasuryRepo';
@@ -371,6 +373,11 @@ export class OrgService {
 
   /** 角色离开玩家势力（事务内）：效忠清空（自由人）、本势力爵位冻结、职务清掉 */
   private async dropMember(q: Queryable, fx: Effects, charId: number, key: `pf:${number}`, now: number): Promise<void> {
+    const recall = await reclaimFactionTechnology(this.game, q, {
+      pf: key, nationId: playerFactionIdOf(key)!, characterId: charId, at: now,
+      refundInsurance: (txn, ship, at) => insuranceOf(this.game).refundRecall(txn, ship, at),
+    });
+    fx.after(recall);
     await setLoyalty(q, charId, null, now);
     await ensureRankRecord(q, charId, key as FactionKey, now);
     await updateRankRecord(q, charId, key as FactionKey, { frozen: true }, now);

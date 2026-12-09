@@ -1714,6 +1714,8 @@ export interface ConfigPack {
   nation: NationConfig;
   /** 战争常数（任务 2） */
   war: WarConfig;
+  /** M7b 玩家势力仿制装备与融合舰型。 */
+  fusion?: import('../nation/fusion').FusionConfig;
   /** 星球攻占常数（任务 2） */
   siege: SiegeConfig;
   /** 补给与士气（任务 2） */

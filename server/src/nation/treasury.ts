@@ -18,6 +18,8 @@ import type { Queryable } from '../db/db';
 import { locKey } from '../db/repos/itemRepo';
 import { addBalance } from '../db/repos/walletRepo';
 import type { ItemRow } from '../db/rows';
+import { moveTechnologyItem } from './fusionOwnership';
+import { factionById } from './nationServiceRepo';
 import { contributionLedgerPage, itemsByIds, rankRecord, updateRankRecord } from '../faction/factionRepo';
 import { factionOf } from '../faction/index';
 import { npcNormalPrice } from '../market/priceHistory';
@@ -217,10 +219,15 @@ export class TreasuryService {
     const r = await this.n.op(charId, async (q, fx) => {
       const c = await this.n.requireMember(q, charId);
       if (!this.n.coreIntact(c.faction.id)) bail('NO_PERMISSION', { reason: 'coreDestroyed' });
+      const faction = await factionById(q, c.faction.id, true);
+      if (faction?.status !== 'active' || faction.core_destroyed_at != null) return bail('NO_PERMISSION', { reason: 'coreDestroyed' });
       const station = this.n.warehouseStationOf(c.faction)!;
       const price = (await T.pricesOf(q, c.faction.id)).get(typeKey);
       if (!price) bail('INVALID_INPUT', { reason: 'notForSale' });
-      const stacks = await T.warehouseItemsOfType(q, c.faction.id, station, typeKey);
+      const stacks = (await T.warehouseItemsOfType(q, c.faction.id, station, typeKey)).filter((item) => !item.replica_of || item.replica_of === c.key);
+      if (stacks.some((item) => item.replica_of) && this.game.pack.items[typeKey]?.blueprintOf && !c.leader && !c.posts.includes('tech')) {
+        return bail('NO_PERMISSION', { reason: 'notTech' });
+      }
       if (stacks.reduce((s, it) => s + it.quantity, 0) < quantity) bail('INVALID_INPUT', { reason: 'notEnoughStock' });
       const points = price!.contribution * quantity;
       const coins = price!.coins * quantity;
@@ -232,8 +239,12 @@ export class TreasuryService {
       for (const it of stacks) {
         if (left <= 0) break;
         const take = Math.min(left, it.quantity);
-        await this.game.assets.takeFrom(q, it, take, NATION_CODE, locKey('hangar', station), ref);
-        itemId = await this.game.assets.putInto(q, charId, { type_key: it.type_key, packaged: it.packaged, bound: it.bound }, take, { kind: 'hangar', stationId: station }, NATION_CODE, locKey(T.FACTION_HANGAR, station));
+        if (it.replica_of && take === it.quantity) {
+          itemId = await moveTechnologyItem(q, it, { ownerType: 'character', ownerId: charId, locationType: 'hangar', locationId: station }, NATION_CODE, this.game.now(), ref);
+        } else {
+          await this.game.assets.takeFrom(q, it, take, NATION_CODE, locKey('hangar', station), ref);
+          itemId = await this.game.assets.putInto(q, charId, it, take, { kind: 'hangar', stationId: station }, NATION_CODE, locKey(T.FACTION_HANGAR, station));
+        }
         left -= take;
       }
       fx.push(charId, 'inventory', 'faction', ...(coins > 0 ? (['wallet'] as const) : []));

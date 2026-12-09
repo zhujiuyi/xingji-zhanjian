@@ -102,6 +102,7 @@ export class Universe {
     const ship = sys.spawnShip({
       id: row.id,
       shipType: row.type_key,
+      replica: row.replica_of != null,
       modules,
       side: 'player',
       owner: row.pilot_character_id ?? row.owner_character_id,

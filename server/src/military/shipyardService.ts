@@ -98,7 +98,7 @@ export class ShipyardService {
       // 配额招募（任务 6）不动势力仓库，只用下单人自己的船体
       ...(useDepot ? (await depotStacks(q, factionId, stationId, typeKey)).filter((it) => it.packaged) : []),
       ...(await hangarStacks(q, charId, stationId, typeKey, true)),
-    ];
+    ].filter((item) => !item.replica_of || item.replica_of === playerFactionKey(factionId));
     const have = stacks.reduce((n, it) => n + Number(it.quantity), 0);
     if (have < count) bail('INVALID_INPUT', { reason: 'noHull', need: count, have });
     let left = count;

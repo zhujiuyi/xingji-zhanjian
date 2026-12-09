@@ -38,6 +38,7 @@ import { readWorldEventConfig } from './config/worldEvents';
 import { readRaidConfig } from './config/raid';
 import { readWreckConfig } from './config/wreck';
 import { readCloneConfig, readInsuranceConfig } from './config/medical';
+import { readFusionConfig } from './config/fusion';
 
 /** 物品体积（《经济与产业设计》7.1）：小 / 中型模块 5 / 10 m³，通用模块规格没写，取 5 m³；打包舰船按舰级。 */
 export const MODULE_VOLUME = { S: 5, M: 10, U: 5, L: 25, XL: 1_000, XXL: 10_000 } as const;
@@ -528,6 +529,7 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   const { skills, skillBooks, training } = readSkillConfig(configDir, { ships, items, itemFile, names });
   // ⑥ 舰船与装备补齐的 M4 字段、标准装配的改装件和舱位、专属物品、植入体（M4 任务 4，tools/src/config/ships.ts）
   applyM4Equipment(configDir, { ships, modules, fittings, items, itemFile, productFile, fittingFile: (k) => fileOf(fittingRows, k), names, skills });
+  const fusion = opts.ignoreGenerated ? undefined : readFusionConfig(configDir, { ships, modules, fittings, items, itemFile, recipes, names, economy });
   // ⑦ 建筑类型与常数、建筑套件、套件配方和套件蓝图（M5 任务 4，tools/src/config/structures.ts）
   const { structureTypes, structure } = readStructureConfig(configDir, { items, itemFile, recipes, names, skills, assetDir: opts.assetDir });
   // ⑧ 战争物品（占领装置、标准弹药箱）的配方和配方蓝图（M6 任务 2，tools/src/config/nationWar.ts；NPC 商人表引用蓝图，所以放在它前面）
@@ -655,6 +657,7 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     structure,
     nation,
     war,
+    ...(fusion ? { fusion } : {}),
     siege,
     supply,
     commanderFate,

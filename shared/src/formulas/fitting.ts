@@ -1,6 +1,7 @@
 import type { ConfigPack } from '../config/types';
 import type { ErrorCode } from '../protocol/errors';
 import { BASE_RESISTS, damageTotal, effectiveHp, type Layer, type Resists } from './combat';
+import { fusionEquipmentKeys, mountedReplicaEquipment } from './fusion';
 import type { ShipSkillContext } from './skills';
 import type { DamageType, DamageVector, Modifier, ModuleSize, ModuleType, ShipAttributes, ShipClassKey, ShipType } from '../config/types';
 
@@ -246,7 +247,7 @@ export interface FittingCheck {
   cpuMax: number;
   powerUsed: number;
   powerMax: number;
-  errors: { slot: SlotRef; code: ErrorCode; reason: 'size' | 'slotType' | 'harvestOnly' | 'limitGroup' | 'cpu' | 'power' | 'unknown' }[];
+  errors: { slot: SlotRef; code: ErrorCode; reason: 'size' | 'slotType' | 'harvestOnly' | 'limitGroup' | 'cpu' | 'power' | 'unknown' | 'route' }[];
 }
 
 export const SLOT_KINDS: SlotKind[] = ['weapon', 'active', 'passive', 'rig'];
@@ -298,8 +299,12 @@ export function validateFitting(ship: ShipType, slots: FittedSlots, pack: Config
       // 采集船的武器槽只能装采集器（M2，《舰船与装备清单》1.2）；M4 打捞船另可装打捞器、牵引光束
       if (kind === 'weapon' && ship.harvestOnly && !HARVEST_ONLY_FAMILIES.includes(m.family)) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'harvestOnly' });
       if (!moduleSizeAllowed(ship, m)) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'size' });
+      if (m.route && ((pack.fusion?.designs[ship.key] && !fusionEquipmentKeys(pack.fusion, ship.key).includes(key))
+        || (!pack.fusion?.designs[ship.key] && key.startsWith('replica_') && m.route !== ship.route))) {
+        return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'route' });
+      }
       if (m.limitGroup === 'propulsion' && ++propulsion > 1) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'limitGroup' });
-      equipped.push({ module: m, slot });
+      equipped.push({ module: mountedReplicaEquipment(pack.fusion, ship.key, m), slot });
     });
   }
   const modules = equipped.map(({ module }) => module);
@@ -330,7 +335,7 @@ export interface FittingStats {
 
 /** 装配统计（装配窗口中间的属性面板）。 */
 export function fittingStats(ship: ShipType, slots: FittedSlots, pack: ConfigPack, skillLevel: number, skillMods: Modifier[] = []): FittingStats {
-  const mods = slotModules(slots, pack);
+  const mods = slotModules(slots, pack).map((module) => mountedReplicaEquipment(pack.fusion, ship.key, module));
   const f = computeShipAttributes(ship, mods, skillLevel, [], skillMods);
   const a = f.attrs;
   const ehp = effectiveHp({ shield: a.shieldHp, armor: a.armorHp, structure: a.structureHp }, f.resists);

@@ -75,7 +75,7 @@ export async function deliverScience(
   };
   const newCopy = async (product: string, runs: number, me: number, te: number) => {
     const key = blueprintKeyOf(game.pack, product)!;
-    const it = await createItem(q, { typeKey: key, quantity: 1, ownerId: charId, locationType: 'hangar', locationId: station }, 'BUILD_OUT', now);
+    const it = await createItem(q, { typeKey: key, quantity: 1, ownerId: charId, locationType: 'hangar', locationId: station, replicaOf: bpItem?.replica_of }, 'BUILD_OUT', now);
     await q.query(`insert into blueprint (item_id, is_original, runs_left, material_level, time_level) values ($1, false, $2, $3, $4)`, [it.id, runs, me, te]);
   };
   if (job.activity === 'researchME' || job.activity === 'researchTE') {

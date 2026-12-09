@@ -21,6 +21,9 @@ import { NationFiefs, REVOKE_SCAN_MS } from './fief';
 import * as FR6 from './fiefRepo';
 import { FoundingService } from './founding';
 import { DATA_PER_RES_LEVEL, ReplicaService } from './replica';
+import { FusionService } from './fusion';
+import { reclaimFactionTechnology } from './fusionAmnesty';
+import { insuranceOf } from '../insurance/index';
 import { shipReplicaOf } from './replicaRepo';
 import { reportById } from '../battle/battleRepo';
 import { devStates } from '../territory/planetDevRepo';
@@ -59,6 +62,7 @@ export interface NationModule {
   loan: NationLoan;
   /** 任务 21：仿制研发 */
   replica: ReplicaService;
+  fusion: FusionService;
   /** 可替换挂接（startRebellionWar、rebellionAlert、guardState、fiefAction、onNationEnd、onVassalLeave、viewExtras） */
   hooks: NationService['hooks'];
 }
@@ -98,9 +102,12 @@ export function register(game: GameServer): void {
   const quota = (service.quota = new NationQuota(service));
   const loan = (service.loan = new NationLoan(service));
   const replica = new ReplicaService(game, service);
-  mods.set(game, { service, founding, org, treasury, fiefs, upkeep, quota, loan, replica, hooks: service.hooks });
+  const fusion = new FusionService(game, service, game.pack.fusion);
+  mods.set(game, { service, founding, org, treasury, fiefs, upkeep, quota, loan, replica, fusion, hooks: service.hooks });
   // 任务 21：仿制型舰船只限所属玩家势力成员驾驶
   game.fitting.canBoard = async (q, charId, shipId) => replica.canUse(q, charId, await shipReplicaOf(q, shipId));
+  game.fitting.canUseTechnology = (q, charId, polity) => replica.canUse(q, charId, polity);
+  game.assets.canUseTechnology = (q, charId, polity) => replica.canUse(q, charId, polity);
 
   // —— 任务 6 挂接：分封 / 收回 / 贡赋费率、附庸退出与势力结束的清理、势力窗口补充字段 ——
   const hooks = service.hooks;
@@ -154,10 +161,13 @@ export function register(game: GameServer): void {
   );
   game.registerHandler(MsgType.PlayerFactionAction, async (ss, p) => {
     // 任务 21：仿制研发（replicaList / replicaStart { shipType } / replicaInvest { projectId }）
-    const r = (p ?? {}) as { action?: string; shipType?: string; projectId?: number };
-    if (r.action === 'replicaList') return reply(await replica.list(ss.characterId));
-    if (r.action === 'replicaStart') return reply(await replica.start(ss.characterId, String(r.shipType ?? '')));
-    if (r.action === 'replicaInvest') return reply(await replica.invest(ss.characterId, Number(r.projectId)));
+    const r = p as unknown as PlayerFactionActionRequest | undefined;
+    if (r?.action === 'replicaList') return reply(await replica.list(ss.characterId));
+    if (r?.action === 'replicaStart') return reply(await replica.start(ss.characterId, String(r.shipType ?? '')));
+    if (r?.action === 'replicaInvest') return reply(await replica.invest(ss.characterId, Number(r.projectId)));
+    if (r?.action === 'replicaCheckout' || r?.action === 'replicaReturn') return reply(await replica.moveTechnology(ss.characterId, Number(r.itemId), r.action === 'replicaCheckout'));
+    if (r?.action === 'fusionList') return reply(await fusion.list(ss.characterId));
+    if (r?.action === 'fusionResearch') return reply(await fusion.research(ss.characterId, r));
     return reply(await org.action(ss.characterId, p as unknown as PlayerFactionActionRequest));
   });
   game.registerHandler(MsgType.NationMembership, async (ss, p) => {
@@ -216,9 +226,13 @@ export function register(game: GameServer): void {
   // 开服：载入缓存；停机期间完成或被毁的部署补处理（建筑模块的开服结算在前）
   game.onBoot('nationBoot', async () => {
     // 招安并入前的收尾挂到外交与战争模块（它在本模块之后登记，开服时再挂）
+    warOf(game).treaty.hooks.beforeAmnesty.push((q, ctx) => reclaimFactionTechnology(game, q, {
+      ...ctx, refundInsurance: (txn, ship, at) => insuranceOf(game).refundRecall(txn, ship, at),
+    }));
     warOf(game).treaty.hooks.beforeAmnesty.push((q, ctx) => org.beforeAmnesty(q, ctx.nationId, ctx.at));
     await territoryOf(game).ensureInitialized();
     await service.reload();
+    await replica.restoreEquipmentOriginals();
     await founding.scan();
     await org.shipyardsDue(game.now());
   });

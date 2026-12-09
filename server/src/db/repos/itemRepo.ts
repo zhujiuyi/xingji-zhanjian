@@ -10,6 +10,7 @@ export interface NewItem {
   locationId: number;
   packaged?: boolean;
   bound?: boolean;
+  replicaOf?: string | null;
 }
 
 export const locKey = (t: string, id: number) => `${t}:${id}`;
@@ -48,6 +49,11 @@ export async function createItem(q: Queryable, it: NewItem, code: string, at?: n
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9) returning *`,
     [it.typeKey, it.quantity, it.ownerType ?? 'character', it.ownerId, it.locationType, it.locationId, !!it.packaged, !!it.bound, now],
   );
+  if (it.replicaOf) {
+    await q.query(`update item set replica_of=$2,bound=true where id=$1`, [r.id, it.replicaOf]);
+    r.replica_of = it.replicaOf;
+    r.bound = true;
+  }
   await ledger(q, { itemId: r.id, typeKey: r.type_key, delta: r.quantity, ownerId: r.owner_id, to: locKey(r.location_type, r.location_id), code, at });
   return r;
 }

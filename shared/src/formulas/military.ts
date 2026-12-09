@@ -1,6 +1,7 @@
 import type { ConfigPack } from '../config/types';
 import { damageTotal, effectiveHp } from './combat';
 import { computeShipAttributes, fittedDamage, M0_SKILL_LEVEL, withFittedRange } from './fitting';
+import { mountedReplicaEquipment } from './fusion';
 import type { Morale, SupplyBand } from '../military/types';
 
 /**
@@ -75,7 +76,8 @@ export function hullCombatOf(pack: ConfigPack, typeKey: string): HullCombat | nu
   let r: HullCombat | null = null;
   if (ship && fit) {
     // NPC 使用标准武器和模块，不装改装件（《舰船装配与战斗设计》6.2）。
-    const modules = pack.fittings[fit].modules.map((key) => pack.modules[key]).filter(Boolean);
+    const modules = pack.fittings[fit].modules.map((key) => pack.modules[key]).filter(Boolean)
+      .map((module) => mountedReplicaEquipment(pack.fusion, ship.key, module));
     const fitted = computeShipAttributes(ship, modules, M0_SKILL_LEVEL);
     const a = fitted.attrs;
     let range = 0;

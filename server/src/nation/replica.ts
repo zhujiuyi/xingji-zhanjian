@@ -1,13 +1,18 @@
-import { FACTIONS, type FactionKey, type ShipClassKey } from '@xj/shared/config/types';
+import { FACTIONS, type FactionKey, type ShipClassKey, type ShipType } from '@xj/shared/config/types';
+import { moduleSizeAllowed } from '@xj/shared/formulas/fitting';
 import { strengthOf } from '@xj/shared/formulas/military';
+import { replicaModuleKey, type ReplicaBlueprintView, type ReplicaFinishedItemView } from '@xj/shared/nation/fusion';
+import { playerFactionIdOf } from '@xj/shared/nation/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { bail } from '../asset/assetService';
-import { locKey } from '../db/repos/itemRepo';
+import { lockItems, locKey } from '../db/repos/itemRepo';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
+import { moveTechnologyItem, technologyPolity } from './fusionOwnership';
 import type { NationService } from './nationService';
+import { factionById } from './nationServiceRepo';
 import * as RR from './replicaRepo';
-import { putIntoWarehouse, warehouseItemsOfType } from './treasuryRepo';
+import { FACTION_HANGAR, FACTION_OWNER, putIntoWarehouse, warehouseItemsOfType } from './treasuryRepo';
 
 /** 仿制研发的投入（《经济与产业设计》4.5，暂定）：研究数据点数与精密仪器件数；超级航母、泰坦不能仿制 */
 export const REPLICA_COST: Partial<Record<ShipClassKey, { data: number; instruments: number }>> = {
@@ -61,7 +66,11 @@ export class ReplicaService {
   private async requireTech(q: Queryable, charId: number) {
     const c = await this.n.requireMember(q, charId);
     if (!c.leader && !c.posts.includes('tech')) bail('NO_PERMISSION', { reason: 'notTech' });
-    return c;
+    const faction = await factionById(q, c.faction.id, true);
+    if (faction?.status !== 'active' || faction.core_destroyed_at != null) return bail('NO_PERMISSION', { reason: 'noResearchFacility' });
+    const member = await this.n.requireMember(q, charId);
+    if (member.faction.id !== faction.id || (!member.leader && !member.posts.includes('tech'))) return bail('NO_PERMISSION', { reason: 'notTech' });
+    return { ...member, faction };
   }
 
   /** 立项 */
@@ -70,9 +79,10 @@ export class ReplicaService {
       const c = await this.requireTech(q, charId);
       const ship = this.game.pack.ships[shipType];
       const cost = ship ? REPLICA_COST[ship.class] : undefined;
-      if (!ship || !ship.faction || !(FACTIONS as readonly string[]).includes(ship.faction) || !cost) bail('INVALID_INPUT', { reason: 'notReplicable' });
-      if (!this.blueprintOf(shipType)) bail('INVALID_INPUT', { reason: 'noBlueprint' });
-      if (await RR.openProjectFor(q, c.faction.id, shipType)) bail('ALREADY_TAKEN', { reason: 'projectExists' });
+      if (!ship || !ship.faction || ship.npcOnly || !(FACTIONS as readonly string[]).includes(ship.faction) || !cost) bail('INVALID_INPUT', { reason: 'notReplicable' });
+      const blueprint = this.blueprintOf(shipType);
+      if (!blueprint) return bail('INVALID_INPUT', { reason: 'noBlueprint' });
+      if (await RR.openProjectFor(q, c.faction.id, shipType) || await RR.ownsReplicaOriginal(q, c.key, blueprint)) bail('ALREADY_TAKEN', { reason: 'projectExists' });
       const id = await RR.insertProject(q, { factionId: c.faction.id, shipType, source: ship.faction!, dataNeed: cost!.data, instrNeed: cost!.instruments, by: charId, at: now });
       return this.view((await RR.projectById(q, id))!);
     });
@@ -80,7 +90,7 @@ export class ReplicaService {
 
   /** 从势力仓库投入研究数据和精密仪器；投满时发仿制型原件 */
   async invest(charId: number, projectId: number): Promise<Fail | ReplicaProjectView> {
-    return this.n.op(charId, async (q, _fx, now) => {
+    const result = await this.n.op(charId, async (q, _fx, now) => {
       const c = await this.requireTech(q, charId);
       const p = await RR.projectById(q, projectId, true);
       if (!p || p.faction_id !== c.faction.id || p.status !== 'open') bail('INVALID_INPUT', { reason: 'project' });
@@ -102,20 +112,91 @@ export class ReplicaService {
       const done = dataIn >= p!.data_need && instrIn >= p!.instr_need;
       await RR.setProject(q, p!.id, { data_in: dataIn, instr_in: instrIn, ...(done ? { status: 'done', done_at: now } : {}) });
       if (done) {
-        const bp = this.blueprintOf(p!.ship_type)!;
-        const id = await putIntoWarehouse(q, { factionId: c.faction.id, stationId: station! }, { type_key: bp, packaged: false, bound: true }, 1, false, 'NATION', locKey('replica', p!.id), now);
-        await RR.setItemReplica(q, id, c.key);
-        this.n.push(c.faction.id, ['warehouse']);
+        const ship = this.game.pack.ships[p!.ship_type];
+        await this.grantOriginals(q, c.faction.id, station!, c.key, [ship.key, ...this.equipmentOf(ship)], p!.id, now);
       }
-      return this.view((await RR.projectById(q, p!.id))!);
+      return { view: this.view((await RR.projectById(q, p!.id))!), factionId: c.faction.id };
+    });
+    if ('code' in result) return result;
+    this.n.push(result.factionId, ['warehouse']);
+    return result.view;
+  }
+
+  /** 旧版已完成的舰体项目在升级后补齐同级装备原件。 */
+  async restoreEquipmentOriginals(): Promise<void> {
+    if (!this.game.pack.fusion) return;
+    const key = 'm7_replica_equipment_granted';
+    await this.game.db.tx(async (q) => {
+      const [receipt] = await q.query(`insert into server_state(key,value) values($1,$2) on conflict do nothing returning key`, [key, this.game.now()]);
+      if (!receipt) return;
+      const rows = await q.query<{ id: number; faction_id: number; ship_type: string }>(`select distinct on (p.faction_id,p.ship_type) p.id,p.faction_id,p.ship_type
+        from replica_project p join player_faction f on f.id=p.faction_id where p.status='done' and f.status='active'
+        order by p.faction_id,p.ship_type,p.id`);
+      for (const row of rows) {
+        const ship = this.game.pack.ships[row.ship_type];
+        const faction = this.n.byId(row.faction_id);
+        const station = faction && this.n.warehouseStationOf(faction);
+        if (!ship || station == null) continue;
+        await this.grantOriginals(q, row.faction_id, station, `pf:${row.faction_id}`, this.equipmentOf(ship), row.id, this.game.now());
+      }
     });
   }
 
-  async list(charId: number): Promise<Fail | { projects: ReplicaProjectView[] }> {
+  private equipmentOf(ship: ShipType): string[] {
+    return Object.values(this.game.pack.modules).filter((module) => module.route === ship.route && module.rankRequired === ship.rankRequired
+      && module.faction === ship.faction && moduleSizeAllowed(ship, module)).map((module) => replicaModuleKey(module.key));
+  }
+
+  private async grantOriginals(q: Queryable, factionId: number, stationId: number, polity: string, products: string[], projectId: number, now: number): Promise<void> {
+    for (const product of products) {
+      const blueprint = this.blueprintOf(product);
+      if (!blueprint || await RR.ownsReplicaOriginal(q, polity, blueprint)) continue;
+      const id = await putIntoWarehouse(q, { factionId, stationId }, { type_key: blueprint, packaged: false, bound: true },
+        1, false, 'NATION', locKey('replica', projectId), now);
+      await RR.setItemReplica(q, id, polity);
+    }
+  }
+
+  async list(charId: number): Promise<Fail | { projects: ReplicaProjectView[]; blueprints: ReplicaBlueprintView[]; finishedItems: ReplicaFinishedItemView[] }> {
     return this.n.op(charId, async (q) => {
       const c = await this.n.requireMember(q, charId);
-      return { projects: (await RR.projectsOf(q, c.faction.id)).map((p) => this.view(p)) };
+      const projects = (await RR.projectsOf(q, c.faction.id)).map((p) => this.view(p));
+      const rows = await q.query<{ id: number; type_key: string; quantity: number; location_type: string; station_id: number }>(`select i.id,i.type_key,i.quantity,i.location_type,
+        coalesce(j.station_id,i.location_id) as station_id from item i left join industry_job j on i.location_type='industry' and i.location_id=j.id
+        where i.replica_of=$1 and (i.owner_type='playerFaction' and i.owner_id=$2 and i.location_type=$3
+          or i.owner_type='character' and i.owner_id=$4 and i.location_type in ('hangar','industry')) order by i.id`, [c.key, c.faction.id, FACTION_HANGAR, charId]);
+      const blueprints = rows.flatMap((row) => {
+        const product = this.game.pack.items[row.type_key]?.blueprintOf;
+        return product ? [{ itemId: row.id, product, stock: row.location_type === FACTION_HANGAR, locked: row.location_type === 'industry', stationId: row.station_id }] : [];
+      });
+      const core = this.n.warehouseStationOf(c.faction);
+      const finishedItems = rows.filter((row) => row.location_type === 'hangar' && row.station_id === core && !this.game.pack.items[row.type_key]?.blueprintOf)
+        .map((row) => ({ itemId: row.id, typeKey: row.type_key, quantity: row.quantity }));
+      return { projects, blueprints, finishedItems };
     });
+  }
+
+  async moveTechnology(charId: number, itemId: number, checkout: boolean): Promise<Fail | null> {
+    if (!Number.isSafeInteger(itemId) || itemId < 1) return { code: 'INVALID_INPUT', params: { field: 'itemId' } };
+    const order = await this.n.op(charId, async (q, fx, now) => {
+      const c = await this.requireTech(q, charId);
+      const station = this.n.warehouseStationOf(c.faction);
+      if (station == null) return bail('NO_PERMISSION', { reason: 'noWarehouse' });
+      const [item] = await lockItems(q, [itemId]);
+      if (!item || technologyPolity(item) !== c.key || !item.bound || (checkout && !this.game.pack.items[item.type_key]?.blueprintOf)) return bail('NO_PERMISSION');
+      const input = checkout ? { type: FACTION_OWNER, id: c.faction.id, location: FACTION_HANGAR } : { type: 'character', id: charId, location: 'hangar' };
+      if (item.owner_type !== input.type || item.owner_id !== input.id || item.location_type !== input.location || item.location_id !== station) {
+        return bail('INVALID_INPUT', { reason: 'replicaBlueprintLocation', stationId: station });
+      }
+      const destination = checkout ? { ownerType: 'character', ownerId: charId, locationType: 'hangar' as const, locationId: station }
+        : { ownerType: FACTION_OWNER, ownerId: c.faction.id, locationType: FACTION_HANGAR, locationId: station };
+      await moveTechnologyItem(q, item, destination, 'NATION', now, { type: 'replicaBlueprint', id: item.id });
+      fx.push(charId, 'inventory', 'industry');
+      return c.faction.id;
+    });
+    if (typeof order !== 'number') return order;
+    this.n.push(order, ['warehouse']);
+    return null;
   }
 
   /** 研究数据进势力仓库（攻占、击毁专属舰时调用，调用方的事务里） */
@@ -139,9 +220,13 @@ export class ReplicaService {
   }
 
   /** 角色能否驾驶 / 持有某势力的仿制品 */
-  async canUse(q: Queryable, charId: number, replicaOf: string | null): Promise<boolean> {
+  async canUse(q: Queryable, charId: number, replicaOf: string | null, tech = false, lock = false): Promise<boolean> {
     if (!replicaOf) return true;
+    if (lock) {
+      const id = playerFactionIdOf(replicaOf);
+      if (id == null || (await factionById(q, id, true))?.status !== 'active') return false;
+    }
     const c = await this.n.memberCtx(q, charId);
-    return c?.key === replicaOf;
+    return c?.key === replicaOf && (!tech || c.leader || c.posts.includes('tech'));
   }
 }

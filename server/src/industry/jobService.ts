@@ -30,6 +30,7 @@ import { payCorp, productionTaxSplit, stationLordOf } from '../universe/lordTax'
 import { playerStationAt, stationHas } from '../universe/playerStations';
 import type { PlayerStationInfo } from '../structure/structureService';
 import { rateOf } from '@xj/shared/formulas/market';
+import { nationOf } from '../nation/index';
 
 /** 工程中心的材料节省：公式在 shared（客户端预览共用）；这里再导出给已有的服务器测试 */
 export { engineeredMaterials };
@@ -92,13 +93,20 @@ export class JobService {
   start(charId: number, p: IndustryStartPayload): Promise<Fail | JobView> {
     return this.run(charId, async (q) => {
       const now = this.game.now();
+      const [tag] = await q.query<{ replica_of: string | null }>('select replica_of from item where id=$1 and owner_type=\'character\' and owner_id=$2', [p.blueprintItemId, charId]);
+      if (tag?.replica_of && !(await nationOf(this.game).replica.canUse(q, charId, tag.replica_of, true, true))) {
+        return bail('NO_PERMISSION', { reason: 'notTech' });
+      }
       // 加锁顺序：钱包 → 物品（M2 全局约束“串行”）
       await lockWallets(q, [{ ownerType: 'character', ownerId: charId }]);
       const [bp] = await lockItems(q, [p.blueprintItemId]);
-      if (!bp || bp.owner_type !== 'character' || bp.owner_id !== charId) bail('NO_PERMISSION');
+      if (!bp || bp.owner_type !== 'character' || bp.owner_id !== charId || bp.replica_of !== tag?.replica_of) bail('NO_PERMISSION');
       const product = this.pack.items[bp!.type_key]?.blueprintOf;
       const recipe = product ? this.pack.recipes[product] : undefined;
       if (!product || !recipe) bail('INVALID_INPUT', { reason: 'notBlueprint' });
+      if (!bp!.replica_of && (this.pack.fusion?.designs[product!] || (product!.startsWith('replica_') && this.pack.modules[product!]))) {
+        bail('NO_PERMISSION', { reason: 'replicaBlueprint' });
+      }
       if (bp!.location_type === 'industry') bail('INVALID_INPUT', { reason: 'locked' });
       if (bp!.location_type !== 'hangar') bail('INVALID_INPUT', { reason: 'notInHangar' });
       const stationId = bp!.location_id;
@@ -122,6 +130,7 @@ export class JobService {
       const bpRow = await lockBlueprint(q, bp!.id);
       const activity = p.activity ?? 'manufacture';
       if (activity !== 'manufacture' && !SCIENCE_ACTIVITIES.includes(activity)) bail('INVALID_INPUT', { field: 'activity' });
+      if (bp!.replica_of && activity === 'invention') bail('INVALID_INPUT', { reason: 'replicaCannotInvent' });
       const sci = activity === 'manufacture' ? null : await scienceJob(this.game, q, charId, activity, product!, recipe!, bpRow, p);
       if (!sci) {
         // 船坞（4.6）：要船坞的配方只能在有船坞的玩家空间站开工；配方要求的技能（建筑制造等）
@@ -142,7 +151,8 @@ export class JobService {
       // 材料
       const eng = ps ? this.engineeringAt(ps) : null;
       const materials = sci ? sci.materials : eng ? engineeredMaterials(recipe!, p.runs, bpRow.material_level, eng.materialReduction) : jobMaterials(recipe!, p.runs, bpRow.material_level);
-      const stacks = await lockHangarStacks(q, charId, stationId, Object.keys(materials));
+      const stacks = (await lockHangarStacks(q, charId, stationId, Object.keys(materials)))
+        .filter((stack) => !stack.replica_of || stack.replica_of === bp!.replica_of);
       const missing: Record<string, number> = {};
       for (const [key, need] of Object.entries(materials)) {
         const have = stacks.filter((s) => s.type_key === key).reduce((s, it) => s + it.quantity, 0);
@@ -345,14 +355,9 @@ export class JobService {
     }
     const qty = job.runs * (this.pack.recipes[job.product]?.outputQuantity ?? 1);
     const isShip = this.pack.items[job.product]?.category === 'ship';
-    // M6 任务 21：仿制型原件造出的舰船带上所属玩家势力、绑定（只限该势力成员）
-    const replicaOf = (bpItem as { replica_of?: string | null } | null)?.replica_of ?? null;
-    if (replicaOf && isShip) {
-      for (let i = 0; i < qty; i++) {
-        const id = await this.game.assets.putInto(q, charId, { type_key: job.product, packaged: true, bound: true }, 1, hangar, 'BUILD_OUT', locKey('industry', job.id));
-        await q.query(`update item set replica_of = $2 where id = $1`, [id, replicaOf]);
-      }
-    } else await this.game.assets.putInto(q, charId, { type_key: job.product, packaged: isShip, bound: false }, qty, hangar, 'BUILD_OUT', locKey('industry', job.id));
+    const replicaOf = bpItem?.replica_of ?? null;
+    await this.game.assets.putInto(q, charId, { type_key: job.product, packaged: isShip, bound: !!replicaOf, replica_of: replicaOf },
+      qty, hangar, 'BUILD_OUT', locKey('industry', job.id));
     if (bpItem) {
       const bpRow = await lockBlueprint(q, bpItem.id);
       if (!bpRow.is_original && (bpRow.runs_left ?? 0) <= 0) {

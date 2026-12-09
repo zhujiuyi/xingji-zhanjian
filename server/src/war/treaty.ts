@@ -7,6 +7,7 @@ import type { Fail } from '@xj/shared/protocol/errors';
 import type { TreatyTerm, WarPartyKey } from '@xj/shared/war/types';
 import { bail } from '../asset/assetService';
 import type { Queryable } from '../db/db';
+import { onTxRetry } from '../db/txRetry';
 import { addBalance, balanceOf } from '../db/repos/walletRepo';
 import { ensureRankRecord, rankRecord, updateRankRecord } from '../faction/factionRepo';
 import type { GameServer } from '../game';
@@ -40,7 +41,7 @@ export interface AmnestyMergeCtx {
  */
 export interface TreatyHooks {
   onCede: ((q: Queryable, planetIds: number[], from: PolityKey, to: PolityKey, treatyId: number) => Promise<void>)[];
-  beforeAmnesty: ((q: Queryable, ctx: Omit<AmnestyMergeCtx, 'members' | 'leaderRankFloor'>) => Promise<void>)[];
+  beforeAmnesty: ((q: Queryable, ctx: Omit<AmnestyMergeCtx, 'members' | 'leaderRankFloor'>) => Promise<void | (() => void)>)[];
   mergeMembers: (q: Queryable, ctx: AmnestyMergeCtx) => Promise<void>;
 }
 
@@ -329,7 +330,16 @@ export class TreatyService {
       return cap != null && planets.includes(cap);
     });
     const base = { nationId, pf, npc, leaderId: Number(n.leader_id), at: now };
-    for (const h of this.hooks.beforeAmnesty) await h(q, base);
+    for (const hook of this.hooks.beforeAmnesty) {
+      const publish = await hook(q, base);
+      if (publish) {
+        fx.afters.push(publish);
+        onTxRetry(() => {
+          const index = fx.afters.indexOf(publish);
+          if (index >= 0) fx.afters.splice(index, 1);
+        });
+      }
+    }
     // 战争、关系、其他提议
     for (const w of await W.warsOfParties(q, [pf], false, 1000)) {
       const other = w.side_a === pf ? w.side_b : w.side_a;

@@ -53,6 +53,7 @@ export interface ShipRow {
   armor_hp: number;
   structure_hp: number;
   bound: boolean;
+  replica_of?: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -75,6 +76,7 @@ export interface ItemRow {
   location_id: number;
   packaged: boolean;
   bound: boolean;
+  replica_of?: string | null;
   created_at: number;
   updated_at: number;
 }

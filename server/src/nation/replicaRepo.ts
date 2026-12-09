@@ -45,8 +45,14 @@ export async function projectsOf(q: Queryable, factionId: number): Promise<Repli
 }
 
 export async function openProjectFor(q: Queryable, factionId: number, shipType: string): Promise<ReplicaProjectRow | null> {
-  const [r] = await q.query<ReplicaProjectRow>(`select * from replica_project where faction_id = $1 and ship_type = $2 and status in ('open', 'done') order by id limit 1`, [factionId, shipType]);
+  const [r] = await q.query<ReplicaProjectRow>(`select * from replica_project where faction_id = $1 and ship_type = $2 and status = 'open' order by id limit 1`, [factionId, shipType]);
   return r ? norm(r) : null;
+}
+
+export async function ownsReplicaOriginal(q: Queryable, polity: string, blueprintType: string): Promise<boolean> {
+  const [row] = await q.query(`select 1 from item i left join blueprint b on b.item_id=i.id
+    where i.type_key=$1 and i.replica_of=$2 and coalesce(b.is_original,true) limit 1`, [blueprintType, polity]);
+  return row != null;
 }
 
 export async function setProject(q: Queryable, id: number, patch: { data_in?: number; instr_in?: number; status?: string; done_at?: number }): Promise<void> {
