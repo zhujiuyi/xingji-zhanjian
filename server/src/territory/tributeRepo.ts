@@ -116,6 +116,24 @@ export async function playerPolitiesWithHeldFiefs(q: Queryable): Promise<string[
   ).map((r) => r.faction_key);
 }
 
+/** 持有封地的军团（一个军团一行；faction = 其封地所属的势力键，贡献池按它记账） */
+export async function heldCorpFiefs(q: Queryable): Promise<{ corpId: number; faction: FactionKey }[]> {
+  return (
+    await q.query<{ holder_id: number; faction_key: FactionKey }>(
+      `select distinct on (holder_id) holder_id, faction_key from fief where holder_type = 'corp' order by holder_id, faction_key`,
+    )
+  ).map((r) => ({ corpId: Number(r.holder_id), faction: r.faction_key }));
+}
+
+/** 军团贡献池的可用贡献（不加锁） */
+export async function poolAvailableOf(q: Queryable, corpId: number, faction: FactionKey): Promise<number> {
+  const [r] = await q.query<{ available: number }>(
+    `select available from contribution_account where owner_type = 'corpPool' and owner_id = $1 and faction_key = $2`,
+    [corpId, faction],
+  );
+  return r ? Number(r.available) : 0;
+}
+
 export interface NewBill {
   fiefId: number;
   holderType: FiefHolderType;

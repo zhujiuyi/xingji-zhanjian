@@ -206,6 +206,8 @@ export interface M6Events {
     /** 覆盖配置的级别（少用） */
     level?: NotifyLevel;
     data?: Record<string, unknown>;
+    /** false = 调用方已经用 game.notify 弹过横幅，站内只记通知、不再弹 */
+    banner?: boolean;
   };
   economyHourly: { hourAt: number };
 }

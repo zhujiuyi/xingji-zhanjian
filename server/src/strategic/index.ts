@@ -3,7 +3,9 @@ import type { RoutePreviewPayload, StrategicOrderCancelPayload, StrategicOrderSe
 import { MsgType } from '@xj/shared/protocol/messages';
 import { memberOf } from '../corp/corpRepo';
 import type { GameServer } from '../game';
-import { militaryOf, reply } from '../military/index';
+import type { FleetRow } from '../military/fleetRepo';
+import { canManageFleets, factionRoleOf, militaryOf, reply } from '../military/index';
+import { nationOf } from '../nation/index';
 import { structuresOf } from '../structure/index';
 import { StrategicService } from './strategicService';
 
@@ -19,6 +21,26 @@ export function strategicOf(game: GameServer): StrategicService {
 }
 
 /**
+ * 谁能指挥玩家势力的舰队（M6 任务 11）：本势力领袖、军务、军需，或主体军团有 fleet.command / fleet.build 的成员；
+ * 配额舰队另外给它所属附庸军团有 fleet.command 的成员；借用中的舰队给借用人（任务 6）。
+ */
+async function factionFleetCommander(game: GameServer, by: number, f: FleetRow): Promise<boolean> {
+  if (f.owner_type !== 'playerFaction') return false;
+  const role = await factionRoleOf(game, game.db, by);
+  if (!role || role.factionId !== -f.owner_id) return false;
+  if (role.leader || role.posts.includes('military') || role.posts.includes('quartermaster')) return true;
+  if (f.quota_corp_id != null && role.corpId === Number(f.quota_corp_id) && role.corpPerms.has('fleet.command')) return true;
+  let nation: ReturnType<typeof nationOf> | null = null;
+  try {
+    nation = nationOf(game);
+  } catch {
+    return false;
+  }
+  if (role.corpId != null && role.corpId === nation.service.byId(role.factionId)?.main_corp_id && canManageFleets(role)) return true;
+  return (await nation.loan.borrowerOf(game.db, f.id)) === by;
+}
+
+/**
  * 战略层模块（M3 任务 5）：
  * - 消息 StrategicOrderSet 370、StrategicOrderCancel 371、StrategicQuery 372、RoutePreview 373；
  * - 每 10 s 推进行军（到达、常驻指令、遭遇），然后给在线玩家推 StrategicUpdate（内容没变不推）；
@@ -30,9 +52,12 @@ export function register(game: GameServer): void {
   mods.set(game, svc);
   mil.strategic = svc;
   // 授权（任务 8）：被授权人可以下防御 / 进攻指令；授权人共享视野；被授权人的指令记日志并通知授权人
-  svc.hooks.canCommand = async (by, f, kind) => mil.delegation.canOrder(by, f, kind);
+  svc.hooks.canCommand = async (by, f, kind) => mil.delegation.canOrder(by, f, kind) || (f.owner_id < 0 && (await factionFleetCommander(game, by, f)));
   svc.hooks.friendsOf = async (charId) => mil.delegation.visionFrom(charId);
-  svc.hooks.delegated = (by, owner, fleetId, action) => mil.delegation.record(by, owner, fleetId, action);
+  // 势力舰队（所有者编号为负）的指令不是授权，不记授权日志
+  svc.hooks.delegated = async (by, owner, fleetId, action) => {
+    if (owner > 0) await mil.delegation.record(by, owner, fleetId, action);
+  };
   // 监听站视野（M5 任务 13，工程决定 13）：本军团运行中的监听站所在星系及 3 跳对成员可见
   svc.hooks.listening = async (charId) => {
     const structures = structuresOf(game);

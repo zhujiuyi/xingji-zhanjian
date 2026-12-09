@@ -234,7 +234,19 @@ export class SiegeService {
   /** 护盾是否在线 */
   shieldUpNow(planetId: number): boolean {
     const d = this.defenseOf(planetId);
-    return !!d && shieldUp(d.state, d.max);
+    return !!d && !d.state.shieldOff && shieldUp(d.state, d.max);
+  }
+
+  /** 开关行星护盾（M6 任务 11；权限由调用方查）。没有护盾发生器的星球返回 false */
+  async setShieldOff(planetId: number, off: boolean): Promise<boolean> {
+    const d = this.defenseOf(planetId);
+    const c = this.cacheOf(planetId);
+    if (!d || !c || d.max.shield <= 0) return false;
+    c.state = { ...d.state, shieldOff: off };
+    c.dirty = true;
+    await this.flush();
+    this.pushUpdate([planetId], ['shield']);
+    return true;
   }
 
   /** 无主星球的原住守卫是否在场（清除后 7 天窗口内为否） */

@@ -585,6 +585,41 @@ export class TributeService {
     };
   }
 
+  /** 已提醒“贡赋余额不足”的军团 → 对应的出账周（每周只提醒一次） */
+  private readonly lowWarned = new Map<number, number>();
+
+  /**
+   * 贡赋余额不足 3 天提醒（M6 任务 11，fundsLow）：离下一次出账（周一 UTC 05:00）不到 3 天时，
+   * 军团贡献池的可用贡献不够付下周全部封地的贡献部分，就给军团发一次提醒。返回提醒的军团数。
+   */
+  async warnLowPools(now: number): Promise<number> {
+    const next = weekStartOf(now) + WEEK_MS;
+    if (next - now > 3 * 86_400_000) return 0;
+    let n = 0;
+    const byCorp = new Map<number, { faction: FactionKey; due: number }>();
+    for (const r of await T.heldCorpFiefs(this.game.db)) {
+      const list = await this.fiefs.fiefsOfHolder(this.game.db, { type: "corp", id: r.corpId });
+      const due = list.reduce((a, f) => a + this.dueOf(f.kind, f.multiplier, f).contribution, 0);
+      byCorp.set(r.corpId, { faction: r.faction, due });
+    }
+    for (const [corpId, x] of byCorp) {
+      if (this.lowWarned.get(corpId) === next) continue;
+      const have = await T.poolAvailableOf(this.game.db, corpId, x.faction);
+      if (have >= x.due) continue;
+      this.lowWarned.set(corpId, next);
+      n++;
+      void this.game.events.emit("notifyEvent", {
+        type: "fundsLow",
+        recipients: [{ kind: "corp", id: corpId }],
+        title: "贡赋余额不足",
+        text: `军团贡献池可用 ${have} 点，不够付下周一的贡赋 ${x.due} 点；连续欠缴 ${this.t.revokeOverdueWeeks} 周会被收回封地`,
+        goto: "window:territory",
+        mergeKey: `tributeLow:${corpId}`,
+      });
+    }
+    return n;
+  }
+
   /** TributePay（476）：手动补缴本周账单（要 pool.spend；从贡献池和领地仓库尽量扣，什么都没扣到回 NOT_ENOUGH_CONTRIBUTION） */
   async pay(charId: number, billId: number): Promise<Fail | TributePayResult> {
     await this.fiefs.ensureInitialized();
@@ -669,6 +704,9 @@ export function registerTribute(
   );
   game.events.on("weekly", async ({ weekStart }) => {
     await svc.settleWeek(weekStart);
+  });
+  game.events.on("daily", async () => {
+    await svc.warnLowPools(game.now());
   });
   return svc;
 }

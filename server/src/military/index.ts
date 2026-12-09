@@ -4,6 +4,7 @@ import type {
   DelegationGrantPayload,
   DelegationRevokePayload,
   DelegationStructureRulesPayload,
+  PlanetShieldTogglePayload,
   CommanderAssignPayload,
   CommanderHirePayload,
   FleetDismissPayload,
@@ -117,6 +118,11 @@ export function register(game: GameServer): void {
   game.registerHandler(MsgType.DelegationRevoke, async (s, p) => reply(await delegation.revoke(s.characterId, (p as unknown as DelegationRevokePayload).delegationId)));
   game.registerHandler(MsgType.DelegationQuery, async (s) => reply(await delegation.overview(s.characterId)), { readOnly: true });
   // 建筑操作授权（M5 任务 13）：被授权人设置炮台交战规则
+  // 开关行星护盾（M6 任务 11）：本人或凭“建筑操作”授权
+  game.registerHandler(MsgType.PlanetShieldToggle, async (s, p) => {
+    const x = p as unknown as PlanetShieldTogglePayload;
+    return reply(await delegation.setPlanetShield(s.characterId, Number(x?.planetId), x?.off));
+  });
   game.registerHandler(MsgType.DelegationStructureRules, async (s, p) => {
     const x = p as unknown as DelegationStructureRulesPayload;
     return reply(await delegation.setStructureRules(s.characterId, Number(x?.structureId), x?.turretRules));

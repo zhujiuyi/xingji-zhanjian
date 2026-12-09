@@ -86,6 +86,19 @@ export class AuctionService {
     private readonly fiefs: FiefService,
   ) {}
 
+  /** 竞拍的离线通知（M6 任务 11；在线的人已由 game.notify 弹过横幅，站内只记）。提交后调用 */
+  private notifyAuction(type: 'auctionOutbid' | 'auctionEnded', to: number | { corp: number }, lotId: number, title: string, text: string): void {
+    void this.game.events.emit('notifyEvent', {
+      type,
+      recipients: [typeof to === 'number' ? { kind: 'character', id: to } : { kind: 'corp', id: to.corp }],
+      title,
+      text,
+      goto: 'window:territory',
+      data: { lotId },
+      banner: false,
+    });
+  }
+
   private get t() {
     return this.game.pack.territory;
   }
@@ -358,7 +371,11 @@ export class AuctionService {
         this.pushLot(lot!.id, corp.id);
         if (outbid && outbid.corpId !== corp.id) {
           this.pushLot(lot!.id, outbid.corpId);
-          if (outbid.charId != null) this.game.notify(outbid.charId, 'important', `「${name}」的出价已被「${corp.name}」超过，冻结的 ${outbid.amount} 点贡献已退回军团贡献池`);
+          if (outbid.charId != null) {
+            const text = `「${name}」的出价已被「${corp.name}」超过，冻结的 ${outbid.amount} 点贡献已退回军团贡献池`;
+            this.game.notify(outbid.charId, 'important', text);
+            this.notifyAuction('auctionOutbid', outbid.charId, lot!.id, '竞拍出价被超过', text);
+          }
         }
         if (nobleNextAt != null && nobleNextAt <= now) void this.game.track(this.processNoble(lot!.id));
       });
@@ -419,7 +436,9 @@ export class AuctionService {
         if (refunded.charId != null) {
           const who = nobleDisplayName(this.game.pack.faction.rankNames, noble.faction_key, noble.rank, noble.name);
           const line = this.outbidLine(noble.faction_key, lot.id, next, { 玩家名: playerName ?? '', 星球名: fiefName });
-          this.game.notify(refunded.charId, 'important', `${who}：「${line}」（「${fiefName}」的出价已被超过，冻结的 ${refunded.amount} 点贡献已退回军团贡献池）`);
+          const text = `${who}：「${line}」（「${fiefName}」的出价已被超过，冻结的 ${refunded.amount} 点贡献已退回军团贡献池）`;
+          this.game.notify(refunded.charId, 'important', text);
+          this.notifyAuction('auctionOutbid', refunded.charId, lot.id, '竞拍出价被超过', text);
         }
       });
       return pick.nobleId;
@@ -494,8 +513,12 @@ export class AuctionService {
         if (out.change) this.fiefs.publish([out.change]);
         for (const c of new Set([winner?.type === 'corp' ? winner.id : null, loserCorp].filter((x): x is number => x != null))) this.pushLot(lot.id, c);
         for (const id of corpMembers) this.game.notify(id, 'important', `军团以 ${lot.top_bid} 点贡献赢得封地「${name}」`);
-        if (out.refunded?.charId != null)
-          this.game.notify(out.refunded.charId, 'normal', `「${name}」的拍卖已结束、未能成交，冻结的 ${out.refunded.amount} 点贡献已退回军团贡献池`);
+        if (winner?.type === 'corp') this.notifyAuction('auctionEnded', { corp: winner.id }, lot.id, '竞拍得标', `军团以 ${lot.top_bid} 点贡献赢得封地「${name}」`);
+        if (out.refunded?.charId != null) {
+          const text = `「${name}」的拍卖已结束、未能成交，冻结的 ${out.refunded.amount} 点贡献已退回军团贡献池`;
+          this.game.notify(out.refunded.charId, 'normal', text);
+          this.notifyAuction('auctionEnded', out.refunded.charId, lot.id, '竞拍结束', text);
+        }
         void this.game.events.emit('auctionClosed', { auctionId: lot.id, fiefId: fief.id, result: out.result, winner, price: out.price });
       });
       return out;

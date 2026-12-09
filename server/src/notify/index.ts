@@ -37,6 +37,11 @@ export function register(game: GameServer): void {
   game.events.on('daily', async () => {
     await s.purge();
   });
+  // M6 任务 11：已有事件接入（技能练完；其他事件由各模块发 notifyEvent）
+  game.events.on('skillTrained', async ({ charId, skillKey, level }) => {
+    const name = game.pack.skills[skillKey]?.name ?? skillKey;
+    await s.emit('skillTrained', [{ kind: 'character', id: charId }], { title: '技能训练完成', text: `${name} 已练到 ${level} 级`, goto: 'window:skills', banner: false });
+  });
 
   game.registerHandler(MsgType.NotificationQuery, async (ss, p) => reply(await s.query(ss.characterId, p as never)), { readOnly: true });
   game.registerHandler(MsgType.NotificationMark, async (ss, p) => reply(await s.mark(ss.characterId, p as never)));

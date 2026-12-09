@@ -228,6 +228,8 @@ export enum MsgType {
   CaptiveAction = 523,
   ShipyardRecruit = 524,
   ConscriptionQuery = 525,
+  /** 开关行星护盾（M6 任务 11，负载 PlanetShieldTogglePayload，military/types；本人或凭“建筑操作”授权） */
+  PlanetShieldToggle = 526,
   // 势力任务板与 NPC 经济（M6，530～539；负载见 war/types、npcEconomy/types）
   TaskBoardQuery = 530,
   TaskBoardJoin = 531,

@@ -5,9 +5,11 @@ import type { Fail } from '@xj/shared/protocol/errors';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
 import type { StrategicService } from '../strategic/strategicService';
+import { controlOf } from '../territory/control';
 import { territoryOf } from '../territory/index';
 import type { DelegationService } from './delegationService';
 import { fleetsByIds, squadronsOf, type FleetRow } from './fleetRepo';
+import { factionRoleOf } from './supplyService';
 
 interface PlanRow {
   id: number;
@@ -104,11 +106,21 @@ export class DefenseService {
    */
   private async checkFiefPlanet(owner: number, planetId: number, garrison: number[]): Promise<Fail | null> {
     const fiefs = territoryOf(this.game).fiefs;
+    // M6 任务 11：玩家势力的预案挂到本势力控制的星球
+    if (owner < 0) {
+      if (controlOf(this.game).planetController(planetId) !== `pf:${-owner}`) return { code: 'NO_PERMISSION', params: { reason: 'notFiefHolder' } };
+      return this.checkGarrisonCap(planetId, garrison);
+    }
     const ctx = await fiefs.corpCtx(this.game.db, owner);
     if (!ctx) return { code: 'NO_PERMISSION', params: { reason: 'noCorp' } };
     if (!ctx.perms.has('fief.defense')) return { code: 'NO_PERMISSION', params: { permission: 'fief.defense' } };
     const holder = await fiefs.directHolderOfPlanet(this.game.db, planetId);
     if (holder?.holder.type !== 'corp' || holder.holder.id !== ctx.corp.id) return { code: 'NO_PERMISSION', params: { reason: 'notFiefHolder' } };
+    return this.checkGarrisonCap(planetId, garrison);
+  }
+
+  /** 驻军总战力（兵力点）不超过星球的驻守上限 */
+  private async checkGarrisonCap(planetId: number, garrison: number[]): Promise<Fail | null> {
     const squads = await squadronsOf(this.game.db, garrison);
     const strength = squads.reduce((n, sq) => n + strengthOf(this.game.pack.ships[sq.type_key]?.class ?? 'frigate') * sq.count, 0);
     const cap = await this.garrisonCapOf(planetId);
@@ -116,10 +128,21 @@ export class DefenseService {
     return null;
   }
 
+  /**
+   * 能不能看 / 改某所有者的预案：角色本人，或有“查看 / 编辑预案”授权；玩家势力的预案（所有者编号为负，M6 任务 11）
+   * 由领袖和“军务”编辑，领袖、军务、军需可以查看。
+   */
+  private async planAccess(charId: number, owner: number, perm: 'viewPlans' | 'editPlans'): Promise<boolean> {
+    if (owner > 0) return this.delegation.allowed(charId, owner, perm);
+    const role = await factionRoleOf(this.game, this.game.db, charId);
+    if (!role || role.factionId !== -owner) return false;
+    return role.leader || role.posts.includes('military') || (perm === 'viewPlans' && role.posts.includes('quartermaster'));
+  }
+
   async save(charId: number, p: DefensePlanSavePayload): Promise<Fail | DefensePlan> {
     const owner = p?.ownerId ?? charId;
     if (!isInt(owner)) return { code: 'INVALID_INPUT', params: { field: 'ownerId' } };
-    if (!this.delegation.allowed(charId, owner, 'editPlans')) return { code: 'NO_PERMISSION', params: { reason: 'editPlans' } };
+    if (!(await this.planAccess(charId, owner, 'editPlans'))) return { code: 'NO_PERMISSION', params: { reason: 'editPlans' } };
     const map = this.game.map;
     if (!isInt(p.systemId) || !map.systems[p.systemId] || wanxiangSystems(map).has(p.systemId)) return { code: 'INVALID_INPUT', params: { field: 'systemId' } };
     if (p.stationId != null && (!isInt(p.stationId) || map.stations[p.stationId]?.systemId !== p.systemId)) return { code: 'INVALID_INPUT', params: { field: 'stationId' } };
@@ -149,25 +172,29 @@ export class DefenseService {
     if (toMove.length) {
       await this.strategic().setOrders(owner, { fleetIds: toMove.map((f) => f.id), order: { kind: 'garrison', systemId: p.systemId, stationId: p.stationId ?? undefined } });
     }
-    await this.delegation.record(charId, owner, null, `修改了 ${map.systems[p.systemId].name} 的防御预案`);
-    this.game.push(owner, ['military']);
+    if (owner > 0) await this.delegation.record(charId, owner, null, `修改了 ${map.systems[p.systemId].name} 的防御预案`);
+    this.game.push(owner > 0 ? owner : charId, ['military']);
     return this.view(norm(row));
   }
 
   async remove(charId: number, planId: number): Promise<Fail | null> {
     const r = isInt(planId) ? await planById(this.game.db, planId) : null;
     if (!r) return { code: 'INVALID_INPUT', params: { field: 'planId' } };
-    if (!this.delegation.allowed(charId, r.owner_id, 'editPlans')) return { code: 'NO_PERMISSION', params: { reason: 'editPlans' } };
+    if (!(await this.planAccess(charId, r.owner_id, 'editPlans'))) return { code: 'NO_PERMISSION', params: { reason: 'editPlans' } };
     await this.game.db.query(`delete from defense_plan where id = $1`, [r.id]);
-    await this.delegation.record(charId, r.owner_id, null, `删除了 ${this.game.map.systems[r.system_id]?.name ?? ''} 的防御预案`);
-    this.game.push(r.owner_id, ['military']);
+    if (r.owner_id > 0) await this.delegation.record(charId, r.owner_id, null, `删除了 ${this.game.map.systems[r.system_id]?.name ?? ''} 的防御预案`);
+    this.game.push(r.owner_id > 0 ? r.owner_id : charId, ['military']);
     return null;
   }
 
-  /** 自己的预案，加上授权给自己“查看预案”的授权人的预案。 */
+  /** 自己的预案，加上授权给自己“查看预案”的授权人的预案，以及（领袖、军务、军需）本玩家势力的预案。 */
   async query(charId: number): Promise<DefensePlan[]> {
     const grantors = (await this.delegation.overview(charId)).received.filter((d) => d.permissions.includes('viewPlans')).map((d) => d.grantorId);
-    return (await plansOf(this.game.db, [charId, ...grantors])).filter((r) => this.delegation.allowed(charId, r.owner_id, 'viewPlans')).map((r) => this.view(r));
+    const role = await factionRoleOf(this.game, this.game.db, charId);
+    const owners = [charId, ...grantors, ...(role ? [-role.factionId] : [])];
+    const out: DefensePlan[] = [];
+    for (const r of await plansOf(this.game.db, owners)) if (await this.planAccess(charId, r.owner_id, 'viewPlans')) out.push(this.view(r));
+    return out;
   }
 
   /** 撤退条件覆盖：驻军在预案星系交战、预案为死守时，不撤退（返回 1）；否则 null。 */
@@ -195,7 +222,18 @@ export class DefenseService {
       const r = await this.strategic().setOrders(plan.owner_id, { fleetIds: reinforce.map((f) => f.id), order: { kind: 'garrison', systemId, stationId: plan.station_id ?? undefined } });
       if (r == null) {
         moved += reinforce.length;
-        this.game.notify(plan.owner_id, 'urgent', `${this.game.map.systems[systemId]?.name ?? ''}遭到攻击，防御预案已调动 ${reinforce.length} 支舰队增援`);
+        const text = `${this.game.map.systems[systemId]?.name ?? ''}遭到攻击，防御预案已调动 ${reinforce.length} 支舰队增援`;
+        if (plan.owner_id > 0) this.game.notify(plan.owner_id, 'urgent', text);
+        // 离线通知（M6 任务 11）：个人预案通知本人，玩家势力预案通知本势力
+        void this.game.events.emit('notifyEvent', {
+          type: 'defensePlanTriggered',
+          recipients: [plan.owner_id > 0 ? { kind: 'character', id: plan.owner_id } : { kind: 'polity', key: `pf:${-plan.owner_id}` }],
+          title: '防御预案触发',
+          text,
+          goto: `system:${systemId}`,
+          mergeKey: `defensePlan:${plan.id}`,
+          data: { systemId, planId: plan.id },
+        });
       }
     }
     return moved;

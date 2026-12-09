@@ -39,6 +39,7 @@ import type {
 import { AssetError, bail } from '../asset/assetService';
 import { Effects } from '../contract/common';
 import { corpById, memberOf, rolesOf } from '../corp/corpRepo';
+import { playerFactionIdOf } from '@xj/shared/nation/types';
 import type { Queryable } from '../db/db';
 import { createItem, ledger, locKey, lockItems } from '../db/repos/itemRepo';
 import type { LocationType, ShipRow } from '../db/rows';
@@ -50,6 +51,8 @@ import { ORE_MIX, oreBandOf } from '../space/asteroids';
 import type { StructureEntity } from '../space/entity';
 import type { StarSystem } from '../space/starSystem';
 import { StructureSim, type StructureSimHost } from '../space/structures';
+import { controlOf } from '../territory/control';
+import { territoryOf } from '../territory/index';
 import * as R from './repo';
 
 const DAY_MS = 86_400_000;
@@ -64,6 +67,8 @@ const PLANET_SLOT_ALT = 25_000;
 const MOON_SLOT_ALT = 15_000;
 /** 被攻击通知的间隔（ms） */
 const ATTACK_NOTIFY_MS = 5 * 60_000;
+/** 燃料不足提醒的阈值（12.1“燃料不足 48 小时”） */
+const FUEL_LOW_HOURS = 48;
 
 /** 军团里和建筑相关的权限（任务 13 开放 structure.* 之前：军团长或职位里有对应权限） */
 export interface StructurePerms {
@@ -335,10 +340,48 @@ export class StructureService {
     const now = this.game.now();
     if (now - (this.attackNotified.get(e.structureId) ?? -Infinity) < ATTACK_NOTIFY_MS) return;
     this.attackNotified.set(e.structureId, now);
-    const sysName = this.game.map.systems[this.cache.get(e.structureId)?.system_id ?? -1]?.name ?? '';
+    const sysId = this.cache.get(e.structureId)?.system_id ?? -1;
+    const sysName = this.game.map.systems[sysId]?.name ?? '';
     for (const [charId, corpId] of this.charCorp) {
       if (corpId === e.ownerCorpId && this.game.sessions.has(charId)) this.game.notify(charId, 'important', `建筑「${e.name}」（${sysName}）正在遭受攻击`);
     }
+    // 离线通知（M6 任务 11）：在线成员上面已弹横幅，站内只记
+    void this.game.events.emit('notifyEvent', {
+      type: 'structureAttacked',
+      recipients: [{ kind: 'corp', id: e.ownerCorpId }],
+      title: '建筑遭到攻击',
+      text: `建筑「${e.name}」（${sysName}）正在遭受攻击`,
+      goto: sysId >= 0 ? `system:${sysId}` : undefined,
+      data: { structureId: e.structureId, systemId: sysId },
+      banner: false,
+    });
+  }
+
+  /** 燃料不足 48 小时已经提醒过的建筑（燃料补到 48 小时以上后清掉，下次再提醒） */
+  private readonly fuelWarned = new Set<number>();
+
+  /** 燃料剩余不足 fuelLowHours 小时时提醒一次（M6 任务 11，fuelLow） */
+  private checkFuelLow(r: R.StructureRow, perHour: number, fx: Effects | undefined): void {
+    if (perHour <= 0) return;
+    const hours = r.fuel / perHour;
+    if (hours >= FUEL_LOW_HOURS) {
+      this.fuelWarned.delete(r.id);
+      return;
+    }
+    if (this.fuelWarned.has(r.id)) return;
+    this.fuelWarned.add(r.id);
+    const sysName = this.game.map.systems[r.system_id]?.name ?? '';
+    const after = () =>
+      void this.game.events.emit('notifyEvent', {
+        type: 'fuelLow',
+        recipients: [{ kind: 'corp', id: r.owner_corp_id }],
+        title: '建筑燃料不足',
+        text: `建筑「${r.settings.name}」（${sysName}）的燃料只够约 ${Math.floor(hours)} 小时`,
+        goto: `system:${r.system_id}`,
+        data: { structureId: r.id, systemId: r.system_id },
+      });
+    if (fx) fx.after(after);
+    else after();
   }
 
   // ———————————————— 刷新与推送 ————————————————
@@ -468,6 +511,20 @@ export class StructureService {
     return { structures: out };
   }
 
+  /**
+   * 军团能不能在这颗星球上建（M6 任务 11：按领土控制层判断归属）：星球的直接持有者是本军团（封地的控制者仍是封地所属势力），
+   * 或星球由玩家势力直辖（控制、没有封给军团）且本军团是该势力的主体军团。别的组织的领地上不能建。
+   */
+  async buildsOn(q: Queryable, planetId: number, corpId: number): Promise<boolean> {
+    const T = territoryOf(this.game);
+    const dh = await T.fiefs.directHolderOfPlanet(q, planetId);
+    if (dh) return dh.holder.type === 'corp' && dh.holder.id === corpId;
+    const ctl = controlOf(this.game).planetController(planetId);
+    const pf = playerFactionIdOf(ctl);
+    if (pf == null) return false;
+    return (await R.mainCorpOfNation(q, pf)) === corpId;
+  }
+
   async slots(charId: number, planetId: number): Promise<Fail | StructureSlotsView> {
     const q = this.game.db;
     const p = this.game.map.planets[planetId];
@@ -478,8 +535,7 @@ export class StructureService {
     if (sys.band === 'high') blocked = 'highSec';
     else if (!perms) blocked = 'noCorp';
     else {
-      const h = await R.planetHolder(q, planetId, sys.id, sys.regionId);
-      if (!h || h.type !== 'corp' || h.id !== perms.corpId) blocked = 'notOwnFief';
+      if (!(await this.buildsOn(q, planetId, perms.corpId))) blocked = 'notOwnFief';
       else if (!perms.manage) blocked = 'permission';
     }
     const taken = await R.rowsOnPlanet(q, planetId);
@@ -523,8 +579,7 @@ export class StructureService {
       const hook = this.deployHooks.get(t!.key);
       const hookCtx: StructureDeployCtx = { charId, corpId: perms!.corpId, typeKey: t!.key, planetId: planet.id, systemId: sysDef.id, regionId: sysDef.regionId, now };
       if (!(hook && (await hook.check(q, hookCtx)))) {
-        const holder = await R.planetHolder(q, planet.id, sysDef.id, sysDef.regionId);
-        if (!holder || holder.type !== 'corp' || holder.id !== perms!.corpId) bail('NO_PERMISSION', { reason: 'notOwnFief' });
+        if (!(await this.buildsOn(q, planet.id, perms!.corpId))) bail('NO_PERMISSION', { reason: 'notOwnFief' });
       }
       if (Number(ship.system_id) !== planet.systemId) bail('OUT_OF_RANGE', { reason: 'otherSystem' });
       const body = moon == null ? { pos: planet.pos, radius: planet.radius } : planet.moons[moon];
@@ -860,6 +915,7 @@ export class StructureService {
           for (const [c, corp] of this.charCorp) if (corp === r.owner_corp_id) fx?.note(c, 'important', `建筑「${r.settings.name}」燃料耗尽，进入低功率`);
         }
         Object.assign(r, patch);
+        if (r.state === 'online') this.checkFuelLow(r, this.fuelPerHourOf(r, t), fx);
       }
     }
     // 连续 selfDestructDays 天没油：自毁（残骸还没有实现，内部物品销毁）
@@ -953,6 +1009,20 @@ export class StructureService {
       if (t) await this.destroyContents(q, row, t);
       await R.deleteRow(q, id);
       for (const [c, corp] of this.charCorp) if (corp === row.owner_corp_id) fx.note(c, 'urgent', `建筑「${row.settings.name}」被摧毁`);
+      // 离线通知（M6 任务 11）：资产损失进离线摘要（在线成员上面已弹横幅）
+      fx.after(
+        () =>
+          void this.game.events.emit('notifyEvent', {
+            type: 'structureAttacked',
+            recipients: [{ kind: 'corp', id: row.owner_corp_id }],
+            title: '建筑被摧毁',
+            text: `建筑「${row.settings.name}」（${this.game.map.systems[row.system_id]?.name ?? ''}）被摧毁`,
+            goto: `system:${row.system_id}`,
+            level: 'urgent',
+            data: { structureId: row.id, systemId: row.system_id, loss: { kind: 'structure', name: row.settings.name, systemId: row.system_id } },
+            banner: false,
+          }),
+      );
       return true;
     });
     fx.flush(this.game);

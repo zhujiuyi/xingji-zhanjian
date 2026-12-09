@@ -267,6 +267,15 @@ export class JobService {
       this.game.push(d.character_id, ['industry', 'inventory']);
       const name = this.pack.names[r.product] ?? r.product;
       this.game.notify(d.character_id, 'normal', `生产完成：${name} × ${r.qty}`);
+      // 离线通知（M6 任务 11）
+      void this.game.events.emit('notifyEvent', {
+        type: 'jobCompleted',
+        recipients: [{ kind: 'character', id: d.character_id }],
+        title: '生产完成',
+        text: `生产完成：${name} × ${r.qty}`,
+        goto: 'window:industry',
+        banner: false,
+      });
     }
     return done;
   }

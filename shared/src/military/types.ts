@@ -371,6 +371,12 @@ export interface DelegationStructureRulesPayload {
   turretRules: Partial<TurretRules>;
 }
 
+/** PlanetShieldToggle（526，M6 任务 11）：开关行星护盾（off = true 关闭） */
+export interface PlanetShieldTogglePayload {
+  planetId: number;
+  off: boolean;
+}
+
 export interface DefensePlanDeletePayload {
   planId: number;
 }

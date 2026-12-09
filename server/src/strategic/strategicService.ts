@@ -28,6 +28,8 @@ import {
   type SquadronRow,
 } from '../military/fleetRepo';
 import type { FleetService } from '../military/fleetService';
+import { controlOf } from '../territory/control';
+import { StrategicPolity } from './polity';
 
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
 const KINDS: StrategicOrderKind[] = ['move', 'attack', 'siege', 'garrison', 'patrol', 'escort', 'follow', 'retreat', 'scout'];
@@ -71,6 +73,8 @@ export function estimateSize(value: number, fleetId: number, now: number, sizeEr
  */
 export class StrategicService {
   hooks: StrategicHooks;
+  /** 外交身份缓存（M6 任务 11：交战即敌对、同势力 / 结盟 / 附庸共享视野） */
+  readonly polity: StrategicPolity;
   /** 观察者 → 舰队 → 最后看到的状态（视野外显示“最后已知位置 + 时间”） */
   private readonly lastSeen = new Map<number, Map<number, StrategicFleetView>>();
   private readonly lastSent = new Map<number, string>();
@@ -79,6 +83,7 @@ export class StrategicService {
     private readonly game: GameServer,
     private readonly fleets: FleetService,
   ) {
+    this.polity = new StrategicPolity(game);
     this.hooks = {
       canCommand: async (charId, f) => f.owner_id === charId,
       delegated: async () => {},
@@ -186,6 +191,8 @@ export class StrategicService {
       for (const id of p.fleetIds) {
         const f = await this.commandable(q, charId, id, order.kind);
         if (f.owner_id !== charId) fx.after(() => void this.hooks.delegated(charId, f.owner_id, f.id, `下达${ORDER_NAME[order.kind]}指令`));
+        // 授权的进攻指令只能打授权人的交战对象（M6 工程决定 13；无主星系的 PvE 不限）
+        if (order.kind === 'attack' && f.owner_id > 0 && f.owner_id !== charId && this.polity.enabled) await this.checkDelegatedAttack(q, f, order);
         if (order.kind === 'attack' && order.targetFleetId === f.id) bail('INVALID_INPUT', { field: 'targetFleetId' });
         const own = order.kind === 'siege' && this.hooks.prepareSiege ? await this.hooks.prepareSiege(q, charId, f, order) : order;
         const orders = p.append ? [...f.orders, own] : [own];
@@ -272,15 +279,25 @@ export class StrategicService {
     }
   }
 
-  /** 撤退目标：最近的、所有者出身势力的有船坞空间站；没有就取最近的任意有船坞空间站。 */
+  /**
+   * 撤退目标：最近的、在所有者效忠势力控制的星系里的有船坞空间站（M6 任务 11 按领土控制层；没有外交模块时按出身势力的空间站）；
+   * 没有就取最近的任意有船坞空间站。
+   */
   private async nearestHaven(q: Queryable, f: FleetRow): Promise<{ systemId: number; stationId: number } | null> {
     const [c] = await q.query<{ origin_faction: string }>(`select origin_faction from character where id = $1`, [f.owner_id]);
+    let home: (st: { ownerFaction?: string | null; systemId: number }) => boolean = (st) => st.ownerFaction === c?.origin_faction;
+    if (this.polity.enabled) {
+      await this.polity.ensure([f.owner_id]);
+      const mine = this.polity.partiesOf(f.owner_id).find((p) => !p.startsWith('corp:')) ?? c?.origin_faction ?? null;
+      const ctl = controlOf(this.game);
+      home = (st) => mine != null && ctl.systemController(st.systemId) === mine;
+    }
     const d = strategicDistances(this.game.map, this.fromOf(f));
     let best: { systemId: number; stationId: number; score: number } | null = null;
     for (const st of Object.values(this.game.map.stations)) {
       const hops = d.get(st.systemId);
       if (hops == null || !this.fleets.hasShipyard(st.id)) continue;
-      const score = hops + (st.ownerFaction === c?.origin_faction ? 0 : 1000);
+      const score = hops + (home(st) ? 0 : 1000);
       if (!best || score < best.score || (score === best.score && st.id < best.stationId)) best = { systemId: st.systemId, stationId: st.id, score };
     }
     return best;
@@ -348,6 +365,7 @@ export class StrategicService {
   async advance(): Promise<number> {
     const now = this.game.now();
     let hops = 0;
+    if (this.polity.enabled) await this.polity.refresh(await allFleets(this.game.db));
     for (const f0 of await fleetsArriving(this.game.db, now)) {
       const arrivals: number[] = [];
       const r = await this.op(f0.owner_id, async (q, fx) => {
@@ -414,12 +432,23 @@ export class StrategicService {
   /** 进攻某舰队的指令（进攻方舰队 → 目标舰队），到达后仍记着，直到交战。 */
   private readonly attackTarget = new Map<number, number>();
 
-  /** a 对 b 有敌意：a 正在进攻 b，或 a 在进攻 b 所在的非高安星系。 */
+  /** a 对 b 有敌意：a 正在进攻 b，或 a 在进攻 b 所在的非高安星系，或双方所有者处于交战（M6 工程决定 13）。 */
   isHostile(a: FleetRow, b: FleetRow): boolean {
     if (a.owner_id === b.owner_id) return false;
     if (this.attackTarget.get(a.id) === b.id) return true;
     const sysAttack = this.attackedSystem.get(a.id);
-    return sysAttack === b.system_id && this.game.map.systems[b.system_id]?.band !== 'high';
+    if (sysAttack === b.system_id && this.game.map.systems[b.system_id]?.band !== 'high') return true;
+    return this.polity.atWar(a.owner_id, b.owner_id, b.system_id);
+  }
+
+  /**
+   * 授权进攻的目标校验：进攻舰队时，目标舰队的所有者要与授权人交战；进攻星系时，星系里其他所有者的舰队都要与授权人交战
+   * （只有 PvE 目标或交战对象时才能打；星系进攻会把在场的舰队都当成目标）。
+   */
+  private async checkDelegatedAttack(q: Queryable, f: FleetRow, o: StrategicOrder): Promise<void> {
+    const targets = o.targetFleetId != null ? [await fleetById(q, o.targetFleetId)] : (await fleetsInSystem(q, o.systemId!)).filter((x) => x.owner_id !== f.owner_id);
+    await this.polity.ensure([f.owner_id, ...targets.map((t) => t?.owner_id ?? 0)]);
+    for (const t of targets) if (!t || !this.polity.atWar(f.owner_id, t.owner_id, t.system_id)) bail('NO_PERMISSION', { reason: 'notAtWar' });
   }
 
   /** 记下进攻意图（plan 里进攻指令出队前调用）。 */
@@ -462,13 +491,14 @@ export class StrategicService {
    */
   async visibleFor(charId: number, all?: FleetRow[], squads?: SquadronRow[]): Promise<StrategicUpdatePayload> {
     const fleets = all ?? (await allFleets(this.game.db));
+    if (!all && this.polity.enabled) await this.polity.refresh(fleets);
     const sq =
       squads ??
       (await squadronsOf(
         this.game.db,
         fleets.map((f) => f.id),
       ));
-    const friends = new Set(await this.hooks.friendsOf(charId));
+    const friends = new Set([...(await this.hooks.friendsOf(charId)), ...this.polity.friendlyOwners(charId)]);
     const side = new Set([charId, ...friends]);
     const seeing = new Set<number>();
     for (const id of side) {

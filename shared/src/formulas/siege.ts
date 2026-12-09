@@ -47,6 +47,8 @@ export interface PlanetDefenseState {
   lastDamagedAt: number | null;
   /** 回充、重建结算到的时刻 */
   settledAt: number;
+  /** 行星护盾被手动关闭（M6 任务 11，“建筑操作”开关）：关闭时不挡占领装置、不保护炮台，回充照常 */
+  shieldOff?: boolean;
 }
 
 /** 按防御开发等级和星球系数算出的满值 */

@@ -50,6 +50,8 @@ export interface NotifyEmitPayload {
    * data 只进站内，永远不进邮件和推送。
    */
   data?: Record<string, unknown>;
+  /** false = 调用方已经用 game.notify 弹过横幅，站内只记通知、不再弹（M6 任务 11 接入的 M3～M5 事件用） */
+  banner?: boolean;
 }
 
 export interface NotifyEmitResult {
@@ -216,13 +218,13 @@ export class NotifyService {
     });
     out.created = added.map((n) => n.id);
     out.merged = updated.map((n) => n.id);
-    await this.pushInApp(added, updated);
+    await this.pushInApp(added, updated, payload.banner !== false);
     if (out.queued) void this.game.track(this.flush());
     return out;
   }
 
   /** 站内渠道：在线的人推 NotificationUpdate（253），新建的紧急 / 重要级再弹横幅（Notify 206，负载带 type、goto、id） */
-  private async pushInApp(added: repo.NotificationRow[], updated: repo.NotificationRow[]): Promise<void> {
+  private async pushInApp(added: repo.NotificationRow[], updated: repo.NotificationRow[], withBanner = true): Promise<void> {
     const by = new Map<number, { added: NotificationView[]; updated: NotificationView[] }>();
     for (const [list, kind] of [
       [added, 'added'],
@@ -241,7 +243,7 @@ export class NotifyService {
       if (e.updated.length) u.updated = e.updated;
       this.game.sendTo(charId, MsgType.NotificationUpdate, u);
       for (const v of e.added) {
-        if (v.level === 'normal') continue;
+        if (v.level === 'normal' || !withBanner) continue;
         const banner: NotifyPayload = { level: v.level, text: v.title, type: v.type, goto: v.goto ?? undefined, id: v.id };
         this.game.sendTo(charId, MsgType.Notify, banner);
       }

@@ -12,7 +12,7 @@ import {
 } from '@xj/shared/formulas/battle';
 import { strengthOf } from '@xj/shared/formulas/military';
 import type { BattleMode, BattleReport, BattleReportSummary, BattleSideReport, BattleUpdatePayload } from '@xj/shared/military/types';
-import { DEFAULT_TACTICS } from '@xj/shared/military/types';
+import { DEFAULT_TACTICS, NPC_FLEET_OWNER_BASE } from '@xj/shared/military/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { Queryable } from '../db/db';
 import { addBalance } from '../db/repos/walletRepo';
@@ -374,6 +374,9 @@ export class BattleService {
     }
   }
 
+  /** 这次写回里打光的舰队（finish 提交后发 fleetLost 通知） */
+  private lostFleets: { ownerId: number; name: string; systemId: number; fleetId: number }[] = [];
+
   /** 把结算结果写回舰队：中队数量和血量（除掉指挥官防御倍率），打光的中队删除，打光的舰队解散。 */
   private async writeBack(q: Queryable, side: BSide, f: BForce, retreat: boolean): Promise<void> {
     const now = this.game.now();
@@ -393,6 +396,7 @@ export class BattleService {
     }
     if (left === 0) {
       await deleteFleet(q, fleet.id);
+      this.lostFleets.push({ ownerId: fleet.owner_id, name: fleet.name, systemId: fleet.system_id, fleetId: fleet.id });
       return;
     }
     const orders = retreat ? [{ kind: 'retreat' as const }] : fleet.orders;
@@ -406,6 +410,7 @@ export class BattleService {
     const winner = st.ended?.winner ?? 'draw';
     const ownerIds = [...new Set(st.sides.flatMap((s) => s.forces.map((f) => f.ownerId)).filter((x): x is number => x != null))];
     const bountyTotal = st.kills.filter((k) => k.bounty > 0).reduce((n, k) => n + k.bounty, 0);
+    this.lostFleets = [];
     const reportId = await this.game.db.tx(async (q) => {
       // M6 任务 8：指挥官命运（写回之前：舰队还在、指挥官还挂在舰队上）
       await this.hooks.onFinish?.(q, b);
@@ -450,6 +455,21 @@ export class BattleService {
       this.game.notify(id, 'important', `${sysName}的战斗结束：${outcome}。可在战报窗口查看详情`);
       this.game.push(id, ['military', 'wallet']);
     }
+    // 离线通知（M6 任务 11）：舰队全灭 → 所有者（玩家势力舰队通知本势力）；data.loss 进离线摘要
+    for (const l of this.lostFleets) {
+      const recipient = l.ownerId > 0 ? { kind: 'character' as const, id: l.ownerId } : -l.ownerId < NPC_FLEET_OWNER_BASE ? { kind: 'polity' as const, key: `pf:${-l.ownerId}` as const } : null;
+      if (!recipient) continue;
+      void this.game.events.emit('notifyEvent', {
+        type: 'fleetLost',
+        recipients: [recipient],
+        title: '舰队全灭',
+        text: `舰队「${l.name}」在${sysName}全军覆没`,
+        goto: `report:${reportId}`,
+        mergeKey: `fleetLost:${l.fleetId}`,
+        data: { fleetId: l.fleetId, systemId: l.systemId, loss: { kind: 'fleet', name: l.name, systemId: l.systemId } },
+      });
+    }
+    this.lostFleets = [];
     await this.game.events.emit('battleEnded', { battleId: b.id, systemId: b.systemId, reportId, winner });
     return reportId;
   }

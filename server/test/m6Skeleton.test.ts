@@ -51,7 +51,7 @@ describe('M6 骨架', () => {
     const groups: [number, number, (keyof typeof MsgType)[]][] = [
       [500, 509, ['NationQuery', 'NationFoundPreview', 'PlayerFactionAction', 'NationMembership', 'NationTreasury', 'NationWarehouse', 'ForceQuotaApply', 'FleetLoan']],
       [510, 519, ['DiplomacyQuery', 'DiplomacyAction', 'WarQuery', 'AmnestyRespond', 'CorpWarAction']],
-      [520, 529, ['SiegeQuery', 'CaptureDeviceDeploy', 'SupplySettings', 'CaptiveAction', 'ShipyardRecruit', 'ConscriptionQuery']],
+      [520, 529, ['SiegeQuery', 'CaptureDeviceDeploy', 'SupplySettings', 'CaptiveAction', 'ShipyardRecruit', 'ConscriptionQuery', 'PlanetShieldToggle']],
       [530, 539, ['TaskBoardQuery', 'TaskBoardJoin', 'PriceIndexQuery', 'ProcurementQuery']],
       [540, 549, ['NotificationQuery', 'NotificationMark', 'NotificationSettings', 'PushSubscribe', 'PushUnsubscribe', 'NotificationTest', 'OfflineSummaryQuery']],
     ];

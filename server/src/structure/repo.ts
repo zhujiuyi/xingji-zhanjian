@@ -176,20 +176,10 @@ export async function dueIds(q: Queryable, now: number, tickMs: number, selfDest
   return rows.map((r) => Number(r.id));
 }
 
-/**
- * 星球的直接持有者（M5 计划工程决定 2、拍板 2）：包含它的最低一级已封出封地（星球 → 星系 → 星域）的持有者。
- * 与任务 5 FiefService.directHolderOfPlanet 同一口径；这里直接读 fief 表，避免与并行任务互相依赖。
- */
-export async function planetHolder(q: Queryable, planetId: number, systemId: number, regionId: number): Promise<{ type: 'corp' | 'noble'; id: number } | null> {
-  const [r] = await q.query<{ holder_type: 'corp' | 'noble'; holder_id: number }>(
-    `select holder_type, holder_id from fief
-      where holder_type is not null
-        and ((kind = 'planet' and target_id = $1) or (kind = 'system' and target_id = $2) or (kind = 'region' and target_id = $3))
-      order by case kind when 'planet' then 0 when 'system' then 1 else 2 end
-      limit 1`,
-    [planetId, systemId, regionId],
-  );
-  return r ? { type: r.holder_type, id: Number(r.holder_id) } : null;
+/** 正常状态的玩家势力的主体军团（M6 任务 11：势力直辖星球上由主体军团建）；没有为 null */
+export async function mainCorpOfNation(q: Queryable, factionId: number): Promise<number | null> {
+  const [r] = await q.query<{ main_corp_id: number }>(`select main_corp_id from player_faction where id = $1 and status = 'active'`, [factionId]);
+  return r ? Number(r.main_corp_id) : null;
 }
 
 // —— 建筑内部的物品（采矿设施仓库、空间站机库） ——

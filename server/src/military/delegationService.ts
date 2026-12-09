@@ -10,7 +10,11 @@ import {
 import type { Fail } from '@xj/shared/protocol/errors';
 import type { TurretRules } from '@xj/shared/structure/types';
 import type { GameServer } from '../game';
+import { siegeOf } from '../siege/index';
 import { structurePermsOf, structuresOf } from '../structure/index';
+import { controlOf } from '../territory/control';
+import { territoryOf } from '../territory/index';
+import { factionRoleOf } from './supplyService';
 import {
   activeDelegations,
   characterIdByName,
@@ -141,6 +145,36 @@ export class DelegationService {
     return null;
   }
 
+  /** 能替 by 做“建筑操作”的人：本人能做就是本人，否则是给了 by“建筑操作”授权、且自己能做的授权人 */
+  private async structureOwner(by: number, can: (charId: number) => Promise<boolean>): Promise<number | null> {
+    if (await can(by)) return by;
+    for (const g of new Set(this.effective().filter((r) => r.grantee_id === by && r.permissions.includes('structure')).map((r) => r.grantor_id))) if (await can(g)) return g;
+    return null;
+  }
+
+  /**
+   * 开关行星护盾（M6 任务 11，11.3“建筑操作”）：星球归玩家势力控制时，领袖、军务、军需可以开关；星球封给了军团时，
+   * 该军团有 structure.manage 的成员也可以；被授权人凭“建筑操作”授权替他们操作（记日志并通知授权人）。
+   */
+  async setPlanetShield(by: number, planetId: number, off: boolean): Promise<Fail | null> {
+    if (!isInt(planetId) || !this.game.map.planets[planetId]) return { code: 'INVALID_INPUT', params: { field: 'planetId' } };
+    if (typeof off !== 'boolean') return { code: 'INVALID_INPUT', params: { field: 'off' } };
+    const q = this.game.db;
+    const can = async (charId: number) => {
+      const role = await factionRoleOf(this.game, q, charId);
+      if (role && controlOf(this.game).planetController(planetId) === `pf:${role.factionId}` && (role.leader || role.posts.includes('military') || role.posts.includes('quartermaster'))) return true;
+      const dh = await territoryOf(this.game).fiefs.directHolderOfPlanet(q, planetId);
+      if (dh?.holder.type !== 'corp') return false;
+      const p = await structurePermsOf(q, charId);
+      return !!p && p.corpId === dh.holder.id && p.manage;
+    };
+    const owner = await this.structureOwner(by, can);
+    if (owner == null) return { code: 'NO_PERMISSION', params: { reason: 'structure' } };
+    if (!(await siegeOf(this.game).setShieldOff(planetId, off))) return { code: 'INVALID_INPUT', params: { field: 'planetId', reason: 'noShield' } };
+    await this.record(by, owner, null, `${off ? '关闭' : '开启'}了星球「${this.game.map.planets[planetId].name}」的行星护盾`);
+    return null;
+  }
+
   /** 授权人撤销或被授权人放弃：立即生效（11.5）。 */
   /** 两人之间的授权全部撤销（取消友好标记时，M4 任务 13） */
   async revokeBetween(a: number, b: number): Promise<number> {
@@ -178,7 +212,18 @@ export class DelegationService {
     if (by === owner) return;
     await insertDelegationLog(this.game.db, { grantorId: owner, granteeId: by, fleetId, action, detail, at: this.game.now() });
     const names = await namesOf(this.game.db, [by]);
-    this.game.notify(owner, 'important', `${names.get(by)} 通过托管：${action}${fleetId != null ? `（舰队 #${fleetId}）` : ''}`);
+    const text = `${names.get(by)} 通过托管：${action}${fleetId != null ? `（舰队 #${fleetId}）` : ''}`;
+    this.game.notify(owner, 'important', text);
+    // 离线通知（M6 任务 11）
+    void this.game.events.emit('notifyEvent', {
+      type: 'delegationUsed',
+      recipients: [{ kind: 'character', id: owner }],
+      title: '托管授权被使用',
+      text,
+      goto: 'window:military',
+      data: fleetId != null ? { fleetId } : {},
+      banner: false,
+    });
   }
 
   private view(r: DelegationRow, names: Map<number, string>): Delegation {

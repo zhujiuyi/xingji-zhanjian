@@ -53,6 +53,7 @@ export class NationUpkeep {
         return { id: f.id, due, short: due - paid };
       });
       if (!r) continue;
+      if (r.short === 0) await this.warnLow(r.id, r.due);
       if (r.short > 0) {
         short++;
         this.n.notify({
@@ -67,6 +68,26 @@ export class NationUpkeep {
     }
     if (short || this.n.activeFactions().length) await this.n.reload();
     return short;
+  }
+
+  /** 金库余额不够付 3 天的维持费和军饷时提醒（fundsLow，M6 任务 11） */
+  private async warnLow(factionId: number, upkeepPerDay: number): Promise<void> {
+    let wages = 0;
+    try {
+      wages = await militaryOf(this.game).supply.wagesPerDay(this.game.db, factionId);
+    } catch {
+      wages = 0;
+    }
+    const daily = upkeepPerDay + wages;
+    const have = await this.n.treasuryBalance(this.game.db, factionId);
+    if (daily <= 0 || have >= daily * 3) return;
+    this.n.notify({
+      type: 'fundsLow',
+      recipients: [{ kind: 'polity', key: playerFactionKey(factionId) }],
+      title: '势力金库余额不足 3 天',
+      text: `势力金库余额 ${have.toLocaleString()} 币，不够付 3 天的领地维持费和军饷（每天约 ${daily.toLocaleString()} 币）`,
+      mergeKey: `treasuryLow:${factionId}`,
+    });
   }
 
   /** 用金库余额抵欠款（事务内；先锁势力行再锁金库）。返回抵掉的金额 */
