@@ -35,6 +35,8 @@ export function register(game: GameServer): void {
   mods.set(game, {
     service,
     async idle() {
+      // 事件监听在微任务里才开始：先让已发出的事件跑起来
+      await new Promise((r) => setTimeout(r, 0));
       while (pending.size) await Promise.allSettled([...pending]);
     },
   });
