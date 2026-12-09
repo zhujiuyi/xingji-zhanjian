@@ -5,7 +5,7 @@ import type { PlanetTerritoryInfo, TerritoryMapView, TerritoryUpdatePayload, Ter
 import { loadStarMap } from '@xj/shared/world/starMap';
 import * as act from '../game/actions';
 import { useUi } from '../state/store';
-import { OWNER_LABEL } from './mapLogic';
+import { OWNER_COLORS, OWNER_LABEL } from './mapLogic';
 import { buildLookup, emptyLookup, territoryRefreshOf, type RankNames, type TerritoryLookup } from './territoryMap';
 
 /**
@@ -38,6 +38,10 @@ interface TerritoryMapUi {
   myCorpId: number | null;
   planets: Map<number, { info: PlanetTerritoryInfo; at: number }>;
   planetsVersion: number;
+  /** M6 任务 14：星系 → 控制者（势力键，无主 null）与当前安全等级；没加载时为空 */
+  control: Map<number, { controller: string | null; security: number }>;
+  /** 玩家势力的名字和星图颜色 */
+  polities: Map<string, { name: string; color: string }>;
   set: (p: Partial<TerritoryMapUi>) => void;
 }
 
@@ -49,6 +53,8 @@ export const useTerritoryMap = create<TerritoryMapUi>((set) => ({
   myCorpId: null,
   planets: new Map(),
   planetsVersion: 0,
+  control: new Map(),
+  polities: new Map(),
   set: (p) => set(p),
 }));
 
@@ -63,9 +69,14 @@ export function refreshTerritoryMap(): Promise<void> {
       const st = useTerritoryMap.getState();
       const patch: Partial<TerritoryMapUi> = { stale: false };
       if (m.ok) {
-        patch.lookup = buildLookup(m.payload as TerritoryMapView);
+        const view = m.payload as TerritoryMapView;
+        patch.lookup = buildLookup(view);
         patch.version = st.version + 1;
         patch.loaded = true;
+        if (view.control) {
+          patch.control = new Map(view.control.systems.map((x) => [x.systemId, { controller: x.controller, security: x.security }]));
+          patch.polities = new Map(view.control.polities.map((x) => [x.key, { name: x.name, color: x.color }]));
+        }
       }
       if (t.ok) patch.myCorpId = (t.payload as TerritoryView | null)?.corp?.id ?? null;
       st.set(patch);
@@ -138,3 +149,10 @@ export function onTerritoryUpdate(p: TerritoryUpdatePayload): void {
 }
 
 act.conn.on(MsgType.TerritoryUpdate, (p) => onTerritoryUpdate(p as TerritoryUpdatePayload));
+
+/** 控制者的显示名与颜色（NPC 势力用势力色，玩家势力用分配的颜色，无主灰色） */
+export function controllerStyle(key: string | null | undefined): { name: string; color: string } {
+  if (!key) return { name: OWNER_LABEL.none, color: OWNER_COLORS.none };
+  if (key in OWNER_COLORS) return { name: OWNER_LABEL[key as keyof typeof OWNER_LABEL], color: OWNER_COLORS[key as keyof typeof OWNER_COLORS] };
+  return useTerritoryMap.getState().polities.get(key) ?? { name: key, color: '#E07BE0' };
+}

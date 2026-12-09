@@ -7,7 +7,7 @@ import { BAND_COLORS, factionBorders, OWNER_COLORS, regionShapes, ringColor, STA
 import { useMapUi } from './mapState';
 import { MapLabels } from './mapLabels';
 import { systemLord, territoryColor } from './territoryMap';
-import { useTerritoryMap } from './territoryState';
+import { controllerStyle, useTerritoryMap } from './territoryState';
 
 /** 3D 时把竖直方向放大一点，层次更明显。 */
 const Z_EXAG = 1.5;
@@ -351,7 +351,7 @@ export class MapScene {
     const terr = useTerritoryMap.getState();
     // 战略地图和“封地领主”数据层：外圈按封地持有方着色（M5 任务 18）
     const byHolder = mode === 'strategic' || ms.layer === 'territory';
-    const key = `${mode}|${ms.layer}|${ms.assetsVersion}|${byHolder ? terr.version : 0}`;
+    const key = `${mode}|${ms.layer}|${ms.assetsVersion}|${byHolder ? terr.version : 0}|${mode === 'strategic' ? terr.control.size : 0}`;
     if (key === this.colorKey) return;
     this.colorKey = key;
     for (let i = 0; i < this.systems.length; i++) {
@@ -359,7 +359,9 @@ export class MapScene {
       const ring = byHolder ? territoryColor(systemLord(terr.lookup, this.map, s)) : ringColor(this.map, s, mode, ms.layer, ms.assets.get(s.id) ?? 0);
       this.rings.setColorAt(i, tmpC.set(ring));
       const r = this.regionById.get(s.regionId);
-      const blob = mode === 'strategic' ? OWNER_COLORS[r?.owner ?? 'none'] : BAND_COLORS[r?.band ?? 'high'];
+      // 战略模式：色块按领土控制层的控制者（M6 任务 14；没加载时按开服归属）
+      const ctl = terr.control.get(s.id);
+      const blob = mode === 'strategic' ? (ctl ? controllerStyle(ctl.controller).color : OWNER_COLORS[r?.owner ?? 'none']) : BAND_COLORS[r?.band ?? 'high'];
       this.blobs.setColorAt(i, tmpC.set(blob));
     }
     this.rings.instanceColor!.needsUpdate = true;

@@ -238,6 +238,20 @@ export async function startGame(): Promise<void> {
     conn.on(MsgType.SkillUpdate, (p) => {
       if ((p as { completed?: unknown[] })?.completed?.length) void refreshSkills();
     });
+    // M6 推送：玩家势力、外交与战争、攻占、通知中心（窗口按 m6Version 重新拉取；未读数直接写入）
+    const bumpM6 = (k: 'nation' | 'war' | 'siege' | 'notify') => {
+      const v = { ...useUi.getState().m6Version };
+      v[k]++;
+      useUi.getState().set({ m6Version: v });
+    };
+    conn.on(MsgType.NationUpdate, () => bumpM6('nation'));
+    conn.on(MsgType.WarUpdate, () => bumpM6('war'));
+    conn.on(MsgType.SiegeUpdate, () => bumpM6('siege'));
+    conn.on(MsgType.NotificationUpdate, (p) => {
+      const u = p as { unread?: number };
+      if (typeof u?.unread === 'number') useUi.getState().set({ notifyUnread: u.unread });
+      bumpM6('notify');
+    });
     conn.onClose = (reason) => useUi.getState().set({ phase: 'disconnected', disconnectReason: reason });
   }
   await conn.connect();

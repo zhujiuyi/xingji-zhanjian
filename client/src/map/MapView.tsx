@@ -14,6 +14,7 @@ import { SystemInfoPanel } from './SystemInfoPanel';
 import { RoutePanel } from './RoutePanel';
 import { LayerPanel, MapLegend } from './LayerPanel';
 import { handlePendingClick, StrategicCommandBar, StrategicCtxItems, StrategicFleetList } from './StrategicPanel';
+import { issueSiege } from './strategicState';
 import { useStrategic } from './strategicState';
 import { TerritoryPanel } from './TerritoryPanel';
 import { ensurePlanetInfos, refreshTerritoryMap, setTerritoryFocus } from './territoryState';
@@ -181,6 +182,11 @@ function MapShell({ mode }: { mode: MapMode }) {
       // 战略模式有待定指令：点星系就是选目标
       const targetSys = hit.obj ? st.interiorId : hit.systemId;
       if (strategic && targetSys != null && (d.button === 0 || d.button === 2) && handlePendingClick(targetSys, e.shiftKey)) return;
+      // M6 任务 14：战略模式 Alt + 右键星球 = 围攻
+      if (strategic && d.button === 2 && e.altKey && hit.obj?.kind === 'planet') {
+        void issueSiege(hit.obj.id, e.shiftKey);
+        return;
+      }
       if (d.button === 0) {
         if (hit.obj) st.set({ selected: st.interiorId ?? st.selected });
         else if (hit.systemId != null) st.set({ selected: hit.systemId });
@@ -456,7 +462,7 @@ function MapContextMenu() {
       <div className="item" onClick={run(() => useMapUi.getState().set({ selected: sys.id }))}>
         查看信息
       </div>
-      {useUi.getState().windows.map === 'strategic' && <StrategicCtxItems systemId={sys.id} close={close} />}
+      {useUi.getState().windows.map === 'strategic' && <StrategicCtxItems systemId={sys.id} planetId={ctx.planetId ?? null} close={close} />}
     </div>
   );
 }

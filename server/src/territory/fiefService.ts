@@ -3,6 +3,7 @@ import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
 import { CORP_PERMISSIONS, type CorpPermission } from '@xj/shared/corp/types';
 import type { RankLevel } from '@xj/shared/faction/types';
 import { DAY_MS, WEEK_MS, weekStartOf } from '@xj/shared/formulas/faction';
+import { polityColor } from '@xj/shared/formulas/nation';
 import { coreDistances, devCapsOf, devTotal, fiefEquiv, holdingCapOf, nthMultiplier } from '@xj/shared/formulas/territory';
 import { isNpcFactionKey, playerFactionIdOf } from '@xj/shared/nation/types';
 import type { Fail } from '@xj/shared/protocol/errors';
@@ -17,6 +18,7 @@ import type {
   LordType,
   PlanetTerritoryInfo,
   TerritoryChange,
+  TerritoryControlView,
   TerritoryMapView,
   TerritorySettingsRequest,
   TerritorySettingsView,
@@ -480,6 +482,16 @@ export class FiefService {
     };
   }
 
+  /** 星图的控制者与安全等级（M6 任务 14）：全部星系；玩家势力带名字和颜色 */
+  async controlView(q: Queryable): Promise<TerritoryControlView> {
+    const ctl = controlOf(this.game);
+    const now = this.game.now();
+    const systems = Object.values(this.map.systems).map((s) => ({ systemId: s.id, controller: ctl.systemController(s.id) as string | null, security: Math.round(ctl.securityOf(s.id, now) * 100) / 100 }));
+    const pfIds = [...new Set(systems.map((s) => playerFactionIdOf(s.controller)).filter((x): x is number => x != null))];
+    const names = await R.playerFactionNames(q, pfIds);
+    return { systems, polities: pfIds.map((id) => ({ key: `pf:${id}`, name: names.get(id) ?? `势力 #${id}`, color: polityColor(id) })) };
+  }
+
   /** TerritoryMapQuery（472）：星域、星系封地的持有者，星球的直接持有者和开发度之和（缺省 = 全部势力封地区） */
   async mapView(q: Queryable, regionId?: number): Promise<TerritoryMapView> {
     const regionIds =
@@ -499,7 +511,7 @@ export class FiefService {
     );
     const ref = (f: R.FiefRow | null) => (f?.holder_type ? this.lordOf(names, f, f.faction_key) : null);
     const states = new Map((await R.planetStatesIn(q, { regionIds })).map((s) => [s.planet_id, s]));
-    const view: TerritoryMapView = { regions: [], systems: [], planets: [] };
+    const view: TerritoryMapView = { regions: [], systems: [], planets: [], control: await this.controlView(q) };
     for (const rid of regionIds) {
       view.regions.push({ regionId: rid, holder: ref(idx.get('region', rid)) });
       for (const sid of this.map.regions[rid].systemIds) {

@@ -1,5 +1,7 @@
-import { useEffect } from 'react';
-import type { StrategicOrderKind } from '@xj/shared/military/types';
+import { useEffect, useState } from 'react';
+import type { FleetSupplyView, StrategicOrderKind } from '@xj/shared/military/types';
+import { MsgType } from '@xj/shared/protocol/messages';
+import * as act from '../game/actions';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import { useUi } from '../state/store';
 import { useMapUi } from './mapState';
@@ -7,6 +9,7 @@ import {
   agoText,
   cancelOrders,
   issue,
+  issueSiege,
   previewTo,
   refreshStrategic,
   RELATION_COLOR,
@@ -25,14 +28,19 @@ const fmtEta = (t: number) => {
 };
 
 /** 战略地图左侧的舰队列表（己方 / 友方可选中，Shift 或 Ctrl 加选；敌方和中立只看）与正在交战的星系。 */
+/** 补给档的颜色（舰队边框，M6 任务 14） */
+export const SUPPLY_COLOR: Record<string, string> = { full: '#30A46C', low: '#F5A524', critical: '#E5484D' };
+
 export function StrategicFleetList() {
   const fleets = useStrategic((s) => s.fleets);
+  const [supply, setSupply] = useState<Map<number, FleetSupplyView>>(new Map());
   const selected = useStrategic((s) => s.selected);
   const battles = useStrategic((s) => s.battles);
   const info = useStrategic((s) => s.battleInfo);
   const ver = useUi((s) => s.dataVersion.military);
   useEffect(() => {
     void refreshStrategic();
+    void act.conn.request(MsgType.SupplySettings, {}).then((r) => r.ok && setSupply(new Map(((r.payload as { fleets: FleetSupplyView[] }).fleets ?? []).map((x) => [x.fleetId, x]))));
   }, [ver]);
   const mine = fleets.filter((f) => f.relation === 'own' || f.relation === 'friendly');
   const others = fleets.filter((f) => f.relation !== 'own' && f.relation !== 'friendly');
@@ -45,6 +53,8 @@ export function StrategicFleetList() {
         <div
           key={f.fleetId}
           className={`map-fleet${selected.includes(f.fleetId) ? ' sel' : ''}`}
+          style={supply.get(f.fleetId) ? { borderLeft: `3px solid ${SUPPLY_COLOR[supply.get(f.fleetId)!.band] ?? '#9AA4B2'}` } : undefined}
+          title={supply.get(f.fleetId) ? `补给 ${Math.round(supply.get(f.fleetId)!.supply)}%${supply.get(f.fleetId)!.expedition ? '（远征）' : ''}` : undefined}
           onClick={(e) => selectFleet(f.fleetId, e.shiftKey || e.ctrlKey)}
           onDoubleClick={() => useMapUi.getState().set({ selected: f.systemId })}
         >
@@ -52,6 +62,8 @@ export function StrategicFleetList() {
           <span className="map-grow">
             #{f.fleetId} · {f.ships} 艘 · {STATUS[f.status]}
             {f.relation === 'friendly' && '（托管）'}
+            {supply.get(f.fleetId) && ` · 补给 ${Math.round(supply.get(f.fleetId)!.supply)}%`}
+            {supply.get(f.fleetId)?.morale && supply.get(f.fleetId)!.morale !== 'normal' && (supply.get(f.fleetId)!.morale === 'low' ? ' · 士气低落' : ' · 士气崩溃')}
           </span>
           <span className="map-dim">
             {f.status === 'marching' && f.nextSystemId != null ? `→ ${sysName(f.nextSystemId)} ${f.nextArriveAt ? fmtEta(f.nextArriveAt) : ''}` : sysName(f.systemId)}
@@ -163,7 +175,7 @@ export function handlePendingClick(systemId: number, shift: boolean): boolean {
 }
 
 /** 右键菜单里的舰队指令（选中了舰队时出现）：显示第一支舰队到这里的路线和到达时间。 */
-export function StrategicCtxItems({ systemId, close }: { systemId: number; close: () => void }) {
+export function StrategicCtxItems({ systemId, planetId = null, close }: { systemId: number; planetId?: number | null; close: () => void }) {
   const selected = useStrategic((s) => s.selected);
   const preview = useStrategic((s) => s.preview);
   useEffect(() => {
@@ -192,6 +204,17 @@ export function StrategicCtxItems({ systemId, close }: { systemId: number; close
       <div className="item" onClick={run('scout')}>
         侦察这里
       </div>
+      {planetId != null && (
+        <div
+          className="item"
+          onClick={(e) => {
+            close();
+            void issueSiege(planetId, e.shiftKey);
+          }}
+        >
+          围攻这颗星球（Alt + 右键）
+        </div>
+      )}
       <div className="map-dim" style={{ padding: '2px 8px' }}>
         Shift + 点击 = 排入队列
       </div>

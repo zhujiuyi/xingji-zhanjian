@@ -1,4 +1,8 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { SiegeQueryResult, SiegePlanetView } from '@xj/shared/siege/types';
+import { MsgType } from '@xj/shared/protocol/messages';
+import * as act from '../game/actions';
+import { controllerStyle, useTerritoryMap } from './territoryState';
 import { loadStarMap, STAR_KIND_NAME } from '@xj/shared/world/starMap';
 import { jumps } from '@xj/shared/world/route';
 import { useUi } from '../state/store';
@@ -16,6 +20,7 @@ export function SystemInfoPanel() {
   const avoid = useMapUi((s) => s.draft.avoid);
   const assets = useMapUi((s) => s.assets);
   const here = useUi((s) => s.location?.systemId ?? null);
+  const ctl = useTerritoryMap((s) => (id != null ? s.control.get(id) : undefined));
   const sys = id != null ? map.systems[id] : undefined;
   const dist = useMemo(() => (sys && here != null ? jumps(map, here, sys.id) : null), [sys, here]);
   if (!sys) {
@@ -53,6 +58,15 @@ export function SystemInfoPanel() {
             <td>主权</td>
             <td style={{ color: OWNER_COLORS[owner] }}>{OWNER_LABEL[owner]}</td>
           </tr>
+          {ctl && (
+            <tr>
+              <td>控制者</td>
+              <td style={{ color: controllerStyle(ctl.controller).color }}>
+                {controllerStyle(ctl.controller).name}
+                {Math.abs(ctl.security - sys.security) > 0.001 && <span className="mono">（安全 {securityText(ctl.security)}）</span>}
+              </td>
+            </tr>
+          )}
           <tr>
             <td>恒星</td>
             <td>
@@ -78,6 +92,7 @@ export function SystemInfoPanel() {
           )}
         </tbody>
       </table>
+      <SiegeInfo systemId={sys.id} />
       <div className="map-btns">
         <button onClick={() => void setDestination(sys.id)}>设为目的地</button>
         <button onClick={() => void addWaypoint(sys.id)}>添加航点</button>
@@ -103,5 +118,38 @@ export function SystemInfoPanel() {
         </button>
       </div>
     </section>
+  );
+}
+
+const CAPTURE_STATE = { advancing: '推进中', paused: '暂停', decaying: '衰减中', completed: '已完成' } as const;
+
+/** 一颗星球的防御与攻占摘要（护盾、发生器、占领进度） */
+export function siegeLine(p: SiegePlanetView): string | null {
+  const parts: string[] = [];
+  const d = p.defense;
+  if (d && d.shield.max > 0) parts.push(`护盾 ${Math.round((d.shield.hp / d.shield.max) * 100)}%`);
+  if (d && !d.generator) parts.push('发生器被毁');
+  if (p.capture) parts.push(`占领 ${Math.round(p.capture.progress * 100)}%（${CAPTURE_STATE[p.capture.state]}${p.capture.deviceEntityId == null ? '，装置不在' : ''}）`);
+  if (p.guard && 'present' in p.guard && (p.guard as { present?: boolean }).present) parts.push('原住守卫在');
+  return parts.length ? parts.join(' · ') : null;
+}
+
+/** 星系里各星球的防御与攻占状态（M6 任务 14：SiegeQuery 520 按星系；收到 SiegeUpdate 252 时刷新） */
+function SiegeInfo({ systemId }: { systemId: number }) {
+  const ver = useUi((s) => s.m6Version.siege);
+  const [rows, setRows] = useState<SiegePlanetView[]>([]);
+  useEffect(() => {
+    void act.conn.request(MsgType.SiegeQuery, { systemId }).then((r) => setRows(r.ok ? (r.payload as SiegeQueryResult).planets : []));
+  }, [systemId, ver]);
+  const lines = rows.map((p) => ({ p, text: siegeLine(p) })).filter((x) => x.text);
+  if (!lines.length) return null;
+  return (
+    <div className="map-siege">
+      {lines.map(({ p, text }) => (
+        <div key={p.planetId} className="map-dim">
+          {map.planets[p.planetId]?.name ?? `星球 #${p.planetId}`}：{text}
+        </div>
+      ))}
+    </div>
   );
 }

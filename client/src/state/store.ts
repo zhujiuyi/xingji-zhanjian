@@ -217,6 +217,8 @@ export interface UiState {
   notifications: NotifyCard[];
   /** 通知中心未读数（M6：铃铛角标；NotificationUpdate 253 和通知中心拉取后写入，未加载为 0） */
   notifyUnread: number;
+  /** M6 推送计数（NationUpdate 250、WarUpdate 251、SiegeUpdate 252、NotificationUpdate 253 各 +1；窗口据此重新拉取） */
+  m6Version: { nation: number; war: number; siege: number; notify: number };
   contextMenu: ContextMenuState | null;
   tactical: boolean;
   hideUi: boolean;
@@ -304,6 +306,7 @@ export const useUi = create<UiState>((set, get) => ({
   toasts: [],
   notifications: [],
   notifyUnread: 0,
+  m6Version: { nation: 0, war: 0, siege: 0, notify: 0 },
   contextMenu: null,
   tactical: false,
   hideUi: false,

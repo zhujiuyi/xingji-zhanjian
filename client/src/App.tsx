@@ -37,6 +37,8 @@ import { TerritoryWindow } from './ui/territory/TerritoryWindow';
 import { StructureWindow } from './ui/structure/StructureWindow';
 import { NotifyBell } from './ui/notify/NotifyBell';
 import { NotificationCenter } from './ui/notify/NotificationCenter';
+import { OfflineSummaryCard } from './ui/notify/OfflineSummary';
+import { consumeUrlGoto } from './ui/notify/goto';
 
 function focusSquadrons(ids: number[]) {
   const ships = useUi
@@ -59,6 +61,10 @@ function Game() {
   const reason = useUi((s) => s.disconnectReason);
   const docked = useUi((s) => s.location?.stationId != null);
   const windows = useUi((s) => s.windows);
+  // M6 任务 15：邮件 / 推送链接带的 ?goto= 在进入游戏后跳转一次
+  useEffect(() => {
+    if (phase === 'game') consumeUrlGoto();
+  }, [phase]);
   return (
     <>
       <GameView />
@@ -109,6 +115,7 @@ function Game() {
           <Toasts />
           <Notifications />
           <NotifyBell />
+          <OfflineSummaryCard />
           <ContextMenu />
           <DevPanel />
           <JumpTransition />

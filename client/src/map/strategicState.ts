@@ -16,7 +16,7 @@ import { useUi } from '../state/store';
 export const STRATEGIC_COMMANDS: { kind: StrategicOrderKind; label: string; needsTarget: boolean; enabled: boolean; hint?: string }[] = [
   { kind: 'move', label: '移动', needsTarget: true, enabled: true },
   { kind: 'attack', label: '进攻', needsTarget: true, enabled: true },
-  { kind: 'siege', label: '围攻', needsTarget: true, enabled: false, hint: '后续版本（M6）' },
+  { kind: 'siege', label: '围攻', needsTarget: true, enabled: false, hint: '进入星系后 Alt + 右键星球下令（出发地空间站机库要有占领装置）' },
   { kind: 'garrison', label: '驻守', needsTarget: true, enabled: true },
   { kind: 'patrol', label: '巡逻', needsTarget: true, enabled: true, hint: '依次点 2～10 个星系，再点“完成巡逻点”' },
   { kind: 'escort', label: '护航', needsTarget: false, enabled: false, hint: '后续版本（选择护航对象）' },
@@ -112,6 +112,18 @@ export async function issue(kind: StrategicOrderKind, systemId: number | null, a
     st.set({ pending: null, patrol: [] });
     useUi.getState().toast(append ? '指令已排入队列' : '指令已下达', 'info');
   }
+  return r.ok;
+}
+
+/** 围攻某颗星球（M6 任务 14：Alt + 右键星球或右键菜单；服务器从出发地空间站机库扣随军占领装置） */
+export async function issueSiege(planetId: number, append = false): Promise<boolean> {
+  const st = useStrategic.getState();
+  if (!st.selected.length) {
+    useUi.getState().toast('先在左侧舰队列表里选中舰队');
+    return false;
+  }
+  const r = await act.req(MsgType.StrategicOrderSet, { fleetIds: st.selected, order: { kind: 'siege', planetId, route: st.route }, append });
+  if (r.ok) useUi.getState().toast('围攻指令已下达：舰队带着占领装置出发', 'info');
   return r.ok;
 }
 

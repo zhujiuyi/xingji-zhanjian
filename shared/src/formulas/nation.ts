@@ -81,6 +81,12 @@ export function nationUpkeepPerDay(cfg: Pick<NationConfig, 'upkeep'>, planets: n
   return Math.round(planets * cfg.upkeep.perPlanet * (1 + cfg.upkeep.growth * (planets - 1)));
 }
 
+/** 玩家势力在星图上的颜色（M6 任务 14：各一色，按编号轮换，避开四个 NPC 势力和万象的颜色） */
+export const POLITY_PALETTE = ['#E07BE0', '#F0A040', '#40D0C0', '#E8D040', '#FF7A7A', '#8CE070', '#C09060', '#70A0FF'] as const;
+export function polityColor(factionId: number): string {
+  return POLITY_PALETTE[(((factionId - 1) % POLITY_PALETTE.length) + POLITY_PALETTE.length) % POLITY_PALETTE.length];
+}
+
 /** 兵力上限（7.2、工程决定 7）：每颗星球“基础 10 + 人口等级 × 10”之和 */
 export function nationForceCap(popLevels: readonly number[]): number {
   return popLevels.reduce((a, l) => a + 10 + 10 * Math.max(0, l), 0);

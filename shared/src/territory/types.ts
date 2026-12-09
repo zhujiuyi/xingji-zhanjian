@@ -166,6 +166,16 @@ export interface TerritoryMapView {
   regions: { regionId: number; holder: LordRef | null }[];
   systems: { systemId: number; holder: LordRef | null }[];
   planets: { planetId: number; holder: LordRef | null; devTotal: number }[];
+  /** M6 任务 14：领土控制层（全部星系的控制者与当前安全等级；玩家势力的名字和星图颜色） */
+  control?: TerritoryControlView;
+}
+
+/** 星图的控制者着色与安全等级（M6 工程决定 3） */
+export interface TerritoryControlView {
+  /** 控制者是势力键（NPC 势力 key 或 pf:<编号>），无主为 null；security 是按控制者算出的当前值 */
+  systems: { systemId: number; controller: string | null; security: number }[];
+  /** 出现过的玩家势力 */
+  polities: { key: string; name: string; color: string }[];
 }
 
 // —— 竞拍（4.2；工程决定 4、5；拍板 3、4） ——
