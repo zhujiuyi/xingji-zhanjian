@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MsgType, type EntitySnapshot, type MotionUpdatePayload, type SystemEnterPayload, type WelcomePayload } from '@xj/shared/protocol/messages';
 import type { GameServer } from '../src/game';
 import type { Db } from '../src/db/db';
@@ -32,6 +32,31 @@ describe('network (M1)', () => {
     expect(enter.systemName).toBe('砺锋');
     expect(enter.dockedStationId).toBe(w.dockedStationId);
     c.close();
+  });
+
+  it('receives Hello sent during an unfinished account check', async () => {
+    g = await startGame({ tickMs: 0 });
+    const p = await makePlayer(g.game, '握手验证');
+    const auth = g.game.auth;
+    const check = auth.accountIsActive.bind(auth);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const delayedCheck = vi.spyOn(auth, 'accountIsActive').mockImplementationOnce(async (accountId) => {
+      await gate;
+      return check(accountId);
+    });
+    let client: TestClient | undefined;
+    try {
+      client = await TestClient.connect(g.port, p.email, p.password);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      release();
+      expect((await client.waitFor((frame) => frame.type === MsgType.Welcome)).payload).toMatchObject({ characterName: '握手验证' });
+      expect(delayedCheck).toHaveBeenCalledOnce();
+    } finally {
+      release();
+      delayedCheck.mockRestore();
+      client?.close();
+    }
   });
 
   it('version mismatch rejected', async () => {

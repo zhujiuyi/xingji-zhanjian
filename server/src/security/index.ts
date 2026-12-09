@@ -54,11 +54,18 @@ export function registerSecurity(game: GameServer, offlineLoss: (systemId: numbe
   });
   threatOf(game).creditSecurity = (q, charId, tier, now) => runtime.service.creditPirate(q, charId, tier, now);
   battlesOf(game).hooks.settleSecurity = async (q, battle, now) => {
+    const tiersByPilot = new Map<number, number[]>();
     for (const kill of battle.saved.state.kills) {
       if (kill.bounty <= 0 || kill.byOwner == null || kill.byOwner <= 0) continue;
       const squad = battle.saved.state.sides[kill.side].squads.find((entry) => entry.id === kill.squadId);
       const npc = game.pack.npcs[kill.wreck?.npcKey ?? squad?.npcKey ?? ''];
-      if (npc) await runtime.service.creditPirate(q, kill.byOwner, npc.minTier ?? 1, now);
+      if (!npc) continue;
+      const tiers = tiersByPilot.get(kill.byOwner) ?? [];
+      tiers.push(npc.minTier ?? 1);
+      tiersByPilot.set(kill.byOwner, tiers);
+    }
+    for (const [charId, tiers] of [...tiersByPilot].sort(([a], [b]) => a - b)) {
+      await runtime.service.creditPirates(q, charId, tiers, now);
     }
   };
   return runtime;

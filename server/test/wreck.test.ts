@@ -11,7 +11,7 @@ import { GameServer } from '../src/game';
 import { destroyShip } from '../src/space/combat';
 import type { WreckEntity } from '../src/space/entity';
 import { wreckOf } from '../src/wreck/index';
-import type { WreckRow } from '../src/wreck/repo';
+import { wreckItems, type WreckRow } from '../src/wreck/repo';
 import { makePlayer, map, TestClient, tickN, tickUntil } from './gameHelpers';
 import { pack, seededRng } from './helpers';
 
@@ -145,5 +145,32 @@ describe('M7b 残骸与打捞', () => {
     const wrecks = await db.query<WreckRow>('select * from wreck where origin like $1', [`battle:${id}:%`]);
     expect(wrecks).toHaveLength(state.kills.length);
     expect(wrecks.find((r) => r.ship_type_key === loser.typeKey)).toMatchObject({ system_id: systemId, owner: { type: 'character', id: owner } });
+  });
+
+  it('batched wreck drops preserve blueprint copies and their ledger on retry', async () => {
+    const { sys, ship } = game.universe.locate(attacker.shipId)!;
+    const service = wreckOf(game).service;
+    const origin = { systemId: sys.layout.systemId, position: ship.pos, shipTypeKey: 'shihuang', owner: null, at: clock };
+    const blueprint = 'standard_ammo_box_bpo';
+    const drops = [
+      { ...origin, origin: 'test:batch:1', loot: [
+        { typeKey: 'grey_iron', quantity: 3 }, { typeKey: blueprint, quantity: 2, runs: 4 }, { typeKey: blueprint, quantity: 1, runs: 7 },
+      ] },
+      { ...origin, origin: 'test:batch:2', loot: [{ typeKey: blueprint, quantity: 1, runs: 9 }] },
+    ];
+    const wrecks = await db.tx((q) => service.createWrecks(q, drops));
+    expect(wrecks.map((w) => w.origin)).toEqual(drops.map((d) => d.origin));
+    expect(await db.tx((q) => service.createWrecks(q, drops))).toEqual([]);
+    const loot = await Promise.all(wrecks.map((w) => wreckItems(db, w.id)));
+    expect(loot.map((items) => items.map((item) => [item.type_key, item.quantity, item.runs_left]))).toEqual([
+      [['grey_iron', 3, null], [blueprint, 1, 4], [blueprint, 1, 4], [blueprint, 1, 7]],
+      [[blueprint, 1, 9]],
+    ]);
+    const ledger = await db.query(
+      `select item_id, type_key, delta, owner_id, to_loc, ref_id, at from item_ledger
+       where code = 'NPC_LOOT' and ref_type = 'wreck' and ref_id = any($1::bigint[]) order by item_id`, [wrecks.map((w) => w.id)],
+    );
+    expect(ledger).toEqual(loot.flat().map((item) => ({ item_id: item.id, type_key: item.type_key, delta: item.quantity,
+      owner_id: 0, to_loc: `wreck:${item.location_id}`, ref_id: item.location_id, at: clock })));
   });
 });

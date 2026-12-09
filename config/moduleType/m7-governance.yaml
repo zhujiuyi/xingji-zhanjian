@@ -3,7 +3,10 @@
 # 铁冠派：最佳射程 +5%
 - key: political_tieguan
   family: turret
-  grade: std
+  grade: faction
+  upgradeOf: rapid_gun_s
+  faction: xuanqiong
+  sect: 铁冠派
   size: S
   slotType: weapon
   basePrice: 5000
@@ -23,7 +26,10 @@
 # 守成派：护盾回充量 +5%
 - key: political_shoucheng
   family: shieldBooster
-  grade: std
+  grade: faction
+  upgradeOf: shield_booster_s
+  faction: xuanqiong
+  sect: 守成派
   size: S
   slotType: active
   basePrice: 5000
@@ -38,7 +44,10 @@
 # 溯源派：速度加成 +5%
 - key: political_suyuan
   family: afterburner
-  grade: std
+  grade: faction
+  upgradeOf: afterburner_s
+  faction: xuanqiong
+  sect: 溯源派
   size: S
   slotType: active
   basePrice: 5000
@@ -53,7 +62,10 @@
 # 圣辉学派：最佳射程 +5%
 - key: political_shenghui
   family: turret
-  grade: std
+  grade: faction
+  upgradeOf: rapid_gun_s
+  faction: yaoguang
+  sect: 圣辉学派
   size: S
   slotType: weapon
   basePrice: 5000
@@ -73,7 +85,10 @@
 # 共和派：速度加成 +5%
 - key: political_gonghe
   family: afterburner
-  grade: std
+  grade: faction
+  upgradeOf: afterburner_s
+  faction: yaoguang
+  sect: 共和派
   size: S
   slotType: active
   basePrice: 5000
@@ -88,7 +103,10 @@
 # 世家派：护盾回充量 +5%
 - key: political_shijia
   family: shieldBooster
-  grade: std
+  grade: faction
+  upgradeOf: shield_booster_s
+  faction: yaoguang
+  sect: 世家派
   size: S
   slotType: active
   basePrice: 5000
@@ -103,7 +121,10 @@
 # 瑟娜赫母巢：护盾回充量 +5%
 - key: political_sernah
   family: shieldBooster
-  grade: std
+  grade: faction
+  upgradeOf: shield_booster_s
+  faction: oseria
+  sect: 瑟娜赫母巢
   size: S
   slotType: active
   basePrice: 5000
@@ -118,7 +139,10 @@
 # 欧鲁母巢：速度加成 +5%
 - key: political_oulu
   family: afterburner
-  grade: std
+  grade: faction
+  upgradeOf: afterburner_s
+  faction: oseria
+  sect: 欧鲁母巢
   size: S
   slotType: active
   basePrice: 5000
@@ -133,7 +157,10 @@
 # 卡莫斯母巢：最佳射程 +5%
 - key: political_kamos
   family: turret
-  grade: std
+  grade: faction
+  upgradeOf: rapid_gun_s
+  faction: oseria
+  sect: 卡莫斯母巢
   size: S
   slotType: weapon
   basePrice: 5000
@@ -153,7 +180,10 @@
 # 守护协议：护盾回充量 +5%
 - key: political_shouhu
   family: shieldBooster
-  grade: std
+  grade: faction
+  upgradeOf: shield_booster_s
+  faction: nomos
+  sect: 守护协议
   size: S
   slotType: active
   basePrice: 5000
@@ -168,7 +198,10 @@
 # 重织协议：最佳射程 +5%
 - key: political_chongzhi
   family: turret
-  grade: std
+  grade: faction
+  upgradeOf: rapid_gun_s
+  faction: nomos
+  sect: 重织协议
   size: S
   slotType: weapon
   basePrice: 5000
@@ -188,7 +221,10 @@
 # 追问协议：速度加成 +5%
 - key: political_zhuiwen
   family: afterburner
-  grade: std
+  grade: faction
+  upgradeOf: afterburner_s
+  faction: nomos
+  sect: 追问协议
   size: S
   slotType: active
   basePrice: 5000

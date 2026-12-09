@@ -96,17 +96,29 @@ export class SecurityService {
       [actor, now + this.config.markS * 1000]);
   }
 
-  async creditPirate(q: Queryable, charId: number, tier: number, now: number): Promise<void> {
+  creditPirate(q: Queryable, charId: number, tier: number, now: number): Promise<void> {
+    return this.creditPirates(q, charId, [tier], now);
+  }
+
+  /** 一次结算在同一把角色锁下计算全部击毁，逐次保留取整与每日上限。 */
+  async creditPirates(q: Queryable, charId: number, tiers: readonly number[], now: number): Promise<void> {
     const actor = await R.lockProfile(q, charId);
     if (!actor) return;
     const day = Math.floor(now / DAY_MS);
-    const credited = actor.pirate_day === day ? actor.pirate_credit : 0;
+    const previousCredit = actor.pirate_day === day ? actor.pirate_credit : 0;
+    let credited = previousCredit;
+    let status = actor.security_status;
     const reward = this.config.pirateReward;
-    const proposed = reward.min + (reward.max - reward.min) * (Math.max(1, Math.min(5, tier)) - 1) / 4;
-    const points = Math.max(0, Math.min(reward.dailyCap - credited, proposed));
-    if (points === 0) return;
-    await q.query('update character set security_status=$2 where id=$1', [charId, changeSecurityStatus(this.config, actor.security_status, points)]);
-    await q.query('update security_profile set pirate_day=$2,pirate_credit=$3 where character_id=$1', [charId, day, credited + points]);
+    for (const tier of tiers) {
+      const proposed = reward.min + (reward.max - reward.min) * (Math.max(1, Math.min(5, tier)) - 1) / 4;
+      const points = Math.max(0, Math.min(reward.dailyCap - credited, proposed));
+      if (points === 0) continue;
+      status = changeSecurityStatus(this.config, status, points);
+      credited += points;
+    }
+    if (credited === previousCredit) return;
+    await q.query('update character set security_status=$2 where id=$1', [charId, status]);
+    await q.query('update security_profile set pirate_day=$2,pirate_credit=$3 where character_id=$1', [charId, day, credited]);
   }
 
   async recover(q: Queryable, charId: number, now: number): Promise<void> {

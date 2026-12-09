@@ -1,6 +1,7 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { capital } from '@xj/shared/capital/travel';
 import { FACTIONS } from '@xj/shared/config/types';
 import { buildConfigPack } from './configBuilder';
 import { apportion } from './config/npcWorld';
@@ -19,8 +20,14 @@ describe('M6 NPC 军队、战略 AI 与经济大类配置（任务 3）', () => 
         expect(s).toBeDefined();
         expect(s.faction === undefined || s.faction === f).toBe(true);
       }
-      // 路线比例：玄穹巡逻中队 6 护卫 → 铁壁 4、营垒 1～2、通用 0～1
-      expect(pack.npcArmy.formations[f].main.some((x) => ['carrier', 'dreadnought', 'supercarrier', 'titan'].includes(pack.ships[x.typeKey].class))).toBe(false);
+      for (const group of ['main', 'guard'] as const) {
+        const flagships = pack.npcArmy.formations[f][group]
+          .filter((ship) => capital(pack.ships[ship.typeKey]))
+          .map(({ typeKey, count }) => ({ class: pack.ships[typeKey].class, count }));
+        expect(flagships).toHaveLength(2);
+        expect(flagships).toContainEqual({ class: 'carrier', count: 1 });
+        expect(flagships).toContainEqual({ class: 'dreadnought', count: 1 });
+      }
     }
     expect(pack.npcArmy.crewGrade.guard).toBe('elite');
     expect(pack.npcArmy.garrisonRatio).toEqual({ capital: 0.8, core: 0.5, border: 0.5, fief: 0.3 });

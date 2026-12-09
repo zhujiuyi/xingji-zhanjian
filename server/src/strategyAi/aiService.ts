@@ -8,7 +8,7 @@ import { systemGraph } from '@xj/shared/world/starMap';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
 import { governanceOf } from '../governance/index';
-import { fleetsOf, insertSquadron, squadronsOf } from '../military/fleetRepo';
+import { fleetById, fleetsOf, insertSquadron, squadronsOf } from '../military/fleetRepo';
 import { encodeFleetOwner } from '@xj/shared/military/types';
 import { loyalCharIds } from '../nation/nationServiceRepo';
 import { insertNpcFleet, garrisonsOf } from '../npcArmy/armyRepo';
@@ -283,18 +283,30 @@ export class StrategyAiService {
 
   // ———————————————— 兵力分配 ————————————————
 
-  /** 可调动的机动舰队（停靠或驻守中）：排除近卫、据点守军、讨伐舰队和商船队，按到目标的跳数排序。 */
+  /** 按到目标的跳数选可达的机动舰队，留下近卫、据点守军、讨伐舰队、商船队和先导舰。 */
   async allocate(q: Queryable, f: FactionKey, systemId: number, n: number, excluded: ReadonlySet<number> = new Set()): Promise<number[]> {
     const fleets = (await R.npcFleets(q, this.ownerIdOf(f))).filter((x) => (x.status === 'docked' || x.status === 'garrison')
       && x.ships > 0 && x.orders[0]?.kind !== 'siege' && !excluded.has(x.id) && !/近卫|据点|讨伐/.test(x.name));
-    const merchants = await strategicOf(this.game).hooks.convoyFactions?.(q, fleets.map((x) => x.id));
-    const scouts = await strategicOf(this.game).hooks.capital?.scoutsOf(q, fleets.map(x => x.id));
+    const { capital, convoyFactions } = strategicOf(this.game).hooks;
+    const fleetIds = fleets.map(x => x.id);
+    const merchants = await convoyFactions?.(q, fleetIds);
+    const scouts = await capital?.scoutsOf(q, fleetIds);
     const d = strategicDistances(this.map, systemId);
-    return fleets
+    const candidates = fleets
       .filter((x) => d.has(x.system_id) && !merchants?.has(x.id) && !scouts?.has(x.id))
-      .sort((a, b) => (d.get(a.system_id) ?? 1e9) - (d.get(b.system_id) ?? 1e9) || a.id - b.id)
-      .slice(0, n)
-      .map((x) => x.id);
+      .sort((a, b) => d.get(a.system_id)! - d.get(b.system_id)! || a.id - b.id);
+    const selected: number[] = [];
+    const order = { kind: 'move', systemId } as const;
+    const now = this.game.now();
+    for (const candidate of candidates) {
+      if (selected.length >= n) break;
+      if (capital && candidate.system_id !== systemId) {
+        const fleet = await fleetById(q, candidate.id);
+        if (!fleet || (await capital.route(q, fleet, fleet.system_id, systemId, order, now)).kind === 'blocked') continue;
+      }
+      selected.push(candidate.id);
+    }
+    return selected;
   }
 
   // ———————————————— 一轮 ————————————————

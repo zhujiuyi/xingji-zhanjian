@@ -1,5 +1,5 @@
 import type { LocationRef } from '@xj/shared/asset/types';
-import type { ConfigPack } from '@xj/shared/config/types';
+import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
 import {
   emptySlots,
   SLOT_KINDS,
@@ -40,6 +40,7 @@ export class FittingService {
 
   /** 查角色技能等级（M4 任务 8：技能模块登记时填入；没填时不校验技能需求） */
   skillLevelOf: ((q: Queryable, charId: number, skill: string) => Promise<number>) | null = null;
+  loyaltyOf: (q: Queryable, charId: number) => Promise<FactionKey | null> = async () => null;
   canUseTechnology: (q: Queryable, charId: number, polity: string) => Promise<boolean> = async () => false;
 
   /** 技能需求校验（舰船驾驶要求、装备要求），不满足时 SKILL_REQUIRED {skill, level, have}。 */
@@ -103,6 +104,9 @@ export class FittingService {
     const it = await this.assets.lockOwnItem(q, charId, here, itemId);
     const mod = this.pack.modules[it.type_key];
     if (!mod) bail('INVALID_INPUT', { reason: 'notModule' });
+    if (mod.grade === 'faction' && mod.faction && (await this.loyaltyOf(q, charId)) !== mod.faction) {
+      bail('NO_PERMISSION', { reason: 'factionEquipment', faction: mod.faction });
+    }
     if ((it.replica_of && (it.replica_of !== ship.replica_of || !(await this.canUseTechnology(q, charId, it.replica_of))))
       || (!it.replica_of && (it.type_key.startsWith('replica_') || (ship.replica_of && mod!.route)))) {
       bail('NO_PERMISSION', { reason: 'replicaEquipment' });

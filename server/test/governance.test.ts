@@ -204,9 +204,36 @@ describe('M7c 势力议会和派系', () => {
     await reward('module', 6);
     await reward('title', 9);
     const voucher = pack.strategyAi.governance.groups[faction].find((g) => g.key === group)!.paintVoucher;
+    const moduleKey = `political_${group}`;
     const items = await db.query<{ id: number; type_key: string }>(`select id,type_key from item where owner_id=$1 and owner_type='character'
-      and location_type='hangar' and type_key=any($2::text[]) order by type_key`, [characterId, [voucher, `political_${group}`]]);
-    expect(items.map(({ type_key }) => type_key).sort()).toEqual([voucher, `political_${group}`].sort());
+      and location_type='hangar' and type_key=any($2::text[]) order by type_key`, [characterId, [voucher, moduleKey]]);
+    expect(items.map(({ type_key }) => type_key).sort()).toEqual([voucher, moduleKey].sort());
+
+    const fitting = game.fitting;
+    const variant = pack.modules[moduleKey];
+    const kind = variant.slotType === 'weapon' ? 'weapon' : 'active';
+    const [ship] = await db.query<{ id: number }>('select id from ship where pilot_character_id=$1', [characterId]);
+    const slots = (await fitting.slotsOf(ship.id))[kind];
+    const baseIndex = slots.indexOf(variant.upgradeOf!);
+    const slot = { kind, index: baseIndex >= 0 ? baseIndex : slots.indexOf(null) } as const;
+    if (baseIndex >= 0) expect(await fitting.unfit(characterId, ship.id, slot)).toBeNull();
+    const moduleId = items.find((item) => item.type_key === moduleKey)!.id;
+    expect(await fitting.fit(characterId, ship.id, moduleId, slot)).toBeNull();
+    expect((await fitting.slotsOf(ship.id))[kind][slot.index]).toBe(moduleKey);
+
+    const foreign = await makePlayer(game, '外势力装配员', 'yaoguang', { skills: 'starter' });
+    const foreignId = foreign.characterId;
+    const [foreignShip] = await db.query<{ id: number; station_id: number }>('select id,station_id from ship where pilot_character_id=$1', [foreignId]);
+    await game.assets.grant(foreignId, moduleKey, 1, foreignShip.station_id, 'GM');
+    const foreignSlots = await fitting.slotsOf(foreignShip.id);
+    const saved = await fitting.save(foreignId, '外势力装配', 'qicheng', {
+      ...foreignSlots,
+      [kind]: foreignSlots[kind].map((key, index) => index === slot.index ? moduleKey : key),
+    });
+    if ('code' in saved) throw new Error(JSON.stringify(saved));
+    expect(await fitting.apply(foreignId, foreignShip.id, saved.id)).toMatchObject({ code: 'NO_PERMISSION', params: { reason: 'factionEquipment', faction } });
+    expect(await fitting.slotsOf(foreignShip.id)).toEqual(foreignSlots);
+
     const owned = await governance().titles(db, characterId);
     expect(owned).toHaveLength(1);
     const cost = Object.values(pack.strategyAi.governance.rewards).reduce((sum, r) => sum + r.contribution, 0);

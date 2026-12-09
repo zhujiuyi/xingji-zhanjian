@@ -62,15 +62,18 @@ export function wreckPosition(row: Pick<WreckRow, 'pos_x' | 'pos_y' | 'pos_z'>):
   return { x: row.pos_x, y: row.pos_y, z: row.pos_z };
 }
 
-export async function insertWreck(q: Queryable, row: NewWreck): Promise<WreckRow | null> {
-  const [result] = await q.query<WreckRow>(
+export async function insertWrecks(q: Queryable, rows: readonly NewWreck[]): Promise<WreckRow[]> {
+  if (!rows.length) return [];
+  return q.query<WreckRow>(
     `insert into wreck (origin, system_id, ship_type_key, hull, owner, pos_x, pos_y, pos_z, created_at, reserved_until, expires_at, threat_kill_id)
-     values ($1, $2, $3, $4::jsonb, $5::jsonb, $6, $7, $8, $9, $10, $11, $12)
+     select origin, "systemId", "shipTypeKey", hull, owner, (position->>'x')::float8, (position->>'y')::float8, (position->>'z')::float8,
+       at, "reservedUntil", "expiresAt", "threatKillId"
+     from jsonb_to_recordset($1::jsonb) as w(origin text, "systemId" bigint, "shipTypeKey" text, hull jsonb, owner jsonb, position jsonb,
+       at bigint, "reservedUntil" bigint, "expiresAt" bigint, "threatKillId" bigint, ordinal int)
+     order by ordinal
      on conflict do nothing returning *`,
-    [row.origin, row.systemId, row.shipTypeKey, JSON.stringify(row.hull), row.owner ? JSON.stringify(row.owner) : null,
-      row.position.x, row.position.y, row.position.z, row.at, row.reservedUntil, row.expiresAt, row.threatKillId ?? null],
+    [JSON.stringify(rows.map((row, ordinal) => ({ ...row, ordinal })))],
   );
-  return result ?? null;
 }
 
 export async function wreckById(q: Queryable, id: number, now: number, lock = false): Promise<WreckRow | null> {
@@ -125,26 +128,37 @@ export async function moveWreckItem(q: Queryable, item: ItemRow, wreckId: number
   await ledger(q, { ...entry, ownerId: 0, delta: item.quantity });
 }
 
-/** NPC 掉落物同批放入残骸；蓝图拷贝按份保存次数。 */
-export async function spawnWreckItems(
-  q: Queryable,
-  wreckId: number,
-  stack: { typeKey: string; quantity: number; packaged: boolean; runs?: number },
-  at: number,
-): Promise<void> {
-  const addCount = stack.runs == null ? 1 : stack.quantity;
-  const quantity = stack.runs == null ? stack.quantity : 1;
-  const items = await q.query<{ id: number }>(
-    `insert into item (type_key, quantity, owner_type, owner_id, location_type, location_id, packaged, bound, created_at, updated_at)
-     select $1, $2, 'npc', 0, 'wreck', $3, $4, false, $5, $5 from generate_series(1, $6::int) returning id`,
-    [stack.typeKey, quantity, wreckId, stack.packaged, at, addCount],
+export interface NewWreckStack {
+  wreckId: number;
+  typeKey: string;
+  quantity: number;
+  packaged: boolean;
+  runs?: number;
+  at: number;
+}
+
+/** 预分配物品编号，让同批新增物品、蓝图拷贝和流水按编号对应。 */
+export async function spawnWreckItems(q: Queryable, stacks: readonly NewWreckStack[]): Promise<void> {
+  if (!stacks.length) return;
+  await q.query(
+    `with pieces as materialized (
+       select nextval(pg_get_serial_sequence('item', 'id')) as id, "wreckId" as wreck_id, "typeKey" as type_key,
+         case when runs is null then quantity else 1 end as quantity, packaged, runs, at
+       from jsonb_to_recordset($1::jsonb) as s("wreckId" bigint, "typeKey" text, quantity bigint, packaged boolean, runs int, at bigint, ordinal int)
+       cross join lateral generate_series(1, case when runs is null then 1 else quantity end) as copy(n)
+       order by ordinal, copy.n
+     ), created as (
+       insert into item (id, type_key, quantity, owner_type, owner_id, location_type, location_id, packaged, bound, created_at, updated_at)
+       select id, type_key, quantity, 'npc', 0, 'wreck', wreck_id, packaged, false, at, at from pieces returning id
+     ), copies as (
+       insert into blueprint (item_id, is_original, runs_left)
+       select id, false, runs from pieces join created using (id) where runs is not null
+     )
+     insert into item_ledger (item_id, type_key, delta, owner_id, to_loc, code, ref_type, ref_id, at)
+     select id, type_key, quantity, 0, 'wreck:' || wreck_id, 'NPC_LOOT', 'wreck', wreck_id, at
+     from pieces join created using (id) order by id`,
+    [JSON.stringify(stacks.map((stack, ordinal) => ({ ...stack, ordinal })))],
   );
-  for (const { id } of items) {
-    if (stack.runs != null) {
-      await q.query(`insert into blueprint (item_id, is_original, runs_left) values ($1, false, $2)`, [id, stack.runs]);
-    }
-    await ledger(q, { itemId: id, typeKey: stack.typeKey, delta: quantity, ownerId: 0, to: locKey('wreck', wreckId), code: 'NPC_LOOT', refType: 'wreck', refId: wreckId, at });
-  }
 }
 
 export function wreckThreatDrops(q: Queryable, killId: number | null): Promise<ThreatWreckDrop[]> {

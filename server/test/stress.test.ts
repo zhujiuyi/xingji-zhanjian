@@ -169,11 +169,12 @@ describe('M3 压测', () => {
   }, 120_000);
 
   it('strategic layer with npc fleets under budget', async () => {
+    const { capital, systemDistance } = await import('@xj/shared/capital/travel');
     const { openDb } = await import('../src/db/db');
     const { GameServer } = await import('../src/game');
     const { strategicOf } = await import('../src/strategic/index');
-    const { insertFleet, insertSquadron } = await import('../src/military/fleetRepo');
-    const { strategicDistances, wanxiangSystems, STRATEGIC_TICK_MS } = await import('@xj/shared/formulas/strategic');
+    const { insertFleet, insertSquadron, squadronsOf, updateFleet } = await import('../src/military/fleetRepo');
+    const { HOP_BASE_MS, strategicDistances, wanxiangSystems, STRATEGIC_TICK_MS } = await import('@xj/shared/formulas/strategic');
     const { seededRng } = await import('./helpers');
     let clock = Date.UTC(2026, 11, 16, 12, 0, 0);
     const db = await openDb({ kind: 'pglite', dataDir: null });
@@ -182,31 +183,54 @@ describe('M3 压测', () => {
     try {
       const wx = wanxiangSystems(map);
       const systems = Object.values(map.systems).filter((s) => !wx.has(s.id)).map((s) => s.id);
-      const fleets: { owner: number; id: number }[] = [];
+      const fleets: { owner: number; id: number; systemId: number }[] = [];
       for (let o = 0; o < 20; o++) {
         const { characterId } = await makePlayer(game, `行军压测${o}`);
         for (let k = 0; k < 10; k++) {
           const sys = systems[(o * 10 + k) * 7 % systems.length];
           const f = await insertFleet(db, { ownerId: characterId, name: `压测${k}`, systemId: sys, stationId: null, at: clock, rentPaidUntil: clock + 86_400_000 });
           await insertSquadron(db, { fleetId: f.id, typeKey: k % 3 === 0 ? 'long_ji' : 'shuttle_spear', count: 5, at: clock });
-          fleets.push({ owner: characterId, id: f.id });
+          fleets.push({ owner: characterId, id: f.id, systemId: sys });
         }
       }
       const S = strategicOf(game);
-      // M6 任务 16：四个 NPC 势力的机动、近卫、据点守军舰队也一起行军
-      const npc = await db.query<{ id: number; owner_id: number }>(`select id, owner_id from fleet where owner_type = 'npcFaction' order by id`);
+      const npc = await db.query<{ id: number; owner_id: number; system_id: number }>(`select id, owner_id, system_id from fleet where owner_type = 'npcFaction' order by id`);
       expect(npc.length).toBeGreaterThanOrEqual(36);
-      for (const f of npc) fleets.push({ owner: Number(f.owner_id), id: Number(f.id) });
+      for (const f of npc) fleets.push({ owner: Number(f.owner_id), id: Number(f.id), systemId: Number(f.system_id) });
+      const capitalFleets = new Set((await squadronsOf(db, npc.map(f => Number(f.id))))
+        .filter(s => capital(pack.ships[s.type_key])).map(s => s.fleet_id));
+      expect(capitalFleets.size).toBeGreaterThanOrEqual(12);
+      const targets = new Map<number, number>();
+      const startAt = clock;
+      const stagger = (id: number) => (id % (HOP_BASE_MS / STRATEGIC_TICK_MS)) * STRATEGIC_TICK_MS;
+      fleets.sort((a, b) => stagger(a.id) - stagger(b.id));
       for (const f of fleets) {
-        const [row] = await db.query<{ system_id: number }>(`select system_id from fleet where id = $1`, [f.id]);
-        const d = strategicDistances(map, Number(row.system_id));
-        const target = [...d.entries()].find(([, h]) => h >= 4 && h <= 6)?.[0];
-        if (target != null) ok(await S.setOrders(f.owner, { fleetIds: [f.id], order: { kind: 'move', systemId: target } }));
+        clock = startAt + stagger(f.id);
+        const distances = strategicDistances(map, f.systemId);
+        let target = [...distances].find(([, h]) => h >= 4 && h <= 6)?.[0];
+        if (capitalFleets.has(f.id)) {
+          // 核心区母港未必有可达的合规信标。旗舰和随行舰从己方低安集结点开始分路行军。
+          const routes = Object.values(map.systems)
+            .filter(s => s.faction === map.systems[f.systemId].faction && s.band === 'low')
+            .flatMap(s => [...strategicDistances(map, s.id)]
+              .filter(([id, hops]) => hops >= 4 && hops <= 6 && map.systems[id].band !== 'high' && systemDistance(map, s.id, id) <= 5)
+              .map(([id]) => ({ from: s.id, to: id })));
+          expect(routes.length).toBeGreaterThan(0);
+          const { from, to } = routes[f.id % routes.length];
+          await updateFleet(db, f.id, { status: 'garrison', station_id: null, system_id: from }, clock);
+          const { march } = ok(await S.preview(f.owner, f.id, { kind: 'move', systemId: to }));
+          expect(march?.capitals).toHaveLength(1);
+          expect(march?.gates.length).toBeGreaterThanOrEqual(4);
+          target = to;
+        }
+        expect(target).toBeDefined();
+        ok(await S.setOrders(f.owner, { fleetIds: [f.id], order: { kind: 'move', systemId: target! } }));
+        targets.set(f.id, target!);
       }
-      // 出发时间错开：每支舰队的第一跳到达时间不同（真实情况下下令有先后）
-      await db.query(`update fleet set next_arrive_at = next_arrive_at + (id % 9) * 10000 where status = 'marching'`);
+      const [{ n: scouts }] = await db.query<{ n: number }>(`select count(*)::int as n from fleet_scout_beacon`);
+      expect(scouts).toBeGreaterThanOrEqual(capitalFleets.size);
       const marching = async () => Number((await db.query<{ n: number }>(`select count(*)::int as n from fleet where status = 'marching'`))[0].n);
-      expect(await marching()).toBeGreaterThanOrEqual(220);
+      expect(await marching()).toBe(fleets.length + scouts);
       let worst = 0;
       let hops = 0;
       for (let i = 0; i < 200 && (await marching()) > 0; i++) {
@@ -216,8 +240,11 @@ describe('M3 压测', () => {
         await S.pushUpdates();
         worst = Math.max(worst, performance.now() - t0);
       }
-      console.log(`战略层压测（含 NPC 舰队 ${npc.length} 支）：${fleets.length} 支舰队，共到达 ${hops} 跳，推进一轮最长 ${worst.toFixed(1)} ms`);
+      console.log(`战略层压测：${fleets.length} 支舰队（含 ${npc.length} 支 NPC、${capitalFleets.size} 支旗舰混编），另 ${scouts} 支先导舰，共到达 ${hops} 跳，推进一轮最长 ${worst.toFixed(1)} ms`);
       expect(await marching()).toBe(0);
+      const arrivals = await db.query<{ id: number; system_id: number }>(`select id, system_id from fleet where id = any($1::bigint[])`, [fleets.map(f => f.id)]);
+      expect(arrivals).toHaveLength(fleets.length);
+      expect(arrivals.every(f => targets.get(Number(f.id)) === Number(f.system_id))).toBe(true);
       expect(worst).toBeLessThan(STRATEGIC_BUDGET_MS);
     } finally {
       await game.shutdown();
@@ -629,6 +656,7 @@ describe('M5 压测', () => {
       // 势力核心有建国专属条件（M6 任务 5：军团长男爵、每个军团 1 座、无主或本军团封地星球），不参与通用建筑压测
       const kinds = Object.values(pack.structureTypes).filter((t) => !t.later && pack.items[t.kitItem] && t.key !== pack.nation.coreStructureType);
       const ids: number[] = [];
+      const bridgeSystems = new Set<number>();
       for (const p of planets) {
         if (ids.length >= 200) break;
         await db.query(
@@ -639,6 +667,7 @@ describe('M5 压测', () => {
         );
         await db.query(`update ship set system_id = $2 where id = $1`, [shipId, p.systemId]);
         await S.reloadRelations();
+        const controlsSystem = p.id === map.systems[p.systemId].capitalPlanetId;
         const slots: [number | null, number][] = [
           ...Array.from({ length: K.slotsPerPlanet }, (_, s) => [null, s] as [null, number]),
           ...p.moons.map((_, m) => [m, 0] as [number, number]),
@@ -646,13 +675,16 @@ describe('M5 压测', () => {
         for (const [moon, slot] of slots) {
           if (ids.length >= 200) break;
           const placement = moon == null ? 'planet' : 'moon';
-          const fit = kinds.filter((t) => t.placements.includes(placement));
+          const fit = kinds.filter((t) => t.placements.includes(placement)
+            && (t.key !== 'beaconTower' || controlsSystem)
+            && (t.key !== 'jumpBridge' || (controlsSystem && !bridgeSystems.has(p.systemId))));
           const t = fit[ids.length % fit.length];
           const pos = S.slotPos(p.id, moon, slot);
           await db.query(`update ship set pos_x = $2, pos_y = $3, pos_z = $4 where id = $1`, [shipId, pos.x + 3_000, pos.y, pos.z]);
           const kit = await db.tx((q) => createItem(q, { typeKey: t.kitItem, quantity: 1, ownerId: charId, locationType: 'cargo', locationId: shipId }, 'GM'));
           const r = ok(await S.deploy(charId, { itemId: Number(kit.id), planetId: p.id, moonIndex: moon, slot }));
           const id = r.structure!.id;
+          if (t.key === 'jumpBridge') bridgeSystems.add(p.systemId);
           const rod = await db.tx((q) => createItem(q, { typeKey: K.fuelItem, quantity: 500, ownerId: charId, locationType: 'cargo', locationId: shipId }, 'GM'));
           ok(await S.fuel(charId, { structureId: id, itemId: Number(rod.id), quantity: 500 }));
           await S.finishTimers(id);

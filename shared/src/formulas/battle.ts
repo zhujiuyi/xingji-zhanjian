@@ -229,6 +229,9 @@ function tacticalPower(side: BSide): { total: number; ewar: number; detection: b
 function roundDamagePerSecond(q: BSquad, target: BSquad, round: number): number {
   const tactics = q.tactics;
   const count = combatants(q);
+  // 实时舰载单位和部署炮台只攻击舰船，部署件也以舰船实体参战。
+  const staticStructure = target.col === 'structure' && !target.deployment;
+  if (q.deployment && staticStructure) return 0;
   if (q.deployment && target.tactics) {
     const gun = q.deployment;
     // 部署炮台固定不动，目标机动时的角速度按标准横移速度折算（5.4、7.4）。
@@ -243,9 +246,9 @@ function roundDamagePerSecond(q: BSquad, target: BSquad, round: number): number 
   const repositionS = tactics && opponent ? Math.abs(tactics.approachRange - opponent.approachRange)
     / Math.max(1, tactics.maxSpeed + opponent.maxSpeed) / 2 : 0;
   const window = ROUND_S / (ROUND_S + repositionS);
-  const direct = count * q.dps * hitCoef(q.family, target.col) * window;
-  if (!tactics) return direct;
-  return direct * (tactics.anchor && round > 1 ? 1.15 : 1)
+  const direct = count * q.dps * hitCoef(q.family, target.col) * window * (tactics?.anchor && round > 1 ? 1.15 : 1);
+  if (!tactics || staticStructure) return direct;
+  return direct
     + (q.hatched ?? 0) * tactics.hatchDps * hitCoef('subcraft', target.col)
     + count * (tactics.fighterDps * hitCoef('fighter', target.col) + tactics.uavDps * hitCoef('missileS', target.col));
 }

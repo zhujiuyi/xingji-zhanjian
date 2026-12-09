@@ -315,35 +315,45 @@ export class GameServer {
   // —— 连接与上线 ——
 
   private async onConnect(accountId: number, ws: WebSocket): Promise<void> {
-    const c = await this.characters.byAccount(accountId);
-    if (!await this.auth.accountIsActive(accountId)) {
-      ws.close(4003, 'account inactive');
-      return;
-    }
-    if (ws.readyState !== ws.OPEN) return;
-    if (!c) {
-      ws.close(4002, 'no character');
-      return;
-    }
-    // 同一角色第二处登录：旧连接收到通知后关闭（《系统流程补遗》1.1）
-    const old = this.sessions.get(c.id);
-    if (old) {
-      old.send(MsgType.Notify, { level: 'urgent', text: '账号在别处登录，本页面已断开' });
-      old.closed = true;
-      old.ws.close(4000, 'replaced');
-    }
-    const session = new PlayerSession(c.id, c.name, ws, this.opts.latencyMs ?? 0);
-    this.sessions.set(c.id, session);
-    ws.on('message', (data: Buffer) => {
-      if (!this.stopped && !session.closed) void this.track(this.onMessage(session, data));
-    });
-    ws.on('close', () => {
-      session.closed = true;
-      if (this.sessions.get(c.id) === session) {
-        this.sessions.delete(c.id);
-        if (!this.stopped) void this.track(this.onDisconnect(session));
+    // 浏览器在升级后立即发送 Hello，等角色和账号校验完成再读取帧。
+    ws.pause();
+    try {
+      const c = await this.characters.byAccount(accountId);
+      if (!await this.auth.accountIsActive(accountId)) {
+        ws.close(4003, 'account inactive');
+        return;
       }
-    });
+      if (ws.readyState !== ws.OPEN) return;
+      if (this.stopped) return ws.close(1001, 'shutdown');
+      if (!c) {
+        ws.close(4002, 'no character');
+        return;
+      }
+      // 同一角色第二处登录：旧连接收到通知后关闭（《系统流程补遗》1.1）
+      const old = this.sessions.get(c.id);
+      if (old) {
+        old.send(MsgType.Notify, { level: 'urgent', text: '账号在别处登录，本页面已断开' });
+        old.closed = true;
+        old.ws.close(4000, 'replaced');
+      }
+      const session = new PlayerSession(c.id, c.name, ws, this.opts.latencyMs ?? 0);
+      this.sessions.set(c.id, session);
+      ws.on('message', (data: Buffer) => {
+        if (!this.stopped && !session.closed) void this.track(this.onMessage(session, data));
+      });
+      ws.on('close', () => {
+        session.closed = true;
+        if (this.sessions.get(c.id) === session) {
+          this.sessions.delete(c.id);
+          if (!this.stopped) void this.track(this.onDisconnect(session));
+        }
+      });
+    } catch (error) {
+      ws.close(1011, 'session setup');
+      throw error;
+    } finally {
+      ws.resume();
+    }
   }
 
   private async onMessage(s: PlayerSession, data: Buffer): Promise<void> {

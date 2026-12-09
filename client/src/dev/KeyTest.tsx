@@ -1,22 +1,29 @@
 import { useEffect, useState } from 'react';
+import { EXTRA_ALT_WINDOWS, SIDE_MENU_WINDOWS } from '../state/store';
 
 /** 需要实测的组合键（《操作与界面设计》第 9 章用到的、可能被浏览器占用的）。 */
-const COMBOS = [
+const COMBOS = [...new Set([
   'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F10', 'F11', 'F12',
   'Shift+F1', 'Shift+F5', 'Tab', 'Shift+Tab', 'Alt+1', 'Alt+2', 'Alt+9',
   'Ctrl+1', 'Ctrl+W', 'Ctrl+T', 'Ctrl+N', 'Ctrl+R', 'Ctrl+S', 'Ctrl+F', 'Ctrl+D',
-  'Ctrl+Shift+U', 'Ctrl+Tab', 'Alt+Left', 'Alt+F4', 'Escape', 'Home', 'Backspace',
-];
+  'Ctrl+F5', 'Ctrl+Shift+U', 'Ctrl+Tab', 'Ctrl+Shift+Tab', 'Alt+D', 'Alt+E', 'Alt+F',
+  'Alt+Tab', 'Alt+Space', 'Alt+Left', 'Alt+F4', 'Super', 'Escape', 'Home', 'Backspace',
+  ...SIDE_MENU_WINDOWS.map(w => w.hotkey),
+  ...EXTRA_ALT_WINDOWS.map(w => w.hotkey),
+  'Alt+M', 'Alt+B',
+].filter((combo): combo is string => combo !== null))];
 
 function comboOf(e: KeyboardEvent): string {
   const parts: string[] = [];
   if (e.ctrlKey) parts.push('Ctrl');
   if (e.altKey) parts.push('Alt');
   if (e.shiftKey) parts.push('Shift');
+  if (e.metaKey || e.key === 'Meta' || e.key === 'OS') parts.push('Super');
   let k = e.key.length === 1 ? e.key.toUpperCase() : e.key;
   if (e.code.startsWith('Digit')) k = e.code.slice(5);
   if (k === 'ArrowLeft') k = 'Left';
-  if (!['Control', 'Alt', 'Shift'].includes(e.key)) parts.push(k);
+  if (k === ' ') k = 'Space';
+  if (!['Control', 'Alt', 'Shift', 'Meta', 'OS'].includes(e.key)) parts.push(k);
   return parts.join('+');
 }
 

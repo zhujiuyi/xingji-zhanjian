@@ -12,7 +12,7 @@ import { controlOf } from '../territory/control';
 import { rollThreatLoot } from '../threat/rewards';
 import { rollNpcFleetLoot, wreckHull, wreckOwnerOfFleet } from './loot';
 import { punitiveWaves } from './repo';
-import type { WreckCargo, WreckService } from './wreckService';
+import type { WreckCargo, WreckCreation, WreckService } from './wreckService';
 
 export async function settleBattleWrecks(service: WreckService, q: Queryable, battle: LiveBattle, at: number): Promise<void> {
   const state = battle.saved.state;
@@ -30,6 +30,7 @@ export async function settleBattleWrecks(service: WreckService, q: Queryable, ba
     return fittings.get(typeKey) ?? null;
   };
 
+  const wrecks: WreckCreation[] = [];
   for (const [i, kill] of state.kills.entries()) {
     if (kill.realtime || (didSwitch && !kill.wreck)) continue;
     const ship = pack.ships[kill.typeKey];
@@ -57,9 +58,10 @@ export async function settleBattleWrecks(service: WreckService, q: Queryable, ba
     } else {
       cargo = fitted.flatMap((m) => m.slotType !== 'rig' && rng() < service.config.intactDropChance ? [{ typeKey: m.key, quantity: 1 }] : []);
     }
-    await service.createWreck(q, {
-      origin: `battle:${battle.id}:${i}`, systemId: battle.systemId, position, shipTypeKey: kill.typeKey, owner, at, fitted, npcKey,
+    wrecks.push({
+      origin: `battle:${battle.id}:${i}`, systemId: battle.systemId, position, shipTypeKey: kill.typeKey, owner, at, fitted, npcKey, loot: cargo,
       ...(fleetId == null ? {} : { fleetId, squadronId: kill.squadId }),
-    }, cargo);
+    });
   }
+  await service.createWrecks(q, wrecks);
 }

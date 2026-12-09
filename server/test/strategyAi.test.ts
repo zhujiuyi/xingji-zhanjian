@@ -1,10 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { combatPower } from '@xj/shared/formulas/battle';
 import { hullCombatOf } from '@xj/shared/formulas/military';
 import { actionScore, memberBattlePower, nextPunitiveAt, personalityMult, punitiveScale } from '@xj/shared/formulas/strategyAi';
 import { openDb, type Db } from '../src/db/db';
 import { GameServer } from '../src/game';
+import { fleetsOf } from '../src/military/fleetRepo';
 import { npcArmyOf } from '../src/npcArmy/index';
+import { strategicOf } from '../src/strategic';
 import { stateOf, upsertSnapshot, logsOf } from '../src/strategyAi/aiRepo';
 import { strategyAiOf } from '../src/strategyAi/index';
 import { controlOf, territoryOf } from '../src/territory/index';
@@ -51,12 +53,32 @@ describe('M6 战略 AI（任务 18）', () => {
     expect(actionScore(cfg, xq, 'defend', 10, 5)).toBeCloseTo(10 * 5 * 1.3, 9);
   });
 
-  it('force allocation keeps capital garrison', async () => {
+  it('dispatches reachable reinforcements and keeps the capital guard and blocked flagship fleets', async () => {
     const cap = (await AI().capitalOf('xuanqiong'))!;
+    const owner = AI().ownerIdOf('xuanqiong');
+    const order = { kind: 'garrison', systemId: cap } as const;
+    const before = await fleetsOf(db, owner);
+    const main = before.filter(f => f.name.endsWith('主力舰队'));
+    expect(main).toHaveLength(pack.npcArmy.mobile.main);
+    for (const f of main) {
+      expect(await strategicOf(game).preview(owner, f.id, order)).toMatchObject({ code: 'INVALID_INPUT', params: { reason: 'jumpRouteUnavailable' } });
+    }
     const ids = await AI().allocate(db, 'xuanqiong', cap, 99);
-    expect(ids.length).toBe(pack.npcArmy.mobile.standard + pack.npcArmy.mobile.main);
-    const names = await db.query<{ name: string }>(`select name from fleet where id = any($1::bigint[])`, [ids]);
-    expect(names.some((n) => /近卫|据点/.test(n.name))).toBe(false);
+    expect(ids).toHaveLength(pack.npcArmy.mobile.standard);
+    const candidate = { action: 'defend', systemId: cap, urgency: 10, value: 5, score: 50 } as const;
+    const candidates = vi.spyOn(AI(), 'candidates').mockResolvedValueOnce([candidate]);
+    try {
+      expect(await AI().runRound('xuanqiong', clock)).toContainEqual(candidate);
+      const after = await fleetsOf(db, owner);
+      const dispatched = after.filter(f => f.orders[0]?.kind === order.kind && f.orders[0].systemId === cap);
+      expect(dispatched.map(f => f.id).sort()).toEqual(ids.slice(0, 2).sort());
+      expect(dispatched.some(f => f.status === 'marching')).toBe(true);
+      for (const f of before.filter(f => /主力|近卫|据点/.test(f.name))) {
+        expect(after.find(x => x.id === f.id)).toMatchObject({ status: f.status, system_id: f.system_id, orders: f.orders });
+      }
+    } finally {
+      candidates.mockRestore();
+    }
   });
 
   it('punitive scale from 7 day average and cadence 24h then 3 to 5 days', async () => {

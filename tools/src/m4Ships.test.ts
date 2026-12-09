@@ -112,10 +112,19 @@ describe('M4 任务 4 舰船与装备', () => {
       expect(m.rankRequired, m.key).toBeGreaterThanOrEqual(1);
       expect(pack.items[`${m.key}_bpo`].tradable).toBe(false);
     }
-    // 派系装备变体 12 件，只限本势力
+    // M4 的十二件势力商店变体与 M7 的派系商店奖励都标记原势力。
     const variants = Object.values(pack.modules).filter((m) => m.grade === 'faction');
-    expect(variants).toHaveLength(12);
+    const politicalRewards = Object.entries(pack.strategyAi.governance.groups).flatMap(([faction, groups]) =>
+      groups.map((group) => ({ key: `political_${group.key}`, faction, sect: group.name })),
+    );
+    expect(variants).toHaveLength(12 + politicalRewards.length);
     for (const v of variants) expect(pack.items[v.key].faction).toBe(v.faction);
+    for (const { key, faction, sect } of politicalRewards) {
+      const variant = pack.modules[key];
+      expect(variant, key).toMatchObject({ grade: 'faction', faction, sect });
+      expect(pack.modules[variant.upgradeOf!], key).toMatchObject({ grade: 'std', family: variant.family, size: variant.size });
+      expect(pack.items[key], key).toMatchObject({ faction, tradable: true });
+    }
   });
 
   it('skill requirements reference the skill table', () => {

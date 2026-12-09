@@ -5,6 +5,8 @@ import { openDb, type Db } from '../src/db/db';
 import { createFittedShip, pilotedShip, shipById, updateShip } from '../src/db/repos/shipRepo';
 import { addBalance } from '../src/db/repos/walletRepo';
 import { GameServer } from '../src/game';
+import { readProfile } from '../src/security/repo';
+import { SecurityService } from '../src/security/service';
 import { flagSuspect } from '../src/wreck/repo';
 import { makePlayer, map, TestClient, tickN, tickUntil } from './gameHelpers';
 import { pack, seededRng } from './helpers';
@@ -59,6 +61,22 @@ async function readyAttack(attacker: Awaited<ReturnType<typeof pilot>>, victim: 
 }
 
 describe('M7b 治安与执法', () => {
+  it('groups pirate kill credit without changing rounding or the daily cap', async () => {
+    const batched = await makePlayer(game, '治安批次');
+    const individual = await makePlayer(game, '治安逐次');
+    const service = new SecurityService({ ...pack.security, pirateReward: { min: 0.013, max: 0.043, dailyCap: 0.077 } });
+    const tiers = [1, 2, 5, 5, 5];
+    await db.tx(async (q) => {
+      await q.query('update character set security_status=-2.2 where id=any($1::bigint[])', [[batched.characterId, individual.characterId]]);
+      await service.creditPirates(q, batched.characterId, tiers, now);
+      for (const tier of tiers) await service.creditPirate(q, individual.characterId, tier, now);
+    });
+    const profile = await readProfile(db, batched.characterId);
+    expect(profile).toEqual(await readProfile(db, individual.characterId));
+    expect(profile?.security_status).toBe(-2.13);
+    expect(profile?.pirate_credit).toBeCloseTo(0.077);
+  });
+
   it('attacking in highsec flags criminal only after consent and enforcement arrives at five seconds', async () => {
     const attacker = await pilot('治安试航甲');
     const victim = await pilot('治安试航乙');

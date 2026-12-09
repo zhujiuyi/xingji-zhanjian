@@ -102,6 +102,7 @@ export function register(game: GameServer): void {
   mods.set(game, api);
   // 技能的爵位查询（路线技能要效忠该势力且爵位够）：只认当前效忠势力的爵位，冻结的旧势力爵位不算
   skillsOf(game).setRankLookup(async (q, c, faction) => ((await s.loyaltyOf(c, q)) === faction ? s.rankOf(c, q) : -1));
+  game.fitting.loyaltyOf = (q, charId) => s.loyaltyOf(charId, q);
 
   game.registerHandler(MsgType.FactionQuery, async (ss) => reply(await s.view(ss.characterId)), { readOnly: true });
   game.registerHandler(

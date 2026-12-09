@@ -39,6 +39,10 @@ export interface WreckCargo extends WreckProduct {
   packaged?: boolean;
 }
 
+export interface WreckCreation extends WreckOrigin {
+  loot: readonly WreckCargo[];
+}
+
 export interface SalvageCycle {
   shipId: number;
   slot: number;
@@ -57,32 +61,52 @@ export class WreckService {
 
   /** 残骸与来源结算处于同一事务，成功插入来源收据后才生成物品。 */
   async createWreck(q: Queryable, origin: WreckOrigin, loot: readonly WreckCargo[] = []): Promise<R.WreckRow | null> {
+    const [wreck] = await this.createWrecks(q, [{ ...origin, loot }]);
+    return wreck ?? null;
+  }
+
+  async createWrecks(q: Queryable, entries: readonly WreckCreation[]): Promise<R.WreckRow[]> {
+    const sources = new Map<string, WreckCreation>();
+    for (const source of entries) if (!sources.has(source.origin)) sources.set(source.origin, source);
+    const wrecks = await R.insertWrecks(q, [...sources.values()].map((source) => this.wreckRow(source)));
+    const inserted = new Map(wrecks.map((wreck) => [wreck.origin, wreck]));
+    const cargo: R.NewWreckStack[] = [];
+    for (const source of sources.values()) {
+      const wreck = inserted.get(source.origin);
+      if (!wreck) continue;
+      const fleetCargo = source.fleetId == null ? [] : (await this.fleetCargoFor?.(q, source)) ?? [];
+      for (const stack of [...source.loot, ...fleetCargo]) cargo.push(this.cargoStack(wreck.id, stack, source.at));
+    }
+    await R.spawnWreckItems(q, cargo);
+    return wrecks;
+  }
+
+  private wreckRow(origin: WreckOrigin): R.NewWreck {
     const { pack } = this.game;
     const ship = pack.ships[origin.shipTypeKey];
     if (!ship) throw new Error(`未知残骸舰型 ${origin.shipTypeKey}`);
     const npc = origin.npcKey ? pack.npcs[origin.npcKey] : undefined;
-    const wreck = await R.insertWreck(q, {
-      ...origin,
+    return {
+      origin: origin.origin, systemId: origin.systemId, position: origin.position, shipTypeKey: origin.shipTypeKey,
+      owner: origin.owner, at: origin.at, threatKillId: origin.threatKillId,
       hull: wreckHull(ship, origin.fitted ?? [], npc?.group),
       reservedUntil: origin.at + this.config.reservedS * MSEC,
       expiresAt: origin.expiresAt ?? origin.at + this.config.lifetimeS * MSEC,
-    });
-    if (wreck) {
-      const fleetCargo = origin.fleetId == null ? [] : (await this.fleetCargoFor?.(q, origin)) ?? [];
-      await this.addCargo(q, wreck.id, [...loot, ...fleetCargo], origin.at);
-    }
-    return wreck;
+    };
   }
 
-  async addCargo(q: Queryable, wreckId: number, loot: readonly WreckCargo[], at: number): Promise<void> {
-    for (const stack of loot) {
-      const item = this.game.pack.items[stack.typeKey];
-      if (!item || !Number.isSafeInteger(stack.quantity) || stack.quantity < 1) throw new Error(`无效的残骸货物 ${stack.typeKey}`);
-      if (stack.runs != null && (item.category !== 'blueprint' || !Number.isSafeInteger(stack.runs) || stack.runs < 1)) {
-        throw new Error(`无效的残骸蓝图拷贝 ${stack.typeKey}`);
-      }
-      await R.spawnWreckItems(q, wreckId, { ...stack, packaged: stack.packaged ?? item.category === 'ship' }, at);
+  private cargoStack(wreckId: number, stack: WreckCargo, at: number): R.NewWreckStack {
+    const { typeKey, quantity, runs } = stack;
+    const item = this.game.pack.items[typeKey];
+    if (!item || !Number.isSafeInteger(quantity) || quantity < 1) throw new Error(`无效的残骸货物 ${typeKey}`);
+    if (runs != null && (item.category !== 'blueprint' || !Number.isSafeInteger(runs) || runs < 1)) {
+      throw new Error(`无效的残骸蓝图拷贝 ${typeKey}`);
     }
+    return { wreckId, typeKey, quantity, runs, packaged: stack.packaged ?? item.category === 'ship', at };
+  }
+
+  addCargo(q: Queryable, wreckId: number, loot: readonly WreckCargo[], at: number): Promise<void> {
+    return R.spawnWreckItems(q, loot.map((stack) => this.cargoStack(wreckId, stack, at)));
   }
 
   /** 调用方在击毁事务里已锁定舰船和物品、解除装配行引用。 */
