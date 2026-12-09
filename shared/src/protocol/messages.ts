@@ -1,6 +1,7 @@
 import type { Vec3 } from '../math/vec3';
 import type { LayerHp } from '../formulas/combat';
 import type { StructureEntityInfo } from '../structure/types';
+import type { NpcGroup } from '../config/types';
 
 /** 消息类型（帧头 uint16，《数据与协议规格》2.2～2.4）。数值一旦发布不再改动。 */
 export enum MsgType {
@@ -247,6 +248,7 @@ export enum MsgType {
   MapStatsQuery = 550,
   // 威胁（M7，560～569；负载见 pve/types）
   ThreatQuery = 560,
+  ThreatLootClaim = 561,
   // 异常空间（M7，570～579；负载见 pve/types）
   AnomalyQuery = 570,
   // 世界事件（M7，580～589；负载见 pve/types）
@@ -422,7 +424,7 @@ export type CombatEvent =
   | { kind: 'missileHit'; src: number; dst: number; dmg: number }
   | { kind: 'hp'; id: number; hp: LayerHp }
   | { kind: 'explode'; id: number }
-  | { kind: 'bounty'; shipId: number; amount: number }
+  | { kind: 'bounty'; shipId: number; amount: number; charId?: number; victimId?: number }
   | { kind: 'siteCleared'; siteId: number; bountyTotal: number };
 
 export type SquadronOrder =
@@ -438,7 +440,7 @@ export interface SquadronInfo {
   id: number;
   name: string;
   owner: number | null;
-  side: 'player' | 'unflagged' | 'rival';
+  side: 'player' | 'rival' | NpcGroup;
   shipType: string;
   shipIds: number[];
   order: SquadronOrder;

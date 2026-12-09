@@ -1,16 +1,18 @@
-import type { SiteWaveEntry } from '@xj/shared/config/types';
+import { SIGNAL_BANDS } from '@xj/shared/exploration/types';
 import { dist, len, type Vec3 } from '@xj/shared/math/vec3';
-import type { MissionStepView, MissionTemplateKey, MissionTier } from '@xj/shared/missions/types';
+import type { MissionStepView, MissionTier } from '@xj/shared/missions/types';
 import type { StarMap } from '@xj/shared/world/starMap';
 import { whereIs } from '../../asset/assetService';
 import type { Queryable } from '../../db/db';
 import { createItem } from '../../db/repos/itemRepo';
 import type { ItemRow, ShipRow } from '../../db/rows';
+import { pickExplorationSite } from '../../exploration/nativeThreats';
 import type { GameServer } from '../../game';
 import { SiteManager } from '../../space/site';
 import type { StarSystem } from '../../space/starSystem';
 import type { TaskRow } from '../repo';
 import { DEFAULT_TEMPLATE, TEMPLATE_IMPLS, type TemplateCreateCtx, type TemplateImpl, type TemplateOutcome } from './index';
+import { chooseMissionEnemies, missionEnemyName, missionEnemyWaves, type CombatMissionTemplate } from './nativeEncounter';
 
 const pick = <T>(list: readonly T[], rng: () => number): T => list[Math.floor(rng() * list.length)];
 
@@ -52,12 +54,6 @@ function stationIn(map: StarMap, systemId: number, rng: () => number, fallback: 
   return list.length ? pick(list, rng).id : fallback;
 }
 
-/** 一波敌人（暂定：NPC 按阶加量，《NPC 与任务清单》1.1 的无旗者三种） */
-function wavesFor(game: GameServer, tier: MissionTier, n: number): SiteWaveEntry[][] {
-  const npcs = Object.keys(game.pack.npcs);
-  return Array.from({ length: n }, (_, i) => [{ npc: npcs[i % npcs.length], count: 1 + tier }]);
-}
-
 const stepsByProgress = (t: TaskRow, texts: string[]): MissionStepView[] => {
   const waves = t.params.waves as number | undefined;
   return texts.map((text, i) => ({
@@ -71,12 +67,16 @@ const randInt = (min: number, max: number, rng: () => number) => min + Math.floo
 
 // —— 战斗类：清剿、歼灭、守点、追缉（任务地点 = 只对接任务的人可见的信号点） ——
 
-function combatTemplate(key: MissionTemplateKey, o: { wavesOf: (ctx: TemplateCreateCtx) => number; withTarget?: boolean; holdRadius?: number }): TemplateImpl {
+function combatTemplate(key: CombatMissionTemplate, o: { wavesOf: (ctx: TemplateCreateCtx) => number; withTarget?: boolean; holdRadius?: number }): TemplateImpl {
   return {
     create(ctx) {
-      const base = DEFAULT_TEMPLATE.create(ctx) as { target: string };
-      const sys = targetSystem(ctx);
-      return { params: { waves: o.wavesOf(ctx), withTarget: !!o.withTarget, holdRadius: o.holdRadius ?? null }, location: { systemId: sys.id }, target: base.target };
+      const location = ctx.storyLocation ?? { systemId: targetSystem(ctx).id };
+      const plan = chooseMissionEnemies(ctx.game, location.systemId, ctx.tier, key, ctx.storyParams ?? {}, ctx.rng);
+      const defenseSites = ctx.game.pack.missionTemplates.defend.targets ?? [];
+      const target = typeof ctx.storyParams?.targetName === 'string'
+        ? ctx.storyParams.targetName
+        : key === 'defend' ? pick(defenseSites, ctx.rng) ?? '任务信标' : missionEnemyName(ctx.game, plan);
+      return { params: { ...plan, waves: o.wavesOf(ctx), withTarget: !!o.withTarget, holdRadius: o.holdRadius ?? null }, location, target };
     },
     steps: stepsByProgress,
   };
@@ -268,6 +268,8 @@ interface LiveSite {
   systemId: number;
   siteId: number;
   beaconId: number;
+  targetEntityId: number | null;
+  withTarget: boolean;
 }
 
 export class MissionWatch {
@@ -287,28 +289,23 @@ export class MissionWatch {
     SiteManager.missionHook = (sys, siteId, kind, wave) => {
       const l = [...this.live.values()].find((x) => x.siteId === siteId && x.systemId === sys.layout.systemId);
       if (!l) return;
-      if (kind === 'wave') void this.game.track(this.hooks.outcome(l.charId, l.missionId, { result: 'progress', progress: { wave }, step: 1 }));
+      if (kind === 'wave' && !l.withTarget) void this.game.track(this.hooks.outcome(l.charId, l.missionId, { result: 'progress', progress: { wave }, step: 1 }));
       if (kind === 'cleared') {
         this.live.delete(l.missionId);
-        void this.game.track(this.hooks.outcome(l.charId, l.missionId, { result: 'complete' }));
+        if (!l.withTarget) void this.game.track(this.hooks.outcome(l.charId, l.missionId, { result: 'complete' }));
       }
-      if (kind === 'targetDown') void this.game.track(this.targetDown(l));
+      if (kind === 'targetDown' && l.withTarget) void this.game.track(this.hooks.outcome(l.charId, l.missionId, { result: 'complete' }));
+      if (kind === 'targetEscaped' && l.withTarget) void this.game.track(this.hooks.outcome(l.charId, l.missionId, { result: 'fail', reason: 'targetEscaped' }));
     };
   }
 
-  private async targetDown(l: LiveSite): Promise<void> {
-    const [row] = await this.game.db.query<{ params: unknown }>(`select params from task_instance where id = $1`, [l.missionId]);
-    const params = (typeof row?.params === 'string' ? JSON.parse(row.params) : row?.params) as Record<string, unknown> | undefined;
-    if (params?.withTarget) await this.hooks.outcome(l.charId, l.missionId, { result: 'complete' });
-  }
-
-  /** 任务结束：移除还在的任务地点 */
+  /** 任务结束：移除任务信标和剩余敌人。 */
   end(missionId: number): void {
     const l = this.live.get(missionId);
     if (!l) return;
     this.live.delete(missionId);
     const sys = this.game.universe.systems.get(l.systemId);
-    if (sys) sys.removeEntity(l.beaconId);
+    if (sys) sys.sites.removeMissionSite(sys, l.siteId);
   }
 
   async tick(): Promise<void> {
@@ -351,6 +348,13 @@ export class MissionWatch {
       if (!this.live.has(t.id) && here && here.sys.layout.systemId === target) this.spawn(t, here.sys);
       // 守点：离开信标 20 km 超过 60 秒失败
       const site = this.live.get(t.id);
+      if (site && here && here.sys.layout.systemId === target) {
+        const targetEntityId = here.sys.sites.targetEntityIds(site.siteId)[0];
+        if (targetEntityId != null && targetEntityId !== site.targetEntityId) {
+          site.targetEntityId = targetEntityId;
+          await this.hooks.outcome(t.character_id, t.id, { result: 'progress', progress: { targetEntityId }, step: Math.max(t.step, 1) });
+        }
+      }
       const radius = t.params.holdRadius as number | null;
       if (site && radius && here && here.sys.layout.systemId === target) {
         const b = here.sys.entities.get(site.beaconId);
@@ -382,17 +386,26 @@ export class MissionWatch {
     const planets = sys.layout.celestials.filter((c) => c.celestial === 'planet');
     const anchor = planets.length ? planets[t.id % planets.length].pos : sys.layout.spawn;
     const a = (t.id * 2.399) % (Math.PI * 2);
-    const pos = { x: anchor.x + Math.cos(a) * 300_000, y: anchor.y, z: anchor.z + Math.sin(a) * 300_000 };
-    const waves = wavesFor(this.game, t.tier as MissionTier, t.params.waves as number);
+    const pos = (t.location?.pos as Vec3 | undefined) ?? { x: anchor.x + Math.cos(a) * 300_000, y: anchor.y, z: anchor.z + Math.sin(a) * 300_000 };
+    // 已接下的旧剧情任务未存放敌人参数，从原章节补回再生成。
+    const story = t.story_key && t.story_index != null ? this.game.pack.storylines[t.story_key]?.tasks[t.story_index] : undefined;
+    const params = { ...story?.params, ...t.params };
+    const base = (params.baseTemplate ?? t.template) as CombatMissionTemplate;
+    const tier = t.tier as MissionTier;
+    const plan = chooseMissionEnemies(this.game, sys.layout.systemId, tier, base, params, () => (t.id % 97) / 97);
+    const waves = missionEnemyWaves(this.game, tier, Number(params.waves), plan);
+    const withTarget = !!t.params.withTarget;
     const r = sys.sites.spawnMissionSite(sys, pos, {
       name: `任务地点：${(t.params.target as string) ?? ''}`,
       waves,
+      tier,
       privateTo: t.character_id,
       startWave: Math.min(Number(t.progress.wave ?? 0), waves.length - 1),
-      withTarget: !!t.params.withTarget,
+      withTarget,
+      targetName: typeof t.params.target === 'string' ? t.params.target : undefined,
     });
-    this.live.set(t.id, { missionId: t.id, charId: t.character_id, systemId: sys.layout.systemId, ...r });
-    void this.hooks.outcome(t.character_id, t.id, { result: 'progress', progress: { entityId: r.beaconId }, step: Math.max(1, t.step) });
+    this.live.set(t.id, { missionId: t.id, charId: t.character_id, systemId: sys.layout.systemId, ...r, targetEntityId: null, withTarget });
+    void this.hooks.outcome(t.character_id, t.id, { result: 'progress', progress: { entityId: r.beaconId, targetEntityId: null }, step: Math.max(1, t.step) });
   }
 }
 
@@ -401,16 +414,19 @@ export class MissionWatch {
 /** 侦测：在目标星系放一个只对本人可见的信号，定位到 100% 即完成 */
 TEMPLATE_IMPLS.detect = {
   create(ctx) {
-    const sys = targetSystem(ctx);
+    const location = ctx.storyLocation ?? { systemId: targetSystem(ctx).id };
+    const story = ctx.storyParams;
     const tiers = (ctx.game.pack.missionTemplates.detect.params?.signalTierByMissionTier as number[] | undefined) ?? [1, 1, 2, 3, 4];
-    const tier = tiers[ctx.tier - 1] ?? 1;
-    const tpl = Object.values(ctx.game.pack.explorationSites).find((t) => t.tier === tier && (t.kind === 'data' || t.kind === 'relic' || t.kind === 'combat')) ?? Object.values(ctx.game.pack.explorationSites)[0];
-    return { params: { siteKey: tpl.key }, location: { systemId: sys.id }, target: `${tpl.names?.[0] ?? '未知'}信号` };
+    const tier = typeof story?.signalTier === 'number' ? story.signalTier : (tiers[ctx.tier - 1] ?? 1);
+    const band = SIGNAL_BANDS.find((b) => b === story?.band);
+    const fixed = typeof story?.siteKey === 'string' ? ctx.game.pack.explorationSites[story.siteKey] : undefined;
+    const tpl = fixed ?? pickExplorationSite(ctx.game, location.systemId, tier, ctx.rng, band) ?? Object.values(ctx.game.pack.explorationSites)[0];
+    return { params: { siteKey: tpl.key, revealOnly: story?.revealOnly === true }, location, target: `${tpl.names?.[0] ?? '未知'}信号` };
   },
   steps: (t, texts) => texts.map((text, i) => ({ text, done: i < t.step })),
   async onAccept(game, q, t) {
     const { explorationOf } = await import('../../exploration/index');
-    const id = await explorationOf(game).plantSignal(q, t.location!.systemId as number, t.params.siteKey as string, t.character_id, game.now(), game.now() + 7 * 86_400_000);
+    const id = await explorationOf(game).plantSignal(q, t.location!.systemId as number, t.params.siteKey as string, t.character_id, game.now(), game.now() + 7 * 86_400_000, t.params.revealOnly === true);
     return { params: { ...t.params, signalId: id } };
   },
 };
@@ -418,12 +434,14 @@ TEMPLATE_IMPLS.detect = {
 /** 取回：放一个数据或遗迹站点信号，打开其中一个容器即完成 */
 TEMPLATE_IMPLS.retrieve = {
   create(ctx) {
-    const sys = targetSystem(ctx);
+    const location = ctx.storyLocation ?? { systemId: targetSystem(ctx).id };
     const kinds = (ctx.game.pack.missionTemplates.retrieve.params?.siteKinds as string[] | undefined) ?? ['data', 'relic'];
-    const kind = pick(kinds, ctx.rng);
+    const wanted = ctx.storyParams?.siteKind;
+    const kind = wanted === 'data' || wanted === 'relic' ? wanted : pick(kinds, ctx.rng);
     const tier = Math.max(1, Math.min(4, ctx.tier - (ctx.tier >= 3 ? 1 : 0)));
     const tpl = Object.values(ctx.game.pack.explorationSites).find((t) => t.kind === kind && t.tier === tier) ?? Object.values(ctx.game.pack.explorationSites).find((t) => t.kind === kind)!;
-    return { params: { siteKey: tpl.key, item: '任务物品' }, location: { systemId: sys.id }, target: tpl.names?.[0] ?? tpl.key };
+    const item = typeof ctx.storyParams?.itemName === 'string' ? ctx.storyParams.itemName : '任务物品';
+    return { params: { siteKey: tpl.key, item }, location, target: tpl.names?.[0] ?? tpl.key };
   },
   steps: (t, texts) => texts.map((text, i) => ({ text, done: i < t.step })),
   async onAccept(game, q, t) {

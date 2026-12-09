@@ -13,7 +13,7 @@ export const COMBAT_TIMER_S = 60;
 
 /** 模块是否需要目标（采矿器的目标是小行星，M2）。 */
 /** 对目标生效的辅助模块（M4 任务 4d）：远程维修、能量战、电子干扰、跃迁扰断、无人机 */
-export const TARGETED_UTILITY = ['remoteShield', 'remoteArmor', 'remoteHull', 'remoteEnergy', 'energyNeutralizer', 'energyVampire', 'ecm', 'warpScrambler', 'warpDisruptor', 'drone'] as const;
+export const TARGETED_UTILITY = ['remoteShield', 'remoteArmor', 'remoteHull', 'remoteEnergy', 'energyNeutralizer', 'energyVampire', 'ecm', 'warpScrambler', 'warpDisruptor', 'webifier', 'drone'] as const;
 /** 对友方使用、不算交战的模块 */
 export const FRIENDLY_FAMILIES = ['remoteShield', 'remoteArmor', 'remoteHull', 'remoteEnergy'] as const;
 

@@ -9,6 +9,7 @@ import {
   type MissionRewards,
   type MissionsView,
   type MissionTemplateKey,
+  type MissionLocation,
   type MissionTier,
   type MissionView,
   type WeeklyView,
@@ -255,7 +256,7 @@ export class MissionService {
       rng: () => number;
       now: number;
       faction?: FactionKey;
-      story?: { key: string; index: number; params?: Record<string, unknown> };
+      story?: { key: string; index: number; params?: Record<string, unknown>; location?: MissionLocation };
       status?: 'offered' | 'active';
     },
   ): Promise<TaskRow> {
@@ -266,7 +267,7 @@ export class MissionService {
     const tier = firstTime ? (Math.min(o.tier, def.tiers[0]) as MissionTier) : o.tier;
     const systemId = this.game.map.stations[o.stationId].systemId;
     const impl = implOf(o.template);
-    const made = await impl.create({ game: this.game, q, charId: o.charId, template: o.template, tier, stationId: o.stationId, systemId, rng: o.rng, storyParams: o.story?.params });
+    const made = await impl.create({ game: this.game, q, charId: o.charId, template: o.template, tier, stationId: o.stationId, systemId, rng: o.rng, storyParams: o.story?.params, storyLocation: o.story?.location });
     // 故事线脚本里的波次、目标名覆盖模板默认值
     if (o.story?.params?.waves != null) made.params.waves = o.story.params.waves;
     if (typeof o.story?.params?.targetName === 'string') made.target = o.story.params.targetName;
@@ -662,6 +663,7 @@ export class MissionService {
     const base = ((t.params.baseTemplate as string) ?? t.template) as MissionTemplateKey;
     const texts = (t.params.steps as string[]) ?? this.game.pack.missionTemplates[base]?.steps ?? [];
     const agent = t.params.agentName as string | undefined;
+    const location = t.location as MissionLocation | null;
     return {
       id: t.id,
       template: t.template as MissionTemplateKey,
@@ -676,7 +678,11 @@ export class MissionService {
       status: t.status as MissionView['status'],
       steps: implOf(base).steps(t, texts),
       step: t.step,
-      location: (t.location as MissionView['location']) ?? null,
+      location: location ? {
+        ...location,
+        entityId: (t.progress.entityId as number | undefined) ?? location.entityId,
+        targetEntityId: (t.progress.targetEntityId as number | undefined) ?? location.targetEntityId,
+      } : null,
       acceptedAt: t.accepted_at,
       expiresAt: t.expires_at,
       deposit: t.deposit,

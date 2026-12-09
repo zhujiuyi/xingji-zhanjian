@@ -1,0 +1,40 @@
+# 原住威胁实际使用的装配。外观由 npcType.visual 指定，舰体按相同舰级和职能选用。
+- { key: fit_cargo_taker, shipType: suolian, modules: [rapid_gun_m, rapid_gun_m, missile_standard, warp_scrambler, webifier, afterburner_m, armor_plate_m] }
+- { key: fit_venom_tongue, shipType: biri, modules: [missile_standard, missile_standard, ecm_m, sensor_dampener, shield_extender_m] }
+- { key: fit_butcher, shipType: junu, modules: [rapid_gun_l, rapid_gun_l, rapid_gun_l, rapid_gun_l, afterburner_m, armor_plate_m, armor_plate_m] }
+- { key: fit_anvil, shipType: dizhu, modules: [rapid_gun_l, rapid_gun_l, rapid_gun_l, missile_cruise, armor_repairer_l, armor_plate_l, armor_plate_l, armor_plate_l] }
+- { key: fit_unflagged_turret, shipType: long_ji, modules: [missile_standard, missile_standard, missile_standard, shield_extender_m, armor_plate_m] }
+- { key: fit_red_beak, shipType: junu, modules: [rapid_gun_l_imp, rapid_gun_l_imp, rapid_gun_l_imp, missile_standard_imp, afterburner_m, warp_scrambler, armor_plate_m_imp, armor_plate_m_imp] }
+- { key: fit_anchor_head, shipType: dizhu, modules: [rapid_gun_l_imp, rapid_gun_l_imp, rapid_gun_l_imp, rapid_gun_l_imp, ecm_l, armor_repairer_l_imp, armor_plate_l_imp, armor_plate_l_imp, armor_plate_l_imp] }
+- { key: fit_ember_deacon, shipType: dizhu, modules: [missile_cruise_imp, missile_cruise_imp, missile_cruise_imp, missile_cruise_imp, ecm_l_imp, armor_repairer_l_imp, armor_plate_l_imp, armor_plate_l_imp, shield_extender_l_imp] }
+- { key: fit_ash_waylayer, shipType: waylayer, modules: [rapid_gun_s_imp, missile_light_imp, afterburner_s, warp_scrambler_imp, shield_extender_s_imp] }
+- { key: fit_ash_venom_tongue, shipType: biri, modules: [missile_standard_imp, missile_standard_imp, ecm_m_imp, sensor_dampener_imp, shield_extender_m_imp, shield_extender_m_imp] }
+- { key: fit_ash_butcher, shipType: junu, modules: [rapid_gun_l_imp, rapid_gun_l_imp, rapid_gun_l_imp, rapid_gun_l_imp, webifier_imp, armor_plate_m_imp, armor_plate_m_imp] }
+
+- { key: fit_keeper_sentry, shipType: shuttle_spear, modules: [beam_laser_s, beam_laser_s, beam_laser_s, shield_booster_s, shield_extender_s] }
+- key: fit_keeper_mender
+  shipType: keeper_mender_hull
+  modules: [remote_shield_s, remote_shield_s, beam_laser_s, shield_booster_s, shield_extender_s]
+  bays: { drone_logistics: 3 }
+- { key: fit_keeper_gatekeeper, shipType: long_ji, modules: [beam_laser_m, beam_laser_m, beam_laser_m, shield_booster_m, shield_extender_m, shield_extender_m, shield_extender_m] }
+- { key: fit_keeper_inscriber, shipType: junu, modules: [beam_laser_l, beam_laser_l, beam_laser_l, beam_laser_l, shield_booster_m, shield_extender_m, shield_extender_m] }
+- { key: fit_keeper_pillar, shipType: dizhu, modules: [beam_laser_l, beam_laser_l, beam_laser_l, beam_laser_l, beam_laser_l, shield_booster_l, shield_extender_l, shield_extender_l, shield_extender_l] }
+- { key: fit_keeper_weave_turret, shipType: long_ji, modules: [beam_laser_m, beam_laser_m, beam_laser_m, beam_laser_m, shield_extender_m, shield_extender_m] }
+- { key: fit_keeper_awakening_beacon, shipType: junu, modules: [shield_booster_m, shield_extender_m, shield_extender_m, shield_extender_m] }
+- { key: fit_keeper_foundry_overseer, shipType: dizhu, modules: [beam_laser_l_imp, beam_laser_l_imp, beam_laser_l_imp, beam_laser_l_imp, beam_laser_l_imp, shield_booster_l_imp, shield_extender_l_imp, shield_extender_l_imp, shield_extender_l_imp] }
+- { key: fit_keeper_ruin_guardian, shipType: dizhu, modules: [beam_laser_l_imp, beam_laser_l_imp, beam_laser_l_imp, beam_laser_l_imp, shield_booster_l_imp, shield_extender_l_imp, shield_extender_l_imp, shield_extender_l_imp, shield_extender_l_imp] }
+- { key: fit_keeper_awakened_colossus, shipType: pili, modules: [missile_capital_imp, missile_capital_imp, missile_capital_imp, siege_cannon, shield_booster_xl_imp, shield_extender_xl_imp, shield_extender_xl_imp, shield_extender_xl_imp] }
+
+- { key: fit_swarm_spore, shipType: swarm_spore_hull, modules: [spore_sprayer_s] }
+- { key: fit_swarm_bonegnawer, shipType: keluo, modules: [spore_sprayer_s, spore_sprayer_s, spore_sprayer_s, spore_sprayer_s, afterburner_s, armor_plate_s, armor_plate_s] }
+- { key: fit_swarm_carapace, shipType: daiweina, modules: [spore_sprayer_m, spore_sprayer_m, spore_sprayer_m, armor_repairer_m, armor_plate_m, armor_plate_m, armor_plate_m] }
+- { key: fit_swarm_acidspitter, shipType: linenta, modules: [spore_sprayer_m, spore_sprayer_m, spore_sprayer_m, spore_sprayer_m, missile_standard, armor_plate_m, armor_plate_m] }
+- { key: fit_swarm_hive_guard, shipType: weilaxi, modules: [spore_sprayer_l, spore_sprayer_l, spore_sprayer_l, spore_sprayer_l, armor_repairer_l, armor_plate_l, armor_plate_l, armor_plate_l] }
+- { key: fit_swarm_nest_t1, shipType: fulei, modules: [] }
+- { key: fit_swarm_nest_t2, shipType: keluo, modules: [armor_plate_s] }
+- { key: fit_swarm_nest_t3, shipType: daiweina, modules: [armor_plate_m, armor_plate_m] }
+- { key: fit_swarm_nest_t4, shipType: linenta, modules: [armor_plate_m, armor_plate_m, armor_plate_m] }
+- { key: fit_swarm_nest_t5, shipType: weilaxi, modules: [armor_plate_l, armor_plate_l, armor_plate_l, armor_plate_l] }
+- { key: fit_swarm_mother, shipType: suoweina, modules: [spore_sprayer_l, spore_sprayer_l, spore_sprayer_l, spore_sprayer_l, armor_repairer_l_imp, armor_plate_l_imp, armor_plate_l_imp, armor_plate_l_imp] }
+- { key: fit_swarm_splitjaw, shipType: linenta, modules: [spore_sprayer_m, spore_sprayer_m, spore_sprayer_m, spore_sprayer_m, spore_sprayer_m, afterburner_m, armor_repairer_m_imp, armor_plate_m_imp, armor_plate_m_imp] }
+- { key: fit_swarm_heart, shipType: suoermo, modules: [armor_repairer_xl_imp, armor_plate_xl_imp, armor_plate_xl_imp, armor_plate_xl_imp, armor_plate_xl_imp] }

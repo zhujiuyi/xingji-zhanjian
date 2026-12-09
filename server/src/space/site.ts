@@ -13,7 +13,9 @@ interface SiteRuntime {
   pos: Vec3;
   beaconId: number;
   wave: number;
-  squadronIds: number[];
+  enemies: Set<number>;
+  tier: number;
+  privateTo?: number;
   /** 下一波刷出的时刻；null 表示等待当前波清完 */
   nextWaveAt: number | null;
   bountyTotal: number;
@@ -21,9 +23,8 @@ interface SiteRuntime {
   /** 任务地点（M4 任务 12）：自带波次、清完即移除、不重刷 */
   waves?: SiteWaveEntry[][];
   once?: boolean;
-  /** 歼灭目标：第一波的第一个中队；被消灭时报告一次 */
-  targetSquadronId?: number | null;
-  targetReported?: boolean;
+  /** 歼灭目标是首波首个条目的所有实体。 */
+  target?: { name?: string; ids?: Set<number>; reported?: boolean };
   boss?: { shipId: number | null; onDefeated: (kill: KillRecord) => void };
 }
 
@@ -35,17 +36,19 @@ export interface MissionSiteOptions {
   privateTo?: number;
   /** 从第几波开始（重启或星系重新加载后按已清的波次重刷） */
   startWave?: number;
-  /** 第一波第一个中队是歼灭目标 */
+  /** 第一波第一个条目是歼灭目标 */
   withTarget?: boolean;
+  targetName?: string;
+  tier?: number;
   /** 探索战斗点的单舰首领在守卫全部清完后出现。 */
-  boss?: { npc: string; onDefeated: (kill: KillRecord) => void };
+  boss?: { npc: string; escorts?: SiteWaveEntry[]; onDefeated: (kill: KillRecord) => void };
 }
 
 export class SiteManager implements AiHooks {
   private readonly sites = new Map<number, SiteRuntime>();
   private nextId = 1;
   /** 任务地点事件（任务模块登记）：清完、歼灭目标被消灭、清完一波 */
-  static missionHook: ((sys: StarSystem, siteId: number, kind: 'cleared' | 'targetDown' | 'wave', wave: number) => void) | null = null;
+  static missionHook: ((sys: StarSystem, siteId: number, kind: 'cleared' | 'targetDown' | 'targetEscaped' | 'wave', wave: number) => void) | null = null;
 
   /** 刷一个任务地点（只对 privateTo 可见，清完即移除），返回站点编号和信标实体编号。 */
   spawnMissionSite(sys: StarSystem, pos: Vec3, o: MissionSiteOptions): { siteId: number; beaconId: number } {
@@ -58,13 +61,15 @@ export class SiteManager implements AiHooks {
       pos,
       beaconId: beacon.id,
       wave: o.startWave ?? 0,
-      squadronIds: [],
+      enemies: new Set(),
+      tier: o.tier ?? 1,
+      privateTo: o.privateTo,
       nextWaveAt: sys.time,
       bountyTotal: 0,
       clearedAt: null,
-      waves: o.boss ? [...o.waves, [{ npc: o.boss.npc, count: 1 }]] : o.waves,
+      waves: o.boss ? [...o.waves, [{ npc: o.boss.npc, count: 1 }, ...(o.boss.escorts ?? [])]] : o.waves,
       once: true,
-      targetSquadronId: o.withTarget ? null : undefined,
+      target: o.withTarget ? { name: o.targetName } : undefined,
       boss: o.boss ? { shipId: null, onDefeated: o.boss.onDefeated } : undefined,
     });
     return { siteId: id, beaconId: beacon.id };
@@ -86,12 +91,30 @@ export class SiteManager implements AiHooks {
       pos,
       beaconId: beacon.id,
       wave: 0,
-      squadronIds: [],
+      enemies: new Set(),
+      tier: tpl.tier,
       nextWaveAt: sys.time,
       bountyTotal: 0,
       clearedAt: null,
     });
     return id;
+  }
+
+  targetEntityIds(siteId: number): readonly number[] {
+    return [...(this.sites.get(siteId)?.target?.ids ?? [])];
+  }
+
+  trackThreats(siteId: number, ids: readonly number[]): void {
+    const site = this.sites.get(siteId);
+    if (site) for (const id of ids) site.enemies.add(id);
+  }
+
+  removeMissionSite(sys: StarSystem, siteId: number): void {
+    const site = this.sites.get(siteId);
+    if (!site?.once) return;
+    this.sites.delete(siteId);
+    sys.removeEntity(site.beaconId);
+    for (const id of site.enemies) sys.removeEntity(id);
   }
 
   list(): { id: number; beaconId: number; wave: number; cleared: boolean }[] {
@@ -110,10 +133,19 @@ export class SiteManager implements AiHooks {
         }
       }
       // 歼灭目标被消灭（任务地点）
-      if (site.targetSquadronId != null && !site.targetReported && !sys.ai.squadrons.has(site.targetSquadronId)) {
-        site.targetReported = true;
-        SiteManager.missionHook?.(sys, site.id, 'targetDown', site.wave);
+      const target = site.target;
+      for (const kill of sys.kills) {
+        target?.ids?.delete(kill.shipId);
+        if (kill.threat?.siteId === site.id) site.bountyTotal += kill.threat.bounties.reduce((n, b) => n + b.amount, 0);
       }
+      if (target?.ids?.size === 0 && !target.reported) {
+        target.reported = true;
+        SiteManager.missionHook?.(sys, site.id, 'targetDown', site.wave);
+      } else if (target?.ids && !target.reported && [...target.ids].some((id) => !sys.get(id))) {
+        target.reported = true;
+        SiteManager.missionHook?.(sys, site.id, 'targetEscaped', site.wave);
+      }
+      if (!this.sites.has(site.id)) continue;
       if (site.clearedAt != null) {
         if (sys.time - site.clearedAt >= RESPAWN_DELAY) {
           site.clearedAt = null;
@@ -127,15 +159,14 @@ export class SiteManager implements AiHooks {
         if (sys.time >= site.nextWaveAt) this.spawnWave(sys, site);
         continue;
       }
-      const alive = site.squadronIds.some((sid) => sys.ai.squadrons.has(sid));
-      if (alive) continue;
+      for (const id of site.enemies) if (!sys.get(id)) site.enemies.delete(id);
+      if (site.enemies.size) continue;
       if (site.once) SiteManager.missionHook?.(sys, site.id, 'wave', site.wave);
       if (site.wave < waves.length) {
         site.nextWaveAt = sys.time + WAVE_DELAY;
       } else if (site.once) {
         // 任务地点：清完即移除，不重刷
-        this.sites.delete(site.id);
-        sys.removeEntity(site.beaconId);
+        this.removeMissionSite(sys, site.id);
         SiteManager.missionHook?.(sys, site.id, 'cleared', site.wave);
       } else {
         site.clearedAt = sys.time;
@@ -148,33 +179,24 @@ export class SiteManager implements AiHooks {
     const waves = site.waves ?? sys.pack.sites[site.templateKey].waves;
     const wave = waves[site.wave];
     const finalBoss = site.wave === waves.length - 1 ? site.boss : undefined;
-    site.squadronIds = [];
     wave.forEach((entry, i) => {
-      const npc = sys.pack.npcs[entry.npc];
       const a = (i / wave.length) * Math.PI * 2;
-      const sq = sys.ai.createSquadron(sys, {
-        name: `${finalBoss ? '首领 · ' : ''}${sys.pack.names[entry.npc] ?? entry.npc}`,
-        owner: null,
-        side: 'unflagged',
-        fitting: npc.fitting,
-        count: entry.count,
-        pos: { x: site.pos.x + Math.cos(a) * 8_000, y: site.pos.y, z: site.pos.z + Math.sin(a) * 8_000 },
-        npcKey: npc.key,
-        bounty: npc.bounty,
-        skillLevel: npc.crewGrade === 'recruit' ? 2 : 3,
-        crewGrade: npc.crewGrade,
-      });
-      site.squadronIds.push(sq.id);
-      if (finalBoss) {
-        const ship = sys.ship(sq.shipIds[0]);
-        if (ship) {
-          ship.explorationBoss = true;
-          ship.name = sq.name;
-          finalBoss.shipId = ship.id;
+      const pos = { x: site.pos.x + Math.cos(a) * 8_000, y: site.pos.y, z: site.pos.z + Math.sin(a) * 8_000 };
+      const tracked = i === 0 && site.target && !site.target.ids ? site.target : undefined;
+      const boss = i === 0 ? finalBoss : undefined;
+      const name = boss ? `首领 · ${sys.pack.names[entry.npc] ?? entry.npc}` : tracked?.name;
+      const ids = sys.threats.spawn(sys, entry.npc, entry.count, pos, {
+        siteId: site.id, tier: site.tier, home: site.pos, privateTo: site.privateTo, elite: entry.elite,
+      }, name);
+      if (tracked) tracked.ids = new Set(ids);
+      if (boss) {
+        const entity = sys.get(ids[0]);
+        if (entity && (entity.kind === 'ship' || entity.kind === 'structure')) {
+          entity.threat!.explorationBoss = true;
+          if (entity.kind === 'ship') entity.explorationBoss = true;
+          boss.shipId = entity.id;
         }
       }
-      if (site.targetSquadronId === null && i === 0) site.targetSquadronId = sq.id;
-      site.bountyTotal += npc.bounty * entry.count;
     });
     site.wave++;
     site.nextWaveAt = null;

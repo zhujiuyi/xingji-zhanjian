@@ -5,7 +5,7 @@
 #   fief 封地区 / borderFief 邻境封地 / borderGate 国境门附近 / borderOutpost 边境据点 / nearWild 近荒 / deepWild 深荒 /
 #   wanxiang 万象星域 / wanxiangNear 万象星域附近
 # 第 1 章本阶段开放（M4a）；第 2～5 章 later = true（“后续版本”），参数到时再补，构建只校验结构。
-# params.enemy：unflagged 无旗者 / swarm 荒巢 / keeper 守墓者（荒巢、守墓者 NPC 类型待补，任务 12 暂用无旗者代替）
+# params.enemy 指原住威胁势力，params.gang 指无旗者所属团伙。
 
 - key: xuanqiong_1
   faction: xuanqiong
@@ -21,7 +21,7 @@
       goal: 清掉新手星系外的无旗者哨船
       location: newbieAdjacent
       line: '“帝国的军人，先学会让边境安静。”'
-      params: { waves: 2, enemy: unflagged, targetName: 无旗者哨船 }
+      params: { waves: 2, enemy: unflagged, gang: redCrow, targetName: 无旗者哨船 }
     - index: 2
       template: supply
       goal: 把弹药送到边境哨所
@@ -39,13 +39,13 @@
       goal: 击毁无旗者小头目“老钉子”
       location: coreEdge
       line: '“他偷了军校的训练靶船。”'
-      params: { targetName: 老钉子, targetKind: ship, npc: npc_blade_tooth, enemy: unflagged, escorts: [{ npc: npc_raider, count: 2 }] }
+      params: { targetName: 老钉子, targetKind: ship, npc: npc_blade_tooth, enemy: unflagged, gang: brokenAnchor, escorts: [{ npc: npc_raider, count: 2 }] }
     - index: 5
       template: defend
       goal: 守住结业试炼的信标 3 波
       location: newbie
       line: '“最后一课：守住，别退。”'
-      params: { waves: 3, enemy: unflagged, targetName: 结业试炼信标 }
+      params: { waves: 3, enemy: unflagged, gang: redCrow, targetName: 结业试炼信标 }
 
 - key: xuanqiong_2
   faction: xuanqiong

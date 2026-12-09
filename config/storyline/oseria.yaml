@@ -26,13 +26,13 @@
       goal: 找到荒巢幼体的源头巢穴
       location: newbieAdjacent
       line: '“找到它们出生的地方。”'
-      params: { signalTier: 1, band: red }
+      params: { signalTier: 1, band: red, siteKey: combat_swarm_t1, revealOnly: true }
     - index: 4
       template: eliminate
       goal: 摧毁 1 级巢穴
       location: newbieAdjacent
       line: '“这不是杀戮，是修剪。”'
-      params: { targetName: 1 级荒巢巢穴, targetKind: structure, enemy: swarm }
+      params: { targetName: 1 级荒巢巢穴, targetKind: structure, npc: npc_swarm_nest_t1, enemy: swarm, fromPreviousSignal: true, escorts: [{ npc: npc_swarm_spore, count: 2 }] }
     - index: 5
       template: supply
       goal: 把孢核样本送回原巢

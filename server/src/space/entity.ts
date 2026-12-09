@@ -1,4 +1,5 @@
-import type { DamageVector, MissileSpec, Modifier, ModuleType, ShipType, TurretSpec } from '@xj/shared/config/types';
+import type { DamageVector, MissileSpec, Modifier, ModuleType, NpcGroup, ShipType, TurretSpec } from '@xj/shared/config/types';
+import type { ThreatState } from './threats';
 import type { StructureState, TurretRules } from '@xj/shared/structure/types';
 import type { FittedShip } from '@xj/shared/formulas/fitting';
 import type { LayerHp } from '@xj/shared/formulas/combat';
@@ -12,7 +13,7 @@ import type {
 
 /** 阵营：玩家一方（玩家和玩家的 NPC）与无旗者互为敌对。M0 只有这两方。 */
 /** 阵营：player = 玩家和玩家的 NPC 舰队；unflagged = 无旗者；rival = 实时舰队战里防守方的玩家 NPC 舰队（M3 工程决定 22） */
-export type Side = 'player' | 'unflagged' | 'rival';
+export type Side = 'player' | 'rival' | NpcGroup;
 
 export interface BaseEntity {
   id: number;
@@ -83,6 +84,7 @@ export interface WarpRuntime {
 
 export interface PendingMissile {
   src: number;
+  ownerId: number | null;
   dst: number;
   arriveAt: number;
   count: number;
@@ -98,6 +100,8 @@ export interface ShipEntity extends BaseEntity {
   owner: number | null;
   isPlayerShip: boolean;
   npcKey: string | null;
+  threat?: ThreatState;
+  webbed?: { until: number; factor: number };
   bounty: number;
   squadronId: number | null;
   shipType: ShipType;
@@ -179,6 +183,7 @@ export interface StructureEntity extends BaseEntity {
   /** 血量变化后还没写库 */
   dirty: boolean;
   destroyed: boolean;
+  threat?: ThreatState;
   /** M6 任务 7：行星护盾发生器、轨道炮台、占领装置（不是玩家建筑；由 space/siegeSim.ts 管理，structure 模块不处理） */
   siege?: SiegeEntityTag;
 }
@@ -206,3 +211,5 @@ export type Entity = CelestialEntity | BeaconEntity | ShipEntity | AsteroidEntit
 
 export const isShip = (e: Entity | undefined): e is ShipEntity => !!e && e.kind === 'ship';
 export const isStructure = (e: Entity | undefined): e is StructureEntity => !!e && e.kind === 'structure';
+export const canSeeEntity = (entity: Entity, characterId: number | null): boolean =>
+  entity.privateTo == null || entity.privateTo === characterId;

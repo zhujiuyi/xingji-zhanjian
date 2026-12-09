@@ -9,7 +9,7 @@ export const PVE_TABS = {
   threat: {
     label: '原住威胁',
     message: MsgType.ThreatQuery,
-    columns: ['单位', '势力'],
+    columns: ['单位', '势力', '战斗职责', '基础赏金'],
     empty: '暂无已登记的原住威胁。',
   },
   anomaly: {
@@ -47,6 +47,7 @@ const nativeFactionNames: Partial<Record<string, string>> = {
 } satisfies Record<(typeof ENEMY_GROUPS)[number], string>;
 const nameOf = (key: string): string => names[key] ?? key;
 const factionNameOf = (key: string): string => names[key] ?? nativeFactionNames[key] ?? key;
+const THREAT_ROLE = { raider: '袭扰', tackler: '拦截', brawler: '近战', ranged: '远程', repair: '维修', electronic: '电子战', summoner: '增援', guard: '守卫' };
 const systemName = (id: number): string => systems[id]?.name ?? `星系 #${id}`;
 const stageEnd = (time: number): string => time > 0
   ? new Date(time).toLocaleString('zh-CN', { dateStyle: 'short', timeStyle: 'short' })
@@ -60,7 +61,7 @@ export async function loadPveRows(tab: PveTab, request: Connection['request']): 
     case 'threat':
       return (result.payload as ThreatQueryResult).units.map((unit) => ({
         key: unit.key,
-        cells: [unit.name, factionNameOf(unit.faction)],
+        cells: [unit.boss ? `${unit.name}（首领）` : unit.name, factionNameOf(unit.faction), unit.role ? THREAT_ROLE[unit.role] : '—', unit.bounty == null ? '—' : `${unit.bounty.toLocaleString('zh-CN')} 币`],
       }));
     case 'anomaly':
       return (result.payload as AnomalyQueryResult).sites.map((site) => ({

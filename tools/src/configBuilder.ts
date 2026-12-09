@@ -32,6 +32,7 @@ import { readTerritoryContent } from './config/territory';
 import { readColonyConfig } from './config/colony';
 import { readNpcWorldConfig } from './config/npcWorld';
 import { readNationWarConfig, readWarRecipes } from './config/nationWar';
+import { validateThreats } from './config/threat';
 
 /** 物品体积（《经济与产业设计》7.1）：小 / 中型模块 5 / 10 m³，通用模块规格没写，取 5 m³；打包舰船按舰级。 */
 export const MODULE_VOLUME = { S: 5, M: 10, U: 5, L: 25, XL: 1_000, XXL: 10_000 } as const;
@@ -389,11 +390,6 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     if (cpu > ship.attributes.cpu) throw new ConfigError(file, fit.key, `CPU ${cpu} 超过上限 ${ship.attributes.cpu}`);
     if (power > ship.attributes.power) throw new ConfigError(file, fit.key, `能源 ${power} 超过上限 ${ship.attributes.power}`);
   }
-  for (const npc of Object.values(npcs)) {
-    if (!fittings[npc.fitting]) {
-      throw new ConfigError(fileOf(npcRows, npc.key), npc.key, `引用了不存在的 fitting “${npc.fitting}”`);
-    }
-  }
   for (const site of Object.values(sites)) {
     for (const wave of site.waves) {
       for (const e of wave) {
@@ -540,6 +536,7 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   const { structureTypes, structure } = readStructureConfig(configDir, { items, itemFile, recipes, names, skills, assetDir: opts.assetDir });
   // ⑧ 战争物品（占领装置、标准弹药箱）的配方和配方蓝图（M6 任务 2，tools/src/config/nationWar.ts；NPC 商人表引用蓝图，所以放在它前面）
   readWarRecipes(configDir, { items, itemFile, recipes, names, skills, economy });
+  validateThreats({ npcs, fittings, ships, modules, items, economy }, (key) => fileOf(npcRows, key), opts.assetDir);
 
   // —— NPC 商人表（工程决定 15）：经营方向由类别决定（矿石只收购，其余可买可卖；蓝图只挂卖档由任务 7 处理）——
   const npcMarket: Record<string, NpcMarketEntry> = {};
@@ -552,8 +549,9 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     if (!isPosInt(row.quantity)) throw new ConfigError(file, row.typeKey, '目标挂单量 quantity 必须是正整数');
     if (!isPosNum(row.rho) || row.rho > 1) throw new ConfigError(file, row.typeKey, '回补比例 rho 必须在 (0, 1]');
     if (row.hubs !== undefined && row.hubs !== 'all' && row.hubs !== 'core') throw new ConfigError(file, row.typeKey, `hubs 只能是 all / core，不能是 ${row.hubs}`);
-    npcMarket[row.typeKey] = { typeKey: row.typeKey, quantity: row.quantity, rho: row.rho, ...(row.hubs === 'core' ? { hubs: 'core' as const } : {}) };
-    it.npcTrade = it.category === 'ore' ? 'buyOnly' : 'buySell';
+    if (row.buyOnly !== undefined && typeof row.buyOnly !== 'boolean') throw new ConfigError(file, row.typeKey, 'buyOnly 必须是布尔值');
+    npcMarket[row.typeKey] = { typeKey: row.typeKey, quantity: row.quantity, rho: row.rho, ...(row.hubs === 'core' ? { hubs: 'core' as const } : {}), ...(row.buyOnly ? { buyOnly: true } : {}) };
+    it.npcTrade = it.category === 'ore' || row.buyOnly ? 'buyOnly' : 'buySell';
   }
 
   // 显示名校验：每个 key 都要有中文名

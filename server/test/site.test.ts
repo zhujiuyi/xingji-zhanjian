@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { destroyShip } from '../src/space/combat';
+import { dealDamage } from '../src/space/combat';
 import { makeSystem, offset, run, spawnPlayer } from './helpers';
+
+const lethalDamage = { kin: 1_000_000, therm: 0, exp: 0, cor: 0 };
 
 describe('anomaly site', () => {
   it('second wave spawns after first cleared', () => {
     const sys = makeSystem();
-    spawnPlayer(sys, 'fit_spear_std', offset(-400_000));
+    const me = spawnPlayer(sys, 'fit_spear_std', offset(-400_000));
     const id = sys.sites.spawnSite(sys, 'anomaly_unflagged_t1', offset(0));
     run(sys, 1);
     expect(sys.sites.list().find((s) => s.id === id)?.wave).toBe(1);
     expect(sys.ships().filter((s) => s.side === 'unflagged')).toHaveLength(6);
-    for (const s of sys.ships().filter((x) => x.side === 'unflagged')) sys.removeEntity(s.id);
+    for (const s of sys.ships().filter((x) => x.side === 'unflagged')) dealDamage(sys, me, me.id, s, lethalDamage, new Set());
     run(sys, 2);
     expect(sys.ships().filter((s) => s.side === 'unflagged')).toHaveLength(0);
     run(sys, 6);
@@ -25,8 +27,7 @@ describe('anomaly site', () => {
     sys.sites.spawnSite(sys, 'anomaly_unflagged_t1', offset(0));
     let cleared: { bountyTotal: number } | undefined;
     for (let i = 0; i < 30 && !cleared; i++) {
-      // 每步把刷出来的敌舰记在玩家名下击毁
-      for (const s of sys.ships().filter((x) => x.side === 'unflagged')) destroyShip(sys, s, me);
+      for (const s of sys.ships().filter((x) => x.side === 'unflagged')) dealDamage(sys, me, me.id, s, lethalDamage, new Set());
       const r = sys.step(1);
       cleared = r.combat.find((e) => e.kind === 'siteCleared') as { bountyTotal: number } | undefined;
     }

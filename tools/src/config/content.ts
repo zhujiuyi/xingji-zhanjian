@@ -171,7 +171,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 const isStr = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
 
 /** 一个文件内的校验器：出错时带文件名和字段路径 */
-class Checker {
+export class Checker {
   constructor(readonly file: string) {}
 
   fail(key: string, msg: string): never {
@@ -266,9 +266,10 @@ class Checker {
   waveEntries(key: string, v: unknown, npcs: Record<string, NpcType>): SiteWaveEntry[] {
     if (!Array.isArray(v) || v.length === 0) this.fail(key, '这一波不能为空');
     v.forEach((e, j) => {
-      const r = this.keys(`${key}[${j}]`, e, ['npc', 'count']);
+      const r = this.keys(`${key}[${j}]`, e, ['npc', 'count'], ['elite']);
       this.npc(`${key}[${j}].npc`, r.npc, npcs);
       this.int(`${key}[${j}].count`, r.count, 1, 50);
+      if (r.elite !== undefined) this.bool(`${key}[${j}].elite`, r.elite);
     });
     return v as SiteWaveEntry[];
   }
@@ -765,26 +766,31 @@ function checkShop(rows: Row<ShopRow>[], rules: ShopRules, ctx: M4Context, facti
 }
 
 /** 故事线任务按模板必需的参数（只校验本阶段开放的章节） */
-function checkStoryParams(c: Checker, k: string, task: StoryTaskDef, ctx: M4Context, tierCount: number): void {
+function checkStoryParams(c: Checker, k: string, task: StoryTaskDef, ctx: M4Context, tierCount: number, sites: Record<string, ExplorationSiteTemplate>): void {
   const p = (task.params ?? {}) as Record<string, unknown>;
   const key = (f: string): string => `${k}.params.${f}`;
   const allowed: Record<Exclude<MissionTemplateKey, 'story'>, string[]> = {
-    clear: ['waves', 'enemy', 'targetName'],
-    eliminate: ['targetName', 'targetKind', 'npc', 'enemy', 'escorts'],
+    clear: ['waves', 'enemy', 'targetName', 'gang'],
+    eliminate: ['targetName', 'targetKind', 'npc', 'enemy', 'escorts', 'gang', 'fromPreviousSignal'],
     escort: ['convoy', 'ambushes', 'destination'],
-    defend: ['waves', 'enemy', 'targetName'],
+    defend: ['waves', 'enemy', 'targetName', 'gang'],
     pursue: ['targetName', 'npc'],
     supply: ['cargoName', 'from'],
     express: ['cargoName', 'from'],
     harvest: ['typeKey', 'quantityM3'],
     deliverGoods: ['typeKey', 'quantity'],
     deploy: ['kitName'],
-    detect: ['signalTier', 'band'],
+    detect: ['signalTier', 'band', 'siteKey', 'revealOnly'],
     retrieve: ['siteKind', 'itemName'],
     survey: ['systems', 'area'],
   };
   for (const f of Object.keys(p)) if (!allowed[task.template].includes(f)) c.fail(key(f), `模板 ${task.template} 不用这个参数`);
-  const enemy = (): void => void c.oneOf(key('enemy'), p.enemy, ENEMY_GROUPS);
+  const enemy = (): void => {
+    c.oneOf(key('enemy'), p.enemy, ENEMY_GROUPS);
+    if (p.gang === undefined) return;
+    if (p.enemy !== 'unflagged') c.fail(key('gang'), '只有无旗者可以指定团伙');
+    c.oneOf(key('gang'), p.gang, ['redCrow', 'brokenAnchor', 'ashBrotherhood'] as const);
+  };
   switch (task.template) {
     case 'clear':
     case 'defend':
@@ -798,6 +804,7 @@ function checkStoryParams(c: Checker, k: string, task: StoryTaskDef, ctx: M4Cont
       enemy();
       if (p.npc !== undefined) c.npc(key('npc'), p.npc, ctx.npcs);
       if (p.escorts !== undefined) c.waveEntries(key('escorts'), p.escorts, ctx.npcs);
+      if (p.fromPreviousSignal !== undefined) c.bool(key('fromPreviousSignal'), p.fromPreviousSignal);
       break;
     case 'escort':
       c.int(key('convoy'), p.convoy, 1, 10);
@@ -829,6 +836,11 @@ function checkStoryParams(c: Checker, k: string, task: StoryTaskDef, ctx: M4Cont
     case 'detect':
       c.int(key('signalTier'), p.signalTier, 1, tierCount);
       c.oneOf(key('band'), p.band, SIGNAL_BANDS);
+      if (p.siteKey !== undefined) {
+        const siteKey = c.str(key('siteKey'), p.siteKey);
+        if (!sites[siteKey]) c.fail(key('siteKey'), `引用了不存在的探索站点 “${siteKey}”`);
+      }
+      if (p.revealOnly !== undefined) c.bool(key('revealOnly'), p.revealOnly);
       break;
     case 'retrieve':
       c.oneOf(key('siteKind'), p.siteKind, ['data', 'relic'] as const);
@@ -841,7 +853,7 @@ function checkStoryParams(c: Checker, k: string, task: StoryTaskDef, ctx: M4Cont
   }
 }
 
-function checkStorylines(rows: Row<StoryChapterDef>[], ctx: M4Context, templates: Record<string, MissionTemplateDef>, tierCount: number): Record<string, StoryChapterDef> {
+function checkStorylines(rows: Row<StoryChapterDef>[], ctx: M4Context, templates: Record<string, MissionTemplateDef>, tierCount: number, sites: Record<string, ExplorationSiteTemplate>): Record<string, StoryChapterDef> {
   const out: Record<string, StoryChapterDef> = {};
   for (const { file, row: ch } of rows) {
     const c: Checker = new Checker(file);
@@ -881,7 +893,7 @@ function checkStorylines(rows: Row<StoryChapterDef>[], ctx: M4Context, templates
       if (t.branch && t.branch.length === 1) c.fail(`${k}.branch`, '分支至少两个选项');
       if (!open) return;
       // 本阶段开放的章节：参数齐全；M4a 做不了的探索模板必须写“前往并停留”的简化目标
-      checkStoryParams(c, k, t, ctx, tierCount);
+      checkStoryParams(c, k, t, ctx, tierCount, sites);
       if (templates[tpl].later) {
         if (t.simplified !== true) c.fail(k, `模板 ${tpl} 本阶段还不能正式做，必须 simplified: true 并写简化目标（任务 12 说明）`);
         if (!c.str(`${k}.simplifiedGoal`, t.simplifiedGoal).includes('简化目标')) c.fail(`${k}.simplifiedGoal`, '文本里要标注“简化目标”');
@@ -1019,10 +1031,11 @@ function checkSites(rows: Row<ExplorationSiteTemplate>[], ctx: M4Context, signal
       if (s.guardChance !== undefined) c.fail(`${key}.guardChance`, '战斗点的敌人一定出现');
       const b = s.boss;
       if (!b) c.fail(`${key}.boss`, '战斗点必须有首领');
-      c.keys(`${key}.boss`, b, ['npc', 'loot', 'clueChance']);
+      c.keys(`${key}.boss`, b, ['npc', 'loot', 'clueChance'], ['escorts']);
       c.npc(`${key}.boss.npc`, b.npc, ctx.npcs);
       c.loot(`${key}.boss.loot`, b.loot, ctx.items);
       c.num(`${key}.boss.clueChance`, b.clueChance, 0, 1);
+      if (b.escorts !== undefined) c.waveEntries(`${key}.boss.escorts`, b.escorts, ctx.npcs);
     } else if (s.boss) c.fail(`${key}.boss`, '只有战斗点有首领');
     out[key] = s;
   }
@@ -1100,8 +1113,8 @@ export function buildM4Content(raw: M4Raw, ctx: M4Context): M4Content {
   const agentRules = checkAgentRules(raw.agentRules, ctx.starMap, missionTemplates);
   const npcMessages = checkNpcMessages(raw.npcMessages);
   const factionShop = checkShop(raw.shop, raw.shopRules, ctx, faction);
-  const storylines = checkStorylines(raw.storylines, ctx, missionTemplates, tierCount);
   const explorationSites = checkSites(raw.sites, ctx, signals);
+  const storylines = checkStorylines(raw.storylines, ctx, missionTemplates, tierCount, explorationSites);
   const corp = checkCorp(raw.corp);
   return { missionTemplates, missionConstants, agentRules, factionShop, faction, storylines, explorationSites, signals, corp, tutorial, npcMessages };
 }

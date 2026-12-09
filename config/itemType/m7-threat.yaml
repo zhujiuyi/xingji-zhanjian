@@ -1,0 +1,4 @@
+# NPC 掉落物（《技能与配方全表》3）。坐标密钥为后续团队空间的消耗凭证。
+- { key: contraband, category: material, volume: 0.25, basePrice: 300 }
+- { key: swarm_tissue, category: material, volume: 0.25, basePrice: 200 }
+- { key: coordinate_key, category: material, volume: 0.1, basePrice: 250000 }

@@ -501,6 +501,8 @@ export interface NpcMarketEntry {
   rho: number;
   /** 挂单的商行站：all（默认）= 每个有 NPC 商人的星域；core = 只在四个势力首都星域和万象星域（M4 新增蓝图原件，控制开服挂单量） */
   hubs?: 'all' | 'core';
+  /** 只挂收购档，不向玩家出售。 */
+  buyOnly?: boolean;
 }
 
 export type StationService = 'market' | 'fitting' | 'repair' | 'clone' | 'industry' | 'insurance';
@@ -525,19 +527,62 @@ export interface Fitting {
 
 export type CrewGrade = 'recruit' | 'regular' | 'veteran' | 'elite';
 
+export type NpcGroup = 'unflagged' | 'keeper' | 'swarm';
+export type NpcGang = 'redCrow' | 'brokenAnchor' | 'ashBrotherhood';
+export type NpcBehavior = 'raider' | 'tackler' | 'brawler' | 'ranged' | 'repair' | 'electronic' | 'summoner' | 'guard';
+
+export interface NpcTactics {
+  attackRangeM?: number;
+  pursueRangeM?: number;
+  /** 总耐久低于此比例时，尝试跃迁撤退。 */
+  fleeBelow?: number;
+  priority?: 'logistics' | 'miners' | 'warping' | 'small';
+  armorRegenPerS?: number;
+  corrosion?: { damagePerS: number; durationS: number };
+  /** 固定间隔或首次降到指定总耐久比例时召出增援。 */
+  summon?: { wave: SiteWaveEntry[]; intervalS?: number; hpBelow?: number; limit?: number };
+  pulse?: { intervalS: number; radiusM: number; damage: DamageVector; energyDrain?: number };
+  alert?: { radiusM: number; threshold: number; wave: SiteWaveEntry[] };
+}
+
+export interface NpcLootEntry extends LootEntry {
+  minTier?: number;
+  maxTier?: number;
+}
+
+export interface NpcLootTable {
+  rolls: number;
+  pool: NpcLootEntry[];
+  guaranteed?: Omit<LootEntry, 'weight'>[];
+  /** 常规单位每抽的产出概率，由构建按站点 1～5 阶校准。 */
+  rollChanceByTier?: number[];
+}
+
 export interface NpcType {
   key: string;
-  group: 'unflagged';
+  group: NpcGroup;
+  gang?: NpcGang;
+  kind: 'ship' | 'structure' | 'fighter';
+  visual: string;
   fitting: string;
   crewGrade: CrewGrade;
-  /** 行为标签：raider 贴身环绕、低血逃跑；tackler 贴近拦截；brawler 普通近战。 */
-  behavior: 'raider' | 'tackler' | 'brawler';
+  behavior: NpcBehavior;
+  tactics?: NpcTactics;
+  /** 参与普通波次时的出现等级。 */
+  minTier?: number;
+  maxTier?: number;
+  boss?: boolean;
   bounty: number;
+  loot?: NpcLootTable;
+  /** 站点明确标记的末波精英掉落。船员等级本身不会换用这张表。 */
+  eliteLoot?: NpcLootTable;
 }
 
 export interface SiteWaveEntry {
   npc: string;
   count: number;
+  /** 站点明确标记的精英单位，启用精英奖励表。 */
+  elite?: boolean;
 }
 
 export interface SiteTemplate {
@@ -864,7 +909,7 @@ export interface ExplorationSiteTemplate {
   /** 资源点的矿种和储量 */
   resources?: { typeKey: string; units: number }[];
   /** 首领掉落、追踪线索概率（战斗点） */
-  boss?: { npc: string; loot: LootEntry[]; clueChance: number };
+  boss?: { npc: string; loot: LootEntry[]; clueChance: number; escorts?: SiteWaveEntry[] };
   /** 站点显示名候选（定位后显示，如“废弃数据中继”；任务 3 追加） */
   names?: string[];
 }

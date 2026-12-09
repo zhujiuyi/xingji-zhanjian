@@ -16,6 +16,7 @@ export interface TemplateCreateCtx {
   rng: () => number;
   /** 故事线任务的参数（任务 12） */
   storyParams?: Record<string, unknown>;
+  storyLocation?: MissionLocation;
 }
 
 export interface TemplateCreated {

@@ -43,8 +43,12 @@ describe('M0 验收', () => {
     const sys = makeSystem(seededRng(11));
     const anomaly = LIFENG.anomalies[0].pos;
     sys.sites.spawnSite(sys, 'anomaly_unflagged_t1', anomaly);
-    // 玩家开长戟、带两个僚舰中队，从 30 km 外接近
-    const me = spawnPlayer(sys, 'fit_longji_std', { x: anomaly.x - 30_000, y: anomaly.y, z: anomaly.z });
+    // 长戟带跃迁扰断器和两个僚舰中队，从 30 km 外接近。
+    const fit = pack.fittings.fit_longji_std;
+    const me = sys.spawnShip({
+      shipType: fit.shipType, modules: [...fit.modules, 'warp_disruptor'], owner: 1, side: 'player', isPlayerShip: true,
+      pos: { x: anomaly.x - 30_000, y: anomaly.y, z: anomaly.z },
+    });
     for (const [fit, count, name] of [
       ['fit_axe_std', 2, '斧钺中队'],
       ['fit_longji_std', 1, '长戟中队'],
@@ -61,21 +65,26 @@ describe('M0 验收', () => {
     }
     sys.issueMove(me.id, { kind: 'approach', target: [...sys.entities.values()].find((e) => e.kind === 'beacon')!.id });
     let cleared = 0;
+    let heldEscape = false;
     for (let i = 0; i < 900 && !cleared; i++) {
-      // 玩家：锁最近的敌人、开全部武器、让僚舰集火
+      // 玩家锁敌并阻止撤退，再和僚舰集火。
       const enemies = sys.ships().filter((s) => s.side === 'unflagged').sort((a, b) => dist(a.pos, me.pos) - dist(b.pos, me.pos));
       const t = enemies[0];
       if (t && !me.locks.some((l) => l.targetId === t.id)) sys.lock(me.id, t.id);
       if (me.activeTarget != null) {
-        for (const m of me.modules) if (!m.active && m.type.slotType === 'weapon') sys.activateModule(me.id, m.slot);
+        for (const m of me.modules) {
+          if (!m.active && (m.type.slotType === 'weapon' || m.type.family === 'warpDisruptor')) sys.activateModule(me.id, m.slot);
+        }
         if (i % 10 === 0) sys.ai.quickOrder(sys, 1, 'focusMyTarget');
         if (me.cmd.kind !== 'orbit') sys.issueMove(me.id, { kind: 'orbit', target: me.activeTarget, radius: 5_000 });
       }
       const r = sys.step(1);
+      heldEscape ||= enemies.some((enemy) => enemy.cmd.kind === 'warp' && (enemy.scrambled?.until ?? 0) > sys.time);
       const c = r.combat.find((e) => e.kind === 'siteCleared');
       if (c && c.kind === 'siteCleared') cleared = c.bountyTotal;
       expect(sys.ship(me.id)).toBeDefined(); // 座舰不应被击毁
     }
+    expect(heldEscape).toBe(true);
     expect(cleared).toBe(8_400);
     expect(sys.wallets.get(1)).toBe(8_400);
   });

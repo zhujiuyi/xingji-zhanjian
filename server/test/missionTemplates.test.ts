@@ -1,14 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FactionKey } from '@xj/shared/config/types';
+import type { ProbeView, SignalsView } from '@xj/shared/exploration/types';
 import type { MissionTemplateKey, MissionView, StorylineView } from '@xj/shared/missions/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
+import { layoutFromMap } from '@xj/shared/world/systemLayout';
 import { openDb, type Db } from '../src/db/db';
 import { createItem } from '../src/db/repos/itemRepo';
 import { addBalance } from '../src/db/repos/walletRepo';
 import { GameServer } from '../src/game';
 import { missionsOf } from '../src/missions/index';
+import type { TaskRow } from '../src/missions/repo';
 import { deployKit } from '../src/missions/templates/impls';
+import { dealDamage } from '../src/space/combat';
 import { giveRank } from './factionHelpers';
 import { makePlayer, map, TestClient, tickN } from './gameHelpers';
 import { pack, seededRng } from './helpers';
@@ -47,6 +51,7 @@ async function take(charId: number, template: MissionTemplateKey): Promise<Missi
   return ok(await M().accept(charId, t.id));
 }
 const status = async (id: number) => (await db.query<{ status: string }>(`select status from task_instance where id = $1`, [id]))[0].status;
+const activeStoryTask = async (charId: number) => (await db.query<TaskRow>(`select * from task_instance where character_id = $1 and source = 'story' and status = 'active'`, [charId]))[0];
 /** 把角色的座舰直接停到某空间站（模拟运输） */
 const dockAt = (charId: number, stationId: number) =>
   db.query(`update ship set station_id = $2, system_id = $3, space_state = 'docked' where pilot_character_id = $1`, [charId, stationId, map.stations[stationId].systemId]);
@@ -55,6 +60,8 @@ describe('M4 任务模板', () => {
   it('clear spawns a private site and completes when all waves are cleared', async () => {
     const p = await player();
     const m = await take(p.characterId, 'clear');
+    const [task] = await db.query<TaskRow>(`select * from task_instance where id = $1`, [m.id]);
+    expect(task.params).toMatchObject({ enemy: 'unflagged', gang: 'redCrow' });
     // 任务地点放到本星系，方便测试
     const here = map.stations[(await game.characterOf(p.characterId)).clone_base_station_id].systemId;
     await db.query(`update task_instance set location = $2::jsonb where id = $1`, [m.id, JSON.stringify({ systemId: here })]);
@@ -65,6 +72,10 @@ describe('M4 任务模板', () => {
     const sys = game.universe.systems.get(here)!;
     const beacon = [...sys.entities.values()].find((e) => e.kind === 'beacon' && e.privateTo === p.characterId);
     expect(beacon).toBeTruthy();
+    await tickN(game, 1);
+    const firstWave = sys.ships().filter((ship) => ship.privateTo === p.characterId && ship.threat);
+    expect(firstWave.length).toBeGreaterThan(0);
+    expect(firstWave.every((ship) => ship.threat!.npc.group === 'unflagged')).toBe(true);
     // 每刷一波就清掉，直到任务完成
     for (let i = 0; i < 40 && (await status(m.id)) === 'active'; i++) {
       await tickN(game, 6);
@@ -73,6 +84,88 @@ describe('M4 任务模板', () => {
     }
     expect(await status(m.id)).toBe('completed');
     c.close();
+  });
+
+  it('Oseria chapter 1 scans the source and binds destruction to the actual level 1 swarm nest', async () => {
+    const p = await player('oseria');
+    await giveRank(game, p.characterId, 1);
+    const first = ok(await M().runOp(p.characterId, (q, fx, now) => M().story!.start(q, fx, p.characterId, 1, now)));
+    expect(first.params.item).toBe('biomass');
+    await db.tx((q) => createItem(q, {
+      ownerId: p.characterId,
+      typeKey: String(first.params.item),
+      quantity: Number(first.params.quantity),
+      locationType: 'hangar',
+      locationId: Number(first.location!.stationId),
+    }, 'GM'));
+    ok(await M().deliver(p.characterId, first.id));
+
+    const clear = await activeStoryTask(p.characterId);
+    expect(clear.params).toMatchObject({ baseTemplate: 'clear', enemy: 'swarm' });
+    const systemId = Number(clear.location!.systemId);
+    const pos = layoutFromMap(map, pack, systemId).spawn;
+    await db.query(`update ship set station_id = null, space_state = 'active', system_id = $2, pos_x = $3, pos_y = $4, pos_z = $5 where pilot_character_id = $1`, [p.characterId, systemId, pos.x, pos.y, pos.z]);
+    const client = await TestClient.connect(port, p.email, p.password);
+    try {
+      await client.waitFor((frame) => frame.type === MsgType.Welcome);
+      const { sys, ship } = game.universe.locate(game.sessions.get(p.characterId)!.shipId!)!;
+      await M().watch!.tick();
+      for (let wave = 0; wave < Number(clear.params.waves); wave++) {
+        await tickN(game, 7);
+        const enemies = sys.ships().filter((entry) => entry.privateTo === p.characterId && entry.threat);
+        expect(enemies.length).toBeGreaterThan(0);
+        expect(enemies.every((entry) => entry.threat!.npc.group === 'swarm')).toBe(true);
+        for (const enemy of enemies) dealDamage(sys, ship, ship.id, enemy, { kin: 10_000_000, therm: 0, exp: 0, cor: 0 }, new Set());
+        await tickN(game, 1);
+      }
+
+      const waitForTask = async (template: string) => {
+        for (let i = 0; i < 30; i++) {
+          const task = await activeStoryTask(p.characterId);
+          if (task?.params.baseTemplate === template) return task;
+          await tickN(game, 1);
+        }
+        throw new Error(`未进入故事任务 ${template}`);
+      };
+      const detect = await waitForTask('detect');
+      expect(detect.params).toMatchObject({ siteKey: 'combat_swarm_t1', revealOnly: true });
+      const signalId = Number(detect.params.signalId);
+      const [signal] = await db.query<{ system_id: number; pos_x: number; pos_y: number; pos_z: number; band: string }>(`select system_id, pos_x, pos_y, pos_z, band from signal where id = $1`, [signalId]);
+      expect(signal).toMatchObject({ system_id: systemId, band: 'red' });
+      const center = { x: Number(signal.pos_x), y: Number(signal.pos_y), z: Number(signal.pos_z) };
+      ship.modulesFitted.push(pack.modules.probe_launcher);
+      const launched = await client.request(MsgType.ProbeLaunch, { formation: 'compact', count: 4, radiusAu: 0.5, center });
+      expect(launched.type).toBe(MsgType.Ok);
+      expect(launched.payload as ProbeView[]).toHaveLength(4);
+      const scan = await client.request(MsgType.ScanProbes, { band: 'red' });
+      expect(scan.type).toBe(MsgType.Ok);
+      expect((scan.payload as SignalsView).signals.find((s) => s.id === signalId)).toMatchObject({ resolved: true, kind: 'combat', pos: center });
+      expect(await db.query(`select id from site_state where signal_id = $1`, [signalId])).toEqual([]);
+
+      const eliminate = await waitForTask('eliminate');
+      expect(eliminate.params).toMatchObject({ npc: 'npc_swarm_nest_t1', enemy: 'swarm', targetKind: 'structure' });
+      expect(eliminate.location).toMatchObject({ systemId, pos: center });
+      await M().watch!.tick();
+      await tickN(game, 1);
+      await M().watch!.tick();
+      const bound = M().view(await activeStoryTask(p.characterId)).location!;
+      expect(bound.entityId).toBeDefined();
+      expect(bound.targetEntityId).not.toBe(bound.entityId);
+      const nest = sys.get(bound.targetEntityId!);
+      expect(nest).toMatchObject({ kind: 'structure', typeKey: 'npc_swarm_nest_t1', name: '1 级荒巢巢穴', visual: '荒巢巢穴_1级', privateTo: p.characterId });
+      if (!nest || nest.kind !== 'structure') throw new Error('巢穴任务目标未绑定到建筑');
+      const escorts = sys.ships().filter((entry) => entry.privateTo === p.characterId && entry.npcKey === 'npc_swarm_spore');
+      expect(escorts.length).toBeGreaterThanOrEqual(2);
+      dealDamage(sys, ship, ship.id, escorts[0], { kin: 10_000_000, therm: 0, exp: 0, cor: 0 }, new Set());
+      await tickN(game, 1);
+      expect(await status(eliminate.id)).toBe('active');
+      sys.threats.damageStructure(sys, ship, ship.id, nest, { kin: 10_000_000, therm: 0, exp: 0, cor: 0 }, new Set());
+      await tickN(game, 1);
+      expect((await waitForTask('supply')).story_index).toBe(4);
+      expect(await status(eliminate.id)).toBe('completed');
+    } finally {
+      client.close();
+    }
   });
 
   it('supply delivers the faction crate at the destination station', async () => {

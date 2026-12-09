@@ -26,7 +26,9 @@ import { awardSiteLoot } from './loot';
 import type { GameServer } from '../game';
 import { skillsOf } from '../skills/index';
 import type { KillRecord, StarSystem } from '../space/starSystem';
+import { awardThreatLoot } from '../threat/rewards';
 import { layoutFromMap } from '@xj/shared/world/systemLayout';
+import { pickExplorationSite } from './nativeThreats';
 
 interface SignalRow {
   id: number;
@@ -77,7 +79,12 @@ interface Session {
 interface BossParticipant {
   charId: number;
   shipId: number;
-  damage: number;
+  weight: number;
+}
+
+interface BossDefeat {
+  participants: BossParticipant[];
+  multiplier: number;
 }
 
 const pickOf = <T>(list: readonly T[], rng: () => number): T => list[Math.floor(rng() * list.length)];
@@ -103,7 +110,7 @@ export class ExplorationService {
   private readonly known = new Map<number, Map<number, SignalView>>();
   private readonly sessions = new Map<number, Session>();
   private readonly cooldown = new Map<string, number>();
-  private readonly pendingBossDefeats = new Map<number, BossParticipant[]>();
+  private readonly pendingBossDefeats = new Map<number, BossDefeat>();
   private nextProbe = 1;
   private nextSession = 1;
 
@@ -141,12 +148,10 @@ export class ExplorationService {
     const area = this.k.perSystem[this.areaOf(systemId)];
     const rng = rngOf(systemId * 131 + Math.floor(now / 3_600_000));
     const target = area.min + Math.floor(rng() * (area.max - area.min + 1));
-    const templates = Object.values(this.game.pack.explorationSites);
     for (; publicCount < target; publicCount++) {
       const tier = pickOf(area.tiers, rng);
-      const pool = templates.filter((t) => t.tier === tier);
-      if (!pool.length) break;
-      const tpl = pickOf(pool, rng);
+      const tpl = pickExplorationSite(this.game, systemId, tier, rng);
+      if (!tpl) break;
       const pos = this.randomPos(systemId, rng);
       const code = `${String.fromCharCode(65 + Math.floor(rng() * 26))}${String.fromCharCode(65 + Math.floor(rng() * 26))}${String.fromCharCode(65 + Math.floor(rng() * 26))}-${100 + Math.floor(rng() * 900)}`;
       const life = (this.k.lifetimeH.min + rng() * (this.k.lifetimeH.max - this.k.lifetimeH.min)) * 3_600_000;
@@ -160,13 +165,13 @@ export class ExplorationService {
   }
 
   /** 任务信号（侦测、取回）：在指定星系放一个只对某角色可见的信号，返回信号编号 */
-  async plantSignal(q: Queryable, systemId: number, siteKey: string, ownerId: number, now: number, expiresAt: number): Promise<number> {
+  async plantSignal(q: Queryable, systemId: number, siteKey: string, ownerId: number, now: number, expiresAt: number, revealOnly = false): Promise<number> {
     const tpl = this.game.pack.explorationSites[siteKey];
     const rng = rngOf(ownerId * 31 + Math.floor(now / 1000));
     const pos = this.randomPos(systemId, rng);
     const [r] = await q.query<{ id: number }>(
       `insert into signal (system_id, code, kind, tier, band, hiddenness, pos_x, pos_y, pos_z, site_key, owner_character_id, expires_at, created_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
-      [systemId, `TSK-${100 + Math.floor(rng() * 900)}`, tpl.kind, tpl.tier, tpl.band, this.k.hiddennessByTier[tpl.tier - 1] ?? 5, pos.x, pos.y, pos.z, siteKey, ownerId, expiresAt, now],
+      [systemId, `TSK-${100 + Math.floor(rng() * 900)}`, revealOnly ? 'mission' : tpl.kind, tpl.tier, tpl.band, this.k.hiddennessByTier[tpl.tier - 1] ?? 5, pos.x, pos.y, pos.z, siteKey, ownerId, expiresAt, now],
     );
     return Number(r.id);
   }
@@ -208,7 +213,7 @@ export class ExplorationService {
       strength,
       resolved,
       band: null,
-      ...(resolved ? { kind: s.kind, name: tpl?.names?.[Number(s.id) % (tpl.names?.length || 1)] ?? tpl?.key, tier: s.tier, pos: this.posOf(s) } : {}),
+      ...(resolved ? { kind: tpl?.kind ?? s.kind, name: tpl?.names?.[Number(s.id) % (tpl.names?.length || 1)] ?? tpl?.key, tier: s.tier, pos: this.posOf(s) } : {}),
       ...(shipPos && !resolved ? { direction: norm(sub(this.posOf(s), shipPos)) } : {}),
     };
   }
@@ -372,7 +377,7 @@ export class ExplorationService {
   private async onResolved(charId: number, s: SignalRow, now: number): Promise<void> {
     const site = await this.game.db.tx(async (q) => {
       await skillsOf(this.game).grantPoints(q, charId, 100, 'scan', { type: 'signal', id: Number(s.id) });
-      return this.ensureSite(q, s, now);
+      return s.kind === 'mission' ? null : this.ensureSite(q, s, now);
     });
     if (site?.status === 'active') this.spawnInSim(site, s);
     void skillsOf(this.game).pushUpdate(charId);
@@ -422,26 +427,30 @@ export class ExplorationService {
     const tpl = this.game.pack.explorationSites[site.site_key];
     const name = tpl?.names?.[Number(s.id) % (tpl.names?.length || 1)] ?? site.site_key;
     const waves = tpl?.guards && (tpl.kind === 'combat' || rngOf(site.id)() < (tpl.guardChance ?? 1)) ? tpl.guards : null;
+    const privateTo = s.owner_character_id != null ? Number(s.owner_character_id) : undefined;
     if (waves?.length) {
       const boss = tpl.boss;
       sys.sites.spawnMissionSite(sys, this.posOf(s), {
         name,
         waves,
-        boss: boss ? { npc: boss.npc, onDefeated: (kill) => this.recordBossDefeat(site.id, sys, kill) } : undefined,
+        tier: site.tier,
+        privateTo,
+        boss: boss ? { npc: boss.npc, escorts: boss.escorts, onDefeated: (kill) => this.recordBossDefeat(site.id, sys, kill) } : undefined,
       });
-    } else sys.addBeacon(name, `site_${site.kind}`, this.posOf(s), -site.id);
+    } else sys.addBeacon(name, `site_${site.kind}`, this.posOf(s), -site.id).privateTo = privateTo;
   }
 
   private recordBossDefeat(siteId: number, sys: StarSystem, kill: KillRecord): void {
     const participants: BossParticipant[] = [];
     for (const attacker of kill.attackers) {
       const pilot = this.here(attacker.charId);
-      if (pilot?.sys === sys) participants.push({ ...attacker, shipId: pilot.shipId });
+      const weight = attacker.damage + (attacker.repair ?? 0);
+      if (pilot?.sys === sys && weight > 0) participants.push({ charId: attacker.charId, shipId: pilot.shipId, weight });
     }
-    this.pendingBossDefeats.set(Number(siteId), participants);
+    this.pendingBossDefeats.set(Number(siteId), { participants, multiplier: kill.threat?.rewardMultiplier ?? 1 });
   }
 
-  private async settleBossDefeat(siteId: number, participants: BossParticipant[], now: number) {
+  private async settleBossDefeat(siteId: number, defeat: BossDefeat, now: number) {
     return this.game.db.tx(async (q) => {
       const [site] = await q.query<SiteRow>(`select * from site_state where id = $1 and kind = 'combat'`, [siteId]);
       if (!site || site.status !== 'active') return null;
@@ -452,16 +461,24 @@ export class ExplorationService {
       if (completed) return null;
 
       const eligible: BossParticipant[] = [];
-      for (const participant of [...participants].sort((a, b) => a.shipId - b.shipId)) {
+      for (const participant of [...defeat.participants].sort((a, b) => a.shipId - b.shipId)) {
         const ship = await shipById(q, participant.shipId, true);
         if (ship && Number(ship.owner_character_id) === participant.charId) eligible.push(participant);
       }
       const rng = rngOf(site.id * 37);
-      let ticket = rng() * eligible.reduce((sum, p) => sum + p.damage, 0);
-      // 每个首领只取一次掉落，收件概率按参战者的有效伤害分配。
-      const winner = eligible.find((p) => (ticket -= p.damage) < 0);
+      let ticket = rng() * eligible.reduce((sum, p) => sum + p.weight, 0);
+      // 站点发放一组首领奖励，收件概率由有效伤害和维修贡献决定。
+      const winner = eligible.find((p) => (ticket -= p.weight) < 0);
       const boss = this.game.pack.explorationSites[site.site_key].boss;
-      const loot = winner && boss ? await awardSiteLoot(q, boss.loot, 1, 1, rng, winner.charId, winner.shipId, now) : [];
+      const loot = winner && boss ? await awardThreatLoot(q, this.game, {
+        npcKey: boss.npc,
+        tier: site.tier,
+        multiplier: defeat.multiplier,
+        recipients: [{ charId: winner.charId, shipId: winner.shipId, weight: 1 }],
+        rng,
+        now,
+        siteLoot: boss.loot,
+      }) : [];
       await q.query(
         `update site_state set status = 'completed', completed_at = $2, updated_at = $2
            where signal_id = $1 and kind = 'combat' and status = 'active'`,
@@ -472,9 +489,9 @@ export class ExplorationService {
   }
 
   async settleBossDefeats(): Promise<void> {
-    for (const [siteId, participants] of this.pendingBossDefeats) {
+    for (const [siteId, defeat] of this.pendingBossDefeats) {
       try {
-        const result = await this.settleBossDefeat(siteId, participants, this.game.now());
+        const result = await this.settleBossDefeat(siteId, defeat, this.game.now());
         this.pendingBossDefeats.delete(siteId);
         if (!result) continue;
         const { site, winner, loot } = result;
@@ -483,7 +500,7 @@ export class ExplorationService {
           const items = loot.map((drop) => `${this.game.pack.names[drop.typeKey] ?? drop.typeKey} × ${drop.quantity}`).join('、');
           this.game.notify(winner.charId, 'important', `首领已被击毁，货舱收到 ${items}`);
         }
-        for (const p of participants) {
+        for (const p of defeat.participants) {
           void this.game.events.emit('siteCompleted', { charId: p.charId, siteId, systemId: site.system_id, kind: site.kind, tier: site.tier });
         }
         for (const [charId, known] of this.known) {
@@ -610,6 +627,7 @@ export class ExplorationService {
       sess = { charId, solution: gen.solution, state: { sessionId: id, siteId, containerId, seed, puzzle, status: 'playing' } };
     }
     this.sessions.set(id, sess);
+    h.sys.threats.noteActivity(h.sys, h.shipPos, charId);
     return sess.state;
   }
 

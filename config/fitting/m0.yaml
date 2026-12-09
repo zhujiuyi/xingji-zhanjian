@@ -10,10 +10,10 @@
   modules: [rapid_gun_m, rapid_gun_m, missile_standard, missile_standard, afterburner_m, shield_extender_m, shield_extender_m, armor_plate_m, armor_plate_m]
 - key: fit_raider
   shipType: raider_boat
-  modules: [rapid_gun_s, rapid_gun_s, rapid_gun_s, afterburner_s, armor_plate_s]
+  modules: [rapid_gun_s, rapid_gun_s, rapid_gun_s, afterburner_s, webifier, armor_plate_s]
 - key: fit_waylayer
   shipType: waylayer
-  modules: [rapid_gun_s, missile_light, afterburner_s, shield_extender_s]
+  modules: [rapid_gun_s, missile_light, afterburner_s, warp_scrambler, shield_extender_s]
 - key: fit_blade_tooth
   shipType: blade_tooth
   modules: [rapid_gun_s, rapid_gun_s, rapid_gun_s, rapid_gun_s, missile_light, afterburner_s, shield_extender_s, armor_plate_s]

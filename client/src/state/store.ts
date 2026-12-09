@@ -79,6 +79,7 @@ export type WindowsState = Record<WindowKey, boolean> & { map: MapMode | null };
 
 /** 打开窗口时带的意图（物品右键“在市场出售”“精炼”等），窗口读取后自行清除。 */
 export interface WindowIntent {
+  pve?: { tab: 'threat' | 'anomaly' | 'worldEvent' | 'raid' };
   /** regionId：打开时切到这个星域（null/缺省 = 当前星域） */
   market?: { typeKey?: string; sellItemId?: number; regionId?: number | null };
   industry?: { tab: 'manufacture' | 'refine' | 'colony'; itemIds?: number[]; /** 殖民地页签：选中这颗星球（M5） */ planetId?: number };
@@ -267,6 +268,7 @@ export const useUi = create<UiState>((set, get) => ({
     faction: 0,
     missions: 0,
     exploration: 0,
+    pve: 0,
     corp: 0,
     contacts: 0,
     territory: 0,

@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
-import { conn } from '../../game/actions';
-import { toggleWindowKey, useUi } from '../../state/store';
+import { approach, conn, req, warpTo } from '../../game/actions';
+import { loadConfigPack } from '@xj/shared/config/pack';
+import { MsgType } from '@xj/shared/protocol/messages';
+import { THREAT_LOOT_RANGE_M, type ThreatDropView, type ThreatQueryResult } from '@xj/shared/pve/types';
+import { takeWindowIntent, toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
 import { loadPveRows, PVE_TABS, type PveRow, type PveTab } from './pveState';
 import './pve.css';
@@ -28,15 +31,21 @@ export function PveRows({ tab, rows }: { tab: PveTab; rows: PveRow[] }) {
 
 function PvePanel({ tab }: { tab: PveTab }) {
   const [rows, setRows] = useState<PveRow[] | null>();
+  const [spoils, setSpoils] = useState<ThreatDropView[]>([]);
   const [requestId, setRequestId] = useState(0);
+  const version = useUi((s) => s.dataVersion.pve);
   useEffect(() => {
     let active = true;
-    void loadPveRows(tab, (message) => conn.request(message)).then(
+    void loadPveRows(tab, async (message) => {
+      const r = await conn.request(message);
+      if (active && message === MsgType.ThreatQuery && r.ok) setSpoils((r.payload as ThreatQueryResult).spoils ?? []);
+      return r;
+    }).then(
       (result) => { if (active) setRows(result); },
       () => { if (active) setRows(null); },
     );
     return () => { active = false; };
-  }, [tab, requestId]);
+  }, [tab, requestId, version]);
 
   if (rows === undefined) return <div className="pve-status" role="status">读取中…</div>;
   if (rows === null) {
@@ -47,13 +56,31 @@ function PvePanel({ tab }: { tab: PveTab }) {
       </div>
     );
   }
-  return <PveRows tab={tab} rows={rows} />;
+  return <>
+    {tab === 'threat' && <div className="pve-loot">
+      <button type="button" onClick={() => setRequestId((i) => i + 1)}>刷新附近战利品</button>
+      {spoils.map((drop) => <div key={drop.id} className="row">
+        <span>{loadConfigPack().names[drop.typeKey] ?? drop.typeKey} × {drop.quantity}{drop.runs != null && `（拷贝 ${drop.runs} 次）`}</span>
+        {drop.distanceM != null && <span>{(drop.distanceM / 1000).toFixed(1)} km</span>}
+        {drop.entityId != null && <button type="button" onClick={() => void (drop.distanceM! > 150000 ? warpTo(drop.entityId!, 0) : approach(drop.entityId!))}>
+          {drop.distanceM! > 150000 ? '跃迁' : '接近'}
+        </button>}
+        <button type="button" disabled={drop.distanceM == null} title={`进入 ${THREAT_LOOT_RANGE_M / 1000} km 内收取`}
+          onClick={async () => { await req(MsgType.ThreatLootClaim, { id: drop.id }); setRequestId((i) => i + 1); }}>收取</button>
+      </div>)}
+    </div>}
+    <PveRows tab={tab} rows={rows} />
+  </>;
 }
 
 export function PveWindow() {
   const [tab, setTab] = useState<PveTab>('threat');
+  const intent = useUi((s) => s.windowIntent.pve);
+  useEffect(() => {
+    if (intent) { takeWindowIntent('pve'); setTab(intent.tab); }
+  }, [intent]);
   const systemId = useUi((s) => s.location?.systemId ?? null);
-  const panelKey = tab === 'anomaly' ? `anomaly:${systemId}` : tab;
+  const panelKey = tab === 'anomaly' || tab === 'threat' ? `${tab}:${systemId}` : tab;
   return (
     <Window
       id="pve"

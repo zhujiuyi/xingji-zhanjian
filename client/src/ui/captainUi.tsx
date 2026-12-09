@@ -6,7 +6,7 @@ import type { LayerHp } from '@xj/shared/formulas/combat';
 import { renderPos } from '../net/prediction';
 import * as act from '../game/actions';
 import { moduleRows } from '../input/keybinds';
-import { useUi } from '../state/store';
+import { openWindowIntent, useUi } from '../state/store';
 import { world } from '../state/world';
 import { iconUrl } from '../scene/assets';
 import { STANDING_COLOR } from '../scene/overlay';
@@ -39,9 +39,9 @@ export function typeName(id: number): string {
   if (!e) return '';
   const s = e.snap;
   if (s.kind === 'celestial') return CELESTIAL_NAME[s.celestial ?? ''] ?? '天体';
-  if (s.kind === 'beacon') return '异常空间';
+  if (s.kind === 'beacon') return s.typeKey === 'threat_spoils' ? '战利品' : '异常空间';
   if (s.kind === 'asteroid') return '小行星';
-  if (s.kind === 'structure') return structureTypeLabel(s, pack);
+  if (s.kind === 'structure') return pack.npcs[s.typeKey] ? '原住威胁建筑' : structureTypeLabel(s, pack);
   return pack.names[s.typeKey] ?? s.typeKey;
 }
 
@@ -227,7 +227,7 @@ export function SelectedItem() {
             </span>
           </div>
           {(e.snap.kind === 'ship' || e.snap.kind === 'structure') && <HpBars hp={e.hp ?? e.snap.hp} max={e.snap.hpMax ?? e.hpMax} />}
-          {e.snap.kind === 'structure' && <StructureSelectedInfo id={e.snap.id} />}
+          {e.snap.kind === 'structure' && !pack.npcs[e.snap.typeKey] && <StructureSelectedInfo id={e.snap.id} />}
           {ore && (
             <div style={{ color: 'var(--text2)' }}>
               矿种 {pack.names[ore] ?? ore} · 储量 <span className="mono">{formatReserve(e.snap.remaining)}</span> 单位 · 每单位 {pack.items[ore]?.volume ?? '?'} m³ · 直径{' '}
@@ -507,6 +507,7 @@ export function ContextMenu() {
   const e = m.entityId != null ? world.entities.get(m.entityId) : undefined;
   const item = (label: string, fn: () => void, hint = '') => (
     <div
+      key={label}
       className="item"
       onClick={() => {
         fn();
@@ -521,18 +522,19 @@ export function ContextMenu() {
     <div ref={menuRef} className="ctxmenu" style={{ maxHeight: '100vh', overflowY: 'auto', boxSizing: 'border-box' }} onPointerDown={(ev) => ev.stopPropagation()}>
       {e?.snap.kind === 'asteroid' ? (
         <AsteroidMenu id={e.snap.id} name={e.snap.name} close={close} />
-      ) : e?.snap.kind === 'structure' ? (
+      ) : e?.snap.kind === 'structure' && !pack.npcs[e.snap.typeKey] ? (
         <StructureMenu id={e.snap.id} close={close} />
       ) : e ? (
         <>
           <div className="title">{e.snap.name}</div>
+          {e.snap.typeKey === 'threat_spoils' && item('查看战利品', () => openWindowIntent('pve', { tab: 'threat' }))}
           {item('接近', () => void act.approach(e.snap.id), 'Q')}
           {ORBIT_PRESETS.filter((v) => v >= 1000 && v <= 30_000).map((v) => item(`环绕 ${km(v)}`, () => void act.orbit(e.snap.id, v)))}
           {item('保持距离 10 km', () => void act.keepRange(e.snap.id, 10_000), 'E')}
           {item('对准', () => void act.align(e.snap.id), 'A')}
           {WARP_PRESETS.slice(0, 4).map((v) => item(`跃迁至 ${v === 0 ? '0 km' : km(v)}`, () => void act.warpTo(e.snap.id, v), v === 0 ? 'S' : ''))}
-          {e.snap.kind === 'ship' && item('锁定', () => void act.lock(e.snap.id), 'Ctrl+左键')}
-          {e.snap.kind === 'ship' && item('解锁', () => void act.unlock(e.snap.id))}
+          {(e.snap.kind === 'ship' || e.snap.kind === 'structure') && item('锁定', () => void act.lock(e.snap.id), 'Ctrl+左键')}
+          {(e.snap.kind === 'ship' || e.snap.kind === 'structure') && item('解锁', () => void act.unlock(e.snap.id))}
           {e.snap.celestial === 'station' && item('停靠', () => void act.dock(e.snap.id), 'D')}
           {e.snap.celestial === 'stargate' && item('跳跃', () => void act.jumpGate(e.snap.id), 'D')}
           {e.snap.celestial === 'station' && e.snap.staticId != null && item('设为目的地', () => void act.setDestination(e.snap.staticId!))}

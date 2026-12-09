@@ -104,6 +104,8 @@ export interface MissionLocation {
   stationId?: number;
   /** 任务信号点 / 站点 / 信标的实体编号（到达星系后才有） */
   entityId?: number;
+  /** 歼灭或追缉目标的实体编号，与可跃迁的任务信标分开。 */
+  targetEntityId?: number;
   /** 任务信号点在星系里的位置（m） */
   pos?: Vec3;
   /** 勘测：要去的多个星系 */
@@ -350,7 +352,7 @@ export const STORY_LOCATIONS = [
   'wanxiang',
   'wanxiangNear',
 ] as const;
-/** 任务里的敌人类别（荒巢、守墓者的 NPC 类型待补，任务 12 暂用无旗者代替） */
+/** 任务中可选的原住威胁势力。 */
 export const ENEMY_GROUPS = ['unflagged', 'swarm', 'keeper'] as const;
 /** NPC 模板消息的频道 */
 export const MESSAGE_CHANNELS = ['local', 'faction', 'private'] as const;

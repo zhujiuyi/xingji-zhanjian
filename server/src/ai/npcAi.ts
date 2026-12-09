@@ -3,11 +3,13 @@ import type { Attitude, SquadronInfo, SquadronOrder, TacticSkillState } from '@x
 import { PLAYER_TACTICS_SKILL, tacticSlotsOf } from '@xj/shared/formulas/military';
 import { TACTIC_SKILL_ORDER, type Formation, type TacticSkill } from '@xj/shared/military/types';
 import type { Fail } from '@xj/shared/protocol/errors';
-import type { ShipEntity, Side } from '../space/entity';
+import type { Layer } from '@xj/shared/formulas/combat';
+import { canSeeEntity, isShip, type ShipEntity, type Side, type StructureEntity } from '../space/entity';
 import type { AiHooks } from '../space/hooks';
 import { maxRangeOf, refreshFitted } from '../space/modules';
 import type { StarSystem } from '../space/starSystem';
-import { isLocked, maxLocksOf } from '../space/targeting';
+import { isLocked, maxLocksOf, structureTarget } from '../space/targeting';
+import { healthRatio, threatCanEngage, type ThreatState } from '../space/threats';
 import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
 import {
   expectedHit,
@@ -23,6 +25,7 @@ export interface Squadron {
   name: string;
   owner: number | null;
   side: Side;
+  privateTo?: number;
   shipType: string;
   shipIds: number[];
   order: SquadronOrder;
@@ -53,6 +56,31 @@ export const DECISION_INTERVAL = 10;
 const OVERKILL = 1.3;
 /** 船员行为误差（6.2）：环绕距离误差。 */
 const CREW_ERROR: Record<string, number> = { recruit: 0.2, regular: 0.1, veteran: 0.05, elite: 0 };
+type CombatTarget = ShipEntity | StructureEntity;
+function attackTarget(sys: StarSystem, id: number | undefined): CombatTarget | undefined {
+  const target = sys.ship(id) ?? structureTarget(sys, id);
+  return target?.kind === 'ship' || target?.threat ? target : undefined;
+}
+const REPAIR_LAYER: Partial<Record<ShipEntity['modules'][number]['type']['family'], Layer>> = {
+  remoteShield: 'shield', remoteArmor: 'armor', remoteHull: 'structure',
+};
+const SELF_REPAIR_LAYER = { shieldBooster: 'shield', armorRepairer: 'armor' } as const;
+const OFFENSIVE_UTILITY = new Set(['ecm', 'warpScrambler', 'warpDisruptor', 'webifier', 'energyNeutralizer', 'energyVampire']);
+
+function preferredTarget(s: ShipEntity, t: ShipEntity): boolean {
+  switch (s.threat?.npc.tactics?.priority) {
+    case 'logistics':
+      return !!t.shipType.roles?.includes('logistics') || t.modules.some(({ type }) => type.family === 'remoteShield' || type.family === 'remoteArmor' || type.family === 'remoteHull');
+    case 'miners':
+      return t.shipType.harvestOnly === true || t.modules.some(({ type }) => type.family === 'miner');
+    case 'warping':
+      return t.cmd.kind === 'warp' || t.cmd.kind === 'align';
+    case 'small':
+      return t.shipType.class === 'frigate' || t.shipType.class === 'destroyer';
+    default:
+      return false;
+  }
+}
 
 /**
  * NPC 中队层和单舰层 AI（《舰船装配与战斗设计》第 6 章的 M0 版本）。
@@ -78,6 +106,9 @@ export class NpcAi implements AiHooks {
       count: number;
       pos: { x: number; y: number; z: number };
       npcKey?: string;
+      visual?: string;
+      privateTo?: number;
+      threat?: () => ThreatState;
       bounty?: number;
       skillLevel?: number;
       crewGrade?: string;
@@ -94,6 +125,7 @@ export class NpcAi implements AiHooks {
       name: o.name,
       owner: o.owner,
       side: o.side,
+      privateTo: o.privateTo,
       shipType: fit.shipType,
       shipIds: [],
       order: o.order ?? { kind: 'idle' },
@@ -116,6 +148,10 @@ export class NpcAi implements AiHooks {
         isPlayerShip: false,
         pos,
         npcKey: o.npcKey ?? null,
+        visual: o.visual,
+        privateTo: o.privateTo,
+        threat: o.threat?.(),
+        name: o.threat ? o.name : undefined,
         bounty: o.bounty ?? 0,
         squadronId: id,
         skillLevel: o.skillLevel ?? 3,
@@ -131,7 +167,10 @@ export class NpcAi implements AiHooks {
   order(sys: StarSystem, owner: number, ids: number[], order: SquadronOrder): Fail | null {
     const list = ids.map((i) => this.squadrons.get(i));
     if (list.length === 0 || list.some((s) => !s || !NpcAi.canCommand(owner, s.owner))) return { code: 'NO_PERMISSION' };
-    if (order.kind === 'attack' && !sys.ship(order.targetId)) return { code: 'ILLEGAL_TARGET' };
+    if (order.kind === 'attack') {
+      const target = attackTarget(sys, order.targetId);
+      if (!target || !canSeeEntity(target, owner)) return { code: 'ILLEGAL_TARGET' };
+    }
     if (order.kind === 'follow' && !sys.ship(order.shipId)) return { code: 'ILLEGAL_TARGET' };
     for (const s of list as Squadron[]) {
       s.order = order;
@@ -161,8 +200,8 @@ export class NpcAi implements AiHooks {
     return this.order(sys, owner, ids, { kind: 'retreat' });
   }
 
-  info(): SquadronInfo[] {
-    return [...this.squadrons.values()].map((s) => ({
+  info(viewer: number | null = null): SquadronInfo[] {
+    return [...this.squadrons.values()].filter((s) => s.privateTo == null || s.privateTo === viewer).map((s) => ({
       id: s.id,
       name: s.name,
       shipType: s.shipType,
@@ -236,17 +275,24 @@ export class NpcAi implements AiHooks {
 
   beforeMove(sys: StarSystem): void {
     for (const sq of [...this.squadrons.values()]) {
-      sq.shipIds = sq.shipIds.filter((id) => sys.ship(id));
+      sq.shipIds = sq.shipIds.filter((id) => {
+        if (sys.ship(id)) return true;
+        this.errorK.delete(id);
+        return false;
+      });
       if (sq.shipIds.length === 0) {
         this.squadrons.delete(sq.id);
         continue;
       }
-      if (sq.order.kind === 'attack' && !sys.ship(sq.order.targetId)) {
+      if (sq.order.kind === 'attack' && !attackTarget(sys, sq.order.targetId)) {
         sq.order = { kind: 'idle' };
         sq.nextDecisionAt = sys.time;
       }
       // 指派的目标没了，或空闲时发现了敌人：立即重新决策
-      const lost = [...sq.assign.values()].some((t) => !sys.ship(t) || sys.ship(t)!.warp);
+      const lost = [...sq.assign.values()].some((id) => {
+        const target = attackTarget(sys, id);
+        return !target || (isShip(target) && !!target.warp);
+      });
       const idleWithEnemy =
         sq.assign.size === 0 &&
         (sq.order.kind === 'idle' || sq.order.kind === 'follow') &&
@@ -280,7 +326,8 @@ export class NpcAi implements AiHooks {
     const ships = sq.shipIds.map((id) => sys.ship(id)!).filter(Boolean);
     return sys
       .ships()
-      .filter((e) => e.side !== sq.side && !e.warp && ships.some((s) => dist(s.pos, e.pos) <= radius));
+      .filter((e) => e.side !== sq.side && !e.warp && ships.some((s) =>
+        dist(s.pos, e.pos) <= radius && (s.threat ? threatCanEngage(s, e) : canSeeEntity(e, s.owner))));
   }
 
   /** 中队层决策：分配目标（6.5，含防过量集火）。 */
@@ -288,26 +335,23 @@ export class NpcAi implements AiHooks {
     sq.assign.clear();
     const ships = sq.shipIds.map((id) => sys.ship(id)!).filter((s) => !s.warp);
     if (sq.order.kind === 'retreat' || sq.order.kind === 'moveTo') return;
-    let candidates: ShipEntity[];
     if (sq.order.kind === 'attack') {
-      const t = sys.ship(sq.order.targetId);
-      candidates = t ? [t] : [];
-    } else {
-      candidates = this.enemiesNear(sys, sq, ENGAGE_RADIUS);
+      const target = attackTarget(sys, sq.order.targetId);
+      if (target) for (const ship of ships) if (canSeeEntity(target, ship.owner ?? ship.privateTo ?? null)) sq.assign.set(ship.id, target.id);
+      return;
     }
+    const candidates = this.enemiesNear(sys, sq, ENGAGE_RADIUS);
     if (candidates.length === 0) return;
     const planned = new Map<number, number>();
     for (const s of ships) {
       const ranked = candidates
-        .map((t) => ({ t, score: targetScore(s, t, sq.priority) }))
-        .sort((a, b) => b.score - a.score);
+        .map((t) => ({ t, score: targetScore(s, t, sq.priority), preferred: Number(preferredTarget(s, t)) }))
+        .sort((a, b) => b.preferred - a.preferred || b.score - a.score);
       let pick = ranked[0]?.t;
-      if (sq.order.kind !== 'attack') {
-        for (const { t } of ranked) {
-          if ((planned.get(t.id) ?? 0) < OVERKILL * remainingEhp(t)) {
-            pick = t;
-            break;
-          }
+      for (const { t } of ranked) {
+        if ((planned.get(t.id) ?? 0) < OVERKILL * remainingEhp(t)) {
+          pick = t;
+          break;
         }
       }
       if (!pick) continue;
@@ -318,6 +362,7 @@ export class NpcAi implements AiHooks {
 
   /** 交战距离（6.4）：激进 最佳射程 × 0.8；均衡 最佳射程；保守 最佳射程 + 0.5 × 衰减。 */
   private engageRange(s: ShipEntity, sq: Squadron): number {
+    if (s.threat?.npc.tactics?.attackRangeM != null) return s.threat.npc.tactics.attackRangeM;
     const w = mainWeapon(s);
     if (!w) return 5_000;
     let optimal: number;
@@ -342,31 +387,50 @@ export class NpcAi implements AiHooks {
     if (s.warp) return;
     // 撤退：跃迁到 150 km 以外最近的天体（M0 没有己方据点）
     const lowHp = s.hp.structure < 0.3 * s.hpMax.structure;
-    const fleeing = sq.order.kind === 'retreat' || (lowHp && s.npcKey === 'npc_raider');
+    const threat = s.threat;
+    const fleeBelow = threat?.npc.tactics?.fleeBelow;
+    const threatFlee = fleeBelow != null && healthRatio(s) < fleeBelow;
+    const fleeing = sq.order.kind === 'retreat' || (!threat && lowHp && s.npcKey === 'npc_raider') || threatFlee;
     if (fleeing) {
       if (s.cmd.kind !== 'warp') {
         const dest = nearestCelestial(sys, s);
-        if (dest) sys.issueMove(s.id, { kind: 'warp', target: dest, landing: 0 });
+        if (dest != null && sys.issueMove(s.id, { kind: 'warp', target: dest, landing: 0 }) === null && threat) threat.retreatRequested = true;
       }
       this.setWeapons(sys, s, null);
+      if (threat) this.setUtility(sys, s);
       return;
     }
+    if (threat?.retreatRequested) threat.retreatRequested = false;
     if (sq.order.kind === 'moveTo') {
       if (s.cmd.kind !== 'moveTo' || dist(s.cmd.pos, sq.order.pos) > 1) sys.issueMove(s.id, { kind: 'moveTo', pos: sq.order.pos });
       this.fireAtWill(sys, s);
       return;
     }
 
-    let targetId = sq.assign.get(s.id) ?? null;
-    let target = sys.ship(targetId);
-    if (!target || target.warp) {
-      targetId = null;
-      target = undefined;
+    let target = attackTarget(sys, sq.assign.get(s.id));
+    if (isShip(target) && (target.warp || (threat && !threatCanEngage(s, target)))) target = undefined;
+
+    const ally = threat && threat.npc.behavior === 'repair' ? this.repairTarget(sys, s) : undefined;
+    if (threat) this.setUtility(sys, s, isShip(target) ? target : undefined, ally);
+    if (ally) {
+      const range = Math.min(threat?.npc.tactics?.attackRangeM ?? 8_000, 8_000);
+      if (s.cmd.kind !== 'keepRange' || s.cmd.target !== ally.id || s.cmd.range !== range) {
+        sys.issueMove(s.id, { kind: 'keepRange', target: ally.id, range });
+      }
+      if (target && !s.locks.some((lock) => lock.targetId === target.id) && s.locks.length < maxLocksOf(s)) sys.lock(s.id, target.id);
+      this.setWeapons(sys, s, target && isLocked(sys, s, target.id) ? target : null);
+      return;
     }
 
     if (!target) {
       // 没有目标：跟随或原地
-      if (sq.order.kind === 'follow') {
+      if (threat) {
+        if (dist(s.pos, threat.home) > 1_000) {
+          if (s.cmd.kind !== 'moveTo' || dist(s.cmd.pos, threat.home) > 1) sys.issueMove(s.id, { kind: 'moveTo', pos: threat.home });
+        } else if (s.cmd.kind !== 'stop') {
+          sys.issueMove(s.id, { kind: 'stop' });
+        }
+      } else if (sq.order.kind === 'follow') {
         const leader = sys.ship(sq.order.shipId);
         // 被跟随的船跃迁走了：等它落地后跃迁追过去（落在它旁边 2.5 km）
         if (leader && !leader.warp && dist(s.pos, leader.pos) > WARP_MIN_DISTANCE) {
@@ -386,13 +450,19 @@ export class NpcAi implements AiHooks {
     }
 
     // 锁定
-    if (!s.locks.some((l) => l.targetId === target!.id)) {
+    if (!s.locks.some((l) => l.targetId === target.id)) {
       if (s.locks.length >= maxLocksOf(s)) sys.unlock(s.id, s.locks[0].targetId);
       sys.lock(s.id, target.id);
     }
     // 走位：按交战距离环绕目标（劫掠艇贴身环绕）
-    const range = s.npcKey === 'npc_raider' ? 1_000 * (this.errorK.get(s.id) ?? 1) : this.engageRange(s, sq);
-    if (s.cmd.kind !== 'orbit' || s.cmd.target !== target.id || Math.abs(s.cmd.radius - range) > 1) {
+    const preferRange = target.kind === 'structure' || threat?.npc.behavior === 'ranged' || threat?.npc.behavior === 'electronic' || threat?.npc.behavior === 'guard';
+    const range = (s.npcKey === 'npc_raider' ? 1_000 * (this.errorK.get(s.id) ?? 1) : this.engageRange(s, sq))
+      + (target.kind === 'structure' ? target.radius : 0);
+    if (preferRange) {
+      if (s.cmd.kind !== 'keepRange' || s.cmd.target !== target.id || Math.abs(s.cmd.range - range) > 1) {
+        sys.issueMove(s.id, { kind: 'keepRange', target: target.id, range });
+      }
+    } else if (s.cmd.kind !== 'orbit' || s.cmd.target !== target.id || Math.abs(s.cmd.radius - range) > 1) {
       sys.issueMove(s.id, { kind: 'orbit', target: target.id, radius: range });
     }
     const d = dist(s.pos, target.pos);
@@ -404,21 +474,63 @@ export class NpcAi implements AiHooks {
     }
   }
 
+  private repairTarget(sys: StarSystem, ship: ShipEntity): ShipEntity | undefined {
+    const state = ship.threat!;
+    const repairs = ship.modules.flatMap(({ type }) => {
+      const layer = REPAIR_LAYER[type.family] ?? (type.family === 'drone' && !type.damage && type.params?.repair ? 'armor' : undefined);
+      return layer ? [layer] : [];
+    });
+    if (!repairs.length) return undefined;
+    let best: ShipEntity | undefined;
+    let bestNeed = 0;
+    for (const ally of sys.ships()) {
+      if (ally.id === ship.id || ally.side !== ship.side || ally.warp || ally.threat?.siteId !== state.siteId
+        || ally.privateTo !== ship.privateTo || dist(ally.pos, state.home) > (state.npc.tactics?.pursueRangeM ?? Infinity)) continue;
+      const need = repairs.reduce((total, layer) => total + ally.hpMax[layer] - ally.hp[layer], 0);
+      if (need > bestNeed) {
+        best = ally;
+        bestNeed = need;
+      }
+    }
+    return best;
+  }
+
+  private setUtility(sys: StarSystem, ship: ShipEntity, enemy?: ShipEntity, ally?: ShipEntity): void {
+    for (const m of ship.modules) {
+      const selfRepair = SELF_REPAIR_LAYER[m.type.family as keyof typeof SELF_REPAIR_LAYER];
+      if (selfRepair) {
+        if (ship.hp[selfRepair] < ship.hpMax[selfRepair] * 0.7 && !m.active) sys.activateModule(ship.id, m.slot);
+        else if (ship.hp[selfRepair] >= ship.hpMax[selfRepair] && m.active && !m.stopping) sys.deactivateModule(ship.id, m.slot);
+        continue;
+      }
+      const layer = REPAIR_LAYER[m.type.family] ?? (m.type.family === 'drone' && !m.type.damage && m.type.params?.repair ? 'armor' : undefined);
+      if (!layer && !OFFENSIVE_UTILITY.has(m.type.family)) continue;
+      const target = layer ? ally : enemy;
+      if (!target || (layer && target.hp[layer] >= target.hpMax[layer]) || dist(ship.pos, target.pos) > maxRangeOf(m.type)) {
+        if (m.active && !m.stopping) sys.deactivateModule(ship.id, m.slot);
+        continue;
+      }
+      if (!ship.locks.some((l) => l.targetId === target.id) && ship.locks.length < maxLocksOf(ship)) sys.lock(ship.id, target.id);
+      if (m.active && m.targetId !== target.id && !m.stopping) sys.deactivateModule(ship.id, m.slot);
+      else if (isLocked(sys, ship, target.id) && (!m.active || (m.stopping && m.targetId === target.id))) sys.activateModule(ship.id, m.slot, target.id);
+    }
+  }
+
   /** 移动中：对已锁定且在射程内的目标开火。 */
   private fireAtWill(sys: StarSystem, s: ShipEntity): void {
     const t = s.activeTarget != null ? sys.ship(s.activeTarget) : undefined;
     this.setWeapons(sys, s, t && isLocked(sys, s, t.id) ? t : null);
   }
 
-  private setWeapons(sys: StarSystem, s: ShipEntity, target: ShipEntity | null | undefined): void {
+  private setWeapons(sys: StarSystem, s: ShipEntity, target: CombatTarget | null | undefined): void {
     for (const m of s.modules) {
-      const isWeapon = m.type.family === 'turret' || m.type.family === 'missile';
+      const isWeapon = m.type.family === 'turret' || m.type.family === 'missile' || (s.threat && m.type.family === 'drone' && m.type.damage);
       if (!isWeapon) continue;
       if (!target) {
         if (m.active && !m.stopping) sys.deactivateModule(s.id, m.slot);
         continue;
       }
-      const inRange = dist(s.pos, target.pos) <= maxRangeOf(m.type);
+      const inRange = dist(s.pos, target.pos) - (target.kind === 'structure' ? target.radius : 0) <= maxRangeOf(m.type);
       if (m.active && m.targetId !== target.id && !m.stopping) sys.deactivateModule(s.id, m.slot);
       else if (!m.active && inRange) sys.activateModule(s.id, m.slot, target.id);
     }

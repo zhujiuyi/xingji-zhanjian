@@ -44,7 +44,8 @@ export function overviewRows(items: OverviewInput[], myId: number | null, myPos:
   for (const it of items) {
     const s = it.snap;
     if (s.id === myId) continue;
-    if (tab === 'combat' && s.kind !== 'ship' && !(s.kind === 'structure' && isDefenseStructure(s.structure?.typeKey ?? s.typeKey, pack))) continue;
+    const combatStructure = s.kind === 'structure' && (!!pack.npcs[s.typeKey] || isDefenseStructure(s.structure?.typeKey ?? s.typeKey, pack));
+    if (tab === 'combat' && s.kind !== 'ship' && !combatStructure) continue;
     if (tab === 'mining' && !MINING_KINDS.has(s.kind)) continue;
     if (tab === 'general' && s.kind === 'asteroid') continue;
     const d = myPos ? Math.max(0, dist(myPos, it.pos) - (SURFACE_KINDS.has(s.kind) ? s.radius : 0)) : 0;

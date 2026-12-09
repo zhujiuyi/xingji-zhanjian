@@ -33,7 +33,7 @@
       goal: 清掉干扰中继的无旗者
       location: newbieAdjacent
       line: '“检测到外部变量。请清除。”'
-      params: { waves: 2, enemy: unflagged, targetName: 干扰中继的无旗者 }
+      params: { waves: 2, enemy: unflagged, gang: brokenAnchor, targetName: 干扰中继的无旗者 }
     - index: 5
       template: supply
       goal: 把校准报告送回 Δ-7 接入站

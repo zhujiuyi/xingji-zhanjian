@@ -1,0 +1,2 @@
+# NPC 只收购走私货。
+- { typeKey: contraband, quantity: 30000, rho: 0.08, buyOnly: true }

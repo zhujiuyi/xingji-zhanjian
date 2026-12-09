@@ -11,8 +11,8 @@ it.each([
   {
     tab: 'threat',
     message: MsgType.ThreatQuery,
-    data: { units: [{ key: 'npc_raider', name: '劫掠艇', faction: 'unflagged' }] },
-    cells: ['劫掠艇', '无旗者'],
+    data: { units: [{ key: 'npc_raider', name: '劫掠艇', faction: 'unflagged', role: 'raider', bounty: 600 }] },
+    cells: ['劫掠艇', '无旗者', '袭扰', '600 币'],
     emptyData: { units: [] },
     empty: '暂无已登记的原住威胁。',
   },

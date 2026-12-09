@@ -88,14 +88,14 @@ export class StructureSim implements AiHooks {
 
   /** 按建筑编号取实体（星球防御与占领装置实体不算，M6） */
   get(sys: StarSystem, structureId: number): StructureEntity | undefined {
-    for (const e of sys.entities.values()) if (isStructure(e) && !e.siege && e.structureId === structureId && !e.destroyed) return e;
+    for (const e of sys.entities.values()) if (isStructure(e) && !e.siege && !e.threat && e.structureId === structureId && !e.destroyed) return e;
     return undefined;
   }
 
   /** 玩家建筑实体（星球防御与占领装置实体不算，M6） */
   all(sys: StarSystem): StructureEntity[] {
     const out: StructureEntity[] = [];
-    for (const e of sys.entities.values()) if (isStructure(e) && !e.siege && !e.destroyed) out.push(e);
+    for (const e of sys.entities.values()) if (isStructure(e) && !e.siege && !e.threat && !e.destroyed) out.push(e);
     return out;
   }
 
@@ -115,8 +115,9 @@ export class StructureSim implements AiHooks {
   /**
    * 对建筑结算一次伤害（舰船武器、导弹、无人机）。返回实际扣除的血量；打掉时发 explode 事件并移出模拟。
    */
-  damage(sys: StarSystem, src: ShipEntity | null, srcId: number, dst: StructureEntity, dmg: DamageVector, damaged: Set<number>): number {
+  damage(sys: StarSystem, src: ShipEntity | null, srcId: number, dst: StructureEntity, dmg: DamageVector, damaged: Set<number>, missileOwnerId?: number | null): number {
     if (dst.destroyed) return 0;
+    if (dst.threat) return sys.threats.damageStructure(sys, src, srcId, dst, dmg, damaged, missileOwnerId);
     // M6 任务 7：星球防御与占领装置由 SiegeSim 结算；护盾在线时受保护的玩家建筑，伤害打到行星护盾上（9.2、9.6）
     if (dst.siege) return sys.siege.damage(sys, src, srcId, dst, dmg, damaged);
     const shield = sys.siege.protectorOf(sys, dst);
@@ -147,7 +148,7 @@ export class StructureSim implements AiHooks {
 
   /** 炮台能不能打这艘船（交战规则） */
   eligible(sys: StarSystem, e: StructureEntity, s: ShipEntity): boolean {
-    if (s.destroyed || s.warp || s.transit || s.protection) return false;
+    if (s.destroyed || s.warp || s.transit || s.protection || s.privateTo != null) return false;
     const window = sys.pack.structure.aggressionWindowS;
     if (s.owner != null) {
       if (this.host?.isMember(e.ownerCorpId, s.owner)) return false;
@@ -160,7 +161,7 @@ export class StructureSim implements AiHooks {
       if (e.rules.hostileTagged && this.host?.isHostile(e.ownerCorpId, s.owner)) return true;
       return false;
     }
-    return e.rules.hostileNpc && s.side === 'unflagged';
+    return e.rules.hostileNpc && (s.threat != null || s.side === 'unflagged');
   }
 
   // —— 每步 ——

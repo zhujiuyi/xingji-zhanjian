@@ -2,7 +2,7 @@ import { lockTime } from '@xj/shared/formulas/combat';
 import { dist } from '@xj/shared/math/vec3';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { ASTEROID_SIGNATURE } from './asteroids';
-import { isStructure, type Entity, type ShipEntity, type StructureEntity } from './entity';
+import { canSeeEntity, isStructure, type Entity, type ShipEntity, type StructureEntity } from './entity';
 import type { StarSystem } from './starSystem';
 
 /** 锁定用的距离：舰船按中心距离；小行星按到外壳的距离（M2）。 */
@@ -38,6 +38,8 @@ export function lock(sys: StarSystem, shipId: number, targetId: number): Fail | 
   // 玩家建筑（M5）：可以锁定，按到外壳的距离；信号半径取建筑的 signature
   const structure = asteroid ? undefined : structureTarget(sys, targetId);
   const target = asteroid || structure ? null : sys.ship(targetId);
+  const entity = asteroid ?? structure ?? target;
+  if (entity && !canSeeEntity(entity, ship.owner ?? ship.privateTo ?? null)) return { code: 'ILLEGAL_TARGET' };
   if (!asteroid && !structure) {
     if (!target || target.id === ship.id || target.warp) return { code: 'ILLEGAL_TARGET' };
     if (target.protection || target.transit) return { code: 'ILLEGAL_TARGET', params: { reason: 'protected' } };

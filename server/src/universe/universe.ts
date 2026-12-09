@@ -1,6 +1,6 @@
 import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
 import type { Modifier } from '@xj/shared/config/types';
-import type { StarMap } from '@xj/shared/world/starMap';
+import type { SecurityBand, StarMap } from '@xj/shared/world/starMap';
 import { layoutFromMap } from '@xj/shared/world/systemLayout';
 import type { ShipRow } from '../db/rows';
 import { populateAsteroids, type MinedLookup } from '../space/asteroids';
@@ -45,6 +45,7 @@ export class Universe {
     readonly pack: ConfigPack,
     readonly rng: () => number = Math.random,
     readonly log: (m: string) => void = () => {},
+    private readonly rewardBandOf?: (systemId: number) => SecurityBand,
   ) {}
 
   /**
@@ -55,7 +56,11 @@ export class Universe {
     let sys = this.systems.get(systemId);
     if (sys) return sys;
     const layout = layoutFromMap(this.map, this.pack, systemId);
-    sys = new StarSystem(layout, this.pack, this.rng, { startTime: this.time, ids: this.ids });
+    sys = new StarSystem(layout, this.pack, this.rng, {
+      startTime: this.time,
+      ids: this.ids,
+      rewardBand: () => this.rewardBandOf?.(systemId) ?? layout.band,
+    });
     for (const a of layout.anomalies) sys.sites.spawnSite(sys, 'anomaly_unflagged_t1', a.pos);
     populateAsteroids(sys, this.map, this.pack, this.minedOf, false);
     this.systems.set(systemId, sys);

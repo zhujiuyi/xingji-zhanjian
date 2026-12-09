@@ -54,7 +54,7 @@
       - { typeKey: decryptor_mass, weight: 4, quantity: { min: 1, max: 1 } }
   guardChance: 0.25
   guards:
-    - [ { npc: npc_raider, count: 2 }, { npc: npc_waylayer, count: 1 } ]
+    - [ { npc: npc_keeper_sentry, count: 2 }, { npc: npc_keeper_mender, count: 1 } ]
 - key: data_t4
   kind: data
   tier: 4
@@ -73,7 +73,7 @@
       - { typeKey: decryptor_mass, weight: 6, quantity: { min: 1, max: 2 } }
   guardChance: 0.25
   guards:
-    - [ { npc: npc_raider, count: 3 }, { npc: npc_blade_tooth, count: 1 } ]
+    - [ { npc: npc_keeper_sentry, count: 3 }, { npc: npc_keeper_gatekeeper, count: 1 } ]
 
 # —— 遗迹站点（金段，遗迹勘测模块 + 回路复原；2～6 个容器）——
 - key: relic_t1
@@ -115,6 +115,9 @@
       - { typeKey: relic_parts, weight: 50, quantity: { min: 2, max: 5 } }
       - { typeKey: weaver_alloy_shard, weight: 35, quantity: { min: 1, max: 3 } }
       - { typeKey: relic_damaged, weight: 15, quantity: { min: 1, max: 1 } }
+  guardChance: 0.3
+  guards:
+    - [ { npc: npc_keeper_sentry, count: 2 }, { npc: npc_keeper_weave_turret, count: 1 } ]
 - key: relic_t4
   kind: relic
   tier: 4
@@ -129,6 +132,9 @@
       - { typeKey: weaver_alloy_shard, weight: 30, quantity: { min: 2, max: 5 } }
       - { typeKey: relic_damaged, weight: 20, quantity: { min: 1, max: 1 } }
       - { typeKey: relic_intact, weight: 5, quantity: { min: 1, max: 1 } }
+  guardChance: 0.3
+  guards:
+    - [ { npc: npc_keeper_gatekeeper, count: 2 }, { npc: npc_keeper_mender, count: 1 }, { npc: npc_keeper_weave_turret, count: 1 } ]
 
 # —— 隐藏资源点（绿段，采矿；30% 带守卫；采空或 72 小时后消失）——
 # 占位：稀有冰、气云待物品补齐后加入
@@ -164,7 +170,7 @@
     - { typeKey: ore_amethyst, units: 4000 }
   guardChance: 0.3
   guards:
-    - [ { npc: npc_raider, count: 3 }, { npc: npc_blade_tooth, count: 1 } ]
+    - [ { npc: npc_swarm_spore, count: 3 }, { npc: npc_swarm_bonegnawer, count: 1 } ]
 - key: resource_t4
   kind: resource
   tier: 4
@@ -176,10 +182,10 @@
     - { typeKey: ore_void, units: 1000 }
   guardChance: 0.3
   guards:
-    - [ { npc: npc_raider, count: 3 }, { npc: npc_blade_tooth, count: 2 } ]
+    - [ { npc: npc_swarm_spore, count: 3 }, { npc: npc_swarm_carapace, count: 1 }, { npc: npc_swarm_hive_guard, count: 1 } ]
 
 # —— 隐藏战斗点（赤段，3 波敌人 + 首领；首领 20% 掉追踪线索）——
-# 首领先用无旗者精英（余烬执事 / 遗迹守护者等 NPC 类型另行决定）；首领掉落：改进型装备、植入体、残损遗物
+# 低阶首领用相近舰级，较高等级由具名首领和带美术的巢穴把守。
 - key: combat_t1
   kind: combat
   tier: 1
@@ -201,13 +207,13 @@
   kind: combat
   tier: 2
   band: red
-  names: [沉没哨站, 断锚补给点]
+  names: [断锚废船坞, 断锚补给点]
   guards:
     - [ { npc: npc_raider, count: 4 } ]
     - [ { npc: npc_waylayer, count: 2 }, { npc: npc_blade_tooth, count: 2 } ]
-    - [ { npc: npc_blade_tooth, count: 3 } ]
+    - [ { npc: npc_blade_tooth, count: 2 }, { npc: npc_cargo_taker, count: 1 } ]
   boss:
-    npc: npc_blade_tooth
+    npc: npc_cargo_taker
     clueChance: 0.2
     loot:
       - { typeKey: afterburner_m_imp, weight: 30, quantity: { min: 1, max: 1 } }
@@ -220,13 +226,14 @@
   kind: combat
   tier: 3
   band: red
-  names: [灰烬据点, 沉没哨站]
+  names: [赤鸦劫掠营地, 赤鸦商路伏击点]
   guards:
     - [ { npc: npc_raider, count: 4 }, { npc: npc_waylayer, count: 2 } ]
-    - [ { npc: npc_blade_tooth, count: 4 } ]
-    - [ { npc: npc_blade_tooth, count: 3 }, { npc: npc_waylayer, count: 2 } ]
+    - [ { npc: npc_blade_tooth, count: 3 }, { npc: npc_cargo_taker, count: 1 } ]
+    - [ { npc: npc_cargo_taker, count: 2 }, { npc: npc_waylayer, count: 2 }, { npc: npc_venom_tongue, count: 1 } ]
   boss:
-    npc: npc_blade_tooth
+    npc: npc_red_beak
+    escorts: [{ npc: npc_waylayer, count: 2 }]
     clueChance: 0.2
     loot:
       - { typeKey: shield_extender_m_imp, weight: 25, quantity: { min: 1, max: 2 } }
@@ -241,11 +248,11 @@
   band: red
   names: [灰烬据点, 余烬祭坛]
   guards:
-    - [ { npc: npc_raider, count: 5 }, { npc: npc_waylayer, count: 3 } ]
-    - [ { npc: npc_blade_tooth, count: 5 } ]
-    - [ { npc: npc_blade_tooth, count: 4 }, { npc: npc_waylayer, count: 3 } ]
+    - [ { npc: npc_ash_waylayer, count: 5 }, { npc: npc_ash_venom_tongue, count: 3 } ]
+    - [ { npc: npc_ash_butcher, count: 3 }, { npc: npc_ash_venom_tongue, count: 2 } ]
+    - [ { npc: npc_ash_butcher, count: 4 }, { npc: npc_ash_waylayer, count: 3 } ]
   boss:
-    npc: npc_blade_tooth
+    npc: npc_ember_deacon
     clueChance: 0.2
     loot:
       - { typeKey: rapid_gun_m_imp, weight: 24, quantity: { min: 1, max: 2 } }
@@ -257,3 +264,133 @@
       - { typeKey: implant_zhunxing_missile_refined, weight: 5, quantity: { min: 1, max: 1 } }
       - { typeKey: relic_damaged, weight: 15, quantity: { min: 1, max: 1 } }
       - { typeKey: relic_intact, weight: 5, quantity: { min: 1, max: 1 } }
+
+- key: combat_anchor_t3
+  kind: combat
+  tier: 3
+  band: red
+  names: [断锚泊地外围, 断锚炮台阵地]
+  guards:
+    - [{ npc: npc_waylayer, count: 3 }, { npc: npc_blade_tooth, count: 2 }]
+    - [{ npc: npc_cargo_taker, count: 2 }, { npc: npc_venom_tongue, count: 1 }]
+    - [{ npc: npc_unflagged_turret, count: 1 }, { npc: npc_butcher, count: 1 }]
+  boss:
+    npc: npc_butcher
+    clueChance: 0.2
+    loot:
+      - { typeKey: rapid_gun_m_imp, weight: 80, quantity: { min: 1, max: 2 } }
+      - { typeKey: contraband, weight: 20, quantity: { min: 1, max: 2 } }
+
+- key: combat_keeper_t2
+  kind: combat
+  tier: 2
+  band: red
+  names: [遗迹守望哨, 休眠岗哨]
+  guards:
+    - [{ npc: npc_keeper_sentry, count: 3 }]
+    - [{ npc: npc_keeper_sentry, count: 2 }, { npc: npc_keeper_mender, count: 1 }]
+    - [{ npc: npc_keeper_gatekeeper, count: 1 }, { npc: npc_keeper_mender, count: 1 }]
+  boss:
+    npc: npc_keeper_gatekeeper
+    clueChance: 0.2
+    loot:
+      - { typeKey: relic_parts, weight: 70, quantity: { min: 2, max: 4 } }
+      - { typeKey: relic_damaged, weight: 30, quantity: { min: 1, max: 1 } }
+
+- key: combat_keeper_t3
+  kind: combat
+  tier: 3
+  band: red
+  names: [守墓者回廊, 织纹防御环]
+  guards:
+    - [{ npc: npc_keeper_sentry, count: 4 }, { npc: npc_keeper_mender, count: 1 }]
+    - [{ npc: npc_keeper_gatekeeper, count: 2 }, { npc: npc_keeper_mender, count: 2 }]
+    - [{ npc: npc_keeper_weave_turret, count: 1 }, { npc: npc_keeper_gatekeeper, count: 2 }]
+  boss:
+    npc: npc_keeper_inscriber
+    clueChance: 0.2
+    loot:
+      - { typeKey: relic_parts, weight: 60, quantity: { min: 3, max: 6 } }
+      - { typeKey: weaver_alloy_shard, weight: 30, quantity: { min: 2, max: 4 } }
+      - { typeKey: relic_damaged, weight: 10, quantity: { min: 1, max: 1 } }
+
+- key: combat_keeper_t4
+  kind: combat
+  tier: 4
+  band: red
+  names: [遗迹核心封锁区, 织星者哨塔]
+  guards:
+    - [{ npc: npc_keeper_gatekeeper, count: 3 }, { npc: npc_keeper_mender, count: 2 }]
+    - [{ npc: npc_keeper_inscriber, count: 3 }, { npc: npc_keeper_mender, count: 2 }]
+    - [{ npc: npc_keeper_pillar, count: 2 }, { npc: npc_keeper_weave_turret, count: 1 }, { npc: npc_keeper_mender, count: 2 }]
+  boss:
+    npc: npc_keeper_ruin_guardian
+    clueChance: 0.2
+    loot:
+      - { typeKey: relic_intact, weight: 35, quantity: { min: 1, max: 1 } }
+      - { typeKey: relic_parts, weight: 64, quantity: { min: 4, max: 8 } }
+      - { typeKey: afterburner_s_adv_bpo, weight: 1, quantity: { min: 1, max: 1 }, runs: 1 }
+
+- key: combat_swarm_t1
+  kind: combat
+  tier: 1
+  band: red
+  names: [苗圃边缘的荒巢巢穴]
+  guards:
+    - [{ npc: npc_swarm_spore, count: 2 }]
+    - [{ npc: npc_swarm_spore, count: 3 }]
+    - [{ npc: npc_swarm_spore, count: 2 }, { npc: npc_swarm_bonegnawer, count: 1 }]
+  boss:
+    npc: npc_swarm_nest_t1
+    clueChance: 0.2
+    loot:
+      - { typeKey: biomass, weight: 100, quantity: { min: 4, max: 8 } }
+
+- key: combat_swarm_t2
+  kind: combat
+  tier: 2
+  band: red
+  names: [蔓生巢洞, 荒巢孢群]
+  guards:
+    - [{ npc: npc_swarm_spore, count: 4 }]
+    - [{ npc: npc_swarm_spore, count: 2 }, { npc: npc_swarm_bonegnawer, count: 2 }]
+    - [{ npc: npc_swarm_carapace, count: 1 }, { npc: npc_swarm_bonegnawer, count: 2 }]
+  boss:
+    npc: npc_swarm_nest_t2
+    clueChance: 0.2
+    loot:
+      - { typeKey: biomass, weight: 65, quantity: { min: 4, max: 10 } }
+      - { typeKey: swarm_tissue, weight: 35, quantity: { min: 1, max: 3 } }
+
+- key: combat_swarm_t3
+  kind: combat
+  tier: 3
+  band: red
+  names: [游猎群巢口, 裂颚集群]
+  guards:
+    - [{ npc: npc_swarm_spore, count: 4 }, { npc: npc_swarm_bonegnawer, count: 2 }]
+    - [{ npc: npc_swarm_carapace, count: 2 }, { npc: npc_swarm_bonegnawer, count: 2 }]
+    - [{ npc: npc_swarm_acidspitter, count: 2 }, { npc: npc_swarm_nest_t3, count: 1 }]
+  boss:
+    npc: npc_swarm_splitjaw
+    clueChance: 0.2
+    loot:
+      - { typeKey: swarm_tissue, weight: 40, quantity: { min: 3, max: 8 } }
+      - { typeKey: bio_medium, weight: 60, quantity: { min: 5, max: 10 } }
+
+- key: combat_swarm_t4
+  kind: combat
+  tier: 4
+  band: red
+  names: [荒巢腐潮池, 深荒孵化巢]
+  guards:
+    - [{ npc: npc_swarm_carapace, count: 3 }, { npc: npc_swarm_spore, count: 4 }]
+    - [{ npc: npc_swarm_acidspitter, count: 3 }, { npc: npc_swarm_hive_guard, count: 2 }]
+    - [{ npc: npc_swarm_hive_guard, count: 3 }, { npc: npc_swarm_carapace, count: 2 }]
+  boss:
+    npc: npc_swarm_nest_t4
+    clueChance: 0.2
+    loot:
+      - { typeKey: swarm_tissue, weight: 39, quantity: { min: 4, max: 8 } }
+      - { typeKey: bio_medium, weight: 60, quantity: { min: 8, max: 15 } }
+      - { typeKey: afterburner_s_adv_bpo, weight: 1, quantity: { min: 1, max: 1 }, runs: 1 }

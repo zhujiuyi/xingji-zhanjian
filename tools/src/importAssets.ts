@@ -45,6 +45,18 @@ for (const ship of Object.values(pack.ships)) {
   }
 }
 
+// 原住威胁舰与固定建筑可以复用装配舰体，但各自使用正式外观。
+for (const npc of Object.values(pack.npcs)) {
+  const name = npc.visual;
+  if (!name || manifest.models[name]) continue;
+  const dir = npc.kind === 'structure' ? '场景物体' : '舰船';
+  const model = `models/${name}.glb`;
+  if (copy(join(src, dir, name + '.glb'), model)) manifest.models[name] = model;
+  else manifest.missing.push(`${dir}/${name}.glb`);
+  const icon = `icons/ships/${name}.png`;
+  if (copy(join(src, '图标/舰船', name + '.png'), icon)) manifest.icons[name] = icon;
+}
+
 // 场景物体和贴图：从星图收集（恒星、行星、天空盒、星门、空间站、小行星带、信标）
 const sceneModels = new Set<string>(['信号点信标', '小行星_圆', '小行星_尖', '小行星_长', '星门', '星门_激活中']);
 const textures = new Set<string>();

@@ -33,7 +33,7 @@
       goal: 清掉骚扰学院船只的无旗者
       location: coreEdge
       line: '“学者也需要会开炮。”'
-      params: { waves: 2, enemy: unflagged, targetName: 骚扰学院船只的无旗者 }
+      params: { waves: 2, enemy: unflagged, gang: redCrow, targetName: 骚扰学院船只的无旗者 }
     - index: 5
       template: supply
       goal: 把数据送回学院

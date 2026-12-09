@@ -1,0 +1,95 @@
+# 荒巢（《NPC 与任务清单》1.4）。舰队以腐蚀武器和孵化施压，巢穴的等级等于增援波数。
+- key: npc_swarm_spore
+  group: swarm
+  kind: fighter
+  visual: 孢虫
+  fitting: fit_swarm_spore
+  crewGrade: recruit
+  behavior: raider
+  minTier: 1
+  maxTier: 5
+  bounty: 120
+  tactics: { attackRangeM: 2700 }
+  loot:
+    rolls: 1
+    pool: &swarm_loot
+      - { typeKey: swarm_tissue, weight: 45, quantity: { min: 2, max: 8 } }
+      - { typeKey: biomass, weight: 30, quantity: { min: 2, max: 8 } }
+      - { typeKey: bio_medium, weight: 15, quantity: { min: 1, max: 4 } }
+      - { typeKey: armor_repairer_s_imp, weight: 8, quantity: { min: 1, max: 1 } }
+      - { typeKey: implant_qingzhou_basic, weight: 2, quantity: { min: 1, max: 1 } }
+  eliteLoot: &swarm_elite
+    rolls: 2
+    guaranteed: [{ typeKey: armor_repairer_s_imp, quantity: { min: 1, max: 1 } }]
+    pool:
+      - { typeKey: armor_repairer_s_adv_bpo, weight: 20, quantity: { min: 1, max: 1 }, runs: 3 }
+      - { typeKey: implant_qingzhou_refined, weight: 20, quantity: { min: 1, max: 1 } }
+      - { typeKey: armor_repairer_s_imp, weight: 60, quantity: { min: 1, max: 1 } }
+
+- { key: npc_swarm_bonegnawer, group: swarm, kind: ship, visual: 噬骨者, fitting: fit_swarm_bonegnawer, crewGrade: recruit, behavior: brawler, minTier: 1, maxTier: 4, bounty: 1200, tactics: { attackRangeM: 4200 }, loot: { rolls: 1, pool: *swarm_loot }, eliteLoot: *swarm_elite }
+- { key: npc_swarm_carapace, group: swarm, kind: ship, visual: 甲背兽, fitting: fit_swarm_carapace, crewGrade: recruit, behavior: brawler, minTier: 2, maxTier: 5, bounty: 6000, tactics: { attackRangeM: 8500, armorRegenPerS: 50 }, loot: { rolls: 2, pool: *swarm_loot }, eliteLoot: *swarm_elite }
+- { key: npc_swarm_acidspitter, group: swarm, kind: ship, visual: 吐酸者, fitting: fit_swarm_acidspitter, crewGrade: regular, behavior: ranged, minTier: 3, maxTier: 5, bounty: 20000, tactics: { attackRangeM: 24000, corrosion: { damagePerS: 22, durationS: 10 } }, loot: { rolls: 3, pool: *swarm_loot }, eliteLoot: *swarm_elite }
+- key: npc_swarm_hive_guard
+  group: swarm
+  kind: ship
+  visual: 巢卫
+  fitting: fit_swarm_hive_guard
+  crewGrade: veteran
+  behavior: summoner
+  minTier: 4
+  maxTier: 5
+  bounty: 50000
+  tactics: { attackRangeM: 18000, summon: { intervalS: 30, wave: [{ npc: npc_swarm_spore, count: 5 }] } }
+  loot: { rolls: 4, pool: *swarm_loot }
+  eliteLoot: *swarm_elite
+
+- { key: npc_swarm_nest_t1, group: swarm, kind: structure, visual: 荒巢巢穴_1级, fitting: fit_swarm_nest_t1, crewGrade: recruit, behavior: summoner, minTier: 1, maxTier: 1, bounty: 600, tactics: { summon: { intervalS: 45, limit: 1, wave: [{ npc: npc_swarm_spore, count: 5 }] } }, loot: { rolls: 1, pool: *swarm_loot } }
+- { key: npc_swarm_nest_t2, group: swarm, kind: structure, visual: 荒巢巢穴_2级, fitting: fit_swarm_nest_t2, crewGrade: recruit, behavior: summoner, minTier: 2, maxTier: 2, bounty: 1200, tactics: { summon: { intervalS: 45, limit: 2, wave: [{ npc: npc_swarm_spore, count: 5 }, { npc: npc_swarm_bonegnawer, count: 1 }] } }, loot: { rolls: 1, pool: *swarm_loot } }
+- { key: npc_swarm_nest_t3, group: swarm, kind: structure, visual: 荒巢巢穴_3级, fitting: fit_swarm_nest_t3, crewGrade: regular, behavior: summoner, minTier: 3, maxTier: 3, bounty: 6000, tactics: { summon: { intervalS: 45, limit: 3, wave: [{ npc: npc_swarm_spore, count: 5 }, { npc: npc_swarm_bonegnawer, count: 2 }, { npc: npc_swarm_carapace, count: 1 }] } }, loot: { rolls: 2, pool: *swarm_loot } }
+- { key: npc_swarm_nest_t4, group: swarm, kind: structure, visual: 荒巢巢穴_4级, fitting: fit_swarm_nest_t4, crewGrade: veteran, behavior: summoner, minTier: 4, maxTier: 4, bounty: 20000, tactics: { summon: { intervalS: 45, limit: 4, wave: [{ npc: npc_swarm_spore, count: 5 }, { npc: npc_swarm_carapace, count: 2 }, { npc: npc_swarm_acidspitter, count: 1 }] } }, loot: { rolls: 3, pool: *swarm_loot } }
+- { key: npc_swarm_nest_t5, group: swarm, kind: structure, visual: 荒巢巢穴_5级, fitting: fit_swarm_nest_t5, crewGrade: elite, behavior: summoner, minTier: 5, maxTier: 5, bounty: 100000, tactics: { summon: { intervalS: 45, limit: 5, wave: [{ npc: npc_swarm_spore, count: 5 }, { npc: npc_swarm_carapace, count: 2 }, { npc: npc_swarm_acidspitter, count: 2 }, { npc: npc_swarm_hive_guard, count: 1 }] } }, loot: { rolls: 4, pool: *swarm_loot } }
+
+- key: npc_swarm_mother
+  group: swarm
+  kind: ship
+  visual: 巢母
+  fitting: fit_swarm_mother
+  crewGrade: elite
+  behavior: summoner
+  boss: true
+  bounty: 250000
+  tactics:
+    attackRangeM: 20000
+    summon: { intervalS: 60, wave: [{ npc: npc_swarm_spore, count: 10 }] }
+    corrosion: { damagePerS: 60, durationS: 12 }
+
+- key: npc_swarm_splitjaw
+  group: swarm
+  kind: ship
+  visual: 裂颚
+  fitting: fit_swarm_splitjaw
+  crewGrade: elite
+  behavior: brawler
+  boss: true
+  minTier: 3
+  maxTier: 5
+  bounty: 100000
+  tactics: { priority: miners, attackRangeM: 9800, pursueRangeM: 250000, corrosion: { damagePerS: 32, durationS: 10 } }
+  loot:
+    rolls: 2
+    guaranteed: [{ typeKey: swarm_tissue, quantity: { min: 10, max: 10 } }]
+    pool:
+      - { typeKey: implant_qingzhou_refined, weight: 30, quantity: { min: 1, max: 1 } }
+      - { typeKey: bio_medium, weight: 70, quantity: { min: 8, max: 15 } }
+
+- key: npc_swarm_heart
+  group: swarm
+  kind: structure
+  visual: 荒潮之心
+  fitting: fit_swarm_heart
+  crewGrade: elite
+  behavior: summoner
+  boss: true
+  bounty: 500000
+  tactics:
+    summon: { intervalS: 30, wave: [{ npc: npc_swarm_spore, count: 10 }, { npc: npc_swarm_carapace, count: 2 }] }

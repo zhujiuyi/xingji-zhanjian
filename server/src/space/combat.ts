@@ -4,6 +4,7 @@ import {
   missileDamageFactor,
   scaleDamage,
   turretHitChance,
+  type Layer,
 } from '@xj/shared/formulas/combat';
 import { fittedDamage } from '@xj/shared/formulas/fitting';
 import { scaleRepairParams } from '@xj/shared/formulas/military';
@@ -71,7 +72,7 @@ export function combatStep(sys: StarSystem, dt: number): void {
     const st = structureTarget(sys, p.dst);
     if (st) {
       const factor = missileDamageFactor(st.signature, 0, p.spec.explosionRadius, p.spec.explosionVelocity);
-      const dealt = sys.structures.damage(sys, src ?? null, p.src, st, scaleDamage(p.damage, factor * p.count), damaged);
+      const dealt = sys.structures.damage(sys, src ?? null, p.src, st, scaleDamage(p.damage, factor * p.count), damaged, p.ownerId);
       sys.events.push({ kind: 'missileHit', src: p.src, dst: p.dst, dmg: Math.round(dealt) });
       continue;
     }
@@ -79,7 +80,7 @@ export function combatStep(sys: StarSystem, dt: number): void {
     if (!dst || dst.warp) continue; // 目标已消失或跃迁离开：落空
     const factor = missileDamageFactor(dst.fitted.attrs.signature, len(dst.vel), p.spec.explosionRadius, p.spec.explosionVelocity);
     const dmg = scaleDamage(p.damage, factor * p.count);
-    const dealt = dealDamage(sys, src ?? null, p.src, dst, dmg, damaged);
+    const dealt = dealDamage(sys, src ?? null, p.src, dst, dmg, damaged, p.ownerId);
     sys.events.push({ kind: 'missileHit', src: p.src, dst: p.dst, dmg: Math.round(dealt) });
   }
   sys.combat.missiles = still;
@@ -166,7 +167,7 @@ function runCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, damaged: 
     const spec = t.missile!;
     const d = dist(ship.pos, target.pos);
     const arriveAt = sys.time + Math.max(1, Math.ceil(d / spec.speed));
-    sys.combat.missiles.push({ src: ship.id, dst: target.id, arriveAt, count: 1, spec, damage: scaleDamage(fittedDamage(ship.fitted, t, t.damage!), mult) });
+    sys.combat.missiles.push({ src: ship.id, ownerId: ship.owner, dst: target.id, arriveAt, count: 1, spec, damage: scaleDamage(fittedDamage(ship.fitted, t, t.damage!), mult) });
     sys.events.push({ kind: 'missileVolley', src: ship.id, dst: target.id, count: 1, arriveAt });
   }
 }
@@ -212,7 +213,7 @@ function structureCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, st:
   } else if (t.family === 'missile') {
     const spec = t.missile!;
     const arriveAt = sys.time + Math.max(1, Math.ceil(dist(ship.pos, st.pos) / spec.speed));
-    sys.combat.missiles.push({ src: ship.id, dst: st.id, arriveAt, count: 1, spec, damage: scaleDamage(fittedDamage(ship.fitted, t, t.damage!), mult) });
+    sys.combat.missiles.push({ src: ship.id, ownerId: ship.owner, dst: st.id, arriveAt, count: 1, spec, damage: scaleDamage(fittedDamage(ship.fitted, t, t.damage!), mult) });
     sys.events.push({ kind: 'missileVolley', src: ship.id, dst: st.id, count: 1, arriveAt });
   } else if (t.damage) {
     sys.structures.damage(sys, ship, ship.id, st, fittedDamage(ship.fitted, t, t.damage), damaged);
@@ -249,6 +250,7 @@ export function dealDamage(
   dst: ShipEntity,
   dmg: DamageVector,
   damaged: Set<number>,
+  missileOwnerId?: number | null,
 ): number {
   const r = applyDamage(dst.hp, dst.fitted.resists, dmg);
   dst.hp = r.hp;
@@ -256,6 +258,7 @@ export function dealDamage(
   if (src) src.lastCombatAt = sys.time;
   dst.lastDamagedBy = srcId;
   recordDamage(dst, src, r.dealt, sys.time);
+  sys.threats.noteDamage(sys, dst, srcId, r.dealt, missileOwnerId);
   // 玩家之间的攻击记录（M5：建筑炮台“攻击过本军团成员”）
   if (src?.owner != null && dst.owner != null && src.owner !== dst.owner && r.dealt > 0) sys.structures.noteAggression(src.owner, dst.owner, sys.time);
   damaged.add(dst.id);
@@ -268,8 +271,9 @@ export function destroyShip(sys: StarSystem, ship: ShipEntity, killer: ShipEntit
   if (ship.destroyed) return;
   ship.destroyed = true;
   sys.events.push({ kind: 'explode', id: ship.id });
-  sys.kills.push({ shipId: ship.id, attackers: attackersOf(ship, sys.time) });
-  if (ship.bounty > 0 && killer?.owner != null) {
+  if (ship.threat) sys.threats.recordKill(sys, ship, killer);
+  else sys.kills.push({ shipId: ship.id, attackers: attackersOf(ship, sys.time) });
+  if (!ship.threat && ship.bounty > 0 && killer?.owner != null) {
     const owner = killer.owner;
     sys.wallets.set(owner, (sys.wallets.get(owner) ?? 0) + ship.bounty);
     const playerShip = sys.ships().find((s) => s.owner === owner && s.isPlayerShip);
@@ -310,18 +314,21 @@ function applyUtility(sys: StarSystem, ship: ShipEntity, t: ModuleType, target: 
   }
   if (!target) return (TARGETED_UTILITY as readonly string[]).includes(t.family);
   const k = rangeFactor(t, dist(ship.pos, target.pos));
+  const repair = (layer: Layer, amount: number) => {
+    const before = target.hp[layer];
+    target.hp[layer] = cap(before + amount, target.hpMax[layer]);
+    sys.threats.noteRepair(sys, ship, target, target.hp[layer] - before);
+    damaged.add(target.id);
+  };
   switch (t.family) {
     case 'remoteShield':
-      target.hp.shield = cap(target.hp.shield + (p.shieldRepair ?? 0) * k, target.hpMax.shield);
-      damaged.add(target.id);
+      repair('shield', (p.shieldRepair ?? 0) * k);
       return true;
     case 'remoteArmor':
-      target.hp.armor = cap(target.hp.armor + (p.armorRepair ?? 0) * k, target.hpMax.armor);
-      damaged.add(target.id);
+      repair('armor', (p.armorRepair ?? 0) * k);
       return true;
     case 'remoteHull':
-      target.hp.structure = cap(target.hp.structure + (p.hullRepair ?? p.structureRepair ?? 0) * k, target.hpMax.structure);
-      damaged.add(target.id);
+      repair('structure', (p.hullRepair ?? p.structureRepair ?? 0) * k);
       return true;
     case 'remoteEnergy':
       target.energy = cap(target.energy + (p.energy ?? 0) * k, target.fitted.attrs.energyMax);
@@ -338,7 +345,7 @@ function applyUtility(sys: StarSystem, ship: ShipEntity, t: ModuleType, target: 
     case 'ecm': {
       // 干扰成功率 = 干扰强度 ÷ (干扰强度 + 目标传感器强度，默认 10) × 距离衰减；成功打断目标的全部锁定
       const strength = (p.jamStrength ?? 0) * (ship.buffs?.ewUntil != null && ship.buffs.ewUntil > sys.time ? 1.4 : 1);
-      const chance = (strength / (strength + ((target.fitted.attrs as unknown as Record<string, number>).sensorStrength ?? 10))) * k;
+      const chance = (strength / (strength + (target.fitted.attrs.scanStrength ?? 10))) * k;
       if (sys.rng() < chance) dropAllLocks(sys, target);
       return true;
     }
@@ -346,12 +353,16 @@ function applyUtility(sys: StarSystem, ship: ShipEntity, t: ModuleType, target: 
     case 'warpDisruptor':
       target.scrambled = { until: sys.time + (t.cycleTime ?? 5) + 1, points: Math.max(target.scrambled && target.scrambled.until > sys.time ? target.scrambled.points : 0, p.strength ?? 1) };
       return true;
+    case 'webifier': {
+      const factor = Math.max(0.05, 1 + (p.maxSpeed ?? 0) * k / 100);
+      if (!target.webbed || target.webbed.until <= sys.time || factor <= target.webbed.factor) {
+        target.webbed = { until: sys.time + (t.cycleTime ?? 5) + 1, factor };
+      }
+      return true;
+    }
     case 'drone':
       if (t.damage) dealDamage(sys, ship, ship.id, target, fittedDamage(ship.fitted, t, t.damage), damaged);
-      else if (p.repair) {
-        target.hp.armor = cap(target.hp.armor + p.repair, target.hpMax.armor);
-        damaged.add(target.id);
-      }
+      else if (p.repair) repair('armor', p.repair);
       return true;
   }
   return false;

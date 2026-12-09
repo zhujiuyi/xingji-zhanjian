@@ -10,7 +10,7 @@ import type { MoveCmd } from '@xj/shared/protocol/messages';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { integrate, warpProgress, type TargetInfo } from '@xj/shared/sim/steering';
 import { playerStationIdOf } from '@xj/shared/formulas/structure';
-import type { Entity, ShipEntity } from './entity';
+import { canSeeEntity, type Entity, type ShipEntity } from './entity';
 import type { StarSystem } from './starSystem';
 import { dropAllLocks } from './targeting';
 import { stopTargetedModules } from './modules';
@@ -64,7 +64,7 @@ export function validateMove(sys: StarSystem, ship: ShipEntity, cmd: MoveCmd): F
     default: {
       const tid = targetIdOf(cmd);
       const target = sys.get(tid);
-      if (!target || target.id === ship.id) return { code: 'ILLEGAL_TARGET' };
+      if (!target || target.id === ship.id || !canSeeEntity(target, ship.owner ?? ship.privateTo ?? null)) return { code: 'ILLEGAL_TARGET' };
       if (target.kind === 'ship' && target.destroyed) return { code: 'ILLEGAL_TARGET' };
       if (cmd.kind === 'orbit' && !(isNum(cmd.radius) && cmd.radius >= 0)) {
         return { code: 'INVALID_INPUT', params: { field: 'radius' } };
@@ -76,7 +76,7 @@ export function validateMove(sys: StarSystem, ship: ShipEntity, cmd: MoveCmd): F
         const want = cmd.kind === 'jump' ? 'stargate' : 'station';
         if (cmd.kind === 'dock' && target.kind === 'structure') {
           // 玩家空间站（M5 任务 12）：由建筑宿主按业主的停靠权限判断
-          if (ship.owner == null || !sys.structures.host?.canDock?.(target, ship.owner)) return { code: 'ILLEGAL_TARGET', params: { reason: 'dockAccess' } };
+          if (target.threat || ship.owner == null || !sys.structures.host?.canDock?.(target, ship.owner)) return { code: 'ILLEGAL_TARGET', params: { reason: 'dockAccess' } };
         } else if (target.kind !== 'celestial' || target.celestial !== want) return { code: 'ILLEGAL_TARGET' };
         if (ship.combatTimerUntil > sys.time) {
           return { code: 'COMBAT_TIMER', params: { remaining: Math.ceil(ship.combatTimerUntil - sys.time) } };
@@ -155,7 +155,8 @@ export function moveShips(sys: StarSystem, dt: number): void {
       ship.state = 'idle';
       ship.warpReady = false;
     }
-    const maxSpeed = ship.fitted.attrs.maxSpeed;
+    if (ship.webbed && ship.webbed.until <= now) ship.webbed = undefined;
+    const maxSpeed = ship.fitted.attrs.maxSpeed * (ship.webbed?.factor ?? 1);
     const r = integrate(
       { pos: ship.pos, vel: ship.vel, radius: ship.radius, maxSpeed, speedFrac: ship.speedFrac, tau: ship.tau },
       ship.cmd,

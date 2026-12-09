@@ -38,6 +38,7 @@ import { PlayerSession } from './net/session';
 import type { ShipEntity } from './space/entity';
 import { DEFAULT_KEEP_RANGE, DEFAULT_ORBIT } from './space/movement';
 import type { StarSystem, StepResult, TransitEvent } from './space/starSystem';
+import { threatOf } from './threat/index';
 import { maxLocksOf } from './space/targeting';
 import { Autopilot } from './universe/autopilot';
 import { LingerManager } from './universe/linger';
@@ -138,7 +139,7 @@ export class GameServer {
   constructor(private readonly opts: GameOptions) {
     this.db = opts.db;
     this.log = opts.log ?? ((m) => console.log(m));
-    this.universe = new Universe(opts.map, opts.pack, opts.rng ?? Math.random, this.log);
+    this.universe = new Universe(opts.map, opts.pack, opts.rng ?? Math.random, this.log, (systemId) => controlOf(this).securityInfo(systemId).band);
     this.auth = new AuthService(this.db);
     this.characters = new CharacterService(this.db, opts.pack, spawnLocator(opts.map), reservedNames(opts.map, opts.pack), () => this.now());
     this.assets = new AssetService(this.db, opts.pack, stationLocator(opts.map), () => this.now());
@@ -449,7 +450,7 @@ export class GameServer {
     p.entities = visible.map((e) => sys.snapshot(e, s.characterId));
     s.send(MsgType.SystemEnter, p);
     s.send(MsgType.ShipState, this.shipState(sys, ship, s));
-    s.send(MsgType.SquadronState, { squadrons: sys.ai.info(), skills: sys.ai.skillState(sys, s.characterId), time: sys.time });
+    s.send(MsgType.SquadronState, { squadrons: sys.ai.info(s.characterId), skills: sys.ai.skillState(sys, s.characterId), time: sys.time });
   }
 
   /** 没有座舰时：克隆基地站内没有任何自有舰船，按冷却补发「启程」（M1 工程决定 12）。 */
@@ -707,11 +708,12 @@ export class GameServer {
 
   /** 处理一个星系的步结果：赏金入账、座舰被毁、过境事件；采矿产出交给 harvest 事件（不等写库，不阻塞模拟步）。 */
   private async afterStep(systemId: number, step: StepResult): Promise<void> {
+    await threatOf(this).settle(systemId, step.kills);
     for (const e of step.combat) {
-      if (e.kind === 'bounty') await this.creditBounty(e.shipId, e.amount);
+      if (e.kind === 'bounty' && e.victimId == null) await this.creditBounty(e.shipId, e.amount);
       if (e.kind === 'explode') {
         const kill = step.kills.find((k) => k.shipId === e.id);
-        await this.onShipExplode(systemId, e.id, kill?.attackers ?? []);
+        if (!kill?.threat) await this.onShipExplode(systemId, e.id, kill?.attackers ?? []);
       }
     }
     for (const t of step.transits) await this.handleTransit(systemId, t);
@@ -902,7 +904,7 @@ export class GameServer {
     for (const id of gone) s.known.delete(id);
     s.send(MsgType.MotionUpdate, { time: r.time, motions: r.motions.filter((m) => s.known.has(m.id)) });
     s.send(MsgType.ShipState, this.shipState(sys, ship, s));
-    s.send(MsgType.SquadronState, { squadrons: sys.ai.info(), skills: sys.ai.skillState(sys, s.characterId), time: sys.time });
+    s.send(MsgType.SquadronState, { squadrons: sys.ai.info(s.characterId), skills: sys.ai.skillState(sys, s.characterId), time: sys.time });
     for (const e of r.combat) {
       if (e.kind === 'siteCleared') s.send(MsgType.Notify, { level: 'important', text: `异常空间清理完毕，赏金合计 ${e.bountyTotal.toLocaleString()}` });
     }
@@ -918,7 +920,7 @@ export class GameServer {
       case 'explode':
         return s.known.has(e.id);
       case 'bounty':
-        return e.shipId === myShip;
+        return e.charId == null ? e.shipId === myShip : e.charId === s.characterId;
       case 'siteCleared':
         return true;
     }

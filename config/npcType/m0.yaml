@@ -1,4 +1,84 @@
-# 无旗者（《NPC 与任务清单》1.2）。单艘赏金按 1.1：护卫 600、驱逐 1,200（一级站点，船员“新兵”）。
-- { key: npc_raider, group: unflagged, fitting: fit_raider, crewGrade: recruit, behavior: raider, bounty: 600 }
-- { key: npc_waylayer, group: unflagged, fitting: fit_waylayer, crewGrade: recruit, behavior: tackler, bounty: 600 }
-- { key: npc_blade_tooth, group: unflagged, fitting: fit_blade_tooth, crewGrade: recruit, behavior: brawler, bounty: 1200 }
+# 无旗者（《NPC 与任务清单》1.1、1.2）。赏金含配置中的团伙系数及精英／首领档，未乘区域系数。
+- key: npc_raider
+  group: unflagged
+  kind: ship
+  visual: 劫掠艇
+  fitting: fit_raider
+  crewGrade: recruit
+  behavior: raider
+  minTier: 1
+  maxTier: 3
+  bounty: 600
+  tactics: { attackRangeM: 3200, fleeBelow: 0.3 }
+  loot:
+    rolls: 1
+    pool: &unflagged_loot
+      - { typeKey: standard_ammo_box, weight: 40, quantity: { min: 1, max: 2 } }
+      - { typeKey: rapid_gun_s, weight: 30, quantity: { min: 1, max: 1 } }
+      - { typeKey: rapid_gun_s_imp, weight: 10, quantity: { min: 1, max: 1 } }
+      - { typeKey: contraband, weight: 15, quantity: { min: 1, max: 3 } }
+      - { typeKey: implant_qingzhou_basic, weight: 4, quantity: { min: 1, max: 1 }, minTier: 3 }
+      - { typeKey: long_gun_s_adv_bpo, weight: 1, quantity: { min: 1, max: 1 }, runs: 3, minTier: 4 }
+  eliteLoot: &unflagged_elite
+    rolls: 2
+    guaranteed: [{ typeKey: rapid_gun_s_imp, quantity: { min: 1, max: 1 } }]
+    pool:
+      - { typeKey: long_gun_s_adv_bpo, weight: 20, quantity: { min: 1, max: 1 }, runs: 3 }
+      - { typeKey: implant_qingzhou_refined, weight: 20, quantity: { min: 1, max: 1 } }
+      - { typeKey: rapid_gun_s_imp, weight: 60, quantity: { min: 1, max: 1 } }
+
+- { key: npc_waylayer, group: unflagged, kind: ship, visual: 截道者, fitting: fit_waylayer, crewGrade: recruit, behavior: tackler, minTier: 1, maxTier: 4, bounty: 600, tactics: { priority: warping, attackRangeM: 7600, fleeBelow: 0.3 }, loot: { rolls: 1, pool: *unflagged_loot }, eliteLoot: *unflagged_elite }
+- { key: npc_blade_tooth, group: unflagged, kind: ship, visual: 刃齿, fitting: fit_blade_tooth, crewGrade: recruit, behavior: brawler, minTier: 1, maxTier: 3, bounty: 1200, tactics: { priority: small, attackRangeM: 5000, fleeBelow: 0.3 }, loot: { rolls: 1, pool: *unflagged_loot }, eliteLoot: *unflagged_elite }
+- { key: npc_cargo_taker, group: unflagged, kind: ship, visual: 夺货者, fitting: fit_cargo_taker, crewGrade: recruit, behavior: tackler, minTier: 2, maxTier: 4, bounty: 6000, tactics: { priority: warping, attackRangeM: 8000, fleeBelow: 0.3 }, loot: { rolls: 2, pool: *unflagged_loot }, eliteLoot: *unflagged_elite }
+- { key: npc_venom_tongue, group: unflagged, kind: ship, visual: 毒舌, fitting: fit_venom_tongue, crewGrade: recruit, behavior: electronic, minTier: 2, maxTier: 5, bounty: 6000, tactics: { priority: logistics, attackRangeM: 23500, fleeBelow: 0.3 }, loot: { rolls: 2, pool: *unflagged_loot }, eliteLoot: *unflagged_elite }
+- { key: npc_butcher, group: unflagged, kind: ship, visual: 屠夫, fitting: fit_butcher, crewGrade: regular, behavior: brawler, minTier: 3, maxTier: 5, bounty: 20000, tactics: { attackRangeM: 14500, fleeBelow: 0.3 }, loot: { rolls: 3, pool: *unflagged_loot }, eliteLoot: *unflagged_elite }
+- { key: npc_anvil, group: unflagged, kind: ship, visual: 铁砧, fitting: fit_anvil, crewGrade: veteran, behavior: brawler, minTier: 4, maxTier: 5, bounty: 50000, tactics: { attackRangeM: 17000, fleeBelow: 0.3 }, loot: { rolls: 4, pool: *unflagged_loot }, eliteLoot: *unflagged_elite }
+- { key: npc_unflagged_turret, group: unflagged, gang: brokenAnchor, kind: structure, visual: 据点炮台, fitting: fit_unflagged_turret, crewGrade: veteran, behavior: guard, bounty: 6000, tactics: { attackRangeM: 32000 }, loot: { rolls: 2, pool: *unflagged_loot } }
+
+# 赤鸦、断锚、灰烬兄弟会的具名首领与灰烬追猎单位。
+- key: npc_red_beak
+  group: unflagged
+  gang: redCrow
+  kind: ship
+  visual: 红喙
+  fitting: fit_red_beak
+  crewGrade: elite
+  behavior: raider
+  boss: true
+  minTier: 3
+  maxTier: 5
+  bounty: 100000
+  tactics: { attackRangeM: 12500, fleeBelow: 0.3 }
+  loot: &pirate_boss_loot
+    rolls: 2
+    guaranteed:
+      - { typeKey: rapid_gun_l_imp, quantity: { min: 2, max: 2 } }
+      - { typeKey: contraband, quantity: { min: 1, max: 1 } }
+    pool:
+      - { typeKey: rapid_gun_m_adv_bpo, weight: 30, quantity: { min: 1, max: 1 }, runs: 3 }
+      - { typeKey: implant_qingzhou_refined, weight: 30, quantity: { min: 1, max: 1 } }
+      - { typeKey: coordinate_key, weight: 10, quantity: { min: 1, max: 1 } }
+      - { typeKey: rapid_gun_l_imp, weight: 30, quantity: { min: 1, max: 1 } }
+
+- { key: npc_anchor_head, group: unflagged, gang: brokenAnchor, kind: ship, visual: 锚头, fitting: fit_anchor_head, crewGrade: elite, behavior: brawler, boss: true, bounty: 250000, tactics: { attackRangeM: 17500, fleeBelow: 0.2 } }
+- key: npc_ember_deacon
+  group: unflagged
+  gang: ashBrotherhood
+  kind: ship
+  visual: 余烬执事
+  fitting: fit_ember_deacon
+  crewGrade: elite
+  behavior: summoner
+  boss: true
+  minTier: 4
+  maxTier: 5
+  bounty: 325000
+  tactics:
+    attackRangeM: 25000
+    summon: { hpBelow: 0.5, wave: [{ npc: npc_ash_butcher, count: 2 }] }
+  loot: *pirate_boss_loot
+
+- { key: npc_ash_waylayer, group: unflagged, gang: ashBrotherhood, kind: ship, visual: 截道者, fitting: fit_ash_waylayer, crewGrade: veteran, behavior: tackler, bounty: 780, tactics: { priority: warping, attackRangeM: 7600, fleeBelow: 0.3 }, loot: { rolls: 1, pool: *unflagged_loot }, eliteLoot: *unflagged_elite }
+- { key: npc_ash_venom_tongue, group: unflagged, gang: ashBrotherhood, kind: ship, visual: 毒舌, fitting: fit_ash_venom_tongue, crewGrade: veteran, behavior: electronic, bounty: 7800, tactics: { priority: logistics, attackRangeM: 24000, fleeBelow: 0.3 }, loot: { rolls: 2, pool: *unflagged_loot }, eliteLoot: *unflagged_elite }
+- { key: npc_ash_butcher, group: unflagged, gang: ashBrotherhood, kind: ship, visual: 屠夫, fitting: fit_ash_butcher, crewGrade: veteran, behavior: brawler, bounty: 26000, tactics: { attackRangeM: 15000, fleeBelow: 0.3 }, loot: { rolls: 3, pool: *unflagged_loot }, eliteLoot: *unflagged_elite }
+- { key: npc_ash_butcher_elite, group: unflagged, gang: ashBrotherhood, kind: ship, visual: 屠夫, fitting: fit_ash_butcher, crewGrade: elite, behavior: brawler, bounty: 52000, tactics: { attackRangeM: 15000, fleeBelow: 0.3 }, loot: { rolls: 3, pool: *unflagged_loot }, eliteLoot: *unflagged_elite }

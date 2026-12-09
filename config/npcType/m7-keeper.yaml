@@ -1,0 +1,99 @@
+# 守墓者（《NPC 与任务清单》1.3）。固定点防御、远程能量武器、维修和苏醒增援。
+- key: npc_keeper_sentry
+  group: keeper
+  kind: ship
+  visual: 哨卫
+  fitting: fit_keeper_sentry
+  crewGrade: recruit
+  behavior: ranged
+  minTier: 1
+  maxTier: 4
+  bounty: 600
+  tactics: { attackRangeM: 16000, pursueRangeM: 150000 }
+  loot:
+    rolls: 1
+    pool: &keeper_loot
+      - { typeKey: weaver_alloy_shard, weight: 35, quantity: { min: 1, max: 2 } }
+      - { typeKey: relic_parts, weight: 25, quantity: { min: 1, max: 2 } }
+      - { typeKey: beam_laser_s, weight: 20, quantity: { min: 1, max: 1 } }
+      - { typeKey: relic_damaged, weight: 15, quantity: { min: 1, max: 1 } }
+      - { typeKey: relic_intact, weight: 4, quantity: { min: 1, max: 1 }, minTier: 4 }
+      - { typeKey: relic_pristine, weight: 1, quantity: { min: 1, max: 1 }, minTier: 5 }
+  eliteLoot: &keeper_elite
+    rolls: 2
+    guaranteed: [{ typeKey: beam_laser_m_imp, quantity: { min: 1, max: 1 } }]
+    pool:
+      - { typeKey: beam_laser_m_adv_bpo, weight: 20, quantity: { min: 1, max: 1 }, runs: 3 }
+      - { typeKey: implant_qingzhou_refined, weight: 20, quantity: { min: 1, max: 1 } }
+      - { typeKey: beam_laser_m_imp, weight: 60, quantity: { min: 1, max: 1 } }
+
+- { key: npc_keeper_mender, group: keeper, kind: ship, visual: 修补者, fitting: fit_keeper_mender, crewGrade: recruit, behavior: repair, minTier: 2, maxTier: 5, bounty: 1200, tactics: { attackRangeM: 9500, pursueRangeM: 150000 }, loot: { rolls: 1, pool: *keeper_loot }, eliteLoot: *keeper_elite }
+- { key: npc_keeper_gatekeeper, group: keeper, kind: ship, visual: 守门人, fitting: fit_keeper_gatekeeper, crewGrade: recruit, behavior: ranged, minTier: 2, maxTier: 5, bounty: 6000, tactics: { attackRangeM: 24000, pursueRangeM: 150000 }, loot: { rolls: 2, pool: *keeper_loot }, eliteLoot: *keeper_elite }
+- { key: npc_keeper_inscriber, group: keeper, kind: ship, visual: 刻铭者, fitting: fit_keeper_inscriber, crewGrade: regular, behavior: ranged, minTier: 3, maxTier: 5, bounty: 20000, tactics: { attackRangeM: 38000, pursueRangeM: 150000 }, loot: { rolls: 3, pool: *keeper_loot }, eliteLoot: *keeper_elite }
+- { key: npc_keeper_pillar, group: keeper, kind: ship, visual: 巨柱, fitting: fit_keeper_pillar, crewGrade: veteran, behavior: ranged, minTier: 4, maxTier: 5, bounty: 50000, tactics: { attackRangeM: 42000, pursueRangeM: 150000 }, loot: { rolls: 4, pool: *keeper_loot }, eliteLoot: *keeper_elite }
+- key: npc_keeper_weave_turret
+  group: keeper
+  kind: structure
+  visual: 织纹炮台
+  fitting: fit_keeper_weave_turret
+  crewGrade: veteran
+  behavior: guard
+  bounty: 6000
+  tactics:
+    attackRangeM: 35000
+    alert: { radiusM: 50000, threshold: 100, wave: [{ npc: npc_keeper_sentry, count: 2 }, { npc: npc_keeper_mender, count: 1 }] }
+  loot: { rolls: 2, pool: *keeper_loot }
+
+- key: npc_keeper_awakening_beacon
+  group: keeper
+  kind: structure
+  visual: 苏醒信标
+  fitting: fit_keeper_awakening_beacon
+  crewGrade: elite
+  behavior: summoner
+  bounty: 12000
+  tactics:
+    summon: { intervalS: 600, wave: [{ npc: npc_keeper_sentry, count: 3 }, { npc: npc_keeper_gatekeeper, count: 1 }] }
+  loot: { rolls: 2, pool: *keeper_loot }
+
+- key: npc_keeper_foundry_overseer
+  group: keeper
+  kind: ship
+  visual: 铸造监工
+  fitting: fit_keeper_foundry_overseer
+  crewGrade: elite
+  behavior: ranged
+  boss: true
+  bounty: 250000
+  tactics: { attackRangeM: 35000, pursueRangeM: 150000, pulse: { intervalS: 90, radiusM: 10000, damage: { kin: 0, therm: 2000, exp: 0, cor: 0 }, energyDrain: 400 } }
+
+- key: npc_keeper_ruin_guardian
+  group: keeper
+  kind: ship
+  visual: 遗迹守护者
+  fitting: fit_keeper_ruin_guardian
+  crewGrade: elite
+  behavior: ranged
+  boss: true
+  minTier: 4
+  maxTier: 5
+  bounty: 250000
+  tactics: { attackRangeM: 37000, pursueRangeM: 150000 }
+  loot:
+    rolls: 2
+    guaranteed: [{ typeKey: relic_intact, quantity: { min: 1, max: 1 } }]
+    pool:
+      - { typeKey: relic_pristine, weight: 15, quantity: { min: 1, max: 1 } }
+      - { typeKey: relic_parts, weight: 45, quantity: { min: 3, max: 8 } }
+      - { typeKey: weaver_alloy_shard, weight: 40, quantity: { min: 4, max: 8 } }
+
+- key: npc_keeper_awakened_colossus
+  group: keeper
+  kind: ship
+  visual: 苏醒巨像
+  fitting: fit_keeper_awakened_colossus
+  crewGrade: elite
+  behavior: ranged
+  boss: true
+  bounty: 500000
+  tactics: { attackRangeM: 42000, pursueRangeM: 150000, pulse: { intervalS: 90, radiusM: 10000, damage: { kin: 0, therm: 6000, exp: 0, cor: 0 }, energyDrain: 1200 } }

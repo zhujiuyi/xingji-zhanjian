@@ -64,6 +64,7 @@ export type DataKind =
   | 'faction'
   | 'missions'
   | 'exploration'
+  | 'pve'
   | 'corp'
   | 'contacts'
   | 'territory'

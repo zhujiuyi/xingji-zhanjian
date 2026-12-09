@@ -68,7 +68,7 @@ const STAR_NAME: Record<StarKind, string> = {
 export const GATE_RADIUS = 2_500;
 export const BELT_RADIUS = 20_000;
 
-function mulberry32(seed: number): () => number {
+export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;

@@ -1,5 +1,5 @@
 import type { FactionKey } from '@xj/shared/config/types';
-import type { MissionTier, StoryChapterView, StorylineView } from '@xj/shared/missions/types';
+import type { MissionLocation, MissionTier, StoryChapterView, StorylineView } from '@xj/shared/missions/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { bail } from '../asset/assetService';
 import type { Effects } from '../contract/common';
@@ -22,7 +22,7 @@ interface ProgressRow {
 /**
  * 势力故事线（M4 任务 12；《NPC 与任务清单》第 5 章、《故事线任务脚本》）：每章 5～8 个任务按顺序串起来，
  * 前一个完成后下一个自动出现在任务追踪器里；故事线任务没有时限、不会超时失败；最后一个完成时给章节称号。
- * 第 1 章的探索类任务（侦测、取回、勘测）M4a 用“前往目标星系并停留”代替（simplified）。
+ * 第一章的战斗、侦测和取回使用剧本设定的星系，后续任务可继承侦测结果的位置。
  */
 export class Storyline {
   constructor(
@@ -69,12 +69,38 @@ export class Storyline {
     return this.createTask(q, fx, charId, faction!, chapter, 0, now);
   }
 
-  private async createTask(q: Queryable, fx: Effects, charId: number, faction: FactionKey, chapter: number, index: number, now: number): Promise<TaskRow> {
+  private encounterLocation(faction: FactionKey, place: string, index: number): MissionLocation | undefined {
+    const map = this.game.map;
+    const home = Object.values(map.systems).find((s) => s.faction === faction && s.isNewbie);
+    if (!home) return undefined;
+    const core = map.regions[home.regionId];
+    const adjacent = home.gateIds.map((id) => map.gates[id].destSystemId).filter((id) => map.systems[id].faction === faction);
+    const coreEdge = core.systemIds.filter((id) => map.systems[id].gateIds.some((g) => map.systems[map.gates[g].destSystemId].regionId !== core.id));
+    const candidates = place === 'newbie' ? [home.id]
+      : place === 'newbieAdjacent' ? adjacent
+      : place === 'coreEdge' ? coreEdge
+      : place === 'core' ? core.systemIds.filter((id) => id !== home.id)
+      : place === 'capital' ? [core.capitalSystemId]
+      : [];
+    return candidates.length > 0 ? { systemId: candidates[index % candidates.length] } : undefined;
+  }
+
+  private async createTask(q: Queryable, fx: Effects, charId: number, faction: FactionKey, chapter: number, index: number, now: number, previous?: TaskRow): Promise<TaskRow> {
     const def = this.game.pack.storylines[`${faction}_${chapter}`];
     const task = def.tasks[index];
     const stationId = await cloneStationOf(q, charId);
-    // M4b：探索类任务改用正式模板（侦测、取回、勘测），不再“前往并停留”
     const params = { ...(task.params ?? {}) };
+    const encounter = ['clear', 'eliminate', 'defend', 'pursue', 'detect', 'retrieve'].includes(task.template);
+    let location = chapter === 1 && encounter ? this.encounterLocation(faction, task.location, index) : undefined;
+    const previousSystem = previous?.location?.systemId;
+    if (params.revealOnly === true && typeof previousSystem === 'number') location = { systemId: previousSystem };
+    if (params.fromPreviousSignal === true && previous?.params.signalId != null) {
+      const [signal] = await q.query<{ system_id: number; pos_x: number; pos_y: number; pos_z: number }>(
+        `select system_id, pos_x, pos_y, pos_z from signal where id = $1 and owner_character_id = $2`,
+        [previous.params.signalId, charId],
+      );
+      if (signal) location = { systemId: Number(signal.system_id), pos: { x: Number(signal.pos_x), y: Number(signal.pos_y), z: Number(signal.pos_z) } };
+    }
     const t = await this.missions.createTask(q, {
       charId,
       template: task.template,
@@ -88,10 +114,10 @@ export class Storyline {
       })(),
       now,
       faction,
-      story: { key: def.key, index, params },
+      story: { key: def.key, index, params, location },
       status: 'offered',
     });
-    // 故事线任务：标题、步骤用脚本里的目标；简化目标改为“前往并停留”
+    // 故事线任务的任务名和对白取自章节脚本。
     t.params = {
       ...t.params,
       baseTemplate: task.template,
@@ -119,7 +145,7 @@ export class Storyline {
         next,
         now,
       ]);
-      await this.createTask(q, fx, t.character_id, def.faction, def.chapter, next, now);
+      await this.createTask(q, fx, t.character_id, def.faction, def.chapter, next, now, t);
       return;
     }
     await q.query(`update story_progress set task_index = $4, status = 'done', completed_at = $5, updated_at = $5 where character_id = $1 and faction_key = $2 and chapter = $3`, [

@@ -8,10 +8,12 @@ import { MsgType } from '@xj/shared/protocol/messages';
 import { openDb, type Db } from '../src/db/db';
 import { explorationOf } from '../src/exploration/index';
 import { awardSiteLoot } from '../src/exploration/loot';
+import { pickExplorationSite } from '../src/exploration/nativeThreats';
 import { GameServer } from '../src/game';
-import { destroyShip, recordDamage } from '../src/space/combat';
+import { dealDamage, destroyShip } from '../src/space/combat';
 import type { StructureEntity } from '../src/space/entity';
-import { makePlayer, map, TestClient, tickUntil } from './gameHelpers';
+import { awardThreatLoot } from '../src/threat/rewards';
+import { makePlayer, map, TestClient, tickN, tickUntil } from './gameHelpers';
 import { pack, seededRng } from './helpers';
 
 let game: GameServer;
@@ -181,8 +183,7 @@ describe('M4 探索', () => {
       expect(boss).toMatchObject({ npcKey: npc, explorationBoss: true, name: expect.stringContaining('首领') });
       const wing = x.sys.ai.createSquadron(x.sys, { name: '友军', owner: x.id, side: 'player', fitting: pack.npcs[npc].fitting, count: 1, pos });
       const wingman = x.sys.ship(wing.shipIds[0])!;
-      recordDamage(boss, wingman, 100, x.sys.time);
-      destroyShip(x.sys, boss, wingman);
+      dealDamage(x.sys, wingman, wingman.id, boss, { kin: 10_000_000, therm: 0, exp: 0, cor: 0 }, new Set());
       await game.tick();
 
       clock = game.scheduler.nextAt('explorationBossLoot')!;
@@ -202,6 +203,70 @@ describe('M4 探索', () => {
       expect(await copies()).toHaveLength(1);
     } finally {
       table[key] = template;
+      x.c.close();
+    }
+  });
+
+  it('deep wild battle sites select formal keeper and swarm bosses and relic guards spawn as keeper units', async () => {
+    const deep = Object.values(map.regions).find((region) => region.zone === 'deepWild')!;
+    const groups = new Set(Array.from({ length: 24 }, (_, index) => {
+      const site = pickExplorationSite(game, deep.systemIds[0], 4, () => index / 24, 'red')!;
+      return pack.npcs[site.boss!.npc].group;
+    }));
+    expect(groups.has('keeper')).toBe(true);
+    expect(groups.has('swarm')).toBe(true);
+
+    const x = await explorer('探索守墓者');
+    const original = pack.explorationSites.relic_t3;
+    pack.explorationSites.relic_t3 = { ...original, guardChance: 1 };
+    try {
+      const systemId = x.sys.layout.systemId;
+      const signalId = await db.tx((q) => E().plantSignal(q, systemId, 'relic_t3', x.id, clock, clock + 3_600_000));
+      const [signal] = await db.query<{ pos_x: number; pos_y: number; pos_z: number }>(`select pos_x, pos_y, pos_z from signal where id = $1`, [signalId]);
+      const center = { x: Number(signal.pos_x), y: Number(signal.pos_y), z: Number(signal.pos_z) };
+      x.ship.modulesFitted.unshift(pack.modules.probe_launcher_adv);
+      ok(E().launchProbes(x.id, { formation: 'compact', center, radiusAu: 0.5, count: 8 }));
+      const view = ok<SignalsView>(await E().scanProbes(x.id, 'gold'));
+      expect(view.signals.find((s) => s.id === signalId)).toMatchObject({ resolved: true });
+      await tickN(game, 1);
+      const defenders = [...x.sys.entities.values()].filter((entity) => entity.privateTo === x.id && (entity.kind === 'ship' || entity.kind === 'structure'));
+      expect(defenders).toEqual(expect.arrayContaining([
+        expect.objectContaining({ kind: 'ship', npcKey: 'npc_keeper_sentry' }),
+        expect.objectContaining({ kind: 'structure', typeKey: 'npc_keeper_weave_turret', visual: '织纹炮台' }),
+      ]));
+    } finally {
+      pack.explorationSites.relic_t3 = original;
+      x.c.close();
+    }
+  });
+
+  it('the formal tier 4 boss can award the actual site blueprint copy as well as guaranteed loot', async () => {
+    const x = await explorer('探索高级拷贝');
+    try {
+      const site = pack.explorationSites.combat_t4;
+      const boss = site.boss!;
+      const npc = pack.npcs[boss.npc];
+      const entry = boss.loot.find((value) => value.typeKey === 'rapid_gun_m_adv_bpo' && value.runs === 1)!;
+      const rated = npc.loot!.pool.filter((value) => site.tier >= (value.minTier ?? 1) && site.tier <= (value.maxTier ?? Infinity));
+      const pool = [...rated, ...boss.loot];
+      const weight = pool.slice(0, pool.indexOf(entry)).reduce((sum, value) => sum + value.weight, 0);
+      const first = (weight + entry.weight / 2) / pool.reduce((sum, value) => sum + value.weight, 0);
+      const draws = [first, 0];
+      const loot = await db.tx((q) => awardThreatLoot(q, game, {
+        npcKey: boss.npc, tier: site.tier, multiplier: 1, recipients: [{ charId: x.id, shipId: x.ship.id, weight: 1 }],
+        rng: () => draws.shift() ?? 0, now: clock, siteLoot: boss.loot,
+      }));
+      expect(loot).toEqual(expect.arrayContaining([
+        { charId: x.id, typeKey: 'contraband', quantity: 1 },
+        { charId: x.id, typeKey: entry.typeKey, quantity: 1, runs: 1 },
+      ]));
+      const copies = await db.query(
+        `select b.is_original, b.runs_left, l.code from item i join blueprint b on b.item_id = i.id join item_ledger l on l.item_id = i.id
+           where i.owner_id = $1 and i.location_type = 'cargo' and i.location_id = $2 and i.type_key = $3 and b.runs_left = 1`,
+        [x.id, x.ship.id, entry.typeKey],
+      );
+      expect(copies).toEqual([{ is_original: false, runs_left: 1, code: 'NPC_LOOT' }]);
+    } finally {
       x.c.close();
     }
   });

@@ -16,6 +16,7 @@ import type { AsteroidEntity, BeaconEntity, CelestialEntity, Entity, ShipEntity,
 import { isShip } from './entity';
 import { moveShips, validateMove } from './movement';
 import type { SystemLayout } from '@xj/shared/world/systemLayout';
+import type { SecurityBand } from '@xj/shared/world/starMap';
 import * as targeting from './targeting';
 import * as modulesApi from './modules';
 import type { AiHooks } from './hooks';
@@ -23,6 +24,7 @@ import { NpcAi } from '../ai/npcAi';
 import { SiteManager } from './site';
 import { StructureSim, structureInfo } from './structures';
 import { SiegeSim } from './siegeSim';
+import { ThreatSim, type ThreatState } from './threats';
 
 export interface SpawnShipOptions {
   /** 配置装配方案；与 shipType + modules 二选一 */
@@ -44,6 +46,8 @@ export interface SpawnShipOptions {
   name?: string;
   squadronId?: number | null;
   bounty?: number;
+  privateTo?: number;
+  threat?: ThreatState;
   skillLevel?: number;
   /** 驾驶员技能给的属性修正器（M4 任务 8） */
   skillMods?: Modifier[];
@@ -74,7 +78,17 @@ export interface HarvestEvent {
 /** 本步被击毁的舰船和最近 15 分钟内对它造成伤害的玩家角色（M2，悬赏分配用）。 */
 export interface KillRecord {
   shipId: number;
-  attackers: { charId: number; damage: number }[];
+  attackers: { charId: number; damage: number; repair?: number }[];
+  threat?: {
+    npcKey: string;
+    tier: number;
+    siteId: number | null;
+    pos: Vec3;
+    elite: boolean;
+    explorationBoss: boolean;
+    bounties: { charId: number; amount: number }[];
+    rewardMultiplier: number;
+  };
 }
 
 /** 实体编号分配器：跨星系全局唯一。NPC、天体、信标从 1e12 起（玩家舰船用数据库编号）。 */
@@ -89,6 +103,9 @@ export interface StarSystemOptions {
   /** 宇宙时钟（所有星系共用） */
   startTime?: number;
   ids?: IdAllocator;
+  /** 深空裂隙实例由创建者标记。 */
+  rift?: boolean;
+  rewardBand?: () => SecurityBand;
 }
 
 export interface StepResult {
@@ -130,6 +147,9 @@ export class StarSystem {
   readonly ai = new NpcAi();
   /** 异常空间 */
   readonly sites = new SiteManager();
+  readonly threats = new ThreatSim();
+  readonly rift: boolean;
+  readonly rewardBand: () => SecurityBand;
   /** 舱位用量还在从库里读的舰船（M2：读完之前采矿循环不出矿，避免按 0 判断满舱） */
   readonly holdsLoading = new Set<number>();
   /** 玩家建筑（M5 任务 8）：受击、炮台自动交战；建筑实体由 structure 模块在星系激活时摆放 */
@@ -144,9 +164,11 @@ export class StarSystem {
     opts: StarSystemOptions = {},
   ) {
     this.time = opts.startTime ?? 0;
+    this.rift = opts.rift ?? false;
+    this.rewardBand = opts.rewardBand ?? (() => layout.band);
     this.ids = opts.ids ?? new IdAllocator(1);
     this.combat = { missiles: [] };
-    this.hooks.push(this.ai, this.sites, this.structures, this.siege);
+    this.hooks.push(this.ai, this.threats, this.sites, this.structures, this.siege);
     for (const c of layout.celestials) {
       const e: CelestialEntity = {
         id: this.allocId(),
@@ -265,6 +287,8 @@ export class StarSystem {
       owner: o.owner,
       isPlayerShip: o.isPlayerShip,
       npcKey: o.npcKey ?? null,
+      threat: o.threat,
+      privateTo: o.privateTo,
       bounty: o.bounty ?? 0,
       squadronId: o.squadronId ?? null,
       shipType,
@@ -372,9 +396,9 @@ export class StarSystem {
 
   /** 关系：从观察者（玩家名）看某实体。 */
   standingOf(e: Entity, viewer: number | null): Standing {
-    if (!isShip(e)) return 'neutral';
+    if (!isShip(e)) return e.kind === 'structure' && e.threat ? 'hostile' : 'neutral';
     if (viewer != null && e.owner === viewer) return e.isPlayerShip ? 'self' : 'own';
-    if (e.side === 'unflagged' || e.side === 'rival') return 'hostile';
+    if (e.threat || e.side === 'unflagged' || e.side === 'rival') return 'hostile';
     if (e.owner != null && e.isPlayerShip) return 'player';
     return 'neutral';
   }
