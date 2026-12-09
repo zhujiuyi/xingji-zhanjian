@@ -302,7 +302,14 @@ export class JobService {
     }
     const qty = job.runs * (this.pack.recipes[job.product]?.outputQuantity ?? 1);
     const isShip = this.pack.items[job.product]?.category === 'ship';
-    await this.game.assets.putInto(q, charId, { type_key: job.product, packaged: isShip, bound: false }, qty, hangar, 'BUILD_OUT', locKey('industry', job.id));
+    // M6 任务 21：仿制型原件造出的舰船带上所属玩家势力、绑定（只限该势力成员）
+    const replicaOf = (bpItem as { replica_of?: string | null } | null)?.replica_of ?? null;
+    if (replicaOf && isShip) {
+      for (let i = 0; i < qty; i++) {
+        const id = await this.game.assets.putInto(q, charId, { type_key: job.product, packaged: true, bound: true }, 1, hangar, 'BUILD_OUT', locKey('industry', job.id));
+        await q.query(`update item set replica_of = $2 where id = $1`, [id, replicaOf]);
+      }
+    } else await this.game.assets.putInto(q, charId, { type_key: job.product, packaged: isShip, bound: false }, qty, hangar, 'BUILD_OUT', locKey('industry', job.id));
     if (bpItem) {
       const bpRow = await lockBlueprint(q, bpItem.id);
       if (!bpRow.is_original && (bpRow.runs_left ?? 0) <= 0) {

@@ -560,6 +560,9 @@ export class AssetService {
         at: this.now(),
         bound: it.bound || !!this.pack.ships[it.type_key]?.bound,
       });
+      // M6 任务 21：玩家势力仿制型舰船，组装后仍只限该势力成员驾驶
+      const replicaOf = (it as { replica_of?: string | null }).replica_of;
+      if (replicaOf) await q.query(`update ship set replica_of = $2 where id = $1`, [ship.id, replicaOf]);
       return { shipId: ship.id };
     });
   }

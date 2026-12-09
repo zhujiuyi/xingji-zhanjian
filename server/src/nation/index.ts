@@ -1,3 +1,5 @@
+import type { FactionKey } from '@xj/shared/config/types';
+import { isNpcFactionKey, playerFactionIdOf } from '@xj/shared/nation/types';
 import type {
   FleetLoanRequest,
   ForceQuotaApplyRequest,
@@ -18,6 +20,10 @@ import { warOf } from '../war/index';
 import { NationFiefs, REVOKE_SCAN_MS } from './fief';
 import * as FR6 from './fiefRepo';
 import { FoundingService } from './founding';
+import { DATA_PER_RES_LEVEL, ReplicaService } from './replica';
+import { shipReplicaOf } from './replicaRepo';
+import { reportById } from '../battle/battleRepo';
+import { devStates } from '../territory/planetDevRepo';
 import { NationLoan } from './loan';
 import { NationService } from './nationService';
 import { OrgService } from './org';
@@ -51,6 +57,8 @@ export interface NationModule {
   upkeep: NationUpkeep;
   quota: NationQuota;
   loan: NationLoan;
+  /** 任务 21：仿制研发 */
+  replica: ReplicaService;
   /** 可替换挂接（startRebellionWar、rebellionAlert、guardState、fiefAction、onNationEnd、onVassalLeave、viewExtras） */
   hooks: NationService['hooks'];
 }
@@ -89,7 +97,10 @@ export function register(game: GameServer): void {
   const upkeep = (service.upkeep = new NationUpkeep(service));
   const quota = (service.quota = new NationQuota(service));
   const loan = (service.loan = new NationLoan(service));
-  mods.set(game, { service, founding, org, treasury, fiefs, upkeep, quota, loan, hooks: service.hooks });
+  const replica = new ReplicaService(game, service);
+  mods.set(game, { service, founding, org, treasury, fiefs, upkeep, quota, loan, replica, hooks: service.hooks });
+  // 任务 21：仿制型舰船只限所属玩家势力成员驾驶
+  game.fitting.canBoard = async (q, charId, shipId) => replica.canUse(q, charId, await shipReplicaOf(q, shipId));
 
   // —— 任务 6 挂接：分封 / 收回 / 贡赋费率、附庸退出与势力结束的清理、势力窗口补充字段 ——
   const hooks = service.hooks;
@@ -141,7 +152,14 @@ export function register(game: GameServer): void {
     },
     { readOnly: true },
   );
-  game.registerHandler(MsgType.PlayerFactionAction, async (ss, p) => reply(await org.action(ss.characterId, p as unknown as PlayerFactionActionRequest)));
+  game.registerHandler(MsgType.PlayerFactionAction, async (ss, p) => {
+    // 任务 21：仿制研发（replicaList / replicaStart { shipType } / replicaInvest { projectId }）
+    const r = (p ?? {}) as { action?: string; shipType?: string; projectId?: number };
+    if (r.action === 'replicaList') return reply(await replica.list(ss.characterId));
+    if (r.action === 'replicaStart') return reply(await replica.start(ss.characterId, String(r.shipType ?? '')));
+    if (r.action === 'replicaInvest') return reply(await replica.invest(ss.characterId, Number(r.projectId)));
+    return reply(await org.action(ss.characterId, p as unknown as PlayerFactionActionRequest));
+  });
   game.registerHandler(MsgType.NationMembership, async (ss, p) => {
     const req = p as unknown as NationMembershipRequest;
     return reply(await org.membership(ss.characterId, req));
@@ -157,6 +175,43 @@ export function register(game: GameServer): void {
     if (e.changed.includes('status')) await service.reload();
   });
   game.events.on('controlChanged', (e) => service.track(org.onControlChanged(e)).then(() => undefined));
+  // 任务 21：研究数据来源——攻占 NPC 星球（科研开发等级 × 100）、成员在战斗里击毁专属舰（兵力点 × 10），直接进势力仓库
+  game.events.on('controlChanged', (e) => {
+    if (e.level !== 'planet' || !e.from || !isNpcFactionKey(e.from) || !e.to) return;
+    const id = playerFactionIdOf(e.to);
+    if (id == null) return;
+    void service.track(
+      game.db.tx(async (q) => {
+        const [st] = await devStates(q, [e.targetId]);
+        await replica.grantData(q, id, e.from as FactionKey, (st?.levels.res ?? 0) * DATA_PER_RES_LEVEL, game.now());
+      }),
+    );
+  });
+  game.events.on('battleEnded', (e) => {
+    void service.track(
+      (async () => {
+        const r = await reportById(game.db, e.reportId);
+        if (!r) return;
+        const [a, b] = r.payload.sides;
+        await game.db.tx(async (q) => {
+          for (const [mine, theirs] of [
+            [a, b],
+            [b, a],
+          ] as const) {
+            const data = replica.killData(theirs.losses);
+            if (!data.size) continue;
+            const pfs = new Set<number>();
+            for (const o of mine.ownerIds) {
+              if (o < 0) continue;
+              const c = await service.memberCtx(q, o);
+              if (c) pfs.add(c.faction.id);
+            }
+            for (const id of pfs) for (const [f, qty] of data) await replica.grantData(q, id, f, qty, game.now());
+          }
+        });
+      })(),
+    );
+  });
 
   // 开服：载入缓存；停机期间完成或被毁的部署补处理（建筑模块的开服结算在前）
   game.onBoot('nationBoot', async () => {

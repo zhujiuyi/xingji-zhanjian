@@ -216,10 +216,14 @@ export class FittingService {
   }
 
   /** 换船：只能换停在当前站的自有已组装舰船。 */
+  /** 登舰前的额外检查（M6 任务 21：仿制型舰船只限所属玩家势力成员；玩家势力模块替换）。返回 false 拒绝 */
+  canBoard: (q: Queryable, charId: number, shipId: number) => Promise<boolean> = async () => true;
+
   board(charId: number, shipId: number): Promise<Fail | null> {
     return this.assets.runOp(charId, async (q, here) => {
       const ship = await this.ownShipHere(q, charId, here, shipId);
       if (ship.pilot_character_id === charId) return null;
+      if (!(await this.canBoard(q, charId, shipId))) bail('NO_PERMISSION', { reason: 'replicaNotMember' });
       await this.checkSkills(q, charId, this.pack.ships[ship.type_key]?.requiredSkills);
       await q.query(`update ship set pilot_character_id = null, updated_at = $2 where pilot_character_id = $1`, [charId, Date.now()]);
       await q.query(`update ship set pilot_character_id = $1, updated_at = $3 where id = $2`, [charId, shipId, Date.now()]);
