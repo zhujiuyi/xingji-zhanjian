@@ -53,6 +53,7 @@ import type { ItemRow, ShipRow } from '../db/rows';
 import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
 import { fleetsInSystem, squadronsOf, type FleetRow } from '../military/fleetRepo';
+import { npcEconomyOf } from '../npcEconomy/index';
 import type { NotifyRecipient } from '../services';
 import { SiegeSim, type SiegeSimHost } from '../space/siegeSim';
 import type { ShipEntity, StructureEntity } from '../space/entity';
@@ -62,6 +63,7 @@ import { warOf, type WarModule } from '../war/index';
 import { controlOf, type ControlUpdate } from '../territory/control';
 import type { FiefChange } from '../territory/fiefService';
 import { territoryOf } from '../territory/index';
+import { retireConqueredNobles } from '../territory/nobleRepo';
 import { defenseStatsOf } from '../territory/planetDevCalc';
 import { activeProject, completeProject, devState, saveDevState } from '../territory/planetDevRepo';
 import type { PlanetDevChange } from '../territory/planetDevService';
@@ -99,6 +101,7 @@ export interface SiegeHooks {
   /** NPC 势力星球的驻军折成守方中队参加数值结算（任务 16 接；没有为空数组） */
   garrisonSquads?(planetId: number, faction: FactionKey, nextId: () => number): Promise<BSquad[]>;
   nativeGuardWaves?(planetId: number): Promise<SiteWaveEntry[][] | null>;
+  onNpcExpansion?(q: Queryable, planetId: number, faction: FactionKey, now: number): Promise<FiefChange | null>;
 }
 
 interface DefCache {
@@ -932,7 +935,7 @@ export class SiegeService {
       const to = cap.attacker;
       const expansion = from == null && cap.corp_id != null && isNpcFactionKey(to);
       await R.upsertCapture(q, { ...cap, state: 'completed', progress: 1, completed_at: now, device_hp: null, device_entity_id: null, last_tick_at: now, updated_at: now });
-      const update: ControlUpdate = await this.control.setPlanetController(q, planetId, to, expansion ? 'expansion' : 'capture', now);
+      const update: ControlUpdate = await this.control.setPlanetController(q, planetId, to, from == null ? 'expansion' : 'capture', now);
       const fx = await this.transferEffects(q, planetId, update.events, from, to, now, true);
       const fiefChanges = fx.fiefChanges;
       const devChanges = fx.devChanges;
@@ -956,6 +959,9 @@ export class SiegeService {
         for (const [cid, n] of Object.entries(split)) {
           if (n > 0) rewards[cid] = await factionOf(this.game).grantContribution(q, Number(cid), n, 'capture', { type: 'planet', id: planetId });
         }
+      } else if (from == null && isNpcFactionKey(to)) {
+        const change = await this.hooks.onNpcExpansion?.(q, planetId, to, now);
+        if (change) fiefChanges.push(change);
       }
       return { cap, from, to, update, fiefChanges, devChanges, garrison, expansionFief, rewards };
     });
@@ -987,13 +993,16 @@ export class SiegeService {
     devLoss: boolean,
   ): Promise<TransferFx> {
     const fiefChanges: FiefChange[] = [];
+    const displaced = new Set<number>();
     const fiefs = territoryOf(this.game).fiefs;
     for (const ev of levels) {
       const f = await fiefByTarget(q, ev.level, ev.targetId);
       if (!f || f.faction_key === to) continue;
+      if (devLoss && isPlayerFactionKey(to) && f.holder_type === 'noble' && f.holder_id != null) displaced.add(f.holder_id);
       if (f.holder_type != null) fiefChanges.push(await fiefs.releaseFief(q, f.id, 'revoked'));
       await R.setFiefFaction(q, f.id, to, now);
     }
+    await retireConqueredNobles(q, [...displaced], now);
     const devChanges: PlanetDevChange[] = [];
     if (devLoss) {
       const ds = await devState(q, planetId, true);
@@ -1154,7 +1163,16 @@ export class SiegeService {
     const block = await this.hooks.canAttack(q, fp.polity!, o.planetId!);
     if (block) bail('ILLEGAL_TARGET', { reason: block });
     let device = false;
-    if (f.station_id != null) {
+    if (f.owner_type === 'npcFaction' && isNpcFactionKey(fp.polity)) {
+      const [carrier] = await q.query<{ id: number }>(`select id from fleet where owner_id=$1 and orders->0->>'kind'='siege'
+        and orders->0->>'planetId'=$2 and orders->0->>'device'='true' limit 1`, [f.owner_id, String(o.planetId)]);
+      if (carrier?.id === f.id) device = true;
+      else if (!carrier) {
+        const system = this.game.map.systems[f.system_id];
+        device = !!system && (await npcEconomyOf(this.game).takeFromDepot(q, fp.polity, system.regionId, this.cfg.device.item, 1)) === 1;
+        if (!device) bail('INVALID_INPUT', { reason: 'missingCaptureDevice' });
+      }
+    } else if (f.station_id != null) {
       const pf = playerFactionIdOf(fp.polity);
       const owner = f.owner_id > 0 ? { type: 'character', id: f.owner_id } : pf != null ? { type: 'playerFaction', id: pf } : null;
       const loc = f.owner_id > 0 ? { type: 'hangar', id: f.station_id } : { type: 'factionHangar', id: f.station_id };

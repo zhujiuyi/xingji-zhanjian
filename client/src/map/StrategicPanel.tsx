@@ -108,15 +108,19 @@ export function StrategicFleetList() {
         </div>
       ))}
       {others.length > 0 && <h3 style={{ marginTop: 8 }}>视野内外的其他舰队</h3>}
-      {others.map((f) => (
-        <div key={f.fleetId} className="map-fleet other" onClick={() => useMapUi.getState().set({ selected: f.systemId })}>
-          <span className="dot" style={{ background: RELATION_COLOR[f.relation], opacity: f.lastSeenAt ? 0.5 : 1 }} />
-          <span className="map-grow">
-            {npcFactionOfOwner(f.ownerId) ? `${FACTION_NAME[npcFactionOfOwner(f.ownerId)!]}军队` : f.ownerId < 0 ? `玩家势力 #${-f.ownerId}` : REL[f.relation]} · 约 {f.ships} 艘 · 兵力点 {f.strength}
-          </span>
-          <span className="map-dim">{f.lastSeenAt ? `${sysName(f.systemId)}（${agoText(f.lastSeenAt, now)}）` : sysName(f.systemId)}</span>
-        </div>
-      ))}
+      {others.map((f) => {
+        const npcFaction = npcFactionOfOwner(f.ownerId);
+        const label = f.merchantFaction ? `${FACTION_NAME[f.merchantFaction]}商船队` : npcFaction ? `${FACTION_NAME[npcFaction]}军队` : f.ownerId < 0 ? `玩家势力 #${-f.ownerId}` : REL[f.relation];
+        const intercept = f.merchantFaction && f.lastSeenAt == null && f.status === 'garrison' && map.systems[f.systemId]?.band !== 'high';
+        return (
+          <div key={f.fleetId} className="map-fleet other" onClick={() => useMapUi.getState().set({ selected: f.systemId })}>
+            <span className="dot" style={{ background: RELATION_COLOR[f.relation], opacity: f.lastSeenAt ? 0.5 : 1 }} />
+            <span className="map-grow">{label} · 约 {f.ships} 艘 · 兵力点 {f.strength}</span>
+            <span className="map-dim">{f.lastSeenAt ? `${sysName(f.systemId)}（${agoText(f.lastSeenAt, now)}）` : sysName(f.systemId)}</span>
+            {intercept && <button type="button" disabled={!selected.length} onClick={(e) => { e.stopPropagation(); void issue('attack', f.systemId, e.shiftKey, f.fleetId); }}>拦截</button>}
+          </div>
+        );
+      })}
       {battles.length > 0 && <h3 style={{ marginTop: 8 }}>交战中</h3>}
       {battles.map((b) => {
         const p = info[b.battleId];

@@ -37,6 +37,7 @@ import { register as registerAnomaly } from './anomaly/index';
 import { register as registerWorldEvent } from './worldEvent/index';
 import { register as registerRaid } from './raid/index';
 import { register as registerWreck } from './wreck/index';
+import { register as registerNpcTrade } from './npcTrade/index';
 import { register as registerInsurance } from './insurance/index';
 import { register as registerClones } from './clones/index';
 import type { FoundingKind, NationChange, PolityKey } from '@xj/shared/nation/types';
@@ -227,6 +228,7 @@ export function registerPveContent(game: GameServer): void {
   registerWorldEvent(game);
   registerRaid(game);
   registerWreck(game);
+  registerNpcTrade(game);
 }
 
 /**

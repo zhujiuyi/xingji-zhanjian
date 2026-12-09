@@ -5,6 +5,7 @@ import { rangeCovers, rangeFromText, salesTax } from '@xj/shared/formulas/market
 import type { StarMap } from '@xj/shared/world/starMap';
 import { bail, type AssetService } from '../asset/assetService';
 import type { Queryable } from '../db/db';
+import { locKey } from '../db/repos/itemRepo';
 import { addBalance } from '../db/repos/walletRepo';
 import type { ItemRow } from '../db/rows';
 import { moveMoney, type WalletKey } from '../economy/escrow';
@@ -34,6 +35,8 @@ export interface MatchContext {
   now: number;
   /** 卖方的税务学等级（M4 任务 8） */
   taxLevelOf: (charId: number) => Promise<number>;
+  /** NPC 买单成交后的大类库存折算。由同一笔撮合事务提交。 */
+  receiveNpcStock?: (regionId: number, typeKey: string, qty: number) => Promise<boolean>;
   /**
    * 卖方税费的挂接点（M5 任务 12）：按交割空间站改交易税（玩家空间站口径）、加收封地交易附加税（T 转给领主军团）。
    * 缺省 = 交易税全额回收（S01）。
@@ -79,13 +82,15 @@ export interface Fill {
 const charKey = (id: number): WalletKey => ({ ownerType: 'character', ownerId: id });
 
 /** 把 rows 里的 n 件交给买方（玩家：卖方站机库；NPC：物资库）。rows 就地扣减。 */
-async function deliver(ctx: MatchContext, rows: ItemRow[], n: number, buyerId: number | null, stationId: number, regionId: number): Promise<void> {
+async function deliver(ctx: MatchContext, rows: ItemRow[], n: number, buyerId: number | null, stationId: number, regionId: number, typeKey: string, tradeId: number): Promise<void> {
+  const pooled = buyerId == null && await ctx.receiveNpcStock?.(regionId, typeKey, n);
   let need = n;
   while (need > 0) {
     const row = rows[0];
     if (!row) throw new Error(`卖方托管物品不足：还差 ${need}`);
     const k = Math.min(row.quantity, need);
     if (buyerId != null) await ctx.assets.releaseFromEscrow(ctx.q, row, k, { kind: 'hangar', stationId }, buyerId, 'TRADE');
+    else if (pooled) await ctx.assets.takeFrom(ctx.q, row, k, 'NPC_BUY', locKey('npcDepot', regionId), { type: 'trade', id: tradeId });
     else await ctx.assets.toNpcStock(ctx.q, row, k, regionId);
     row.quantity -= k;
     if (row.quantity === 0) rows.shift();
@@ -178,7 +183,7 @@ async function fillOne(ctx: MatchContext, o: Incoming, c: OrderRow, qty: number)
 
   // —— 物品 ——
   const rows = o.isBuy ? await escrowItems(q, c.id) : o.sellItems;
-  await deliver(ctx, rows, qty, buyerId, sellStation, o.regionId);
+  await deliver(ctx, rows, qty, buyerId, sellStation, o.regionId, o.typeKey, tradeId);
 
   // —— 对手单 ——
   const left = c.qty_left - qty;

@@ -1,3 +1,4 @@
+import type { FactionKey } from '@xj/shared/config/types';
 import { strengthOf } from '@xj/shared/formulas/military';
 import { etaOf, hopMsOf, neighborsOf, strategicDistances, strategicRoute, wanxiangSystems } from '@xj/shared/formulas/strategic';
 import type {
@@ -52,6 +53,8 @@ export interface StrategicHooks {
   friendsOf(charId: number): Promise<number[]>;
   /** 正在进行的战斗（任务 6） */
   battles(): { battleId: number; systemId: number; mode: BattleMode }[];
+  /** 在途商船队的所属势力。 */
+  convoyFactions?(q: Queryable, fleetIds: number[]): Promise<Map<number, FactionKey>>;
   /** 监听站视野（M5 任务 13）：本军团运行中的监听站覆盖的星系和规模误差（±20% 记 0.2） */
   listening(charId: number): Promise<{ systemIds: number[]; sizeError: number }>;
   /** M6 任务 7：校验围攻指令（星球存在、可以攻打），返回补全了 planetId、systemId 的指令；没有挂接时围攻仍是“后续版本” */
@@ -472,7 +475,7 @@ export class StrategicService {
 
   // —— 视野与推送（8.2） ——
 
-  private view(f: FleetRow, squads: SquadronRow[], relation: StrategicFleetView['relation']): StrategicFleetView {
+  private view(f: FleetRow, squads: SquadronRow[], relation: StrategicFleetView['relation'], merchantFaction?: FactionKey): StrategicFleetView {
     const mine = squads.filter((s) => s.fleet_id === f.id);
     return {
       fleetId: f.id,
@@ -486,6 +489,7 @@ export class StrategicService {
       ships: mine.reduce((n, s) => n + s.count, 0),
       strength: mine.reduce((n, s) => n + strengthOf(this.game.pack.ships[s.type_key]?.class ?? 'frigate') * s.count, 0),
       lastSeenAt: null,
+      ...(merchantFaction ? { merchantFaction } : {}),
     };
   }
 
@@ -495,8 +499,9 @@ export class StrategicService {
    * 本军团监听站覆盖的星系（所在星系及 3 跳，M5）也可见，只在那里看到的舰队规模按 ±20% 估计（estimated）。
    * 视野外见过的舰队显示最后已知位置和时间。
    */
-  async visibleFor(charId: number, all?: FleetRow[], squads?: SquadronRow[]): Promise<StrategicUpdatePayload> {
+  async visibleFor(charId: number, all?: FleetRow[], squads?: SquadronRow[], convoyFactions?: ReadonlyMap<number, FactionKey>): Promise<StrategicUpdatePayload> {
     const fleets = all ?? (await allFleets(this.game.db));
+    const merchants = convoyFactions ?? await this.hooks.convoyFactions?.(this.game.db, fleets.map((f) => f.id));
     if (!all && this.polity.enabled) await this.polity.refresh(fleets);
     const sq =
       squads ??
@@ -527,11 +532,11 @@ export class StrategicService {
       present.add(f.id);
       const rel: StrategicFleetView['relation'] = f.owner_id === charId ? 'own' : friends.has(f.owner_id) ? 'friendly' : this.hostileTo(f, side, fleets) ? 'hostile' : 'neutral';
       if (rel === 'own' || rel === 'friendly' || seeing.has(f.system_id) || (f.next_system_id != null && seeing.has(f.next_system_id))) {
-        const v = this.view(f, sq, rel);
+        const v = this.view(f, sq, rel, merchants?.get(f.id));
         memory.set(f.id, { ...v, lastSeenAt: now });
         out.push(v);
       } else if (listened.has(f.system_id) || (f.next_system_id != null && listened.has(f.next_system_id))) {
-        const v = this.view(f, sq, rel);
+        const v = this.view(f, sq, rel, merchants?.get(f.id));
         const est = { ...v, ships: estimateSize(v.ships, f.id, now, listen.sizeError), strength: estimateSize(v.strength, f.id, now, listen.sizeError), estimated: true };
         memory.set(f.id, { ...est, lastSeenAt: now });
         out.push(est);
@@ -560,11 +565,12 @@ export class StrategicService {
       this.game.db,
       fleets.map((f) => f.id),
     );
+    const merchants = await this.hooks.convoyFactions?.(this.game.db, fleets.map((f) => f.id));
     for (const charId of targets) {
       const s = this.game.sessions.get(charId);
       if (!s) continue;
-      const payload = await this.visibleFor(charId, fleets, squads);
-      const key = JSON.stringify(payload.fleets.map((v) => [v.fleetId, v.systemId, v.nextSystemId, v.nextArriveAt, v.status, v.ships, v.relation, v.lastSeenAt != null])) + JSON.stringify(payload.battles);
+      const payload = await this.visibleFor(charId, fleets, squads, merchants);
+      const key = JSON.stringify(payload.fleets.map((v) => [v.fleetId, v.systemId, v.nextSystemId, v.nextArriveAt, v.status, v.ships, v.relation, v.lastSeenAt != null, v.merchantFaction])) + JSON.stringify(payload.battles);
       if (this.lastSent.get(charId) === key) continue;
       this.lastSent.set(charId, key);
       s.send(MsgType.StrategicUpdate, payload);

@@ -84,6 +84,18 @@ export async function openEntries(q: Queryable, polity: string, now: number, kin
     order by id`, [polity, now, kind ?? null])).map(norm);
 }
 
+export async function liveNeeds(q: Queryable, kind: string, now: number, filter: { polity?: string; system?: number; planet?: number } = {}): Promise<EntryRow[]> {
+  return (await q.query<EntryRow>(`select * from task_board_entry where status='open' and params->>'need'=$1
+    and (expires_at is null or expires_at>$2) and ($3::text is null or polity=$3)
+    and ($4::bigint is null or system_id=$4) and ($5::bigint is null or planet_id=$5) order by id for update`,
+    [kind, now, filter.polity ?? null, filter.system ?? null, filter.planet ?? null])).map(norm);
+}
+
+/** 已经交齐的开发物资目标继续占据该目标等级的名额。 */
+export async function constructionExists(q: Queryable, polity: string, key: string): Promise<boolean> {
+  return (await q.query(`select id from task_board_entry where polity=$1 and need_key=$2 and status in ('open','done') limit 1`, [polity, key])).length > 0;
+}
+
 /** 某势力今天（UTC 日）建的系统任务数 */
 export async function createdSince(q: Queryable, polity: string, since: number): Promise<number> {
   const [r] = await q.query<{ n: number }>(`select count(*)::int as n from task_board_entry where polity = $1 and created_at >= $2`, [polity, since]);

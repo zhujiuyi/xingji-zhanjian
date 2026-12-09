@@ -1,12 +1,15 @@
 import type { EconomyConstants } from '@xj/shared/config/types';
 import { PRICE_SCALE } from '@xj/shared/formulas/economy';
 import type { Queryable } from '../db/db';
+import { locKey } from '../db/repos/itemRepo';
 import type { GameServer } from '../game';
+import { npcArmyOf } from '../npcArmy';
 import { npcEconomyOf } from '../npcEconomy/index';
+import type { MerchantStock } from '../npcEconomy/merchantStock';
 import type { KeyedQueue } from '../util/keyedQueue';
 import { worldEventOf } from '../worldEvent/index';
 import { addOrderQty, createNpcItemsBulk, escrowItems, insertOrdersBulk, npcOrders, setNpcOrderPrice, supplyIntoItem, type NewOrder, type OrderRow } from './orderRepo';
-import { isCoreHubRegion, tradeHubs } from './regions';
+import { isCoreHubRegion, tradeHubOf, tradeHubs } from './regions';
 
 /** NPC 档位：0～2 = 卖档（价格从低到高），3～5 = 买档（价格从高到低）。 */
 export const NPC_BUY_TIER_BASE = 3;
@@ -43,12 +46,14 @@ const targetQty = (plan: TierPlan, stockMult: number) => Math.floor(plan.target 
  * - 买档 j：价格 P × buyTiers[j]，目标量同上；
  * - 蓝图原件：只挂 1 档卖单，价格 = 规格价（蓝图物品的基准价，已是产品基准价 × 5 / × 10），目标量 = Q。
  * - 表里标 hubs: core 的物品（M4 新增蓝图原件）只在核心商行星域（四个势力首都星域、万象星域）挂单。
- * NPC 订单不过期、不托管资金；卖档物品凭空生成（NPC_SUPPLY）并托管在订单上。
+ * NPC 订单不过期、不托管资金；物资库负责给卖档出库，实际物品按 NPC_SUPPLY 记入托管。
  * 每 15 分钟回补：缺口 = 目标量 − 剩余量，补量 = max(1, ⌈缺口 × ρ⌉)；不改挂单时间、不触发撮合。
  */
 export class NpcTrader {
   private readonly plans = new Map<string, TierPlan[]>();
+  private readonly warehouseTargets = new Map<boolean, Map<string, number>>();
   private readonly appliedRaidModifiers = new Map<number, RaidModifiers>();
+  stock?: MerchantStock;
 
   constructor(
     private readonly game: GameServer,
@@ -86,52 +91,74 @@ export class NpcTrader {
     return Math.max(1, Math.round(plan.price * shortage * raidMult));
   }
 
+  /** 各类 NPC 卖档的满额份量，用于新纳入模拟的大类和初始挂单的仓库备货。 */
+  targetsOf(regionId: number): ReadonlyMap<string, number> {
+    const { map, pack } = this.game;
+    if (tradeHubOf(map, pack, regionId) == null) return new Map();
+    const core = isCoreHubRegion(map, regionId);
+    const cached = this.warehouseTargets.get(core);
+    if (cached) return cached;
+    const targets = new Map<string, number>();
+    for (const [key, sale] of Object.entries(pack.npcMarket)) {
+      if (!core && sale.hubs === 'core') continue;
+      const item = pack.npcEconomy.items[key];
+      if (!item) continue;
+      const units = this.planOf(key).reduce((sum, p) => sum + (p.isBuy ? 0 : p.target * item.factor), 0);
+      if (units > 0) targets.set(item.category, (targets.get(item.category) ?? 0) + units);
+    }
+    this.warehouseTargets.set(core, targets);
+    return targets;
+  }
+
   /** 开服首次挂单：缺哪一档就新建哪一档（数量直接 = 目标量）。返回新建的订单数。 */
   async seedIfEmpty(): Promise<number> {
     const { db, pack } = this.game;
     const now = this.game.now();
     const worldEvent = worldEventOf(this.game);
     const economy = npcEconomyOf(this.game);
-    const have = new Set((await npcOrders(db)).map((o) => `${o.region_id}:${o.type_key}:${o.npc_tier}`));
-    const list: NewOrder[] = [];
+    if (this.stock) {
+      await npcArmyOf(this.game).ensureInitialized();
+      await economy.ensureInitialized();
+    }
+    let seeded = 0;
     for (const [regionId, hub] of tradeHubs(this.game.map, pack)) {
       const core = isCoreHubRegion(this.game.map, regionId);
       const raid = worldEvent.marketModifiers(regionId);
-      for (const typeKey of Object.keys(pack.npcMarket).sort()) {
-        if (!core && pack.npcMarket[typeKey].hubs === 'core') continue;
-        for (const t of this.planOf(typeKey)) {
-          if (have.has(`${regionId}:${typeKey}:${t.tier}`)) continue;
-          list.push({
-            regionId,
-            stationId: hub,
-            characterId: null,
-            typeKey,
-            isBuy: t.isBuy,
-            price: this.priceOf(typeKey, t, economy.priceMultOf(regionId, typeKey), raid.price),
-            qty: targetQty(t, raid.stock),
-            range: t.isBuy ? 'region' : 'station',
-            minQty: 1,
-            npcTier: t.tier,
-            issuedAt: now,
-            expiresAt: null,
-          });
+      seeded += await this.queue.run(regionId, () => db.tx(async (q) => {
+        await this.stock?.prepare(q, regionId, now);
+        const have = new Set((await npcOrders(q, regionId)).map((o) => `${o.type_key}:${o.npc_tier}`));
+        const list: NewOrder[] = [];
+        for (const typeKey of Object.keys(pack.npcMarket).sort()) {
+          if (!core && pack.npcMarket[typeKey].hubs === 'core') continue;
+          for (const t of this.planOf(typeKey)) {
+            if (have.has(`${typeKey}:${t.tier}`)) continue;
+            list.push({
+              regionId, stationId: hub, characterId: null, typeKey, isBuy: t.isBuy,
+              price: this.priceOf(typeKey, t, economy.priceMultOf(regionId, typeKey), raid.price),
+              qty: targetQty(t, raid.stock), range: t.isBuy ? 'region' : 'station',
+              minQty: 1, npcTier: t.tier, issuedAt: now, expiresAt: null,
+            });
+          }
         }
-      }
+        if (this.stock) {
+          const sells = list.filter((order) => !order.isBuy);
+          const quantities = await this.stock.reserve(q, regionId, sells, now);
+          for (const [i, order] of sells.entries()) order.qty = quantities[i];
+        }
+        const rows = await insertOrdersBulk(q, list);
+        const items: { typeKey: string; qty: number; orderId: number; packaged: boolean }[] = [];
+        for (const o of rows) {
+          if (o.is_buy || o.qty_left === 0) continue;
+          const it = pack.items[o.type_key];
+          const packaged = it.category === 'ship';
+          if (it.stackable) items.push({ typeKey: o.type_key, qty: o.qty_left, orderId: o.id, packaged });
+          else for (let i = 0; i < o.qty_left; i++) items.push({ typeKey: o.type_key, qty: 1, orderId: o.id, packaged });
+        }
+        await createNpcItemsBulk(q, items, now);
+        return rows.length;
+      }));
     }
-    if (!list.length) return 0;
-    await db.tx(async (q) => {
-      const rows = await insertOrdersBulk(q, list);
-      const items: { typeKey: string; qty: number; orderId: number; packaged: boolean }[] = [];
-      for (const o of rows) {
-        if (o.is_buy || o.qty_left === 0) continue;
-        const it = pack.items[o.type_key];
-        const packaged = it.category === 'ship';
-        if (it.stackable) items.push({ typeKey: o.type_key, qty: o.qty_left, orderId: o.id, packaged });
-        else for (let i = 0; i < o.qty_left; i++) items.push({ typeKey: o.type_key, qty: 1, orderId: o.id, packaged });
-      }
-      await createNpcItemsBulk(q, items, now);
-    });
-    return list.length;
+    return seeded;
   }
 
   /**
@@ -187,10 +214,12 @@ export class NpcTrader {
 
   private async withdraw(q: Queryable, order: OrderRow, quantity: number): Promise<void> {
     if (!order.is_buy) {
+      const pooled = await this.stock?.credit(q, order.region_id, order.type_key, quantity, this.game.now());
       let left = quantity;
       for (const item of await escrowItems(q, order.id)) {
         const moved = Math.min(left, item.quantity);
-        await this.game.assets.toNpcStock(q, item, moved, order.region_id, 'ESCROW_OUT');
+        if (pooled) await this.game.assets.takeFrom(q, item, moved, 'ESCROW_OUT', locKey('npcDepot', order.region_id), { type: 'order', id: order.id });
+        else await this.game.assets.toNpcStock(q, item, moved, order.region_id, 'ESCROW_OUT');
         left -= moved;
         if (left === 0) break;
       }
@@ -201,7 +230,6 @@ export class NpcTrader {
 
   /** 回补（每 15 分钟）：orders = 补过的订单数，created = 卖档新生成的物品件数。 */
   async replenish(now: number): Promise<{ orders: number; created: number }> {
-    void now;
     const { pack } = this.game;
     let orders = 0;
     let created = 0;
@@ -211,18 +239,24 @@ export class NpcTrader {
           let n = 0;
           let c = 0;
           const { stock } = worldEventOf(this.game).marketModifiers(regionId);
-          for (const o of await npcOrders(q, regionId)) {
+          const proposals = (await npcOrders(q, regionId)).flatMap((o) => {
             const plan = this.planOf(o.type_key).find((t) => t.tier === o.npc_tier);
             const e = pack.npcMarket[o.type_key];
-            if (!plan || !e) continue;
-            if (e.hubs === 'core' && !isCoreHubRegion(this.game.map, regionId)) continue;
+            if (!plan || !e || (e.hubs === 'core' && !isCoreHubRegion(this.game.map, regionId))) return [];
             const gap = targetQty(plan, stock) - o.qty_left;
-            if (gap <= 0) continue;
-            const add = Math.min(gap, Math.max(1, Math.ceil(gap * e.rho - 1e-9)));
+            return gap > 0 ? [{ order: o, typeKey: o.type_key, qty: Math.min(gap, Math.max(1, Math.ceil(gap * e.rho - 1e-9))) }] : [];
+          });
+          if (this.stock) {
+            const sells = proposals.filter(({ order }) => !order.is_buy);
+            const reserved = await this.stock.reserve(q, regionId, sells, now);
+            for (const [i, sell] of sells.entries()) sell.qty = reserved[i];
+          }
+          for (const { order: o, qty: add } of proposals) {
+            if (add <= 0) continue;
             if (!o.is_buy) {
               const it = pack.items[o.type_key];
               const [stack] = it.stackable ? await escrowItems(q, o.id) : [];
-              if (stack) await supplyIntoItem(q, stack, add, this.game.now());
+              if (stack) await supplyIntoItem(q, stack, add, now);
               else if (it.stackable) await this.game.assets.createNpcItem(q, o.type_key, add, { type: 'order', id: o.id });
               else for (let i = 0; i < add; i++) await this.game.assets.createNpcItem(q, o.type_key, 1, { type: 'order', id: o.id });
               c += add;

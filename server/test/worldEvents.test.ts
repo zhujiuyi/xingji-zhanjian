@@ -1,9 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { WorldEventQueryResult } from '@xj/shared/pve/types';
+import { encodeFleetOwner } from '@xj/shared/military/types';
 import { openDb, type Db } from '../src/db/db';
 import { balanceOf } from '../src/db/repos/walletRepo';
 import { GameServer } from '../src/game';
+import { insertSquadron, squadronsOf, updateFleet } from '../src/military/fleetRepo';
+import { insertNpcFleet } from '../src/npcArmy/armyRepo';
 import { siegeOf } from '../src/siege/index';
 import { isShip, isStructure } from '../src/space/entity';
 import type { StarSystem } from '../src/space/starSystem';
@@ -129,6 +132,22 @@ describe('入侵事件', () => {
     await events().afterStep(sys, sys.step(0), now);
     expect((await status(eventId)).stage).toBe('won');
     expect(shipsOfEvent(sys, eventId)).toEqual([]);
+  });
+
+  it('offline invasion resistance uses a stationed reinforcement fleet and writes back its battle losses', async () => {
+    const system = fiefs[2];
+    const ownerId = encodeFleetOwner({ type: 'npcFaction', faction: 'xuanqiong' }).ownerId;
+    const fleetId = await insertNpcFleet(db, { ownerId, systemId: system.id, stationId: null, name: '入侵增援舰队', at: now });
+    await updateFleet(db, fleetId, { orders: [{ kind: 'garrison', systemId: system.id }] }, now);
+    await insertSquadron(db, { fleetId, typeKey: 'shuttle_spear', count: 1, at: now });
+    await db.query('update planet_garrison set strength=0,power=0 where planet_id=$1', [system.capitalPlanetId]);
+    const eventId = (await events().schedule('swarm', [system.id], now))!;
+    expect(eventId).not.toBeNull();
+    await events().tick(now);
+    expect(await squadronsOf(db, [fleetId])).toEqual([]);
+    expect((await front(eventId)).due_at).toBe(now);
+    await events().tick(now);
+    expect((await front(eventId)).stage).toBe('invaded');
   });
 
   it('suppresses orbital defenses before the full contest and restores a lost fief once', async () => {

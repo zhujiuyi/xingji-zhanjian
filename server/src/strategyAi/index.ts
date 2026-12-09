@@ -1,6 +1,8 @@
 import type { GameServer } from '../game';
 import { warOf } from '../war/index';
+import { siegeOf } from '../siege/index';
 import { StrategyAiService } from './aiService';
+import { allocateFrontierFief } from './frontier';
 
 export { StrategyAiService, type AiCandidate, type PunitiveDispatch } from './aiService';
 
@@ -42,8 +44,9 @@ export function register(game: GameServer): void {
     },
   });
   game.events.on('controlChanged', (e) => track(service.onControlChanged(e)));
-  game.onBoot('strategyAiInit', async () => {
-    await service.ensureStates();
+  siegeOf(game).hooks.onNpcExpansion = (q, planetId, faction, now) => allocateFrontierFief(game, q, planetId, faction, now);
+  game.onBoot('strategyAiInit', async ({ now }) => {
+    await service.refillNobleVacancies(now);
     await service.loadWarnings();
   });
   // 势力战争页签的讨伐预警

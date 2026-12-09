@@ -368,9 +368,16 @@ export class PlanetDevService {
       if (b3 + b1 < row.coins) bail('NOT_ENOUGH_MONEY', { need: row.coins, have: b3 + b1 });
 
       const stock = new WarehouseStock(items!);
-      for (const [k, n] of Object.entries(need)) if (stock.have(k) < n) bail('INVALID_INPUT', { reason: 'notEnough', key: k, need: n, have: stock.have(k) });
-
       const now = this.game.now();
+      const missing = Object.entries(need).filter(([key, count]) => stock.have(key) < count);
+      const board = keeper.type === 'playerFaction' ? (await import('../war/index')).warOf(this.game).taskBoard : null;
+      if (missing.length) {
+        const [key, count] = missing[0];
+        if (!board) return bail('INVALID_INPUT', { reason: 'notEnough', key, need: count, have: stock.have(key) });
+        const shortages = missing.map(([key, count]): [string, number] => [key, count - stock.have(key)]);
+        if (await board.requestConstruction(q, kid, planetId, dir, target, shortages, now)) after(() => void this.game.track(board.publish([`pf:${kid}`])));
+        return { code: 'INVALID_INPUT', params: { reason: 'notEnough', key, need: count, have: stock.have(key) } } as const;
+      }
       const buildS = devBuildTimeS(this.pd, target, await this.governanceOf(q, charId));
       const id = await R.insertProject(q, { planetId, direction: dir, targetLevel: target, holder: { type: keeper.type as FiefHolderType, id: kid }, startedBy: charId, startedAt: now, endsAt: now + buildS * 1000 });
       const ref = { type: 'planetDev', id };
@@ -380,11 +387,13 @@ export class PlanetDevService {
       if (from3 > 0 && (await addBalance(q, 'corp', kid, -from3, 'S12', ref, now, 3)) == null) bail('NOT_ENOUGH_MONEY');
       if (row.coins - from3 > 0 && (await addBalance(q, owner, kid, -(row.coins - from3), 'S12', ref, now, 1)) == null) bail('NOT_ENOUGH_MONEY');
       await R.setProjectCost(q, id, row.coins, need);
+      if (board) await board.closeConstruction(q, kid, planetId, dir, target, now);
 
       const change: PlanetDevChange = { event: { planetId, direction: dir, level: state.levels[dir], reason: 'started' }, corpIds: keeper.type === 'corp' ? [kid] : [] };
       after(() => {
         this.publish([change]);
         this.game.push(charId, ['corp', 'territory']);
+        if (board) void this.game.track(board.publish([`pf:${kid}`]));
       });
       return { planet: (await this.views(q, [planetId], await this.governanceOf(q, charId)))[0] };
     });

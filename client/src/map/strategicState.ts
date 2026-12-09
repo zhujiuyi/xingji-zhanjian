@@ -132,7 +132,7 @@ export function escortCandidates(
 }
 
 /** 下令：append = Shift（排到队尾）。成功返回 true。 */
-export async function issue(kind: StrategicOrderKind, systemId: number | null, append: boolean): Promise<boolean> {
+export async function issue(kind: StrategicOrderKind, systemId: number | null, append: boolean, targetFleetId?: number): Promise<boolean> {
   const st = useStrategic.getState();
   if (!st.selected.length) {
     useUi.getState().toast('先在左侧舰队列表里选中舰队');
@@ -145,6 +145,7 @@ export async function issue(kind: StrategicOrderKind, systemId: number | null, a
     arriveAt: st.coord ? Date.now() + st.coordMinutes * 60_000 : undefined,
     charId: kind === 'escort' ? (st.escortCharId ?? useUi.getState().characterId) : useUi.getState().characterId,
   });
+  if (kind === 'attack' && targetFleetId != null) order.targetFleetId = targetFleetId;
   const r = await act.req(MsgType.StrategicOrderSet, { fleetIds: st.selected, order, append });
   if (r.ok) {
     st.set({ pending: null, patrol: [] });

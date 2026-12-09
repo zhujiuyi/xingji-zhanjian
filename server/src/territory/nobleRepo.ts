@@ -226,6 +226,14 @@ export async function clearFiefless(q: Queryable, nobleId: number, at: number): 
   await q.query(`update npc_noble set fiefless_since = null, updated_at = $2 where id = $1 and fiefless_since is not null`, [nobleId, at]);
 }
 
+/** 被玩家势力攻灭的贵族退出在任名单，历史战报和拍卖记录保留原编号。 */
+export async function retireConqueredNobles(q: Queryable, nobleIds: readonly number[], at: number): Promise<void> {
+  if (!nobleIds.length) return;
+  await q.query(`update npc_noble n set removed_at=$2,updated_at=$2
+    where n.id=any($1::bigint[]) and n.removed_at is null
+      and not exists (select 1 from fief where holder_type='noble' and holder_id=n.id)`, [nobleIds, at]);
+}
+
 /** 记一次升级判定（rank 给出时同时升级） */
 export async function markRankCheck(q: Queryable, ids: number[], at: number): Promise<void> {
   if (!ids.length) return;

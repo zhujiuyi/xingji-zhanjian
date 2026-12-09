@@ -12,6 +12,7 @@ import { GameServer } from '../src/game';
 import { marketOf, tierPrices, tradeHubOf } from '../src/market/index';
 import { isCoreHubRegion } from '../src/market/regions';
 import type { OrderRow } from '../src/market/orderRepo';
+import { depotCell } from '../src/npcEconomy/depotRepo';
 import { DAY_MS, dayOf } from '../src/util/scheduler';
 import { makePlayer, map, TestClient } from './gameHelpers';
 import { pack, seededRng } from './helpers';
@@ -140,6 +141,8 @@ describe('npc market', () => {
     // 在出生站（不是商行站）卖出：NPC 买单范围全星域
     const it = await g.assets.grant(p.characterId, 'ore_greyrock', 1_000, HOME, 'GM');
     const b0 = await balanceOf(g.db, 'character', p.characterId);
+    const mineral = pack.npcEconomy.items.ore_greyrock;
+    const stockBefore = (await depotCell(g.db, 'xuanqiong', REGION, mineral.category))?.stock ?? 0;
     const r = ok(await market.instant(p.characterId, { typeKey: 'ore_greyrock', isBuy: false, quantity: 1_000, limitPrice: 1, stationId: HOME, itemId: it }));
     const gross = coinsOf(705, 1_000);
     expect(r).toMatchObject({ filled: 1_000, avgPrice: 705, fees: { tax: salesTax(gross, 3, k), broker: 0 } });
@@ -150,8 +153,9 @@ describe('npc market', () => {
       { code: 'S01', amount: -salesTax(gross, 3, k) },
     ]);
     // 物品进 NPC 物资库（本星域），NPC 买单剩余量减少
-    const stock = await g.db.query<ItemRow>(`select * from item where location_type = 'npcStock' and location_id = $1`, [REGION]);
-    expect(stock.map((s) => [s.type_key, s.quantity, s.owner_type])).toEqual([['ore_greyrock', 1_000, 'npc']]);
+    const depot = await depotCell(g.db, 'xuanqiong', REGION, mineral.category);
+    expect(depot?.stock).toBeCloseTo(stockBefore + 1_000 * mineral.factor);
+    expect(await g.db.query('select delta from item_ledger where item_id = $1 and code = $2', [it, 'NPC_BUY'])).toEqual([{ delta: -1_000 }]);
     const tier = await npcOrder('ore_greyrock', 3);
     expect(tier.qty_left).toBe(tier.qty_total - 1_000);
     expect(tier.state).toBe('open');

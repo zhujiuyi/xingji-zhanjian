@@ -16,6 +16,7 @@ import type { KillRecord, StarSystem } from '../space/starSystem';
 import { controlOf } from '../territory/control';
 import { KeyedQueue } from '../util/keyedQueue';
 import { worldEventOf } from '../worldEvent/index';
+import { warOf } from '../war/index';
 import * as R from './repo';
 
 export class AnomalyService {
@@ -217,6 +218,7 @@ export class AnomalyService {
         if ('participants' in outcome) {
           sys?.events.push({ kind: 'siteCleared', siteId: id, bountyTotal: outcome.bounty });
           this.pushList(site.system_id);
+          await warOf(this.game).taskBoard.publish(outcome.boardPolities);
           for (const charId of outcome.participants) {
             this.game.push(charId, ['faction', 'pve']);
             void this.game.track(skillsOf(this.game).pushUpdate(charId));
@@ -269,7 +271,9 @@ export class AnomalyService {
       [site.id, now, now + config.despawnDelayS * 1000, now + replaceDelay * 1000],
     );
     await worldEventOf(this.game).anomalyCleared(site.system_id, this.game.pack.sites[site.template_key].group, q);
-    return { site: cleared, participants, clueOwner, bounty: records.reduce((sum, record) => sum + record.bounty, 0) };
+    const boardPolities = await warOf(this.game).taskBoard.clearTarget(q, site.system_id, 'anomaly', site.id,
+      [...contributions].map(([charId, damage]) => ({ charId, damage })), now);
+    return { site: cleared, participants, clueOwner, bounty: records.reduce((sum, record) => sum + record.bounty, 0), boardPolities };
   }
 
   async maintain(): Promise<void> {

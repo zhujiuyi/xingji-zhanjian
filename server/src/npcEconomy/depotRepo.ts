@@ -45,6 +45,25 @@ export async function saveDepot(q: Queryable, rows: DepotRow[], at: number): Pro
   );
 }
 
+/** 给新纳入模拟的市场大类补物资库，只写缺少的行。 */
+export async function addMissingDepotCells(q: Queryable, owner: string, regionId: number, targets: ReadonlyMap<string, number>, at: number): Promise<void> {
+  if (!targets.size) return;
+  await q.query(
+    `insert into npc_depot (owner, region_id, category, stock, target, updated_at)
+     select $1, $2, category, units, units, $5 from unnest($3::text[], $4::float8[]) as p(category, units)
+     on conflict (owner, region_id, category) do nothing`,
+    [owner, regionId, [...targets.keys()], [...targets.values()], at],
+  );
+}
+
+export async function creditDepot(q: Queryable, owner: string, regionId: number, category: string, units: number, at: number): Promise<void> {
+  await q.query(
+    `insert into npc_depot (owner, region_id, category, stock, target, updated_at) values ($1, $2, $3, $4, 0, $5)
+     on conflict (owner, region_id, category) do update set stock = npc_depot.stock + excluded.stock, updated_at = excluded.updated_at`,
+    [owner, regionId, category, units, at],
+  );
+}
+
 export async function settledHour(q: Queryable, key: string): Promise<number | null> {
   const [r] = await q.query<{ settled_hour: number }>(`select settled_hour from npc_economy_state where key = $1`, [key]);
   return r ? num(r.settled_hour) : null;

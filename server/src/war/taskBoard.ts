@@ -2,9 +2,10 @@ import { FACTION_NAME, FACTIONS, type FactionKey, type ShipClassKey } from '@xj/
 import type { ContributionSource } from '@xj/shared/faction/types';
 import { materialDeliveryContributionCap, punitiveRewardMult } from '@xj/shared/formulas/war';
 import { NPC_FACTION_CODE, NPC_FLEET_OWNER_BASE, encodeFleetOwner } from '@xj/shared/military/types';
-import { isPlayerFactionKey, type PolityKey } from '@xj/shared/nation/types';
+import { isNpcFactionKey, isPlayerFactionKey, type PolityKey } from '@xj/shared/nation/types';
 import { fail, type Fail } from '@xj/shared/protocol/errors';
 import type { TaskBoardEntryView, TaskBoardJoinRequest, TaskBoardKind, TaskBoardQueryRequest, WarPartyKey } from '@xj/shared/war/types';
+import type { DevDirection } from '@xj/shared/territory/types';
 import { reportById } from '../battle/battleRepo';
 import type { Queryable } from '../db/db';
 import { addBalance, lockWallets } from '../db/repos/walletRepo';
@@ -14,8 +15,12 @@ import type { GameServer } from '../game';
 import { countActiveAgentTasks, lockAgentTaskSlots } from '../missions/repo';
 import { contractById, contractsIn, type ContractRow } from '../npcEconomy/depotRepo';
 import { siegeOf } from '../siege/index';
+import { captureRow } from '../siege/repo';
+import { skillsOf } from '../skills/index';
+import type { KillRecord } from '../space/starSystem';
 import { controlOf } from '../territory/control';
 import { DAY_MS, dayOf } from '../util/scheduler';
+import { clearNeeds, invasionNeeds, restorationNeeds, scoutNeeds } from './taskBoardNeeds';
 import * as R from './taskBoardRepo';
 
 const HOUR_MS = 3_600_000;
@@ -222,6 +227,10 @@ export class TaskBoardService {
         }
       }
       if (pts > 0) await F.grantContribution(q, p.character_id, pts, SOURCE[e.kind as TaskBoardKind] ?? 'mission', ref);
+      if (pf != null && pts > 0 && typeof e.params.tier === 'number' && e.kind === 'nationTask') {
+        const training = this.game.pack.missionConstants.rewards[e.params.tier - 1]?.trainingPoints ?? 0;
+        await skillsOf(this.game).grantPoints(q, p.character_id, Math.floor(training * w), 'mission', ref);
+      }
       const coins = Math.floor(e.reward_coins * w);
       if (coins > 0) payouts.push({ ownerType: 'character', ownerId: p.character_id, coins });
     }
@@ -245,13 +254,134 @@ export class TaskBoardService {
     return Math.min(t.cap, t.base + t.perMember * members + t.perPlanet * planets);
   }
 
+  private async quotaLeft(q: Queryable, polity: `pf:${number}`, now: number): Promise<number> {
+    const cap = this.dailyCap(await R.pfMemberCount(q, polity), controlOf(this.game).planetsOf(polity).length);
+    return Math.max(0, cap - await R.createdSince(q, polity, dayOf(now) * DAY_MS));
+  }
+
+  /** 只有已获授权且资金充足的开发申请揭示缺料时，才登记建设交付。 */
+  async requestConstruction(q: Queryable, factionId: number, planetId: number, direction: DevDirection, level: number, missing: [string, number][], now: number): Promise<boolean> {
+    const polity = `pf:${factionId}` as const;
+    // 同一势力的按小时生成和开发申请共用配额锁。
+    await q.query('select id from player_faction where id=$1 for update', [factionId]);
+    let left = await this.quotaLeft(q, polity, now);
+    if (!left) return false;
+    const tier = Math.min(4, Math.max(2, Math.ceil(level / 2)));
+    const contribution = TIER_CONTRIBUTION[tier];
+    const ratio = await R.pfTaskRewardRatio(q, factionId);
+    const planet = this.game.map.planets[planetId];
+    let created = false;
+    for (const [typeKey, goal] of missing) {
+      if (!left) break;
+      const needKey = `build:${planetId}:${direction}:${level}:${typeKey}`;
+      if (await R.constructionExists(q, polity, needKey)) continue;
+      const id = await R.insertEntry(q, { polity, kind: 'nationTask', title: `建设：为${planet.name}交付${this.game.pack.names[typeKey] ?? typeKey}`,
+        planetId, systemId: planet.systemId, goal, rewardContribution: contribution, rewardCoins: Math.round(contribution * this.cfg.coinsPerPoint * ratio),
+        needKey, params: { need: 'deliver', objective: 'build', dir: direction, level, typeKey, want: goal, goal, tier }, at: now, expiresAt: now + DAY_MS });
+      if (!id) continue;
+      left--;
+      created = true;
+    }
+    return created;
+  }
+
+  async closeConstruction(q: Queryable, factionId: number, planetId: number, direction: DevDirection, level: number, at: number): Promise<void> {
+    await q.query(`update task_board_entry set status='expired',done_at=$5 where polity=$1 and status='open' and planet_id=$2
+      and params->>'objective'='build' and params->>'dir'=$3 and params->>'level'=$4`, [`pf:${factionId}`, planetId, direction, String(level), at]);
+  }
+
+  async publish(polities: readonly string[]): Promise<void> {
+    const targets = [...new Set(polities)].filter((key): key is PolityKey => isNpcFactionKey(key) || isPlayerFactionKey(key));
+    if (targets.length) (await import('./index')).warOf(this.game).state.pushTo(targets, ['taskBoard'], []);
+  }
+
+  private async finishObjective(q: Queryable, entry: R.EntryRow, points: ReadonlyMap<number, number>, at: number, signedUp: boolean): Promise<void> {
+    const joined = new Set(signedUp ? (await R.participants(q, entry.id)).map((p) => p.character_id) : []);
+    let awarded = false;
+    for (const [charId, score] of [...points.entries()].sort(([a], [b]) => a - b)) {
+      if (!(score > 0) || (signedUp && !joined.has(charId)) || (await R.loyaltyOf(q, charId)) !== entry.polity) continue;
+      await R.addShare(q, entry.id, charId, score, at);
+      awarded = true;
+    }
+    await R.setProgress(q, entry.id, entry.goal);
+    if (awarded) await this.complete(q, { ...entry, progress: entry.goal }, at);
+    else await R.closeEntry(q, entry.id, 'done', at);
+  }
+
+  async scoutFromScan(e: { charId: number; systemId: number; kind: string }): Promise<void> {
+    if (e.kind !== 'directional' && e.kind !== 'probes') return;
+    const polity = await this.game.db.tx(async (q) => {
+      const owner = await R.loyaltyOf(q, e.charId);
+      if (!owner || !isPlayerFactionKey(owner)) return null;
+      const now = this.game.now();
+      const entries = await R.liveNeeds(q, 'scout', now, { polity: owner, system: e.systemId });
+      for (const entry of entries) {
+        if (!(await R.participants(q, entry.id)).some((p) => p.character_id === e.charId)) continue;
+        await this.finishObjective(q, entry, new Map([[e.charId, 1]]), now, true);
+        return owner;
+      }
+      return null;
+    });
+    if (polity) await this.publish([polity]);
+  }
+
+  async clearTarget(q: Queryable, systemId: number, type: 'anomaly' | 'native', id: number, attackers: readonly KillRecord['attackers'][number][], at: number): Promise<string[]> {
+    const entries = await R.liveNeeds(q, 'clear', at, { system: systemId });
+    const points = new Map<number, number>();
+    for (const actor of attackers) points.set(actor.charId, (points.get(actor.charId) ?? 0) + actor.damage + (actor.repair ?? 0));
+    const updated: string[] = [];
+    for (const entry of entries) {
+      if (entry.params.targetType !== type || entry.params.targetId !== id) continue;
+      await this.finishObjective(q, entry, points, at, true);
+      updated.push(entry.polity);
+    }
+    return updated;
+  }
+
+  async recovered(e: { level: string; targetId: number; to: PolityKey | null; at: number }): Promise<void> {
+    if (e.level !== 'planet' || e.to == null) return;
+    const polity = e.to;
+    const changed = await this.game.db.tx(async (q) => {
+      const capture = await captureRow(q, e.targetId);
+      if (!capture || capture.state !== 'completed' || capture.completed_at !== e.at || capture.attacker !== polity) return false;
+      const needs = [ ...await R.liveNeeds(q, 'invasionRecovery', e.at, { polity, planet: e.targetId }),
+        ...(isNpcFactionKey(polity) ? await R.liveNeeds(q, 'restore', e.at, { polity, planet: e.targetId }) : []) ];
+      const points = new Map(Object.entries(capture.participants).map(([id, points]) => [Number(id), points]));
+      for (const entry of needs) await this.finishObjective(q, entry, points, e.at, false);
+      return needs.length > 0;
+    });
+    if (changed) await this.publish([polity]);
+  }
+
+  private async settleInvasionNeeds(q: Queryable, now: number): Promise<string[]> {
+    const rows = await R.liveNeeds(q, 'invasion', now);
+    const changed: string[] = [];
+    for (const entry of rows) {
+      const eventId = entry.params.eventId;
+      const [front] = await q.query<{ stage: string }>('select stage from world_event_front where event_id=$1 and system_id=$2', [eventId, entry.system_id]);
+      if (front?.stage === 'won') {
+        const players = await q.query<{ character_id: number; points: number }>(
+          'select character_id,points from world_event_participant where event_id=$1 and domestic', [eventId]);
+        await this.finishObjective(q, entry, new Map(players.map((p) => [p.character_id, p.points])), now, true);
+        changed.push(entry.polity);
+      } else if (front?.stage === 'failed') {
+        await R.closeEntry(q, entry.id, 'expired', now);
+        changed.push(entry.polity);
+      }
+    }
+    return changed;
+  }
+
   /** 每小时：玩家势力按需要生成系统任务；NPC 势力星球遭攻占开防御事件；过期关闭 */
   async generate(now: number = this.game.now()): Promise<number> {
     const ctl = controlOf(this.game);
     const S = siegeOf(this.game);
-    let n = 0;
-    await this.game.db.tx(async (q) => {
+    const war = (await import('./index')).warOf(this.game);
+    const { n, added } = await this.game.db.tx(async (q) => {
+      const added = new Set<string>();
+      let n = 0;
       await R.expireEntries(q, now);
+      for (const polity of await this.settleInvasionNeeds(q, now)) added.add(polity);
       // 防御事件（NPC 势力与玩家势力都有）
       for (const [pid, cap] of S.captures) {
         const owner = ctl.planetController(pid);
@@ -272,19 +402,21 @@ export class TaskBoardService {
           at: now,
           expiresAt: now + DAY_MS,
         });
-        if (id) n++;
+        if (id) { n++; added.add(owner); }
+      }
+      for (const entry of [...await restorationNeeds(this.game, q, now), ...await invasionNeeds(this.game, q, now)]) {
+        if (await R.insertEntry(q, entry)) { n++; added.add(entry.polity); }
       }
       // 玩家势力的其余需要
-      const pfs = new Set<string>();
+      const pfs = new Set<`pf:${number}`>();
       for (const pid of Object.keys(this.game.map.planets)) {
         const c = ctl.planetController(Number(pid));
         if (c && isPlayerFactionKey(c)) pfs.add(c);
       }
-      const dayStart = Math.floor(now / DAY_MS) * DAY_MS;
-      for (const key of pfs) {
+      for (const key of [...pfs].sort()) {
         const id = Number(key.slice(3));
-        const cap = this.dailyCap(await R.pfMemberCount(q, key), ctl.planetsOf(key as PolityKey).length);
-        let left = cap - (await R.createdSince(q, key, dayStart));
+        await q.query('select id from player_faction where id=$1 for update', [id]);
+        let left = await this.quotaLeft(q, key, now);
         if (left <= 0) continue;
         const ratio = await R.pfTaskRewardRatio(q, id);
         const coinsOf = (c: number) => Math.round(c * this.cfg.coinsPerPoint * ratio);
@@ -297,6 +429,7 @@ export class TaskBoardService {
           if (await R.insertEntry(q, { polity: key, kind: 'nationTask', title: `前线补给：给舰队 #${f.id} 运燃料棒和弹药`, systemId: f.system_id, rewardContribution: c, rewardCoins: coinsOf(c), needKey: `supply:fleet:${f.id}`, params: { need: 'supply', fleetId: f.id }, at: now, expiresAt: now + DAY_MS })) {
             n++;
             left--;
+            added.add(key);
           }
         }
         // 物资交付：势力仓库的燃料棒 / 标准弹药箱低于 7 天消耗（舰队每兵力点每天燃料棒 2、弹药 10 发）
@@ -326,10 +459,28 @@ export class TaskBoardService {
           ) {
             n++;
             left--;
+            added.add(key);
+          }
+        }
+        if (left > 0) {
+          const owned = [...new Set(ctl.planetsOf(key).map((pid) => this.game.map.planets[pid].systemId))];
+          const enemies = war.enemiesOf(key).filter((party): party is PolityKey => isNpcFactionKey(party) || isPlayerFactionKey(party));
+          const tasks = [...await scoutNeeds(this.game, q, key, owned, enemies), ...await clearNeeds(this.game, q, owned, now)];
+          for (const task of tasks) {
+            if (!left) break;
+            const contribution = TIER_CONTRIBUTION[task.tier];
+            if (await R.insertEntry(q, { ...task, polity: key, kind: 'nationTask', rewardContribution: contribution,
+              rewardCoins: coinsOf(contribution), at: now, expiresAt: now + DAY_MS })) {
+              n++;
+              left--;
+              added.add(key);
+            }
           }
         }
       }
+      return { n, added };
     });
+    await this.publish([...added]);
     return n;
   }
 

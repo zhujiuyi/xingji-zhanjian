@@ -17,6 +17,7 @@ import type { ItemRow } from '../db/rows';
 import { moveMoney } from '../economy/escrow';
 import { assertNotFrozen } from '../economy/frozen';
 import type { GameServer } from '../game';
+import type { MerchantStock } from '../npcEconomy/merchantStock';
 import { skillsOf } from '../skills/index';
 import { DAY_MS } from '../util/scheduler';
 import { KeyedQueue } from '../util/keyedQueue';
@@ -69,6 +70,7 @@ export class MarketService {
   /** 按星域串行 */
   readonly queue = new KeyedQueue();
   private readonly notes = new Map<number, { since: number; lines: string[] }>();
+  npcStock?: MerchantStock;
 
   constructor(private readonly game: GameServer) {}
 
@@ -110,12 +112,14 @@ export class MarketService {
   }
 
   private ctx(q: Queryable, now: number): MatchContext {
+    const stock = this.npcStock;
     return {
       q,
       pack: this.game.pack,
       map: this.game.map,
       assets: this.game.assets,
       now,
+      ...(stock ? { receiveNpcStock: (regionId: number, typeKey: string, qty: number) => stock.credit(q, regionId, typeKey, qty, now) } : {}),
       taxLevelOf: (c) => skillsOf(this.game).levelOf(c, 'taxation', q),
       sellerFees: (stationId, _sellerId, amount, baseTax) => this.sellerFees(q, stationId, amount, baseTax),
     };

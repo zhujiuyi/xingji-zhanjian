@@ -153,6 +153,8 @@ export interface StrategicFleetView {
   lastSeenAt: number | null;
   /** 只在监听站视野里看到：ships、strength 是 ±20% 的估计值（M5） */
   estimated?: boolean;
+  /** NPC 商船队的所属势力。 */
+  merchantFaction?: FactionKey;
 }
 
 export interface StrategicUpdatePayload {

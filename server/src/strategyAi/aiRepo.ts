@@ -1,4 +1,5 @@
 import type { Queryable } from '../db/db';
+import type { StrategicOrder } from '@xj/shared/military/types';
 
 /**
  * 战略 AI 的仓储（M6 任务 18；迁移 0025 npc_faction_state、strength_snapshot，0042 ai_log、war.next_punitive_at）。
@@ -131,11 +132,17 @@ export async function setNextPunitive(q: Queryable, warId: number, at: number): 
 }
 
 /** NPC 势力的舰队（含状态与所在星系） */
-export async function npcFleets(q: Queryable, ownerId: number): Promise<{ id: number; name: string; system_id: number; status: string; ships: number }[]> {
+export async function npcFleets(q: Queryable, ownerId: number): Promise<{ id: number; name: string; system_id: number; status: string; ships: number; orders: StrategicOrder[] }[]> {
   return (
-    await q.query<{ id: number; name: string; system_id: number; status: string; ships: number }>(
-      `select f.id, f.name, f.system_id, f.status, coalesce(sum(s.count), 0)::int as ships from fleet f left join squadron s on s.fleet_id = f.id where f.owner_id = $1 group by f.id order by f.id`,
+    await q.query<{ id: number; name: string; system_id: number; status: string; ships: number; orders: StrategicOrder[] }>(
+      `select f.id, f.name, f.system_id, f.status, f.orders, coalesce(sum(s.count), 0)::int as ships from fleet f left join squadron s on s.fleet_id = f.id where f.owner_id = $1 group by f.id order by f.id`,
       [ownerId],
     )
   ).map((r) => ({ ...r, id: num(r.id), system_id: num(r.system_id), ships: num(r.ships) }));
+}
+
+export async function invasionFronts(q: Queryable, faction: string, now: number): Promise<{ system_id: number; occupation_planet_id: number | null }[]> {
+  return q.query(`select distinct f.system_id,f.occupation_planet_id from world_event_front f join world_event e on e.id=f.event_id
+    where f.defender_key=$1 and e.starts_at<=$2 and e.completed_at is null
+      and f.stage in ('outbreak','invaded','siege','lost','spreading') order by f.system_id,f.occupation_planet_id`, [faction, now]);
 }

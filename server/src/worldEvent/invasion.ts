@@ -8,6 +8,7 @@ import type { InvasionKind, InvasionStage } from '@xj/shared/pve/worldEventConfi
 import type { WorldEventFrontView, WorldEventTargetView } from '@xj/shared/pve/worldEventView';
 import type { WorldEventQueryResult } from '@xj/shared/pve/types';
 import { isNpcFactionKey, type PolityKey } from '@xj/shared/nation/types';
+import { encodeFleetOwner } from '@xj/shared/military/types';
 import { type Vec3, dist } from '@xj/shared/math/vec3';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { createItem } from '../db/repos/itemRepo';
@@ -23,6 +24,7 @@ import { saveDefense, setGuards } from '../siege/repo';
 import { skillsOf } from '../skills/index';
 import { isShip, isStructure } from '../space/entity';
 import type { KillRecord, StarSystem, StepResult } from '../space/starSystem';
+import { loadReinforcements, saveReinforcementLosses } from '../strategyAi/reinforcements';
 import { controlOf, type ControlUpdate } from '../territory/control';
 import { devState, saveDevState } from '../territory/planetDevRepo';
 import { KeyedQueue } from '../util/keyedQueue';
@@ -742,33 +744,44 @@ export class InvasionService {
       const squad = buildSquad(this.game.pack, { id: index + 1, fleetId: null, ownerId: null, typeKey: unit.typeKey, count: unit.count });
       if (squad) a.squads.push(squad);
     }
-    if (orbital) a.squads.push(orbital);
     for (const t of targets) {
       const fit = this.game.pack.fittings[this.game.pack.npcs[t.npc_key]?.fitting];
       if (!fit) continue;
       const squad = buildSquad(this.game.pack, { id: t.id, fleetId: null, ownerId: null, typeKey: fit.shipType, count: t.count - t.defeated });
       if (squad) b.squads.push(squad);
     }
-    if (!a.squads.length || !b.squads.length) return;
-    const state: BState = { round: 0, sides: [a, b], events: [], kills: [], replay: [], damageByOwner: {}, ended: null };
-    for (let round = 0; round < 120; round++) {
-      if (orbital) planetDefenseFire(state, 0, orbital, this.game.pack.siege);
-      if (resolveRound(state, this.game.universe.rng)) break;
-    }
-    const losses = a.squads.reduce((sum, squad) => {
-      if (squad === orbital) return sum;
-      return sum + (squad.startCount - alive(squad)) * strengthOf(this.game.pack.ships[squad.typeKey].class);
-    }, 0);
-    const nextDefense = orbital && readPlanetSquad(orbital, this.game.pack.siege, now);
-    await this.game.db.tx(async (q) => {
+    if (!b.squads.length) return;
+    const result = await this.game.db.tx(async (q) => {
+      const defenders = structuredClone(a);
+      const hostiles = structuredClone(b);
+      const station = orbital && structuredClone(orbital);
+      const local = [...defenders.squads];
+      const firstBattleId = Math.max(0, ...local.map((squad) => squad.id)) + 1;
+      const reinforcements = isNpcFactionKey(controller) ? await loadReinforcements(q, this.game.pack, controller, f.system_id, firstBattleId) : [];
+      if (station) defenders.squads.push(station);
+      defenders.squads.push(...reinforcements.map((unit) => unit.battle));
+      if (!defenders.squads.length) return null;
+      const state: BState = { round: 0, sides: [defenders, hostiles], events: [], kills: [], replay: [], damageByOwner: {}, ended: null };
+      for (let round = 0; round < 120; round++) {
+        if (station) planetDefenseFire(state, 0, station, this.game.pack.siege);
+        if (resolveRound(state, this.game.universe.rng)) break;
+      }
+      const losses = local.reduce((sum, squad) => sum + (squad.startCount - alive(squad)) * strengthOf(this.game.pack.ships[squad.typeKey].class), 0);
+      const nextDefense = station && readPlanetSquad(station, this.game.pack.siege, now);
       await this.recordGarrisonLosses(q, planetId, faction, losses, now);
-      for (const squad of b.squads) {
+      const fleets = await saveReinforcementLosses(q, reinforcements, now);
+      for (const squad of hostiles.squads) {
         await q.query('update world_event_target set defeated=greatest(defeated,count-$2) where id=$1', [squad.id, alive(squad)]);
       }
       if (nextDefense) await saveDefense(q, planetId, nextDefense, now);
       if (state.ended?.winner === 'b') await this.expediteOutbreak(q, f, now);
+      return { nextDefense, fleets };
     });
-    if (nextDefense) siegeOf(this.game).publishDefense(planetId, nextDefense);
+    if (result?.nextDefense) siegeOf(this.game).publishDefense(planetId, result.nextDefense);
+    if (result && isNpcFactionKey(controller)) {
+      const { ownerId } = encodeFleetOwner({ type: 'npcFaction', faction: controller });
+      for (const fleetId of result.fleets) void this.game.events.emit('fleetChanged', { ownerId, fleetId });
+    }
   }
 
   private resistanceTarget(sys: StarSystem, front: FrontRow) {

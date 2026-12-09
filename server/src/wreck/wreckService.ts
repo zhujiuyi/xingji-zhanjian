@@ -50,6 +50,8 @@ const SALVAGING = 'salvaging';
 const EXPIRE_BATCH = 200;
 
 export class WreckService {
+  fleetCargoFor?: (q: Queryable, origin: WreckOrigin) => Promise<readonly WreckCargo[]>;
+
   constructor(readonly game: GameServer, readonly config: WreckConfig) {}
 
   /** 残骸与来源结算处于同一事务，成功插入来源收据后才生成物品。 */
@@ -64,7 +66,10 @@ export class WreckService {
       reservedUntil: origin.at + this.config.reservedS * MSEC,
       expiresAt: origin.expiresAt ?? origin.at + this.config.lifetimeS * MSEC,
     });
-    if (wreck) await this.addCargo(q, wreck.id, loot, origin.at);
+    if (wreck) {
+      const fleetCargo = origin.fleetId == null ? [] : (await this.fleetCargoFor?.(q, origin)) ?? [];
+      await this.addCargo(q, wreck.id, [...loot, ...fleetCargo], origin.at);
+    }
     return wreck;
   }
 

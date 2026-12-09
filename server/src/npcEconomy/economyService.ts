@@ -4,6 +4,7 @@ import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
 import { tradeHubs } from '../market/regions';
 import { garrisonsOf } from '../npcArmy/armyRepo';
+import type { NpcConvoyService } from '../npcTrade/service';
 import { controlOf } from '../territory/control';
 import { devStates } from '../territory/planetDevRepo';
 import { warOf } from '../war/index';
@@ -37,6 +38,8 @@ export class NpcEconomyService {
   /** 最近一次结算的短缺率：`${所有者}:${星域}:${大类}` → s（NPC 商人改价用） */
   private readonly shortageCache = new Map<string, number>();
   private graph: Map<number, number[]> | null = null;
+  dispatchConvoys?: NpcConvoyService['dispatch'];
+  merchantTargets?: (regionId: number) => ReadonlyMap<string, number>;
 
   constructor(private readonly game: GameServer) {}
 
@@ -95,12 +98,20 @@ export class NpcEconomyService {
       const str = g.reduce((a, x) => a + x.strength, 0);
       add('fuel_rod', str * 2, str * (frontline ? 6 : 2));
       add('ammo_m', str * 10, str * (frontline ? 200 : 10));
+      const siege = this.cfg.items[this.game.pack.siege.device.item];
+      // 物资库常备一台占领装置；实际出征时扣除，用后按工厂产能补回。
+      if (siege) add(siege.category, siege.factor / this.cfg.targetDays, 0);
       const ctl = controlOf(this.game);
       const mine = planetIds.filter((pid) => ctl.planetController(pid) === owner);
       const pop = (await devStates(q, mine)).reduce((a, s) => a + s.levels.pop, 0);
       for (const [c, n] of Object.entries(this.cfg.consumption.perPopLevel)) add(c, n * pop, n * pop);
     }
     for (const [c, n] of Object.entries(this.cfg.consumption.civilPerRegion)) add(c, n, n);
+    for (const [category, units] of this.merchantTargets?.(regionId) ?? []) {
+      if (peace[category] > 0) continue;
+      const daily = units / this.cfg.targetDays;
+      add(category, daily, daily);
+    }
     return { peace, now, frontline };
   }
 
@@ -115,19 +126,41 @@ export class NpcEconomyService {
 
   /** 物资库为空时按目标库存建满（s = 0）。不能在事务里调用 */
   async ensureInitialized(): Promise<number> {
-    if ((await R.depotCount(this.game.db)) > 0) return 0;
+    if ((await R.depotCount(this.game.db)) > 0) {
+      await this.seedSiegeReserve();
+      return 0;
+    }
     const at = this.game.now();
     let n = 0;
     await this.game.db.tx(async (q) => {
       for (const d of this.depots()) {
         const dem = await this.demandOf(q, d.owner, d.regionId);
-        const rows = Object.entries(dem.peace).map(([c, v]) => ({ owner: d.owner, region_id: d.regionId, category: c, stock: v * this.cfg.targetDays, target: v * this.cfg.targetDays }));
+        const openingEscrow = this.merchantTargets?.(d.regionId);
+        const rows = Object.entries(dem.peace).map(([category, daily]) => {
+          const target = daily * this.cfg.targetDays;
+          return { owner: d.owner, region_id: d.regionId, category, stock: target + (openingEscrow?.get(category) ?? 0), target };
+        });
         await R.saveDepot(q, rows, at);
         n += rows.length;
       }
       await R.setSettledHour(q, STATE_KEY, Math.floor(at / HOUR_MS) * HOUR_MS);
     });
     return n;
+  }
+
+  /** 旧物资库在升级后获得初始备用装置，已经启用的储备照常补充。 */
+  private async seedSiegeReserve(): Promise<void> {
+    const siege = this.cfg.items[this.game.pack.siege.device.item];
+    if (!siege) return;
+    const now = this.game.now();
+    await this.game.db.tx(async (q) => {
+      for (const { owner, regionId } of this.depots()) {
+        if (owner === 'wanxiang') continue;
+        const existing = await R.depotCell(q, owner, regionId, siege.category, true);
+        if (existing?.target) continue;
+        await R.saveDepot(q, [{ owner, region_id: regionId, category: siege.category, stock: (existing?.stock ?? 0) + siege.factor, target: siege.factor }], now);
+      }
+    });
   }
 
   /** 结算到 now 所在整点（每小时一次；停机补算最多 48 小时）。返回结算的小时数 */
@@ -172,23 +205,9 @@ export class NpcEconomyService {
         list.push({ regionId: d.regionId, rows });
         byOwner.set(d.owner, list);
       }
-      // ④ 物流：同一所有者的过剩星域 → 短缺星域（单次不超过商船队最大运量）
-      const cap = this.game.pack.npcArmy.convoy.haulers.max * this.game.pack.npcArmy.convoy.capacityPerHauler;
-      for (const list of byOwner.values()) {
-        const cats = new Set(list.flatMap((x) => [...x.rows.keys()]));
-        for (const cat of cats) {
-          const cells = list.map((x) => x.rows.get(cat)).filter((r): r is R.DepotRow => !!r && r.target > 0);
-          const need = cells.filter((r) => this.s(r) > c.logistics.shortage).sort((a, b) => this.s(b) - this.s(a));
-          const have = cells.filter((r) => this.s(r) < c.logistics.surplus);
-          for (const to of need) {
-            const from = have.shift();
-            if (!from) break;
-            const amount = Math.min(cap, from.stock - from.target, to.target - to.stock);
-            if (amount <= 0) continue;
-            from.stock -= amount;
-            to.stock += amount;
-          }
-        }
+      // ④ 物流：从过剩物资库发运，到达后才计入目的地库存。
+      for (const [owner, list] of byOwner) {
+        if (owner !== 'wanxiang') await this.dispatchConvoys?.(q, owner, list, hourAt);
       }
       // ⑤ 短缺率、⑥ 采购合同；写回
       const hubs = new Map(tradeHubs(this.map, this.game.pack));

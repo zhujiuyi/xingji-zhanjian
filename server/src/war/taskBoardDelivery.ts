@@ -16,6 +16,7 @@ import { hangarStacks } from '../military/supplyRepo';
 import { countActiveAgentTasks, lockAgentTaskSlots } from '../missions/repo';
 import { factionById } from '../nation/nationServiceRepo';
 import * as D from '../npcEconomy/depotRepo';
+import { controlOf } from '../territory/control';
 import { TIER_CONTRIBUTION, type TaskBoardService } from './taskBoard';
 import * as R from './taskBoardRepo';
 
@@ -147,6 +148,7 @@ export class TaskBoardDelivery {
     const e = await R.entryById(q, entryId as number, true);
     const typeKey = typeof e?.params.typeKey === 'string' ? e.params.typeKey : null;
     if (!e || e.status !== 'open' || (e.expires_at ?? Infinity) <= now || e.kind !== 'nationTask' || e.params.need !== 'deliver' || !typeKey || !isPlayerFactionKey(e.polity)) bail('INVALID_INPUT', { reason: 'entry' });
+    if (e!.params.objective === 'build' && (e!.planet_id == null || controlOf(this.game).planetController(e!.planet_id) !== e!.polity)) bail('INVALID_INPUT', { reason: 'entry' });
     if ((await R.loyaltyOf(q, charId)) !== e!.polity) bail('NO_PERMISSION', { reason: 'notMember' });
     const left = Math.max(0, Math.ceil(e!.goal - e!.progress));
     if (!isInt(quantity) || quantity < 1 || quantity > MAX_QTY) bail('INVALID_INPUT', { field: 'quantity' });

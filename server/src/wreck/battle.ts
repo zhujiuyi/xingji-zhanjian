@@ -57,6 +57,9 @@ export async function settleBattleWrecks(service: WreckService, q: Queryable, ba
     } else {
       cargo = fitted.flatMap((m) => m.slotType !== 'rig' && rng() < service.config.intactDropChance ? [{ typeKey: m.key, quantity: 1 }] : []);
     }
-    await service.createWreck(q, { origin: `battle:${battle.id}:${i}`, systemId: battle.systemId, position, shipTypeKey: kill.typeKey, owner, at, fitted, npcKey }, cargo);
+    await service.createWreck(q, {
+      origin: `battle:${battle.id}:${i}`, systemId: battle.systemId, position, shipTypeKey: kill.typeKey, owner, at, fitted, npcKey,
+      ...(fleetId == null ? {} : { fleetId, squadronId: kill.squadId }),
+    }, cargo);
   }
 }

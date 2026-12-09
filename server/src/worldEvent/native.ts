@@ -2,20 +2,22 @@ import { randomUUID } from 'node:crypto';
 import type { GameServer } from '../game';
 import type { Queryable } from '../db/db';
 import { controlOf } from '../territory/control';
-import type { StarSystem, StepResult } from '../space/starSystem';
+import type { KillRecord, StarSystem, StepResult } from '../space/starSystem';
 import type { Vec3 } from '@xj/shared/math/vec3';
+import { warOf } from '../war/index';
 import { DAY, HOUR, SEC, recordNativeKill, type NativeSystemRow, type PirateRegionRow, type PresenceRow } from './repo';
 
 const PIRATE_ZONE = new Set(['nearWild', 'deepWild', 'fief']);
 const OUTPOST_NAME = '无旗者据点';
 const AU = 149597870700;
+type PendingKill = { row: PresenceRow; at: number; attackers: KillRecord['attackers'] };
 
 export class NativePressure {
   private readonly systems = new Map<number, NativeSystemRow>();
   private readonly regions = new Map<number, PirateRegionRow>();
   private readonly presence = new Map<number, PresenceRow[]>();
   private readonly spawned = new WeakMap<StarSystem, Map<number, number[]>>();
-  private readonly pendingKills = new WeakMap<StarSystem, Map<number, { row: PresenceRow; at: number }>>();
+  private readonly pendingKills = new WeakMap<StarSystem, Map<number, PendingKill>>();
   private readonly spawnEpoch = randomUUID();
 
   constructor(private readonly game: GameServer) {}
@@ -229,32 +231,35 @@ export class NativePressure {
 
   async kills(sys: StarSystem, kills: StepResult['kills'], now: number): Promise<void> {
     const tracked = this.spawned.get(sys);
-    const pending = this.pendingKills.get(sys) ?? new Map<number, { row: PresenceRow; at: number }>();
+    const pending = this.pendingKills.get(sys) ?? new Map<number, PendingKill>();
     if (kills.length && tracked?.size) {
-      const dead = new Set(kills.map((kill) => kill.shipId));
+      const dead = new Map(kills.map((kill) => [kill.shipId, kill]));
       for (const row of this.presence.get(sys.layout.systemId) ?? []) {
         for (const id of tracked.get(Number(row.id)) ?? []) {
-          if (dead.has(id) && !pending.has(id)) pending.set(id, { row, at: now });
+          const kill = dead.get(id);
+          if (kill && !pending.has(id)) pending.set(id, { row, at: now, attackers: kill.attackers });
         }
       }
     }
     if (!pending.size) return;
     this.pendingKills.set(sys, pending);
     let changed = false;
-    for (const [entityId, { row, at }] of pending) {
+    for (const [entityId, { row, at, attackers }] of pending) {
       try {
         const committed = await this.game.db.tx(async (q) => {
-          if (!await recordNativeKill(q, this.spawnEpoch, entityId)) return false;
+          if (!await recordNativeKill(q, this.spawnEpoch, entityId)) return null;
           const [next] = await q.query<{ remaining: number }>('update world_native_presence set remaining=remaining-1 where id=$1 and remaining>0 returning remaining', [row.id]);
-          if (!next) return false;
-          if (next.remaining === 0) await this.clearPresence(q, row, at);
-          return true;
+          if (!next) return null;
+          if (next.remaining > 0) return [];
+          await this.clearPresence(q, row, at);
+          return warOf(this.game).taskBoard.clearTarget(q, row.system_id, 'native', row.id, attackers, at);
         });
         pending.delete(entityId);
         const id = Number(row.id);
         const entities = tracked?.get(id);
         if (entities) tracked!.set(id, entities.filter((entity) => entity !== entityId));
-        changed ||= committed;
+        changed ||= committed != null;
+        if (committed?.length) await warOf(this.game).taskBoard.publish(committed);
       } catch (error) {
         this.game.log(`原住威胁 ${entityId} 的星域进度等待重试：${String(error)}`);
       }
