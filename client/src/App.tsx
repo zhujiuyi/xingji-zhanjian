@@ -32,6 +32,7 @@ import { CorpWindow } from './ui/corp/CorpWindow';
 import { MissionsWindow } from './ui/missions/MissionsWindow';
 import { MissionTracker } from './ui/missions/MissionTracker';
 import { ExplorationWindow } from './ui/exploration/ExplorationWindow';
+import { PveWindow } from './ui/pve/PveWindow';
 import { ContactsWindow } from './ui/contacts/ContactsWindow';
 import { TerritoryWindow } from './ui/territory/TerritoryWindow';
 import { StructureWindow } from './ui/structure/StructureWindow';
@@ -105,6 +106,7 @@ function Game() {
           {windows.missions && <MissionsWindow />}
           {windows.map ? null : <MissionTracker />}
           {windows.exploration && <ExplorationWindow />}
+          {windows.pve && <PveWindow />}
           {windows.contacts && <ContactsWindow />}
           {windows.territory && <TerritoryWindow />}
           {windows.structure && <StructureWindow />}

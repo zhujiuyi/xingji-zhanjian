@@ -70,6 +70,7 @@ export type WindowKey =
   | 'corp'
   | 'missions'
   | 'exploration'
+  | 'pve'
   | 'contacts'
   | 'territory'
   | 'structure'
@@ -112,6 +113,7 @@ export const SIDE_MENU_WINDOWS: { key: WindowKey; label: string; hotkey: string 
   { key: 'military', label: 'NPC 军队', hotkey: 'Alt+U', code: 'KeyU' },
   { key: 'missions', label: '任务', hotkey: 'Alt+Q', code: 'KeyQ' },
   { key: 'exploration', label: '探索', hotkey: 'Alt+X', code: 'KeyX' },
+  { key: 'pve', label: 'PvE 活动', hotkey: 'Alt+P', code: 'KeyP' },
   { key: 'contracts', label: '合同', hotkey: 'Alt+K', code: 'KeyK' },
   { key: 'contacts', label: '通讯录', hotkey: 'Alt+N', code: 'KeyN' },
   { key: 'battleReports', label: '战报', hotkey: 'Alt+W', code: 'KeyW' },
@@ -286,6 +288,7 @@ export const useUi = create<UiState>((set, get) => ({
     corp: false,
     missions: false,
     exploration: false,
+    pve: false,
     contacts: false,
     territory: false,
     structure: false,

@@ -245,6 +245,14 @@ export enum MsgType {
   // 星图数据层（550～559；负载见 world/mapStats）
   /** 各星系在线玩家数、近 1 小时击毁数（星图“在线玩家”“近 1 小时击毁”数据层） */
   MapStatsQuery = 550,
+  // 威胁（M7，560～569；负载见 pve/types）
+  ThreatQuery = 560,
+  // 异常空间（M7，570～579；负载见 pve/types）
+  AnomalyQuery = 570,
+  // 世界事件（M7，580～589；负载见 pve/types）
+  WorldEventQuery = 580,
+  // 团队空间（M7，590～599；负载见 pve/types）
+  RaidQuery = 590,
   // 开发
   DevCommand = 190,
   // 服务器 → 客户端

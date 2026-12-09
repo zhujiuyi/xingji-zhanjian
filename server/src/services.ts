@@ -32,6 +32,10 @@ import { register as registerNpcArmy } from './npcArmy/index';
 import { register as registerNpcEconomy } from './npcEconomy/index';
 import { register as registerStrategyAi } from './strategyAi/index';
 import { register as registerMapStats } from './mapStats/index';
+import { register as registerThreat } from './threat/index';
+import { register as registerAnomaly } from './anomaly/index';
+import { register as registerWorldEvent } from './worldEvent/index';
+import { register as registerRaid } from './raid/index';
 import type { FoundingKind, NationChange, PolityKey } from '@xj/shared/nation/types';
 import type { DiplomacyState, WarEndKind, WarPartyKey, WarScoreReason } from '@xj/shared/war/types';
 import type { CaptureState, ControlChangeReason, ControlLevel } from '@xj/shared/siege/types';
@@ -212,6 +216,14 @@ export interface M6Events {
 }
 
 export type GameEvents = M2Events & M3Events & M4Events & M5Events & M6Events;
+
+/** M7 玩家对环境内容的查询模块。 */
+export function registerPveContent(game: GameServer): void {
+  registerThreat(game);
+  registerAnomaly(game);
+  registerWorldEvent(game);
+  registerRaid(game);
+}
 
 /**
  * 依次登记七个 M6 模块（顺序：通知 → 玩家势力 → 外交与战争 → 攻占 → NPC 军队 → NPC 经济 → 战略 AI）。

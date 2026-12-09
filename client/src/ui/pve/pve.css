@@ -1,0 +1,25 @@
+.pve-content {
+  padding: 10px;
+}
+
+.pve-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.pve-status {
+  padding: 12px;
+  color: var(--text2);
+}
+
+.pve-status button {
+  margin-left: 8px;
+}
+
+.grid.pve-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}

@@ -170,3 +170,17 @@ describe('side menu (M6)', () => {
     expect(takeWindowIntent('territory')).toEqual({ tab: 'conscription' });
   });
 });
+
+it('opens the PvE window through the side menu and a free Alt shortcut', () => {
+  const entry = SIDE_MENU_WINDOWS.find((window) => window.key === 'pve');
+  expect(entry).toMatchObject({ label: 'PvE 活动', hotkey: 'Alt+P', code: 'KeyP' });
+  const codes = [...SIDE_MENU_WINDOWS, ...EXTRA_ALT_WINDOWS, { code: 'KeyM' }, { code: 'KeyB' }]
+    .flatMap(({ code }) => code == null ? [] : [code]);
+  expect(new Set(codes).size).toBe(codes.length);
+  expect(windowForAltKey('KeyP')).toBe('pve');
+  expect(useUi.getState().windows.pve).toBe(false);
+  toggleWindowKey('pve');
+  expect(useUi.getState().windows.pve).toBe(true);
+  toggleWindowKey('pve');
+  expect(useUi.getState().windows.pve).toBe(false);
+});
