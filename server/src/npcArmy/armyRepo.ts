@@ -78,7 +78,10 @@ export interface OutpostRow {
   hp: { shield: number; armor: number; structure: number } | null;
   destroyed_at: number | null;
   rebuild_at: number | null;
+  rebuild_faction_key: string | null;
+  campaign_capture_at: number | null;
   garrison_fleet_id: number | null;
+  updated_at: number;
 }
 const normO = (r: OutpostRow): OutpostRow => ({
   ...r,
@@ -87,7 +90,10 @@ const normO = (r: OutpostRow): OutpostRow => ({
   hp: typeof r.hp === 'string' ? JSON.parse(r.hp) : r.hp,
   destroyed_at: numOrNull(r.destroyed_at),
   rebuild_at: numOrNull(r.rebuild_at),
+  rebuild_faction_key: r.rebuild_faction_key ?? null,
+  campaign_capture_at: numOrNull(r.campaign_capture_at),
   garrison_fleet_id: numOrNull(r.garrison_fleet_id),
+  updated_at: num(r.updated_at),
 });
 
 export async function insertOutpost(q: Queryable, o: { faction: string; rival: string; systemId: number; garrisonFleetId: number | null; at: number }): Promise<void> {
@@ -99,6 +105,34 @@ export async function insertOutpost(q: Queryable, o: { faction: string; rival: s
 
 export async function outposts(q: Queryable, faction?: string): Promise<OutpostRow[]> {
   return (await q.query<OutpostRow>(`select * from npc_outpost${faction ? ' where faction_key = $1' : ''} order by id`, faction ? [faction] : [])).map(normO);
+}
+
+export async function outpostById(q: Queryable, id: number, lock = false): Promise<OutpostRow | null> {
+  const [row] = await q.query<OutpostRow>(`select * from npc_outpost where id=$1${lock ? ' for update' : ''}`, [id]);
+  return row ? normO(row) : null;
+}
+
+export async function saveOutpostHp(q: Queryable, id: number, hp: NonNullable<OutpostRow['hp']>, at: number): Promise<void> {
+  await q.query('update npc_outpost set hp=$2::jsonb,updated_at=$3 where id=$1', [id, JSON.stringify(hp), at]);
+}
+
+export async function setOutpostCampaign(q: Queryable, id: number, faction: string, rival: string, dueAt: number | null): Promise<OutpostRow | null> {
+  const [row] = await q.query<OutpostRow>(`update npc_outpost set campaign_capture_at=case when $4::bigint is null then null
+    else least(campaign_capture_at,$4) end where id=$1 and faction_key=$2 and rival_key=$3 and destroyed_at is null returning *`, [id, faction, rival, dueAt]);
+  return row ? normO(row) : null;
+}
+
+export async function startOutpostRebuild(q: Queryable, id: number, faction: string, at: number, dueAt: number): Promise<OutpostRow> {
+  const [row] = await q.query<OutpostRow>(`update npc_outpost set hp=null,destroyed_at=$2,updated_at=$2,
+    rebuild_at=$3,rebuild_faction_key=$4,garrison_fleet_id=null,campaign_capture_at=null where id=$1 returning *`, [id, at, dueAt, faction]);
+  return normO(row);
+}
+
+export async function finishOutpostRebuild(q: Queryable, row: OutpostRow, faction: string, fleetId: number, at: number): Promise<OutpostRow> {
+  const rival = faction === row.faction_key ? row.rival_key : row.faction_key;
+  const [saved] = await q.query<OutpostRow>(`update npc_outpost set faction_key=$2,rival_key=$3,hp=null,destroyed_at=null,
+    rebuild_at=null,rebuild_faction_key=null,garrison_fleet_id=$4,updated_at=$5 where id=$1 returning *`, [row.id, faction, rival, fleetId, at]);
+  return normO(saved);
 }
 
 /** 记补员需求（同一去处同一舰型累加） */

@@ -4,10 +4,18 @@ import type { GameServer } from '../game';
 import { siegeOf } from '../siege/index';
 import { garrisonOf } from './armyRepo';
 import { NpcArmyService, REPLENISH_SCAN_MS } from './armyService';
+import { BorderOutposts } from './outposts';
 
 export { NpcArmyService, REPLENISH_SCAN_MS, type ArmyInitReport, type GarrisonZone } from './armyService';
 
 const mods = new WeakMap<GameServer, NpcArmyService>();
+const outpostMods = new WeakMap<GameServer, BorderOutposts>();
+
+export function borderOutpostsOf(game: GameServer): BorderOutposts {
+  const service = outpostMods.get(game);
+  if (!service) throw new Error('边境据点模块还没有登记');
+  return service;
+}
 
 /** 取 NPC 势力军队服务（战略 AI、NPC 经济、测试、GM 用） */
 export function npcArmyOf(game: GameServer): NpcArmyService {
@@ -25,6 +33,9 @@ export function npcArmyOf(game: GameServer): NpcArmyService {
 export function register(game: GameServer): void {
   const svc = new NpcArmyService(game);
   mods.set(game, svc);
+  const borderOutposts = new BorderOutposts(game);
+  outpostMods.set(game, borderOutposts);
+  borderOutposts.install();
   siegeOf(game).hooks.garrisonSquads = (planetId: number, faction: FactionKey, nextId: () => number) => svc.garrisonSquads(planetId, faction, nextId);
   const battles = battlesOf(game);
   const prev = battles.hooks.onFinish;
@@ -37,8 +48,9 @@ export function register(game: GameServer): void {
     }
     return r;
   };
-  game.onBoot('npcArmyInit', async () => {
+  game.onBoot('npcArmyInit', async ({ now }) => {
     await svc.ensureInitialized();
+    await borderOutposts.load(now);
   });
   game.scheduler.every('npcArmyReplenish', REPLENISH_SCAN_MS, async () => {
     await svc.replenish();

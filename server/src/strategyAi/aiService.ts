@@ -11,7 +11,7 @@ import { fleetsOf, insertSquadron, squadronsOf } from '../military/fleetRepo';
 import { encodeFleetOwner } from '@xj/shared/military/types';
 import { loyalCharIds } from '../nation/nationServiceRepo';
 import { insertNpcFleet, garrisonsOf } from '../npcArmy/armyRepo';
-import { npcArmyOf } from '../npcArmy/index';
+import { borderOutpostsOf, npcArmyOf } from '../npcArmy/index';
 import { npcEconomyOf } from '../npcEconomy/index';
 import { siegeOf } from '../siege/index';
 import { strategicOf } from '../strategic/index';
@@ -448,11 +448,12 @@ export class StrategyAiService {
       .systemsOf(f)
       .filter((sid) => (this.graph ?? systemGraph(this.map)).get(sid)?.some((n) => ctl.systemController(n) === rival))
       .sort((a, b) => a - b)[0];
+    const duration = Math.round((bc.durationH.min + (bc.durationH.max - bc.durationH.min) * seededRand(f, rival, this.round, 'dur')) * HOUR_MS);
+    const objective = await borderOutpostsOf(this.game).campaign(f, rival, win, now + duration);
     if (front != null) {
       const st = await R.stateOf(this.game.db, f);
       await warOf(this.game).conscription.issue({ issuer: f, reason: 'borderCampaign', musterSystemId: front, fullWar: st?.full_war_since != null, regionIds: [this.map.systems[front].regionId] });
-      const bc = this.cfg.borderCampaign;
-      await warOf(this.game).taskBoard.openCampaign(f, rival, front, now, Math.round((bc.durationH.min + (bc.durationH.max - bc.durationH.min) * seededRand(f, rival, this.round, 'dur')) * HOUR_MS));
+      await warOf(this.game).taskBoard.openCampaign(f, rival, objective ?? front, now, duration);
     }
     await this.game.db.tx(async (q) => {
       await this.log(q, f, 'campaign', `对${FACTION_NAME[rival]}的边境战役${win ? '获胜' : '失利'}${flipped != null ? `，夺得星球 #${flipped}` : ''}`, { rival, win, streak, flipped });

@@ -39,6 +39,12 @@ export interface StructureSimHost {
   canDock?(e: StructureEntity, charId: number): boolean;
 }
 
+export interface BorderOutpostCombat {
+  hostile(ship: ShipEntity): boolean;
+  hit(sourceId: number, characterId: number | null, damage: number): void;
+  destroyed(): void;
+}
+
 /** 建筑的抗性表：四种伤害、三层都一样 */
 export function structureResists(r: number): Resists {
   const v = { kin: r, therm: r, exp: r, cor: r };
@@ -64,6 +70,8 @@ function angular(e: StructureEntity, s: ShipEntity): number {
 export class StructureSim implements AiHooks {
   /** 宿主登记表：键 = Universe 的实体编号分配器（StarSystem 构造时用它找到宿主） */
   static readonly hosts = new WeakMap<object, StructureSimHost>();
+  static readonly populateBorderOutposts = new WeakMap<object, (sys: StarSystem) => void>();
+  private readonly borderOutposts = new WeakMap<StructureEntity, BorderOutpostCombat>();
 
   host: StructureSimHost | null = null;
   /** 已经摆放过（星系激活时摆放一次） */
@@ -78,6 +86,7 @@ export class StructureSim implements AiHooks {
       this.populated = true;
       this.host.populate(sys);
     }
+    StructureSim.populateBorderOutposts.get(key)?.(sys);
   }
 
   /** 放一座建筑进模拟（announce：记入本步出现列表，星系激活时批量摆放不必） */
@@ -86,16 +95,21 @@ export class StructureSim implements AiHooks {
     return e;
   }
 
+  addBorderOutpost(sys: StarSystem, e: StructureEntity, combat: BorderOutpostCombat): void {
+    this.borderOutposts.set(e, combat);
+    this.add(sys, e);
+  }
+
   /** 按建筑编号取实体（星球防御与占领装置实体不算，M6） */
   get(sys: StarSystem, structureId: number): StructureEntity | undefined {
-    for (const e of sys.entities.values()) if (isStructure(e) && !e.siege && !e.threat && e.structureId === structureId && !e.destroyed) return e;
+    for (const e of sys.entities.values()) if (isStructure(e) && !e.siege && !e.threat && !this.borderOutposts.has(e) && e.structureId === structureId && !e.destroyed) return e;
     return undefined;
   }
 
   /** 玩家建筑实体（星球防御与占领装置实体不算，M6） */
   all(sys: StarSystem): StructureEntity[] {
     const out: StructureEntity[] = [];
-    for (const e of sys.entities.values()) if (isStructure(e) && !e.siege && !e.threat && !e.destroyed) out.push(e);
+    for (const e of sys.entities.values()) if (isStructure(e) && !e.siege && !e.threat && !this.borderOutposts.has(e) && !e.destroyed) out.push(e);
     return out;
   }
 
@@ -120,7 +134,8 @@ export class StructureSim implements AiHooks {
     if (dst.threat) return sys.threats.damageStructure(sys, src, srcId, dst, dmg, damaged, missileOwnerId);
     // M6 任务 7：星球防御与占领装置由 SiegeSim 结算；护盾在线时受保护的玩家建筑，伤害打到行星护盾上（9.2、9.6）
     if (dst.siege) return sys.siege.damage(sys, src, srcId, dst, dmg, damaged);
-    const shield = sys.siege.protectorOf(sys, dst);
+    const outpost = this.borderOutposts.get(dst);
+    const shield = outpost ? null : sys.siege.protectorOf(sys, dst);
     if (shield) return sys.siege.damage(sys, src, srcId, shield, dmg, damaged);
     const r = applyDamage(dst.hp, structureResists(dst.resist), dmg);
     dst.hp = r.hp;
@@ -130,7 +145,8 @@ export class StructureSim implements AiHooks {
     const attacker = src?.owner ?? null;
     if (attacker != null) dst.aggressors.set(attacker, sys.time);
     damaged.add(dst.id);
-    this.host?.onAttacked?.(sys, dst, attacker);
+    if (outpost) outpost.hit(srcId, attacker ?? missileOwnerId ?? null, r.dealt);
+    else this.host?.onAttacked?.(sys, dst, attacker);
     if (r.destroyed) this.destroy(sys, dst);
     return r.dealt;
   }
@@ -143,12 +159,16 @@ export class StructureSim implements AiHooks {
     const attackers = [...e.aggressors].filter(([, at]) => sys.time - at <= window).map(([c]) => c);
     sys.events.push({ kind: 'explode', id: e.id });
     sys.removeEntity(e.id);
-    this.host?.onDestroyed(sys, e, attackers);
+    const outpost = this.borderOutposts.get(e);
+    if (outpost) outpost.destroyed();
+    else this.host?.onDestroyed(sys, e, attackers);
   }
 
   /** 炮台能不能打这艘船（交战规则） */
   eligible(sys: StarSystem, e: StructureEntity, s: ShipEntity): boolean {
     if (s.destroyed || s.warp || s.transit || s.protection || s.privateTo != null) return false;
+    const outpost = this.borderOutposts.get(e);
+    if (outpost) return outpost.hostile(s);
     const window = sys.pack.structure.aggressionWindowS;
     if (s.owner != null) {
       if (this.host?.isMember(e.ownerCorpId, s.owner)) return false;
@@ -167,10 +187,9 @@ export class StructureSim implements AiHooks {
   // —— 每步 ——
 
   afterCombat(sys: StarSystem): void {
-    const structures = this.all(sys);
-    if (!structures.length) return;
     const damaged = new Set<number>();
-    for (const e of structures) {
+    for (const e of sys.entities.values()) {
+      if (!isStructure(e) || e.siege || e.threat || e.destroyed) continue;
       for (const t of e.turrets) {
         if (e.state !== 'online') {
           t.locks.clear();
