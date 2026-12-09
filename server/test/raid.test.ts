@@ -15,7 +15,7 @@ import { raidById } from '../src/raid/repo';
 import { dealDamage, destroyShip } from '../src/space/combat';
 import { isShip, isStructure, type ShipEntity, type StructureEntity } from '../src/space/entity';
 import { StarSystem } from '../src/space/starSystem';
-import { makePlayer, map, TestClient } from './gameHelpers';
+import { makePlayer, map, TestClient, tickUntil } from './gameHelpers';
 import { origin, pack, seededRng } from './helpers';
 
 const DAMAGE = { kin: 1e8, therm: 0, exp: 0, cor: 0 };
@@ -122,6 +122,8 @@ describe('团队空间', () => {
       for (const enemy of enemies(sys())) kill(sys(), lead(), enemy);
       await game.tick();
       expect(await shipById(db, guestShip.id)).toBeNull();
+      const capsule = await pilotedShip(db, guest.characterId);
+      expect(capsule).toMatchObject({ system_id: systemId, type_key: pack.clones.capsule.typeKey, station_id: null });
       expect((await losses()).kills.map(([id]) => id)).not.toContain(systemId);
       const foundryBoss = sys().ships().find((ship) => ship.npcKey === 'npc_keeper_foundry_overseer')!;
       foundryBoss.hp = { shield: 0, armor: foundryBoss.hpMax.armor / 4, structure: foundryBoss.hpMax.structure };
@@ -139,6 +141,12 @@ describe('团队空间', () => {
       expect(await credits()).toEqual([{ character_id: leader.characterId, delta: 8000 }, { character_id: guest.characterId, delta: 8000 }]);
       const initialBalance = await db.query<{ sum: number }>("select coalesce(sum(amount),0)::bigint as sum from wallet_ledger where code='F01' and ref_type='raid' and ref_id=$1", [first.id]);
       expect(initialBalance[0].sum).toBeGreaterThan(0);
+      expect(await start(wingmate, first.id)).toMatchObject({ systemId: originSystem });
+      const safe = game.universe.locate(capsule!.id)!;
+      const station = [...safe.sys.entities.values()].find((e) => e.kind === 'celestial' && e.celestial === 'station' && e.staticId === guestShip.station_id)!;
+      safe.ship.pos = { x: station.pos.x, y: station.pos.y, z: station.pos.z + station.radius + 500 };
+      await request(wingmate, MsgType.Dock, { station: station.id });
+      await tickUntil(game, () => game.sessions.get(guest.characterId)?.dockedStationId === guestShip.station_id);
       await request(wingmate, MsgType.RaidClaim, { id: first.id });
       const items = () => db.query("select id,type_key from item where owner_id=$1 and id in (select item_id from item_ledger where code='RAID_LOOT') order by id", [guest.characterId]);
       const claimed = await items();

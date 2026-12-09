@@ -4,7 +4,8 @@ import type { Fail } from '@xj/shared/protocol/errors';
 import { mulberry32 } from '@xj/shared/world/systemLayout';
 import type { WreckConfig } from '@xj/shared/wreck/config';
 import type { WreckLootEntry, WreckOwner, WreckTakeResult, WreckView } from '@xj/shared/wreck/types';
-import { AssetError, bail } from '../asset/assetService';
+import { AssetError, CRATE_KEY, bail } from '../asset/assetService';
+import { contractsOf } from '../contract/index';
 import { memberOf } from '../corp/corpRepo';
 import type { Queryable } from '../db/db';
 import { createItem } from '../db/repos/itemRepo';
@@ -249,16 +250,20 @@ export class WreckService {
   async expire(now = this.game.now()): Promise<void> {
     let n: number;
     do {
-      n = await this.game.db.tx(async (q) => {
+      const expired = await this.game.db.tx(async (q) => {
         const due = await R.dueWrecks(q, now, EXPIRE_BATCH);
+        let crates = false;
         for (const row of due) {
           for (const it of await R.wreckItems(q, row.id, true)) {
             await this.game.assets.takeFrom(q, it, it.quantity, 'DESTROY', null, { type: 'wreck', id: row.id });
+            if (it.type_key === CRATE_KEY) crates = true;
           }
           await R.deleteWreck(q, row.id);
         }
-        return due.length;
+        return { count: due.length, crates };
       });
+      n = expired.count;
+      if (expired.crates) await contractsOf(this.game).contracts.handleLostCrates();
     } while (n >= EXPIRE_BATCH);
   }
 

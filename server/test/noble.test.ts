@@ -9,6 +9,7 @@ import { AuditService } from '../src/audit/auditService';
 import { openDb, type Db } from '../src/db/db';
 import { GameServer } from '../src/game';
 import { marketOf } from '../src/market/index';
+import { depotCell } from '../src/npcEconomy/depotRepo';
 import { territoryOf, NOBLE_NPC_TIER, type FiefRow } from '../src/territory/index';
 import { makePlayer, map } from './gameHelpers';
 import { pack, seededRng } from './helpers';
@@ -87,11 +88,14 @@ describe('M5 NPC 贵族经营', () => {
     // 再扫一次不重复开
     expect((await NB().plans(db, { fiefId: p.fiefId, state: 'open' })).length).toBe(1);
 
-    // 玩家在首府商行站把物资卖给采购单：卖方记 F03，物品进 NPC 物资库
+    // 玩家在首府商行站把物资卖给采购单：卖方记 F03，区域物资库按经济类别进货。
     const seller = await makePlayer(game, '供货商');
     await db.query(`update ship set system_id = $2, station_id = $3 where pilot_character_id = $1`, [seller.characterId, map.stations[p.stationId].systemId, p.stationId]);
     await db.query(`update character set clone_base_station_id = $2 where id = $1`, [seller.characterId, p.stationId]);
     const market = marketOf(game).market;
+    const categories = new Set(p.orders.map((order) => pack.npcEconomy.items[order.typeKey].category));
+    const stockBefore = new Map(await Promise.all([...categories].map(async (category) =>
+      [category, (await depotCell(db, 'xuanqiong', p.regionId, category))?.stock ?? 0] as const)));
     // 同一商行站可能有别的贵族计划收同一种物品（价高的先成交）：按本计划价格把价格不低于它的贵族买单一起卖满
     const sell = async (o: typeof special) => {
       const [{ s }] = await db.query<{ s: number }>(
@@ -106,18 +110,27 @@ describe('M5 NPC 贵族经营', () => {
       expect(r.avgPrice).toBeGreaterThanOrEqual(o.price);
       return r;
     };
-    await sell(special);
+    const soldSpecial = await sell(special);
     // 只交了一半：计划还开着
     clock += 60_000;
     expect((await NB().tick(clock)).started).toBe(0);
     expect((await NB().plans(db, { fiefId: p.fiefId, state: 'open' }))[0]?.id).toBe(p.id);
-    await sell(mid);
+    const soldMid = await sell(mid);
     const f03 = await db.query<{ s: number }>(`select coalesce(sum(amount), 0)::bigint as s from wallet_ledger where wallet_key = $1 and code = 'F03'`, [`character:${seller.characterId}:1`]);
     const trades = await db.query<{ s: number }>(`select coalesce(sum(amount), 0)::bigint as s from market_trade where seller_id = $1`, [seller.characterId]);
     expect(Number(f03[0].s)).toBe(Number(trades[0].s));
     expect(Number(f03[0].s)).toBeGreaterThanOrEqual(coinsOf(special.price, special.qty) + coinsOf(mid.price, mid.qty));
-    const [npcBuy] = await db.query<{ s: number }>(`select coalesce(sum(delta), 0)::bigint as s from item_ledger where code = 'NPC_BUY' and owner_id = 0 and to_loc = $1`, [`npcStock:${p.regionId}`]);
-    expect(Number(npcBuy.s)).toBeGreaterThanOrEqual(special.qty + mid.qty);
+    const [npcBuy] = await db.query<{ s: number }>(`select coalesce(sum(delta), 0)::bigint as s from item_ledger where code='NPC_BUY' and owner_id=$1 and to_loc=$2`,
+      [seller.characterId, `npcDepot:${p.regionId}`]);
+    expect(Number(npcBuy.s)).toBe(-(soldSpecial.filled + soldMid.filled));
+    const received = new Map<string, number>();
+    for (const [order, trade] of [[special, soldSpecial], [mid, soldMid]] as const) {
+      const { category, factor } = pack.npcEconomy.items[order.typeKey];
+      received.set(category, (received.get(category) ?? 0) + trade.filled * factor);
+    }
+    for (const [category, delta] of received) {
+      expect((await depotCell(db, 'xuanqiong', p.regionId, category))?.stock).toBeCloseTo(stockBefore.get(category)! + delta);
+    }
 
     // 收齐后开工（物资与游戏币虚拟），买单关为 filled，完工后等级 +1
     clock += 60_000;

@@ -790,7 +790,7 @@ export class GameServer {
    */
   private async onShipExplode(systemId: number, shipId: number, attackers: { charId: number; damage: number }[], kill?: KillRecord): Promise<void> {
     const at = this.now();
-    const band = controlOf(this).securityInfo(systemId, at).band;
+    const band = this.map.systems[systemId] ? controlOf(this).securityInfo(systemId, at).band : 'null';
     const capsuleType = this.pack.clones.capsule.typeKey;
     const oldShip = await shipById(this.db, shipId);
     if (!oldShip) return;

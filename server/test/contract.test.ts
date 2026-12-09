@@ -10,6 +10,7 @@ import { economyOf } from '../src/economy/index';
 import { GameServer } from '../src/game';
 import { makePlayer, map, TestClient } from './gameHelpers';
 import { pack, seededRng } from './helpers';
+import { wreckOf } from '../src/wreck/index';
 
 const DAY = 86_400_000;
 let clock = Date.UTC(2026, 11, 8, 12, 0, 0);
@@ -19,7 +20,7 @@ let port: number;
 
 beforeAll(async () => {
   db = await openDb({ kind: 'pglite', dataDir: null });
-  game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(3), log: () => {}, now: () => clock });
+  game = new GameServer({ port: 0, pack: { ...pack, wreck: { ...pack.wreck } }, map, db, tickMs: 0, rng: seededRng(3), log: () => {}, now: () => clock });
   port = await game.start();
 });
 afterAll(async () => {
@@ -278,7 +279,7 @@ describe('contracts', () => {
     expect(await db.query(`select 1 from item where type_key = 'courier_crate' and owner_id = $1`, [b.id])).toHaveLength(0);
   });
 
-  it('destroyed crate forfeits collateral to issuer', async () => {
+  it.each([false, true])('destroyed crate forfeits collateral to issuer (first drops into wreck: %s)', async (drops) => {
     const a = await player();
     const b = await player();
     const ore = await grant(a.id, 'ore_greyrock', 100, a.station);
@@ -298,9 +299,21 @@ describe('contracts', () => {
     const [row] = await db.query<{ crate_item_id: number }>(`select crate_item_id from contract where id = $1`, [c.id]);
     const ship = (await pilotedShip(db, b.id))!;
     expect(await game.assets.move(b.id, row.crate_item_id, null, { kind: 'cargo', shipId: ship.id })).toBeNull();
-    // 承运方座舰被毁（走服务器的击毁流程：销毁货舱物品 → shipDestroyed）
-    await (game as unknown as { onShipExplode(sys: number, ship: number, att: unknown[]): Promise<void> }).onShipExplode(ship.system_id, ship.id, []);
+    const wrecks = wreckOf(game).service;
+    const originalChance = wrecks.config.intactDropChance;
+    wrecks.config.intactDropChance = drops ? 1 : 0;
+    try {
+      await (game as unknown as { onShipExplode(sys: number, ship: number, att: unknown[]): Promise<void> }).onShipExplode(ship.system_id, ship.id, []);
+    } finally {
+      wrecks.config.intactDropChance = originalChance;
+    }
     expect(await db.query('select system_id, owner_id from player_ship_loss where ship_id = $1', [ship.id])).toEqual([{ system_id: ship.system_id, owner_id: b.id }]);
+    if (drops) {
+      expect((await item(row.crate_item_id))?.location_type).toBe('wreck');
+      expect(await status(c.id)).toBe('accepted');
+      clock += wrecks.config.lifetimeS * 1_000;
+      await wrecks.expire(clock);
+    }
     await waitFor(async () => (await status(c.id)) === 'failed');
     expect(await bal(a.id)).toBe(afterCreate + 7_000 + 30_000);
     expect(await bal(b.id)).toBe(10_000_000 - 30_000);
