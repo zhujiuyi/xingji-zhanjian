@@ -252,6 +252,34 @@ describe('M3 压测', () => {
     }
   }, 120_000);
 
+  it('strategy ai round under budget', async () => {
+    const { openDb } = await import('../src/db/db');
+    const { GameServer } = await import('../src/game');
+    const { strategyAiOf } = await import('../src/strategyAi/index');
+    const { FACTIONS } = await import('@xj/shared/config/types');
+    const { seededRng } = await import('./helpers');
+    const clock = Date.UTC(2026, 11, 16, 12, 0, 0);
+    const db = await openDb({ kind: 'pglite', dataDir: null });
+    const game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(11), log: () => {}, now: () => clock });
+    await game.start();
+    try {
+      const S = strategyAiOf(game).service;
+      await S.ensureStates();
+      await S.daily(clock);
+      let worst = 0;
+      for (const f of FACTIONS) {
+        const t0 = performance.now();
+        await S.runRound(f, clock);
+        worst = Math.max(worst, performance.now() - t0);
+      }
+      console.log(`战略 AI 压测：一轮最长 ${worst.toFixed(1)} ms`);
+      expect(worst).toBeLessThan(STRATEGIC_BUDGET_MS);
+    } finally {
+      await game.shutdown();
+      await db.close();
+    }
+  }, 120_000);
+
   it('numeric battles 50 concurrent under budget', async () => {
     const { openDb } = await import('../src/db/db');
     const { GameServer } = await import('../src/game');
