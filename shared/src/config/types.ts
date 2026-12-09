@@ -11,7 +11,7 @@ import type { PlanetKind } from '../world/starMap';
 import type { StructureFunction, StructurePlacement, StructureSize } from '../structure/types';
 import type { FiefKind } from '../territory/types';
 import type { FoundingRoleTier, NationPost } from '../nation/types';
-import type { NotifyChannel, NotifyEventType, NotifyLevel } from '../notify/types';
+import type { NotifyEventType, NotifyLevel } from '../notify/types';
 import type { EconCategoryGroup, EconomyEventKind } from '../npcEconomy/types';
 
 export type DamageType = 'kin' | 'therm' | 'exp' | 'cor';
@@ -1418,32 +1418,18 @@ export interface CommanderFateConfig {
 /** 一种通知事件的规则（12.1） */
 export interface NotifyEventDef {
   level: NotifyLevel;
-  /** 默认渠道（站内总有） */
-  channels: NotifyChannel[];
-  /** 界面名（设置页矩阵的行名） */
+  /** 界面名（通知中心类型筛选用） */
   name: string;
   /** 合并键模板（12.3：事件类型 + 星球或舰队编号），例如 `planet:{planetId}`；缺省 = 不合并 */
   mergeKey?: string;
 }
 
-/** 通知（`config/notify/`，任务 2；《宇宙结构与社交设计》第 12 章，《操作与界面设计》第 7 章；工程决定 14） */
+/** 通知（`config/notify/`，任务 2；《宇宙结构与社交设计》第 12 章，《操作与界面设计》第 7 章；工程决定 14；只有站内通知） */
 export interface NotifyConfig {
   /** 事件类型表（键 = NOTIFY_EVENT_TYPES，构建时校验齐全） */
   events: Record<NotifyEventType, NotifyEventDef>;
   /** 合并窗口（s，600） */
   mergeWindowS: number;
-  /** 在线且这么久内有操作只发站内（s，600） */
-  activeWindowS: number;
-  /** 外推重试间隔（s：60、300、900），用完标记“推送失败” */
-  retryDelaysS: number[];
-  /** 每人每个外部渠道每小时最多几条（20），超出合并成 1 条摘要 */
-  ratePerHour: number;
-  /** 浏览器推送正文上限（字，120） */
-  pushBodyMax: number;
-  /** 三套预设：all 全部、urgentOnly 只要紧急、inAppOnly 关闭外推（按级别给外推渠道） */
-  presets: Record<'all' | 'urgentOnly' | 'inAppOnly', Record<NotifyLevel, NotifyChannel[]>>;
-  /** 新玩家默认：预设、免打扰（当天分钟数，start = end 为关闭）、外推最低级别 */
-  defaults: { preset: 'all' | 'urgentOnly' | 'inAppOnly'; dnd: { start: number; end: number; urgentBypass: boolean }; minLevel: NotifyLevel };
   /** 站内通知保留天数 */
   keepDays: number;
 }

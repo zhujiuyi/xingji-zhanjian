@@ -112,14 +112,11 @@ describe('M6a 验收', () => {
   });
 
   it('m6 acceptance: offline notify routing', async () => {
-    // 守方领袖不在线：易主进站内通知；离线摘要里有这颗星球的领土变化
+    // 守方领袖不在线：易主进站内通知（只有站内渠道）；离线摘要里有这颗星球的领土变化
     const notes = await db.query<{ type: string; title: string }>(`select type, title from notification where character_id = $1 order by id`, [B.corp.leader]);
     expect(notes.map((n) => n.type)).toEqual(expect.arrayContaining(['warDeclared', 'controlChanged']));
     const sum = ok(await notifyOf(game).offlineSummary(B.corp.leader, { since: clock - 7 * 86_400_000 }));
     expect(sum.territory.map((t) => t.planetId)).toContain(target.id);
     expect(sum.unreadNotifications).toBeGreaterThan(0);
-    // 外推渠道没配置（测试环境没有 SMTP_URL / VAPID）：不进发件箱
-    const [ob] = await db.query<{ n: number }>(`select count(*)::int as n from notify_outbox where character_id = $1`, [B.corp.leader]);
-    expect(Number(ob.n)).toBe(0);
   });
 });

@@ -1,38 +1,9 @@
-# 通知的合并、限速、重试、预设与默认设置（M6 任务 2；NotifyConfig 除 events 以外的字段，事件表在 events.yaml）。
-# 规格：《宇宙结构与社交设计》12.3～12.5；《操作与界面设计》第 7 章；M6 计划工程决定 14。所有数值为规格的暂定值。
+# 通知的合并与保留（M6 任务 2；NotifyConfig 除 events 以外的字段，事件表在 events.yaml）。
+# 规格：《宇宙结构与社交设计》12.3；《操作与界面设计》第 7 章；M6 计划工程决定 14。所有数值为规格的暂定值。
+# 2026-12-09 用户拍板去掉邮件和浏览器推送：外推的重试、限速、预设、免打扰等配置一并删除，只剩站内通知。
 
 # 同一合并键 10 分钟内只发 1 条，后续计数累加
 mergeWindowS: 600
-# 在线且 10 分钟内有操作只发站内（离线或 10 分钟无操作才外推）
-activeWindowS: 600
-# 外推失败重试 3 次，间隔 1、5、15 分钟；仍失败在站内标记“推送失败”
-retryDelaysS: [60, 300, 900]
-# 每人每个外部渠道（邮件、浏览器推送）每小时最多 20 条，超出合并成 1 条摘要
-ratePerHour: 20
-# 浏览器推送正文上限 120 字（12.4）
-pushBodyMax: 120
-
-# 三套预设（12.5）：每个级别允许的渠道。实际渠道 = 事件默认渠道（events.yaml）∩ 预设里该级别的渠道（站内始终保留）。
-# all 全部（= 事件默认表）、urgentOnly 只要紧急（重要、普通只发站内）、inAppOnly 关闭外推
-presets:
-  all:
-    urgent: [inApp, email, push]
-    important: [inApp, email, push]
-    normal: [inApp, email, push]
-  urgentOnly:
-    urgent: [inApp, email, push]
-    important: [inApp]
-    normal: [inApp]
-  inAppOnly:
-    urgent: [inApp]
-    important: [inApp]
-    normal: [inApp]
-
-# 新玩家默认：预设“全部”；免打扰关闭（start = end，当天分钟数 0～1439），开启后紧急级默认穿透（12.3 第 5 步）；外推最低级别 普通
-defaults:
-  preset: all
-  dnd: { start: 0, end: 0, urgentBypass: true }
-  minLevel: normal
 
 # 站内通知保留 30 天（规格没写，暂定）
 keepDays: 30

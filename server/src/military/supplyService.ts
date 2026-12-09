@@ -238,7 +238,7 @@ export class SupplyService {
     return !squads.some((s) => s.count > 0);
   }
 
-  /** 通知：角色舰队发给所有者；玩家势力舰队发给领袖和军务（notifyEvent，由通知服务落库、合并、外推） */
+  /** 通知：角色舰队发给所有者；玩家势力舰队发给领袖和军务（notifyEvent，由通知服务落库、合并） */
   async notifyOwner(q: Queryable, fx: Effects, f: Pick<SupplyFleetRow, 'owner_type' | 'owner_id' | 'id' | 'system_id'>, type: NotifyEventType, title: string, text: string): Promise<void> {
     const ids = await this.recipientsOf(q, f.owner_type, f.owner_id);
     for (const id of ids) fx.note(id, type === 'fleetLost' ? 'important' : 'normal', text);

@@ -139,26 +139,21 @@ describe('M6 建国、攻占、补给与通知配置（任务 2）', () => {
     expect(f).toMatchObject({ restS: 86_400, autoReleaseDays: 30, persuade: { intervalS: 86_400, base: 0.5, perLevel: 0.04 } });
   });
 
-  it('notify events cover all types with level and channels', () => {
+  it('notify events cover all types with level and name', () => {
     const n = pack.notify;
     expect(Object.keys(n.events).sort()).toEqual([...NOTIFY_EVENT_TYPES].sort());
     for (const type of NOTIFY_EVENT_TYPES) {
       const e = n.events[type];
       expect(NOTIFY_LEVELS, type).toContain(e.level);
-      expect(e.channels, type).toContain('inApp');
       expect(e.name, type).toBeTruthy();
       if (e.mergeKey) expect(NOTIFY_MERGE_FIELDS.some((f) => e.mergeKey!.endsWith(`{${f}}`)), type).toBe(true);
     }
-    // 12.1 默认推送
-    expect(n.events.planetAttacked).toMatchObject({ level: 'urgent', channels: ['inApp', 'email', 'push'], mergeKey: 'planet:{planetId}' });
-    expect(n.events.listeningAlert).toMatchObject({ level: 'urgent', channels: ['inApp', 'push'] });
-    expect(n.events.fuelLow).toMatchObject({ level: 'important', channels: ['inApp', 'email'] });
-    expect(n.events.delegationUsed).toMatchObject({ level: 'important', channels: ['inApp'] });
-    expect(n.events.skillTrained).toMatchObject({ level: 'normal', channels: ['inApp'] });
-    // 12.3：合并 10 分钟、重试 1 / 5 / 15 分钟、每渠道每小时 20 条；推送正文 120 字
-    expect(n).toMatchObject({ mergeWindowS: 600, activeWindowS: 600, retryDelaysS: [60, 300, 900], ratePerHour: 20, pushBodyMax: 120 });
-    expect(n.presets.inAppOnly).toEqual({ urgent: ['inApp'], important: ['inApp'], normal: ['inApp'] });
-    expect(n.defaults).toEqual({ preset: 'all', dnd: { start: 0, end: 0, urgentBypass: true }, minLevel: 'normal' });
+    // 12.1 级别（只有站内通知，没有渠道）
+    expect(n.events.planetAttacked).toEqual({ level: 'urgent', name: '我方星球遭到攻击', mergeKey: 'planet:{planetId}' });
+    expect(n.events.fuelLow).toMatchObject({ level: 'important' });
+    expect(n.events.skillTrained).toMatchObject({ level: 'normal' });
+    // 12.3：合并 10 分钟；站内通知保留 30 天
+    expect(n).toEqual({ events: n.events, mergeWindowS: 600, keepDays: 30 });
   });
 
   it('builder returns the loaded config unchanged', () => {

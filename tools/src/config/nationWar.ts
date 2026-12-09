@@ -11,7 +11,7 @@
  * 《舰船装配与战斗设计》2.6、5.13、8.5、9.1～9.5；《舰队指挥与战略层设计》8.1；《成长、探索与 PvE 设计》4.1、5.5、5.8；
  * M6 计划工程决定 4～12、14、17、18、20、21。
  *
- * 构建校验：每个通知事件有级别、默认渠道（含站内）和界面名，键与 NOTIFY_EVENT_TYPES 一一对应；防御表 0～10 级齐全；
+ * 构建校验：每个通知事件有级别和界面名（只有站内通知，没有渠道），键与 NOTIFY_EVENT_TYPES 一一对应；防御表 0～10 级齐全；
  * 占领装置可获得（有配方、配方蓝图和 NPC 挂单）；标准弹药箱、燃料棒存在且 NPC 有售；补给舰型存在；
  * 原住守卫的战斗点等级存在；势力核心 / 超级船坞已开放；各项数值区间与先后关系。
  */
@@ -38,7 +38,7 @@ import type {
 } from '@xj/shared/config/types';
 import { RANK_COUNT } from '@xj/shared/faction/types';
 import { NATION_POSTS } from '@xj/shared/nation/types';
-import { NOTIFY_CHANNELS, NOTIFY_EVENT_TYPES, NOTIFY_LEVELS } from '@xj/shared/notify/types';
+import { NOTIFY_EVENT_TYPES, NOTIFY_LEVELS } from '@xj/shared/notify/types';
 import { ConfigError } from '../configBuilder';
 import { MAX_PRICE_DEVIATION, PROCESS_PREMIUM } from '../recipes';
 
@@ -98,8 +98,6 @@ const SHIP_CLASSES: Record<ShipClassKey, true> = {
 
 const BLUEPRINT_SUFFIX = '_bpo';
 const BLUEPRINT_VOLUME = 0.01;
-/** 当天分钟数上限（免打扰时段） */
-const MINUTES_PER_DAY = 1_440;
 
 // ———————————————— 校验小工具 ————————————————
 
@@ -675,22 +673,13 @@ function checkCommanderFate(k: CommanderFateConfig): void {
 
 const MERGE_KEY_RE = /^[a-z]+:\{([A-Za-z]+)\}$/;
 
-function checkChannels(c: Checker, key: string, v: unknown): void {
-  if (!Array.isArray(v) || !v.length) c.fail(key, '渠道不能为空');
-  if (new Set(v).size !== v.length) c.fail(key, '渠道重复');
-  for (const ch of v) if (!(NOTIFY_CHANNELS as readonly unknown[]).includes(ch)) c.fail(key, `未知的渠道 ${String(ch)}`);
-  if (!v.includes('inApp')) c.fail(key, '必须包含站内（inApp）');
-}
-
 function checkNotify(events: NotifyConfig['events'], k: Omit<NotifyConfig, 'events'>): NotifyConfig {
-  // 事件表：键与 NOTIFY_EVENT_TYPES 一一对应；每个事件有级别、默认渠道（含站内）、界面名；紧急级至少一个外推渠道
+  // 事件表：键与 NOTIFY_EVENT_TYPES 一一对应；每个事件有级别、界面名，可选合并键模板（只有站内通知，没有渠道）
   const e: Checker = new Checker(NATION_WAR_FILES.notifyEvents);
   e.exactKeys('', events, NOTIFY_EVENT_TYPES);
   for (const type of NOTIFY_EVENT_TYPES) {
-    const d = e.keys(type, events[type], ['level', 'channels', 'name'], ['mergeKey']) as unknown as NotifyEventDef;
+    const d = e.keys(type, events[type], ['level', 'name'], ['mergeKey']) as unknown as NotifyEventDef;
     if (!NOTIFY_LEVELS.includes(d.level)) e.fail(`${type}.level`, `级别只能是 ${NOTIFY_LEVELS.join(' / ')}`);
-    checkChannels(e, `${type}.channels`, d.channels);
-    if (d.level === 'urgent' && d.channels.length < 2) e.fail(`${type}.channels`, '紧急事件至少要有一个外推渠道（邮件或浏览器推送）');
     if (!isStr(d.name)) e.fail(`${type}.name`, '缺少界面名');
     if (d.mergeKey !== undefined) {
       const m = typeof d.mergeKey === 'string' ? MERGE_KEY_RE.exec(d.mergeKey) : null;
@@ -700,34 +689,8 @@ function checkNotify(events: NotifyConfig['events'], k: Omit<NotifyConfig, 'even
   }
 
   const c = new Checker(NATION_WAR_FILES.notifyConstants);
-  c.keys('', k, ['mergeWindowS', 'activeWindowS', 'retryDelaysS', 'ratePerHour', 'pushBodyMax', 'presets', 'defaults', 'keepDays']);
+  c.keys('', k, ['mergeWindowS', 'keepDays']);
   c.pos('mergeWindowS', k.mergeWindowS);
-  c.pos('activeWindowS', k.activeWindowS);
-  if (!Array.isArray(k.retryDelaysS) || !k.retryDelaysS.length) c.fail('retryDelaysS', '不能为空');
-  k.retryDelaysS.forEach((s, i) => {
-    c.pos(`retryDelaysS[${i}]`, s);
-    if (i > 0 && s <= k.retryDelaysS[i - 1]) c.fail('retryDelaysS', '重试间隔必须递增');
-  });
-  c.pos('ratePerHour', k.ratePerHour, { int: true });
-  c.pos('pushBodyMax', k.pushBodyMax, { int: true });
-  c.exactKeys('presets', k.presets, ['all', 'urgentOnly', 'inAppOnly']);
-  for (const p of ['all', 'urgentOnly', 'inAppOnly'] as const) {
-    c.exactKeys(`presets.${p}`, k.presets[p], NOTIFY_LEVELS);
-    for (const lv of NOTIFY_LEVELS) checkChannels(c, `presets.${p}.${lv}`, k.presets[p][lv]);
-  }
-  for (const lv of NOTIFY_LEVELS) if (k.presets.inAppOnly[lv].length !== 1) c.fail(`presets.inAppOnly.${lv}`, '关闭外推只能有站内');
-  // “全部”预设不能比事件默认表更窄（否则默认就用不全）
-  for (const type of NOTIFY_EVENT_TYPES) {
-    const d = events[type];
-    for (const ch of d.channels) if (!k.presets.all[d.level].includes(ch)) c.fail(`presets.all.${d.level}`, `缺少 ${type} 的默认渠道 ${ch}`);
-  }
-  c.keys('defaults', k.defaults, ['preset', 'dnd', 'minLevel']);
-  if (!['all', 'urgentOnly', 'inAppOnly'].includes(k.defaults.preset)) c.fail('defaults.preset', '只能是 all / urgentOnly / inAppOnly');
-  c.keys('defaults.dnd', k.defaults.dnd, ['start', 'end', 'urgentBypass']);
-  c.num('defaults.dnd.start', k.defaults.dnd.start, 0, MINUTES_PER_DAY - 1, { int: true });
-  c.num('defaults.dnd.end', k.defaults.dnd.end, 0, MINUTES_PER_DAY - 1, { int: true });
-  if (typeof k.defaults.dnd.urgentBypass !== 'boolean') c.fail('defaults.dnd.urgentBypass', '必须是 true / false');
-  if (!NOTIFY_LEVELS.includes(k.defaults.minLevel)) c.fail('defaults.minLevel', `只能是 ${NOTIFY_LEVELS.join(' / ')}`);
   c.pos('keepDays', k.keepDays, { int: true });
   return { events, ...k };
 }

@@ -3,7 +3,7 @@ import { MsgType } from '@xj/shared/protocol/messages';
 import { FACTIONS } from '@xj/shared/config/types';
 import { isNpcFactionKey, isPlayerFactionKey, NATION_POSTS, parsePolityKey, playerFactionIdOf, playerFactionKey } from '@xj/shared/nation/types';
 import { corpIdOfParty, corpPartyKey, DIPLOMACY_STATES, partyPair } from '@xj/shared/war/types';
-import { NOTIFY_CHANNELS, NOTIFY_EVENT_TYPES } from '@xj/shared/notify/types';
+import { NOTIFY_EVENT_TYPES } from '@xj/shared/notify/types';
 import { decodeFleetOwner, encodeFleetOwner, NPC_FLEET_OWNER_BASE } from '@xj/shared/military/types';
 import type { Db } from '../src/db/db';
 import type { GameServer } from '../src/game';
@@ -36,8 +36,6 @@ const M6_TABLES = [
   'strength_snapshot',
   'notification',
   'notification_setting',
-  'push_subscription',
-  'notify_outbox',
 ];
 
 describe('M6 骨架', () => {
@@ -53,7 +51,8 @@ describe('M6 骨架', () => {
       [510, 519, ['DiplomacyQuery', 'DiplomacyAction', 'WarQuery', 'AmnestyRespond', 'CorpWarAction']],
       [520, 529, ['SiegeQuery', 'CaptureDeviceDeploy', 'SupplySettings', 'CaptiveAction', 'ShipyardRecruit', 'ConscriptionQuery', 'PlanetShieldToggle']],
       [530, 539, ['TaskBoardQuery', 'TaskBoardJoin', 'PriceIndexQuery', 'ProcurementQuery']],
-      [540, 549, ['NotificationQuery', 'NotificationMark', 'NotificationSettings', 'PushSubscribe', 'PushUnsubscribe', 'NotificationTest', 'OfflineSummaryQuery']],
+      // 542～545 已停用（2026-12-09 去掉邮件和浏览器推送）
+      [540, 549, ['NotificationQuery', 'NotificationMark', 'OfflineSummaryQuery']],
     ];
     for (const [lo, hi, keys] of groups) {
       expect(inRange(lo, hi, keys)).toBe(true);
@@ -81,7 +80,6 @@ describe('M6 骨架', () => {
     expect(NATION_POSTS).toHaveLength(5);
     expect(DIPLOMACY_STATES).toEqual(['neutral', 'preparing', 'war', 'truce', 'alliance', 'vassal']);
     expect(new Set(NOTIFY_EVENT_TYPES).size).toBe(NOTIFY_EVENT_TYPES.length);
-    expect([...NOTIFY_CHANNELS]).toEqual(['inApp', 'email', 'push']);
 
     // 舰队所有者编码：角色为正、势力为负且互不相同，解码还原
     const owners = [

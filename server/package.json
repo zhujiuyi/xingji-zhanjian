@@ -12,16 +12,12 @@
     "@electric-sql/pglite": "^0.6.1",
     "@xj/shared": "*",
     "hash-wasm": "^4.13.0",
-    "nodemailer": "^10.6.5",
     "pg": "^8.23.1",
-    "web-push": "^4.0.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {
     "@electric-sql/pglite-socket": "^0.3.2",
-    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
-    "@types/web-push": "^3.6.4",
     "@types/ws": "^8.5.0"
   }
 }

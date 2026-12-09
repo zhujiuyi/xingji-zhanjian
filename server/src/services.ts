@@ -179,7 +179,7 @@ export type NotifyRecipient =
  * - garrisonChanged：NPC 势力星球驻军值变化（战后写回、补员、调动）。
  * - commanderFate：指挥官阵亡、被俘、逃脱、释放、劝降成功。
  * - conscriptionIssued：发出一批征召令（提前 24 h）。
- * - notifyEvent：请通知服务发一条通知（各模块发这个事件即可，不直接依赖通知模块；任务 10 监听并落库、合并、外推）。
+ * - notifyEvent：请通知服务发一条通知（各模块发这个事件即可，不直接依赖通知模块；任务 10 监听并落库、合并、推给在线玩家）。
  * - economyHourly：NPC 经济一小时结算完成（hourAt = 结算的整点时刻；物价指数、采购合同、战略 AI 据此刷新）。
  */
 export interface M6Events {
@@ -198,8 +198,6 @@ export interface M6Events {
     recipients: NotifyRecipient[];
     title: string;
     text: string;
-    /** 外推（邮件、浏览器推送）用的正文：只写星系、星球、大致兵力和时间（12.4）；缺省用 text */
-    externalText?: string;
     goto?: NotifyGoto;
     /** 合并键（事件类型 + 星球或舰队编号）；缺省按配置模板和 data 生成 */
     mergeKey?: string;

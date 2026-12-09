@@ -26,8 +26,8 @@ describe.skipIf(!url)('M6 PostgreSQL 并发（任务 24）', () => {
   });
 
   it('cross region trades do not deadlock', async () => {
-    const a = await makePlayer(game, `并发甲${Date.now()}`);
-    const b = await makePlayer(game, `并发乙${Date.now()}`);
+    const a = await makePlayer(game, `并发甲${Date.now() % 1e8}`);
+    const b = await makePlayer(game, `并发乙${Date.now() % 1e8}`);
     await db.tx((q) => addBalance(q, 'character', a.characterId, 1_000_000, 'F10'));
     await db.tx((q) => addBalance(q, 'character', b.characterId, 1_000_000, 'F10'));
     // 两笔方向相反的转账同时进行 50 轮：统一加锁顺序（钱包键升序）下不会死锁；偶发的序列化失败整笔重试
@@ -45,7 +45,7 @@ describe.skipIf(!url)('M6 PostgreSQL 并发（任务 24）', () => {
   }, 60_000);
 
   it('late commit is audited next round', async () => {
-    const c = await makePlayer(game, `晚提交${Date.now()}`);
+    const c = await makePlayer(game, `晚提交${Date.now() % 1e8}`);
     // 一笔事务先写流水但迟迟不提交；这期间跑的审计只核对水位之前的流水
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));

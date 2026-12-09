@@ -93,7 +93,7 @@ const USAGE = [
   '  capture-finish <星球编号> [攻方势力键] 立即完成星球攻占（没有进度时按攻方新建一条）',
   '  shield-down <星球编号>              行星护盾立即降到 0',
   '  supply-set <舰队编号> <补给%>        直接设舰队补给值（0～100）',
-  '  notify-test <角色名>                给角色发一条测试通知（站内 + 已配置的外推渠道）',
+  '  notify-test <角色名>                给角色发一条站内测试通知',
   '  clock-advance <小时>                按“现在 + 小时”的时钟启动一次，把到期的定时任务全部跑一遍（建筑读条、攻占、补给、战争、维护……）',
 ];
 
@@ -148,7 +148,7 @@ export const gm: M6GmModule = {
         }
         case 'notify-test': {
           const r = await notifyOf(game).test(await ctx.charIdOf(args[0]));
-          out(isFail(r) ? `发送失败：${r.code}` : `测试通知已发出：${JSON.stringify(r)}`);
+          out(`站内测试通知已发出（通知编号 ${r.id}）`);
           break;
         }
         case 'clock-advance': {

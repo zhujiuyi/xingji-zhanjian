@@ -1,6 +1,7 @@
 /**
- * M6 通知中心与离线通知的共享类型（《宇宙结构与社交设计》第 12 章；《操作与界面设计》第 7 章；《数据与协议规格》1.6 notification、
- * push_subscription；M6 计划工程决定 14、拍板 4）。消息负载两端共用，字段只追加不改名。时间一律 UTC 毫秒。
+ * M6 通知中心与离线通知的共享类型（《宇宙结构与社交设计》第 12 章；《操作与界面设计》第 7 章；《数据与协议规格》1.6 notification；
+ * M6 计划工程决定 14）。2026-12-09 用户拍板：去掉邮件和浏览器推送，只保留站内通知中心、站内横幅和离线摘要。
+ * 消息负载两端共用，字段只追加不改名。时间一律 UTC 毫秒。
  */
 
 /** 级别（7.1）：紧急、重要、普通（与 Notify 横幅 NotifyPayload.level 相同） */
@@ -8,13 +9,8 @@ export type NotifyLevel = 'urgent' | 'important' | 'normal';
 export const NOTIFY_LEVELS: readonly NotifyLevel[] = ['urgent', 'important', 'normal'];
 export const NOTIFY_LEVEL_NAME: Record<NotifyLevel, string> = { urgent: '紧急', important: '重要', normal: '普通' };
 
-/** 渠道（12.2）：站内通知中心、邮件、浏览器推送（渠道按适配器组织，以后新增只加适配器） */
-export const NOTIFY_CHANNELS = ['inApp', 'email', 'push'] as const;
-export type NotifyChannel = (typeof NOTIFY_CHANNELS)[number];
-export const NOTIFY_CHANNEL_NAME: Record<NotifyChannel, string> = { inApp: '站内', email: '邮件', push: '浏览器推送' };
-
 /**
- * 通知事件类型（12.1 的表 + M6 战争事件）。级别、默认渠道、合并键规则在配置 notify.events（任务 2），构建时校验每个类型都有。
+ * 通知事件类型（12.1 的表 + M6 战争事件）。级别、合并键规则在配置 notify.events（任务 2），构建时校验每个类型都有。
  * 后续任务新增事件类型时只在这里追加，并同步配置。
  */
 export const NOTIFY_EVENT_TYPES = [
@@ -54,7 +50,7 @@ export const NOTIFY_EVENT_TYPES = [
 export type NotifyEventType = (typeof NOTIFY_EVENT_TYPES)[number];
 
 /**
- * 跳转目标（通知“前往”、邮件和推送链接 `PUBLIC_BASE_URL/?goto=<goto>`）：
+ * 跳转目标（通知“前往”；地址栏 `?goto=<goto>` 也认）：
  * `system:<星系编号>`（打开战略地图定位）、`planet:<星球编号>`、`report:<战报编号>`、`window:<窗口键>[:<页签>]`。
  */
 export type NotifyGoto = `system:${number}` | `planet:${number}` | `report:${number}` | `window:${string}`;
@@ -64,7 +60,7 @@ export interface NotificationView {
   id: number;
   type: NotifyEventType;
   level: NotifyLevel;
-  /** 标题与正文（12.4 格式；站内可写编成，外推按情报规则另行生成） */
+  /** 标题与正文 */
   title: string;
   text: string;
   goto: NotifyGoto | null;
@@ -73,9 +69,6 @@ export interface NotificationView {
   createdAt: number;
   updatedAt: number;
   readAt: number | null;
-  /** 已外推的渠道；外推重试 3 次仍失败的渠道 */
-  pushed: NotifyChannel[];
-  pushFailed: NotifyChannel[];
 }
 
 /** NotificationQuery（540）：倒序分页、按级别和类型筛选 */
@@ -97,61 +90,6 @@ export interface NotificationQueryResult {
 export interface NotificationMarkRequest {
   ids?: number[];
   all?: boolean;
-}
-
-/** 预设（12.5）：全部、只要紧急、关闭外推 */
-export type NotifyPreset = 'all' | 'urgentOnly' | 'inAppOnly' | 'custom';
-/** 玩家的通知设置（notification_setting） */
-export interface NotificationSettings {
-  /** 事件类型 × 渠道矩阵（站内始终开启；没写的类型按配置默认） */
-  matrix: Partial<Record<NotifyEventType, NotifyChannel[]>>;
-  preset: NotifyPreset;
-  /** 免打扰时段（当天分钟数 0～1439，按 tzOffsetMin 换算本地时间；start = end 表示关闭） */
-  dnd: { start: number; end: number; tzOffsetMin: number; urgentBypass: boolean };
-  /** 外推的最低级别 */
-  minLevel: NotifyLevel;
-  /** 在线时也外推（默认只在离线或 10 分钟无操作时外推） */
-  alwaysExternal: boolean;
-}
-/** 渠道可用性（未配置环境变量的渠道自动停用，设置页显示“服务器未配置”） */
-export interface NotifyChannelStatus {
-  email: 'ok' | 'unconfigured' | 'noAddress';
-  push: 'ok' | 'unconfigured';
-  /** 浏览器推送的 VAPID 公钥（订阅用；未配置为 null） */
-  vapidPublicKey: string | null;
-}
-/** NotificationSettings（542，沿用规格名）：不带 settings = 读取；带 = 保存 */
-export interface NotificationSettingsRequest {
-  settings?: NotificationSettings;
-}
-export interface NotificationSettingsResult {
-  settings: NotificationSettings;
-  channels: NotifyChannelStatus;
-  devices: PushDeviceView[];
-}
-
-/** 已登记推送的浏览器（推送设备管理） */
-export interface PushDeviceView {
-  id: number;
-  label: string;
-  createdAt: number;
-  lastOkAt: number | null;
-}
-/** PushSubscribe（543）：登记浏览器推送订阅（Service Worker 的 PushSubscription） */
-export interface PushSubscribeRequest {
-  endpoint: string;
-  keys: { p256dh: string; auth: string };
-  label?: string;
-}
-/** PushUnsubscribe（544）：删除一台设备 */
-export interface PushUnsubscribeRequest {
-  id?: number;
-  endpoint?: string;
-}
-/** NotificationTest（545）：向邮箱和每台已登记推送的浏览器发一条测试消息 */
-export interface NotificationTestResult {
-  email: 'queued' | 'unconfigured' | 'noAddress' | 'disabled';
-  push: number;
 }
 
 /** OfflineSummaryQuery（546）：上线后的“离线期间摘要” */

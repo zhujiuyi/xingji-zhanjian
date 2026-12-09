@@ -238,11 +238,7 @@ export enum MsgType {
   // 通知（M6，540～549；负载见 notify/types）
   NotificationQuery = 540,
   NotificationMark = 541,
-  /** 沿用规格名（《数据与协议规格》2.3） */
-  NotificationSettings = 542,
-  PushSubscribe = 543,
-  PushUnsubscribe = 544,
-  NotificationTest = 545,
+  // 542～545 已停用（原 NotificationSettings、PushSubscribe、PushUnsubscribe、NotificationTest；2026-12-09 去掉邮件和浏览器推送），不要复用
   OfflineSummaryQuery = 546,
   // 开发
   DevCommand = 190,

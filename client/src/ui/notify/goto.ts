@@ -3,7 +3,7 @@ import { mapRuntime } from '../../map/mapScene';
 import { openWindowIntent, useUi, type FactionTab, type WindowKey } from '../../state/store';
 
 /**
- * 通知“前往”与链接 `?goto=` 的跳转（M6 任务 15，工程决定 14）：
+ * 通知“前往”与地址栏 `?goto=` 的跳转（M6 任务 15，工程决定 14）：
  * `system:<星系>`、`planet:<星球>` 打开战略地图并定位；`report:<战报>` 打开战报窗口；`window:<窗口键>[:<页签>]` 打开窗口（势力窗口带页签）。
  * 不认识的目标忽略。
  */
@@ -29,7 +29,7 @@ export function runGoto(goto: string | null | undefined): void {
   }
 }
 
-/** 启动时解析地址栏的 `?goto=`（邮件、推送链接），跳转后从地址栏去掉 */
+/** 启动时解析地址栏的 `?goto=`（手动分享的游戏链接），跳转后从地址栏去掉 */
 export function consumeUrlGoto(): void {
   const url = new URL(window.location.href);
   const g = url.searchParams.get('goto');
