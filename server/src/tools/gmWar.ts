@@ -79,10 +79,10 @@ export async function gmShieldDown(game: GameServer, planetId: number): Promise<
   return true;
 }
 
-/** supply-set <舰队编号> <补给%>：直接设舰队补给值（0～100） */
+/** supply-set <舰队编号> <补给%>：直接设舰队补给值（按百分比给 0～100，库里存 0～1） */
 export async function gmSupplySet(game: GameServer, fleetId: number, supply: number): Promise<void> {
   if (!Number.isFinite(supply) || supply < 0 || supply > 100) throw new Error('补给值要在 0～100 之间');
-  await game.db.tx((q) => updateSupplyState(q, fleetId, { supply }, game.now()));
+  await game.db.tx((q) => updateSupplyState(q, fleetId, { supply: supply / 100 }, game.now()));
   void game.events.emit('fleetChanged', { ownerId: 0, fleetId });
 }
 

@@ -74,6 +74,6 @@ describe('M6 GM 命令与测试辅助', () => {
       return id;
     });
     await gmSupplySet(game, fleetId, 30);
-    expect((await supplyFleetById(db, fleetId))?.supply).toBe(30);
+    expect((await supplyFleetById(db, fleetId))?.supply).toBeCloseTo(0.3, 9);
   });
 });

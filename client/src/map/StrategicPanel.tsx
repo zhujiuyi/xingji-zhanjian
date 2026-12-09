@@ -54,7 +54,7 @@ export function StrategicFleetList() {
           key={f.fleetId}
           className={`map-fleet${selected.includes(f.fleetId) ? ' sel' : ''}`}
           style={supply.get(f.fleetId) ? { borderLeft: `3px solid ${SUPPLY_COLOR[supply.get(f.fleetId)!.band] ?? '#9AA4B2'}` } : undefined}
-          title={supply.get(f.fleetId) ? `补给 ${Math.round(supply.get(f.fleetId)!.supply)}%${supply.get(f.fleetId)!.expedition ? '（远征）' : ''}` : undefined}
+          title={supply.get(f.fleetId) ? `补给 ${Math.round(supply.get(f.fleetId)!.supply * 100)}%${supply.get(f.fleetId)!.expedition ? '（远征）' : ''}` : undefined}
           onClick={(e) => selectFleet(f.fleetId, e.shiftKey || e.ctrlKey)}
           onDoubleClick={() => useMapUi.getState().set({ selected: f.systemId })}
         >
@@ -62,7 +62,7 @@ export function StrategicFleetList() {
           <span className="map-grow">
             #{f.fleetId} · {f.ships} 艘 · {STATUS[f.status]}
             {f.relation === 'friendly' && '（托管）'}
-            {supply.get(f.fleetId) && ` · 补给 ${Math.round(supply.get(f.fleetId)!.supply)}%`}
+            {supply.get(f.fleetId) && ` · 补给 ${Math.round(supply.get(f.fleetId)!.supply * 100)}%`}
             {supply.get(f.fleetId)?.morale && supply.get(f.fleetId)!.morale !== 'normal' && (supply.get(f.fleetId)!.morale === 'low' ? ' · 士气低落' : ' · 士气崩溃')}
           </span>
           <span className="map-dim">
