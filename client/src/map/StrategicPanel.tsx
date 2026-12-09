@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import type { FleetSupplyView, StrategicOrderKind } from '@xj/shared/military/types';
+import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
+import { NPC_FACTION_CODE, NPC_FLEET_OWNER_BASE, type FleetSupplyView, type StrategicOrderKind } from '@xj/shared/military/types';
+import type { WarView } from '@xj/shared/war/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../game/actions';
 import { loadStarMap } from '@xj/shared/world/starMap';
@@ -28,6 +30,40 @@ const fmtEta = (t: number) => {
 };
 
 /** 战略地图左侧的舰队列表（己方 / 友方可选中，Shift 或 Ctrl 加选；敌方和中立只看）与正在交战的星系。 */
+/** NPC 势力军队的舰队所有者（编码 −(10 亿 + 势力代码)，M6 任务 23） */
+export function npcFactionOfOwner(ownerId: number): FactionKey | null {
+  if (ownerId > -NPC_FLEET_OWNER_BASE) return null;
+  return (Object.keys(NPC_FACTION_CODE) as FactionKey[]).find((k) => NPC_FACTION_CODE[k] === -ownerId - NPC_FLEET_OWNER_BASE) ?? null;
+}
+
+/** 讨伐预警（M6 任务 23）：我方交战中的讨伐舰队集结地点和预计到达时间；点一下定位集结星系 */
+export function StrategicWarnings() {
+  const ver = useUi((s) => s.m6Version.war);
+  const [wars, setWars] = useState<WarView[]>([]);
+  useEffect(() => void act.conn.request(MsgType.WarQuery, {}).then((r) => r.ok && setWars((r.payload as { wars: WarView[] }).wars)), [ver]);
+  const now = Date.now();
+  const list = wars.flatMap((w) => w.punitiveWarnings.filter((p) => p.etaAt > now).map((p) => ({ ...p, w })));
+  const full = wars.filter((w) => w.fullWar);
+  if (!list.length && !full.length) return null;
+  return (
+    <section className="map-sec">
+      <h3>战争预警</h3>
+      {full.map((w) => (
+        <div key={`f${w.id}`} className="map-dim" style={{ color: '#E5484D' }}>
+          {w.aName} 与 {w.bName}：全面战争
+        </div>
+      ))}
+      {list.map((p, i) => (
+        <div key={i} className="map-fleet other" onClick={() => useMapUi.getState().set({ selected: p.musterSystemId })}>
+          <span className="dot" style={{ background: '#E5484D' }} />
+          <span className="map-grow">讨伐舰队集结于 {sysName(p.musterSystemId)}</span>
+          <span className="map-dim">约 {Math.max(0, Math.round((p.etaAt - now) / 3_600_000))} 小时后到达</span>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 /** 补给档的颜色（舰队边框，M6 任务 14） */
 export const SUPPLY_COLOR: Record<string, string> = { full: '#30A46C', low: '#F5A524', critical: '#E5484D' };
 
@@ -75,7 +111,7 @@ export function StrategicFleetList() {
         <div key={f.fleetId} className="map-fleet other" onClick={() => useMapUi.getState().set({ selected: f.systemId })}>
           <span className="dot" style={{ background: RELATION_COLOR[f.relation], opacity: f.lastSeenAt ? 0.5 : 1 }} />
           <span className="map-grow">
-            {REL[f.relation]} · 约 {f.ships} 艘 · 兵力点 {f.strength}
+            {npcFactionOfOwner(f.ownerId) ? `${FACTION_NAME[npcFactionOfOwner(f.ownerId)!]}军队` : f.ownerId < 0 ? `玩家势力 #${-f.ownerId}` : REL[f.relation]} · 约 {f.ships} 艘 · 兵力点 {f.strength}
           </span>
           <span className="map-dim">{f.lastSeenAt ? `${sysName(f.systemId)}（${agoText(f.lastSeenAt, now)}）` : sysName(f.systemId)}</span>
         </div>
