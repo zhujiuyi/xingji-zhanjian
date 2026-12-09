@@ -70,11 +70,33 @@ export async function resolveAlertsOf(q: Queryable, charId: number, at: number):
 }
 
 /** 当前的流水最大编号和物品表最大编号。 */
-export async function highWater(q: Queryable): Promise<{ wallet: number; item: number; itemId: number }> {
+/**
+ * 本次增量核对的上界：只算时间早于“提交水位”的流水（M6 任务 24，工程决定 23）。
+ * 水位 = 其他还没结束的事务里最早的开始时刻；没有未完成事务（或 PGlite 单连接）时不设上限。
+ * 未完成事务写的流水时间不早于它的开始时刻，所以水位之前的流水都已提交或已回滚；晚提交的那笔留到下一轮核对。
+ */
+export async function commitWatermark(q: Queryable): Promise<number> {
+  // 用保存点包住：不支持 pg_stat_activity 的库（PGlite）报错时只回滚到保存点，不废掉外层事务
+  await q.query('savepoint audit_watermark');
+  try {
+    const [r] = await q.query<{ t: number | null }>(
+      `select (extract(epoch from min(xact_start)) * 1000)::bigint as t from pg_stat_activity
+        where datname = current_database() and pid <> pg_backend_pid() and xact_start is not null and backend_type = 'client backend'`,
+    );
+    await q.query('release savepoint audit_watermark');
+    return r?.t == null ? Number.MAX_SAFE_INTEGER : Number(r.t);
+  } catch {
+    await q.query('rollback to savepoint audit_watermark');
+    return Number.MAX_SAFE_INTEGER;
+  }
+}
+
+export async function highWater(q: Queryable, watermark: number = Number.MAX_SAFE_INTEGER): Promise<{ wallet: number; item: number; itemId: number }> {
   const [r] = await q.query<{ w: number; i: number; it: number }>(
-    `select (select coalesce(max(id), 0) from wallet_ledger)::bigint as w,
-            (select coalesce(max(id), 0) from item_ledger)::bigint as i,
-            (select coalesce(max(id), 0) from item)::bigint as it`,
+    `select (select coalesce(max(id), 0) from wallet_ledger where at < $1)::bigint as w,
+            (select coalesce(max(id), 0) from item_ledger where at < $1)::bigint as i,
+            (select coalesce(max(id), 0) from item where created_at < $1)::bigint as it`,
+    [watermark],
   );
   return { wallet: Number(r.w), item: Number(r.i), itemId: Number(r.it) };
 }

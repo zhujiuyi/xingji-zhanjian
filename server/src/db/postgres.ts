@@ -2,6 +2,14 @@ import pg from 'pg';
 import type { Db, Queryable } from './db';
 
 const toNumber = (v: string) => Number(v);
+
+/** 一笔事务最多尝试几次（工程决定 23） */
+export const TX_MAX_ATTEMPTS = 3;
+/** 可以整笔重试的错误：死锁 40P01、序列化失败 40001 */
+export function isRetryableTxError(e: unknown): boolean {
+  const code = (e as { code?: unknown } | null)?.code;
+  return code === '40P01' || code === '40001';
+}
 const INT8 = 20;
 const NUMERIC = 1700;
 
@@ -24,17 +32,21 @@ export async function openPostgres(url: string): Promise<Db> {
   return {
     ...wrap(pool),
     async tx(fn) {
-      const client = await pool.connect();
-      try {
-        await client.query('begin');
-        const r = await fn(wrap(client));
-        await client.query('commit');
-        return r;
-      } catch (e) {
-        await client.query('rollback').catch(() => {});
-        throw e;
-      } finally {
-        client.release();
+      // M6 任务 24（工程决定 23）：死锁（40P01）或序列化失败（40001）整笔重试，最多 3 次
+      for (let attempt = 1; ; attempt++) {
+        const client = await pool.connect();
+        try {
+          await client.query('begin');
+          const r = await fn(wrap(client));
+          await client.query('commit');
+          return r;
+        } catch (e) {
+          await client.query('rollback').catch(() => {});
+          if (attempt < TX_MAX_ATTEMPTS && isRetryableTxError(e)) continue;
+          throw e;
+        } finally {
+          client.release();
+        }
       }
     },
     close: () => pool.end(),

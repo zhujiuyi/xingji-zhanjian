@@ -12,6 +12,7 @@ import {
   countTouchedItems,
   countTransferGroups,
   countWalletKeys,
+  commitWatermark,
   highWater,
   industryItems,
   insertAuditAlert,
@@ -115,7 +116,8 @@ export class AuditService {
     const last = await lastAuditRun(q);
     const from = { wallet: last ? Number(last.wallet_ledger_to) : 0, item: last ? Number(last.item_ledger_to) : 0 };
     const idFrom = last ? Number(last.details?.itemIdTo ?? 0) : 0;
-    const hw = await highWater(q);
+    // 提交水位（工程决定 23）：只核对水位之前的流水，晚提交的留到下一轮
+    const hw = await highWater(q, await commitWatermark(q));
     const to = { wallet: Math.max(hw.wallet, from.wallet), item: Math.max(hw.item, from.item) };
     const itemIdTo = Math.max(hw.itemId, idFrom);
     const alerts: AuditAlert[] = [];
