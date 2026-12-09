@@ -23,6 +23,8 @@ export interface WarRow {
   difficulty_max: number | null;
   punitive_sent: number;
   punitive_repelled: number;
+  /** M6 任务 18：下一支讨伐舰队的出发时刻（还没排为 null） */
+  next_punitive_at: number | null;
   planets_taken_a: number;
   planets_taken_b: number;
   last_combat_at: number | null;
@@ -128,6 +130,7 @@ const WAR_COLS = [
   'difficulty_max',
   'punitive_sent',
   'punitive_repelled',
+  'next_punitive_at',
   'planets_taken_a',
   'planets_taken_b',
   'last_combat_at',
