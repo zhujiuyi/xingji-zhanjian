@@ -115,14 +115,12 @@ export function GameView() {
         raf = requestAnimationFrame(frame);
         return;
       }
-      // 停靠时渲染简化机库（M1 工程决定 22），不画太空和标记层
+      // 停靠时显示空间站机库。
       if (world.dockedStationId != null) {
-        hangar.render(scene.renderer, gl.clientWidth, gl.clientHeight, dt);
+        hangar.render(scene.renderer, gl.clientWidth, gl.clientHeight);
         overlay.clear();
-        if (mapOpen) {
-          mapRuntime.render(scene.renderer, gl, dt);
-          countFrame(now, ui);
-        }
+        if (mapOpen) mapRuntime.render(scene.renderer, gl, dt);
+        countFrame(now, ui);
         raf = requestAnimationFrame(frame);
         return;
       }
@@ -178,6 +176,10 @@ export function GameView() {
       const dy = p.y - drag.y;
       if (!drag.moved && Math.hypot(dx, dy) < 4) return;
       drag.moved = true;
+      if (world.dockedStationId != null) {
+        if (drag.button === 0) hangar.rotate(e.movementX, e.movementY);
+        return;
+      }
       const ui = useUi.getState();
       if (drag.button === 0) {
         if (ui.view === 'command') box = { x0: drag.x, y0: drag.y, x1: p.x, y1: p.y };
@@ -191,7 +193,7 @@ export function GameView() {
       const d = drag;
       drag = null;
       ov.releasePointerCapture(e.pointerId);
-      if (!d) return;
+      if (!d || world.dockedStationId != null) return;
       const p = local(e);
       const ui = useUi.getState();
       if (ui.view === 'command') {
@@ -275,6 +277,7 @@ export function GameView() {
     };
 
     const onDbl = (e: MouseEvent) => {
+      if (world.dockedStationId != null) return;
       const p = local(e);
       const ui = useUi.getState();
       if (ui.view === 'command') {
@@ -289,7 +292,8 @@ export function GameView() {
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      camera.zoom(e.deltaY);
+      if (world.dockedStationId != null) hangar.zoom(e.deltaY);
+      else camera.zoom(e.deltaY);
     };
     const onCtx = (e: MouseEvent) => e.preventDefault();
 

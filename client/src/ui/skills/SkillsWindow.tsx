@@ -7,6 +7,7 @@ import * as act from '../../game/actions';
 import { toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
 import { ClonePanel } from '../station/CloneWindow';
+import { ProfilePanel } from '../profile/ProfilePanel';
 import { ImplantPanel, LedgerPanel } from './SkillsExtra';
 import { hydrateImplants } from './implantState';
 import './skills.css';
@@ -40,7 +41,7 @@ export function SkillsWindow() {
   const [v, setV] = useState<SkillsView | null>(null);
   const [cat, setCat] = useState<(typeof SKILL_CATEGORIES)[number]>('combat');
   const [buy, setBuy] = useState(10_000);
-  const [page, setPage] = useState<'skills' | 'implants' | 'clones' | 'ledger'>('skills');
+  const [page, setPage] = useState<'skills' | 'implants' | 'clones' | 'ledger' | 'profile'>('skills');
   const seq = useRef(0);
   const load = () => {
     const my = ++seq.current;
@@ -67,6 +68,7 @@ export function SkillsWindow() {
             ['implants', '植入体'],
             ['clones', '克隆'],
             ['ledger', '训练点流水'],
+            ['profile', '个人档案'],
           ] as const
         ).map(([k, l]) => (
           <button key={k} className={page === k ? 'active' : ''} onClick={() => setPage(k)}>
@@ -77,6 +79,7 @@ export function SkillsWindow() {
       {page === 'implants' && <ImplantPanel v={v} />}
       {page === 'clones' && <ClonePanel stationId={stationId} />}
       {page === 'ledger' && <LedgerPanel />}
+      {page === 'profile' && <ProfilePanel />}
       <div className="sk" style={page === 'skills' ? undefined : { display: 'none' }}>
         <div className="sk-left">
           <div className="tabs sk-cats">

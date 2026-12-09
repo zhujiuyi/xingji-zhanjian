@@ -13,6 +13,7 @@ import { shipById, updateShip } from '../db/repos/shipRepo';
 import type { ShipRow } from '../db/rows';
 import { explorationOf } from '../exploration/index';
 import type { GameServer } from '../game';
+import { recordRiftEntry } from '../profile/index';
 import { skillsOf } from '../skills/index';
 import type { StarSystem } from '../space/starSystem';
 import { KeyedQueue } from '../util/keyedQueue';
@@ -360,6 +361,7 @@ export class RiftService {
       if (dist(posOf(entry), ship.pos) > this.cfg.accessRangeM) return bail('OUT_OF_RANGE', { required: this.cfg.accessRangeM });
       await q.query('update rift_portal set stability = stability - $2 where id = $1', [portalId, cost]);
       const move = await this.writeMove(q, row, side.dest, { ...landing, x: landing.x + 1200 }, ship.hp);
+      if (side.form === 'entrance' || side.form === 'deeper') await recordRiftEntry(this.game, q, charId, side.dest, space.depth);
       const collapse = cost === p.stability && p.form !== 'drift' ? await this.closeSpaces(q, p.inside_system_id, now) : null;
       const signals = cost === p.stability && p.form === 'drift'
         ? await q.query<SignalId>('delete from signal where id = $1 returning id, system_id', [side.signalId])

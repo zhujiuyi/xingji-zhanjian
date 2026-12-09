@@ -1,5 +1,6 @@
 import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
 import { FACTIONS } from '@xj/shared/config/types';
+import { isPortraitKey } from '@xj/shared/appearance/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import type { Db } from '../db/db';
 import type { CharacterRow } from '../db/rows';
@@ -62,13 +63,15 @@ export class CharacterService {
    */
   async create(
     accountId: number,
-    input: { name: string; faction: FactionKey; background: BackgroundKey },
+    input: { name: string; faction: FactionKey; background: BackgroundKey; portrait?: unknown },
   ): Promise<Fail | CharacterRow> {
     const name = String(input.name ?? '').trim();
     if (!validCharacterName(name)) return { code: 'INVALID_INPUT', params: { field: 'name' } };
     if (this.reserved.has(name)) return { code: 'ALREADY_TAKEN', params: { field: 'name' } };
     if (!FACTIONS.includes(input.faction)) return { code: 'INVALID_INPUT', params: { field: 'faction' } };
     if (!BACKGROUNDS.includes(input.background)) return { code: 'INVALID_INPUT', params: { field: 'background' } };
+    const portrait = input.portrait;
+    if (portrait !== undefined && !isPortraitKey(portrait)) return { code: 'INVALID_INPUT', params: { field: 'portrait' } };
     const where = this.spawn(input.faction);
     try {
       return await this.db.tx(async (q) => {
@@ -82,6 +85,7 @@ export class CharacterService {
            values ($1, $2, $3, $4, $5, $6, $6) returning *`,
           [accountId, name, input.faction, input.background, where.stationId, now],
         );
+        if (portrait !== undefined) await q.query(`update character set portrait=$2 where id=$1`, [c.id, portrait]);
         await ensureWallet(q, 'character', c.id);
         await createFittedShip(q, this.pack, {
           typeKey: 'qicheng',
@@ -102,7 +106,7 @@ export class CharacterService {
           }
         }
         await q.query(`update character set last_free_ship_at = $2 where id = $1`, [c.id, now]);
-        return { ...c, last_free_ship_at: now };
+        return { ...c, portrait: portrait ?? c.portrait, last_free_ship_at: now };
       });
     } catch (e) {
       if (e instanceof CharError) return e.fail;

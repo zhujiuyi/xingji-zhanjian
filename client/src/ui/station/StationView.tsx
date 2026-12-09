@@ -6,6 +6,8 @@ import { loadStarMap } from '@xj/shared/world/starMap';
 import * as act from '../../game/actions';
 import { openWindowIntent, useUi } from '../../state/store';
 import { ConfirmDialog } from '../inventory/widgets';
+import { AppearanceWindow } from '../appearance/AppearanceWindow';
+import { ArenaWindow } from '../arena/ArenaWindow';
 import { repairOutcomeText, runRepair, serviceAction, stationServiceButtons } from '../wallet/stationServices';
 import { usePlayerStation } from '../structure/playerStation';
 import { CloneWindow } from './CloneWindow';
@@ -30,7 +32,7 @@ export function StationView() {
   const [inv, setInv] = useState<InventoryView | null>(null);
   const [busy, setBusy] = useState(false);
   const [repairing, setRepairing] = useState(false);
-  const [panel, setPanel] = useState<'clone' | 'insurance' | null>(null);
+  const [panel, setPanel] = useState<'clone' | 'insurance' | 'appearance' | 'arena' | null>(null);
   /** 维修确认框：文字 + 等待用户选择的回调 */
   const [ask, setAsk] = useState<{ text: string } | null>(null);
   const answer = useRef<((ok: boolean) => void) | null>(null);
@@ -49,11 +51,12 @@ export function StationView() {
       return;
     }
     const t = pack.ships[active.typeKey];
-    hangar.setShip(t?.skins?.[active.skin as keyof typeof t.skins] ?? t?.model ?? '', t?.lengthM ?? 60, active.skin);
+    hangar.setShip(t?.skins?.[active.skin as keyof typeof t.skins] ?? t?.model ?? '', t?.lengthM ?? 60);
   }, [active?.id, active?.typeKey, active?.skin]);
 
+  const st = player || stationId == null ? undefined : map.stations[stationId];
+  useEffect(() => { hangar.setTheme(st?.ownerFaction ?? null); }, [st?.ownerFaction]);
   if (stationId == null) return null;
-  const st = player ? undefined : map.stations[stationId];
   const type = st ? pack.stations[st.stationType] : undefined;
   const buttons = player ? player.buttons : stationServiceButtons(type?.services ?? []);
   const damaged = active && (active.hp.shield < active.hpMax.shield - 0.5 || active.hp.armor < active.hpMax.armor - 0.5 || active.hp.structure < active.hpMax.structure - 0.5);
@@ -109,6 +112,8 @@ export function StationView() {
             {b.label}
           </button>
         ))}
+        <button onClick={() => setPanel((open) => open === 'appearance' ? null : 'appearance')}>外观</button>
+        <button onClick={() => setPanel((open) => open === 'arena' ? null : 'arena')}>模拟战场</button>
       </div>
       <div className="station-undock">
         <button
@@ -124,6 +129,8 @@ export function StationView() {
       </div>
       {panel === 'clone' && <CloneWindow key={stationId} stationId={stationId} onClose={() => setPanel(null)} />}
       {panel === 'insurance' && <InsuranceWindow key={stationId} stationId={stationId} onClose={() => setPanel(null)} />}
+      {panel === 'appearance' && <AppearanceWindow key={stationId} onClose={() => setPanel(null)} />}
+      {panel === 'arena' && <ArenaWindow onClose={() => setPanel(null)} />}
       {ask && <ConfirmDialog title="维修" text={`${ask.text}，确认维修？`} okText="维修" onOk={() => closeAsk(true)} onCancel={() => setTimeout(() => closeAsk(false), 0)} />}
     </>
   );

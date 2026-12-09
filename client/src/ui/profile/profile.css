@@ -1,0 +1,13 @@
+.profile-panel { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; gap: 12px; padding: 12px; }
+.profile-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.profile-identity { display: flex; align-items: center; gap: 14px; padding: 12px; border: 1px solid var(--border); }
+.profile-identity img { width: 74px; height: 74px; object-fit: cover; border-radius: 3px; }
+.profile-identity h2, .profile-identity p, .profile-section p, .profile-section h3, .profile-error { margin: 0; }
+.profile-identity h2 { font-size: 16px; }
+.profile-identity small { margin-left: 8px; color: var(--info); font-size: 12px; }
+.profile-identity p { color: var(--text2); margin-top: 4px; }
+.profile-section { display: flex; flex-direction: column; gap: 7px; padding: 7px 0; border-top: 1px solid var(--border); }
+.profile-section h3 { font-size: 14px; }
+.profile-error { color: var(--danger); }
+.profile-setting { display: flex; align-items: center; gap: 10px; justify-content: space-between; max-width: 260px; }
+.profile-privacy { display: grid; grid-template-columns: repeat(auto-fit, minmax(142px, 1fr)); gap: 7px 16px; }

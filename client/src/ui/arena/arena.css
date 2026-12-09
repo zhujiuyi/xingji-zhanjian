@@ -1,0 +1,22 @@
+.arena-layout { display: flex; flex-direction: column; gap: 10px; height: 100%; overflow: auto; padding: 12px; }
+.arena-rating, .arena-match, .arena-controls { display: flex; align-items: center; gap: 12px; }
+.arena-rating, .arena-match { padding: 7px 0; border-bottom: 1px solid var(--border); }
+.arena-rating strong { color: var(--info); }
+.arena-queue { display: flex; flex-direction: column; gap: 10px; }
+.arena-queue label { display: flex; align-items: center; gap: 10px; }
+.arena-queue select { min-width: 240px; }
+.arena-queue p, .arena-error { margin: 0; }
+.arena-note { color: var(--text2); }
+.arena-error { color: var(--danger); }
+.arena-teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.arena-teams > div { border: 1px solid var(--border); padding: 8px; }
+.arena-match time { color: var(--text2); margin-left: auto; }
+.arena-field { position: relative; aspect-ratio: 2; overflow: hidden; background: radial-gradient(ellipse, #132235, #080c13 70%); border: 1px solid var(--border); }
+.arena-ship { position: absolute; transform: translate(-50%, -50%); min-width: 24px; border-bottom: 2px solid var(--info); }
+.arena-ship.side-b { border-color: var(--danger); }
+.arena-ship.destroyed { opacity: 0.22; }
+.arena-ship .arena-hp { display: block; height: 3px; background: #222a32; }
+.arena-hp i { display: block; height: 100%; background: var(--ok); }
+.arena-shot { height: 1px; position: absolute; transform-origin: left; background: #ffd68c; opacity: 0.8; }
+.arena-controls { margin-top: 6px; font-size: 12px; }
+.arena-controls input { flex: 1; }

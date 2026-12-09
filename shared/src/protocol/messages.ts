@@ -310,6 +310,19 @@ export enum MsgType {
   MailQuery = 712,
   MailRead = 713,
   MailArrived = 714,
+  // 外观、竞技场与档案（M7c，740～759）
+  AppearanceQuery = 740,
+  SkinBuy = 741,
+  SkinRedeem = 742,
+  SkinApply = 743,
+  PortraitChange = 744,
+  ArenaQuery = 745,
+  ArenaQueue = 746,
+  ArenaUpdate = 747,
+  ArenaReplay = 748,
+  ProfileQuery = 749,
+  ProfileSettings = 750,
+  LeaderboardQuery = 751,
   // 开发
   DevCommand = 190,
   // 服务器 → 客户端

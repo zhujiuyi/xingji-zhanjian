@@ -92,6 +92,7 @@ categories:
   # —— 民用与其他（打捞件、遗物、研究数据、解码器、探针、攻占装置；蓝图、技能书、植入体、建筑套件由规则映射）——
   salvage: { name: 打捞件, group: civil, items: [salvage_armor_shard, salvage_fused_circuit, salvage_ablated_cable, salvage_shield_emitter, salvage_thruster_remnant, salvage_fire_control, weaver_alloy_shard] }
   relic: { name: 遗物, group: civil, items: [relic_parts, relic_damaged, relic_intact, relic_pristine, coordinate_key, star_chart_intel, appearance_collectible, raid_appearance] }
+  paint_voucher: { name: 涂装凭证, group: civil, items: [paint_voucher_xuanqiong, paint_voucher_yaoguang, paint_voucher_nomos, paint_voucher_oseria] }
   research: { name: 研究数据, group: civil, items: [research_data, research_data_xuanqiong, research_data_yaoguang, research_data_nomos, research_data_oseria] }
   decryptor: { name: 解码器, group: civil, items: [decryptor_stable, decryptor_lean, decryptor_mass] }
   probe: { name: 探针, group: civil, items: [scan_probe] }

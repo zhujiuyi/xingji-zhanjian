@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PORTRAIT_NUMBERS, PORTRAIT_STYLES, portraitAssetName } from '@xj/shared/appearance/types';
 import { factionModuleIcon, ITEM_ICON_DIR, itemIconPath, loadConfigPack, oreTextureName } from '@xj/shared/config/pack';
 import { FACTIONS, FACTION_NAME } from '@xj/shared/config/types';
 import { baseOreKey, depositKind, iceVisualName } from '@xj/shared/resource/config';
@@ -164,6 +165,11 @@ for (const sub of ['界面', '舰级']) {
     const rel = `icons/${sub === '界面' ? 'ui' : 'class'}/${f}`;
     if (copy(join(dir, f), rel)) manifest.icons[`${sub}/${key}`] = rel;
   }
+}
+
+for (const faction of FACTIONS) for (const style of PORTRAIT_STYLES) for (const index of PORTRAIT_NUMBERS) {
+  const photo = `${portraitAssetName(faction, `${style}-${index}`)}.png`;
+  if (!copy(join(src, '头像立绘', photo), `portraits/${photo}`)) manifest.missing.push(`头像立绘/${photo}`);
 }
 
 mkdirSync(out, { recursive: true });

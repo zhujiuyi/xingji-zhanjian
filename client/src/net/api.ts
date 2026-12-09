@@ -1,10 +1,11 @@
 import type { FactionKey } from '@xj/shared/config/types';
+import type { PortraitKey } from '@xj/shared/appearance/types';
 
 /** HTTP 接口（M1 计划任务 5、12）。会话用 HttpOnly Cookie，所有请求带 credentials。 */
 
 export interface Me {
   account: { id: number; email: string; role: string };
-  character: { id: number; name: string; faction: FactionKey; background: string; backgroundName: string } | null;
+  character: { id: number; name: string; faction: FactionKey; background: string; backgroundName: string; portrait?: PortraitKey } | null;
 }
 
 export interface ApiError {
@@ -48,8 +49,8 @@ export async function logout(): Promise<void> {
   await post('/api/logout', {});
 }
 
-export async function createCharacter(name: string, faction: FactionKey, background: string): Promise<ApiError | null> {
-  const r = await post('/api/character', { name, faction, background });
+export async function createCharacter(name: string, faction: FactionKey, background: string, portrait?: PortraitKey): Promise<ApiError | null> {
+  const r = await post('/api/character', { name, faction, background, portrait });
   return r.ok ? null : (r.data as unknown as ApiError);
 }
 
@@ -68,6 +69,7 @@ export function apiErrorText(e: ApiError): string {
     if (p.field === 'password') return '密码至少 10 位';
     if (p.field === 'email') return '邮箱格式不对';
     if (p.field === 'name') return '名字须为 2～12 个字（中文、字母、数字）';
+    if (p.field === 'portrait') return '请选择一个角色头像';
   }
   return '操作失败';
 }

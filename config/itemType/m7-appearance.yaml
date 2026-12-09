@@ -1,0 +1,5 @@
+# 四套原版舰体外观的可交易凭证，兑换后成为该角色的收藏。
+- { key: paint_voucher_xuanqiong, category: material, volume: 0.1, basePrice: 50000, icon: 涂装 }
+- { key: paint_voucher_yaoguang, category: material, volume: 0.1, basePrice: 50000, icon: 涂装 }
+- { key: paint_voucher_nomos, category: material, volume: 0.1, basePrice: 50000, icon: 涂装 }
+- { key: paint_voucher_oseria, category: material, volume: 0.1, basePrice: 50000, icon: 涂装 }

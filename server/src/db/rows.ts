@@ -22,6 +22,7 @@ export interface CharacterRow {
   account_id: number;
   name: string;
   origin_faction: string;
+  portrait?: import('@xj/shared/appearance/types').PortraitKey;
   background: string;
   clone_base_station_id: number;
   security_status: number;

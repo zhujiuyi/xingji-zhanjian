@@ -1,0 +1,18 @@
+.appearance-layout { display: flex; flex-direction: column; gap: 12px; height: 100%; padding: 12px; overflow: auto; }
+.appearance-tabs { flex: none; }
+.appearance-ship { display: flex; align-items: center; gap: 10px; }
+.appearance-ship select { min-width: 160px; }
+.appearance-error, .appearance-status { margin: 0; color: var(--text2); }
+.appearance-error { color: var(--danger); }
+.paint-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.paint-card { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 9px; border: 1px solid var(--border); background: var(--bg2); }
+.paint-card strong { font-size: 14px; }
+.paint-card button { height: auto; min-height: 25px; white-space: normal; text-align: left; }
+.portrait-picker { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+.portrait-preview { width: 100px; min-height: 100px; aspect-ratio: 1; object-fit: cover; border: 1px solid var(--border); border-radius: 3px; }
+.portrait-options { display: flex; min-width: min(275px, 100%); flex: 1; flex-direction: column; justify-content: space-between; gap: 6px; }
+.portrait-grid { display: grid; grid-template-columns: repeat(6, minmax(36px, 1fr)); gap: 6px; }
+.portrait-grid button { height: auto; aspect-ratio: 1; min-width: 0; padding: 2px; }
+.portrait-grid button[aria-pressed=true] { border-color: var(--info); }
+.portrait-grid img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 2px; }
+@media (max-width: 600px) { .paint-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

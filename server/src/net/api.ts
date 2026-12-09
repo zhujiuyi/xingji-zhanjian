@@ -93,6 +93,7 @@ export function makeApiHandler(d: ApiDeps) {
                 id: c.id,
                 name: c.name,
                 faction: c.origin_faction,
+                portrait: c.portrait,
                 background: c.background,
                 backgroundName: BACKGROUND_NAME[c.origin_faction as FactionKey]?.[c.background as BackgroundKey] ?? c.background,
               }
@@ -105,6 +106,7 @@ export function makeApiHandler(d: ApiDeps) {
           name: String(b.name ?? ''),
           faction: b.faction as FactionKey,
           background: b.background as BackgroundKey,
+          portrait: b.portrait,
         });
         return 'code' in r ? json(res, 400, r) : json(res, 200, { ok: true, id: r.id });
       }
