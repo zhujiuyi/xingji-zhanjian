@@ -124,8 +124,10 @@ export function SystemInfoPanel() {
 const CAPTURE_STATE = { advancing: '推进中', paused: '暂停', decaying: '衰减中', completed: '已完成' } as const;
 
 /** 一颗星球的防御与攻占摘要（护盾、发生器、占领进度） */
-export function siegeLine(p: SiegePlanetView): string | null {
+export function siegeLine(p: SiegePlanetView, systemController?: string | null): string | null {
   const parts: string[] = [];
+  // 星球的控制者和星系（首府星球）的不同：标出来
+  if (systemController !== undefined && p.control.controller !== systemController) parts.push(`归${controllerStyle(p.control.controller).name}`);
   const d = p.defense;
   if (d && d.shield.max > 0) parts.push(`护盾 ${Math.round((d.shield.hp / d.shield.max) * 100)}%`);
   if (d && !d.generator) parts.push('发生器被毁');
@@ -141,7 +143,8 @@ function SiegeInfo({ systemId }: { systemId: number }) {
   useEffect(() => {
     void act.conn.request(MsgType.SiegeQuery, { systemId }).then((r) => setRows(r.ok ? (r.payload as SiegeQueryResult).planets : []));
   }, [systemId, ver]);
-  const lines = rows.map((p) => ({ p, text: siegeLine(p) })).filter((x) => x.text);
+  const sysCtl = useTerritoryMap((s) => s.control.get(systemId)?.controller);
+  const lines = rows.map((p) => ({ p, text: siegeLine(p, sysCtl) })).filter((x) => x.text);
   if (!lines.length) return null;
   return (
     <div className="map-siege">

@@ -487,7 +487,8 @@ export class FiefService {
     const ctl = controlOf(this.game);
     const now = this.game.now();
     const systems = Object.values(this.map.systems).map((s) => ({ systemId: s.id, controller: ctl.systemController(s.id) as string | null, security: Math.round(ctl.securityOf(s.id, now) * 100) / 100 }));
-    const pfIds = [...new Set(systems.map((s) => playerFactionIdOf(s.controller)).filter((x): x is number => x != null))];
+    // 玩家势力：控制任一星球的都列出（星系控制者 = 首府星球的控制者，只占普通星球的势力也要有名字和颜色）
+    const pfIds = [...new Set(Object.keys(this.map.planets).map((pid) => playerFactionIdOf(ctl.planetController(Number(pid)))).filter((x): x is number => x != null))];
     const names = await R.playerFactionNames(q, pfIds);
     return { systems, polities: pfIds.map((id) => ({ key: `pf:${id}`, name: names.get(id) ?? `势力 #${id}`, color: polityColor(id) })) };
   }

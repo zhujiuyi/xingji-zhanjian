@@ -21,7 +21,7 @@ describe('M6 客户端：玩家势力、外交、星图攻占', () => {
     const line = siegeLine({
       ...base,
       defense: { planetId: 1, level: 3, shield: { hp: 50, max: 200 }, generator: null, rebuildAt: null, turrets: [], lastDamagedAt: null },
-      capture: { planetId: 1, attacker: 'pf:1', progress: 0.4, durationS: 3600, state: 'advancing', deviceEntityId: 5, deviceHp: null, power: null },
+      capture: { planetId: 1, attacker: 'pf:1', progress: 0.4, durationS: 3600, state: 'advancing', deviceEntityId: 5, deviceHp: null, power: null, etaAt: null, updatedAt: 0 },
     });
     expect(line).toBe('护盾 25% · 发生器被毁 · 占领 40%（推进中）');
   });
