@@ -1,4 +1,5 @@
 import type { FactionKey } from '@xj/shared/config/types';
+import type { BSquad } from '@xj/shared/formulas/battle';
 import { hullCombatOf } from '@xj/shared/formulas/military';
 import {
   advanceCapture,
@@ -95,6 +96,8 @@ export interface SiegeHooks {
   allied(a: PolityKey, b: PolityKey): boolean;
   /** NPC 势力星球的驻军战力（默认读 planet_garrison.power；任务 16 可替换） */
   garrisonPower(q: Queryable, planetId: number): Promise<number>;
+  /** NPC 势力星球的驻军折成守方中队参加数值结算（任务 16 接；没有为空数组） */
+  garrisonSquads?(planetId: number, faction: FactionKey, nextId: () => number): Promise<BSquad[]>;
 }
 
 interface DefCache {
@@ -1180,13 +1183,15 @@ export class SiegeService {
     } else {
       const d = this.defenseOf(planetId, now);
       const sq = d ? buildPlanetSquad(planetId, d.state, d.max, this.cfg) : null;
-      if (sq && !inBattle && idle.length) {
+      // M6 任务 16：NPC 势力星球的驻军作为守方中队
+      const garrison = !inBattle && idle.length && isNpcFactionKey(ctrl) && this.hooks.garrisonSquads ? await this.hooks.garrisonSquads(planetId, ctrl, () => this.nextNpcId()) : [];
+      if ((sq || garrison.length) && !inBattle && idle.length) {
         const defenders: FleetRow[] = [];
         for (const f of (await fleetsInSystem(this.game.db, p.systemId)).filter((x) => x.status === 'garrison')) {
           if (this.same((await this.fleetPolity(f)).polity, ctrl)) defenders.push(f);
         }
         const marker: SiegeMarker = { siege: 'defense', planetId, attacker, defender: ctrl };
-        const id = await battles.openBattle(p.systemId, idle, defenders, { label: '守方', squads: [sq], resistAdd: this.cfg.defenderBonus.resistAdd, marker: { ...marker } });
+        const id = await battles.openBattle(p.systemId, idle, defenders, { label: '守方', squads: [...(sq ? [sq] : []), ...garrison], resistAdd: this.cfg.defenderBonus.resistAdd, marker: { ...marker } });
         if (id != null) this.markers.set(id, marker);
         this.notifyPolity('planetAttacked', [ctrl], planetId, '我方星球遭到攻击', `${this.planetName(planetId)} 遭到舰队围攻`);
       }
