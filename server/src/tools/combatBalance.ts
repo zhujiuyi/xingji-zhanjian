@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { capital } from '@xj/shared/capital/travel';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { FACTIONS, type ConfigPack, type FactionKey, type RouteKey } from '@xj/shared/config/types';
 import { npcAircraftBays } from '@xj/shared/formulas/aircraft';
@@ -10,7 +11,7 @@ import { hullCombatOf, standardFittingOf } from '@xj/shared/formulas/military';
 import { battleStartPosition } from '@xj/shared/formulas/numericEngagement';
 import { shipSkillContext } from '@xj/shared/formulas/skills';
 import { routeHasAdvantage } from '@xj/shared/formulas/tacticalSystems';
-import { lifengLayout, mulberry32 } from '@xj/shared/world/systemLayout';
+import { lifengLayout, mulberry32, type SystemLayout } from '@xj/shared/world/systemLayout';
 import { dist, len, v3 } from '@xj/shared/math/vec3';
 import { battleRoundRng, scaleBattleFormation } from '../battle/simulate';
 import { configureNpcCraft, craftView } from '../space/craft';
@@ -55,8 +56,8 @@ function shipValue(pack: ConfigPack, wing: Wing): number {
     + Object.entries(bays).reduce((sum, [key, qty]) => sum + pack.items[key].basePrice * qty, 0);
 }
 
-function realtime(pack: ConfigPack, lineup: Lineup, order: readonly SideIndex[], seed: number, distance: number, limit: number, fleetBattle = false): Result {
-  const sys = new StarSystem(TEST_LAYOUT, pack, mulberry32(seed));
+function realtime(pack: ConfigPack, layout: SystemLayout, lineup: Lineup, order: readonly SideIndex[], seed: number, distance: number, limit: number, fleetBattle = false): Result {
+  const sys = new StarSystem(layout, pack, mulberry32(seed));
   const battleAnchor = fleetBattle ? v3() : undefined;
   const ships: [{ id: number; value: number }[], { id: number; value: number }[]] = [[], []];
   for (const [spawnSide, index] of order.entries()) {
@@ -117,7 +118,7 @@ function realtime(pack: ConfigPack, lineup: Lineup, order: readonly SideIndex[],
   return { winner, seconds: elapsed - (firstDamage ?? 0), elapsed, loss: [losses(0), losses(1)], trace };
 }
 
-function numeric(pack: ConfigPack, lineup: Lineup, order: readonly SideIndex[], seed: number, distance: number, limit: number): Result {
+function numeric(pack: ConfigPack, layout: SystemLayout, lineup: Lineup, order: readonly SideIndex[], seed: number, distance: number, limit: number): Result {
   let id = 1;
   const initialValue = new Map<number, number>();
   const sides = order.map((index, spawnSide): BSide => {
@@ -130,7 +131,8 @@ function numeric(pack: ConfigPack, lineup: Lineup, order: readonly SideIndex[], 
       return squad;
     }), waves: [] };
   });
-  const state: BState = { round: 0, sides: [sides[0], sides[1]], events: [], kills: [], replay: [], damageByOwner: {}, ended: null, startDistance: distance };
+  const state: BState = { round: 0, sides: [sides[0], sides[1]], events: [], kills: [], replay: [], damageByOwner: {}, ended: null, startDistance: distance,
+    allowFields: layout.band !== 'high' };
   const trace: object[] | undefined = traceStep ? [] : undefined;
   while (state.round * ROUND_S < limit) {
     const done = resolveRound(state, battleRoundRng(seed, state.round));
@@ -254,6 +256,9 @@ function measure(lineup: Lineup, options: { fleet?: boolean; seats?: boolean } =
   const value = SIDES.map((i) => lineup[i].reduce((sum, wing) => sum + shipValue(pack, wing) * wing.count, 0));
   const costGap = Math.abs(value[0] - value[1]) / Math.max(...value);
   const wings = lineup.flat();
+  // 含旗舰的编成在合法无安环境交战；两种引擎都沿用该场景的武器限制。
+  const layout: SystemLayout = wings.some((wing) => capital(pack.ships[wing.typeKey]))
+    ? { ...TEST_LAYOUT, band: 'null', security: 0 } : TEST_LAYOUT;
   const avgRange = wings.reduce((sum, wing) => sum + (hullCombatOf(pack, wing.typeKey)?.range ?? 0), 0) / wings.length;
   const fleetDistance = Math.max(5_000, Math.min(40_000, avgRange));
   for (let i = 0; i < pairs; i++) {
@@ -262,18 +267,18 @@ function measure(lineup: Lineup, options: { fleet?: boolean; seats?: boolean } =
     const distance = options.fleet ? fleetDistance : distancesKm[band] * 1_000;
     for (const order of [SIDES, [1, 0] as const]) {
       if (args.mode !== 'numeric') {
-        const row = realtime(pack, lineup, order, seed, distance, SIMULATION_LIMIT_S, options.fleet);
+        const row = realtime(pack, layout, lineup, order, seed, distance, SIMULATION_LIMIT_S, options.fleet);
         live.push(row);
         liveBands[band].push(row);
       }
       if (!options.seats && args.mode !== 'realtime') {
-        const row = numeric(pack, lineup, order, seed, distance, SIMULATION_LIMIT_S);
+        const row = numeric(pack, layout, lineup, order, seed, distance, SIMULATION_LIMIT_S);
         offline.push(row);
         offlineBands[band].push(row);
       }
     }
   }
-  return { value, costGap, comparable: costGap <= CLOSE_COST_GAP,
+  return { value, costGap, comparable: costGap <= CLOSE_COST_GAP, securityBand: layout.band,
     live: live.length ? summary(live) : null,
     liveByDistanceKm: !options.fleet && live.length ? byDistance(liveBands) : undefined,
     offline: offline.length ? summary(offline) : null,
