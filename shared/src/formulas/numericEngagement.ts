@@ -10,7 +10,7 @@ import type { PointDefenseSpec } from './deployables';
 import { closingDistance } from './motion';
 import { tickNumericCorrosion } from './numericCorrosion';
 import type { NumericModule } from './numericTactics';
-import { ewarEffectScale } from './tacticalSystems';
+import { AMBUSH_APPROACH_RANGE, AMBUSH_REVEAL_RANGE, ENGAGE_RADIUS, ewarEffectScale } from './tacticalSystems';
 
 interface MissileLauncher {
   slot?: number;
@@ -51,6 +51,7 @@ export interface PhaseTimers {
 /** 数值中队的战场进度，时间为开战以来的模拟秒。 */
 export interface NumericEngagement extends PhaseTimers {
   energy: number;
+  ambush?: { target: number; revealedAt?: number };
   due: number[];
   activeUntil: number[];
   target?: number;
@@ -114,7 +115,11 @@ const shieldRepair = (unit: NumericCombatant): boolean => !!unit.squad.tactics?.
 const staticStructure = (unit: NumericCombatant): boolean => unit.squad.col === 'structure' && !unit.squad.deployment;
 const cap = (unit: NumericCombatant): number => unit.squad.tactics?.attrs.energyMax ?? 0;
 const deadOrLeaving = (unit: NumericCombatant): boolean => unit.count === 0 || unit.force.gone;
-const canAct = (unit: NumericCombatant): boolean => !deadOrLeaving(unit) && unit.force.withdrawing == null;
+const concealed = (unit: NumericCombatant): boolean => {
+  const ambush = unit.squad.engagement?.ambush;
+  return ambush != null && ambush.revealedAt == null;
+};
+const canAct = (unit: NumericCombatant): boolean => !deadOrLeaving(unit) && unit.force.withdrawing == null && !concealed(unit);
 const independentWeaponLock = (source: NumericCombatant, target: NumericCombatant): boolean =>
   source.squad.startCount === 1 && target.squad.startCount === 1 && source.count === 1 && target.count === 1;
 const tracks = (unit: NumericCombatant, at: number): number => (unit.squad.engagement?.trackingUntil ?? 0) > at ? unit.squad.engagement?.rangeK ?? 1 : 1;
@@ -247,7 +252,8 @@ function movement(unit: NumericCombatant, at: number): { ship?: LayerHp; pos: Ve
   }
   const ships = q.ships.filter((ship) => !ship.evacuated);
   if (rt.braceReady != null || rt.siegeReady != null) return ships.map((ship) => ({ ship, pos: ship.position ?? position(unit), vel: v3() }));
-  const propSlot = t.modules.findIndex((module) => module.family === 'afterburner');
+  const ambush = concealed(unit);
+  const propSlot = ambush ? -1 : t.modules.findIndex((module) => module.family === 'afterburner');
   if (propSlot >= 0 && (course?.boost || unit.force.withdrawing != null) && rt.energy > t.attrs.energyMax * 0.3) useModule(rt, t.modules[propSlot], propSlot, at);
   const boosted = propSlot >= 0 && (rt.activeUntil[propSlot] ?? 0) > at ? t.propulsion : undefined;
   const speed = (boosted?.speed ?? t.attrs.maxSpeed) * (unit.force.speedK ?? 1) * linkFactor(unit.links, 'maxSpeed')
@@ -255,6 +261,7 @@ function movement(unit: NumericCombatant, at: number): { ship?: LayerHp; pos: Ve
   let cmd: MoveCmd = { kind: 'stop' };
   let toward = enemy;
   if (enemy && unit.force.withdrawing != null) cmd = { kind: 'direction', dir: sub(position(unit), position(enemy)) };
+  else if (ambush && enemy) cmd = { kind: 'keepRange', target: enemy.squad.id, range: AMBUSH_APPROACH_RANGE };
   else if (unit.support && unit.support !== unit) {
     toward = unit.support;
     const shortest = Math.min(8_000, ...t.modules.filter((module) => repairLayer(module) && remoteRepair(module)).map((module) => module.range * 0.8));
@@ -266,7 +273,7 @@ function movement(unit: NumericCombatant, at: number): { ship?: LayerHp; pos: Ve
   const tau = (boosted?.tau ?? t.tau) * (unit.force.alignK ?? 1) * linkFactor(unit.links, 'alignTime');
   const movementFor = (ship: LayerHp, target?: LayerHp, foe = toward) => {
     let order = cmd;
-    if (!unit.support && course?.pilotRange) {
+    if (!ambush && !unit.support && course?.pilotRange) {
       const k = 1 + (ship.rangeError ?? 0) * formationSpread[unit.force.formation ?? 'line'];
       if (cmd.kind === 'orbit') order = { ...cmd, radius: cmd.radius * k };
       if (cmd.kind === 'keepRange') order = { ...cmd, range: cmd.range * k };
@@ -305,7 +312,7 @@ function targetScore(shooter: NumericCombatant, target: NumericCombatant): numbe
 
 function setTarget(unit: NumericCombatant, targets: NumericCombatant[], at: number): void {
   const rt = squadState(unit);
-  const ranked = targets.filter((other) => !deadOrLeaving(other)).map((other) => ({ other, score: targetScore(unit, other) }))
+  const ranked = targets.filter((other) => !deadOrLeaving(other) && !concealed(other)).map((other) => ({ other, score: targetScore(unit, other) }))
     .sort((a, b) => b.score - a.score);
   let target = ranked[0]?.other;
   unit.assignments = [];
@@ -354,8 +361,21 @@ function setTarget(unit: NumericCombatant, targets: NumericCombatant[], at: numb
   if (target && rt.lockedAt == null && (!independentWeaponLock(unit, target) || (rt.evadeUntil ?? 0) <= at)
     && targetGap(unit, target) <= (unit.squad.tactics?.attrs.lockRange ?? Infinity)
     && ((rt.jamUntil ?? 0) <= at || rt.jamSourceId === target.squad.id)) {
-    rt.lockedAt = at + Math.ceil(lockTime(unit.squad.tactics?.attrs.lockTimeBase ?? 1, signal(target, at)));
+    rt.lockedAt = lockCompletion(unit, target, at);
   }
+}
+
+function lockCompletion(unit: NumericCombatant, target: NumericCombatant, at: number): number | undefined {
+  if (concealed(unit) || concealed(target)) return undefined;
+  const t = unit.squad.tactics;
+  const revealedAt = unit.squad.engagement?.ambush?.revealedAt;
+  let multiplier = 1;
+  if (revealedAt != null) {
+    const cloak = t?.modules.find((module) => module.family === 'coherentCloak');
+    if (at < revealedAt + (cloak?.params?.revealLockDelayS ?? 5)) return undefined;
+    if (at < revealedAt + (t?.params.decloakWindowS ?? 0)) multiplier += (t?.params.decloakLockTimePct ?? 0) / 100;
+  }
+  return at + Math.ceil(lockTime(t?.attrs.lockTimeBase ?? 1, signal(target, at)) * multiplier);
 }
 
 function updateLock(unit: NumericCombatant, at: number): boolean {
@@ -370,8 +390,8 @@ function updateLock(unit: NumericCombatant, at: number): boolean {
     return false;
   }
   if (rt.lockedAt == null && independent && (rt.evadeUntil ?? 0) > at) return false;
-  rt.lockedAt ??= at + Math.ceil(lockTime(unit.squad.tactics?.attrs.lockTimeBase ?? 1, signal(target, at)));
-  return rt.lockedAt <= at;
+  rt.lockedAt ??= lockCompletion(unit, target, at);
+  return rt.lockedAt != null && rt.lockedAt <= at;
 }
 
 function readyShots(st: BState, unit: NumericCombatant, at: number): boolean {
@@ -749,19 +769,63 @@ function fly(craft: CraftGroup, target: NumericCombatant, speed: number, range: 
   return gap - step;
 }
 
+function advanceSubcraftHatch(unit: NumericCombatant, at: number): void {
+  const q = unit.squad;
+  const t = q.tactics;
+  if (!t?.hatchLimit || !canAct(unit) || (unit.force.supplyRepairMult ?? 1) < 0.8) return;
+  const rt = squadState(unit);
+  rt.nextHatchAt ??= at + 1 / t.hatchPerS;
+  if (rt.nextHatchAt <= at) {
+    q.hatched = Math.min(unit.count * t.hatchLimit, (q.hatched ?? 0) + unit.count);
+    rt.nextHatchAt = at + 1 / t.hatchPerS;
+  }
+}
+
+function updateOpeningAmbush(st: BState, groups: [NumericCombatant[], NumericCombatant[]], at: number): boolean {
+  if (groups[0].length !== 1 || groups[1].length !== 1) return false;
+  const ships = [groups[0][0], groups[1][0]];
+  if (!independentWeaponLock(ships[0], ships[1])) return false;
+  if (at === 1 && st.sides.every((side) => !side.waves.length)) {
+    // 单舰的冷开局可分辨两艘舰的用锁、视野和孵化顺序。
+    const candidates = ships.filter((unit) => unit.squad.tactics?.canAmbush);
+    if (candidates.length === 1) {
+      const [unit] = candidates;
+      const foe = ships[1 - unit.side];
+      const cloak = unit.squad.tactics?.modules.find((module) => module.family === 'coherentCloak');
+      const gap = targetGap(unit, foe);
+      const rt = squadState(unit);
+      const other = squadState(foe);
+      const supported = ships.every(({ squad }) => squad.tactics && !squad.tactics.aircraft?.profiles.length
+        && !squad.tactics.deployments.length);
+      if (supported && cloak && (cloak.params?.speedPenalty ?? 0) === 0 && !foe.squad.tactics?.detection
+        && canAct(unit) && canAct(foe) && gap > AMBUSH_REVEAL_RANGE && gap <= ENGAGE_RADIUS
+        && rt.lockedAt == null && !Object.keys(rt.weaponLocks ?? {}).length && !rt.activeUntil.some((end) => end > 0)
+        && (other.lockedAt ?? Infinity) > 0 && !Object.values(other.weaponLocks ?? {}).some((end) => end <= 0)) {
+        rt.ambush = { target: foe.squad.id };
+        // 已发现目标的先行舰可以正常排队孵化。
+        if (foe.side < unit.side) advanceSubcraftHatch(foe, at - 1);
+      }
+    }
+  }
+  const unit = ships.find(concealed);
+  if (!unit) return false;
+  const foe = ships[1 - unit.side];
+  const ambush = squadState(unit).ambush!;
+  if (ambush.target !== foe.squad.id || targetGap(unit, foe) <= AMBUSH_REVEAL_RANGE) {
+    ambush.revealedAt = at;
+    return true;
+  }
+  if (foe.squad.engagement?.nextHatchAt != null) advanceSubcraftHatch(foe, at);
+  return false;
+}
+
 function fireCraft(st: BState, unit: NumericCombatant, at: number, rand: () => number, shots: Shot[]): void {
   const q = unit.squad;
   const t = q.tactics;
   const target = unit.aim;
   if (!t || !target || staticStructure(target) || !canAct(unit)) return;
   const rt = squadState(unit);
-  if (t.hatchLimit && (unit.force.supplyRepairMult ?? 1) >= 0.8) {
-    rt.nextHatchAt ??= at + 1 / t.hatchPerS;
-    if (rt.nextHatchAt <= at) {
-      q.hatched = Math.min(unit.count * t.hatchLimit, (q.hatched ?? 0) + unit.count);
-      rt.nextHatchAt = at + 1 / t.hatchPerS;
-    }
-  }
+  advanceSubcraftHatch(unit, at);
   if ((rt.linkUntil ?? 0) > at || deadOrLeaving(target)) return;
   const launch = () => ({ position: position(unit), ready: at });
   const gap = targetGap(unit, target);
@@ -1032,6 +1096,7 @@ function pointDefense(st: BState, groups: [NumericCombatant[], NumericCombatant[
 export function advanceEngagement(st: BState, groups: [NumericCombatant[], NumericCombatant[]], at: number,
   rand: () => number, hit: NumericHit, retarget: boolean, deployOpening?: () => NumericCombatant[]): void {
   const units = [...groups[0], ...groups[1]];
+  const revealed = updateOpeningAmbush(st, groups, at);
   for (const unit of units) {
     const q = unit.squad;
     if (q.deployment && q.ships.some((ship) => (ship.deploymentExpiresAt ?? Infinity) <= at)) {
@@ -1054,7 +1119,7 @@ export function advanceEngagement(st: BState, groups: [NumericCombatant[], Numer
         }
       }
     }
-    if (retarget) {
+    if (retarget || revealed) {
       setTarget(unit, groups[1 - unit.side], at);
       const utility = t?.modules.find(remoteRepair);
       unit.support = utility && repairTarget(unit, groups[unit.side], utility, repairLayer(utility)!);

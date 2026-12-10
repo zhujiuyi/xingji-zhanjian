@@ -1,6 +1,10 @@
 import type { ModuleType, RouteKey, ShipClassKey, ShipType } from '../config/types';
 import { dot, len, scale, sub, type Vec3 } from '../math/vec3';
 
+export const ENGAGE_RADIUS = 100_000;
+export const AMBUSH_REVEAL_RANGE = 25_000;
+export const AMBUSH_APPROACH_RANGE = 21_000;
+
 /** 《舰船装配与战斗设计》5.9：旗舰抗干扰，超级旗舰免疫锁定干扰、减速和入侵。 */
 export function ewarEffectScale(cls: ShipClassKey, family: ModuleType['family']): number {
   if (cls === 'supercarrier' || cls === 'titan') {

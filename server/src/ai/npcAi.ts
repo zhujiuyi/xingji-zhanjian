@@ -6,6 +6,7 @@ import type { Fail } from '@xj/shared/protocol/errors';
 import type { Layer } from '@xj/shared/formulas/combat';
 import { CREW_LEVEL, crewGradeOf, crewModules } from '@xj/shared/formulas/crew';
 import { slotsFromModules, validateFitting } from '@xj/shared/formulas/fitting';
+import { AMBUSH_APPROACH_RANGE, AMBUSH_REVEAL_RANGE, ENGAGE_RADIUS } from '@xj/shared/formulas/tacticalSystems';
 import { canSeeEntity, isShip, type ShipEntity, type Side, type StructureEntity } from '../space/entity';
 import type { AiHooks } from '../space/hooks';
 import { activate, liveModuleRange, liveModuleType, maxRangeOf, refreshFitted } from '../space/modules';
@@ -66,7 +67,7 @@ const FORMATION_SPREAD: Record<Formation, number> = { line: 1, wedge: 0.8, spher
 const SKILL_DURATION: Record<TacticSkill, number> = { volley: 10, shieldPool: 15, ewSuppress: 20, emergencyWarp: 20 };
 
 /** 发现敌人并交战的距离（6.3：驻守、巡逻下 100 km 内自动交战）。 */
-export const ENGAGE_RADIUS = 100_000;
+export { ENGAGE_RADIUS };
 /** 中队决策间隔（6.1：10 s − 0.6 s × 指挥官等级；M0 没有指挥官）。 */
 export const DECISION_INTERVAL = 10;
 /** 防止过量集火：已分配的 10 s 预计伤害达到剩余 EHP 的 1.3 倍后换下一个目标（6.5）。 */
@@ -534,9 +535,9 @@ export class NpcAi implements AiHooks {
       const cloak = s.modules.find((module) => module.type.family === 'coherentCloak');
       if (cloak) {
         const distance = dist(s.pos, target.pos);
-        if (distance > 25_000 && !s.locks.length && !cloaked(s)) sys.activateModule(s.id, cloak.slot);
-        if (cloaked(s) && distance > 25_000) {
-          if (s.cmd.kind !== 'keepRange' || s.cmd.target !== target.id) sys.issueMove(s.id, { kind: 'keepRange', target: target.id, range: 21_000 });
+        if (distance > AMBUSH_REVEAL_RANGE && !s.locks.length && !cloaked(s)) sys.activateModule(s.id, cloak.slot);
+        if (cloaked(s) && distance > AMBUSH_REVEAL_RANGE) {
+          if (s.cmd.kind !== 'keepRange' || s.cmd.target !== target.id) sys.issueMove(s.id, { kind: 'keepRange', target: target.id, range: AMBUSH_APPROACH_RANGE });
           return;
         }
         if (cloaked(s)) sys.deactivateModule(s.id, cloak.slot);
