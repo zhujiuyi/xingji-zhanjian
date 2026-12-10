@@ -300,7 +300,8 @@ export class FittingService {
   /** 舰船的维修费（S18，“已拍板的问题”1）和满血血量。常数读 pack.economy.repair，缺失时用默认值。 */
   private async repairCostOf(q: Queryable, ship: ShipRow): Promise<{ cost: number; max: LayerHp; damagedModules: number }> {
     const fitted = await fittingOf(q, ship.id);
-    const max = this.assets.hpMax(ship, fitted.filter((module) => module.online).map((module) => module.type_key));
+    const skills = await this.fittingSkills(q, ship.pilot_character_id ?? ship.owner_character_id, ship.type_key);
+    const max = this.assets.hpMax(ship, fitted.filter((module) => module.online).map((module) => module.type_key), skills);
     const hp = { shield: ship.shield_hp, armor: ship.armor_hp, structure: ship.structure_hp };
     const k = { repair: this.pack.economy?.repair ?? DEFAULT_REPAIR };
     const damagedModules = fitted.filter((module) => module.heat_damage > 0).length;

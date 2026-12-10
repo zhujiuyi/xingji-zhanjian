@@ -3,7 +3,7 @@ import { DEUTERIUM } from '@xj/shared/capital/travel';
 import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
 import { computeShipAttributes, M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
 import { mountedReplicaEquipment, replicaHullSpec } from '@xj/shared/formulas/fusion';
-import { shipSkillContext } from '@xj/shared/formulas/skills';
+import { shipSkillContext, type ShipSkillContext } from '@xj/shared/formulas/skills';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { depositKind } from '@xj/shared/resource/config';
 import type { Db, Queryable } from '../db/db';
@@ -93,11 +93,11 @@ export class AssetService {
     return computeShipAttributes(type, modules, bonusLevel, [], mods).attrs.cargo;
   }
 
-  hpMax(ship: ShipRow, fittedKeys: string[] = []) {
+  hpMax(ship: ShipRow, fittedKeys: string[] = [], skillContext?: ShipSkillContext) {
     const type = replicaHullSpec(this.pack.fusion, this.pack.ships[ship.type_key], ship.replica_of != null);
     const modules = fittedKeys.map((key) => this.pack.modules[key]).filter(Boolean)
       .map((module) => mountedReplicaEquipment(this.pack.fusion, type.key, module));
-    const a = computeShipAttributes(type, modules, M0_SKILL_LEVEL).attrs;
+    const a = computeShipAttributes(type, modules, skillContext?.bonusLevel ?? M0_SKILL_LEVEL, [], skillContext?.mods ?? []).attrs;
     return { shield: a.shieldHp, armor: a.armorHp, structure: a.structureHp };
   }
 

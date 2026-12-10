@@ -6,13 +6,14 @@ import type { InventoryView, LocationRef } from '@xj/shared/asset/types';
 import type { ConfigPack, ItemType, ShipType } from '@xj/shared/config/types';
 import type { WalletView } from '@xj/shared/econ/types';
 import { coinsOf, DEFAULT_REPAIR, LEDGER_CODE_LABEL, ledgerGroup, repairCost } from '@xj/shared/formulas/economy';
-import { MsgType } from '@xj/shared/protocol/messages';
+import { MsgType, type SystemEnterPayload } from '@xj/shared/protocol/messages';
 import { AssetService } from '../src/asset/assetService';
 import { CharacterService } from '../src/character/characterService';
 import { openDb, type Db, type Queryable } from '../src/db/db';
 import { MIGRATIONS_DIR, runMigrations } from '../src/db/migrate';
 import { insertAccount } from '../src/db/repos/accountRepo';
-import { pilotedShip, shipById } from '../src/db/repos/shipRepo';
+import { createItem } from '../src/db/repos/itemRepo';
+import { pilotedShip, shipById, updateShip } from '../src/db/repos/shipRepo';
 import { addBalance, balanceOf } from '../src/db/repos/walletRepo';
 import type { ItemRow } from '../src/db/rows';
 import { moveMoney } from '../src/economy/escrow';
@@ -20,7 +21,8 @@ import { assertNotFrozen, setTradeFrozen } from '../src/economy/frozen';
 import { WalletService } from '../src/economy/walletService';
 import { FittingService } from '../src/fitting/fittingService';
 import type { GameServer } from '../src/game';
-import { makePlayer, startGame, stopGame, TestClient } from './gameHelpers';
+import { skillsOf } from '../src/skills/index';
+import { makePlayer, startGame, stopGame, TestClient, tickUntil } from './gameHelpers';
 import { pack } from './helpers';
 
 const STATION = 60_000_001;
@@ -302,6 +304,53 @@ describe('economy core', () => {
     expect(paid.payload).toEqual({ cost });
     expect(await balanceOf(g.db, 'character', p.characterId)).toBe(0);
     c.close();
+  });
+
+  it('repairs to the pilot skill caps through undock and docking', async () => {
+    const server = await startGame({ tickMs: 0 });
+    g = server;
+    const p = await makePlayer(server.game, '巡洋舰修理试航', 'xuanqiong', { skills: 'starter' });
+    const { characterId } = p;
+    await skillsOf(server.game).service.gmSetLevels(characterId, {
+      frigate_piloting: 3, destroyer_piloting: 3, cruiser_piloting: 1,
+    });
+    const original = (await pilotedShip(server.db, characterId))!;
+    const stationId = original.station_id!;
+    const packageItem = await createItem(server.db, { typeKey: 'long_ji', ownerId: characterId, quantity: 1,
+      locationType: 'hangar', locationId: stationId, packaged: true }, 'GM');
+    const client = await TestClient.connect(server.port, p.email, p.password);
+    try {
+      await client.waitFor((frame) => frame.type === MsgType.Welcome);
+      const assembly = await client.request(MsgType.ShipAssemble, { itemId: packageItem.id });
+      expect(assembly.type).toBe(MsgType.Ok);
+      const { shipId } = assembly.payload as { shipId: number };
+      expect((await client.request(MsgType.BoardShip, { shipId })).type).toBe(MsgType.Ok);
+      await updateShip(server.db, shipId, { armor_hp: 1_960 });
+      const damaged = (await shipById(server.db, shipId))!;
+      await addBalance(server.db, 'character', characterId, 10_000, 'F10');
+      const quote = await client.request(MsgType.RepairQuote, { shipId });
+      expect(quote.type).toBe(MsgType.Ok);
+      const repaired = await client.request(MsgType.RepairShip, { shipId });
+      expect(repaired.type).toBe(MsgType.Ok);
+      const start = client.frames.length;
+      expect((await client.request(MsgType.Undock)).type).toBe(MsgType.Ok);
+      const { payload } = await client.waitFor((frame) => frame.type === MsgType.SystemEnter, 5_000, start);
+      const view = payload as SystemEnterPayload;
+      const visible = view.entities.find((entity) => entity.celestial === 'station' && entity.staticId === stationId)!;
+      const live = server.game.universe.locate(shipId)!.ship;
+      expect(live.hp).toEqual(live.hpMax);
+      expect((await client.request(MsgType.Dock, { station: visible.id })).type).toBe(MsgType.Ok);
+      await tickUntil(server.game, () => server.game.sessions.get(characterId)?.dockedStationId === stationId, 60);
+      expect((await client.request(MsgType.RepairQuote, { shipId })).payload).toEqual({ cost: 0 });
+
+      const expected = repairCost(pack.ships.long_ji, {
+        shield: damaged.shield_hp, armor: damaged.armor_hp, structure: damaged.structure_hp,
+      }, live.hpMax, pack.economy);
+      expect(quote.payload).toEqual({ cost: expected });
+      expect(repaired.payload).toEqual({ cost: expected });
+      expect(await server.db.query("select amount from wallet_ledger where code='S18' and ref_type='ship' and ref_id=$1", [shipId]))
+        .toEqual([{ amount: -expected }]);
+    } finally { client.close(); }
   });
 
   it('wallet query pages ledger with code labels', async () => {
