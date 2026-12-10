@@ -186,8 +186,8 @@ function transportTemplate(cargo: string, quantity: (tier: MissionTier) => numbe
       }
       if (t.params.cargo === 'mission_story_record') {
         const given = (t.params.storyCargoIds as number[]) ?? [];
-        const held = given.length > 0 ? await q.query<{ id: number }>(
-          'select id from item where owner_id = $1 and id = any($2::bigint[]) and type_key = $3',
+        const held = given.length > 0 ? await q.query<Pick<ItemRow, 'id' | 'location_type' | 'location_id'>>(
+          'select id, location_type, location_id from item where owner_id = $1 and id = any($2::bigint[]) and type_key = $3',
           [t.character_id, given, 'mission_story_record'],
         ) : [];
         const ids = held.map((item) => Number(item.id));
@@ -196,7 +196,19 @@ function transportTemplate(cargo: string, quantity: (tier: MissionTier) => numbe
           ids.push(Number(item.id));
         }
         game.push(t.character_id, ['inventory']);
-        return { params: { ...t.params, storyCargoIds: ids } };
+        const params = { ...t.params, storyCargoIds: ids };
+        if (held.length > 0 && held.length === given.length && held.every((item) => item.location_type === 'cargo')) {
+          const { ship } = await whereIs(q, t.character_id);
+          const station = game.map.stations[Number(t.location?.stationId)];
+          if (ship && station && held.every((item) => Number(item.location_id) === ship.id)) {
+            const cargoName = String(t.params.cargoName);
+            return {
+              location: { ...t.location, originStationId: undefined, originSystemId: ship.system_id },
+              params: { ...params, steps: ['携带已装船的' + cargoName + '前往' + station.name, '停靠后交付' + cargoName] },
+            };
+          }
+        }
+        return { params };
       }
       await createItem(q, { typeKey: t.params.cargo as string, quantity: t.params.quantity as number, ownerId: t.character_id, locationType: 'hangar', locationId: t.params.origin as number, bound: true }, 'MISSION_CARGO', now);
       game.push(t.character_id, ['inventory']);

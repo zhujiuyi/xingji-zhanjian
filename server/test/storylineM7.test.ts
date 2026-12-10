@@ -3,7 +3,7 @@ import type { FactionKey, StoryChapterDef, StoryTaskDef } from '@xj/shared/confi
 import type { MinigameState, PipeShape, SignalBand, SignalsView } from '@xj/shared/exploration/types';
 import { rotateSteps } from '@xj/shared/formulas/exploration';
 import type { Vec3 } from '@xj/shared/math/vec3';
-import type { MissionLocation, StorylineView } from '@xj/shared/missions/types';
+import type { MissionLocation, MissionView, StorylineView } from '@xj/shared/missions/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { layoutFromMap } from '@xj/shared/world/systemLayout';
@@ -321,6 +321,52 @@ describe('M7 剧情任务链', () => {
       expect(map.stations[destination.stationId!].systemId).toBe(destination.systemId);
       expect(map.stations[destination.originStationId!].systemId).toBe(destination.originSystemId);
       expect(destination.originSystemId).not.toBe(destination.systemId);
+    } finally {
+      client.close();
+    }
+  });
+
+  it('starts the tablet delivery where its already loaded ship really is', async () => {
+    const player = await makePlayer(game, '拓片运输员', 'yaoguang');
+    const charId = player.characterId;
+    await giveRank(game, charId, 5);
+    const client = await TestClient.connect(port, player.email, player.password);
+    try {
+      await client.waitFor((frame) => frame.type === MsgType.Welcome);
+      const from = storyLocation(map, 'yaoguang', 'deepWild', 0)!.systemId;
+      await relocate(charId, from);
+      const ship = (await pilotedShip(db, charId))!;
+      const record = await db.tx((q) => createItem(q, {
+        ownerId: charId, typeKey: 'mission_story_record', quantity: 1, bound: true, locationType: 'cargo', locationId: ship.id,
+      }, 'MISSION_CARGO', clock));
+      await db.query("insert into story_progress (character_id,faction_key,chapter,task_index,status,updated_at) values ($1,'yaoguang',5,4,'active',$2)", [charId, clock]);
+      await db.tx((q) => insertTask(q, {
+        character_id: charId, template: 'story', tier: 4, source: 'story', agent_id: null, faction_key: 'yaoguang', dept: null,
+        status: 'completed', params: { baseTemplate: 'retrieve' }, step: 2,
+        progress: { storyRecordId: Number(record.id) }, location: { systemId: from }, deposit: 0,
+        rewards: { coins: 0, contribution: 0, trainingPoints: 0, items: [] }, first_time: false, tracked: true,
+        story_key: 'yaoguang_5', story_index: 2, accepted_at: clock, expires_at: null, ended_at: clock, reward_paid_at: clock, created_at: clock,
+      }));
+
+      const accepted = await client.request(MsgType.MissionAccept, { storyChapter: 5 });
+      expect(accepted.type).toBe(MsgType.Ok);
+      const mission = accepted.payload as MissionView;
+      const destinationId = mission.location!.stationId!;
+      const station = map.stations[destinationId];
+      expect(mission.baseTemplate).toBe('supply');
+      expect(mission.location?.originSystemId).toBe(from);
+      expect(mission.location?.originStationId).toBeUndefined();
+      expect(map.systems[station.systemId].isCapital).toBe(true);
+      expect(mission.steps.map((step) => step.text)).toEqual([
+        '携带已装船的织纹拓片前往' + station.name,
+        '停靠后交付织纹拓片',
+      ]);
+
+      await relocate(charId, station.systemId, undefined, destinationId);
+      expect((await client.request(MsgType.MissionDeliver, { missionId: mission.id })).type).toBe(MsgType.Ok);
+      expect((await taskById(db, mission.id))?.status).toBe('completed');
+      expect(await db.query("select item_id,delta from item_ledger where code='MISSION_CARGO' and ref_type='mission' and ref_id=$1", [mission.id]))
+        .toEqual([{ item_id: record.id, delta: -1 }]);
     } finally {
       client.close();
     }
