@@ -1,6 +1,7 @@
 import type { ConfigPack, Modifier } from '@xj/shared/config/types';
 import { computeShipAttributes, M0_SKILL_LEVEL, withFittedRange } from '@xj/shared/formulas/fitting';
 import { mountedReplicaEquipment, replicaHullSpec } from '@xj/shared/formulas/fusion';
+import { implantedModule } from '@xj/shared/formulas/implants';
 import { motionTau } from '@xj/shared/formulas/motion';
 import { dist, type Vec3 } from '@xj/shared/math/vec3';
 import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
@@ -13,10 +14,11 @@ import type {
 } from '@xj/shared/protocol/messages';
 import type { Fail } from '@xj/shared/protocol/errors';
 import type { InsuredShipLossCause } from '@xj/shared/insurance/types';
-import { combatStep, type CombatContext } from './combat';
-import type { AsteroidEntity, BeaconEntity, CelestialEntity, Entity, ShipEntity, Side } from './entity';
+import { combatStep, destroyShip, type CombatContext } from './combat';
+import { updateCommandLinks } from './commandLinks';
+import type { AsteroidEntity, BeaconEntity, CelestialEntity, Entity, InstalledModule, ShipEntity, Side } from './entity';
 import { isShip, isWreck } from './entity';
-import { moveShips, movementMaxSpeed, validateMove } from './movement';
+import { motionForViewer, moveShips, movementMaxSpeed, validateMove } from './movement';
 import { maintainCloak } from './cloak';
 import { expireEwar } from './ewar';
 import { expireInterdiction } from './interdiction';
@@ -28,20 +30,22 @@ import * as modulesApi from './modules';
 import type { AiHooks } from './hooks';
 import type { AnomalyProgress, AnomalyUnitIdentity } from './anomalyProgress';
 import { NpcAi } from '../ai/npcAi';
+import type { FactionCombatImpact } from '../faction/standingCombat';
 import { SiteManager } from './site';
 import { StructureSim, structureInfo } from './structures';
 import { SiegeSim } from './siegeSim';
 import { ThreatSim, type ThreatState, type WorldEventThreat } from './threats';
 import type { WreckDeath } from '../wreck/loss';
 import type { WreckModuleCycle } from '../wreck/sim';
+import type { CapBoosterCycle } from '../combatSystems/consumables';
 
 export interface SpawnShipOptions {
   /** 配置装配方案；与 shipType + modules 二选一 */
   fitting?: string;
   shipType?: string;
   replica?: boolean;
-  /** 模块 key，按 武器、主动、被动 顺序 */
-  modules?: string[];
+  /** 配置模拟使用模块 key，持久化舰船另带实际槽号与热损。 */
+  modules?: readonly (string | InstalledModule)[];
   /** 指定实体编号（玩家舰船 = 数据库 ship.id） */
   id?: number;
   /** 当前血量（不给则满血） */
@@ -91,6 +95,7 @@ export interface HarvestEvent {
 /** 本步被击毁的舰船和最近 15 分钟内对它造成伤害的玩家角色（M2，悬赏分配用）。 */
 export interface KillRecord {
   shipId: number;
+  battleTotals?: ShipEntity['battleTotals'];
   attackers: { charId: number; damage: number; repair?: number }[];
   wreck?: WreckDeath;
   lossCause?: InsuredShipLossCause;
@@ -119,6 +124,8 @@ export class IdAllocator {
 }
 
 export interface StarSystemOptions {
+  boosterFactor?: (charId:number,effect:import('@xj/shared/skills/boosters').BoosterEffect) => number;
+  playerGroupOf?: (charId: number) => number | undefined;
   /** 宇宙时钟（所有星系共用） */
   startTime?: number;
   ids?: IdAllocator;
@@ -138,11 +145,13 @@ export interface StepResult {
   spawned: EntitySnapshot[];
   despawned: number[];
   transits: TransitEvent[];
+  factionCombat?: FactionCombatImpact[];
   /** 本步的采矿产出（M2） */
   harvests: HarvestEvent[];
   /** 本步击毁的舰船及其攻击方（M2） */
   kills: KillRecord[];
   wreckCycles?: WreckModuleCycle[];
+  capBoosterCycles?: CapBoosterCycle[];
   anomalyProgress: AnomalyProgress[];
   durationMs: number;
 }
@@ -164,12 +173,14 @@ export class StarSystem {
   readonly harvests: HarvestEvent[] = [];
   readonly kills: KillRecord[] = [];
   readonly wreckCycles: WreckModuleCycle[] = [];
+  readonly capBoosterCycles: CapBoosterCycle[] = [];
   readonly anomalyProgress: AnomalyProgress[] = [];
   readonly combat: CombatContext;
   /** NPC AI、异常空间等挂在这里，每步调用（任务 7、8） */
   readonly hooks: AiHooks[] = [];
   /** 玩家钱包（M0 只在内存里） */
   readonly wallets = new Map<number, number>();
+  readonly factionCombat = new Map<string, FactionCombatImpact>();
   /** NPC 中队和单舰 AI */
   readonly ai = new NpcAi();
   /** 异常空间 */
@@ -181,6 +192,8 @@ export class StarSystem {
   readonly resourceYieldMultiplier: () => number;
   readonly rewardBand: () => SecurityBand;
   readonly moveRestriction?: StarSystemOptions['moveRestriction'];
+  readonly playerGroupOf: (charId: number) => number | undefined;
+  readonly boosterFactor: NonNullable<StarSystemOptions['boosterFactor']>;
   /** 舱位用量还在从库里读的舰船（M2：读完之前采矿循环不出矿，避免按 0 判断满舱） */
   readonly holdsLoading = new Set<number>();
   /** 玩家建筑（M5 任务 8）：受击、炮台自动交战；建筑实体由 structure 模块在星系激活时摆放 */
@@ -195,6 +208,8 @@ export class StarSystem {
     opts: StarSystemOptions = {},
   ) {
     this.time = opts.startTime ?? 0;
+    this.playerGroupOf = opts.playerGroupOf ?? (() => undefined);
+    this.boosterFactor = opts.boosterFactor ?? (() => 1);
     this.rift = opts.rift ?? false;
     this.raid = opts.raid ?? false;
     this.environmentMods = opts.environmentMods;
@@ -308,9 +323,17 @@ export class StarSystem {
     if (!baseShip) throw new Error(`未知舰船 ${o.shipType}`);
     const shipType = replicaHullSpec(this.pack.fusion, baseShip, !!o.replica);
     // NPC 使用标准武器和模块，玩家模板还会装上改装件（6.2）。
-    const keys = fit ? [...fit.modules, ...(o.isPlayerShip ? fit.rigs ?? [] : [])] : (o.modules ?? []);
-    const modulesFitted = keys.map((k) => this.pack.modules[k]).filter(Boolean)
-      .map((module) => mountedReplicaEquipment(this.pack.fusion, shipType.key, module));
+    const installed = fit ? [...fit.modules, ...(o.isPlayerShip ? fit.rigs ?? [] : [])] : (o.modules ?? []);
+    const nextIndex = { weapon: 0, active: 0, passive: 0, rig: 0, bay: 0 };
+    const loadout = installed.flatMap((entry) => {
+      const mount = typeof entry === 'string' ? undefined : entry;
+      const module = this.pack.modules[typeof entry === 'string' ? entry : entry.key];
+      if (!module) return [];
+      const type = implantedModule(mountedReplicaEquipment(this.pack.fusion, shipType.key, module), o.skillMods ?? []);
+      const rackIndex = mount?.index ?? nextIndex[type.slotType]++;
+      return [{ type, rackIndex, mount }];
+    });
+    const modulesFitted = loadout.filter(({ mount }) => mount?.online !== false).map(({ type }) => type);
     const skillLevel = o.skillLevel ?? M0_SKILL_LEVEL;
     const skillMods = [...(o.skillMods ?? []), ...(this.environmentMods?.(o.owner) ?? [])];
     const fitted = computeShipAttributes(shipType, modulesFitted, skillLevel, [], skillMods);
@@ -335,6 +358,7 @@ export class StarSystem {
       squadronId: o.squadronId ?? null,
       shipType,
       modulesFitted,
+      installedModules: loadout.flatMap(({ mount }) => mount ? [mount] : []),
       fitted,
       baseMass: shipType.attributes.mass,
       tau: motionTau(a.alignTime, a.mass / shipType.attributes.mass, a.agility),
@@ -352,12 +376,16 @@ export class StarSystem {
       combatTimerUntil: -Infinity,
       locks: [],
       activeTarget: null,
-      modules: modulesFitted
-        .map((type, i) => ({ type, i }))
+      modules: loadout
+        .map((entry, i) => ({ ...entry, i }))
         .filter(({ type }) => type.slotType !== 'passive' && type.slotType !== 'rig')
-        .map(({ type, i }) => ({
+        .map(({ type, i, rackIndex, mount }) => ({
           type: withFittedRange(type, fitted.weaponRangeMult),
           slot: i,
+          rackIndex,
+          mount,
+          heatDamage: mount?.heatDamage ?? 0,
+          superReadyAt: mount?.superReadyAt ?? (mount?.superReadyWallAt ? this.time + Math.max(0, (mount.superReadyWallAt - Date.now()) / 1000) : undefined),
           active: false,
           stopping: false,
           cycleStart: 0,
@@ -394,6 +422,7 @@ export class StarSystem {
     if (!ship) return { code: 'INVALID_INPUT', params: { field: 'shipId' } };
     const err = validateMove(this, ship, cmd);
     if (err) return err;
+    ship.groupWarpLanding = undefined;
     if (ship.protection?.kind !== 'ejection') ship.protection = null;
     ship.warpReady = false;
     ship.afterWarp = null;
@@ -455,7 +484,7 @@ export class StarSystem {
       visual: e.visual,
       owner: isShip(e) ? e.owner : null,
       standing: this.standingOf(e, viewer),
-      motion: this.motionOf(e),
+      motion: motionForViewer(this.motionOf(e), isShip(e) && viewer != null && e.owner === viewer),
     };
     if (e.kind === 'celestial') {
       s.celestial = e.celestial;
@@ -464,6 +493,7 @@ export class StarSystem {
     }
     if (isShip(e)) {
       s.hp = { ...e.hp };
+      if(e.isPlayerShip)s.piloted=true;
       s.hpMax = { ...e.hpMax };
       if (e.squadronId != null) s.squadronId = e.squadronId;
     }
@@ -520,6 +550,13 @@ export class StarSystem {
     // ④⑤⑥⑦ 锁定、模块、伤害、击毁
     targeting.lockStep(this);
     combatStep(this, dt);
+    for(const ship of this.ships()){
+      if(ship.selfDestructAt!=null&&ship.selfDestructAt<=this.time){
+        destroyShip(this,ship,null,'selfDestruct');
+        if(ship.destroyed)delete ship.selfDestructAt;
+      }
+    }
+    updateCommandLinks(this);
     // ⑧ 状态和计时
     for (const h of this.hooks) h.afterCombat?.(this, dt);
 
@@ -534,15 +571,18 @@ export class StarSystem {
       motions,
       combat: this.events.splice(0),
       transits: this.transits.splice(0),
+      factionCombat: [...this.factionCombat.values()],
       harvests: this.harvests.splice(0),
       kills: this.kills.splice(0),
       wreckCycles: this.wreckCycles.splice(0),
+      capBoosterCycles: this.capBoosterCycles.splice(0),
       anomalyProgress: this.anomalyProgress.splice(0),
       spawned,
       despawned: this.despawnedIds.splice(0),
       durationMs: 0,
     };
     this.spawnedIds = [];
+    this.factionCombat.clear();
     result.durationMs = performance.now() - t0;
     return result;
   }

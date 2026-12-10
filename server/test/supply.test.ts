@@ -27,6 +27,7 @@ import { insertFactionFleet } from '../src/military/shipyardRepo';
 import { supplyFleetById } from '../src/military/supplyRepo';
 import { FACTION_HANGAR } from '../src/nation/index';
 import type { M6Events } from '../src/services';
+import { socialOf } from '../src/social/index';
 import { controlOf } from '../src/territory/index';
 import { DAY_MS } from '../src/util/scheduler';
 import { giveRank, M3_HIRE_RANK } from './factionHelpers';
@@ -464,6 +465,37 @@ describe('M6 补给、士气、指挥官命运与船坞招募', () => {
     clock = add.endsAt;
     expect(await Y.completeDue(clock)).toBe(1);
     expect((await squadronsOf(db, [options[0].id])).map((s) => [s.type_key, s.count])).toEqual([['axe_halberd', 4]]);
+    const social = socialOf(game);
+    ok(await social.edit(corp.leader, { owner: 'self', targetType: 'character', targetId: outsider, tag: 'friendly' }));
+    ok(await social.edit(outsider, { owner: 'self', targetType: 'character', targetId: corp.leader, tag: 'friendly' }));
+    const oneCost = fee / 3 + packCost / 3;
+    const grant = ok(await M().delegation.grant(corp.leader, { granteeName: (await game.characterOf(outsider)).name,
+      preset: 'full', organization: 'playerFaction', fleetIds: [options[0].id], systemId: planet.systemId, recruitBudget: oneCost }));
+    expect(grant.organization).toEqual({ type: 'playerFaction', id: fid });
+    expect(await Y.delegatedFleetOptions(outsider, grant.id)).toEqual(options);
+    await createItem(db, { typeKey: 'axe_halberd', quantity: 1, ownerId: fid, ownerType: 'playerFaction', locationType: FACTION_HANGAR, locationId: stationId, packaged: true }, 'GM', clock);
+    const treasury = await balanceOf(db, 'playerFaction', fid);
+    const personal = await balanceOf(db, 'character', outsider);
+    const delegated = ok(await Y.recruit(outsider, { stationId, typeKey: 'axe_halberd', count: 1, fleetId: options[0].id, delegationId: grant.id }));
+    expect(await balanceOf(db, 'playerFaction', fid)).toBe(treasury - oneCost);
+    expect(await balanceOf(db, 'character', outsider)).toBe(personal);
+    expect((await M().delegation.overview(outsider)).received.find((item) => item.id === grant.id)?.recruitSpent).toBe(oneCost);
+    clock = delegated.endsAt;
+    expect(await Y.completeDue(clock)).toBe(1);
+    expect((await squadronsOf(db, [options[0].id])).map((s) => [s.type_key, s.count])).toEqual([['axe_halberd', 5]]);
+    const fleetId = options[0].id;
+    ok(await Y.configureAuto(corp.leader, fleetId, null, true));
+    await db.query('update squadron set count=4 where fleet_id=$1', [fleetId]);
+    await createItem(db, { typeKey: 'axe_halberd', quantity: 2, ownerId: fid, ownerType: 'playerFaction', locationType: FACTION_HANGAR,
+      locationId: stationId, packaged: true }, 'GM', clock);
+    expect(await Y.autoReplenish()).toBe(1);
+    expect(await Y.autoReplenish()).toBe(0);
+    const [autoJob] = await Y.jobsOf(corp.leader);
+    expect(autoJob).toMatchObject({ fleetId, count: 1, typeKey: 'axe_halberd' });
+    clock = autoJob.endsAt;
+    expect(await Y.completeDue(clock)).toBe(1);
+    expect((await squadronsOf(db, [fleetId])).map((s) => [s.type_key, s.count])).toEqual([['axe_halberd', 5]]);
+    ok(await Y.configureAuto(corp.leader, fleetId, null));
     // 补给设置：仓库设为该站；查询带回补给状态
     const v = ok(await M().supply.setDepot(corp.leader, { fleetId: Number(fleets[0].id), depotStationId: stationId }));
     expect(v.depotStationId).toBe(stationId);

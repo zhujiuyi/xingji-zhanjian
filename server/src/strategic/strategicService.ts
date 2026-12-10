@@ -1,6 +1,6 @@
 import type { FactionKey } from '@xj/shared/config/types';
 import { strengthOf } from '@xj/shared/formulas/military';
-import { etaOf, hopMsOf, neighborsOf, strategicDistances, strategicRoute, wanxiangSystems } from '@xj/shared/formulas/strategic';
+import { etaOf, hopMsOf, neighborsOf, strategicDistances, strategicRoute, STRATEGIC_TICK_MS, wanxiangSystems } from '@xj/shared/formulas/strategic';
 import type {
   BattleMode,
   RoutePreviewResult,
@@ -15,7 +15,11 @@ import { AssetError, bail } from '../asset/assetService';
 import type { StrategicMarch } from '../capital/march';
 import { Effects } from '../contract/common';
 import type { Queryable } from '../db/db';
+import { factionOf } from '../faction/index';
+import { npcFleetFaction } from '../faction/standingCombat';
 import type { GameServer } from '../game';
+import { loadLastSeen, saveLastSeen } from './intelRepo';
+import { recordRookieActivity } from '../missions/rookieRoutes';
 import {
   allFleets,
   fleetById,
@@ -31,6 +35,7 @@ import {
 } from '../military/fleetRepo';
 import type { FleetService } from '../military/fleetService';
 import { controlOf } from '../territory/control';
+import { territoryOf } from '../territory';
 import { NPC_FLEET_OWNER_BASE } from '@xj/shared/military/types';
 import { StrategicPolity } from './polity';
 
@@ -47,11 +52,13 @@ const MAX_CATCHUP_HOPS = 200;
 /** 其他模块挂进来的扩展点（任务 6、8 设置）。 */
 export interface StrategicHooks {
   /** 能否对这支舰队下这类指令（默认只有所有者；任务 8 加授权） */
-  canCommand(charId: number, f: FleetRow, kind?: StrategicOrderKind): Promise<boolean>;
+  canCommand(charId: number, f: FleetRow, kind?: StrategicOrderKind, q?: Queryable): Promise<boolean>;
   /** 被授权人下了指令（任务 8：记日志、通知授权人） */
   delegated(by: number, owner: number, fleetId: number, action: string): Promise<void>;
   /** 共享视野、显示为友方的角色（任务 8：授权双方） */
   friendsOf(charId: number): Promise<number[]>;
+  seesFleet?(charId: number, fleet: FleetRow): boolean;
+  authorizedOrder?(q: Queryable, by: number, fleet: FleetRow, order: StrategicOrder): Promise<number | null>;
   /** 正在进行的战斗（任务 6） */
   battles(): { battleId: number; systemId: number; mode: BattleMode }[];
   /** 在途商船队的所属势力。 */
@@ -85,6 +92,7 @@ export class StrategicService {
   readonly polity: StrategicPolity;
   /** 观察者 → 舰队 → 最后看到的状态（视野外显示“最后已知位置 + 时间”） */
   private readonly lastSeen = new Map<number, Map<number, StrategicFleetView>>();
+  private readonly writtenIntel = new Map<number, Map<number, number>>();
   private readonly lastSent = new Map<number, string>();
 
   constructor(
@@ -121,7 +129,7 @@ export class StrategicService {
   private async commandable(q: Queryable, charId: number, fleetId: unknown, kind?: StrategicOrderKind): Promise<FleetRow> {
     if (!isInt(fleetId)) bail('INVALID_INPUT', { field: 'fleetIds' });
     const f = await fleetById(q, fleetId as number, true);
-    if (!f || !(await this.hooks.canCommand(charId, f, kind))) bail('NO_PERMISSION', { field: 'fleetIds' });
+    if (!f || !(await this.hooks.canCommand(charId, f, kind, q))) bail('NO_PERMISSION', { field: 'fleetIds' });
     if (this.game.universe.raidLayouts.has(f!.system_id)) bail('COMBAT_TIMER');
     return f!;
   }
@@ -175,6 +183,20 @@ export class StrategicService {
         break;
       case 'follow':
       case 'escort': {
+        if (o.kind === 'escort' && o.targetFleetId != null) {
+          if (!isInt(o.targetFleetId)) return bail('INVALID_INPUT', { field: 'targetFleetId' });
+          const target = await fleetById(q, o.targetFleetId);
+          const convoy = target && (await this.hooks.convoyFactions?.(q, [target.id]))?.get(target.id);
+          if (!target || !convoy || this.polity.atWar(charId, target.owner_id, target.system_id)) return bail('ILLEGAL_TARGET');
+          const seen = this.lastSeen.get(charId)?.get(target.id);
+          const there = this.game.sessions.get(charId)?.systemId === target.system_id;
+          const known = seen?.systemId === target.system_id && this.game.now() - (seen.lastSeenAt ?? 0) <= 2 * STRATEGIC_TICK_MS;
+          if (!there && !known) return bail('ILLEGAL_TARGET');
+          sys(target.system_id);
+          out.targetFleetId = target.id;
+          out.systemId = target.system_id;
+          break;
+        }
         const target = o.targetCharId ?? charId;
         if (!isInt(target)) bail('INVALID_INPUT', { field: 'targetCharId' });
         const [c] = await q.query<{ id: number }>(`select id from character where id = $1`, [target]);
@@ -193,17 +215,19 @@ export class StrategicService {
   }
 
   /** 下令：append 为假时替换整个队列并立即执行；为真时排到队尾（舰队空闲时立即执行）。交战中只接受撤退（由战斗模块执行）。 */
-  async setOrders(charId: number, p: { fleetIds: number[]; order: StrategicOrder; append?: boolean }): Promise<Fail | null> {
+  async setOrders(charId: number, p: { fleetIds: number[]; order: StrategicOrder; append?: boolean }, issuer?: number): Promise<Fail | null> {
     if (!Array.isArray(p?.fleetIds) || p.fleetIds.length === 0 || p.fleetIds.length > 50) return { code: 'INVALID_INPUT', params: { field: 'fleetIds' } };
     return this.op(charId, async (q, fx, now) => {
-      const order = await this.checkOrder(q, charId, p.order);
+      const order = { ...await this.checkOrder(q, charId, p.order), issuedBy: issuer };
       for (const id of p.fleetIds) {
         const f = await this.commandable(q, charId, id, order.kind);
-        if (f.owner_id !== charId) fx.after(() => void this.hooks.delegated(charId, f.owner_id, f.id, `下达${ORDER_NAME[order.kind]}指令`));
+        const grantor = this.hooks.authorizedOrder ? await this.hooks.authorizedOrder(q, charId, f, order)
+          : (f.owner_id > 0 && f.owner_id !== charId ? f.owner_id : null);
+        if (grantor != null) fx.after(() => void this.hooks.delegated(charId, grantor, f.id, `下达${ORDER_NAME[order.kind]}指令`));
         // 授权的进攻指令只能打授权人的交战对象（M6 工程决定 13；无主星系的 PvE 不限）
-        if (order.kind === 'attack' && f.owner_id > 0 && f.owner_id !== charId && this.polity.enabled) await this.checkDelegatedAttack(q, f, order);
+        if (order.kind === 'attack' && grantor != null && this.polity.enabled) await this.checkDelegatedAttack(q, f, order);
         if (order.kind === 'attack' && order.targetFleetId === f.id) bail('INVALID_INPUT', { field: 'targetFleetId' });
-        const own = order.kind === 'siege' && this.hooks.prepareSiege ? await this.hooks.prepareSiege(q, charId, f, order) : order;
+        const own = order.kind === 'siege' && this.hooks.prepareSiege ? await this.hooks.prepareSiege(q, grantor ?? charId, f, order) : order;
         const orders = p.append ? [...f.orders, own] : [own];
         if (!p.append) this.forgetAttack(f.id);
         if (f.status === 'combat') {
@@ -219,6 +243,7 @@ export class StrategicService {
         fx.push(f.owner_id, 'military');
         fx.after(() => void this.game.events.emit('fleetChanged', { ownerId: f.owner_id, fleetId: f.id }));
         if (order.kind === 'attack') fx.after(() => void this.emitEncounterIfHere(f.id));
+        if (order.kind === 'patrol' && charId > 0) await recordRookieActivity(this.game, q, charId, 'patrol', f.id);
       }
       return null;
     });
@@ -287,6 +312,11 @@ export class StrategicService {
         return { systemId: o.systemIds![0] };
       case 'follow':
       case 'escort': {
+        if (o.kind === 'escort' && o.targetFleetId != null) {
+          const convoy = await fleetById(q, o.targetFleetId);
+          if (!convoy || this.polity.atWar(f.owner_id, convoy.owner_id, convoy.system_id)) return null;
+          return { systemId: convoy.system_id };
+        }
         const s = this.game.sessions.get(o.targetCharId!);
         if (!s || !s.systemId || wanxiangSystems(this.game.map).has(s.systemId)) return null;
         return { systemId: s.systemId };
@@ -415,7 +445,11 @@ export class StrategicService {
         return arrivals.length;
       });
       if (typeof r === 'number') hops += r;
-      for (const systemId of arrivals) await this.game.events.emit('fleetArrived', { fleetId: f0.id, systemId });
+      let fromSystemId = f0.system_id;
+      for (const systemId of arrivals) {
+        await this.game.events.emit('fleetArrived', { fleetId: f0.id, systemId, fromSystemId });
+        fromSystemId = systemId;
+      }
       if (arrivals.length) {
         await this.game.events.emit('fleetChanged', { ownerId: f0.owner_id, fleetId: f0.id });
         await this.emitEncounterIfHere(f0.id);
@@ -470,7 +504,12 @@ export class StrategicService {
     if (a.owner_id === b.owner_id) return false;
     if (this.attackTarget.get(a.id) === b.id) return true;
     // NPC 势力军队（M6 任务 16）只和交战对象互为敌对：星系进攻不会把在场的 NPC 势力舰队卷进来
-    if (isNpcArmyOwner(a.owner_id) || isNpcArmyOwner(b.owner_id)) return this.polity.atWar(a.owner_id, b.owner_id, b.system_id);
+    if (isNpcArmyOwner(a.owner_id) || isNpcArmyOwner(b.owner_id)) {
+      const npc = npcFleetFaction(a.owner_id) ?? npcFleetFaction(b.owner_id);
+      const character = Math.max(a.owner_id, b.owner_id);
+      if (npc && character > 0 && !controlOf(this.game).isLocked(b.system_id) && factionOf(this.game).service.isHostileStanding(character, npc)) return true;
+      return this.polity.atWar(a.owner_id, b.owner_id, b.system_id);
+    }
     const sysAttack = this.attackedSystem.get(a.id);
     if (sysAttack === b.system_id && this.game.map.systems[b.system_id]?.band !== 'high') return true;
     return this.polity.atWar(a.owner_id, b.owner_id, b.system_id);
@@ -538,43 +577,93 @@ export class StrategicService {
     const friends = new Set([...(await this.hooks.friendsOf(charId)), ...this.polity.friendlyOwners(charId)]);
     const side = new Set([charId, ...friends]);
     const seeing = new Set<number>();
+    await this.addTerritorialSight(charId, seeing);
     for (const id of side) {
       const s = this.game.sessions.get(id);
       if (s?.systemId) seeing.add(s.systemId);
     }
     for (const f of fleets) {
-      if (!side.has(f.owner_id)) continue;
+      if (!side.has(f.owner_id) && !this.hooks.seesFleet?.(charId, f)) continue;
       seeing.add(f.system_id);
       if (f.orders[0]?.kind === 'scout' && f.status !== 'marching') for (const n of neighborsOf(this.game.map, f.system_id)) seeing.add(n);
     }
     const listen = await this.hooks.listening(charId);
     const listened = new Set(listen.systemIds.filter((id) => !seeing.has(id)));
     const now = this.game.now();
-    const memory = this.lastSeen.get(charId) ?? new Map<number, StrategicFleetView>();
-    this.lastSeen.set(charId, memory);
+    let memory = this.lastSeen.get(charId);
+    let written = this.writtenIntel.get(charId);
+    if (!memory || !written) {
+      const saved = await loadLastSeen(this.game.db, charId);
+      memory = new Map(saved.map((entry) => [entry.fleetId, entry]));
+      written = new Map(saved.map((entry) => [entry.fleetId, entry.lastSeenAt ?? 0]));
+      this.lastSeen.set(charId, memory);
+      this.writtenIntel.set(charId, written);
+    }
     const out: StrategicFleetView[] = [];
+    const snapshots: StrategicFleetView[] = [];
+    const saw = (view: StrategicFleetView) => {
+      const previous = memory.get(view.fleetId);
+      const entry = { ...view, lastSeenAt: now };
+      memory.set(view.fleetId, entry);
+      if (view.relation !== 'own' && (previous?.systemId !== view.systemId || previous?.nextSystemId !== view.nextSystemId
+        || now - (written.get(view.fleetId) ?? -Infinity) >= STRATEGIC_TICK_MS)) snapshots.push(entry);
+    };
     const present = new Set<number>();
     for (const f of fleets) {
       present.add(f.id);
-      const rel: StrategicFleetView['relation'] = f.owner_id === charId ? 'own' : friends.has(f.owner_id) ? 'friendly' : this.hostileTo(f, side, fleets) ? 'hostile' : 'neutral';
+      const friendly = friends.has(f.owner_id) || this.hooks.seesFleet?.(charId, f);
+      const rel: StrategicFleetView['relation'] = f.owner_id === charId ? 'own' : friendly ? 'friendly' : this.hostileTo(f, side, fleets) ? 'hostile' : 'neutral';
       if (rel === 'own' || rel === 'friendly' || seeing.has(f.system_id) || (f.next_system_id != null && seeing.has(f.next_system_id))) {
         const v = this.view(f, sq, rel, merchants?.get(f.id));
-        memory.set(f.id, { ...v, lastSeenAt: now });
+        saw(v);
         out.push(v);
       } else if (listened.has(f.system_id) || (f.next_system_id != null && listened.has(f.next_system_id))) {
         const v = this.view(f, sq, rel, merchants?.get(f.id));
         const est = { ...v, ships: estimateSize(v.ships, f.id, now, listen.sizeError), strength: estimateSize(v.strength, f.id, now, listen.sizeError), estimated: true };
-        memory.set(f.id, { ...est, lastSeenAt: now });
+        saw(est);
         out.push(est);
       } else {
         // 视野外：显示最后已知位置，关系按当前的算（授权撤销后不再显示为友方）
         const m = memory.get(f.id);
-        if (m) out.push({ ...m, relation: rel });
+        if (m) {
+          out.push({ ...m, relation: rel });
+          if ((m.lastSeenAt ?? 0) > (written.get(f.id) ?? 0)) snapshots.push(m);
+        }
       }
     }
-    for (const id of memory.keys()) if (!present.has(id)) memory.delete(id);
+    for (const id of memory.keys()) if (!present.has(id)) {
+      memory.delete(id);
+      written.delete(id);
+    }
+    await saveLastSeen(this.game.db, charId, snapshots);
+    for (const entry of snapshots) written.set(entry.fleetId, entry.lastSeenAt ?? now);
     const shownSystems = new Set(out.map((v) => v.systemId));
     return { fleets: out, battles: this.hooks.battles().filter((b) => seeing.has(b.systemId) || shownSystems.has(b.systemId)) };
+  }
+
+  private async addTerritorialSight(charId: number, seeing: Set<number>): Promise<void> {
+    const friendly = this.polity.friendlyOwners(charId);
+    const parties = new Set([charId, ...friendly].flatMap((id) => this.polity.partiesOf(id)));
+    const fiefs = territoryOf(this.game).fiefs;
+    for (const party of parties) {
+      if (party.startsWith('pf:')) {
+        for (const planetId of controlOf(this.game).planetsOf(party as `pf:${number}`)) {
+          const planet = this.game.map.planets[planetId];
+          if (planet) seeing.add(planet.systemId);
+        }
+      } else if (party.startsWith('corp:')) {
+        const held = await fiefs.fiefsOfHolder(this.game.db, { type: 'corp', id: Number(party.slice(5)) });
+        let index: Awaited<ReturnType<typeof fiefs.indexOfFaction>> | undefined;
+        for (const fief of held) {
+          if (fief.kind !== 'planet') index ??= await fiefs.indexOfFaction(this.game.db, fief.faction_key);
+          const planetIds = fief.kind === 'planet' ? [fief.target_id] : index!.directPlanetIds(fief);
+          for (const planetId of planetIds) {
+            const planet = this.game.map.planets[planetId];
+            if (planet) seeing.add(planet.systemId);
+          }
+        }
+      }
+    }
   }
 
   private hostileTo(f: FleetRow, side: Set<number>, fleets: FleetRow[]): boolean {
@@ -605,5 +694,7 @@ export class StrategicService {
 
   forgetViewer(charId: number): void {
     this.lastSent.delete(charId);
+    this.lastSeen.delete(charId);
+    this.writtenIntel.delete(charId);
   }
 }

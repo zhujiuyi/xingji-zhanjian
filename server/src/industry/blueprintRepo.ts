@@ -20,6 +20,8 @@ export interface JobRow {
   id: number;
   character_id: number;
   station_id: number;
+  owner_corp_id: number | null;
+  owner_division_id: number | null;
   activity: string;
   blueprint_item_id: number;
   product: string;
@@ -69,12 +71,14 @@ export async function lockJobItems(q: Queryable, jobId: number): Promise<ItemRow
 
 export async function insertJob(
   q: Queryable,
-  j: Pick<JobRow, 'character_id' | 'station_id' | 'blueprint_item_id' | 'product' | 'runs' | 'materials' | 'fee' | 'started_at' | 'ends_at'> & { activity?: string },
+  j: Pick<JobRow, 'character_id' | 'station_id' | 'blueprint_item_id' | 'product' | 'runs' | 'materials' | 'fee' | 'started_at' | 'ends_at'>
+    & Partial<Pick<JobRow, 'activity' | 'owner_corp_id' | 'owner_division_id'>>,
 ): Promise<JobRow> {
   const [r] = await q.query<JobRow>(
-    `insert into industry_job (character_id, station_id, blueprint_item_id, product, runs, materials, fee, started_at, ends_at, activity)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning *`,
-    [j.character_id, j.station_id, j.blueprint_item_id, j.product, j.runs, JSON.stringify(j.materials), j.fee, j.started_at, j.ends_at, j.activity ?? 'manufacture'],
+    `insert into industry_job (character_id, station_id, blueprint_item_id, product, runs, materials, fee, started_at, ends_at, activity, owner_corp_id, owner_division_id)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning *`,
+    [j.character_id, j.station_id, j.blueprint_item_id, j.product, j.runs, JSON.stringify(j.materials), j.fee, j.started_at, j.ends_at,
+      j.activity ?? 'manufacture', j.owner_corp_id ?? null, j.owner_division_id ?? null],
   );
   return r;
 }
@@ -84,8 +88,8 @@ export async function lockJob(q: Queryable, jobId: number): Promise<JobRow | und
   return r;
 }
 
-export async function finishJob(q: Queryable, jobId: number, status: Exclude<JobStatus, 'active'>, at: number): Promise<void> {
-  await q.query(`update industry_job set status = $2, finished_at = $3 where id = $1`, [jobId, status, at]);
+export async function finishJob(q: Queryable, jobId: number, status: Exclude<JobStatus, 'active'>, at: number, product?: string): Promise<void> {
+  await q.query(`update industry_job set status = $2, finished_at = $3, product = coalesce($4, product) where id = $1`, [jobId, status, at, product ?? null]);
 }
 
 /** 制造和科研各占独立产线。研究、复制与发明共用科研线。 */
@@ -115,6 +119,7 @@ export async function blueprintsOf(
   q: Queryable,
   charId: number,
   blueprintKeys: string[],
+  corporateDivisions: number[] = [],
 ): Promise<(ItemRow & Partial<BlueprintRow> & { job_station_id: number | null })[]> {
   if (!blueprintKeys.length) return [];
   return q.query(
@@ -122,9 +127,10 @@ export async function blueprintsOf(
        from item i
        left join blueprint b on b.item_id = i.id
        left join industry_job j on i.location_type = 'industry' and j.id = i.location_id
-      where i.owner_type = 'character' and i.owner_id = $1 and i.location_type in ('hangar', 'industry')
+      where ((i.owner_type = 'character' and i.owner_id = $1 and i.location_type in ('hangar', 'industry'))
+       or (i.owner_type='corp' and i.location_type='corpHangar' and i.location_id=any($3::bigint[])))
         and i.type_key = any($2::text[])
       order by i.id`,
-    [charId, blueprintKeys],
+    [charId, blueprintKeys, corporateDivisions],
   );
 }

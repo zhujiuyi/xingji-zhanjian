@@ -2,7 +2,7 @@ import { minNextBid as sharedMinNextBid } from '@xj/shared/formulas/contract';
 import { bail } from '../asset/assetService';
 import { lockWallets } from '../db/repos/walletRepo';
 import { moveMoney } from '../economy/escrow';
-import { charWallet, contractWallet, payOutContractWallet, returnEscrow, type Ctx } from './common';
+import { charWallet, contractWallet, noteContractUpdate, payOutContractWallet, returnEscrow, type Ctx } from './common';
 import { insertBid, lockItemsAt, topBid, updateContract, type ContractRow } from './contractRepo';
 
 /**
@@ -62,8 +62,8 @@ export async function closeAuction(ctx: Ctx, c: ContractRow, winnerId: number): 
   await updateContract(ctx.q, c.id, { status: 'completed', acceptor_id: winnerId, accepted_at: ctx.now, finished_at: ctx.now });
   ctx.fx.push(c.issuer_id, 'contracts', 'wallet');
   ctx.fx.push(winnerId, 'contracts', 'wallet', 'inventory');
-  ctx.fx.note(c.issuer_id, 'normal', `拍卖合同 #${c.id} 已成交，收入 ${paid} 币`);
-  ctx.fx.note(winnerId, 'normal', `你赢得了拍卖合同 #${c.id}，物品已放入空间站机库`);
+  noteContractUpdate(ctx, c.issuer_id, c.id, 'completed', `拍卖合同 #${c.id} 已成交，收入 ${paid} 币`);
+  noteContractUpdate(ctx, winnerId, c.id, 'completed', `你赢得了拍卖合同 #${c.id}，物品已放入空间站机库`);
 }
 
 /** 到期结算：有出价 → 成交给最高出价者；没有 → 退回发起方（expired）。 */

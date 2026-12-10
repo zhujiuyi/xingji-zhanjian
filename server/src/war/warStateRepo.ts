@@ -186,6 +186,14 @@ export async function warEvents(q: Queryable, warId: number, page: number, size:
   return rows.map((r) => ({ ...r, data: json<Record<string, unknown>>(r.data) ?? {} }));
 }
 
+export async function battleWarScores(q: Queryable, battleId: number): Promise<{ warId: number; side: 'a' | 'b'; points: number }[]> {
+  const scores = await q.query<{ war_id: number; side: 'a' | 'b'; points: number }>(
+    "select war_id, side, points from war_event where kind='kill' and ref_type='battle' and ref_id=$1 and side is not null order by id",
+    [battleId],
+  );
+  return scores.map((row) => ({ warId: Number(row.war_id), side: row.side, points: Number(row.points) }));
+}
+
 /** NPC 势力的国力（npc_faction_state.power；战略 AI 维护，没有行为 0） */
 export async function npcPower(q: Queryable, faction: string): Promise<number> {
   const [r] = await q.query<{ power: number }>(`select power from npc_faction_state where faction_key = $1`, [faction]);

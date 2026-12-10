@@ -7,8 +7,12 @@ import type {
   MissionTrackPayload,
 } from '@xj/shared/missions/types';
 import type { Fail } from '@xj/shared/protocol/errors';
+import type { LearningAction } from '@xj/shared/missions/learning';
 import { MsgType } from '@xj/shared/protocol/messages';
+import { pilotedShip } from '../db/repos/shipRepo';
+import { factionOf } from '../faction/index';
 import type { GameServer, Reply } from '../game';
+import { LearningService } from './learning';
 import { MissionService } from './missionService';
 import { allActiveTasks } from './repo';
 import { Storyline } from './storyline';
@@ -24,6 +28,9 @@ export const MISSION_EXPIRE_EVERY_MS = 10_000;
 export const MISSION_WATCH_EVERY_MS = 5_000;
 
 const mods = new WeakMap<GameServer, MissionService>();
+const learningModules = new WeakMap<GameServer, LearningService>();
+
+export const learningOf = (game: GameServer): LearningService => learningModules.get(game)!;
 
 /** 取任务服务（任务 12、14、测试、GM 命令用） */
 export function missionsOf(game: GameServer): MissionService {
@@ -45,6 +52,11 @@ const reply = <T>(r: Fail | T): Reply =>
 export function register(game: GameServer): void {
   const s = new MissionService(game);
   mods.set(game, s);
+  const learning = new LearningService(game);
+  learningModules.set(game, learning);
+  game.registerHandler(MsgType.LearningQuery, async (ss) => reply(await learning.view(ss.characterId)), { readOnly: true });
+  game.registerHandler(MsgType.LearningAction, async (ss, p) => reply(await learning.act(ss.characterId, p as unknown as LearningAction)));
+  game.events.on('rankChanged', ({ charId, to }) => learning.rank(charId, to));
   const id = (p: unknown) => Number((p as { missionId?: number })?.missionId);
   game.registerHandler(MsgType.MissionsQuery, async (ss) => reply(await s.missions(ss.characterId)), { readOnly: true });
   game.registerHandler(MsgType.AgentsQuery, async (ss, p) => reply(await s.agents(ss.characterId, (p as unknown as AgentsQueryPayload)?.stationId)));
@@ -62,6 +74,9 @@ export function register(game: GameServer): void {
   // 上线即完成第 1 步“苏醒”
   game.events.on('characterOnline', async ({ charId }) => {
     await tutorialEvent(charId, 'wake');
+    await learning.rank(charId, await factionOf(game).rankOf(charId));
+    const ship = await pilotedShip(game.db, charId);
+    if (ship) await learning.ship(charId, ship.type_key);
   });
   game.registerHandler(MsgType.StorylineQuery, async (ss, p) => reply(await game.db.tx((q) => story.view(q, ss.characterId, (p as unknown as StorylineQueryPayload)?.faction))), {
     readOnly: true,

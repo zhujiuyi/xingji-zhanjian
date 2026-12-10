@@ -8,6 +8,7 @@ coverage/
 
 # 本地数据库与日志
 data/
+backups/
 *.log
 
 # 素材原图：由 Blender 脚本重新渲染即可得到（约 960 MB），不进仓库

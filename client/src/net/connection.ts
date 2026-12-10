@@ -62,7 +62,8 @@ export class Connection {
               ? '还没有角色'
               : ev.code === 4003
                 ? '账号已封禁或停用'
-                : '与服务器的连接已断开',
+                : ev.code === 4004 ? '心跳超时，请重新连接' : ev.code === 4005 ? '指令持续过于频繁，请重新连接'
+                : ev.code===4006?'账号资料已更新，请重新登录':'与服务器的连接已断开',
       );
     };
     const reply = await this.request(MsgType.Hello, { protocol: PROTOCOL_VERSION, configVersion: loadConfigPack().version });

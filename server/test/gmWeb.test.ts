@@ -1,5 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { GmAccountSearch, GmAction, GmActionResult, GmAuditView, GmIdentity, GmLeagueView, GmMapExport, GmMapView } from '@xj/shared/admin/types';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtemp,readFile,rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { PGlite } from '@electric-sql/pglite';
+import type { GmAccountSearch, GmAction, GmActionResult, GmAuditView, GmIdentity, GmLeagueView, GmMapExport, GmMapView, GmSimulationView } from '@xj/shared/admin/types';
 import { MsgType, type NotifyPayload } from '@xj/shared/protocol/messages';
 import { hashPassword } from '../src/auth/passwords';
 import { insertAccount } from '../src/db/repos/accountRepo';
@@ -12,8 +16,8 @@ let state: Awaited<ReturnType<typeof startGame>>;
 const password = 'gm-web-password';
 let nextKey = 0;
 
-beforeAll(async () => { state = await startGame({ tickMs: 0 }); });
-afterAll(async () => { if (state) await stopGame(state); });
+beforeEach(async () => { state = await startGame({ tickMs: 0 }); });
+afterEach(async () => { if (state) await stopGame(state); });
 
 async function staff(role: AccountRole, name: string) {
   return insertAccount(state.db, { email: `${name}@test.local`, role, status: 'active', passwordHash: await hashPassword(password) });
@@ -46,6 +50,62 @@ async function done(cookie: string, input: GmAction) {
 }
 
 describe('web GM console', () => {
+  it('restores the archive created by an authenticated GM backup request',async()=>{
+    const temp=await mkdtemp(join(tmpdir(),'xj-gm-backup-'));
+    const previous=process.env.BACKUP_DIR;
+    process.env.BACKUP_DIR=temp;
+    try{
+      const admin=await staff('gmAdmin','archive-admin');
+      const cookie=await login(admin.email);
+      const job=await done(cookie,{kind:'backup'});
+      await state.game.scheduler.runDue(state.game.now()+11_000);
+      const [row]=await state.db.query<{result:{status:string;file:string}}>('select result from audit_gm where id=$1',[job.auditId]);
+      expect(row.result.status).toBe('ready');
+      const bytes=await readFile(join(temp,'manual',row.result.file));
+      const restored=new PGlite({loadDataDir:new Blob([new Uint8Array(bytes)])});
+      try{expect((await restored.query('select id from account where email=$1',[admin.email])).rows).toHaveLength(1);}
+      finally{await restored.close();}
+    }finally{
+      if(previous===undefined)delete process.env.BACKUP_DIR;else process.env.BACKUP_DIR=previous;
+      await rm(temp,{recursive:true,force:true});
+    }
+  });
+  it('issues an invite, activates and resets its account, renames and recovers an undocked pilot',async()=>{
+    const gm=await staff('gmAdmin','support-admin');
+    const cookie=await login(gm.email);
+    const invite=await done(cookie,{kind:'issueInvite'});
+    const email='invited-support@test.local';
+    const registration=await http('/api/register',{body:{email,password,invite:invite.oneTimeValue}});
+    expect(registration.status).toBe(200);
+    const [account]=await state.db.query<{id:number}>('select id from account where email=$1',[email]);
+    await done(cookie,{kind:'activate',accountId:account.id});
+    const reset=await done(cookie,{kind:'resetPassword',accountId:account.id});
+    expect((await http('/api/login',{body:{email,password:reset.oneTimeValue}})).status).toBe(200);
+    const [audit]=await state.db.query<{result:{reset:boolean}}>('select result from audit_gm where id=$1',[reset.auditId]);
+    expect(audit.result).toEqual({reset:true});
+    const pilot=await makePlayer(state.game,'救援测试员');
+    await done(cookie,{kind:'renameCharacter',charId:pilot.characterId,name:'救援试航员'});
+    const client=await TestClient.connect(state.port,pilot.email,pilot.password);
+    try{
+      await client.waitFor(f=>f.type===MsgType.Welcome);
+      expect((await client.request(MsgType.Undock)).type).toBe(MsgType.Ok);
+      const rescued=await done(cookie,{kind:'rescueShip',charId:pilot.characterId});
+      await vi.waitFor(()=>expect(state.game.sessions.get(pilot.characterId)?.dockedStationId).toBe(rescued.result.stationId));
+      expect((await client.request(MsgType.PublicDataSettings)).type).toBe(MsgType.Ok);
+    }finally{client.close();}
+  });
+  it('shows a filtered strategic log and economy totals to an observer', async () => {
+    const observer = await staff('gmObserver', 'simulation-observer');
+    const cookie = await login(observer.email);
+    const now = state.game.now();
+    await state.db.query(`insert into ai_log(faction_key,round,kind,text,data,at) values
+      ('xuanqiong',12,'round','验收战略记录','{"candidates":[{"score":4}]}',$1),
+      ('nomos',12,'round','另一势力记录','{}',$1)`, [now]);
+    const response = await http<GmSimulationView>(`/api/gm/simulation?faction=xuanqiong&from=${now - 1}&until=${now}`, { cookie });
+    expect(response.status, JSON.stringify(response.value)).toBe(200);
+    expect(response.value.logs).toMatchObject([{ faction: 'xuanqiong', text: '验收战略记录', data: { candidates: [{ score: 4 }] } }]);
+    expect(response.value.economy).toMatchObject({ money: expect.any(Number), transactions: expect.any(Number), shortages: expect.any(Array) });
+  });
   it('gm web actions are audited and role restricted', async () => {
     const admin = await staff('gmAdmin', 'audit-admin');
     const observer = await staff('gmObserver', 'audit-observer');
@@ -91,6 +151,14 @@ describe('web GM console', () => {
     const client = await TestClient.connect(state.port, profile.email, profile.password);
     await client.waitFor((f) => f.type === MsgType.SystemEnter);
     const announce = await done(adminCookie, { kind: 'announce', title: '运维公告', text: '站内验收公告', level: 'important' });
+    const systemMail=await done(adminCookie,{kind:'systemMail',title:'维护后说明',text:'新一轮航线现已开放'});
+    expect(await state.db.query("select m.kind,m.subject from game_mail m join game_mail_box b on m.id=b.mail_id where b.owner_id=$1 and m.id=$2",
+      [profile.characterId,systemMail.result.id])).toEqual([{kind:'system',subject:'维护后说明'}]);
+    const plan = await done(adminCookie,{kind:'maintenance',cancel:false});
+    expect(Number(plan.result.endAt)-Number(plan.result.startAt)).toBe(600_000);
+    expect((await client.waitFor(f=>f.type===MsgType.ServerNotice)).payload).toMatchObject({kind:'maintenance',startAt:plan.result.startAt});
+    await done(adminCookie,{kind:'maintenance',cancel:true});
+    await client.waitFor(f=>f.type===MsgType.ServerNotice&&(f.payload as {startAt:number}).startAt===0);
     await client.waitFor((f) => f.type === MsgType.Notify && (f.payload as NotifyPayload).type === 'system' && (f.payload as NotifyPayload).text === '运维公告');
     expect(await state.db.query('select text from notification where character_id = $1 and data->>\'gmAuditId\' = $2', [profile.characterId, String(announce.auditId)])).toEqual([{ text: '站内验收公告' }]);
     const ban = await done(adminCookie, { kind: 'ban', accountId: account.id, banned: true, reason: '验收封禁' });

@@ -4,19 +4,26 @@ export const CHAT_LIMIT = 500;
 export const REPORT_LIMIT = 300;
 
 export type ChatChannel =
-  | { kind: 'local' | 'system' | 'corp' | 'faction' | 'alliance' }
+  | { kind: 'local' | 'system' | 'corp' | 'faction' | 'alliance' | 'group' | 'newbie' | 'wanxiang' }
+  | { kind: 'custom'; groupId: number }
   | { kind: 'private'; peerId: number };
+
+export const CHAT_STANDINGS = ['attacking', 'illegal', 'war', 'hostile', 'group', 'corp', 'allied', 'friendly', 'neutral'] as const;
+export type ChatStanding = typeof CHAT_STANDINGS[number];
 
 export interface ChatMember {
   charId: number;
   name: string;
   tag?: StandingTag;
+  standing?: ChatStanding;
+  npc?: true;
 }
 
 export interface ChatRoom {
   key: string;
   channel: ChatChannel;
   name: string;
+  muted?: boolean;
 }
 
 export interface ChatMessageView {
@@ -36,6 +43,7 @@ export interface ChatView {
   channels: ChatRoom[];
   messages: ChatMessageView[];
   members: ChatMember[];
+  npcs?: ChatMember[];
   joined: boolean;
   hasMore: boolean;
 }

@@ -633,7 +633,7 @@ function checkNpcMessages(rows: Row<NpcMessageDef>[]): NpcMessageDef[] {
 
 function checkFaction(f: FactionConstants): FactionConstants {
   const c: Checker = new Checker('faction/constants.yaml');
-  c.keys('-', f, ['rankThresholds', 'rankNames', 'rejoinCooldownDays', 'strippedRestoreRatio', 'donation', 'deptStanding', 'factionStanding', 'hireTiers', 'commonerHireRatio'], ['rankUnlocks']);
+  c.keys('-', f, ['rankThresholds', 'rankNames', 'rejoinCooldownDays', 'strippedRestoreRatio', 'donation', 'deptStanding', 'factionStanding', 'restorationBonus', 'hireTiers', 'commonerHireRatio'], ['rankUnlocks']);
   c.nums('rankThresholds', f.rankThresholds, RANK_COUNT, 0, 1e9, { int: true, increasing: true });
   if (f.rankThresholds[0] !== 0) c.fail('rankThresholds', '平民门槛必须是 0');
   c.exactKeys('rankNames', f.rankNames, FACTIONS);
@@ -654,13 +654,22 @@ function checkFaction(f: FactionConstants): FactionConstants {
   c.nums('deptStanding.gainByTier', f.deptStanding.gainByTier, 5, 0.001, f.deptStanding.max, { nonDecreasing: true });
   c.num('deptStanding.failPenalty', f.deptStanding.failPenalty, 0, f.deptStanding.max);
   const s = f.factionStanding;
-  c.keys('factionStanding', s, ['originInitial', 'gainByTier', 'leavePenalty', 'min', 'max', 'dailyRecover']);
+  c.keys('factionStanding', s, ['originInitial', 'gainByTier', 'leavePenalty', 'min', 'max', 'dailyRecover', 'brokerDiscountPerStanding', 'brokerDiscountCap',
+    'serviceMin', 'hostileAt', 'anomalyGain', 'killPenalty', 'aggressionPenalty', 'declaringWar', 'peaceFloor']);
   c.num('factionStanding.min', s.min, -100, -0.001);
   c.num('factionStanding.max', s.max, 0.001, 100);
   c.num('factionStanding.originInitial', s.originInitial, s.min, s.max);
   c.nums('factionStanding.gainByTier', s.gainByTier, 5, 0.0001, s.max, { increasing: true });
   c.num('factionStanding.leavePenalty', s.leavePenalty, 0, s.max - s.min);
   c.num('factionStanding.dailyRecover', s.dailyRecover, 0, 1);
+  for (const key of ['brokerDiscountPerStanding', 'brokerDiscountCap', 'anomalyGain', 'killPenalty', 'aggressionPenalty'] as const) c.num(`factionStanding.${key}`, s[key], 0, 1);
+  c.num('factionStanding.serviceMin', s.serviceMin, s.min, 0);
+  c.num('factionStanding.hostileAt', s.hostileAt, s.min, s.serviceMin);
+  c.num('factionStanding.declaringWar', s.declaringWar, s.min, s.hostileAt);
+  c.num('factionStanding.peaceFloor', s.peaceFloor, s.hostileAt, 0);
+  c.keys('restorationBonus', f.restorationBonus, ['rate', 'ageDays']);
+  c.num('restorationBonus.rate', f.restorationBonus.rate, 0, 10);
+  c.int('restorationBonus.ageDays', f.restorationBonus.ageDays, 1, 365);
   if (!Array.isArray(f.hireTiers)) c.fail('hireTiers', '必须是数组');
   const tierKeys = ['escort', 'squadron', 'fleet', 'grandFleet'] as const;
   if (f.hireTiers.length !== tierKeys.length) c.fail('hireTiers', '必须正好 4 档：escort、squadron、fleet、grandFleet');

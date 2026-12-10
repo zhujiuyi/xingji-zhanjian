@@ -1,5 +1,7 @@
 import type { ConfigPack } from '../config/types';
-import { turretHitChance } from './combat';
+import { MAX_DEPLOYMENTS_PER_ENGAGEMENT } from '../combatSystems/types';
+import { commandEffect, strongestLinks } from './commandLinks';
+import { REMOTE_REPAIR_FRACTION_PER_SECOND, turretHitChance } from './combat';
 import { M0_SKILL_LEVEL } from './fitting';
 import { hullCombatOf, REPAIR_HORIZON_S } from './military';
 import { numericTactics, type NumericDeployment, type NumericTactics } from './numericTactics';
@@ -70,12 +72,18 @@ export interface LayerHp {
 
 /** 结算里的一个中队。 */
 export interface BSquad {
+  /** 当前中队标准装配可提供的指挥链路；旧战报没有该字段。 */
+  commandBonuses?: Record<string, number>;
   /** 玩家中队 = squadron.id；NPC 中队为负数 */
   id: number;
   fleetId: number | null;
   ownerId: number | null;
   typeKey: string;
   npcKey?: string;
+  eliteCrew?: boolean;
+  /** 上一轮输出权重最高的目标，交接时用于恢复锁定。 */
+  lastTargetId?: number;
+  repaired?: number;
   col: HullClassCol;
   family: WeaponFamilyRow;
   /** 单舰面板 DPS */
@@ -111,6 +119,8 @@ export interface BForce {
   commanderId: number | null;
   /** 指挥修正 */
   damageK: number;
+  repairK?: number;
+  supplyRepairMult?: number;
   /** 血量倍率（指挥官防御；写回数据库时除掉） */
   hpK: number;
   resist: number;
@@ -129,6 +139,7 @@ export interface BForce {
 }
 
 export interface BSide {
+  marker?: Record<string, unknown>;
   label: string;
   forces: BForce[];
   squads: BSquad[];
@@ -148,6 +159,7 @@ export interface BattleKill {
   squadId: number;
   byOwner: number | null;
   bounty: number;
+  wreckId?: number;
   wreck?: { ownerId: number | null; fleetId: number | null; victimOwnerId: number | null; npcKey?: string };
   /** 实时落地时由实际击毁位置生成残骸。 */
   realtime?: boolean;
@@ -196,17 +208,31 @@ function combatSquads(side: BSide): BSquad[] {
 }
 
 function placeEmplacements(side: BSide, round: number): void {
+  const deployed = new Map<string, number>();
+  const keysOf = (parent: BSquad): string[] => [
+    ...(parent.fleetId != null ? [`fleet:${parent.fleetId}`] : []),
+    ...(parent.ownerId != null && parent.ownerId > 0 ? [`player:${parent.ownerId}`] : []),
+  ];
+  for (const parent of side.squads) {
+    if (!parent.emplacements?.length) continue;
+    const count = parent.emplacements.reduce((n, squad) => n + combatants(squad), 0);
+    for (const key of keysOf(parent)) deployed.set(key, (deployed.get(key) ?? 0) + count);
+  }
   for (const parent of side.squads) {
     const deployments = parent.tactics?.deployments;
     if (!deployments?.length || !active(side, parent) || forceOf(side, parent).withdrawing != null) continue;
     for (const [i, item] of deployments.entries()) {
       if (round * ROUND_S < item.deployS || parent.emplacements?.some((unit) => unit.typeKey === item.typeKey)) continue;
-      const count = combatants(parent) * item.count;
+      const keys = keysOf(parent);
+      const occupied = Math.max(0, ...keys.map((key) => deployed.get(key) ?? 0));
+      const count = Math.min(combatants(parent) * item.count, MAX_DEPLOYMENTS_PER_ENGAGEMENT - occupied);
+      if (count <= 0) continue;
       const max = { s: item.shield, a: item.armor, h: item.structure };
       const squad: BSquad = { id: parent.id * 100 - i - 1, fleetId: parent.fleetId, ownerId: parent.ownerId, typeKey: item.typeKey,
         col: 'structure', family: 'turretM', dps: item.dps, max, resistK: 0.75, power: combatPower(totalHp(max) / 0.75, item.dps),
         ships: Array.from({ length: count }, () => ({ ...max })), startCount: count, bounty: 0, dealt: 0, taken: 0, deployment: item };
       (parent.emplacements ??= []).push(squad);
+      for (const key of keys) deployed.set(key, (deployed.get(key) ?? 0) + count);
     }
   }
 }
@@ -226,7 +252,7 @@ function tacticalPower(side: BSide): { total: number; ewar: number; detection: b
   return { total, ewar, detection };
 }
 
-function roundDamagePerSecond(q: BSquad, target: BSquad, round: number): number {
+function roundDamagePerSecond(q: BSquad, target: BSquad, round: number, links?: Record<string,number>, enemyLinks?: Record<string,number>): number {
   const tactics = q.tactics;
   const count = combatants(q);
   // 实时舰载单位和部署炮台只攻击舰船，部署件也以舰船实体参战。
@@ -243,10 +269,11 @@ function roundDamagePerSecond(q: BSquad, target: BSquad, round: number): number 
   const opponent = target.tactics;
   // 双方选择不同交战距离时，接敌和重新接敌会占用本轮的一部分时间（6.1、6.4）。
   // 以双方距离差的一半和可用相对速度估算，不再把不同射程的所有中队都视为整轮在最佳射程。
-  const repositionS = tactics && opponent ? Math.abs(tactics.approachRange - opponent.approachRange)
-    / Math.max(1, tactics.maxSpeed + opponent.maxSpeed) / 2 : 0;
+  const repositionS = tactics && opponent ? Math.abs(tactics.approachRange * linkFactor(links,'weaponRange') - opponent.approachRange * linkFactor(enemyLinks,'weaponRange'))
+    / Math.max(1, tactics.maxSpeed * linkFactor(links,'maxSpeed') + opponent.maxSpeed * linkFactor(enemyLinks,'maxSpeed')) / 2 : 0;
   const window = ROUND_S / (ROUND_S + repositionS);
-  const direct = count * q.dps * hitCoef(q.family, target.col) * window * (tactics?.anchor && round > 1 ? 1.15 : 1);
+  const setupDps = tactics?.siege && round * ROUND_S <= tactics.siege.setupS ? tactics.siege.dps : 0;
+  const direct = count * Math.max(0, q.dps - setupDps) * hitCoef(q.family, target.col) * window * (tactics?.anchor && round > 1 ? 1.15 : 1);
   if (!tactics || staticStructure) return direct;
   return direct
     + (q.hatched ?? 0) * tactics.hatchDps * hitCoef('subcraft', target.col)
@@ -265,7 +292,7 @@ function wreckOwner(damage: Record<string, number>): number | null {
 }
 
 /** 把伤害打给中队：先打血量最低的那艘，打死后溢出给下一艘（7.3 第 3 步）。返回打掉的艘数。 */
-export function applyToSquad(q: BSquad, dmg: number, attribution?: WreckAttribution): number {
+export function applyToSquad(q: BSquad, dmg: number, attribution?: WreckAttribution, links?: Record<string,number>): number {
   q.taken += dmg;
   q.ships.sort((x, y) => Number(!!x.evacuated) - Number(!!y.evacuated) || totalHp(x) - totalHp(y));
   let killed = 0;
@@ -275,8 +302,10 @@ export function applyToSquad(q: BSquad, dmg: number, attribution?: WreckAttribut
     if (s.evacuated) break;
     const before = left;
     for (const k of ['s', 'a', 'h'] as const) {
-      const d = Math.min(s[k], left);
-      s[k] -= d;
+      const layer = k === 's' ? 'shield' : k === 'a' ? 'armor' : null;
+      const factor = links && layer ? linkFactor(links,layer+'Hp') / (1 - (links[layer+'ResistAll'] ?? 0) / 100) : 1;
+      const d = Math.min(s[k] * factor, left);
+      s[k] = Math.max(0, s[k] - d / factor);
       left -= d;
       if (left <= 0) break;
     }
@@ -327,12 +356,77 @@ function finishWithdrawal(side: BSide, force: BForce, capacity: number, rand: ()
  * 输出_ij = 存活数 × 单舰 DPS × 命中系数 × 抗性系数_j × 指挥修正 × 首轮系数(0.5) × 随机(0.95～1.05) × 10 s，
  * 按优先目标分给敌方各中队；撤离中的舰队不输出，受到的伤害 ×0.5。
  */
+const linkFactor = (links: Record<string,number> | undefined, attr: string) => 1 + (links?.[attr] ?? 0) / 100;
+
+function fleetLinks(side: BSide): Map<number, Record<string,number>> {
+  const byFleet = new Map<number,Record<string,number>>();
+  for (const q of side.squads) {
+    if (q.fleetId == null || !q.commandBonuses || !active(side,q) || forceOf(side,q).withdrawing != null) continue;
+    const best = byFleet.get(q.fleetId) ?? {};
+    for (const [attr,value] of Object.entries(q.commandBonuses)) if (Math.abs(value) > Math.abs(best[attr] ?? 0)) best[attr] = value;
+    byFleet.set(q.fleetId,best);
+  }
+  return byFleet;
+}
+
+function repairRound(side: BSide): void {
+  const available = side.squads.filter((squad) => active(side, squad) && forceOf(side, squad).withdrawing == null);
+  const budgets = { s: 0, a: 0, h: 0 };
+  const pulses = { s: 0, a: 0, h: 0 };
+  const castsBySquad = new Map<BSquad, LayerHp>();
+  for (const squad of available) {
+    const factor = (forceOf(side, squad).repairK ?? 1) * ROUND_S * 0.8;
+    const rates = squad.tactics?.remoteRepairPerS;
+    if (!rates || !(rates.s || rates.a || rates.h)) continue;
+    const cast = { s: rates.s * factor, a: rates.a * factor, h: rates.h * factor };
+    const count = combatants(squad);
+    castsBySquad.set(squad, cast);
+    budgets.s += cast.s * count;
+    budgets.a += cast.a * count;
+    budgets.h += cast.h * count;
+    const frequency = squad.tactics?.remoteRepairPulsesPerS;
+    pulses.s = Math.max(pulses.s, frequency?.s ?? (rates.s > 0 ? 1 : 0));
+    pulses.a = Math.max(pulses.a, frequency?.a ?? (rates.a > 0 ? 1 : 0));
+    pulses.h = Math.max(pulses.h, frequency?.h ?? (rates.h > 0 ? 1 : 0));
+  }
+  for (const layer of ['s', 'a', 'h'] as const) {
+    const remaining = budgets[layer];
+    if (remaining <= 0) continue;
+    let target: { squad: BSquad; ship: BSquad['ships'][number]; max: number; available: number } | undefined;
+    let lowest = 1;
+    for (const squad of available) {
+      const max = squad.max[layer];
+      if (max <= 0) continue;
+      // 远程维修不能给自己施放，同中队的其他舰船仍能提供支援。
+      const fromTeammates = remaining - (castsBySquad.get(squad)?.[layer] ?? 0);
+      if (fromTeammates <= 0) continue;
+      for (const ship of squad.ships) {
+        if (ship.evacuated || ship[layer] / max >= lowest) continue;
+        lowest = ship[layer] / max;
+        target = { squad, ship, max, available: fromTeammates };
+      }
+    }
+    if (!target) continue;
+    const { ship, max } = target;
+    // 同一中队集中受援，只有落地维修的模拟秒会占用 4% 额度；同秒叠加的维修量不能转存。
+    const amount = Math.min(target.available, max - ship[layer], max * REMOTE_REPAIR_FRACTION_PER_SECOND * ROUND_S * pulses[layer]);
+    ship[layer] += amount;
+    target.squad.repaired = (target.squad.repaired ?? 0) + amount;
+  }
+}
+
 export function resolveRound(st: BState, rand: () => number): boolean {
   if (st.ended) return true;
   st.round++;
   for (const side of st.sides) placeEmplacements(side, st.round);
   const powers = st.sides.map(tacticalPower);
   const groups = st.sides.map(combatSquads);
+  const links = st.sides.map(fleetLinks);
+  const finishWeight = new Map(groups.flat().map((squad) => {
+    const max = Math.max(1, totalHp(squad.max));
+    const hp = squad.ships.reduce((least, ship) => ship.evacuated ? least : Math.min(least, totalHp(ship)), max);
+    return [squad, 2 - hp / max];
+  }));
   // 先算双方输出（同时结算），再统一扣血
   const incoming = new Map<BSquad, { dmg: number; from: BSquad; side: 0 | 1 }[]>();
   for (const si of [0, 1] as const) {
@@ -351,19 +445,40 @@ export function resolveRound(st: BState, rand: () => number): boolean {
       const route = tactics?.route;
       const first = st.round === 1 && route !== 'zhixie' ? 0.5 : 1;
       const ambush = tactics?.canAmbush && st.round <= 2 && !opposing.detection ? 1.3 : 1;
-      if (tactics?.hatchLimit) q.hatched = Math.min(combatants(q) * tactics.hatchLimit, (q.hatched ?? 0) + combatants(q) * tactics.hatchPerS * ROUND_S);
+      if (tactics?.hatchLimit) q.hatched = Math.min(combatants(q) * tactics.hatchLimit,
+        (q.hatched ?? 0) + ((f.supplyRepairMult ?? 1) >= 0.8 ? combatants(q) * tactics.hatchPerS * ROUND_S : 0));
       const weights = targets.map((t) => {
         const strength = t.power || 1;
         // 定点部署件留在展开点，进入交战距离的机动舰船通常更近（6.5）。
         const placement = t.deployment && f.priority !== 'logistics' ? 0.1 : 1;
-        return combatants(t) * (f.priority === 'small' ? 1 / strength : strength) * placement;
+        // “先打大船”把火力集中到高战力中队，减少各中队同时受损却很少损失整舰的偏差。
+        const priority = f.priority === 'small' ? 1 / strength : f.priority === 'large' ? strength ** 2.25 : strength;
+        return combatants(t) * priority * placement * (finishWeight.get(t) ?? 1);
       });
       const wsum = weights.reduce((a, b) => a + b, 0) || 1;
+      if (q.dps > 0) {
+        const strongest = weights.reduce((best, weight, index) => weight > weights[best] ? index : best, 0);
+        q.lastTargetId = targets[strongest]?.id;
+      }
       const base = f.damageK * first * ambush * ewar * (0.95 + rand() * 0.1) * ROUND_S;
+      // 精英船员在低血量时短促超载，数值回合每三轮模拟一次热量允许的齐射。
+      const eliteOverload = q.eliteCrew && st.round % 3 === 0
+        && q.ships.reduce((sum, ship) => sum + (ship.evacuated ? 0 : totalHp(ship)), 0) < totalHp(q.max) * combatants(q) * 0.5
+        ? 1.15 : 1;
+      const superweapon = tactics?.superweapon;
+      const charged = superweapon ? st.round - Math.ceil(superweapon.chargeS / ROUND_S) : -1;
+      const superTarget = superweapon && (st.allowFields ?? true) && charged >= 0
+        && charged % Math.ceil((superweapon.cooldownS + superweapon.chargeS) / ROUND_S) === 0
+        ? targets.filter((t) => t.col === 'capital' || t.col === 'super' || t.col === 'structure').sort((a, b) => b.power - a.power)[0]
+        : undefined;
       targets.forEach((t, k) => {
         const counter = routeCounterMultiplier(route, t.tactics?.route);
         const defense = t.tactics?.route === 'huidun' ? 0.9 : t.tactics?.route === 'xiangwei' ? 0.85 : 1;
-        const dmg = base * roundDamagePerSecond(q, t, st.round) * t.resistK * counter * defense * (weights[k] / wsum);
+        const mine = q.fleetId == null ? q.commandBonuses : links[si].get(q.fleetId);
+        const theirs = t.fleetId == null ? t.commandBonuses : links[1-si].get(t.fleetId);
+        const ordinary = base * eliteOverload * linkFactor(mine,'weaponDamage') * roundDamagePerSecond(q, t, st.round, mine, theirs) * counter * defense * (weights[k] / wsum);
+        const alpha = t === superTarget && superweapon ? combatants(q) * superweapon.damage : 0;
+        const dmg = (ordinary + alpha) * t.resistK;
         if (dmg <= 0) return;
         const list = incoming.get(t) ?? [];
         list.push({ dmg, from: q, side: si });
@@ -381,13 +496,16 @@ export function resolveRound(st: BState, rand: () => number): boolean {
       if (t.fleetId == null && !t.deployment && hit.from.ownerId != null) st.damageByOwner[hit.from.ownerId] = (st.damageByOwner[hit.from.ownerId] ?? 0) + dmg;
       const firstLoss = !st.kills.some((k) => k.side === sideIdx);
       if (t.deployment) { applyToSquad(t, dmg); continue; }
+      const command = t.fleetId == null ? t.commandBonuses : links[sideIdx].get(t.fleetId);
+      const siegeArmor = t.tactics?.siege && st.round * ROUND_S > t.tactics.siege.setupS ? t.tactics.siege.armorResist : 0;
+      const defenseLinks = siegeArmor ? { ...command, armorResistAll: (command?.armorResistAll ?? 0) + siegeArmor } : command;
       const killed = applyToSquad(t, dmg, {
         ownerId: hit.from.ownerId,
         onKill: (ownerId) => st.kills.push({
           round: st.round, side: sideIdx as 0 | 1, typeKey: t.typeKey, squadId: t.id, byOwner: hit.from.ownerId, bounty: t.bounty,
           wreck: { ownerId, fleetId: t.fleetId, victimOwnerId: t.ownerId, ...(t.npcKey ? { npcKey: t.npcKey } : {}) },
         }),
-      });
+      }, defenseLinks);
       if (killed && firstLoss) st.events.push({ round: st.round, text: `${side.label}首舰损失` });
     }
   }
@@ -402,6 +520,7 @@ export function resolveRound(st: BState, rand: () => number): boolean {
       ship.h = Math.min(squad.max.h, ship.h + squad.max.h * tactics.structurePerS * ROUND_S);
     }
   }
+  for (const side of st.sides) repairRound(side);
   // 撤离期推进、撤退判定（6.7：已损失战力 ≥ 撤退条件）
   const tackles = st.sides.map((side) => tackleCapacity(side, st.allowFields ?? true));
   for (const [index, side] of st.sides.entries()) {
@@ -471,7 +590,12 @@ export function buildSquad(
   const pool = o.pool ?? {};
   const max = { s: hull.shield * k, a: hull.armor * k, h: hull.hull * k };
   const tactics = numericTactics(pack, ship, hull.fitting, M0_SKILL_LEVEL);
+  const command = strongestLinks(pack.fittings[hull.fitting].modules.map((key) => pack.modules[key])
+    .filter((m) => m?.family === 'commandLink').map((module) => ({module, multiplier:commandEffect(ship,M0_SKILL_LEVEL,[])})));
+  // 保留自修折成 EHP 的既有口径，远程维修另按存活舰和承受上限折算。
   const ehp = tactics.activeEffectiveHp == null ? hull.ehp : tactics.activeEffectiveHp + hull.repairPerS * REPAIR_HORIZON_S;
+  const craftDps = tactics.fighterDps + tactics.uavDps;
+  const superDps = tactics.superweapon ? tactics.superweapon.damage / (tactics.superweapon.cooldownS + tactics.superweapon.chargeS) : 0;
   const per = {
     s: pool.shield != null ? (pool.shield / o.count) * k : max.s,
     a: pool.armor != null ? (pool.armor / o.count) * k : max.a,
@@ -483,12 +607,14 @@ export function buildSquad(
     ownerId: o.ownerId,
     typeKey: o.typeKey,
     ...(o.npcKey ? { npcKey: o.npcKey } : {}),
+    ...(o.npcKey && pack.npcs[o.npcKey]?.crewGrade === 'elite' ? { eliteCrew: true } : {}),
     col: hullCol(ship.class),
     family: weaponFamilyOf(hull.weaponFamily, hull.weaponSize),
     dps: hull.dps,
+    ...(command.length ? { commandBonuses: Object.fromEntries(command.map((m) => [m.attr,m.value])) } : {}),
     max,
     resistK: ehp > 0 ? (hull.shield + hull.armor + hull.hull) / ehp : 1,
-    power: combatPower(ehp, hull.dps),
+    power: combatPower(ehp, hull.dps + craftDps + superDps),
     ships: Array.from({ length: o.count }, () => ({ ...per })),
     startCount: o.count,
     bounty: o.bounty ?? 0,

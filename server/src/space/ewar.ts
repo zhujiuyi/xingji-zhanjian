@@ -3,6 +3,8 @@ import { stackedMultiplier } from '@xj/shared/formulas/fitting';
 import { ewarEffectScale } from '@xj/shared/formulas/tacticalSystems';
 import { dist } from '@xj/shared/math/vec3';
 import type { ModuleRuntime, ShipEntity } from './entity';
+import { overloadMultiplier } from './heat';
+import { siegeEwarScale } from './siegeWeapons';
 import type { StarSystem } from './starSystem';
 import { dropAllLocks } from './targeting';
 
@@ -106,7 +108,7 @@ function updateScramble(ship: ShipEntity, state: EwarState, at: number): void {
 
 export function applyJam(sys: StarSystem, source: ShipEntity, target: ShipEntity, strength: number, duration: number): boolean {
   const sensor = target.fitted.attrs.scanStrength ?? 10;
-  const chance = strength / (strength + Math.max(1, sensor)) * ewarEffectScale(target.shipType.class, 'ecm');
+  const chance = strength / (strength + Math.max(1, sensor)) * ewarEffectScale(target.shipType.class, 'ecm') * siegeEwarScale(target, sys.time);
   if (chance <= 0 || sys.rng() >= chance) return false;
   dropAllLocks(sys, target);
   effectState(target).jammedBy.set(source.id, sys.time + duration);
@@ -120,10 +122,11 @@ export function applyElectronicCycle(sys: StarSystem, source: ShipEntity, module
   const params = type.params ?? {};
   const at = sys.time;
   const cycle = type.cycleTime ?? 5;
-  const capital = ewarEffectScale(target.shipType.class, family);
+  const capital = ewarEffectScale(target.shipType.class, family) * siegeEwarScale(target, at);
   const fleet = (source.buffs?.ewUntil ?? 0) > at ? 1.4 : 1;
-  const strength = shipBonusMultiplier(source, 'ewarStrength') * fleet;
-  const range = electronicRangeMultiplier(source, at);
+  const overheat = overloadMultiplier(module, 'electronic');
+  const strength = shipBonusMultiplier(source, 'ewarStrength') * fleet * overheat;
+  const range = electronicRangeMultiplier(source, at) * overheat;
   const distance = dist(source.pos, target.pos);
   const optimal = (params.optimal ?? params.range ?? Infinity) * range;
   const falloff = (params.falloff ?? 0) * range;
@@ -136,7 +139,8 @@ export function applyElectronicCycle(sys: StarSystem, source: ShipEntity, module
   if (family === 'warpScrambler' || family === 'warpDisruptor') {
     if (distanceFactor > 0) {
       const state = effectState(target);
-      state.scrambledBy.set(key, { until: at + cycle + 1, points: (params.strength ?? 1) * capital, short: family === 'warpScrambler' });
+      const resistance = target.isPlayerShip && target.owner != null ? sys.boosterFactor(target.owner,'warpResistance') : 1;
+      state.scrambledBy.set(key, { until: at + (cycle + 1) / resistance, points: (params.strength ?? 1) * capital * overheat, short: family === 'warpScrambler' });
       updateScramble(target, state, at);
     }
     return true;

@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { comboFromEvent, comboLabel, FIXED_KEYBINDS, KEYBIND_ACTIONS, KEYBIND_CONTEXTS, keybindAction } from '@xj/shared/input/keybinds';
 import { saveKeybinds } from '../../game/actions';
+import { useDesktop } from '../../state/desktop';
+import { LayoutPanel } from './LayoutPanel';
+import { OverviewPanel } from './OverviewPanel';
+import { PublicDataPanel } from './PublicDataPanel';
 import { useKeybinds } from '../../input/bindings';
 import { toggleWindowKey } from '../../state/store';
 import { Window } from '../Window';
@@ -14,6 +18,10 @@ const labelOf = (id: string) => keybindAction(id)?.label ?? id;
  * 修改立即生效，并保存到账号（SaveKeybinds 761）。
  */
 export function KeybindsWindow() {
+  const layoutMenu=useDesktop(s=>s.layoutMenu);
+  const [page,setPage]=useState<'keys'|'layout'|'overview'|'public'>(layoutMenu?'layout':'keys');
+  useEffect(()=>{if(layoutMenu)setPage('layout');},[layoutMenu]);
+  useEffect(()=>()=>useDesktop.setState({layoutMenu:false}),[]);
   const bindings = useKeybinds((s) => s.bindings);
   const overrides = useKeybinds((s) => s.overrides);
   const [capturing, setCapturing] = useState<string | null>(null);
@@ -61,11 +69,13 @@ export function KeybindsWindow() {
   return (
     <Window
       id="settings-keybinds"
-      title="设置 · 键位"
+      title={page==='keys'?'设置 · 键位':page==='layout'?'设置 · 界面布局':page==='public'?'设置 · 开放数据':'设置 · 总览'}
       def={{ x: 380, y: 80, w: 560, h: 640 }}
       extra={<button onClick={() => toggleWindowKey('settings')}>×</button>}
     >
-      <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <div className="tabs">{([['keys','键位'],['layout','界面布局'],['overview','总览'],['public','开放数据']] as const).map(([k,label])=>
+        <button key={k} className={k===page?'active':''} onClick={()=>{setPage(k);setCapturing(null);useDesktop.setState({layoutMenu:k==='layout'});}}>{label}</button>)}</div>
+      {page==='layout'?<LayoutPanel/>:page==='overview'?<OverviewPanel/>:page==='public'?<PublicDataPanel/>:<div style={{ height: 'calc(100% - 32px)', display: 'flex', flexDirection: 'column' }}>
         <div className="row" style={{ padding: '6px 8px', gap: 8, alignItems: 'center' }}>
           <span style={{ flex: 1, color: capturing ? 'var(--warn, #f5d90a)' : 'var(--text2)' }}>
             {capturing ? `为“${labelOf(capturing)}”按下新的组合键（Esc 取消）` : msg || '点一行后按下新的组合键。改动立即生效并保存到账号。'}
@@ -130,7 +140,7 @@ export function KeybindsWindow() {
             </div>
           ))}
         </div>
-      </div>
+      </div>}
     </Window>
   );
 }

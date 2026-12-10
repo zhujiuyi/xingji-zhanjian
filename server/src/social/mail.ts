@@ -16,14 +16,17 @@ import {
   type MailSummary,
 } from '@xj/shared/social/mail';
 import { battlesOf } from '../battle/index';
+import { activeScope, characterIds as allianceMembers } from '../alliance/repo';
 import { corpOf } from '../corp/index';
-import { membersOf } from '../corp/corpRepo';
+import { corpById, memberOf, membersOf } from '../corp/corpRepo';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
 import { KeyedQueue } from '../util/keyedQueue';
 import { blockedRecipients, communicationMembers, recordCommunicationReport } from './communicationRepo';
 import { communicationText, positiveId } from './communicationText';
 import * as R from './mailRepo';
+import { groupAccess, groupMembers } from './rooms';
+import { sensitiveFilter } from './sensitiveText';
 
 const PAGE_SIZE = 40;
 
@@ -47,19 +50,29 @@ export class MailService {
     const body = communicationText(req?.body, MAIL_BODY_LIMIT, true);
     if (!subject || !body) return fail('INVALID_INPUT', { field: !subject ? 'subject' : 'body' });
     const to = req?.recipients;
-    if (to?.kind !== 'corp' && (to?.kind !== 'characters' || !Array.isArray(to.ids) || to.ids.length < 1 || to.ids.length > MAIL_RECIPIENT_LIMIT || !to.ids.every(positiveId))) {
+    const toCharacters = to?.kind === 'characters' && Array.isArray(to.ids) && to.ids.length > 0 && to.ids.length <= MAIL_RECIPIENT_LIMIT && to.ids.every(positiveId);
+    if (to?.kind !== 'corp' && to?.kind !== 'alliance' && !(to?.kind === 'group' && positiveId(to.groupId)) && !toCharacters) {
       return fail('INVALID_INPUT', { field: 'recipients' });
     }
     const result = await this.game.db.tx(async (q) => {
       const now = this.game.now();
       let ids: number[];
-      if (to.kind === 'corp') {
+      if (to?.kind === 'corp') {
         const self = await corpOf(this.game).myView(q, charId, now);
         if (!self.corp || !self.myPermissions.includes('comm.mail')) return fail('NO_PERMISSION', { permission: 'comm.mail' });
         ids = (await membersOf(q, self.corp.id)).map((p) => p.character_id).filter((id) => id !== charId);
-      } else {
+      } else if (to?.kind === 'alliance') {
+        const membership = await memberOf(q, charId);
+        const corp = membership ? await corpById(q, membership.corp_id) : null;
+        const scope = await activeScope(q, charId, now, false);
+        if (!scope || (scope.leaderId !== charId && (corp?.leader_id !== charId || corp.disband_at != null))) return fail('NO_PERMISSION');
+        ids = (await allianceMembers(q, scope.id, now)).filter((id) => id !== charId);
+      } else if (to?.kind === 'group') {
+        if (!(await groupAccess(q, 'mail', to.groupId, charId))) return fail('NO_PERMISSION');
+        ids = (await groupMembers(q, to.groupId)).filter((id) => id !== charId);
+      } else if (to?.kind === 'characters') {
         ids = [...new Set(to.ids)];
-      }
+      } else return fail('INVALID_INPUT', { field: 'recipients' });
       const people = await communicationMembers(q, [...new Set([charId, ...ids])], true);
       const sender = people.find((p) => p.charId === charId);
       if (!sender) return fail('NO_PERMISSION');
@@ -69,7 +82,8 @@ export class MailService {
       if (!recipients.length || (to.kind === 'characters' && recipients.length !== ids.length)) {
         return fail('NO_PERMISSION', { reason: 'recipientsUnavailable' });
       }
-      return this.store(q, sender, recipients, subject, body, 'player', now);
+      const filter = await sensitiveFilter(q);
+      return this.store(q, sender, recipients, filter(subject), filter(body, true), 'player', now);
     });
     if ('code' in result) return result;
     await this.publish(result);
@@ -100,6 +114,19 @@ export class MailService {
       type: 'mailReceived', recipients: sent.recipients.map((p) => ({ kind: 'character', id: p.charId })),
       title: `收到${sent.sender.name}的邮件`, text: sent.subject, goto: `window:mail:${sent.id}`,
     });
+  }
+
+  async systemMail(q:Queryable,subject:string,body:string,now:number){
+    const pilots=await q.query<MailPerson>(`select c.id as "charId",c.name from character c join account a on a.id=c.account_id
+      where c.delete_requested_at is null and a.status='active' order by c.id`);
+    const recipients:MailPerson[]=[];
+    for(const p of pilots)if(await R.makeInboxRoom(q,[p.charId],now))recipients.push(p);
+    const sender={charId:0,name:'运营组'};
+    const [row]=await q.query<{id:number}>(`insert into game_mail(sender_id,sender_name,recipients,subject,body,kind,sent_at)
+      values(0,$1,'[]',$2,$3,'system',$4) returning id`,[sender.name,subject,body,now]);
+    await q.query("insert into game_mail_box (owner_id,mail_id,folder) select id,$1,'inbox' from unnest($2::bigint[]) as id",
+      [row.id,recipients.map(p=>p.charId)]);
+    return {delivery:{id:row.id,sender,recipients,subject},full:pilots.length-recipients.length};
   }
 
   unread(id: number): Promise<number> {

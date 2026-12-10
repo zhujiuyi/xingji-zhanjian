@@ -14,6 +14,7 @@ export interface Queryable {
 export interface Db extends Queryable {
   /** 在一个事务里执行；fn 抛错时回滚并把错误继续抛出。 */
   tx<T>(fn: (q: Queryable) => Promise<T>): Promise<T>;
+  snapshotArchive?:()=>Promise<Blob>;
   close(): Promise<void>;
 }
 

@@ -390,6 +390,25 @@ describe('mining (server)', () => {
     expect(view.used).toBeCloseTo(live.holdUsed.cargo);
   });
 
+  it('credits training from the accumulated volume actually put into the hold', async () => {
+    g = await startGame({ tickMs: 0 });
+    const { game, db } = g;
+    const { charId, shipId, sys, ast } = await minerInSpace(game, '采矿学员');
+    const volume = pack.items[ast.ore].volume;
+    const units = Math.ceil(600 / volume);
+    const mine = () => miningOf(game).persist({ systemId: sys.layout.systemId, events: [{
+      shipId, charId, slot: 0, asteroidId: ast.id, beltId: ast.beltId, idx: ast.idx, typeKey: ast.ore, units,
+    }] });
+    await mine();
+    await mine();
+
+    const [ore] = await db.query<{ quantity: number }>(`select quantity from item where location_type='oreHold' and location_id=$1`, [shipId]);
+    expect(ore.quantity).toBe(units * 2);
+    expect(await db.query(`select delta from training_ledger where character_id=$1 and source='mining'`, [charId])).toEqual([{ delta: 50 }]);
+    expect(await db.query(`select remainder from training_activity_progress where character_id=$1 and source='mining'`, [charId]))
+      .toEqual([{ remainder: Math.round((units * 2 * volume - 1_000) * 1_000_000) }]);
+  });
+
   it('depletion survives restart and resets at daily maintenance', async () => {
     g = await startGame({ tickMs: 0 });
     const { game, db } = g;

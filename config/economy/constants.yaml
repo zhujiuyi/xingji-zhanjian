@@ -58,6 +58,9 @@ contract:
   # 6.4 运输委托完成期限：接单后 1～14 天
   courierDeadlineDays: { min: 1, max: 14 }
 
+npcFreight: { maxVolume: 30000, feePerVolumeHop: 20, cargoValueRate: 0.01, transitSecondsPerHop: 1200 }
+piracy: { lowChance: 0.01, nullChance: 0.03, minActivity: 0.5, maxActivity: 2, largeValue: 10000000, largeMultiplier: 1.5, veryLargeValue: 100000000, veryLargeMultiplier: 2.5, blockadeMultiplier: 3, ambushSeconds: 900 }
+
 auction:
   # 6.3 最低加价 5%；截止前 10 分钟内有新出价则延后 10 分钟
   minIncrement: 0.05

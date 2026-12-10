@@ -45,6 +45,7 @@ export function register(game: GameServer): void {
     },
   });
   game.events.on('controlChanged', (e) => track(service.onControlChanged(e)));
+  game.events.on('battleEnded', ({ reportId }) => track(service.settleThreatPatrol(reportId)));
   siegeOf(game).hooks.onNpcExpansion = (q, planetId, faction, now) => allocateFrontierFief(game, q, planetId, faction, now);
   game.onBoot('strategyAiInit', async ({ now }) => {
     await service.refillNobleVacancies(now);

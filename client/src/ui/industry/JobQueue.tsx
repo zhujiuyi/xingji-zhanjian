@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import type { IndustryListView, JobView } from '@xj/shared/econ/types';
+import { isRelicActivity } from '@xj/shared/formulas/relic';
 import { researchLines } from '@xj/shared/formulas/science';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { loadStarMap } from '@xj/shared/world/starMap';
@@ -12,6 +13,7 @@ import { SCIENCE_NAME } from './scienceState';
 
 const pack = loadConfigPack();
 const map = loadStarMap();
+const jobInputs = (job: JobView) => isRelicActivity(job.activity) ? '遗物和材料' : '材料和蓝图';
 
 /** 每秒刷新一次（剩余时间、进度条）。 */
 function useNow(): number {
@@ -37,7 +39,7 @@ export function JobQueue({ data, error, science = false }: { data: IndustryListV
 
   const doCancel = async (job: JobView) => {
     const r = await conn.request(MsgType.IndustryCancel, { jobId: job.id });
-    if (r.ok) useUi.getState().toast(`已取消：${pack.names[job.product] ?? job.product} × ${job.runs} 批，材料和蓝图已退回`, 'info');
+    if (r.ok) useUi.getState().toast(`已取消：${pack.names[job.product] ?? job.product} × ${job.runs} 批，${jobInputs(job)}已退回`, 'info');
     else useUi.getState().toast(industryErrorText(pack, r.code, r.params));
   };
 
@@ -78,7 +80,7 @@ export function JobQueue({ data, error, science = false }: { data: IndustryListV
                   </div>
                 </div>
                 {j.status === 'active' && (
-                  <button disabled={!row.canCancel} title={row.canCancel ? '材料和蓝图退回，设施费不退' : '已到期，等待交付'} onClick={() => setCancel(j)}>
+                  <button disabled={!row.canCancel} title={row.canCancel ? `${jobInputs(j)}退回，设施费不退` : '已到期，等待交付'} onClick={() => setCancel(j)}>
                     取消
                   </button>
                 )}
@@ -92,7 +94,7 @@ export function JobQueue({ data, error, science = false }: { data: IndustryListV
           title={science ? '取消科研任务' : '取消生产任务'}
           text={
             <>
-              取消 {pack.names[cancel.product] ?? cancel.product} × {cancel.runs} 批？材料和蓝图退回开工空间站机库，设施费 {cancel.fee.toLocaleString()} 币不退。
+              取消 {pack.names[cancel.product] ?? cancel.product} × {cancel.runs} 批？{jobInputs(cancel)}退回开工空间站机库，设施费 {cancel.fee.toLocaleString()} 币不退。
             </>
           }
           okText="取消任务"

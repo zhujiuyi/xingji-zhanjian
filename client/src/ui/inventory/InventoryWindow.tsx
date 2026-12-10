@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ItemView, LocationRef } from '@xj/shared/asset/types';
 import { loadConfigPack } from '@xj/shared/config/pack';
+import { putMessageReference } from '@xj/shared/social/references';
 import { locKey, sameLoc, useInventory } from '../../state/inventory';
 import { useUi } from '../../state/store';
 import { Window } from '../Window';
@@ -90,6 +91,7 @@ export function InventoryWindow() {
     useDrag.getState().set({ kind: 'items', items: visible.filter((i) => ids.includes(i.id)), from: current, shift: e.shiftKey });
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', `xj-items:${ids.join(',')}`);
+    putMessageReference(e.dataTransfer, { kind: 'item', id: it.typeKey });
   };
 
   const onKey = (e: React.KeyboardEvent) => {

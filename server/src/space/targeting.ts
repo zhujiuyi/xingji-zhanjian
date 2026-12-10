@@ -104,6 +104,21 @@ export function forgetTarget(sys: StarSystem, targetId: number): void {
 export function lockStep(sys: StarSystem): void {
   for (const ship of sys.ships()) {
     for (const l of [...ship.locks]) {
+      if (l.sharedFrom != null) {
+        if (l.ownDoneAt != null && l.ownDoneAt <= sys.time) {
+          l.sharedFrom = l.ownDoneAt = undefined;
+        } else {
+          const source = sys.ship(l.sharedFrom);
+          const valid = source && !source.warp && !source.transit && !cloaked(source) && sameSensingFleet(sys, source, ship)
+            && dist(source.pos, ship.pos) <= 100_000
+            && source.locks.some((entry) => entry.targetId === l.targetId && entry.sharedFrom == null && entry.doneAt <= sys.time);
+          if (!valid) {
+            if (l.ownDoneAt == null) { dropLock(ship, l.targetId); continue; }
+            l.doneAt = l.ownDoneAt;
+            l.sharedFrom = l.ownDoneAt = undefined;
+          }
+        }
+      }
       const fixed = sys.asteroid(l.targetId) ?? structureTarget(sys, l.targetId) ?? sys.wreck(l.targetId);
       const t = fixed ? null : sys.ship(l.targetId);
       const range = combatLockRange(ship, sys.time);
@@ -121,22 +136,41 @@ export function lockStep(sys: StarSystem): void {
   distributeLocks(sys);
 }
 
+function sameSensingFleet(sys: StarSystem, a: ShipEntity, b: ShipEntity): boolean {
+  if (a.side !== b.side) return false;
+  if (a.isPlayerShip && b.isPlayerShip && a.owner != null && b.owner != null) {
+    const group = sys.playerGroupOf(a.owner);
+    return group != null && group === sys.playerGroupOf(b.owner);
+  }
+  if (a.owner !== b.owner) return false;
+  return a.wreckFleetId != null && a.wreckFleetId === b.wreckFleetId
+    || a.squadronId != null && a.squadronId === b.squadronId;
+}
+
 function distributeLocks(sys: StarSystem): void {
   const members = sys.ships().filter((ship) => ship.shipType.route === 'zhixie' && !cloaked(ship) && !ship.warp);
   for (const source of members) {
     if (!source.shipType.mechanics?.includes('distributedSensing')) continue;
-    const sightings = source.locks.filter((candidate) => candidate.doneAt <= sys.time);
+    const sightings = source.locks.filter((candidate) => candidate.doneAt <= sys.time && candidate.sharedFrom == null);
     if (!sightings.length) continue;
     for (const ally of members) {
-      if (source === ally || source.side !== ally.side || source.owner !== ally.owner || dist(source.pos, ally.pos) > 100_000) continue;
-      const matchingFleet = source.wreckFleetId != null && source.wreckFleetId === ally.wreckFleetId;
-      const matchingSquad = source.squadronId != null && source.squadronId === ally.squadronId;
-      if (!matchingFleet && !matchingSquad) continue;
+      if (source === ally || !sameSensingFleet(sys, source, ally) || dist(source.pos, ally.pos) > 100_000) continue;
       for (const sight of sightings) {
-        if (ally.locks.length >= maxLocksOf(ally)) break;
         const pending = ally.locks.find((entry) => entry.targetId === sight.targetId);
-        if (pending) { pending.doneAt = Math.min(pending.doneAt, sys.time); continue; }
-        if (!lock(sys, ally.id, sight.targetId)) ally.locks[ally.locks.length - 1].doneAt = sys.time;
+        if (pending) {
+          if (pending.doneAt > sys.time) {
+            pending.ownDoneAt = pending.doneAt;
+            pending.sharedFrom = source.id;
+            pending.doneAt = sys.time;
+          }
+          continue;
+        }
+        if (ally.locks.length >= maxLocksOf(ally)) break;
+        if (!lock(sys, ally.id, sight.targetId)) {
+          const shared = ally.locks[ally.locks.length - 1];
+          shared.doneAt = sys.time;
+          shared.sharedFrom = source.id;
+        }
       }
     }
   }

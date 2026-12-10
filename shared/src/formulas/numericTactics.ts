@@ -1,6 +1,6 @@
 import type { ConfigPack, ModuleType, RouteKey, ShipType } from '../config/types';
 import { damageTotal, effectiveHp } from './combat';
-import { computeShipAttributes } from './fitting';
+import { computeShipAttributes, fittedDamage } from './fitting';
 import { isOffensiveEwar } from './tacticalSystems';
 
 export interface NumericTactics {
@@ -23,6 +23,10 @@ export interface NumericTactics {
   maxSpeed: number;
   signature: number;
   activeEffectiveHp?: number;
+  remoteRepairPerS?: { s: number; a: number; h: number };
+  remoteRepairPulsesPerS?: { s: number; a: number; h: number };
+  siege?: { dps: number; setupS: number; armorResist: number };
+  superweapon?: { damage: number; chargeS: number; cooldownS: number };
 }
 
 export interface NumericDeployment {
@@ -75,9 +79,25 @@ export function numericTactics(pack: ConfigPack, ship: ShipType, fitting: string
   }
   const regen = ship.route === 'huoti' ? bonus('regenRate') : 0;
   const weapon = modules.find((type) => type.family === 'turret' || type.family === 'missile');
+  // 炮击窗口按舰体武器射程估计。开远距的母舰和控制舰由各自舰载单位另行贡献输出。
   const approachRange = Math.max(1_000, weapon?.optimal ?? (weapon?.missile ? weapon.missile.speed * weapon.missile.flightTime * 0.6 : 5_000));
   const activeDefense = modules.filter((module) => module.family === 'adaptiveHardener' || module.family === 'damageControl');
   const tank = activeDefense.length ? computeShipAttributes(ship, modules, skillLevel, activeDefense) : null;
+  const siegeModules = modules.filter((module) => module.params?.siegeOnly && module.damage && module.cycleTime);
+  const fitted = siegeModules.length ? tank ?? computeShipAttributes(ship, modules, skillLevel) : null;
+  const siegeDps = fitted ? siegeModules.reduce((sum, module) => sum + damageTotal(fittedDamage(fitted, module, module.damage!)) / module.cycleTime!, 0) : 0;
+  const superweapon = modules.find((module) => module.family === 'superweapon');
+  const remoteRepairPerS = { s: 0, a: 0, h: 0 };
+  const remoteRepairPulsesPerS = { s: 0, a: 0, h: 0 };
+  for (const type of modules) {
+    const p = type.params ?? {};
+    const cycle = type.cycleTime ?? 1;
+    const layer = type.family === 'remoteShield' ? 's' : type.family === 'remoteHull' ? 'h'
+      : type.family === 'remoteArmor' || type.family === 'drone' && !type.damage && p.repair ? 'a' : null;
+    if (!layer) continue;
+    remoteRepairPerS[layer] += (p.shieldRepair ?? p.armorRepair ?? p.hullRepair ?? p.structureRepair ?? p.repair ?? 0) / cycle;
+    remoteRepairPulsesPerS[layer] = Math.max(remoteRepairPulsesPerS[layer], 1 / cycle);
+  }
   return {
     route: ship.route,
     ewar: modules.some((type) => isOffensiveEwar(type.family)) || bay.some(({ type }) => type.family === 'drone' && (type.params?.jamStrength ?? 0) > 0),
@@ -93,5 +113,13 @@ export function numericTactics(pack: ConfigPack, ship: ShipType, fitting: string
     hatchDps: 12 * bonus('subcraftDamage'), fighterDps, uavDps, deployments,
     approachRange, maxSpeed: ship.attributes.maxSpeed, signature: ship.attributes.signature,
     activeEffectiveHp: tank ? effectiveHp({ shield: tank.attrs.shieldHp, armor: tank.attrs.armorHp, structure: tank.attrs.structureHp }, tank.resists) : undefined,
+    remoteRepairPerS,
+    remoteRepairPulsesPerS,
+    siege: siegeDps > 0 ? { dps: siegeDps, setupS: params.siegeToggleS ?? 30, armorResist: params.siegeArmorResist ?? 0 } : undefined,
+    superweapon: superweapon ? {
+      damage: modules.reduce((sum, module) => module.family === 'superweapon' ? sum + (module.params?.alpha ?? 800_000) : sum, 0),
+      chargeS: superweapon.params?.chargeS ?? 30,
+      cooldownS: superweapon.params?.cooldownS ?? 900,
+    } : undefined,
   };
 }

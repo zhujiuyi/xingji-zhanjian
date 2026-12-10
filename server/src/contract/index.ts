@@ -5,14 +5,17 @@ import type {
   ContractCreatePayload,
   ContractIdPayload,
   ContractQueryPayload,
+  EmploymentCreateRequest,
 } from '@xj/shared/econ/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
+import type { NpcFreightRequest, NpcFreightStart } from '@xj/shared/econ/npcFreight';
 import { economyOf } from '../economy/index';
 import type { GameServer, Reply } from '../game';
 import { BountyService } from './bountyService';
 import { bidEscrowOf, contractEscrowOf } from './contractRepo';
 import { ContractService } from './contractService';
+import { NpcFreightService } from './npcFreightService';
 
 export { BountyService, splitByDamage } from './bountyService';
 export { contractAmount, contractFee, ContractService } from './contractService';
@@ -23,6 +26,7 @@ export const CONTRACT_SETTLE_MS = 10_000;
 export interface ContractModule {
   contracts: ContractService;
   bounties: BountyService;
+  freight: NpcFreightService;
 }
 
 const mods = new WeakMap<GameServer, ContractModule>();
@@ -47,7 +51,8 @@ const reply = <T>(r: Fail | T, wrap: (v: T) => unknown = (v) => v): Reply =>
 export function register(game: GameServer): void {
   const contracts = new ContractService(game);
   const bounties = new BountyService(game);
-  mods.set(game, { contracts, bounties });
+  const freight = new NpcFreightService(game);
+  mods.set(game, { contracts, bounties, freight });
 
   economyOf(game).wallets.addEscrowSource('contracts', contractEscrowOf);
   economyOf(game).wallets.addEscrowSource('bids', bidEscrowOf);
@@ -61,6 +66,7 @@ export function register(game: GameServer): void {
     { readOnly: true },
   );
   game.registerHandler(MsgType.ContractCreate, async (s, p) => reply(await contracts.create(s.characterId, p as unknown as ContractCreatePayload)));
+  game.registerHandler(MsgType.EmploymentCreate, async (s, p) => reply(await contracts.createEmployment(s.characterId, p as unknown as EmploymentCreateRequest)));
   game.registerHandler(MsgType.ContractAccept, async (s, p) => reply(await contracts.accept(s.characterId, (p as unknown as ContractIdPayload).contractId)));
   game.registerHandler(MsgType.ContractBid, async (s, p) => {
     const x = p as unknown as ContractBidPayload;
@@ -71,20 +77,28 @@ export function register(game: GameServer): void {
   );
   game.registerHandler(MsgType.ContractCancel, async (s, p) => reply(await contracts.cancel(s.characterId, (p as unknown as ContractIdPayload).contractId)));
   game.registerHandler(MsgType.ContractFail, async (s, p) => reply(await contracts.fail(s.characterId, (p as unknown as ContractIdPayload).contractId)));
+  game.registerHandler(MsgType.NpcFreightQuery, async (s) => reply(await freight.view(s.characterId)), { readOnly: true });
+  game.registerHandler(MsgType.NpcFreightQuote, async (s, p) => reply(await freight.quote(s.characterId, (p ?? {}) as unknown as NpcFreightRequest)), { readOnly: true });
+  game.registerHandler(MsgType.NpcFreightStart, async (s, p) => reply(await freight.start(s.characterId, (p ?? {}) as unknown as NpcFreightStart)));
   game.registerHandler(MsgType.BountyPlace, async (s, p) => {
     const x = p as unknown as BountyPlacePayload;
-    return reply(await bounties.place(s.characterId, x.targetName, x.amount));
+    return reply(await bounties.place(s.characterId, x.targetName, x.amount, x.targetType));
   });
   game.registerHandler(
     MsgType.BountyQuery,
-    async (_s, p) => reply(await bounties.query((p as unknown as BountyQueryPayload).targetName ?? null), (list) => ({ bounties: list })),
+    async (_s, p) => {
+      const x = p as unknown as BountyQueryPayload;
+      return reply(await bounties.query(x.targetName ?? null, x.targetType), (list) => ({ bounties: list }));
+    },
     { readOnly: true },
   );
 
   game.scheduler.every('contractSettle', CONTRACT_SETTLE_MS, async () => {
     await contracts.settleDue(game.now());
+    await freight.completeDue();
   });
   game.onBoot('contracts', (info) => contracts.onBoot(info.lastAliveAt, info.now));
+  game.onBoot('npcFreight', async ({ now }) => { await freight.completeDue(now); });
   game.events.on('shipDestroyed', async (e) => {
     await bounties.onShipDestroyed(e);
     await contracts.handleLostCrates();

@@ -3,6 +3,7 @@ import type { FleetInfo, FleetTactics } from '@xj/shared/military/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
 import { useUi } from '../../state/store';
+import { useContainer } from '../inventory/ItemActions';
 import type { MilitaryCtx } from './MilitaryWindow';
 import {
   CREW_NAME,
@@ -98,6 +99,7 @@ function FleetDetail({ ctx, f }: { ctx: MilitaryCtx; f: FleetInfo }) {
         </span>
       </div>
       <div className="row dim">当前指令：{ordersText(f)}（在战略地图上选中舰队右键下令）</div>
+      <div className="row dim">当前指挥者 {f.currentCommander ?? cmd?.name ?? 'AI'}</div>
       <h4>中队</h4>
       <table className="grid">
         <thead>
@@ -251,6 +253,10 @@ export function HireTab({ ctx }: { ctx: MilitaryCtx }) {
   const [count, setCount] = useState(1);
   const here = fleetsHere(ctx.data, ctx.stationId);
   const [target, setTarget] = useState<number | ''>('');
+  const [voucher, setVoucher] = useState(false);
+  const hangar = useContainer(ctx.stationId == null ? null : { kind: 'hangar', stationId: ctx.stationId });
+  const hasVoucher = target === '' && hangar?.view?.items.some((item) => item.typeKey === 'rookie_hire_week');
+  const useVoucher = !!hasVoucher && voucher;
   const offer = ctx.offers.find((o) => o.typeKey === typeKey);
   const pv = hirePreview(ctx.data, offer, count);
   if (!hasShipyard(ctx.stationId)) {
@@ -298,8 +304,9 @@ export function HireTab({ ctx }: { ctx: MilitaryCtx }) {
           </select>
         </label>
         <span>
-          首日租金 <b className="mono">{fmtCoins(pv.cost)}</b> 币 · 雇佣后 舰船 {pv.ships} / {ctx.data.limits.ships}、兵力点 {pv.strength} / {ctx.data.limits.strength}
+          首日租金 <b className="mono">{fmtCoins(useVoucher ? 0 : pv.cost)}</b> 币 · 雇佣后 舰船 {pv.ships} / {ctx.data.limits.ships}、兵力点 {pv.strength} / {ctx.data.limits.strength}
         </span>
+        {hasVoucher && <label><input type="checkbox" checked={voucher} onChange={(event) => setVoucher(event.target.checked)} /> 使用一周免费雇佣券</label>}
       </div>
       {pv.blocked && <div className="warn">{pv.blocked}</div>}
       <div className="row">
@@ -307,7 +314,7 @@ export function HireTab({ ctx }: { ctx: MilitaryCtx }) {
           className="primary"
           disabled={!!pv.blocked || !offer}
           onClick={async () => {
-            const r = await act.req(MsgType.FleetRecruit, { typeKey, count, fleetId: target === '' ? null : target });
+            const r = await act.req(MsgType.FleetRecruit, { typeKey, count, fleetId: target === '' ? null : target, useRookieVoucher: useVoucher });
             if (r.ok) {
               useUi.getState().toast(`已雇佣 ${shipName(typeKey)} × ${count}`, 'info');
               ctx.selectFleet((r.payload as FleetInfo).id);

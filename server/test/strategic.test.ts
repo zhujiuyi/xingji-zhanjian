@@ -155,6 +155,8 @@ describe('M3 战略层', () => {
     const mem = (await seen())!;
     expect(mem.systemId).toBe(far);
     expect(mem.lastSeenAt).not.toBeNull();
+    S().forgetViewer(a);
+    expect(await seen()).toMatchObject({ systemId: far, lastSeenAt: mem.lastSeenAt });
   });
 
   it('retreat docks at nearest own station and repairs', async () => {

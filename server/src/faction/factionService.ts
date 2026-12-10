@@ -33,6 +33,7 @@ import {
   weekStartOf,
   type HireLimit,
 } from '@xj/shared/formulas/faction';
+import { isNpcFactionKey } from '@xj/shared/nation/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { AssetError, bail, whereIs, type AssetCode } from '../asset/assetService';
 import { Effects } from '../contract/common';
@@ -120,6 +121,7 @@ export class FactionService {
   private readonly retries = new Map<number, number>();
   private readonly scheduled = new Set<number>();
   private readonly running = new Set<Promise<unknown>>();
+  private hostileStandings = new Set<string>();
 
   constructor(private readonly game: GameServer) {}
 
@@ -315,6 +317,11 @@ export class FactionService {
     const now = this.game.now();
     const row = await this.ensureInit(q, charId, now);
     if (!row.loyalty) return 0;
+    const bonus = this.cfg.restorationBonus;
+    if (isNpcFactionKey(row.loyalty) && source !== 'gm' && source !== 'restore' && now - row.created_at < bonus.ageDays * 86_400_000) {
+      const [state] = await q.query<{ fallen_at: number | null }>(`select fallen_at from npc_faction_state where faction_key=$1`, [row.loyalty]);
+      if (state?.fallen_at != null && (row.loyalty_changed_at ?? row.created_at) >= state.fallen_at) amount = Math.floor(amount * (1 + bonus.rate));
+    }
     const r = await addContribution(q, { ownerType: CHAR_OWNER, ownerId: charId, faction: row.loyalty, deltaCumulative: amount, deltaAvailable: amount, source, ref, at: now });
     if (!r) throw new Error('贡献入账失败');
     const rr = await rankRecord(q, charId, row.loyalty, true);
@@ -353,12 +360,29 @@ export class FactionService {
 
   async addFactionStanding(q: Queryable, charId: number, target: StandingTarget, delta: number): Promise<void> {
     if (!Number.isFinite(delta) || !STANDING_TARGETS.includes(target)) throw new Error(`势力声望参数不合法：${target} ${delta}`);
-    const row = await loyaltyRow(q, charId);
+    await this.changeStanding(q, charId, target, (before) => before + delta);
+  }
+
+  async changeStanding(q: Queryable, charId: number, target: StandingTarget, value: (before: number) => number): Promise<void> {
+    const row = await loyaltyRow(q, charId, true);
     if (!row) return;
     const cur = (await standingValue(q, charId, STANDING_FACTION, target, true)) ?? (row.origin_faction === target ? this.cfg.factionStanding.originInitial : 0);
     const floorZero = effectiveLoyalty(row) === target;
-    await setStanding(q, charId, STANDING_FACTION, target, clampFactionStanding(this.cfg, cur + delta, floorZero), this.game.now());
+    const next = clampFactionStanding(this.cfg, value(cur), floorZero);
+    if (next === cur) return;
+    await setStanding(q, charId, STANDING_FACTION, target, next, this.game.now());
     this.note(charId);
+  }
+
+  async refreshHostility(): Promise<void> {
+    const rows = await this.game.db.query<{ character_id: number; target_key: StandingTarget }>(
+      `select character_id,target_key from standing where target_type='faction' and value <= $1`, [this.cfg.factionStanding.hostileAt],
+    );
+    this.hostileStandings = new Set(rows.map(({ character_id, target_key }) => `${character_id}:${target_key}`));
+  }
+
+  isHostileStanding(charId: number, target: StandingTarget): boolean {
+    return this.hostileStandings.has(`${charId}:${target}`);
   }
 
   /** 每天：低于 0 的势力声望回升（5.9） */

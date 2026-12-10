@@ -10,6 +10,7 @@ import { setDestination } from '../../map/routeActions';
 import { toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
 import { leftText, refreshMissions, useMissions } from './missionsState';
+import { LearningPanel } from './LearningPanel';
 import './missions.css';
 
 const pack = loadConfigPack();
@@ -21,7 +22,7 @@ const stName = (id?: number) => (id != null ? (map.stations[id]?.name ?? '') : '
 export const rewardText = (r: MissionRewards) =>
   [r.coins && `${r.coins.toLocaleString()} 币`, r.contribution && `贡献 ${r.contribution}`, r.trainingPoints && `训练点 ${r.trainingPoints.toLocaleString()}`].filter(Boolean).join(' · ');
 
-type Tab = 'active' | 'agents' | 'periodic' | 'story' | 'tutorial' | 'board';
+type Tab = 'active' | 'agents' | 'periodic' | 'story' | 'tutorial' | 'board' | 'learning';
 
 /** 任务窗口（M4 任务 16；Alt + Q，820×560）：进行中、代理人、每日 / 每周、故事线、教程。 */
 export function MissionsWindow() {
@@ -34,6 +35,7 @@ export function MissionsWindow() {
     ['periodic', '每日 / 每周'],
     ['story', '故事线'],
     ['tutorial', '新手教程'],
+    ['learning', '入门与导师'],
     ['board', '势力任务板'],
   ];
   return (
@@ -52,6 +54,7 @@ export function MissionsWindow() {
           {tab === 'periodic' && <PeriodicTab />}
           {tab === 'story' && <StoryTab />}
           {tab === 'tutorial' && <TutorialTab />}
+          {tab === 'learning' && <LearningPanel />}
           {tab === 'board' && <BoardTab />}
         </div>
       </div>

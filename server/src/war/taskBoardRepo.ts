@@ -84,6 +84,13 @@ export async function openEntries(q: Queryable, polity: string, now: number, kin
     order by id`, [polity, now, kind ?? null])).map(norm);
 }
 
+export async function activeBorderCampaign(q: Queryable, polity: string, rival: string, systemId: number, now: number): Promise<EntryRow | null> {
+  const [row] = await q.query<EntryRow>(`select * from task_board_entry
+    where polity=$1 and need_key=$2 and kind='borderCampaign' and system_id=$3
+      and status='open' and coalesce((params->>'startsAt')::bigint,created_at) <= $4 and expires_at > $4 for update`, [polity, `campaign:${rival}`, systemId, now]);
+  return row ? norm(row) : null;
+}
+
 export async function liveNeeds(q: Queryable, kind: string, now: number, filter: { polity?: string; system?: number; planet?: number } = {}): Promise<EntryRow[]> {
   return (await q.query<EntryRow>(`select * from task_board_entry where status='open' and params->>'need'=$1
     and (expires_at is null or expires_at>$2) and ($3::text is null or polity=$3)

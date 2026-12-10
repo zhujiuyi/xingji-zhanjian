@@ -14,6 +14,7 @@ const pack = loadConfigPack();
 export function SlotMap(p: {
   ctx: FitContext;
   selected: SlotRef | null;
+  offline?: readonly SlotRef[];
   onSelect: (s: SlotRef | null) => void;
   /** 拖动中：每个槽位能不能放（null = 能放） */
   reasons: Map<string, string | null> | null;
@@ -47,6 +48,7 @@ export function SlotMap(p: {
                   const k = slotKey(slot);
                   const reason = p.reasons ? p.reasons.get(k) : undefined;
                   const sel = p.selected?.kind === kind && p.selected.index === index;
+                  const offline = p.offline?.some((entry) => entry.kind === kind && entry.index === index);
                   const cls = [
                     'fit-slot',
                     key ? 'filled' : '',
@@ -58,7 +60,7 @@ export function SlotMap(p: {
                     <div
                       key={k}
                       className={cls}
-                      title={reason ?? (key ? `${pack.names[key] ?? key}（拖出或双击卸下）` : `空的${SLOT_NAME[kind]}（单击按此槽位筛选模块）`)}
+                      title={reason ?? (key ? `${pack.names[key] ?? key}${offline ? '（已离线）' : kind === 'rig' ? '（拆除会销毁）' : ''}` : `空的${SLOT_NAME[kind]}（单击按此槽位筛选模块）`)}
                       draggable={!!key}
                       onClick={() => p.onSelect(sel ? null : slot)}
                       onDoubleClick={() => key && p.onDoubleClick(slot)}
@@ -78,7 +80,7 @@ export function SlotMap(p: {
                       }}
                     >
                       {key ? <ItemIcon typeKey={key} size={36} /> : <span className="empty">空</span>}
-                      <span className="nm">{key ? (pack.names[key] ?? key) : ''}</span>
+                      <span className="nm">{key ? `${pack.names[key] ?? key}${offline ? ' · 离线' : ''}` : ''}</span>
                       {reason && <span className="why">{reason}</span>}
                     </div>
                   );

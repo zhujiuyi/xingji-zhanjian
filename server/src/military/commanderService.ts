@@ -1,3 +1,5 @@
+import { currentImplants } from '../skills/implantEffects';
+import { implantTotal } from '@xj/shared/formulas/implants';
 import { FACTIONS } from '@xj/shared/config/types';
 import {
   allocatePoints,
@@ -226,13 +228,16 @@ export class CommanderService {
    * 舰队的指挥修正（数值结算、实时模拟落地共用）：NPC 指挥官 + 特性；playerLed 为真时每项取玩家（指挥技能等级 × 2，M4 任务 8 读真实等级）与指挥官中较高的；
    * present 为真（玩家在场实时指挥）时伤害和维修量再 +5%。
    */
-  async modsOf(q: Queryable, f: Pick<FleetRow, 'commander_id' | 'status'> & { owner_id?: number }, o: { playerLed?: boolean; present?: boolean } = {}): Promise<FleetCommandMods & { level: number | null }> {
+  async modsOf(q: Queryable, f: Pick<FleetRow, 'commander_id' | 'status'> & { owner_id?: number }, o: { playerLed?: boolean; present?: boolean; playerId?: number } = {}): Promise<FleetCommandMods & { level: number | null }> {
     const c = f.commander_id != null ? await commanderById(q, f.commander_id) : null;
     let player: CommandStats | null = null;
-    if (o.playerLed && f.owner_id != null) {
-      const lv = (k: string) => skillsOf(this.game).levelOf(f.owner_id!, k, q);
+    const playerId = o.playerId ?? f.owner_id;
+    if (o.playerLed && playerId != null && playerId > 0) {
+      const lv = (k: string) => skillsOf(this.game).levelOf(playerId, k, q);
       const [a, d, m, l] = await Promise.all(['offense_command', 'defense_command', 'mobility_command', 'logistics_command'].map(lv));
-      player = { attack: a * 2, defense: d * 2, mobility: m * 2, logistics: l * 2 };
+      const implants = await currentImplants(q, this.game.pack, playerId);
+      player = { attack: a * 2 + implantTotal(implants,'command.attack'), defense: d * 2 + implantTotal(implants,'command.defense'),
+        mobility: m * 2 + implantTotal(implants,'command.mobility'), logistics: l * 2 + implantTotal(implants,'command.logistics') };
     }
     const mods = fleetCommandMods({
       commander: c ? statsOf(c) : null,

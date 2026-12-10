@@ -1,6 +1,8 @@
 import type { FactionKey } from '@xj/shared/config/types';
 import { battlesOf } from '../battle/index';
 import type { GameServer } from '../game';
+import { npcFleetFaction } from '../faction/standingCombat';
+import { spendNpcReserve } from '../strategyAi/reserve';
 import { siegeOf } from '../siege/index';
 import { garrisonOf } from './armyRepo';
 import { NpcArmyService, REPLENISH_SCAN_MS } from './armyService';
@@ -41,6 +43,20 @@ export function register(game: GameServer): void {
   const prev = battles.hooks.onFinish;
   battles.hooks.onFinish = async (q, b) => {
     const r = await prev?.(q, b);
+    const state = b.saved.state;
+    const winner = state.ended?.winner;
+    if (winner === 'a' || winner === 'b') {
+      const defeated = winner === 'a' ? 1 : 0;
+      const losses = new Map<FactionKey, number>();
+      for (const kill of state.kills) {
+        if (kill.side !== defeated) continue;
+        const squad = state.sides[defeated].squads.find((s) => s.id === kill.squadId);
+        const faction = npcFleetFaction(squad?.ownerId);
+        if (!faction) continue;
+        losses.set(faction, (losses.get(faction) ?? 0) + (game.pack.items[kill.typeKey]?.basePrice ?? 0));
+      }
+      for (const [faction, value] of [...losses].sort(([a], [b]) => a.localeCompare(b))) await spendNpcReserve(game, q, faction, value, game.now());
+    }
     const changed = await svc.onBattleFinish(q, b.saved.state.sides.flatMap((s) => s.squads));
     for (const planetId of changed) {
       const g = await garrisonOf(q, planetId);

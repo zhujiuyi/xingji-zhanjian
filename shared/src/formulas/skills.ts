@@ -1,5 +1,6 @@
 import type { ConfigPack, FactionKey, Modifier, SkillDef, TrainingConstants } from '../config/types';
 import type { SkillQueueEntry } from '../skills/types';
+import { implantEffects, implantShipModifiers } from './implants';
 
 /**
  * 技能与训练点公式（M4 任务 5；《成长、探索与 PvE 设计》1.2、1.6～1.10）。服务器和客户端技能窗口（任务 15）共用，只写这一份。
@@ -226,6 +227,7 @@ export function checkSkillQueue(
 
 /** 技能效果里能直接对上舰船属性的 stat（其余战斗类效果在任务 4d 接入） */
 const SHIP_ATTR_STATS: Record<string, string> = {
+  'command.linkBonus': 'commandLinkEffect',
   shieldHp: 'shieldHp',
   armorHp: 'armorHp',
   structureHp: 'structureHp',
@@ -241,6 +243,7 @@ const SHIP_ATTR_STATS: Record<string, string> = {
   'fighter.damage': 'fighterDamage',
   'drone.damage': 'droneDamage',
   'drone.hp': 'droneHp',
+  'weapon.heat': 'weaponHeat',
 };
 
 export interface ShipSkillContext {
@@ -248,19 +251,20 @@ export interface ShipSkillContext {
   bonusLevel: number;
   /** 技能给舰船属性的修正器 */
   mods: Modifier[];
+  levels?: Readonly<Record<string, number>>;
 }
 
 /**
  * 驾驶某舰型时的技能上下文：舰体加成等级 = 该舰第一项驾驶要求的技能等级（没有驾驶要求时取 ship.pilot 对应本舰级的技能）；
  * 修正器 = 技能效果里对上舰船属性、且没有 when 或 when 等于本舰级的那些（value × 等级）。
  */
-export function shipSkillContext(pack: Pick<ConfigPack, 'ships' | 'skills'>, levels: Record<string, number>, shipKey: string): ShipSkillContext {
+export function shipSkillContext(pack: Pick<ConfigPack, 'ships' | 'skills'> & Partial<Pick<ConfigPack,'items'>>, levels: Record<string, number>, shipKey: string, installed: readonly string[] = []): ShipSkillContext {
   const ship = pack.ships[shipKey];
   if (!ship) return { bonusLevel: 0, mods: [] };
   let pilot = ship.requiredSkills?.[0]?.skill;
   if (!pilot) pilot = Object.values(pack.skills).find((d) => d.effects.some((e) => e.stat === 'ship.pilot' && e.when === ship.class))?.key;
   const bonusLevel = pilot ? (levels[pilot] ?? 0) : 0;
-  const mods: Modifier[] = [];
+  const mods: Modifier[] = pack.items ? implantShipModifiers(implantEffects(pack.items,installed)) : [];
   for (const [key, lv] of Object.entries(levels)) {
     if (!lv) continue;
     for (const e of pack.skills[key]?.effects ?? []) {
@@ -269,5 +273,5 @@ export function shipSkillContext(pack: Pick<ConfigPack, 'ships' | 'skills'>, lev
       mods.push({ attr, op: e.op, value: e.value * lv });
     }
   }
-  return { bonusLevel, mods };
+  return { bonusLevel, mods, levels };
 }

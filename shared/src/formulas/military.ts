@@ -102,8 +102,7 @@ export function hullCombatOf(pack: ConfigPack, typeKey: string): HullCombat | nu
           weaponSize = mod.size;
         }
       }
-      if (['shieldBooster', 'armorRepairer', 'remoteShield', 'remoteArmor', 'remoteHull'].includes(mod.family)) repairPerS += (p.shieldRepair ?? p.armorRepair ?? p.hullRepair ?? 0) / cyc;
-      if (mod.family === 'drone' && !mod.damage && p.repair) repairPerS += p.repair / cyc;
+      if (['shieldBooster', 'armorRepairer'].includes(mod.family)) repairPerS += (p.shieldRepair ?? p.armorRepair ?? 0) / cyc;
     }
     r = {
       fitting: fit,

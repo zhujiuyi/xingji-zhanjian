@@ -342,7 +342,7 @@ export interface ItemType {
   /** 图标文件名（`素材/图标/物品/<icon>.png`，不含扩展名） */
   icon: string;
   /** 矿石：每批单位数和每批产出（矿物 key → 数量，《经济与产业设计》1.3） */
-  refine?: { batch: number; outputs: Record<string, number> };
+  refine?: { batch: number; outputs: Record<string, number>; fixedRatio?: boolean };
   /** 蓝图原件：对应的产品 key */
   blueprintOf?: string;
   /** NPC 商人：可买可卖 / 只收购 / 不经营（工程决定 15） */
@@ -460,6 +460,9 @@ export interface EconomyConstants {
     /** 运输委托完成期限范围（天） */
     courierDeadlineDays: { min: number; max: number };
   };
+  npcFreight: { maxVolume: number; feePerVolumeHop: number; cargoValueRate: number; transitSecondsPerHop: number };
+  piracy: { lowChance: number; nullChance: number; minActivity: number; maxActivity: number; largeValue: number; largeMultiplier: number;
+    veryLargeValue: number; veryLargeMultiplier: number; blockadeMultiplier: number; ambushSeconds: number };
   auction: {
     /** 最低加价比例（5%） */
     minIncrement: number;
@@ -763,7 +766,12 @@ export interface FactionConstants {
   /** 部门声望 0～max；每级奖励 +rewardPerLevel；完成任务按阶加 gainByTier；失败扣 failPenalty */
   deptStanding: { max: number; rewardPerLevel: number; gainByTier: number[]; failPenalty: number };
   /** 势力声望（5.9）：初始对出身势力 originInitial；任务按阶加 gainByTier；转投时对原势力 leavePenalty；范围 min～max */
-  factionStanding: { originInitial: number; gainByTier: number[]; leavePenalty: number; min: number; max: number; dailyRecover: number };
+  factionStanding: {
+    originInitial: number; gainByTier: number[]; leavePenalty: number; min: number; max: number; dailyRecover: number;
+    brokerDiscountPerStanding: number; brokerDiscountCap: number; serviceMin: number; hostileAt: number;
+    anomalyGain: number; killPenalty: number; aggressionPenalty: number; declaringWar: number; peaceFloor: number;
+  };
+  restorationBonus: { rate: number; ageDays: number };
   /** 按爵位的雇佣档；平民、公民按“护卫”档 × commonerRatio（M4 工程决定 3） */
   hireTiers: HireTier[];
   commonerHireRatio: number;
@@ -1585,6 +1593,7 @@ export interface StrategyAiConfig {
   warReservePerPlanet: number;
   /** 边境战役（2.5）：每 2～3 天一场、6～24 h、目标 1～3 座据点、连续 2 场后可围攻、每条国境每 30 天最多易手 2 颗、开服第一周不打核心区 */
   borderCampaign: {
+    firstCampaignDay: number;
     intervalDays: NumRange;
     durationH: NumRange;
     targets: NumRange;
@@ -1655,6 +1664,7 @@ export interface ConfigPack {
   /** 任务 12 接通后由配置构建工具装入。 */
   resourceCatalog?: ResourceCatalog;
   reactions?: ReactionConfig;
+  relic?: import('../formulas/relic').RelicConfig;
   wreck: WreckConfig;
   security: import('../security/types').SecurityConfig;
   /** M7b 的舰体保险与克隆服务配置。 */
@@ -1677,6 +1687,7 @@ export interface ConfigPack {
   skillBooks: Record<string, SkillBookDef>;
   /** 训练点常数（任务 2） */
   training: TrainingConstants;
+  boosters: import('../skills/boosters').BoosterConfig;
   /** 任务模板（按模板 key，任务 3） */
   missionTemplates: Record<string, MissionTemplateDef>;
   /** 任务通用常数（任务 3） */

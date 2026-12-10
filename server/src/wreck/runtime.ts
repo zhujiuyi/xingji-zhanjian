@@ -36,7 +36,17 @@ export class WreckRuntime {
     for (const cycle of step.wreckCycles ?? []) {
       const target = sys.wreck(cycle.targetId);
       const ship = sys.ship(cycle.shipId);
-      if (!target || target.wreckId !== cycle.wreckId || !ship || ship.owner == null || !ship.isPlayerShip) continue;
+      if (!target || target.wreckId !== cycle.wreckId || !ship) continue;
+      if (!ship.isPlayerShip && cycle.kind === 'devour') {
+        const amount = await this.service.finishNpcDevour(sys, ship, cycle.wreckId, cycle);
+        if (amount > 0) {
+          ship.hp.armor = Math.min(ship.hpMax.armor, ship.hp.armor + amount);
+          step.combat.push({ kind: 'hp', id: ship.id, hp: { ...ship.hp } });
+          await this.scene.sync([sys]);
+        }
+        continue;
+      }
+      if (ship.owner == null || !ship.isPlayerShip) continue;
       if (cycle.kind === 'tractor') {
         const pos = await this.service.finishTractor(ship.owner, cycle.wreckId, cycle);
         if ('code' in pos) continue;
@@ -98,6 +108,7 @@ export class WreckRuntime {
           return this.service.createWreck(q, { ...death, systemId: system.layout.systemId, origin: `space:${this.epoch}:${entityId}`, at }, cargo);
         });
         this.pending.delete(entityId);
+        if (row && kill.battleTotals) kill.battleTotals.wreckId = row.id;
         if (row) this.publish(row);
       } catch (err) {
         this.game.log(`残骸 ${entityId} 等待重试：${String(err)}`);

@@ -31,6 +31,8 @@ export interface MapUiState {
   fullscreen: boolean;
   showNames: boolean;
   showGates: boolean;
+  showBookmarks: boolean;
+  showGroup: boolean;
   ctx: MapContextMenu | null;
   /** 我的资产：星系 → 件数 */
   assets: Map<number, number>;
@@ -58,6 +60,8 @@ export const useMapUi = create<MapUiState>((set) => ({
   fullscreen: true,
   showNames: true,
   showGates: true,
+  showBookmarks: true,
+  showGroup: true,
   ctx: null,
   assets: new Map(),
   assetsVersion: 0,

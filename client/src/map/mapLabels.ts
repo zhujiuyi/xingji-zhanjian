@@ -4,6 +4,7 @@ import { securityText } from '../ui/shellLogic';
 import type { MapLevel } from './levels';
 import { BAND_COLORS, bandOf, destinationSystem, OWNER_COLORS, OWNER_LABEL, ownerOf, type MapViewMode } from './mapLogic';
 import { useMapUi } from './mapState';
+import { usePlayerGroup } from '../state/playerGroup';
 import { clipOutsideCircle, interiorDisc } from './mapGeom';
 import { isValueLayer, valueLayerText } from './dataLayers';
 import type { InteriorObj, MapScene } from './mapScene';
@@ -241,6 +242,23 @@ export class MapLabels {
       const i = idx(id);
       if (on(i)) this.badge(ctx, s.sx[i], s.sy[i] - Math.max(10, s.nodePx * 2.6) - 8, String(n + 1), '#3E8ED0', '#E6EAF0');
     });
+
+    if (mode === 'nav' && ms.showBookmarks) {
+      const systems = new Set(ui.bookmarks.map((bookmark) => bookmark.systemId));
+      for (const id of systems) {
+        const i = idx(id);
+        if (on(i)) this.badge(ctx, s.sx[i] + Math.max(10, s.nodePx * 2.6) + 8, s.sy[i], '签', '#D4A64A', '#0E1116');
+      }
+    }
+
+    if (ms.showGroup) {
+      const members = usePlayerGroup.getState().group?.members ?? [];
+      const positions = new Set(members.flatMap((m) => m.online && m.charId !== ui.characterId && m.systemId != null ? [m.systemId] : []));
+      for (const id of positions) {
+        const i = idx(id);
+        if (on(i)) this.badge(ctx, s.sx[i], s.sy[i] - Math.max(12,s.nodePx * 2), '队', '#B591FF', '#0E1116');
+      }
+    }
 
     // —— 战略模式：舰队标记（行军中画在两星系之间）和交战标记（M3） ——
     if (mode === 'strategic') this.drawFleets(ctx, s, idx, on);

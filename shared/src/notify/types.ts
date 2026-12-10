@@ -103,6 +103,7 @@ export interface OfflineSummary {
   reports: { id: number; systemId: number; at: number; title: string }[];
   territory: { planetId: number; from: string | null; to: string | null; at: number }[];
   losses: { kind: 'ship' | 'fleet' | 'structure'; name: string; systemId: number; at: number }[];
+  delegation?: { at: number; granteeName: string; fleetId: number | null; action: string }[];
   unreadNotifications: number;
   unreadMail: number;
 }

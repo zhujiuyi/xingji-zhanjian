@@ -16,7 +16,23 @@ donation: { coinsPerPoint: 7000, weeklyCapPerRank: 500, weeklyCapMax: 4000 }
 # 部门声望 0～10，每级该部门任务奖励 +2%（5.1）；完成任务按阶加（文档未给，暂定一阶 0.05 … 五阶 0.3）；失败 −0.1（《NPC 与任务清单》4.1）
 deptStanding: { max: 10, rewardPerLevel: 0.02, gainByTier: [0.05, 0.1, 0.15, 0.2, 0.3], failPenalty: 0.1 }
 # 势力声望（5.9）：初始对出身势力 +2；完成任务一阶 +0.02，每高一阶翻倍；转投时对原势力 −3；范围 −10～+10；低于 0 时每天回升 0.02
-factionStanding: { originInitial: 2, gainByTier: [0.02, 0.04, 0.08, 0.16, 0.32], leavePenalty: 3, min: -10, max: 10, dailyRecover: 0.02 }
+factionStanding:
+  originInitial: 2
+  gainByTier: [0.02, 0.04, 0.08, 0.16, 0.32]
+  leavePenalty: 3
+  min: -10
+  max: 10
+  dailyRecover: 0.02
+  brokerDiscountPerStanding: 0.0006
+  brokerDiscountCap: 0.003
+  serviceMin: -2
+  hostileAt: -5
+  anomalyGain: 0.01
+  killPenalty: 0.05
+  aggressionPenalty: 0.2
+  declaringWar: -6
+  peaceFloor: -2
+restorationBonus: { rate: 0.5, ageDays: 90 }
 # 按爵位的 NPC 雇佣档（9.8 NPC 雇佣，每天）：护卫 勋士、中队 子爵、舰队 伯爵、大型舰队 公爵
 hireTiers:
   - { key: escort, minRank: 2, strengthCap: 6, contributionPerDay: 100, coinsPerDay: 150000 }

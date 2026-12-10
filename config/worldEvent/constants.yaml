@@ -2,7 +2,10 @@
 tickS: 60
 omenS: { min: 43200, max: 86400 }
 stagesS: { outbreak: 172800, invaded: 259200, siege: 86400, spreading: 172800 }
-schedules: { swarmDays: 7, awakeningDays: 14, playersPerFront: 30, maxSwarmFronts: 4, raidCooldownDays: 7 }
+schedules: { swarmDays: 7, awakeningDays: 14, playersPerFront: 30, maxSwarmFronts: 4, raidCooldownDays: 7, introDays: 7 }
+opportunities:
+  weaverEcho: { intervalH: { min: 720, max: 720 }, durationH: 72, site: relic_t4, yieldMultiplier: 1 }
+  meteorShower: { intervalH: { min: 56, max: 84 }, durationH: 12, site: resource_t3, yieldMultiplier: 2 }
 resistanceS: 3600
 recoveryDays: 7
 invaded: { resourceMultiplier: 0.70, taxMultiplier: 0.80, anomalyTierBonus: 1 }

@@ -74,6 +74,7 @@ function Identity({ data }: { data: ProfileView }) {
       <h2>{data.name}{data.title && <small>{data.title}</small>}</h2>
       <p>{FACTION_NAME[data.faction]} · {data.background}</p>
       <p>效忠 {data.loyaltyName ?? (data.loyalty && data.loyalty in FACTION_NAME ? FACTION_NAME[data.loyalty as FactionKey] : (data.loyalty ?? '无'))} · {rank}{data.corp ? ` · ${data.corp}` : ''}</p>
+      {!!data.bounty && <p>悬赏合计 {n(data.bounty)} 币</p>}
     </div>
   </div>;
 }

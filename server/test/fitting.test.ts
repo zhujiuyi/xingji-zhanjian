@@ -89,6 +89,19 @@ async function setup() {
 const hangarItems = async (a: AssetService, charId: number) => ((await a.list(charId, { kind: 'hangar', stationId: STATION })) as InventoryView).items;
 
 describe('fitting service', () => {
+  it('destroys an installed rig after the pilot confirms removal', async () => {
+    const { db, assets, fitting, charId, shipId } = await setup();
+    const key = 'rig_engineering_cpu_expansion_s';
+    const itemId = await assets.grant(charId, key, 1, STATION, 'GM');
+    const slot = { kind: 'rig', index: 0 } as const;
+    expect(await fitting.fit(charId, shipId, itemId, slot)).toBeNull();
+    expect(await fitting.unfit(charId, shipId, slot, undefined, true)).toBeNull();
+    expect((await fitting.slotsOf(shipId)).rig[0]).toBeNull();
+    expect((await hangarItems(assets, charId)).some((item) => item.typeKey === key)).toBe(false);
+    expect(await db.query(`select type_key, delta from item_ledger where code='DESTROY' and ref_type='rigRemoval' and ref_id=$1`, [shipId]))
+      .toEqual([{ type_key: key, delta: -1 }]);
+  });
+
   it('fit takes one module from stack', async () => {
     const { assets, fitting, charId, shipId } = await setup();
     await fitting.unfit(charId, shipId, { kind: 'weapon', index: 1 });

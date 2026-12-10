@@ -1,4 +1,7 @@
 import { loadConfigPack } from '@xj/shared/config/pack';
+import { useDesktop } from '../state/desktop';
+import { rackGroups,rackLayout } from '../game/moduleRack';
+import { selectPreset } from '../game/interfaceSettings';
 import { renderPos } from '../net/prediction';
 import * as act from '../game/actions';
 import { toggleWindowKey, topOpenWindow, useUi, type PendingCmd, type WindowKey } from '../state/store';
@@ -15,15 +18,9 @@ const pack = loadConfigPack();
 /** 模块栏两排（《操作与界面设计》2.2）：第一排武器槽，第二排主动槽。 */
 export function moduleRows(): { weapon: number[]; active: number[] } {
   const st = useUi.getState().shipState;
-  const weapon: number[] = [];
-  const active: number[] = [];
-  for (const m of st?.modules ?? []) {
-    const t = pack.modules[m.key];
-    if (!t) continue;
-    if (t.slotType === 'weapon') weapon.push(m.slot);
-    else active.push(m.slot);
-  }
-  return { weapon, active };
+  if(!st)return {weapon:[],active:[]};
+  const groups=rackGroups(st,rackLayout(st.shipId));
+  return {weapon:groups.weapon.map(g=>g[0]),active:groups.active.map(g=>g[0])};
 }
 
 /** 进入或退出指挥视角（Tab）。前提：自己身在该星系、不在跃迁中（5.3）。 */
@@ -82,6 +79,11 @@ export function installKeybinds(camera: CameraController, focusSquadrons: (ids: 
     if (isTyping(e)) return;
     const ui = useUi.getState();
     const code = e.code;
+    if (ui.windows.settings && useDesktop.getState().layoutMenu && /^Digit[1-9]$/.test(code) && !e.altKey && !e.ctrlKey && !e.shiftKey) {
+      const preset=useDesktop.getState().prefs.presets[Number(code.slice(5))-1];
+      if(preset){e.preventDefault();void selectPreset(preset.id);}
+      return;
+    }
     if (code === 'F10') {
       e.preventDefault();
       ui.set({ devOpen: !ui.devOpen });
@@ -101,6 +103,13 @@ export function installKeybinds(camera: CameraController, focusSquadrons: (ids: 
       return;
     }
     const id = resolveKeyAction(e, { mapOpen: !!ui.windows.map, view: ui.view });
+    if(id==='global.layouts'){
+      e.preventDefault();useDesktop.setState({layoutMenu:true});ui.set({windows:{...ui.windows,settings:true}});return;
+    }
+    if(id?.startsWith('global.layout')){
+      const preset=useDesktop.getState().prefs.presets[Number(id.slice('global.layout'.length))-1];
+      if(preset){e.preventDefault();void selectPreset(preset.id);}return;
+    }
     if (!id) return;
     e.preventDefault();
     runAction(id, e, camera);
@@ -158,6 +167,9 @@ export function installKeybinds(camera: CameraController, focusSquadrons: (ids: 
         if (ui.route.destination != null) void act.toggleAutopilot(!ui.route.autopilot);
         else ui.toast('先在星图里设定目的地', 'info');
         break;
+      case 'flight.bookmark':
+        if (!e.repeat && ui.location?.stationId === null) void act.saveBookmark();
+        break;
       case 'target.lock':
         if (sel != null) void act.lock(sel);
         break;
@@ -214,6 +226,10 @@ export function installKeybinds(camera: CameraController, focusSquadrons: (ids: 
       if (ui.pending === cmd) {
         // 松开按键时没点任何对象 → 作用于当前选中项
         if (!pendingUsed && ui.selectedId != null) act.runPending(ui.pending, ui.selectedId);
+        if (!pendingUsed && ui.selectedBookmarkId != null) {
+          if (ui.pending === 'align') void act.alignBookmark(ui.selectedBookmarkId);
+          if (ui.pending === 'warp') void act.warpBookmark(ui.selectedBookmarkId);
+        }
         ui.set({ pending: null });
       }
     }

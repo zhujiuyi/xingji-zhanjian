@@ -1,6 +1,7 @@
 import type { NumRange, ShipClassKey, SiteWaveEntry } from '../config/types';
 
 export type InvasionKind = 'raid' | 'awakening' | 'swarm';
+export type OpportunityKind = 'weaverEcho' | 'meteorShower';
 export type InvasionStage = 'omen' | 'outbreak' | 'invaded' | 'siege' | 'lost' | 'spreading' | 'won' | 'failed';
 export type RiftEnvironment = 'magnetic' | 'gravity' | 'entropy' | 'silence';
 export type RiftDepth = 1 | 2 | 3;
@@ -9,7 +10,8 @@ export interface WorldEventConfig {
   tickS: number;
   omenS: NumRange;
   stagesS: { outbreak: number; invaded: number; siege: number; spreading: number };
-  schedules: { swarmDays: number; awakeningDays: number; playersPerFront: number; maxSwarmFronts: number; raidCooldownDays: number };
+  schedules: { swarmDays: number; awakeningDays: number; playersPerFront: number; maxSwarmFronts: number; raidCooldownDays: number; introDays: number };
+  opportunities: Record<OpportunityKind, { intervalH: NumRange; durationH: number; site: string; yieldMultiplier: number }>;
   resistanceS: number;
   recoveryDays: number;
   invaded: { resourceMultiplier: number; taxMultiplier: number; anomalyTierBonus: number };

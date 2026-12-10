@@ -29,6 +29,7 @@ export async function openPglite(dataDir: string | null): Promise<Db> {
   return {
     ...base,
     tx: (fn) => pg.transaction((t) => fn(wrap(t as unknown as PGlite))),
+    snapshotArchive:()=>pg.dumpDataDir('gzip'),
     close: () => pg.close(),
   };
 }

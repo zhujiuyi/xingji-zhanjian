@@ -1,5 +1,7 @@
 import { validateOverrides, type KeybindOverrides, type KeybindsView } from '@xj/shared/input/keybinds';
 import { MsgType } from '@xj/shared/protocol/messages';
+import { registerInterface } from './interface';
+import { registerPublicData } from '../net/publicData';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
 
@@ -27,6 +29,8 @@ export async function loadKeybinds(q: Queryable, accountId: number): Promise<Key
  * 服务器校验动作编号、组合键格式、浏览器保留键（9.6），只存与默认不同的项。
  */
 export function register(game: GameServer): void {
+  registerInterface(game);
+  registerPublicData(game);
   game.registerHandler(
     MsgType.KeybindsQuery,
     async (session) => {

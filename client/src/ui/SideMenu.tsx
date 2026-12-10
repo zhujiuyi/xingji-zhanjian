@@ -1,5 +1,6 @@
 import { comboLabel } from '@xj/shared/input/keybinds';
 import { useKeybinds } from '../input/bindings';
+import { usePlayerGroup } from '../state/playerGroup';
 import { SIDE_MENU_WINDOWS, toggleWindowKey, useUi, type UiState } from '../state/store';
 import { useCommunications } from './communications/state';
 import { useIndustryBadge } from './industry/industryState';
@@ -18,12 +19,13 @@ export function SideMenu() {
   const hk = (id: string) => (binds[id] ? comboLabel(binds[id]) : '未绑定');
   const jobBadge = useIndustryBadge((s) => s.unseen);
   const unreadMail = useCommunications((s) => s.mailUnread);
+  const invites = usePlayerGroup((s) => s.invites.length);
   const map = (m: NonNullable<UiState['windows']['map']>) => {
     const w = useUi.getState().windows;
     useUi.getState().set({ windows: { ...w, map: w.map === m ? null : m } });
   };
-  const item = (label: string, key: string, on: boolean, fn: () => void, badge = 0) => (
-    <button key={label} className={on ? 'active' : ''} title={key} onClick={fn}>
+  const item = (label: string, key: string, on: boolean, fn: () => void, badge = 0, guide?:string) => (
+    <button key={label} data-guide={guide} className={on ? 'active' : ''} title={key} onClick={fn}>
       {label}
       {badge > 0 && <span className="badge">{badge}</span>}
     </button>
@@ -48,11 +50,12 @@ export function SideMenu() {
         )}
       </div>
       {SIDE_MENU_WINDOWS.map((w) =>
-        item(w.label, hk(w.action), windows[w.key], () => toggleWindowKey(w.key), w.key === 'industry' ? jobBadge : w.key === 'mail' ? unreadMail : 0),
+        item(w.label, hk(w.action), windows[w.key], () => toggleWindowKey(w.key), w.key === 'industry' ? jobBadge : w.key === 'mail' ? unreadMail : w.key === 'group' ? invites : 0,w.key),
       )}
       {item('星图', hk('window.map'), windows.map === 'nav', () => map('nav'))}
       {item('战略', hk('window.strategic'), windows.map === 'strategic', () => map('strategic'))}
       {item('设置', '键位', windows.settings, () => toggleWindowKey('settings'))}
+      {item('帮助', '新手指南、快捷键与提示', windows.help, () => toggleWindowKey('help'))}
     </div>
   );
 }

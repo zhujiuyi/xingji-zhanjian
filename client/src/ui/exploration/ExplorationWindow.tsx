@@ -55,6 +55,13 @@ export function ExplorationWindow() {
   const [target, setTarget] = useState<number | null>(null);
   const [game, setGame] = useState<MinigameState | null>(null);
   const riftSignals = v?.signals.filter((s) => s.resolved && s.kind === 'riftEntry') ?? [];
+  const selected = v?.signals.find((signal) => signal.id === target && signal.resolved && signal.kind !== 'mission');
+  const share = async (scope: 'group' | 'corp') => {
+    if (!selected) return;
+    const result = await act.conn.request(MsgType.SignalShare, { signalId: selected.id, scope });
+    if (result.ok) useUi.getState().toast(`已共享给 ${(result.payload as { shared: number }).shared} 位成员`, 'info');
+    else useUi.getState().toast('请选择已经定位的公共信号');
+  };
   const riftPane = stationId === null && (inRift || riftSignals.length > 0)
     ? <RiftPane key={systemId} signals={riftSignals} />
     : null;
@@ -135,6 +142,10 @@ export function ExplorationWindow() {
             ))}
           </tbody>
         </table>
+        {selected && <div className="row">
+          <button onClick={() => void share('group')}>共享给编队</button>
+          <button onClick={() => void share('corp')}>共享给军团</button>
+        </div>}
         {!inRift && riftPane}
         {(v?.sites ?? []).map((site) => (
           <div key={site.id} className="ex-site">

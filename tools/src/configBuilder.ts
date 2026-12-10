@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readBoosters } from './config/boosters';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { parse } from 'yaml';
@@ -39,6 +40,7 @@ import { readAnomalyConfig } from './config/anomaly';
 import { readWorldEventConfig } from './config/worldEvents';
 import { readRaidConfig } from './config/raid';
 import { readReactionConfig, readResourceCatalog } from './config/resources';
+import { readRelicConfig } from './config/relic';
 import { readWreckConfig } from './config/wreck';
 import { readSecurityConfig } from './config/security';
 import { readCloneConfig, readInsuranceConfig } from './config/medical';
@@ -208,6 +210,9 @@ const ECONOMY_KEYS: { [G in keyof EconomyConstants]: Record<keyof EconomyConstan
   industry: { facilityFeeRate: true, timeSkillPerLevel: true, teStep: true, linesBase: true, remoteJumpsByLevel: true, maxRuns: true },
   refine: { stationYield: true, skillPerLevel: true, feeRate: true },
   contract: { publicFeeBase: true, publicFeeRate: true, privateFee: true, durationsDays: true, limitBase: true, limitPerLevel: true, courierDeadlineDays: true },
+  npcFreight: { maxVolume: true, feePerVolumeHop: true, cargoValueRate: true, transitSecondsPerHop: true },
+  piracy: { lowChance: true, nullChance: true, minActivity: true, maxActivity: true, largeValue: true, largeMultiplier: true,
+    veryLargeValue: true, veryLargeMultiplier: true, blockadeMultiplier: true, ambushSeconds: true },
   auction: { minIncrement: true, extendWindowS: true, extendS: true, downtimeGraceS: true },
   bounty: { minAmount: true, feeRate: true, payoutRate: true, damageWindowS: true },
   npc: { sellTiers: true, buyTiers: true, tierShares: true, replenishS: true, materialSellMult: true, blueprintMult: true },
@@ -271,6 +276,10 @@ function readEconomy(configDir: string): EconomyConstants {
     }
   }
   const k = data as unknown as EconomyConstants;
+  const freight = k.npcFreight;
+  if (!(freight.maxVolume > 0 && freight.feePerVolumeHop >= 0 && freight.cargoValueRate >= 0 && freight.transitSecondsPerHop > 0)) {
+    throw new ConfigError(file, 'npcFreight', '货运费用、容量或时间参数无效');
+  }
   const n = k.npc;
   if (n.sellTiers.length !== n.tierShares.length || n.buyTiers.length !== n.tierShares.length) {
     throw new ConfigError(file, 'npc', 'sellTiers、buyTiers 与 tierShares 档数必须相同');
@@ -430,7 +439,9 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     if (!isPosNum(r.volume)) throw new ConfigError(file, r.key, '体积必须是正数');
     if (!isPosNum(r.basePrice)) throw new ConfigError(file, r.key, '基准价必须是正数');
     if (r.category === 'ore' && !r.refine) throw new ConfigError(file, r.key, '矿石必须有精炼表 refine');
-    if (r.category !== 'ore' && r.refine) throw new ConfigError(file, r.key, '只有矿石能精炼');
+    if (r.category !== 'ore' && r.refine && (r.category !== 'material' || r.refine.fixedRatio !== true)) {
+      throw new ConfigError(file, r.key, '精炼只接受矿石或规定固定转换比例的材料');
+    }
     items[r.key] = {
       key: r.key,
       category: r.category,
@@ -632,8 +643,10 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   const { nation, war, siege, supply, commanderFate, notify } = readNationWarConfig(configDir, { items, ships, recipes, npcMarket, structureTypes, structure, defenseDev, planetDev, explorationSites });
   // NPC 军队、战略 AI、NPC 经济大类（M6 任务 3，tools/src/config/npcWorld.ts）
   const { npcArmy, strategyAi, npcEconomy } = readNpcWorldConfig(configDir, { ships, modules, items });
+  const relic = opts.ignoreGenerated ? undefined : readRelicConfig(configDir, { ships, modules, items, recipes, skills });
   const itemDescriptions = readItemDescriptions(configDir, items);
   const body = {
+    boosters: readBoosters(configDir),
     ships,
     modules,
     fittings,
@@ -644,6 +657,7 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     raid,
     resourceCatalog,
     reactions,
+    ...(relic ? { relic } : {}),
     wreck,
     security,
     insurance,

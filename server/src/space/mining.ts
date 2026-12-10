@@ -91,7 +91,8 @@ function yieldCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, a: Aste
   const levels = levelsOf(ship);
   const yieldM3 = catalog ? resourceYieldM3(catalog, sys.pack.skills, m.type, ship.shipType, a.ore, ship.skillLevel, levels)
     : minerYieldM3(m.type, ship.shipType, ship.skillLevel, miningSkillByShip.get(ship)?.().mining);
-  const r = harvestUnits(yieldM3 * sys.resourceYieldMultiplier(), carry.get(m) ?? 0, vol, Math.min(a.remaining, holdRoomUnits(ship, vol, hold)));
+  const implant = ship.skillMods.reduce((n,mod) => n + (mod.attr === 'mining.yield' ? mod.value : 0),0);
+  const r = harvestUnits(yieldM3 * (1 + implant / 100) * sys.resourceYieldMultiplier() * (a.deposit?.yieldMultiplier ?? 1), carry.get(m) ?? 0, vol, Math.min(a.remaining, holdRoomUnits(ship, vol, hold)));
   carry.set(m, r.carry);
   const units = r.units;
   a.remaining -= units;

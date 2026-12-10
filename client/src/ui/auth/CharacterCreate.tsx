@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FactionKey } from '@xj/shared/config/types';
+import { loadConfigPack } from '@xj/shared/config/pack';
 import { DEFAULT_PORTRAIT, type PortraitKey } from '@xj/shared/appearance/types';
 import * as api from '../../net/api';
 import { PortraitPicker } from '../appearance/PortraitPicker';
@@ -18,15 +19,22 @@ const BACKGROUNDS: { key: string; type: string; names: Record<FactionKey, string
   { key: 'artisan', type: '工匠', names: { xuanqiong: '工坊学徒', yaoguang: '工程学徒', oseria: '培育者', nomos: '维护单元' }, skills: '采矿学、制造学' },
   { key: 'wanderer', type: '行者', names: { xuanqiong: '边民', yaoguang: '游学者', oseria: '漂泊孢', nomos: '巡检单元' }, skills: '天体扫描、交易学' },
 ];
+const restorationBonus = loadConfigPack().faction.restorationBonus;
 
 /** 创建角色时选出身、背景和头像。 */
 export function CharacterCreate({ onCreated }: { onCreated: () => void }) {
+  const [fallenFactions, setFallenFactions] = useState<FactionKey[]>([]);
   const [faction, setFaction] = useState<FactionKey>('xuanqiong');
   const [bg, setBg] = useState('military');
   const [portrait, setPortrait] = useState<PortraitKey>(DEFAULT_PORTRAIT);
   const [name, setName] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void api.me().then((me) => { if (active) setFallenFactions(me?.fallenFactions ?? []); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   const submit = async () => {
     if (busy || name.trim().length < 2) return;
     setBusy(true);
@@ -53,6 +61,9 @@ export function CharacterCreate({ onCreated }: { onCreated: () => void }) {
               <div style={{ color: x.color, fontSize: 14 }}>{x.name}</div>
               <div style={{ color: 'var(--text2)', fontSize: 12 }}>{x.intro}</div>
               <div style={{ color: 'var(--text3)', fontSize: 12 }}>新手星系：{x.newbie}</div>
+              {fallenFactions.includes(x.key) && <div style={{ color: 'var(--warn)', fontSize: 12 }}>
+                亡国援助 · 贡献 +{Math.round(restorationBonus.rate * 100)}%，持续至复国或角色满 {restorationBonus.ageDays} 天
+              </div>}
             </button>
           ))}
         </div>

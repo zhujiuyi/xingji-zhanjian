@@ -8,6 +8,7 @@ import { openDb, type Db } from '../src/db/db';
 import { addBalance, balanceOf } from '../src/db/repos/walletRepo';
 import type { ItemRow } from '../src/db/rows';
 import { economyOf } from '../src/economy/index';
+import { factionOf } from '../src/faction/index';
 import { GameServer } from '../src/game';
 import { marketOf } from '../src/market/index';
 import type { OrderRow } from '../src/market/orderRepo';
@@ -59,8 +60,9 @@ async function setup() {
   await game.start();
   const g = game;
   const m = marketOf(g).market;
-  const player = async (name: string, coins = 10_000_000) => {
+  const player = async (name: string, coins = 10_000_000, standing = 0) => {
     const { characterId } = await makePlayer(g, name);
+    await g.db.tx((q) => factionOf(g).service.changeStanding(q, characterId, 'xuanqiong', () => standing));
     if (coins) await addBalance(g.db, 'character', characterId, coins, 'F10');
     return characterId;
   };
@@ -90,6 +92,26 @@ const k = testPack.economy;
 const tax = (coins: number) => salesTax(coins, 3, k);
 
 describe('market', () => {
+  it('takes the NPC faction standing discount off the initial broker fee', async () => {
+    const { g, player, buy } = await setup();
+    const charId = await player('友好商人', 10_000_000, 5);
+    const result = ok(await buy(charId, 100_000_000, 1));
+    expect(result.fees.broker).toBe(9_300);
+    expect(await g.db.query(`select amount from wallet_ledger where code='S02' and ref_type='order' and ref_id=$1`, [result.restingOrderId]))
+      .toEqual([{ amount: -9_300 }]);
+  });
+  it('credits the seller for actual completed sales across separate matching transactions', async () => {
+    const { g, player, give, sell, buy } = await setup();
+    const seller = await player('训练卖家');
+    const buyer = await player('训练买家');
+    const price = 7_500_000;
+    const item = await give(seller, 2);
+    ok(await sell(seller, item, price, 2));
+    ok(await buy(buyer, price, 1));
+    ok(await buy(buyer, price, 1));
+    expect(await g.db.query(`select character_id,delta,ref_type from training_ledger where source='trade'`))
+      .toEqual([{ character_id: seller, delta: 20, ref_type: 'trade' }]);
+  });
   it('sell order matches best buy price then time', async () => {
     const { g, player, give, sell, buy, order, hangarQty } = await setup();
     const [b1, b2, b3, s] = [await player('买一'), await player('买二'), await player('买三'), await player('卖方')];
@@ -184,6 +206,8 @@ describe('market', () => {
     const { g, m, player, give, sell, bal } = await setup();
     const [s, b] = [await player('卖方'), await player('买方')];
     const s0 = await bal(s);
+    const quote=await m.feeRates(s,HOME);
+    expect(quote).toMatchObject({tax:0.021,broker:0.0123,implant:1,lord:0,tariff:0,brokerOwner:0});
     const placed = ok(await sell(s, await give(s, 1_000), 100_000, 1_000)); // 1,000 币 × 1,000 = 100 万
     expect(placed.fees.broker).toBe(12_300);
     const r = ok(await m.instant(b, { typeKey: 'tw', isBuy: true, quantity: 1_000, limitPrice: 100_000 }));

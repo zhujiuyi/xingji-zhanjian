@@ -1,7 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ContractCreatePayload, ContractListView, ContractView } from '@xj/shared/econ/types';
+import type { NpcFreightOrder, NpcFreightQuote, NpcFreightView } from '@xj/shared/econ/npcFreight';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { openDb, type Db } from '../src/db/db';
+import { insertCorp, insertMember } from '../src/corp/corpRepo';
 import { pilotedShip } from '../src/db/repos/shipRepo';
 import { addBalance, balanceOf } from '../src/db/repos/walletRepo';
 import type { ItemRow } from '../src/db/rows';
@@ -11,6 +13,7 @@ import { GameServer } from '../src/game';
 import { makePlayer, map, TestClient } from './gameHelpers';
 import { pack, seededRng } from './helpers';
 import { wreckOf } from '../src/wreck/index';
+import { warOf } from '../src/war/index';
 
 const DAY = 86_400_000;
 let clock = Date.UTC(2026, 11, 8, 12, 0, 0);
@@ -113,6 +116,12 @@ describe('contracts', () => {
     expect(await bal(a.id)).toBe(10_000_000 - fee - 5_000 + 20_000);
     expect(await bal(b.id)).toBe(10_000_000 + 5_000 - 20_000);
     expect(await cbal(c.id)).toBe(0);
+    await vi.waitFor(async () => {
+      const notes = await db.query<{ title: string; goto: string }>(
+        `select title, goto from notification where character_id = $1 and type = 'contractUpdated' and data->>'contractId' = $2`, [a.id, String(c.id)],
+      );
+      expect(notes).toEqual([{ title: `合同 #${c.id}已完成`, goto: 'window:contracts' }]);
+    });
   });
 
   it('second acceptor gets ALREADY_TAKEN', async () => {
@@ -210,7 +219,7 @@ describe('contracts', () => {
   it('courier crate delivered pays reward and collateral', async () => {
     const a = await player();
     const b = await player();
-    const end = otherStation(a.station);
+    const end = 60_000_008; // 砺锋到赤台，一跳高安
     const ore = await grant(a.id, 'ore_greyrock', 1_000, a.station);
     const c = await create(a.id, {
       type: 'courier',
@@ -248,6 +257,91 @@ describe('contracts', () => {
     expect(await cbal(c.id)).toBe(0);
     expect(await item(crate.id)).toBeUndefined();
     expect(await hangarQty(a.id, end, 'ore_greyrock')).toBe(1_000);
+    expect(await db.query(`select character_id,delta,ref_id from training_ledger where source='courier' and ref_id=$1`, [c.id]))
+      .toEqual([{ character_id: b.id, delta: 350, ref_id: c.id }]);
+  });
+
+  it('ships a high-security NPC freight order while keeping the goods and charging once', async () => {
+    const customer = await player();
+    const destinationId = 60_000_008; // 砺锋到赤台，一跳高安
+    const originId = customer.station;
+    const itemId = await grant(customer.id, 'ore_greyrock', 1_000, originId);
+    const client = await TestClient.connect(port, customer.email, customer.password);
+    try {
+      await client.waitFor((frame) => frame.type === MsgType.Welcome);
+      const view = (await client.request(MsgType.NpcFreightQuery)).payload as NpcFreightView;
+      expect(view.originId).toBe(originId);
+      expect(view.destinations.some((station) => station.id === destinationId)).toBe(true);
+      const request = { destinationId, items: [{ itemId, quantity: 600 }] };
+      const response = await client.request(MsgType.NpcFreightQuote, request);
+      expect(response.type).toBe(MsgType.Ok);
+      const quote = response.payload as NpcFreightQuote;
+      expect(quote).toMatchObject({ originId, destinationId, volume: 300, hops: 1, fee: 6_045, transitS: 1_200 });
+      const balance = await bal(customer.id);
+      const body = { ...request, requestId: 'npc-freight-1', fee: quote.fee };
+      const started = await client.request(MsgType.NpcFreightStart, body);
+      expect(started.type).toBe(MsgType.Ok);
+      const order = started.payload as NpcFreightOrder;
+      expect(order).toMatchObject({ deliveredAt: null, dueAt: clock + 1_200_000 });
+      const retry = await client.request(MsgType.NpcFreightStart, body);
+      expect(retry.payload).toEqual(order);
+      expect(await bal(customer.id)).toBe(balance - quote.fee);
+      expect(await hangarQty(customer.id, originId, 'ore_greyrock')).toBe(400);
+      expect(await db.query(`select quantity,owner_id from item where location_type='npcFreight' and location_id=$1`, [order.id]))
+        .toEqual([{ quantity: 600, owner_id: customer.id }]);
+
+      clock = order.dueAt;
+      expect(await contractsOf(game).freight.completeDue(clock)).toBe(1);
+      expect(await hangarQty(customer.id, destinationId, 'ore_greyrock')).toBe(600);
+      expect(await contractsOf(game).freight.completeDue(clock)).toBe(0);
+      const delivered = (await client.request(MsgType.NpcFreightQuery)).payload as NpcFreightView;
+      expect(delivered.orders).toEqual([{ ...order, deliveredAt: clock }]);
+    } finally {
+      client.close();
+    }
+  });
+
+  it('hires a named corporation, grants its members the employer party and pays earned time from escrow', async () => {
+    const employer = await player();
+    const leader = await player();
+    const member = await player();
+    const foe = await player();
+    const corp = await db.tx(async (q) => {
+      const row = await insertCorp(q, { name: '承包护航团', ticker: 'EMP', faction: 'xuanqiong', leaderId: leader.id, description: '', at: clock });
+      await insertMember(q, leader.id, row.id, [], clock);
+      await insertMember(q, member.id, row.id, [], clock);
+      return row;
+    });
+    const employerCorp = await db.tx(async (q) => {
+      const row = await insertCorp(q, { name: '边境雇主团', ticker: 'HST', faction: 'xuanqiong', leaderId: employer.id, description: '', at: clock });
+      await insertMember(q, employer.id, row.id, [], clock);
+      return row;
+    });
+    const rivalCorp = await db.tx(async (q) => {
+      const row = await insertCorp(q, { name: '商路竞争团', ticker: 'FHT', faction: 'xuanqiong', leaderId: foe.id, description: '', at: clock });
+      await insertMember(q, foe.id, row.id, [], clock);
+      return row;
+    });
+    const before = await bal(employer.id);
+    const issued = ok(await C().createEmployment(employer.id, { worker: 'corp', targetName: corp.name, task: '协防前线', durationDays: 2, reward: 200_000 }));
+    expect(await cbal(issued.id)).toBe(200_000);
+    expect(await bal(employer.id)).toBe(before - 202_000);
+    const signed = ok(await C().accept(leader.id, issued.id));
+    expect(signed).toMatchObject({ status: 'accepted', dueAt: clock + 2 * DAY, employment: { workerCorpId: corp.id, task: '协防前线' } });
+    const war = warOf(game);
+    const employerParty = `corp:${employerCorp.id}` as const;
+    const foeParty = `corp:${rivalCorp.id}` as const;
+    expect((await war.partiesOfCharacters(db, [member.id], true)).get(member.id)).not.toContain(employerParty);
+    await war.diplomacy.sys((q, fx) => war.state.createWar(q, fx, { kind: 'corp', attacker: employerParty, defender: foeParty, declaredAt: clock, startsAt: clock, fee: 0 }));
+    expect((await war.partiesOfCharacters(db, [member.id], true)).get(member.id)).toContain(employerParty);
+    expect((await war.partiesOfCharacters(db, [member.id])).get(member.id)).not.toContain(employerParty);
+    clock += DAY;
+    const closed = ok(await C().cancel(employer.id, issued.id));
+    expect(closed.status).toBe('cancelled');
+    expect(await cbal(issued.id)).toBe(0);
+    expect(await bal(employer.id)).toBe(before - 102_000);
+    expect(await balanceOf(db, 'corp', corp.id)).toBe(100_000);
+    expect((await war.partiesOfCharacters(db, [member.id], true)).get(member.id)).not.toContain(employerParty);
   });
 
   it('courier overdue forfeits collateral to issuer', async () => {
@@ -467,6 +561,35 @@ describe('bounty', () => {
     const rows = await db.query(`select * from bounty_payout where target_id = $1`, [t.id]);
     expect(rows).toHaveLength(2);
     expect(splitByDamage(10, [{ charId: 1, damage: 1 }, { charId: 2, damage: 1 }, { charId: 3, damage: 1 }]).reduce((s, x) => s + x.amount, 0)).toBe(10);
+  });
+
+  it('pays a corporation bounty to the eligible opponent and keeps the same-group ally unpaid', async () => {
+    const issuer = await player();
+    const victim = await player();
+    const wing = await player();
+    const attacker = await player();
+    const corp = await db.tx(async (q) => {
+      const row = await insertCorp(q, { name: '通缉军团', ticker: 'WNT', faction: 'xuanqiong', leaderId: victim.id, description: '', at: clock });
+      await insertMember(q, victim.id, row.id, [], clock);
+      return row;
+    });
+    expect(ok(await B().place(issuer.id, corp.name, 1_000_000, 'corp'))).toMatchObject({ targetType: 'corp', targetId: corp.id, pool: 1_000_000 });
+    const loss = { shipId: 4_321_000, ownerId: victim.id, typeKey: 'shihuang', fitted: [], systemId: map.stations[victim.station].systemId,
+      attackers: [{ charId: wing.id, damage: 10 }, { charId: attacker.id, damage: 1 }] };
+    const old = game.universe.playerGroupOf;
+    game.universe.playerGroupOf = (charId) => charId === victim.id || charId === wing.id ? 1 : undefined;
+    try {
+      const before = await bal(attacker.id);
+      const worth = Math.min(1_000_000, Math.floor(B().lossValue(loss) * 0.5));
+      expect(await B().onShipDestroyed(loss)).toBe(worth);
+      expect(await bal(attacker.id)).toBe(before + worth);
+      expect(await bal(wing.id)).toBe(10_000_000);
+      expect(await B().onShipDestroyed(loss)).toBe(0);
+      expect(await db.query(`select target_type,target_id,killer_id from bounty_payout where ship_id=$1`, [loss.shipId]))
+        .toEqual([{ target_type: 'corp', target_id: corp.id, killer_id: attacker.id }]);
+    } finally {
+      game.universe.playerGroupOf = old;
+    }
   });
 
   it('self kill pays no bounty', async () => {

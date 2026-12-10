@@ -25,7 +25,7 @@ export function ShipyardPanel({ v }: { v: NationView }) {
   const militaryVer = useUi((s) => s.dataVersion.military);
   const docked = useUi((s) => s.location?.stationId ?? null);
   const initialShips = useMemo(() => recruitableShips(pack), []);
-  const [{ jobs, fleets }, setShipyard] = useState<ShipyardQueryResult>({ jobs: [], fleets: [] });
+  const [{ jobs, fleets, templates = [] }, setShipyard] = useState<ShipyardQueryResult>({ jobs: [], fleets: [] });
   const [wh, setWh] = useState<number | null>(null);
   const [f, setF] = useState({ station: '', typeKey: initialShips[0] ?? '', count: '1', fleetId: '', quota: false });
   const load = () => {
@@ -85,6 +85,24 @@ export function ShipyardPanel({ v }: { v: NationView }) {
           {f.quota ? '本军团主账户' : '势力金库'}支付 {fmt(est.total)} 币（招募费 {fmt(est.fee)} + 装配包 {fmt(est.packCost)}）· 用时 {hours(est.timeS)} · 占兵力 {est.strength} 点
         </div>
       )}
+      {selected && <div className="row">
+        <label>自动补员模板{' '}
+          <select aria-label="自动补员模板" value={selected.autoTemplateId ?? ''} onChange={async (event) => {
+            const templateId = event.target.value ? Number(event.target.value) : null;
+            if (templateId != null && !window.confirm('停靠时将按模板自动消耗组织船体、招募费和装配包费用。启用自动补员？')) return;
+            if ((await act.req(MsgType.ShipyardAutoReplenish, { fleetId: selected.id, templateId })).ok) load();
+          }}>
+            <option value="">关闭</option>
+            {selected.autoTemplateId != null && !templates.some((item) => item.id === selected.autoTemplateId)
+              && <option value={selected.autoTemplateId} disabled>已启用 · 组织模板</option>}
+            {templates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
+          </select>
+        </label>
+        <button type="button" onClick={async () => {
+          if (!window.confirm('按当前编制保存模板。停靠时将自动使用组织船体和资金补员。继续？')) return;
+          if ((await act.req(MsgType.ShipyardAutoReplenish, { fleetId: selected.id, templateId: null, capture: true })).ok) load();
+        }}>保存当前编制并启用</button>
+      </div>}
       <h4>进行中的招募</h4>
       {!jobs.length && <div className="dim">没有进行中的招募</div>}
       <table className="fc-table">

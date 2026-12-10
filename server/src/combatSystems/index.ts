@@ -21,6 +21,11 @@ import { warpInterdicted } from '../space/interdiction';
 import { activate, COMBAT_TIMER_S, moduleAt } from '../space/modules';
 import { braceBlocksTravel, phaseBlink, phaseEvade } from '../space/routeMechanics';
 import type { StarSystem } from '../space/starSystem';
+import { registerModuleMaintenance } from './moduleMaintenance';
+import { registerForwardDocks } from './forwardDocks';
+import { registerModuleOnline } from './moduleOnline';
+import { moduleBurned } from '../space/heat';
+import { setSiegeStance, siegeTravelBlocked } from '../space/siegeWeapons';
 
 type Place = { sys: StarSystem; ship: ShipEntity };
 const IN_SPACE: Fail = { code: 'MUST_BE_IN_SPACE' };
@@ -53,7 +58,7 @@ async function droneLimit(game: GameServer, charId: number): Promise<number> {
 async function view(game: GameServer, charId: number, place: Place): Promise<CraftStatus> {
   const stock = await game.db.query<{ type_key: string; quantity: number }>(
     `select type_key, sum(quantity)::int as quantity from item
-     where owner_type='character' and owner_id=$1 and location_type='cargo' and location_id=$2 group by type_key order by type_key`,
+     where owner_type='character' and owner_id=$1 and location_type in ('cargo','deployHold') and location_id=$2 group by type_key order by type_key`,
     [charId, place.ship.id],
   );
   const bay = stock.flatMap(({ type_key: typeKey, quantity }) => {
@@ -65,7 +70,8 @@ async function view(game: GameServer, charId: number, place: Place): Promise<Cra
 
 /** 发射后的载机物品放在这里（location_id = 母舰编号），收回时移回货舱；重启或星系卸载时还给舰主。 */
 const LAUNCHED = 'launched' as const;
-type Dest = { type: 'cargo' | 'hangar' | typeof LAUNCHED; id: number };
+type CraftHold = 'cargo' | 'deployHold';
+type Dest = { type: CraftHold | 'hangar' | typeof LAUNCHED; id: number };
 
 /** 从 from 位置按编号顺序搬 count 件 typeKey 到 dest（不足时搬现有的），返回实际件数。流水：原位置 −、新位置 +。 */
 async function moveStock(game: GameServer, q: Queryable, charId: number, from: Dest, typeKey: string, count: number, dest: Dest, ref: string): Promise<number> {
@@ -117,9 +123,10 @@ async function fallbackDest(game: GameServer, q: Queryable, charId: number, ship
   const ship = await shipById(q, shipId, true);
   if (ship && ship.owner_character_id === charId) {
     if (ship.station_id != null) return { type: 'hangar', id: ship.station_id };
+    const type = game.pack.modules[typeKey]?.family === 'deployable' && game.pack.ships[ship.type_key]?.attributes.deployBay ? 'deployHold' : 'cargo';
     try {
-      await game.assets.ensureCargoSpace(q, ship, game.assets.unitVolume(typeKey) * count);
-      return { type: 'cargo', id: ship.id };
+      await game.assets.ensureRoom(q, ship, { kind: type, shipId }, typeKey, count);
+      return { type, id: ship.id };
     } catch (error) {
       if (!(error instanceof AssetError)) throw error;
     }
@@ -142,17 +149,19 @@ export async function returnLaunchedItems(game: GameServer): Promise<number> {
   return groups.length;
 }
 
-async function consume(game: GameServer, charId: number, place: Place, typeKey: string, quantity: number): Promise<true | Fail> {
+async function consume(game: GameServer, charId: number, place: Place, typeKey: string, quantity: number): Promise<CraftHold | Fail> {
   return game.db.tx(async (q) => {
     const ship = await shipById(q, place.ship.id, true);
     if (!ship || ship.owner_character_id !== charId || ship.pilot_character_id !== charId || ship.station_id != null) return IN_SPACE;
-    const [stock] = await q.query<{ n: number }>(
-      `select coalesce(sum(quantity), 0)::int as n from item where owner_type='character' and owner_id=$1 and location_type='cargo' and location_id=$2 and type_key=$3`,
+    const stock = await q.query<{ location_type: CraftHold; n: number }>(
+      `select location_type, sum(quantity)::int as n from item where owner_type='character' and owner_id=$1 and location_type in ('cargo','deployHold')
+       and location_id=$2 and type_key=$3 group by location_type order by location_type desc`,
       [charId, ship.id, typeKey],
     );
-    if (Number(stock.n) < quantity) return { code: 'INVALID_INPUT', params: { reason: 'craftStock', typeKey, quantity } };
-    await moveStock(game, q, charId, { type: 'cargo', id: ship.id }, typeKey, quantity, { type: LAUNCHED, id: ship.id }, 'craftLaunch');
-    return true as const;
+    const hold = stock.find((entry) => Number(entry.n) >= quantity)?.location_type;
+    if (!hold) return { code: 'INVALID_INPUT', params: { reason: 'craftStock', typeKey, quantity } };
+    await moveStock(game, q, charId, { type: hold, id: ship.id }, typeKey, quantity, { type: LAUNCHED, id: ship.id }, 'craftLaunch');
+    return hold;
   });
 }
 
@@ -214,11 +223,15 @@ async function applyCraft(game: GameServer, charId: number, command: CraftComman
         const actual = await skillsOf(game).service.levelOf(charId, needed.skill);
         if (actual < needed.level) return { code: 'SKILL_REQUIRED', params: { skill: needed.skill, level: needed.level } };
       }
+      if (command.kind === 'launch' && game.pack.modules[typeKey]?.params?.regenPctPerMin) {
+        const [fuel] = await game.db.query('select id from item where owner_type=\'character\' and owner_id=$1 and location_type=\'cargo\' and location_id=$2 and type_key=\'fuel_rod\' limit 1', [charId, ship.id]);
+        if (!fuel) return { code: 'INVALID_INPUT', params: { reason: 'forwardDockFuel' } };
+      }
       const paid = await consume(game, charId, place, typeKey, cost);
-      if (paid !== true) return paid;
+      if (typeof paid !== 'string') return paid;
       const err = currentPlace(game, charId)?.ship !== ship ? IN_SPACE : valid();
       if (err) {
-        await game.db.tx((q) => moveStock(game, q, charId, { type: LAUNCHED, id: ship.id }, typeKey, cost, { type: 'cargo', id: ship.id }, 'craftRecover'));
+        await game.db.tx((q) => moveStock(game, q, charId, { type: LAUNCHED, id: ship.id }, typeKey, cost, { type: paid, id: ship.id }, 'craftRecover'));
         return err;
       }
       const recover = command.kind === 'hatch'
@@ -249,6 +262,9 @@ async function applyAbility(game: GameServer, place: Place, command: RouteAbilit
   if (command.kind === 'evade') return phaseEvade(sys, ship, null);
   const module = moduleAt(ship, command.slot);
   if (!module) return INVALID;
+  if (module.mount?.online === false) return { code: 'INVALID_INPUT', params: { reason: 'moduleOffline' } };
+  if (moduleBurned(module)) return { code: 'INVALID_INPUT', params: { reason: 'moduleBurned' } };
+  if (module.heatRepairAt != null) return { code: 'ON_COOLDOWN', params: { reason: 'moduleRepairing' } };
   if (command.kind === 'blink') return module.type.family === 'phaseBlink'
     ? phaseBlink(sys, ship, module.type, command.direction, command.distanceM, phaseAnchored(sys, ship)) : INVALID;
   if (command.kind === 'fireControlMode') {
@@ -267,15 +283,19 @@ async function applyAbility(game: GameServer, place: Place, command: RouteAbilit
 }
 
 export function registerCombatSystems(game: GameServer): void {
+  registerModuleMaintenance(game);
+  registerModuleOnline(game);
+  const forwardDocks = registerForwardDocks(game);
   game.onBoot('returnLaunchedCraft', async () => { await returnLaunchedItems(game); });
   const previousUnload = game.universe.onBeforeUnload;
   game.universe.onBeforeUnload = async (sys) => {
+    await forwardDocks.closeSystem(sys);
     releaseCraft(sys);
     if (previousUnload) await previousUnload(sys);
   };
   const jumps = jumpOf(game);
   if (jumps) {
-    jumps.interdicted = (sys, ship) => warpInterdicted(sys, ship) || braceBlocksTravel(ship);
+    jumps.interdicted = (sys, ship) => warpInterdicted(sys, ship) || braceBlocksTravel(ship) || siegeTravelBlocked(ship, sys.time);
     jumps.cloaked = cloaked;
   }
   game.registerHandler(MsgType.CraftQuery, async (s) => {
@@ -297,5 +317,10 @@ export function registerCombatSystems(game: GameServer): void {
     const command = payload as unknown as RouteAbility;
     if (!place) return { err: IN_SPACE };
     return { err: command ? await applyAbility(game, place, command, payload.confirmed === true) : INVALID };
+  });
+  game.registerHandler(MsgType.SiegeStance, async (s, payload) => {
+    const place = currentPlace(game, s.characterId);
+    if (!place) return { err: IN_SPACE };
+    return { err: typeof payload.enabled === 'boolean' ? setSiegeStance(place.sys, place.ship, payload.enabled) : INVALID };
   });
 }

@@ -4,6 +4,15 @@ import { renderPos } from '../net/prediction';
 import type { SquadMarker } from '../command/selection';
 import type { World } from '../state/world';
 import type { SpaceScene } from './spaceScene';
+import { warpDestination } from '../game/flightDisplay';
+import { useOverviewDetails } from '../game/overviewDetails';
+import { useDesktop } from '../state/desktop';
+import { useUi } from '../state/store';
+import { RELATION_COLORS } from '@xj/shared/settings/interface';
+import { loadConfigPack } from '@xj/shared/config/pack';
+import { formatDistance } from '../ui/overviewRows';
+
+const labels=loadConfigPack().names;
 
 /** 关系颜色（《系统流程补遗》4.2）。 */
 export const STANDING_COLOR: Record<Standing, string> = {
@@ -41,6 +50,9 @@ export interface OverlayInput {
  */
 export class Overlay {
   hits: Hit[] = [];
+  pointer:{x:number;y:number}|null=null;
+  private hoverId:number|null=null;
+  private hoverSince=0;
   squadMarkers: SquadMarker[] = [];
 
   constructor(private readonly canvas: HTMLCanvasElement) {}
@@ -62,9 +74,19 @@ export class Overlay {
 
     const me = world.me();
     const myPos = me ? renderPos(me.pred) : null;
-    if (o.tactical && myPos && !o.command) this.drawTactical(ctx, scene, myPos, w, h);
+    if ((o.tactical||o.command) && myPos) this.drawTactical(ctx, scene, myPos, w, h,world,o);
 
     const lockMap = new Map(o.locks.map((l) => [l.targetId, l.progress]));
+    const prefs=useDesktop.getState().prefs;
+    const details=useOverviewDetails.getState().rows;
+    if(myPos && !o.command && me?.pred.motion.state==='warpPrep'){
+      const destination=warpDestination();
+      const end=destination&&scene.project(destination,w,h), start=scene.project(myPos,w,h);
+      if(start&&end){
+        ctx.strokeStyle='#70b8ff';ctx.setLineDash([6,5]);ctx.beginPath();
+        ctx.moveTo(start.x,start.y);ctx.lineTo(end.x,end.y);ctx.stroke();ctx.setLineDash([]);
+      }
+    }
     const squadOf = new Map<number, SquadronInfo>();
     for (const sq of o.squadrons) for (const id of sq.shipIds) squadOf.set(id, sq);
 
@@ -78,8 +100,13 @@ export class Overlay {
         this.hits.push({ id: s.id, x: p.x, y: p.y });
         continue;
       }
-      const color = s.kind === 'ship' ? STANDING_COLOR[s.standing] : s.kind === 'asteroid' ? ASTEROID_COLOR : '#9AA4B2';
+      const relation=details.get(s.id)?.relation??s.standing;
+      const color = s.kind === 'ship' ? prefs.colors?.[relation]??(relation==='hostile'&&!s.piloted?STANDING_COLOR.hostile:RELATION_COLORS[relation])??STANDING_COLOR[s.standing] : s.kind === 'asteroid' ? ASTEROID_COLOR : '#9AA4B2';
       this.drawMarker(ctx, s.kind, s.celestial, p.x, p.y, color);
+      if(prefs.shapes && s.kind==='ship'){
+        ctx.fillStyle=color;
+        ctx.fillText(['attacking','illegal','war','hostile'].includes(relation)?'▲':relation==='group'?'◆':'●',p.x-18,p.y+4);
+      }
       this.hits.push({ id: s.id, x: p.x, y: p.y });
       const isSel = s.id === o.selectedId;
       const lockP = lockMap.get(s.id);
@@ -100,6 +127,16 @@ export class Overlay {
     }
 
     if (o.command) this.drawSquadrons(ctx, scene, world, o, w, h);
+    const hit=this.pointer?this.pick(this.pointer.x,this.pointer.y):null;
+    if(hit!==this.hoverId){this.hoverId=hit;this.hoverSince=performance.now();}
+    const hovered=hit!=null?world.entities.get(hit):null;
+    if(hovered&&this.pointer&&myPos&&performance.now()-this.hoverSince>=300){
+      const s=hovered.snap,range=Math.max(0,len(sub(hovered.pred.pos,myPos))-s.radius);
+      const line=[s.name,labels[s.typeKey]??s.typeKey,formatDistance(range)].join(' · ');
+      const width=ctx.measureText(line).width+16,x=Math.max(0,Math.min(this.pointer.x+14,w-width)),y=Math.max(0,Math.min(this.pointer.y+12,h-25));
+      ctx.fillStyle='rgba(15,20,27,0.95)';ctx.fillRect(x,y,width,24);
+      ctx.fillStyle='#e6eaf0';ctx.fillText(line,x+8,y+17);
+    }
     if (o.box) {
       ctx.strokeStyle = '#30A46C';
       ctx.fillStyle = 'rgba(48,164,108,0.12)';
@@ -170,10 +207,36 @@ export class Overlay {
   }
 
   /** 战术叠加层（5.2）：以自己舰船为中心的距离圈 10、20、50 km。 */
-  private drawTactical(ctx: CanvasRenderingContext2D, scene: SpaceScene, c: Vec3, w: number, h: number): void {
+  private drawTactical(ctx: CanvasRenderingContext2D, scene: SpaceScene, c: Vec3, w: number, h: number,world:World,o:OverlayInput): void {
     ctx.lineWidth = 1;
-    for (const r of [10_000, 20_000, 50_000]) {
-      ctx.strokeStyle = 'rgba(154,164,178,0.35)';
+    const line=(a:Vec3,b:Vec3,color:string)=>{
+      const start=scene.project(a,w,h),end=scene.project(b,w,h);
+      if(!start||!end)return;
+      ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(start.x,start.y);ctx.lineTo(end.x,end.y);ctx.stroke();
+    };
+    const grid='rgba(154,164,178,0.13)';
+    for(let i=-10;i<=10;i++){
+      const n=i*10000;
+      line(add(c,{x:n,y:0,z:-100000}),add(c,{x:n,y:0,z:100000}),grid);
+      line(add(c,{z:n,y:0,x:-100000}),add(c,{z:n,y:0,x:100000}),grid);
+    }
+    const targets=new Set(o.locks.map(l=>l.targetId));
+    for(const e of world.entities.values()){
+      const pos=renderPos(e.pred);
+      if(len(sub(pos,c))>500000)continue;
+      if(e.snap.id===world.myShipId||targets.has(e.snap.id))line(pos,add(pos,scale(e.pred.vel,10)),'#60b6c5');
+      if(Math.abs(pos.y-c.y)>50)line(pos,{...pos,y:c.y},grid);
+    }
+    const st=useUi.getState().shipState,range=st?.modules.find(m=>m.slot===world.hoveredModuleSlot)?.range;
+    const rings=[10000,20000,50000,100000].map(r=>({r,color:'rgba(154,164,178,0.35)',label:formatDistance(r),dash:false}));
+    if(st?.lockRange)rings.push({r:st.lockRange,color:'#608da4',label:'锁定 '+formatDistance(st.lockRange),dash:true});
+    if(range){
+      rings.push({r:range.maximum,color:'#b78f57',label:'有效 '+formatDistance(range.maximum),dash:false});
+      if(range.optimal!==range.maximum)rings.push({r:range.optimal,color:'#9fb282',label:'最佳 '+formatDistance(range.optimal),dash:false});
+    }
+    for (const {r,color,label,dash} of rings) {
+      ctx.strokeStyle = color;
+      ctx.setLineDash(dash?[5,5]:[]);
       ctx.beginPath();
       let first = true;
       for (let i = 0; i <= 72; i++) {
@@ -191,9 +254,10 @@ export class Overlay {
       const lp = scene.project(add(c, { x: r, y: 0, z: 0 }), w, h);
       if (lp) {
         ctx.fillStyle = 'rgba(154,164,178,0.6)';
-        ctx.fillText(`${r / 1000} km`, lp.x + 4, lp.y);
+        ctx.fillText(label, lp.x + 4, lp.y);
       }
     }
+    ctx.setLineDash([]);
   }
 
   /** 指挥视角：每个中队一个标记（职能符号 + 舰数 + 血量条）、指令线。 */
@@ -217,7 +281,7 @@ export class Overlay {
       c = scale(c, 1 / ships.length);
       const p = scene.project(c, w, h);
       if (!p) continue;
-      const own = sq.owner != null && sq.owner === o.myCharId;
+      const own = sq.canCommand || (sq.owner != null && sq.owner === o.myCharId);
       const color = own ? STANDING_COLOR.own : sq.side !== mySide ? STANDING_COLOR.hostile : STANDING_COLOR.player;
       const sel = o.cmdSelection.includes(sq.id);
       this.squadMarkers.push({ id: sq.id, x: p.x, y: p.y, own, shipType: sq.shipType });
@@ -276,6 +340,9 @@ export class Overlay {
   }
 
   /** 点击拾取：返回 14 px 内最近的对象。 */
+  pickAll(x:number,y:number,radius=14):number[]{
+    return this.hits.map(hit=>({id:hit.id,d:(hit.x-x)**2+(hit.y-y)**2})).filter(v=>v.d<=radius**2).sort((a,b)=>a.d-b.d).map(v=>v.id);
+  }
   pick(x: number, y: number, radius = 14): number | null {
     let best: number | null = null;
     let bestD = radius * radius;

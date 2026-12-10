@@ -11,7 +11,7 @@ import type { SecurityService } from './service';
 
 const DAY_MS = 86_400_000;
 const offensive = new Set<ModuleType['family']>([
-  'turret', 'missile', 'energyNeutralizer', 'energyVampire', 'ecm', 'sensorDampener', 'trackingDisruptor', 'targetPainter', 'intrusionLink',
+  'turret', 'missile', 'superweapon', 'energyNeutralizer', 'energyVampire', 'ecm', 'sensorDampener', 'trackingDisruptor', 'targetPainter', 'intrusionLink',
   'warpScrambler', 'warpDisruptor', 'webifier',
 ]);
 const repairs = new Set<ModuleType['family']>(['remoteShield', 'remoteArmor', 'remoteHull']);
@@ -38,7 +38,7 @@ export async function authorizePilotModule(
       return 'legal';
     }
     const war = warOf(game);
-    const parties = await war.partiesOfCharacters(q, [attacker, victim]);
+    const parties = await war.partiesOfCharacters(q, [attacker, victim], true);
     const atWar = war.isHostileParties(parties.get(attacker) ?? [], parties.get(victim) ?? [], now);
     if (atWar) return 'legal';
     const rookie = band === 'high' && await protectedPilot(q, victim, now, config.rookieDays);

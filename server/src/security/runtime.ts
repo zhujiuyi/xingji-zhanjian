@@ -4,6 +4,10 @@ import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType, type MoveCmd } from '@xj/shared/protocol/messages';
 import type { SecurityConfig, SecurityMark } from '@xj/shared/security/types';
 import { shipById } from '../db/repos/shipRepo';
+import { factionOf } from '../faction/index';
+import { StandingPatrols } from '../faction/standingPatrols';
+import { stationStandingTarget } from '../faction/standingPolicy';
+import { refreshRookieTravel, rookieTravelBlock } from '../missions/rookieTravel';
 import type { GameServer } from '../game';
 import { dealDamage, destroyShip } from '../space/combat';
 import type { Entity, ShipEntity } from '../space/entity';
@@ -22,6 +26,7 @@ export class SecurityRuntime {
   private readonly marked = new Map<number, R.MarkRow>();
   private readonly entrantSystems = new WeakMap<ShipEntity, number>();
   private readonly dispatched: Officers[] = [];
+  private readonly standingPatrols: StandingPatrols;
 
   constructor(
     private readonly game: GameServer,
@@ -29,6 +34,7 @@ export class SecurityRuntime {
     private readonly offlineLoss: (systemId: number, shipId: number) => Promise<void>,
   ) {
     this.service = new SecurityService(config);
+    this.standingPatrols = new StandingPatrols(game);
   }
 
   async status(charId: number) {
@@ -66,6 +72,14 @@ export class SecurityRuntime {
 
   moveRestriction(sys: StarSystem, ship: ShipEntity, cmd: MoveCmd, target?: Entity): Fail | null {
     if (!ship.isPlayerShip || sys.rift || sys.raid) return null;
+    if (cmd.kind === 'jump' && ship.owner != null && target?.kind === 'celestial' && target.gateDest) {
+      const risk = rookieTravelBlock(this.game, ship.owner, target.gateDest.systemId);
+      if (risk) return risk;
+    }
+    if (cmd.kind === 'dock' && ship.owner != null && target?.kind === 'celestial' && target.staticId != null) {
+      const owner = stationStandingTarget(this.game, target.staticId);
+      if (owner && factionOf(this.game).service.isHostileStanding(ship.owner, owner)) return { code: 'NO_PERMISSION', params: { reason: 'standingDock' } };
+    }
     const marks = this.marks(ship.owner);
     if (!marks) return null;
     if (cmd.kind === 'jump' && target?.kind === 'celestial' && target.gateDest
@@ -81,6 +95,9 @@ export class SecurityRuntime {
   async beforeStep(now = this.game.now()): Promise<void> {
     if (now >= this.nextRefresh) {
       this.nextRefresh = now + 1_000;
+      await factionOf(this.game).service.refreshHostility();
+      await refreshRookieTravel(this.game);
+      this.standingPatrols.refresh(now);
       const rows = await R.markedPilots(this.game.db, this.config.wantedStatus, now);
       const previous = new Map(this.marked);
       this.marked.clear();

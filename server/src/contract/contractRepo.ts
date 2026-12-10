@@ -1,9 +1,10 @@
-import type { ContractStatus, ContractType, ContractVisibility, ItemQuantity } from '@xj/shared/econ/types';
+import type { BountyTargetType, ContractStatus, ContractType, ContractVisibility, ItemQuantity } from '@xj/shared/econ/types';
 import type { Queryable } from '../db/db';
 import type { ItemRow, LocationType } from '../db/rows';
 
 /** 合同表里 details 列的内容：发布时的货物清单（托管物品不会再变）、交换要求的物品、运输体积和期限、发布费。 */
 export interface ContractDetails {
+  description?: string;
   items: ItemQuantity[];
   wantItems: ItemQuantity[];
   /** 运输委托：货物总体积 m³（= 密封货箱的实际体积） */
@@ -14,6 +15,7 @@ export interface ContractDetails {
   fee: number;
   /** 失败原因：overdue（超期由委托方宣告）/ crateLost（货箱被毁） */
   failReason?: 'overdue' | 'crateLost';
+  employment?: { task: string; durationDays: number; worker: 'character' | 'corp'; workerCorpId?: number; targetName?: string; namedCorpId?: number };
 }
 
 export interface ContractRow {
@@ -276,36 +278,48 @@ export async function characterNames(q: Queryable, ids: number[]): Promise<Map<n
 
 export async function insertBounty(
   q: Queryable,
-  b: { targetId: number; createdBy: number; amount: number; fee: number; at: number },
+  b: { targetType: BountyTargetType; targetId: number; createdBy: number; amount: number; fee: number; at: number },
 ): Promise<number> {
   const [r] = await q.query<{ id: number }>(
-    `insert into bounty (target_type, target_id, created_by, amount, fee, created_at) values ('character', $1, $2, $3, $4, $5) returning id`,
-    [b.targetId, b.createdBy, b.amount, b.fee, b.at],
+    `insert into bounty (target_type, target_id, created_by, amount, fee, created_at) values ($1, $2, $3, $4, $5, $6) returning id`,
+    [b.targetType, b.targetId, b.createdBy, b.amount, b.fee, b.at],
   );
   return Number(r.id);
 }
 
 export async function insertBountyPayout(
   q: Queryable,
-  p: { targetId: number; killerId: number; shipId: number; lossValue: number; amount: number; at: number },
+  p: { targetType: BountyTargetType; targetId: number; killerId: number; shipId: number; lossValue: number; amount: number; at: number },
 ): Promise<void> {
-  await q.query(`insert into bounty_payout (target_id, killer_id, ship_id, loss_value, amount, at) values ($1, $2, $3, $4, $5, $6)`, [
+  await q.query(`insert into bounty_payout (target_id, killer_id, ship_id, loss_value, amount, at, target_type) values ($1, $2, $3, $4, $5, $6, $7)`, [
     p.targetId,
     p.killerId,
     p.shipId,
     p.lossValue,
     p.amount,
     p.at,
+    p.targetType,
   ]);
 }
 
 /** 悬赏池（钱包 owner_type = 'bounty'）：targetId 为空时列出全部余额 > 0 的池子，按余额降序。 */
-export async function bountyPools(q: Queryable, targetId: number | null, limit = 200): Promise<{ targetId: number; name: string; pool: number }[]> {
+const BOUNTY_TARGETS = { character: { table: 'character', wallet: 'bounty' }, corp: { table: 'corp', wallet: 'bountyCorp' },
+  faction: { table: 'player_faction', wallet: 'bountyFaction' } } as const;
+
+export const bountyWalletType = (type: BountyTargetType) => BOUNTY_TARGETS[type].wallet;
+
+export async function bountyTargetId(q: Queryable, type: BountyTargetType, name: string): Promise<number | null> {
+  const [row] = await q.query<{ id: number }>(`select id from ${BOUNTY_TARGETS[type].table} where name=$1 order by id desc limit 1`, [name]);
+  return row ? Number(row.id) : null;
+}
+
+export async function bountyPools(q: Queryable, targetId: number | null, type: BountyTargetType = 'character', limit = 200): Promise<{ targetId: number; name: string; pool: number }[]> {
+  const target = BOUNTY_TARGETS[type];
   const rows = await q.query<{ owner_id: number; name: string; balance: number }>(
-    `select w.owner_id, c.name, w.balance from wallet w join character c on c.id = w.owner_id
-      where w.owner_type = 'bounty' and w.division = 1 and ($1::bigint is null or w.owner_id = $1) and ($1::bigint is not null or w.balance > 0)
-      order by w.balance desc, w.owner_id limit $2`,
-    [targetId, limit],
+    `select w.owner_id, c.name, w.balance from wallet w join ${target.table} c on c.id = w.owner_id
+      where w.owner_type = $2 and w.division = 1 and ($1::bigint is null or w.owner_id = $1) and ($1::bigint is not null or w.balance > 0)
+      order by w.balance desc, w.owner_id limit $3`,
+    [targetId, target.wallet, limit],
   );
   return rows.map((r) => ({ targetId: Number(r.owner_id), name: r.name, pool: Number(r.balance) }));
 }

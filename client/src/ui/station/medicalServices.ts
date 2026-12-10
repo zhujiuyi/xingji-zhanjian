@@ -8,6 +8,7 @@ export const CLONE_BLOCKS: Record<string, string> = {
   factionImplant: '躯体装有当前效忠势力之外的专属植入体',
   visitingRequired: '需要先回到储存躯体的空间站',
   dockAccess: '没有目标空间站的停靠权限',
+  standingStationService: '势力声望低于 −2，空间站暂停医疗服务',
 };
 
 const REASONS: Record<string, string> = {

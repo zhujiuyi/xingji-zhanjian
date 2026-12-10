@@ -1,4 +1,4 @@
-import type { InvasionKind, InvasionStage, RiftDepth, RiftEnvironment } from './worldEventConfig';
+import type { InvasionKind, InvasionStage, OpportunityKind, RiftDepth, RiftEnvironment } from './worldEventConfig';
 
 export interface WorldEventTargetView {
   id: number;
@@ -23,7 +23,7 @@ export interface WorldEventDetail {
 }
 export interface WorldEventPrizeView {
   eventId: number;
-  kind: InvasionKind;
+  kind: InvasionKind | OpportunityKind;
   rank: number;
   title: string | null;
 }

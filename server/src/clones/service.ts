@@ -8,6 +8,7 @@ import type { Queryable } from '../db/db';
 import { createFittedShip, updateShip } from '../db/repos/shipRepo';
 import { addBalance } from '../db/repos/walletRepo';
 import type { ShipRow } from '../db/rows';
+import { standingServiceAllowed } from '../faction/standingPolicy';
 import type { GameServer } from '../game';
 import { skillsOf } from '../skills/index';
 import { deleteImplants, type ImplantRow } from '../skills/skillsRepo';
@@ -56,7 +57,7 @@ export class CloneService {
     const belongs = type.owner === 'wanxiang' || (faction !== null && owner === faction);
     return {
       def,
-      hasService: type.services.includes('clone'),
+      hasService: type.services.includes('clone') && await standingServiceAllowed(this.game, q, character.id, stationId),
       belongsToCurrentFaction: belongs,
       canDock: !player || structures.canDockSync(character.id, stationId, faction),
       requiresVisit: owner != null && !belongs,
@@ -64,6 +65,7 @@ export class CloneService {
   }
 
   private async requireStation(q: Queryable, character: R.CloneCharacterRow, stationId: number): Promise<CloneStation> {
+    if (!await standingServiceAllowed(this.game, q, character.id, stationId)) return bail('NO_PERMISSION', { reason: 'standingStationService' });
     const station = await this.station(q, character, stationId);
     if (!station?.hasService) return bail('INVALID_INPUT', { reason: 'noCloneService' });
     if (!station.belongsToCurrentFaction || !station.canDock) return bail('NO_PERMISSION', { reason: 'cloneStation' });
@@ -86,6 +88,7 @@ export class CloneService {
     implants: ImplantRow[],
   ): JumpCloneView['unavailable'] {
     if (!station) return 'station';
+    if (!station.hasService) return 'dockAccess';
     if (this.forbiddenImplant(character, implants)) return 'factionImplant';
     if (station.requiresVisit && station.def.id !== currentStationId) return 'visitingRequired';
     return station.canDock ? null : 'dockAccess';
@@ -181,6 +184,7 @@ export class CloneService {
     if (!character) return bail('INVALID_INPUT', { reason: 'noCharacter' });
     const origin = occupied ? occupied.station_id : character.clone_base_station_id;
     if (origin == null || !this.game.map.stations[origin]) return bail('NOT_DOCKED');
+    if (!await standingServiceAllowed(this.game, q, charId, origin)) return bail('NO_PERMISSION', { reason: 'standingStationService' });
     const cooldown = await R.cloneCooldown(q, charId);
     const next = readyAt(cooldown.jumped_at, this.config.jumpCooldownS);
     if (next != null && next > now) return bail('ON_COOLDOWN', { until: next });
@@ -258,9 +262,17 @@ export class CloneService {
     await deleteImplants(q, lose.map((implant) => implant.id));
 
     let station = this.game.map.stations[character.clone_base_station_id];
-    if (!station) {
+    if (!station || !await standingServiceAllowed(this.game, q, charId, station.id)) {
       const fallback = spawnLocator(this.game.map)(character.origin_faction);
       station = this.game.map.stations[fallback.stationId];
+      if (!await standingServiceAllowed(this.game, q, charId, station.id)) {
+        for (const candidate of Object.values(this.game.map.stations)) {
+          if (this.game.pack.stations[candidate.stationType]?.owner === 'wanxiang' && await standingServiceAllowed(this.game, q, charId, candidate.id)) {
+            station = candidate;
+            break;
+          }
+        }
+      }
       await setCloneBase(q, charId, station.id, now);
     }
     const ship = await this.createCapsule(q, character, station.systemId, station.id);

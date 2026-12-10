@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import type { DefensePlan, DelegationOverview, DelegationPreset } from '@xj/shared/military/types';
+import type { DefensePlan, Delegation, DelegationOrganization, DelegationOverview, DelegationPreset, ShipyardQueryResult } from '@xj/shared/military/types';
+import { loadConfigPack } from '@xj/shared/config/pack';
+import { loadStarMap } from '@xj/shared/world/starMap';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
 import { useUi } from '../../state/store';
@@ -8,6 +10,10 @@ import type { MilitaryCtx } from './MilitaryWindow';
 import { DURATIONS, PRESET_DESC, PRESET_NAME, searchSystems, systemName } from './militaryLogic';
 
 const fmtTime = (t: number) => new Date(t).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+const map = loadStarMap();
+const shipPack = loadConfigPack();
+const recruitTypes = Object.values(shipPack.ships).filter((hull) => !hull.npcOnly);
+const ORG = { corp: '军团', playerFaction: '玩家势力' } as const;
 
 /** 多选舰队（复选框） */
 function FleetPick({ ctx, value, onChange }: { ctx: MilitaryCtx; value: number[]; onChange: (v: number[]) => void }) {
@@ -166,12 +172,23 @@ export function DelegationTab({ ctx }: { ctx: MilitaryCtx }) {
   const [fleets, setFleets] = useState<number[]>([]);
   const [duration, setDuration] = useState<number | null>(DURATIONS[1].ms);
   const [onlyOffline, setOnlyOffline] = useState(false);
+  const [organization, setOrganization] = useState<DelegationOrganization | ''>('');
+  const [sys, setSys] = useState<number | null>(null);
+  const [planet, setPlanet] = useState<number | null>(null);
+  const [budget, setBudget] = useState('');
+  const [recruiting, setRecruiting] = useState<Delegation | null>(null);
   const load = () => void act.conn.request(MsgType.DelegationQuery).then((r) => r.ok && setOv(r.payload as DelegationOverview));
   useEffect(load, [ctx.data]);
   const revoke = async (id: number) => {
     if ((await act.req(MsgType.DelegationRevoke, { delegationId: id })).ok) load();
   };
   const scope = (ids: number[]) => (ids.length ? ids.map((id) => ctx.data.fleets.find((f) => f.id === id)?.name ?? `#${id}`).join('、') : '全部舰队');
+  const describeScope = (d: Delegation) => [
+    d.organization ? ORG[d.organization.type] : '个人',
+    d.planetId ? map.planets[d.planetId]?.name : d.systemId ? systemName(d.systemId) : null,
+    scope(d.fleetIds),
+  ].filter(Boolean).join(' · ');
+  const orgFleets = ov?.organizationChoices?.find((choice) => choice.type === organization)?.fleets ?? [];
   return (
     <div className="mil-pad">
       <h4>授权给朋友</h4>
@@ -188,9 +205,27 @@ export function DelegationTab({ ctx }: { ctx: MilitaryCtx }) {
           <span className="dim">{PRESET_DESC[preset]}</span>
         </div>
         <div className="row">
+          <b>授权身份</b>
+          <select value={organization} onChange={(e) => { setOrganization(e.target.value as DelegationOrganization | ''); setFleets([]); }}>
+            <option value="">个人</option>
+            {ov?.organizationChoices?.map(({ type }) => <option value={type} key={type}>{ORG[type]}</option>)}
+          </select>
+          {organization && preset === 'full' && <label>补员游戏币上限 <input type="number" min={0} step={1} value={budget} placeholder="留空不限" onChange={(e) => setBudget(e.target.value)} /></label>}
+        </div>
+        <div className="row">
           <b>范围</b>
-          <FleetPick ctx={ctx} value={fleets} onChange={setFleets} />
+          {organization ? <div className="pick">{orgFleets.map((f) => <label key={f.id}>
+            <input type="checkbox" checked={fleets.includes(f.id)} onChange={(e) => setFleets(e.target.checked ? [...fleets, f.id] : fleets.filter((id) => id !== f.id))} />{f.name}
+          </label>)}</div> : <FleetPick ctx={ctx} value={fleets} onChange={setFleets} />}
           <span className="dim">不勾 = 全部舰队</span>
+        </div>
+        <div className="row">
+          <label>星系 <select value={sys ?? ''} onChange={(e) => { setSys(Number(e.target.value) || null); setPlanet(null); }}>
+            <option value="">不限</option>{Object.values(map.systems).map((s) => <option value={s.id} key={s.id}>{s.name}</option>)}
+          </select></label>
+          {sys != null && <label>星球 <select value={planet ?? ''} onChange={(e) => setPlanet(Number(e.target.value) || null)}>
+            <option value="">全星系</option>{map.systems[sys]?.planetIds.map((id) => <option value={id} key={id}>{map.planets[id]?.name}</option>)}
+          </select></label>}
         </div>
         <div className="row">
           <b>期限</b>
@@ -209,7 +244,9 @@ export function DelegationTab({ ctx }: { ctx: MilitaryCtx }) {
             className="primary"
             disabled={!name.trim()}
             onClick={async () => {
-              const r = await act.req(MsgType.DelegationGrant, { granteeName: name.trim(), preset, fleetIds: fleets, durationMs: duration, onlyOffline });
+              const r = await act.req(MsgType.DelegationGrant, { granteeName: name.trim(), preset, fleetIds: fleets, durationMs: duration, onlyOffline,
+                organization: organization || undefined, systemId: sys ?? undefined, planetId: planet ?? undefined,
+                recruitBudget: organization && preset === 'full' && budget !== '' ? Number(budget) : undefined });
               if (r.ok) {
                 useUi.getState().toast(`已授权给 ${name.trim()}`, 'info');
                 setName('');
@@ -229,7 +266,7 @@ export function DelegationTab({ ctx }: { ctx: MilitaryCtx }) {
             <tr key={d.id}>
               <td>{d.granteeName}</td>
               <td>{PRESET_NAME[d.preset]}</td>
-              <td>{scope(d.fleetIds)}</td>
+              <td>{describeScope(d)}</td>
               <td>{d.expiresAt ? `至 ${fmtTime(d.expiresAt)}` : '直到撤销'}{d.onlyOffline ? '，仅离线时' : ''}</td>
               <td>
                 <button onClick={() => revoke(d.id)}>撤销</button>
@@ -245,15 +282,17 @@ export function DelegationTab({ ctx }: { ctx: MilitaryCtx }) {
             <tr key={d.id}>
               <td>{d.grantorName}</td>
               <td>{PRESET_NAME[d.preset]}</td>
-              <td>{d.fleetIds.length ? `${d.fleetIds.length} 支舰队` : '全部舰队'}</td>
+              <td>{describeScope(d)}</td>
               <td>{d.expiresAt ? `至 ${fmtTime(d.expiresAt)}` : '直到撤销'}</td>
               <td>
                 <button onClick={() => revoke(d.id)}>放弃</button>
+                {d.permissions.includes('recruit') && <button onClick={() => setRecruiting(d)}>安排补员</button>}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+      {recruiting && <DelegatedRecruit key={recruiting.id} delegation={recruiting} close={() => { setRecruiting(null); load(); }} />}
       <DelegationStructureRules received={ov?.received ?? []} />
       <h4>托管记录</h4>
       <table className="grid">
@@ -270,4 +309,45 @@ export function DelegationTab({ ctx }: { ctx: MilitaryCtx }) {
       {!ov?.log.length && <div className="dim">没有记录。</div>}
     </div>
   );
+}
+
+function DelegatedRecruit({ delegation, close }: { delegation: Delegation; close: () => void }) {
+  const [data, setData] = useState<ShipyardQueryResult['fleets']>([]);
+  const [fleetId, setFleetId] = useState<number | null>(null);
+  const [ship, setShip] = useState('');
+  const [count, setCount] = useState(1);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void act.conn.request(MsgType.ShipyardRecruit, { delegationId: delegation.id }).then((r) => {
+      if (!r.ok) return;
+      const fleets = (r.payload as ShipyardQueryResult).fleets;
+      setData(fleets);
+      setFleetId(fleets[0]?.id ?? null);
+    });
+  }, [delegation.id]);
+  const fleet = data.find((f) => f.id === fleetId);
+  return <form className="mil-form" onSubmit={async (e) => {
+    e.preventDefault();
+    if (!fleet || !ship || busy) return;
+    setBusy(true);
+    const r = await act.req(MsgType.ShipyardRecruit, { delegationId: delegation.id, fleetId: fleet.id, stationId: fleet.stationId, typeKey: ship, count });
+    setBusy(false);
+    if (r.ok) close();
+  }}>
+    <h4>托管补员</h4>
+    {delegation.recruitBudget != null && <span>剩余额度 {(delegation.recruitBudget - (delegation.recruitSpent ?? 0)).toLocaleString()} 币</span>}
+    <div className="row">
+      <select aria-label="停靠舰队" value={fleetId ?? ''} onChange={(e) => setFleetId(Number(e.target.value) || null)}>
+        {!data.length && <option value="">暂无可补员的停靠舰队</option>}
+        {data.map((f) => <option value={f.id} key={f.id}>{f.name}</option>)}
+      </select>
+      <select aria-label="补员舰型" value={ship} onChange={(e) => setShip(e.target.value)}>
+        <option value="">选择舰型</option>
+        {recruitTypes.map((hull) => <option key={hull.key} value={hull.key}>{shipPack.names[hull.key] ?? hull.key}</option>)}
+      </select>
+      <input aria-label="补员数量" type="number" min={1} max={60} step={1} value={count} onChange={(e) => setCount(Number(e.target.value))} />
+      <button className="primary" disabled={!fleet || !ship || busy}>下单</button>
+      <button type="button" onClick={close}>关闭</button>
+    </div>
+  </form>;
 }

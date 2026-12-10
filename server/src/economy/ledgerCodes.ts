@@ -63,6 +63,8 @@ export const TRANSFER_REF_TYPES = [
   'contract',
   'bid',
   'bounty',
+  'bountyCorp',
+  'bountyFaction',
   'corp',
   'fiefTax',
   'exportTax',
@@ -112,6 +114,7 @@ export const ITEM_CODES_M5 = ['TRIBUTE', 'PLANET_DEV', 'UPKEEP', 'COLONY', 'COLO
 export const ITEM_CODES_M6 = ['SIEGE', 'SUPPLY', 'NATION', 'RECRUIT'] as const;
 export const ITEM_CODES_M7 = ['NPC_LOOT', 'RAID_KEY', 'RAID_LOOT', 'SALVAGE'] as const;
 export type ItemLedgerCode =
+  | 'BOOSTER'
   | (typeof ITEM_CODES_M1)[number]
   | (typeof ITEM_CODES_M2)[number]
   | (typeof ITEM_CODES_M4)[number]

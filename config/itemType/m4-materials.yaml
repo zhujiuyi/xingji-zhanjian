@@ -132,6 +132,7 @@
   category: material
   volume: 0.1
   basePrice: 8000
+  refine: { batch: 10, outputs: { void_crystal: 3 }, fixedRatio: true }
 
 # 遗迹零件：遗迹站点；远古科技型模块（基准价暂定，规格没写）
 - key: relic_parts
@@ -178,6 +179,13 @@
   category: material
   volume: 0.05
   basePrice: 100
+
+# 维修膏：太空修复单个过热受损模块。
+- key: repair_paste
+  category: material
+  volume: 0.05
+  basePrice: 100
+  icon: 维修膏
 
 # 通用研究数据：数据站点、科研开发、任务奖励；发明、遗物逆向（1 单位 = 1 点）
 - key: research_data

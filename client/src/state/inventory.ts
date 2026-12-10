@@ -12,7 +12,7 @@ export interface SendReply {
 }
 export type Send = (type: MsgType, payload?: unknown) => Promise<SendReply>;
 
-const HOLD_PREFIX: Record<ShipHoldLocation, string> = { cargo: 'c', oreHold: 'o', iceHold: 'i', gasHold: 'g', fuelHold: 'f' };
+const HOLD_PREFIX: Record<ShipHoldLocation, string> = { cargo: 'c', oreHold: 'o', iceHold: 'i', gasHold: 'g', fuelHold: 'f', deployHold: 'd' };
 
 /** 机库按空间站区分，舰船舱位同时按舱位类型和舰船区分。 */
 export const locKey = (l: LocationRef): string =>

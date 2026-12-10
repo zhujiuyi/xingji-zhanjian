@@ -16,7 +16,7 @@ export interface MailSummary {
   recipients: MailPerson[];
   folder: Exclude<MailFolder, 'reports'>;
   subject: string;
-  kind: 'player' | 'offlineChat';
+  kind: 'player' | 'offlineChat' | 'system';
   at: number;
   readAt: number | null;
   labels: string[];
@@ -49,7 +49,7 @@ export interface MailQueryResult {
 }
 
 export interface MailSendRequest {
-  recipients: { kind: 'characters'; ids: number[] } | { kind: 'corp' };
+  recipients: { kind: 'characters'; ids: number[] } | { kind: 'corp' } | { kind: 'alliance' } | { kind: 'group'; groupId: number };
   subject: string;
   body: string;
 }

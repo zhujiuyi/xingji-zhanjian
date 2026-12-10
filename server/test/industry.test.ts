@@ -12,8 +12,11 @@ import {
   refineYield,
 } from '@xj/shared/formulas/industry';
 import { MsgType } from '@xj/shared/protocol/messages';
+import { corpOf } from '../src/corp/index';
+import { deleteMember, hangarDivisionId, insertCorp, insertMember, insertOffice, insertRole } from '../src/corp/corpRepo';
 import { jumps } from '@xj/shared/world/route';
 import { openDb, type Db } from '../src/db/db';
+import { createItem } from '../src/db/repos/itemRepo';
 import { pilotedShip } from '../src/db/repos/shipRepo';
 import { addBalance, balanceOf } from '../src/db/repos/walletRepo';
 import type { ItemRow } from '../src/db/rows';
@@ -71,6 +74,12 @@ async function stock(game: GameServer, charId: number, stationId: number, produc
 }
 
 describe('精炼', () => {
+  it('refines ten weaver alloy fragments to three void crystals', async () => {
+    const { game, db, charId, home, ind } = await setup();
+    const stack = await game.assets.grant(charId, 'weaver_alloy_shard', 10, home, 'GM');
+    expect(ok(await ind.refine.refine(charId, [stack])).outputs).toEqual({ void_crystal: 3 });
+    expect((await hangar(db, charId, home)).void_crystal).toBe(3);
+  });
   it('refine 100-unit batches at 65.4% and keeps remainder', async () => {
     const { game, db, charId, home, ind } = await setup();
     expect(refineYield(K, M0_SKILL_LEVEL)).toBe(0.654);
@@ -119,6 +128,39 @@ describe('精炼', () => {
 });
 
 describe('制造', () => {
+  it('uses authorized corporate divisions and returns copies and manufactured output to the original corporate hangar', async () => {
+    const { game, db, charId, home, ind } = await setup();
+    const leader = await makePlayer(game, '工业军团长');
+    const { corp, blueprints, materials } = await db.tx(async (q) => {
+      const corp = await insertCorp(q, { name: '军团工业验收', ticker: 'IND', faction: 'xuanqiong', leaderId: leader.characterId, description: '', at: clock });
+      const role = await insertRole(q, corp.id, '制造员', ['hangar.take.1', 'hangar.take.2'], null, clock);
+      await insertMember(q, leader.characterId, corp.id, [], clock);
+      await insertMember(q, charId, corp.id, [role.id], clock);
+      await insertOffice(q, corp.id, home, clock + 86_400_000, clock);
+      return { corp, blueprints: (await hangarDivisionId(q, corp.id, home, 1))!, materials: (await hangarDivisionId(q, corp.id, home, 2))! };
+    });
+    const original = await game.assets.grant(charId, 'shuttle_spear_bpo', 1, home, 'GM');
+    await db.query(`insert into blueprint (item_id,material_level) values ($1,3)`, [original]);
+    ok(await corpOf(game).hangarMove(charId, { itemId: original, to: 'corp', quantity: 1, division: 1 }));
+    expect((await ind.jobs.list(charId)).blueprints.find((row) => row.itemId === original)).toMatchObject({ me: 3, corporate: { name: corp.name, division: 1 } });
+    const copyJob = ok(await ind.jobs.start(charId, { blueprintItemId: original, activity: 'copy', runs: 2 }));
+    expect(await ind.jobs.completeDue(clock = copyJob.endsAt)).toBe(1);
+    const [copy] = await db.query<{ id: number; material_level: number; runs_left: number }>(`select i.id,b.material_level,b.runs_left from item i join blueprint b on b.item_id=i.id
+       where i.owner_type='corp' and i.owner_id=$1 and i.location_type='corpHangar' and i.location_id=$2 and not b.is_original`, [corp.id, blueprints]);
+    expect(copy).toMatchObject({ material_level: 3, runs_left: 2 });
+    expect(await db.query(`select location_id from item where id=$1`, [original])).toEqual([{ location_id: blueprints }]);
+    for (const [typeKey, quantity] of Object.entries(pack.recipes.shuttle_spear.inputs)) {
+      await createItem(db, { typeKey, quantity, ownerId: corp.id, ownerType: 'corp', locationType: 'corpHangar', locationId: materials }, 'GM', clock);
+    }
+    const production = ok(await ind.jobs.start(charId, { blueprintItemId: copy.id, runs: 1 }));
+    await deleteMember(db, charId, corp.id, clock);
+    expect(await ind.jobs.completeDue(clock = production.endsAt)).toBe(1);
+    expect(await db.query(`select owner_id,location_id,quantity,packaged from item where type_key='shuttle_spear' and owner_type='corp' and owner_id=$1`, [corp.id]))
+      .toEqual([{ owner_id: corp.id, location_id: blueprints, quantity: 1, packaged: true }]);
+    expect(await db.query(`select i.location_id,b.runs_left from item i join blueprint b on b.item_id=i.id where i.id=$1`, [copy.id]))
+      .toEqual([{ location_id: blueprints, runs_left: 1 }]);
+    expect((await hangar(db, charId, home)).shuttle_spear).toBeUndefined();
+  });
   it('job consumes recipe materials with ME rounding', async () => {
     // 按整单取整：⌈配方 × 批数 ×（1 − ME%）⌉，且至少 = 批数
     expect(jobMaterials({ inputs: { a: 10, b: 1, c: 3 } }, 3, 10)).toEqual({ a: 27, b: 3, c: 9 });
@@ -234,6 +276,11 @@ describe('制造', () => {
     const out = await db.query<{ delta: number }>(`select delta from item_ledger where code = 'BUILD_OUT' and type_key = 'shuttle_spear'`);
     expect(out).toEqual([{ delta: 2 }]);
 
+    const earned = Math.floor((job.endsAt - job.startedAt) / 3_600_000) * 30;
+    expect(earned).toBeGreaterThan(0);
+    expect(await db.query(`select delta,ref_id from training_ledger where character_id=$1 and source='industry'`, [charId]))
+      .toEqual([{ delta: earned, ref_id: job.id }]);
+
     await c.waitFor((f) => f.type === MsgType.DataChanged && (f.payload as { kinds: string[] }).kinds.includes('industry'), 5000, from);
     const note = await c.waitFor((f) => f.type === MsgType.Notify, 5000, from);
     expect((note.payload as { text: string }).text).toContain('生产完成');
@@ -247,6 +294,7 @@ describe('制造', () => {
     clock += 60_000;
     await game.scheduler.runDue(clock);
     expect(await industryOf(game).jobs.completeDue(clock)).toBe(0);
+    expect(await db.query(`select id from training_ledger where character_id=$1 and source='industry' and ref_id=$2`, [charId, job.id])).toHaveLength(1);
     c.close();
   });
 

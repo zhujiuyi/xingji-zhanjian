@@ -63,5 +63,8 @@ export async function settleBattleWrecks(service: WreckService, q: Queryable, ba
       ...(fleetId == null ? {} : { fleetId, squadronId: kill.squadId }),
     });
   }
-  await service.createWrecks(q, wrecks);
+  for (const wreck of await service.createWrecks(q, wrecks)) {
+    const index = Number(wreck.origin.split(':').at(-1));
+    if (state.kills[index]) state.kills[index].wreckId = wreck.id;
+  }
 }

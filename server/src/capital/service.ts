@@ -3,6 +3,7 @@ import {
   bridgeFuel, DEUTERIUM, JUMP_ARRIVAL_RADIUS_M, JUMP_BEACON_MS, jumpCooldown, jumpDriveSpec, jumpFuel, jumpRange, supercapital, systemDistance,
 } from '@xj/shared/capital/travel';
 import type { ModuleType } from '@xj/shared/config/types';
+import { HEAT_MAX } from '@xj/shared/combatSystems/heat';
 import { add, dist, norm, scale, type Vec3 } from '@xj/shared/math/vec3';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { AssetError, bail } from '../asset/assetService';
@@ -16,6 +17,7 @@ import { miningOf } from '../mining';
 import { skillsOf } from '../skills';
 import type { ShipEntity } from '../space/entity';
 import { moduleAt } from '../space/modules';
+import { moduleBurned } from '../space/heat';
 import { TRANSIT_RANGE } from '../space/movement';
 import type { StarSystem } from '../space/starSystem';
 import { structuresOf } from '../structure';
@@ -81,7 +83,7 @@ export class JumpService {
 
   private async fitted(q: Queryable, shipId: number, family: 'jumpDrive' | 'jumpBeacon', key?: string): Promise<ModuleType | undefined> {
     const modules = await fittingOf(q, shipId);
-    const row = modules.find(r => r.online && (key == null || r.type_key === key)
+    const row = modules.find(r => r.online && r.heat_damage < HEAT_MAX && (key == null || r.type_key === key)
       && this.game.pack.modules[r.type_key]?.family === family);
     return row ? this.game.pack.modules[row.type_key] : undefined;
   }
@@ -188,6 +190,8 @@ export class JumpService {
     if (!pilot) return { code: 'MUST_BE_IN_SPACE' };
     const module = slot == null ? undefined : moduleAt(pilot.ship, slot);
     if (slot != null && module?.type.family !== 'jumpBeacon') return { code: 'INVALID_INPUT', params: { field: 'slot' } };
+    if (module && moduleBurned(module)) return { code: 'INVALID_INPUT', params: { reason: 'moduleBurned' } };
+    if (module?.heatRepairAt != null) return { code: 'ON_COOLDOWN', params: { reason: 'moduleRepairing' } };
     return withJumpLock(pilot.ship, async () => {
       const result = await this.op(charId, async (q, now) => {
         const row = await this.lockPilot(q, charId, pilot);

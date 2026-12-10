@@ -22,6 +22,8 @@ interface Convoy {
   waves?: { siteId: number; beaconId: number };
   clear: boolean;
   joined: boolean;
+  ambushes: number;
+  lastAmbushSystem: number | null;
 }
 
 type EscortOutcome = (charId: number, missionId: number, outcome: TemplateOutcome) => Promise<unknown>;
@@ -48,6 +50,7 @@ export class StoryEscorts {
       if (convoy.sys !== sys || convoy.waves?.siteId !== siteId) continue;
       if (kind === 'cleared') {
         convoy.clear = true;
+        convoy.ambushes++;
         convoy.waves = undefined;
       }
       return true;
@@ -58,6 +61,7 @@ export class StoryEscorts {
   async tick(t: TaskRow, here: { ship: ShipEntity; sys: StarSystem } | null, docked: number | null): Promise<void> {
     const place = t.location as unknown as MissionLocation;
     const origin = place.originSystemId ?? place.systemId;
+    const ordinary = t.params.ordinaryEscort === true;
     let live = this.convoys.get(t.id);
     let joined = live?.joined || t.progress.conveying === true;
     const site = t.progress.convoyLocation as { systemId: number; pos: Vec3 } | undefined;
@@ -77,11 +81,12 @@ export class StoryEscorts {
       }
     }
     if (here && live && live.sys !== here.sys) {
-      const surviving = live.ids.map((id) => live!.sys.ship(id));
-      if (surviving.some((ship) => !ship)) {
+      const surviving = live.ids.map((id) => live!.sys.ship(id)).filter((ship): ship is ShipEntity => !!ship);
+      if (!surviving.length || (!ordinary && surviving.length !== live.ids.length)) {
         await this.outcome(t.character_id, t.id, { result: 'fail', reason: 'convoyLost' });
         return;
       }
+      if (ordinary && live.waves) return;
       const old = live;
       this.end(t.id);
       live = undefined;
@@ -90,6 +95,8 @@ export class StoryEscorts {
         return;
       }
       live = this.create(t, here.sys, here.ship.pos, true, old.clear, surviving.map((ship) => ship?.hp));
+      live.ambushes = old.ambushes;
+      live.lastAmbushSystem = old.lastAmbushSystem;
     }
 
     if (!live && here && (joined || here.sys.layout.systemId === origin)) {
@@ -98,25 +105,31 @@ export class StoryEscorts {
     }
     if (!live) return;
     const convoy = live;
-    const ships = convoy.ids.map((id) => convoy.sys.ship(id));
-    if (ships.some((ship) => !ship)) {
+    const ships = convoy.ids.map((id) => convoy.sys.ship(id)).filter((ship): ship is ShipEntity => !!ship);
+    if (!ships.length || (!ordinary && ships.length !== convoy.ids.length)) {
       await this.outcome(t.character_id, t.id, { result: 'fail', reason: 'convoyLost' });
       return;
     }
+    if (ordinary && ships.length !== convoy.ids.length) convoy.ids = ships.map((ship) => ship.id);
     const leader = ships[0]!;
     joined = joined || (!!here && dist(here.ship.pos, leader.pos) <= 30_000);
     convoy.joined = joined;
     const atDestination = convoy.sys.layout.systemId === place.systemId;
     const station = atDestination ? [...convoy.sys.entities.values()].find((entity) => entity.kind === 'celestial' && entity.staticId === place.stationId) : undefined;
-    if (joined && station && !convoy.waves && !convoy.clear) {
-      const plan = chooseMissionEnemies(this.game, place.systemId, t.tier as MissionTier, 'clear', t.params, () => 0.25);
-      const waves = missionEnemyWaves(this.game, t.tier as MissionTier, Number(t.params.ambushes ?? 1), plan);
+    const systemId = convoy.sys.layout.systemId;
+    const count = Number(t.params.ambushes ?? 1);
+    const ordinaryAmbush = ordinary && convoy.ambushes < count && (atDestination || (systemId !== origin && convoy.lastAmbushSystem !== systemId));
+    if (joined && !convoy.waves && (ordinaryAmbush || (!ordinary && station && !convoy.clear))) {
+      const plan = chooseMissionEnemies(this.game, systemId, t.tier as MissionTier, 'clear', t.params, () => 0.25);
+      const waves = missionEnemyWaves(this.game, t.tier as MissionTier, ordinary ? 1 : count, plan);
+      convoy.lastAmbushSystem = systemId;
       if (waves.length) convoy.waves = convoy.sys.sites.spawnMissionSite(convoy.sys, leader.pos, { name: '护送船队遭遇伏击', waves, tier: t.tier, privateTo: t.character_id });
-      else convoy.clear = true;
+      else { convoy.clear = true; convoy.ambushes++; }
     }
+    const defended = ordinary ? convoy.ambushes >= count && !convoy.waves : convoy.clear;
     for (const ship of ships) {
       if (!ship || !joined || ship.warp || ship.state === 'warpPrep') continue;
-      const destination = station && convoy.clear ? station : undefined;
+      const destination = station && defended ? station : undefined;
       const follow = here?.sys === convoy.sys ? here.ship : undefined;
       const target = destination ?? follow;
       if (!target) continue;
@@ -129,24 +142,27 @@ export class StoryEscorts {
         convoy.sys.issueMove(ship.id, { kind: 'keepRange', target: target.id, range: 1_500 });
       }
     }
-    const arrived = !!station && convoy.clear && ships.every((ship) => dist(ship!.pos, station.pos) <= station.radius + 4_000);
+    const arrived = !!station && defended && ships.every((ship) => dist(ship.pos, station.pos) <= station.radius + 4_000);
     const convoyHp = ships.map((ship) => ship!.hp);
     const convoyLocation = { systemId: convoy.sys.layout.systemId, pos: leader.pos };
     const healthChanged = JSON.stringify(convoyHp) !== JSON.stringify(t.progress.convoyHp);
     const systemChanged = site?.systemId !== convoyLocation.systemId;
-    if (arrived || systemChanged || healthChanged || joined !== t.progress.conveying || convoy.clear !== t.progress.convoyDefended) {
+    if (arrived || systemChanged || healthChanged || joined !== t.progress.conveying || defended !== t.progress.convoyDefended
+      || (ordinary && convoy.ambushes !== t.progress.convoyAmbushes)) {
       await this.outcome(t.character_id, t.id, {
         result: 'progress', step: arrived ? 2 : joined ? 1 : 0,
-        progress: { conveying: joined, convoyDefended: convoy.clear, convoyArrived: arrived, convoyHp, convoyLocation },
+        progress: { conveying: joined, convoyDefended: defended, convoyArrived: arrived, convoyHp, convoyLocation,
+          convoyAmbushes: convoy.ambushes, convoyLastAmbushSystem: convoy.lastAmbushSystem },
       });
     }
   }
 
   private create(t: TaskRow, sys: StarSystem, pos: Vec3, joined: boolean, clear: boolean, hp: (LayerHp | undefined)[]): Convoy {
-    const ids = Array.from({ length: Number(t.params.convoy) }, (_, i) =>
+    const count = t.params.ordinaryEscort && hp.length ? hp.length : Number(t.params.convoy);
+    const ids = Array.from({ length: count }, (_, i) =>
       spawnStoryShip(sys, t.character_id, String(t.params.target) + ' ' + (i + 1), t.tier, { ...pos, x: pos.x + 2_000 * (i + 1) }, hp[i]).id,
     );
-    const convoy = { sys, ids, joined, clear };
+    const convoy = { sys, ids, joined, clear, ambushes: Number(t.progress.convoyAmbushes ?? 0), lastAmbushSystem: (t.progress.convoyLastAmbushSystem as number | null) ?? null };
     this.convoys.set(t.id, convoy);
     return convoy;
   }

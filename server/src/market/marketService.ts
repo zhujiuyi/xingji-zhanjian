@@ -1,16 +1,17 @@
+import { implantFactor } from '../skills/implantEffects';
 import type {
   InstantTradePayload,
-  MarketBookView,
+  MarketBookView, MarketFeeRates,
   OrderRange,
   OrderView,
   PlaceOrderPayload,
   TradeResult,
 } from '@xj/shared/econ/types';
 import { coinsOf, PRICE_SCALE } from '@xj/shared/formulas/economy';
-import { brokerFee, isOrderRange, orderLimitOf, rangeFromText, rangeToText, rateOf, relistFee, salesTaxRate, systemJumps } from '@xj/shared/formulas/market';
+import { brokerFeeRate, isOrderRange, orderLimitOf, rangeFromText, rangeToText, rateOf, relistFee, salesTaxRate, systemJumps } from '@xj/shared/formulas/market';
 import { structureIdOfStation } from '@xj/shared/formulas/structure';
 import { isNpcFactionKey } from '@xj/shared/nation/types';
-import type { FactionKey } from '@xj/shared/config/types';
+import { FACTIONS, type FactionKey } from '@xj/shared/config/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { AssetError, bail } from '../asset/assetService';
 import type { Queryable } from '../db/db';
@@ -18,8 +19,12 @@ import { addBalance, balanceOf } from '../db/repos/walletRepo';
 import type { ItemRow } from '../db/rows';
 import { moveMoney } from '../economy/escrow';
 import { assertNotFrozen } from '../economy/frozen';
+import { factionOf } from '../faction/index';
+import { standingBrokerDiscount, stationStanding } from '../faction/standingPolicy';
 import type { GameServer } from '../game';
+import { recordRookieActivity } from '../missions/rookieRoutes';
 import type { MerchantStock } from '../npcEconomy/merchantStock';
+import { grantMeasuredTraining } from '../skills/activity';
 import { skillsOf } from '../skills/index';
 import { DAY_MS } from '../util/scheduler';
 import { KeyedQueue } from '../util/keyedQueue';
@@ -59,6 +64,7 @@ interface After {
   typeKey: string;
   regionId: number;
   touched: Set<number>;
+  trained: Set<number>;
   /** 操作时间（事务里用的 now） */
   at: number;
 }
@@ -97,14 +103,27 @@ export class MarketService {
   /** 在区域队列里开事务执行；AssetError 转成 Fail（事务回滚）；提交之后处理事件和推送。 */
   private run<T>(regionId: number, fn: (q: Queryable, now: number, after: After) => Promise<T>, typeKey = ''): Promise<T | Fail> {
     return this.queue.run(regionId, async () => {
-      const after: After = { fills: [], typeKey, regionId, touched: new Set(), at: this.game.now() };
+      const after: After = { fills: [], typeKey, regionId, touched: new Set(), trained: new Set(), at: this.game.now() };
       let r: T;
       try {
         // 事务整笔重试（工程决定 32）时清掉上一次尝试收集的成交
-        r = await this.game.db.tx((q) => {
+        r = await this.game.db.tx(async (q) => {
           after.fills = [];
           after.touched.clear();
-          return fn(q, after.at, after);
+          after.trained.clear();
+          const result = await fn(q, after.at, after);
+          const sales = after.fills.filter((f) => f.sellerId != null && f.sellerId !== f.buyerId).sort((a, b) => a.sellerId! - b.sellerId!);
+          for (const fill of sales) {
+            const seller = fill.sellerId!;
+            if (await grantMeasuredTraining(this.game, q, seller, 'trade', fill.amount, { type: 'trade', id: fill.tradeId }) > 0) after.trained.add(seller);
+            const system = this.game.map.stations[fill.stationId]?.systemId;
+            const prior = await q.query<{ station_id: number }>(`select distinct station_id from market_trade where buyer_id=$1 and type_key=$2 and id<$3 and price<$4`,
+              [seller, after.typeKey, fill.tradeId, fill.price]);
+            if (system != null && prior.some((trade) => this.game.map.stations[trade.station_id]?.systemId !== system)) {
+              await recordRookieActivity(this.game, q, seller, 'resale', fill.tradeId);
+            }
+          }
+          return result;
         });
       } catch (e) {
         if (e instanceof AssetError) return e.fail;
@@ -135,7 +154,11 @@ export class MarketService {
       now,
       ...(stock ? { receiveNpcStock: (regionId: number, typeKey: string, qty: number) => stock.credit(q, regionId, typeKey, qty, now) } : {}),
       taxLevelOf,
-      sellerFees: (stationId, sellerId, amount, baseTax) => this.sellerFees(q, stationId, amount, baseTax, now, () => taxLevelOf(sellerId)),
+      sellerFees: async (stationId, sellerId, amount, baseTax) => {
+        const fees = await this.sellerFees(q, stationId, amount, baseTax, now, () => taxLevelOf(sellerId));
+        const multiplier = await implantFactor(q,this.game.pack,sellerId,'market.salesTax');
+        return { ...fees, tax: Math.max(0,Math.round(fees.tax * multiplier)) };
+      },
       ...(tariffForSale ? { sellerTariff: (stationId: number, sellerId: number, amount: number) => tariffForSale(q, stationId, sellerId, amount, now) } : {}),
     };
   }
@@ -175,19 +198,38 @@ export class MarketService {
     return { tax, lord: lord && lord.marketSurcharge > 0 ? { corpId: lord.corpId, amount: rateOf(amount, lord.marketSurcharge) } : null };
   }
 
-  /** 初次挂单按经纪学或玩家站配置回收，改价按改价费率回收；两种操作都收玩家站业主附加费。 */
-  private orderFeeAt(stationId: number, value: number, lvBroker?: number) {
+  private async brokerRates(q: Queryable, charId: number, stationId: number, level: number) {
     const ps = this.playerStationRates(stationId);
-    let recycle = relistFee(value, this.k);
-    if (lvBroker != null) {
-      recycle = ps ? Math.max(this.k.market.brokerFeeMinCoins, rateOf(value, ps.brokerFee)) : brokerFee(value, lvBroker, this.k);
-    }
+    if (ps) return ps.brokerFee;
+    const standing = await stationStanding(this.game, q, charId, stationId);
+    return Math.max(0,brokerFeeRate(level,this.k)-standingBrokerDiscount(this.game,standing));
+  }
+
+  async feeRates(charId: number, stationId: number): Promise<MarketFeeRates> {
+    const q = this.game.db, now = this.game.now();
+    const skills = skillsOf(this.game);
+    const [taxLevel, brokerLevel] = await Promise.all(['taxation','brokerage'].map(key=>skills.levelOf(charId,key,q)));
+    // rateOf 按百万分之一计算。用同一结算入口取各项费率，展示与实际交易逐笔采用相同舍入。
+    const unit = 1_000_000;
+    const fees = await this.sellerFees(q,stationId,unit,rateOf(unit,salesTaxRate(taxLevel,this.k)),now,async()=>taxLevel);
+    const tariff = await this.tariffForSale?.(q,stationId,charId,unit,now);
+    const ps = this.playerStationRates(stationId);
+    return {tax:fees.tax/unit,implant:await implantFactor(q,this.game.pack,charId,'market.salesTax'),
+      lord:(fees.lord?.amount??0)/unit,tariff:(tariff?.amount??0)/unit,
+      broker:await this.brokerRates(q,charId,stationId,brokerLevel),brokerOwner:ps?.ownerCorpId!=null?ps.ownerBroker:0};
+  }
+
+  /** 初次挂单与改价分别计费，两种操作都按玩家站实际设置代扣附加费。 */
+  private async orderFeeAt(q: Queryable, charId: number, stationId: number, value: number, lvBroker?: number) {
+    const ps = this.playerStationRates(stationId);
+    const recycle = lvBroker == null ? relistFee(value,this.k)
+      : Math.max(this.k.market.brokerFeeMinCoins,rateOf(value,await this.brokerRates(q,charId,stationId,lvBroker)));
     const owner = ps?.ownerCorpId != null ? rateOf(value, ps.ownerBroker) : 0;
     return { total: recycle + owner, recycle, owner, ownerCorpId: ps?.ownerCorpId ?? null };
   }
 
   private async chargeOrderFee(q: Queryable, charId: number, order: Pick<OrderRow, 'id' | 'station_id'>, value: number, now: number, lvBroker?: number): Promise<number> {
-    const fee = this.orderFeeAt(order.station_id, value, lvBroker);
+    const fee = await this.orderFeeAt(q, charId, order.station_id, value, lvBroker);
     if ((await addBalance(q, 'character', charId, -fee.recycle, 'S02', { type: 'order', id: order.id }, now)) == null) {
       bail('NOT_ENOUGH_MONEY', { need: fee.total });
     }
@@ -232,7 +274,7 @@ export class MarketService {
           item = await this.lockSellItem(q, charId, p.itemId!, p.stationId, p.typeKey, p.quantity);
         } else {
           const value = coinsOf(p.price, p.quantity);
-          const need = value + this.orderFeeAt(p.stationId, value, lvBroker).total;
+          const need = value + (await this.orderFeeAt(q, charId, p.stationId, value, lvBroker)).total;
           if ((await balanceOf(q, 'character', charId)) < need) bail('NOT_ENOUGH_MONEY', { need });
         }
         const o = await insertOrder(q, {
@@ -268,6 +310,9 @@ export class MarketService {
           // 剩余部分挂在簿上：挂单费按剩余总额（立即成交的部分不收），买单托管 = coinsOf(限价, 剩余)
           const rest = coinsOf(p.price, inc.left);
           broker = await this.chargeOrderFee(q, charId, o, rest, now, lvBroker);
+          if ((await this.currentSystem(q, charId)) !== map.stations[p.stationId].systemId) {
+            await recordRookieActivity(this.game, q, charId, 'remoteOrder', o.id);
+          }
           if (isBuy) {
             if (!(await moveMoney(q, { ownerType: 'character', ownerId: charId }, { ownerType: 'order', ownerId: o.id }, rest, { type: 'order', id: o.id }, now)))
               bail('NOT_ENOUGH_MONEY', { need: rest });
@@ -450,7 +495,9 @@ export class MarketService {
     const from = await this.currentSystem(this.game.db, charId);
     const rows = await bookOrders(this.game.db, regionId, typeKey);
     const views = rows.map((r) => this.view(r, charId, from));
-    return { sells: views.filter((v) => !v.isBuy), buys: views.filter((v) => v.isBuy) };
+    const faction = factionOf(this.game);
+    const standing = await Promise.all([...FACTIONS, 'wanxiang' as const].map(async (key) => [key, standingBrokerDiscount(this.game, await faction.factionStandingOf(charId, key))] as const));
+    return { sells: views.filter((v) => !v.isBuy), buys: views.filter((v) => v.isBuy), standingBrokerDiscount: Object.fromEntries(standing) };
   }
 
   async mine(charId: number): Promise<OrderView[]> {
@@ -504,7 +551,7 @@ export class MarketService {
       if (f.buyerId != null) this.note(f.buyerId, `买入 ${desc}`, a.at);
       if (f.sellerId != null) this.note(f.sellerId, `卖出 ${desc}`, a.at);
     }
-    for (const c of a.touched) this.game.push(c, ['orders', 'wallet', 'inventory']);
+    for (const c of a.touched) this.game.push(c, a.trained.has(c) ? ['orders', 'wallet', 'inventory', 'skills'] : ['orders', 'wallet', 'inventory']);
     await Promise.all(emits);
   }
 

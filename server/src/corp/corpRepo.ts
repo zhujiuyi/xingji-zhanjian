@@ -8,6 +8,7 @@ export interface CorpRow {
   ticker: string;
   faction_key: string;
   leader_id: number;
+  leader_since: number;
   description: string;
   tags: string[];
   active_hours: string;
@@ -70,13 +71,13 @@ export async function corpByName(q: Queryable, name: string, ticker: string): Pr
 
 export async function insertCorp(q: Queryable, c: { name: string; ticker: string; faction: string; leaderId: number; description: string; at: number }): Promise<CorpRow> {
   const [r] = await q.query<CorpRow>(
-    `insert into corp (name, ticker, faction_key, leader_id, description, created_at, updated_at) values ($1, $2, $3, $4, $5, $6, $6) returning *`,
+    `insert into corp (name, ticker, faction_key, leader_id, description, created_at, updated_at, leader_since) values ($1, $2, $3, $4, $5, $6, $6, $6) returning *`,
     [c.name, c.ticker, c.faction, c.leaderId, c.description, c.at],
   );
   return normCorp(r);
 }
 
-const CORP_COLS = ['leader_id', 'description', 'tags', 'active_hours', 'tax_rate', 'contribution_tax_rate', 'recruiting', 'auto_accept', 'hangar_names', 'disband_at', 'disbanded_at'] as const;
+const CORP_COLS = ['leader_id', 'leader_since', 'description', 'tags', 'active_hours', 'tax_rate', 'contribution_tax_rate', 'recruiting', 'auto_accept', 'hangar_names', 'disband_at', 'disbanded_at'] as const;
 export async function updateCorp(q: Queryable, id: number, patch: Partial<Pick<CorpRow, (typeof CORP_COLS)[number]>>, at: number): Promise<void> {
   const sets: string[] = [];
   const vals: unknown[] = [id];
@@ -288,9 +289,11 @@ export async function insertHangarLog(q: Queryable, l: { corpId: number; station
   );
 }
 
-export async function hangarLog(q: Queryable, corpId: number, stationId: number, beforeId: number | null, limit = 50) {
+export async function hangarLog(q: Queryable, corpId: number, stationId: number, beforeId: number | null, divisions: readonly number[], since: number, limit = 50) {
   return q.query<{ id: number; division: number; character_id: number | null; type_key: string; quantity: number; direction: string; at: number }>(
-    `select id, division, character_id, type_key, quantity, direction, at from corp_hangar_log where corp_id = $1 and station_id = $2 ${beforeId ? 'and id < $3' : ''} order by id desc limit ${limit}`,
-    beforeId ? [corpId, stationId, beforeId] : [corpId, stationId],
+    `select l.id, l.division, l.character_id, c.name as character_name, l.type_key, l.quantity, l.direction, l.at
+      from corp_hangar_log l left join character c on c.id = l.character_id
+      where l.corp_id = $1 and l.station_id = $2 and l.division = any($3::int[]) and l.at >= $4
+        and ($5::bigint is null or l.id < $5) order by l.id desc limit $6`, [corpId, stationId, divisions, since, beforeId, limit],
   );
 }

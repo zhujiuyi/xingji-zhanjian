@@ -28,8 +28,14 @@ export function ItemIcon(props: { typeKey: string; skin?: string | null; size?: 
   const origin = useUi((s) => s.originFaction);
   const key = iconKeyOf(props.typeKey, props.skin ?? (pack.modules[props.typeKey] ? origin : null));
   const url = (key && iconUrl(key)) || (pack.modules[props.typeKey] && iconUrl(`装备/${props.typeKey}`));
+  const [failedUrl,setFailedUrl]=useState<string|null>(null);
   const name = pack.names[props.typeKey] ?? props.typeKey;
-  if (url) return <img className="inv-icon" src={url} width={size} height={size} alt={name} draggable={false} />;
+  if (url&&url!==failedUrl) return <img key={url} className="inv-icon" src={url} width={size} height={size} alt={name} draggable={false} onError={event=>{
+    const el=event.currentTarget,attempt=Number(el.dataset.attempt??0)+1;
+    if(attempt>3){setFailedUrl(url);return;}
+    el.dataset.attempt=String(attempt);
+    window.setTimeout(()=>{if(el.isConnected)el.src=url+'?retry='+attempt;},150*2**(attempt-1));
+  }} />;
   return (
     <div className="inv-icon ph" style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}>
       {name.replace(/^(小型|中型|大型|轻型|标准|重型)/, '').slice(0, 2)}

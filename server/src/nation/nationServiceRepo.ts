@@ -11,6 +11,7 @@ const numOrNull = (v: unknown): number | null => (v == null ? null : Number(v));
 
 /** 领袖设定（settings 列）：配额周价、借用日价、系统任务奖励比例（任务 6、20 读） */
 export interface NationSettings {
+  accent?:string;
   quotaPerWeek?: number;
   loanPerDay?: number;
   taskRewardRatio?: number;

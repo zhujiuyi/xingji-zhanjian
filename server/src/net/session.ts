@@ -9,9 +9,15 @@ export class PlayerSession {
   /** 指令频率限制：本秒已收到的条数 */
   private windowStart = 0;
   private windowCount = 0;
+  lastHeartbeat = Date.now();
+  private lastExcess = 0;
+  private excessSince = 0;
   private sendChain = 0;
   helloDone = false;
   closed = false;
+  /** 查库后才执行的飞行指令须等同于收到该请求时的顺序。 */
+  manualMoveRequested = 0;
+  manualMoveApplied = 0;
 
   /** 当前所在星系和停靠的空间站 */
   private currentSystemId = 0;
@@ -64,6 +70,10 @@ export class PlayerSession {
       this.windowCount = 0;
     }
     this.windowCount++;
-    return this.windowCount <= limit;
+    if(this.windowCount<=limit)return true;
+    if(now-this.lastExcess>1500)this.excessSince=now;
+    this.lastExcess=now;
+    if(now-this.excessSince>=30_000)this.ws.close(4005,'sustained rate limit');
+    return false;
   }
 }

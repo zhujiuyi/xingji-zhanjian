@@ -20,6 +20,19 @@ import { createItem } from '../db/repos/itemRepo';
 import type { GameServer } from '../game';
 import { skillsOf } from '../skills/index';
 import type { BlueprintRow, JobRow } from './blueprintRepo';
+import { logCorpIndustry, outputLocation, returnIndustryItem } from './storage';
+
+export async function createBlueprintCopy(
+  game: GameServer, q: Queryable, ownerId: number, stationId: number,
+  { product, runs, me = 0, te = 0, replicaOf, at, job }: { product: string; runs: number; me?: number; te?: number; replicaOf?: string | null; at: number; job?: JobRow },
+): Promise<void> {
+  const key = blueprintKeyOf(game.pack, product);
+  if (!key) throw new Error(`缺少 ${product} 的蓝图物品`);
+  const location = job ? outputLocation(job) : { ownerId, locationType: 'hangar' as const, locationId: stationId };
+  const { id } = await createItem(q, { typeKey: key, quantity: 1, ...location, replicaOf }, 'BUILD_OUT', at);
+  await q.query(`insert into blueprint (item_id, is_original, runs_left, material_level, time_level) values ($1, false, $2, $3, $4)`, [id, runs, me, te]);
+  if (job?.owner_division_id != null) await logCorpIndustry(q, job, job.owner_division_id, key, 1, 'in', at);
+}
 
 /**
  * 科研作业的参数（M4 任务 11）：研究（原件，每次 +1 级，最高 10）、复制（原件，次数不超过品类上限）、发明（标准型 / 改进型拷贝 + 研究数据 + 精密仪器 + 可选推演芯片）。
@@ -69,13 +82,10 @@ export async function deliverScience(
   const station = job.station_id;
   const bpRow = bpItem ? ((await q.query<BlueprintRow>(`select * from blueprint where item_id = $1 for update`, [bpItem.id]))[0] ?? null) : null;
   const release = async () => {
-    if (bpItem) await game.assets.releaseFromEscrow(q, bpItem, 1, { kind: 'hangar', stationId: station }, charId, 'JOB');
+    if (bpItem) await returnIndustryItem(game, q, job, bpItem, now);
   };
-  const newCopy = async (product: string, runs: number, me: number, te: number) => {
-    const key = blueprintKeyOf(game.pack, product)!;
-    const it = await createItem(q, { typeKey: key, quantity: 1, ownerId: charId, locationType: 'hangar', locationId: station, replicaOf: bpItem?.replica_of }, 'BUILD_OUT', now);
-    await q.query(`insert into blueprint (item_id, is_original, runs_left, material_level, time_level) values ($1, false, $2, $3, $4)`, [it.id, runs, me, te]);
-  };
+  const newCopy = (product: string, runs: number, me: number, te: number) => createBlueprintCopy(game, q, charId, station,
+    { product, runs, me, te, replicaOf: bpItem?.replica_of, at: now, job });
   if (job.activity === 'researchME' || job.activity === 'researchTE') {
     const col = job.activity === 'researchME' ? 'material_level' : 'time_level';
     if (bpItem) await q.query(`update blueprint set ${col} = least(${col} + 1, ${RESEARCH_MAX_LEVEL}) where item_id = $1`, [bpItem.id]);

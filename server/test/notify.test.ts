@@ -4,6 +4,7 @@ import { MsgType, type NotifyPayload } from '@xj/shared/protocol/messages';
 import { insertCorp, insertMember } from '../src/corp/corpRepo';
 import { openDb, type Db } from '../src/db/db';
 import { GameServer } from '../src/game';
+import { insertDelegationLog } from '../src/military/delegationRepo';
 import { notifyOf } from '../src/notify/index';
 import type { NotifyRecipient } from '../src/services';
 import { makePlayer, map, TestClient } from './gameHelpers';
@@ -136,12 +137,15 @@ describe('M6 站内通知（服务器）', () => {
       JSON.stringify([m.characterId]),
       clock,
     ]);
+    const captain = await makePlayer(game, '离线托管官', 'xuanqiong', { skills: 'starter' });
+    await insertDelegationLog(db, { grantorId: m.characterId, granteeId: captain.characterId, fleetId: null, action: '变更防御预案', at: clock });
     const s = (await N().offlineSummary(m.characterId, {})) as OfflineSummary;
     expect(s.since).toBe(offAt);
     expect(s.until).toBe(clock);
     expect(s.territory).toEqual([{ planetId: p.id, from: 'xuanqiong', to: 'pf:1', at: clock }]);
     expect(s.losses).toEqual([{ kind: 'fleet', name: '第一舰队', systemId: p.systemId, at: clock }]);
     expect(s.reports).toEqual([{ id: expect.any(Number), systemId: p.systemId, at: clock, title: `${map.systems[p.systemId].name} 战报` }]);
+    expect(s.delegation).toEqual([{ at: clock, granteeName: '离线托管官', action: '变更防御预案', fleetId: null }]);
     expect(s.unreadNotifications).toBe(2);
     // 上线后经消息查询
     const again = await TestClient.connect(port, m.email, m.password);

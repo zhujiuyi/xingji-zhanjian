@@ -266,7 +266,10 @@ describe('M5 玩家建筑', () => {
     const c = await setup();
     const t = pack.structureTypes.listeningPost;
     const v = await online(c, 'listeningPost', 0, 0, 5);
-    expect(S().listeningCoverage(c.corpId).systemIds).toContain(c.planet.systemId);
+    const coverage = S().listeningCoverage(c.corpId).systemIds;
+    expect(coverage).toContain(c.planet.systemId);
+    const outside = Object.values(map.systems).find((s) => !coverage.includes(s.id))!;
+    expect(S().newlyListeningCorps(outside.id, c.planet.systemId)).toContain(c.corpId);
     const res = ok(await S().unanchor(c.charId, v.id));
     expect(res.structure!.state).toBe('unanchoring');
     expect(res.structure!.unanchorEndsAt).toBe(clock + t.deployTimeS * K.unanchorTimeRatio * 1000);

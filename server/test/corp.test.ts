@@ -88,6 +88,8 @@ describe('M4 军团', () => {
     const memberRole = v.roles.find((r) => r.preset === 'member')!;
     ok(await C().memberAction(leader, { kind: 'setRoles', charId: recruit, roleIds: [memberRole.id] }));
     ok(await C().hangarMove(recruit, { itemId: items[0].id, quantity: 100, to: 'hangar' }));
+    const logs = await C().query(recruit, { kind: 'hangarLog', stationId: station });
+    expect(logs).toMatchObject([{ division: 1, quantity: 100, direction: 'out' }, { division: 1, quantity: 500, direction: 'in' }]);
 
     // 解散：24 小时冷静期后钱包给军团长、仓库物品转入军团长机库、成员退团
     const leaderBefore = await balanceOf(db, 'character', leader);
@@ -102,5 +104,21 @@ describe('M4 军团', () => {
 
     // 账目平衡：钱包、物品、贡献、训练点审计都没有告警
     expect((await new AuditService(game.db).run(clock)).alerts).toEqual([]);
+  });
+
+  it('deputy succeeds after the configured time since a leader last logged in', async () => {
+    const leader = await player(2);
+    const deputy = await player(2);
+    const view = ok(await C().create(leader, { name: '北辰交班', ticker: 'BCJB' }));
+    ok(await C().settings(leader, { recruiting: true, autoAccept: true }));
+    ok(await C().apply(deputy, { corpId: view.corp!.id }));
+    const deputyRole = view.roles.find((r) => r.preset === 'deputy')!;
+    ok(await C().memberAction(leader, { kind: 'setRoles', charId: deputy, roleIds: [deputyRole.id] }));
+    await C().showAnnouncements(leader);
+    clock += pack.corp.leaderInactiveDays * 86_400_000 + 1;
+    expect((await mine(deputy)).canSucceedLeader).toBe(true);
+    ok(await C().memberAction(deputy, { kind: 'succeedLeader' }));
+    expect((await mine(deputy)).corp?.leaderId).toBe(deputy);
+    expect((await mine(leader)).isLeader).toBe(false);
   });
 });

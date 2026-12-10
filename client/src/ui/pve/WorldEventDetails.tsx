@@ -27,10 +27,17 @@ export function WorldEventDetails({ event }: { event: WorldEventQueryResult['eve
   const location = useUi((s) => s.location);
   const { fronts, targets, startsAt } = event;
   const omen = event.stage === 'omen';
+  const objective = event.kind === 'weaverEcho' ? '扫描定位织星者巨构，前往破解遗迹容器。'
+    : event.kind === 'meteorShower' ? '扫描定位富矿信号，采集临时矿带。'
+    : event.kind === 'oreBoom' ? '这一星域将在活动期间出现更多富矿信号。'
+    : event.kind === 'relicSurge' ? '这一星域将在活动期间出现更多遗迹信号。' : null;
 
   return (
     <details className="pve-event-details">
       <summary>{targets?.length ? '前线与目标' : '事件详情'}</summary>
+      {objective && <div className="pve-event-note">{objective}</div>}
+      {objective && event.systemIds.length === 1 && location?.systemId !== event.systemIds[0]
+        && <button type="button" onClick={() => void setDestination(event.systemIds[0])}>设为目的地</button>}
       {startsAt != null && startsAt > 0 && (
         <div className="pve-event-note">{omen ? '预计爆发' : '开始时间'} {formatPveTime(startsAt)}</div>
       )}

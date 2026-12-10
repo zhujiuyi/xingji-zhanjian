@@ -1,6 +1,6 @@
 import type { AllianceWarActionRequest } from '@xj/shared/alliance/types';
 import type { Fail } from '@xj/shared/protocol/errors';
-import { alliancePartyKey, corpPartyKey, type OrganizationWarParty } from '@xj/shared/war/types';
+import { alliancePartyKey, corpPartyKey, type OrganizationPeaceOffer, type OrganizationWarParty } from '@xj/shared/war/types';
 import { bail } from '../asset/assetService';
 import { corpById } from '../corp/corpRepo';
 import type { Queryable } from '../db/db';
@@ -14,12 +14,13 @@ const isId = (n: unknown): n is number => typeof n === 'number' && Number.isSafe
 export class AllianceWars {
   constructor(private readonly game: GameServer) {}
 
-  action(charId: number, req: AllianceWarActionRequest): Promise<Fail | { warId: number; startsAt?: number; expiresAt?: number | null }> {
+  action(charId: number, req: AllianceWarActionRequest): Promise<Fail | { warId: number; startsAt?: number; expiresAt?: number | null } | { offers: OrganizationPeaceOffer[] }> {
     const { corpWar, diplomacy } = warOf(this.game);
     return diplomacy.op(charId, async (q, fx, now) => {
       const mine = await R.activeScope(q, charId, now, true);
       if (!mine || mine.leaderId !== charId) return bail('NO_PERMISSION', { reason: 'allianceLeaderOnly' });
       const attacker = alliancePartyKey(mine.id);
+      if (req?.action === 'listPeace' || req?.action === 'offerPeace' || req?.action === 'respondPeace') return corpWar.peace(q, fx, attacker, req, now);
       if (req?.action === 'declare') {
         const defender = await this.defender(q, mine.id, req, now);
         return corpWar.declareOrganization(q, fx, attacker, defender, now);

@@ -4,6 +4,7 @@ import { loadConfigPack } from '@xj/shared/config/pack';
 import type { SiegeQueryResult, SiegePlanetView } from '@xj/shared/siege/types';
 import type { DiplomacyQueryResult } from '@xj/shared/war/types';
 import { MsgType } from '@xj/shared/protocol/messages';
+import { putMessageReference } from '@xj/shared/social/references';
 import * as act from '../game/actions';
 import { controllerStyle, useTerritoryMap } from './territoryState';
 import { loadStarMap, STAR_KIND_NAME } from '@xj/shared/world/starMap';
@@ -14,6 +15,8 @@ import { BAND_COLORS, BAND_LABEL, bandOf, OWNER_COLORS, OWNER_LABEL, ownerOf, ST
 import { useMapUi } from './mapState';
 import { addWaypoint, setDestination, toggleAvoid } from './routeActions';
 import { enterSystem } from './mapNav';
+import { GatePassagePanel } from './GatePassagePanel';
+import { worldEventName, formatPveTime } from '../ui/pve/pveState';
 
 const map = loadStarMap();
 const pack = loadConfigPack();
@@ -21,9 +24,13 @@ const pack = loadConfigPack();
 /** 星系信息面板（M1 计划任务 15）：名称、星域、安全、主权、恒星、天体数量、离当前位置跳数和三个路线按钮。 */
 export function SystemInfoPanel() {
   const id = useMapUi((s) => s.selected);
+  const showBookmarks = useMapUi((s) => s.showBookmarks);
   const avoid = useMapUi((s) => s.draft.avoid);
   const assets = useMapUi((s) => s.assets);
   const here = useUi((s) => s.location?.systemId ?? null);
+  const inSpace = useUi((s) => s.location?.stationId === null);
+  const bookmarks = useUi((s) => s.bookmarks);
+  const navMode = useUi((s) => s.windows.map === 'nav');
   const ctl = useTerritoryMap((s) => (id != null ? s.control.get(id) : undefined));
   const sys = id != null ? map.systems[id] : undefined;
   const dist = useMemo(() => (sys && here != null ? jumps(map, here, sys.id) : null), [sys, here]);
@@ -39,10 +46,12 @@ export function SystemInfoPanel() {
   const owner = ownerOf(map, sys);
   const avoided = avoid.includes(sys.id);
   const count = assets.get(sys.id) ?? 0;
+  const localBookmarks = showBookmarks && navMode ? bookmarks.filter((b) => b.systemId === sys.id) : [];
   return (
     <section className="map-sec">
       <h3>
-        <span style={{ color: BAND_COLORS[band] }}>{sys.name}</span>
+        <span draggable onDragStart={(e) => putMessageReference(e.dataTransfer, { kind: 'system', id: String(sys.id) })}
+          style={{ color: BAND_COLORS[band] }}>{sys.name}</span>
         {sys.isCapital && <span className="map-tag">首都</span>}
         {!sys.isCapital && sys.isRegionCapital && <span className="map-tag">星域首府</span>}
       </h3>
@@ -97,6 +106,8 @@ export function SystemInfoPanel() {
         </tbody>
       </table>
       <SiegeInfo systemId={sys.id} />
+      <GatePassagePanel key={sys.id} systemId={sys.id} />
+      <DiscoveryInfo systemId={sys.id} />
       <div className="map-btns">
         <button onClick={() => void setDestination(sys.id)}>设为目的地</button>
         <button onClick={() => void addWaypoint(sys.id)}>添加航点</button>
@@ -116,6 +127,16 @@ export function SystemInfoPanel() {
           ))}
         </div>
       )}
+      {localBookmarks.length > 0 && (
+        <div className="map-list">
+          {localBookmarks.map((b) => (
+            <div key={b.id} className="map-row">
+              <span className="map-grow">书签 · {b.name}</span>
+              {here === sys.id && inSpace && !b.systemOnly && <button className="map-small" onClick={() => void act.warpBookmark(b.id)}>跃迁</button>}
+            </div>
+          ))}
+        </div>
+      )}
       <div className="map-btns">
         <button className="map-small" onClick={() => enterSystem(sys.id)}>
           查看星系内部
@@ -123,6 +144,25 @@ export function SystemInfoPanel() {
       </div>
     </section>
   );
+}
+
+function DiscoveryInfo({ systemId }: { systemId: number }) {
+  const version = useUi((s) => s.dataVersion.pve);
+  const [view, setView] = useState<{ discoveries: { label: string; characterName: string; at: number }[];
+    events: { id: number; kind: string; stage: string; at: number }[] } | null>(null);
+  useEffect(() => {
+    let open = true;
+    setView(null);
+    void act.conn.request(MsgType.SystemDiscoveriesQuery, { systemId }).then((result) => {
+      if (open && result.ok) setView(result.payload as typeof view);
+    });
+    return () => { open = false; };
+  }, [systemId, version]);
+  if (!view?.discoveries.length && !view?.events.length) return null;
+  return <div className="map-list">
+    {view.events.map((event) => <div key={event.id} className="map-row">{worldEventName(event.kind)} · {event.stage === 'omen' ? '预计开始' : '当前阶段截止'} {formatPveTime(event.at)}</div>)}
+    {view.discoveries.map((entry) => <div key={`${entry.label}:${entry.at}`} className="map-row">{entry.label} · 首个发现者 {entry.characterName}</div>)}
+  </div>;
 }
 
 const CAPTURE_STATE = { advancing: '推进中', paused: '暂停', decaying: '衰减中', completed: '已完成' } as const;

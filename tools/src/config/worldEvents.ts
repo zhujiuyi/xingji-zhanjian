@@ -9,7 +9,7 @@ export function readWorldEventConfig(configDir: string, pack: Pick<ConfigPack, '
   const file = 'worldEvent/constants.yaml';
   const c = new Checker(file);
   const raw: unknown = parse(readFileSync(join(configDir, file), 'utf8'));
-  c.keys('-', raw, ['tickS', 'omenS', 'stagesS', 'schedules', 'resistanceS', 'recoveryDays', 'invaded', 'neutral', 'raidFailure', 'pirates', 'natives', 'scoring', 'prizes', 'rift', 'forces']);
+  c.keys('-', raw, ['tickS', 'omenS', 'stagesS', 'schedules', 'opportunities', 'resistanceS', 'recoveryDays', 'invaded', 'neutral', 'raidFailure', 'pirates', 'natives', 'scoring', 'prizes', 'rift', 'forces']);
   const cfg = raw as WorldEventConfig;
   const sections: [string, object][] = [
     ['stagesS', cfg.stagesS], ['schedules', cfg.schedules], ['invaded', cfg.invaded], ['neutral', cfg.neutral],
@@ -21,6 +21,13 @@ export function readWorldEventConfig(configDir: string, pack: Pick<ConfigPack, '
   c.int('tickS', cfg.tickS, 1, 3600);
   c.int('resistanceS', cfg.resistanceS, 1, 86400);
   c.range('omenS', cfg.omenS, 1, 259200, { int: true });
+  c.exactKeys('opportunities', cfg.opportunities, ['weaverEcho', 'meteorShower']);
+  for (const [kind, event] of Object.entries(cfg.opportunities)) {
+    c.range(`opportunities.${kind}.intervalH`, event.intervalH, 12, 2160, { int: true });
+    c.int(`opportunities.${kind}.durationH`, event.durationH, 1, 168);
+    c.str(`opportunities.${kind}.site`, event.site);
+    c.num(`opportunities.${kind}.yieldMultiplier`, event.yieldMultiplier, 1, 10);
+  }
   c.range('pirates.patrolCount', cfg.pirates.patrolCount, 1, 20, { int: true });
   c.range('pirates.outposts', cfg.pirates.outposts, 1, 20, { int: true });
   c.range('pirates.ashCount', cfg.pirates.ashCount, 1, 20, { int: true });

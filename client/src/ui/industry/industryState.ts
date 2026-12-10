@@ -260,6 +260,7 @@ export function jobPreview(
   stock: Record<string, number> | null,
   wallet: number,
   ps: PlayerStationIndustry | null = null,
+  implantTimeFactor = 1,
 ): JobPreview | null {
   const recipe = pack.recipes[opt.bp.product];
   if (!recipe) return null;
@@ -287,7 +288,7 @@ export function jobPreview(
   if (!blocked && recipe.facility === 'shipyard' && !(station && station.shipyard !== false)) blocked = '需要在有船坞的玩家空间站开工';
   if (!blocked && missingKinds > 0) blocked = `缺 ${missingKinds} 种材料`;
   if (!blocked && fee > wallet) blocked = '余额不足';
-  return { recipe, maxRuns, runs: r, rows, missingKinds, outputQty: r * recipe.outputQuantity, timeS, fee, stationNote, blocked };
+  return { recipe, maxRuns, runs: r, rows, missingKinds, outputQty: r * recipe.outputQuantity, timeS:Math.max(1,Math.ceil(timeS*implantTimeFactor)), fee, stationNote, blocked };
 }
 
 // —— 任务队列 ——
@@ -357,7 +358,7 @@ export function sortJobs(jobs: readonly JobView[]): JobView[] {
 
 /** 机库里的矿石堆（精炼页签列出的物品）。 */
 export function oreStacks(pack: Pick<ConfigPack, 'items'>, items: readonly ItemView[]): ItemView[] {
-  return items.filter((it) => it.location.kind === 'hangar' && pack.items[it.typeKey]?.category === 'ore');
+  return items.filter((it) => it.location.kind === 'hangar' && !!pack.items[it.typeKey]?.refine);
 }
 
 /** 物品右键“精炼”带来的预选：只保留本站机库里还在的矿石堆。 */
@@ -376,7 +377,7 @@ export function refinePreview(pack: Pick<ConfigPack, 'items' | 'economy'>, stack
   const rate = refineYield(pack.economy, M0_SKILL_LEVEL);
   const byOre = new Map<string, ItemView[]>();
   for (const it of [...stacks].sort((a, b) => a.id - b.id)) {
-    if (pack.items[it.typeKey]?.category !== 'ore') continue;
+    if (!pack.items[it.typeKey]?.refine) continue;
     const list = byOre.get(it.typeKey) ?? [];
     list.push(it);
     byOre.set(it.typeKey, list);

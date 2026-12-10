@@ -6,11 +6,13 @@ import { ApiError, request, requestKey } from './api';
 import { AuditPanel } from './AuditPanel';
 import { LeaguePanel } from './LeaguePanel';
 import { MapPanel } from './MapPanel';
+import { SimulationPanel } from './SimulationPanel';
+import { SensitiveWordsPanel } from './SensitiveWordsPanel';
 import '../ui/theme.css';
 import './admin.css';
 
 export type Mutate = (action: GmAction) => Promise<GmActionResult | null>;
-const TABS = { accounts: '账号与角色', audit: '经济审计', announcements: '全服公告', starMap: '星图编辑器', leagues: '联赛' } as const;
+const TABS = { accounts: '账号与角色', audit: '经济审计', simulation: '模拟与经济', announcements: '全服公告', sensitiveWords: '敏感词', starMap: '星图编辑器', leagues: '联赛' } as const;
 type Tab = keyof typeof TABS;
 
 function AdminApp() {
@@ -78,7 +80,9 @@ function AdminApp() {
           <div className="gm-heading"><h2>{TABS[tab]}</h2>{status && <span role={status.error ? 'alert' : 'status'} className={status.error ? 'gm-error' : 'gm-success'}>{status.text}</span>}</div>
           {tab === 'accounts' && <AccountPanel {...{ editable, pending, mutate, reportError }} />}
           {tab === 'audit' && <AuditPanel reportError={reportError} />}
+          {tab === 'simulation' && <SimulationPanel reportError={reportError} />}
           {tab === 'announcements' && editable && <Announcements {...{ pending, mutate }} />}
+          {tab === 'sensitiveWords' && <SensitiveWordsPanel {...{ editable, pending, mutate, reportError }} />}
           {tab === 'starMap' && <MapPanel {...{ editable, pending, mutate, reportError }} />}
           {tab === 'leagues' && <LeaguePanel {...{ editable, pending, mutate, reportError }} />}
         </section>
@@ -118,7 +122,7 @@ function Announcements({ pending, mutate }: { pending: boolean; mutate: Mutate }
   const [body, setBody] = useState('');
   const [level, setLevel] = useState<'important' | 'urgent'>('important');
   return (
-    <form className="gm-card gm-form gm-narrow" onSubmit={async (e) => {
+    <><form className="gm-card gm-form gm-narrow" onSubmit={async (e) => {
       e.preventDefault();
       if (!title.trim() || !body.trim() || !window.confirm('发布公告给全服玩家？')) return;
       if (await mutate({ kind: 'announce', title, text: body, level })) { setTitle(''); setBody(''); }
@@ -127,7 +131,17 @@ function Announcements({ pending, mutate }: { pending: boolean; mutate: Mutate }
       <label>级别<select value={level} onChange={(e) => setLevel(e.target.value === 'urgent' ? 'urgent' : 'important')}><option value="important">重要</option><option value="urgent">紧急</option></select></label>
       <label>公告内容<textarea maxLength={1000} required rows={8} value={body} onChange={(e) => setBody(e.target.value)} /></label>
       <div><button type="submit" disabled={pending}>发布站内公告</button></div>
+      <button type="button" disabled={pending||!title.trim()||!body.trim()} onClick={async()=>{
+        if(window.confirm('用以上标题和正文向全服角色发送系统邮件？')&&await mutate({kind:'systemMail',title,text:body})){setTitle('');setBody('');}
+      }}>发送站内系统邮件</button>
     </form>
+    <section className="gm-card gm-form gm-narrow"><h3>计划维护</h3>
+      <button disabled={pending} onClick={()=>void mutate({kind:'backup'})}>创建数据库备份</button>
+      <small>备份请求和归档结果可在审计记录中查看。</small>
+      <p>开始后显示十分钟全服倒计时。到时保存游戏、断开连接，维护十分钟后自动开服。</p>
+      <div><button disabled={pending} onClick={()=>{if(window.confirm('十分钟后暂停全服并保存世界，继续？'))void mutate({kind:'maintenance',cancel:false});}}>安排停服</button>
+      <button disabled={pending} onClick={()=>void mutate({kind:'maintenance',cancel:true})}>取消倒计时</button></div>
+    </section></>
   );
 }
 

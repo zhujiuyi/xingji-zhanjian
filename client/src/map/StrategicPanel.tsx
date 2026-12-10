@@ -118,6 +118,11 @@ export function StrategicFleetList() {
             <span className="map-grow">{label} · 约 {f.ships} 艘 · 兵力点 {f.strength}</span>
             <span className="map-dim">{f.lastSeenAt ? `${sysName(f.systemId)}（${agoText(f.lastSeenAt, now)}）` : sysName(f.systemId)}</span>
             {intercept && <button type="button" disabled={!selected.length} onClick={(e) => { e.stopPropagation(); void issue('attack', f.systemId, e.shiftKey, f.fleetId); }}>拦截</button>}
+            {f.merchantFaction && f.lastSeenAt == null && f.relation !== 'hostile'
+              && <button type="button" disabled={!selected.length} onClick={(event) => {
+                event.stopPropagation();
+                void act.req(MsgType.StrategicOrderSet, { fleetIds: selected, order: { kind: 'escort', targetFleetId: f.fleetId }, append: event.shiftKey });
+              }}>护航</button>}
           </div>
         );
       })}

@@ -100,6 +100,16 @@ export class InvasionService {
     const targetIds = systemId==null ? e.system_ids : [systemId];
     const parties = new Set(targetIds.map((id) => this.ctl.systemController(id)).filter((key): key is PolityKey => key != null));
     if (notice.defender) parties.add(notice.defender);
+    if (notice.stage === 'outbreak') for (const faction of parties) {
+      if (faction.startsWith('pf:')) continue;
+      void this.game.events.emit('npcFactionLine', { faction: faction as FactionKey, template: 'worldEventStarted', values: { 星系名: this.label(targetIds[0]) } });
+    }
+    if (notice.stage === 'outbreak' && e.kind === 'raid') {
+      const lines = this.game.pack.npcMessages?.find((m) => m.event === 'unflaggedRaid')?.lines.unflagged ?? [];
+      if (lines.length) for (const id of targetIds) {
+        void this.game.events.emit('npcLocalLine', { systemId: id, speaker: { id: -50_000_000_000, name: '无旗者' }, text: lines[Math.floor(Math.random() * lines.length)] });
+      }
+    }
     const recipients: NotifyRecipient[] = [...parties].map((key) => ({ kind: 'polity', key }));
     if (notice.corpId != null) recipients.push({ kind: 'corp', id: notice.corpId });
     if (recipients.length) void this.game.events.emit('notifyEvent',{
@@ -164,14 +174,18 @@ export class InvasionService {
   }
 
   private async scheduleDue(now: number): Promise<void> {
+    const opened = await stateOf(this.game.db, 'server_opened_at');
+    const introductory = opened != null && now - Number(opened) < this.cfg.schedules.introDays * DAY;
     for (const kind of ['swarm','awakening'] as const) {
       const key='world_event_spawn_'+kind;
       const last=await stateOf(this.game.db,key);
       if (last==null) { await saveState(this.game.db,key,now); continue; }
+      if (kind === 'awakening' && introductory) continue;
       const ms=(kind==='swarm'?this.cfg.schedules.swarmDays:this.cfg.schedules.awakeningDays)*DAY;
       if(last+ms>now || [...this.events.values()].some(e=>e.kind===kind)) continue;
       if(await this.schedule(kind,this.chooseSystems(kind),this.omenTime(now))) await saveState(this.game.db,key,now);
     }
+    if (introductory) return;
     const raids=await this.game.db.query<{region_id:number}>('select region_id from world_pirate_region where threat>=$1 and (raid_at is null or raid_at+$2<=$3) order by region_id',
       [this.cfg.pirates.eventAt,this.cfg.schedules.raidCooldownDays*DAY,now]);
     for (const r of raids) {

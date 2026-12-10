@@ -91,6 +91,12 @@ export class OrgService {
           changed.push('org');
           break;
         }
+        case 'accent': {
+          if(typeof p.color!=='string'||!/^#[0-9a-f]{6}$/i.test(p.color))bail('INVALID_INPUT',{field:'color'});
+          await R.updateFaction(q,f.id,{settings:{...f.settings,accent:p.color}},now);
+          changed.push('org');
+          break;
+        }
         case 'rankNames': {
           const names = p.names;
           if (!Array.isArray(names) || names.length !== 8) bail('INVALID_INPUT', { field: 'names' });

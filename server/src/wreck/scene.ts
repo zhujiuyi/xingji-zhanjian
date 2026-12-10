@@ -28,14 +28,17 @@ export class WreckScene {
     const existing = markers.get(row.id);
     const entity = sys.wreck(existing?.entityId);
     const salvageable = row.salvaged_at == null;
+    const npcDevourFrom = sys.time + Math.max(0, (row.reserved_until - game.now()) / 1000);
     if (entity && entity.salvageable === salvageable) {
       entity.pos = R.wreckPosition(row);
+      entity.npcDevourFrom = npcDevourFrom;
       return;
     }
     if (existing) this.remove(sys, row.id, existing);
     const radius = (game.pack.ships[row.ship_type_key]?.lengthM ?? 30) / 2;
     const next: WreckEntity = {
       id: sys.allocId(), kind: 'wreck', wreckId: row.id, salvageable, expiresAt: row.expires_at, size: row.hull.size,
+      npcDevourFrom,
       typeKey: row.ship_type_key, name: this.service.nameOf(row), radius: salvageable ? radius : Math.min(radius, 25),
       visual: salvageable ? this.service.config.sizes[row.hull.size].model : '货柜',
       pos: R.wreckPosition(row), vel: { x: 0, y: 0, z: 0 },

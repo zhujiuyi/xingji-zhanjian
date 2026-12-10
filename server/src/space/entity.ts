@@ -40,6 +40,7 @@ export interface CelestialEntity extends BaseEntity {
   gateDest?: { systemId: number; gateId: number; systemName: string };
   stationType?: string;
   exitDir?: Vec3;
+  dockAccess?: (ship: ShipEntity) => boolean;
 }
 
 export interface BeaconEntity extends BaseEntity {
@@ -58,17 +59,39 @@ export interface AsteroidEntity extends BaseEntity {
   /** 剩余储量（单位） */
   remaining: number;
   /** 隐藏资源点结点；公开小行星继续使用带编号。 */
-  deposit?: { signalId: number; expiresAt: number };
+  deposit?: { signalId: number; expiresAt: number; yieldMultiplier?: number };
 }
 
 export interface WreckEntity extends BaseEntity, WreckEntityInfo {
   kind: 'wreck';
   wreckId: number;
+  npcDevourFrom?: number;
+}
+
+export interface InstalledModule {
+  key: string;
+  itemId: number;
+  index: number;
+  slotType: 'weapon' | 'active' | 'passive' | 'rig';
+  online: boolean;
+  heatDamage: number;
+  heatDamageDirty?: boolean;
+  superReadyAt?: number;
+  superReadyWallAt: number;
+  superCooldownDirty?: boolean;
 }
 
 export interface ModuleRuntime {
   type: ModuleType;
   slot: number;
+  rackIndex?: number;
+  mount?: InstalledModule;
+  heatDamage?: number;
+  overloadRequested?: boolean;
+  overloaded?: boolean;
+  heatRepairAt?: number;
+  superReadyAt?: number;
+  pendingRemoteRepair?: { layer: 'armor' | 'structure'; amount: number };
   active: boolean;
   /** 本轮结束后停止 */
   stopping: boolean;
@@ -84,6 +107,8 @@ export interface LockRuntime {
   targetId: number;
   startedAt: number;
   doneAt: number;
+  sharedFrom?: number;
+  ownDoneAt?: number;
 }
 
 export interface WarpRuntime {
@@ -105,6 +130,7 @@ export interface PendingMissile {
 }
 
 export interface ShipEntity extends BaseEntity {
+  selfDestructAt?:number;
   kind: 'ship';
   side: Side;
   /** 角色编号（玩家的座舰和僚舰），NPC 为 null */
@@ -117,6 +143,9 @@ export interface ShipEntity extends BaseEntity {
   squadronId: number | null;
   shipType: ShipType;
   modulesFitted: ModuleType[];
+  installedModules?: InstalledModule[];
+  forwardDockOnline?: boolean;
+  battleTotals?: { dealt: number; taken: number; repaired: number; attackerOwnerId?: number | null; wreckId?: number };
   fitted: FittedShip;
   /** 基础质量（未装配），用于 τ 的质量比 */
   baseMass: number;
@@ -137,6 +166,8 @@ export interface ShipEntity extends BaseEntity {
   warp: WarpRuntime | null;
   /** 跃迁准备：上一步已满足条件，本步进入跃迁 */
   warpReady: boolean;
+  /** 编队长给此次跃迁确定的共同落点；新的移动指令会清除。 */
+  groupWarpLanding?: Vec3;
   /** 跃迁落地后接着执行的指令（远距离跳门、停靠先跃迁至 0 km） */
   afterWarp: MoveCmd | null;
   /** 跳门、停靠过程：readyAt 到了就产生过境事件 */
@@ -156,8 +187,10 @@ export interface ShipEntity extends BaseEntity {
   skillLevel: number;
   /** 驾驶员技能给的属性修正器（M4 任务 8；NPC 为空） */
   skillMods: Modifier[];
+  groupLinkMods?: Modifier[];
   /** M6 任务 8：补给不足时的维修量倍率（NPC 舰队实时落地时设置；缺省 1，5.13） */
   supplyRepairMult?: number;
+  fleetCommand?: import('@xj/shared/formulas/military').FleetCommandMods;
   destroyed: boolean;
   /**
    * 玩家角色造成的伤害（M2，悬赏按伤害比例分配）：攻击方角色编号 → 累计伤害和最近一次的星系时间（s）。
@@ -172,8 +205,10 @@ export interface ShipEntity extends BaseEntity {
   /** 探索战斗点首领，其伤害记录包含玩家雇佣的 NPC。 */
   explorationBoss?: boolean;
   securityOfficer?: boolean;
+  /** 实时巡逻舰、据点守军的所属 NPC 势力。 */
+  npcFaction?: import('@xj/shared/config/types').FactionKey;
   /** 舱位用量（m³，M2）：上舰时从库读，采矿时同步更新 */
-  holdUsed: { cargo: number; ore: number; ice?: number; gas?: number; fuel?: number };
+  holdUsed: { cargo: number; ore: number; ice?: number; gas?: number; fuel?: number; deploy?: number };
 }
 
 /**

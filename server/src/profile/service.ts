@@ -11,6 +11,7 @@ import { rankNameOf } from '@xj/shared/formulas/faction';
 import { whereIs } from '../asset/assetService';
 import { reportsFor } from '../battle/battleRepo';
 import { BACKGROUND_NAME, validCharacterName, type BackgroundKey } from '../character/characterService';
+import { contractsOf } from '../contract/index';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
 import { governanceOf } from '../governance/index';
@@ -57,7 +58,7 @@ export class ProfileService {
   private async unlock(row: repo.ProfileRow): Promise<Map<string, number>> {
     const q = this.game.db;
     const id = row.id;
-    const [events, rank, battle, raids, discoveries, production, trade, battleships, deepRift] = await Promise.all([
+    const [events, rank, battle, raids, discoveries, production, trade, battleships, deepRift, mentorMilestones] = await Promise.all([
       repo.eventsCount(q, id, ['signal', 'auction']),
       count(q, `select coalesce(max(rank),0) as total from rank_record where character_id=$1`, id),
       reportsFor(q, id),
@@ -67,10 +68,11 @@ export class ProfileService {
       count(q, `select count(*) as total from item_ledger where owner_id=$1 and code='TRADE'`, id),
       count(q, `select count(*) as total from profile_activity where character_id=$1 and kind='kill' and details->>'class'='battleship'`, id),
       count(q, `select count(*) as total from profile_activity where character_id=$1 and kind='rift' and value>1`, id),
+      count(q, `select count(*) as total from mentor_milestone where mentor_id=$1`, id),
     ]);
     const commanded = Math.max(0, ...battle.flatMap(({ payload }) => payload.sides.filter((side) => side.ownerIds.includes(id)).map((side) => side.startShips)));
     const earned = await repo.earnedAchievements(q, id);
-    const due = achieved({ rank, battleships, commanded, raidTypes: raids, firstDiscoveries: discoveries, production, trade, deepRift,
+    const due = achieved({ rank, battleships, commanded, raidTypes: raids, firstDiscoveries: discoveries, production, trade, deepRift, mentorMilestones,
       signals: events.signal ?? 0, auctions: events.auction ?? 0, corp: Number(row.corp_id != null) }).filter((def) => !earned.has(def.key));
     if (!due.length) return earned;
     const now = this.game.now();
@@ -161,10 +163,12 @@ export class ProfileService {
     const items = achievementViews(earned, own);
     const history = canView('history') ? await repo.activityOf(q, row.id, ['rank', 'loyalty']) : undefined;
     const loyalty = row.loyalty ?? (row.loyalty_changed_at == null ? row.origin_faction : null);
+    const bounty = await contractsOf(this.game).bounties.totalFor(q, row.id);
     return {
       id: row.id, name: row.name, faction: row.origin_faction, background: BACKGROUND_NAME[row.origin_faction]?.[row.background as BackgroundKey] ?? row.background,
       loyalty, loyaltyName: eventFactionName(loyalty, this.game), rankName: eventRankName(this.game, loyalty, row.rank), rank: row.rank, corp: row.corp, portrait: row.portrait ?? DEFAULT_PORTRAIT, title: row.title, own,
       privacy: own ? privacy : undefined, titles: own ? await this.titles(q, row.id, earned) : undefined,
+      ...(bounty > 0 ? { bounty } : {}),
       achievements: canView('achievements') ? { items, points: items.filter((item) => item.earnedAt != null).reduce((sum, item) => sum + item.points, 0) } : undefined,
       combat: canView('combat') ? await this.combat(row.id) : undefined,
       exploration: canView('exploration') ? await this.exploration(row.id) : undefined,

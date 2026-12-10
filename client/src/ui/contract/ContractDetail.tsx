@@ -19,6 +19,8 @@ import {
 
 /** 确认框的文字（接受前说明要付出什么）。 */
 function confirmText(c: ContractView, key: ContractActionKey): { title: string; text: string; ok: string; danger?: boolean } {
+  if (c.employment && key === 'accept') return { title: '接受雇佣', text: `雇期 ${c.employment.durationDays} 天。合同生效后雇主的交战对象可以攻击你，报酬 ${fmtCoins(c.reward ?? 0)} 币在到期后付给受雇方。`, ok: '接受雇佣' };
+  if (c.employment && key === 'cancel' && c.status === 'accepted') return { title: '解除雇佣', text: '已履约的时间按比例付给受雇方，余款退回。', ok: '解除雇佣', danger: true };
   if (key === 'accept' && c.type === 'exchange') {
     const pay = [c.wantCoins > 0 ? `${fmtCoins(c.wantCoins)} 币` : '', ...c.wantItems.map((w) => `${nameOf(w.typeKey)} ×${fmtCoins(w.quantity)}`)].filter(Boolean);
     return {
@@ -104,6 +106,7 @@ export function ContractDetail(props: { contract: ContractView; onBack: () => vo
     ['发起方', c.issuerName],
   ];
   if (c.acceptorName) rows.push([c.type === 'auction' ? '得标方' : c.type === 'courier' ? '承运方' : '接受方', c.acceptorName]);
+  if (c.description) rows.push(['合同说明', <span style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{c.description}</span>]);
   rows.push([c.type === 'courier' ? '起点' : '空间站', stationLabel(starMap, c.stationId)]);
   if (c.type === 'courier') rows.push(['终点', stationLabel(starMap, c.endStationId)]);
   if (c.status === 'open') rows.push(['有效期至', `${fmtTime(c.expiresAt)}（剩余 ${fmtLeft(c.expiresAt - now)}）`]);
@@ -122,6 +125,11 @@ export function ContractDetail(props: { contract: ContractView; onBack: () => vo
     rows.push(['押金', `${fmtCoins(c.collateral ?? 0)} 币`]);
     rows.push(['货物体积', `${c.volume ?? 0} m³（密封货箱）`]);
     if (c.dueAt != null) rows.push(['完成期限', `${fmtTime(c.dueAt)}（${c.dueAt > now ? `剩余 ${fmtLeft(c.dueAt - now)}` : '已超期'}）`]);
+  }
+  if (c.employment) {
+    rows.push(['雇佣对象', c.employment.worker === 'corp' ? '军团' : '角色'], ['任务说明', c.employment.task],
+      ['雇期', `${c.employment.durationDays} 天`], ['报酬', `${fmtCoins(c.reward ?? 0)} 币`]);
+    if (c.dueAt != null) rows.push(['雇期截止', fmtTime(c.dueAt)]);
   }
 
   const dlg = ask ? confirmText(c, ask) : null;

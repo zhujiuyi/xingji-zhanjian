@@ -1,4 +1,5 @@
 import type { ScienceActivity } from '../formulas/science';
+import type { RelicActivity } from '../formulas/relic';
 
 /**
  * M2 经济类消息的负载类型（市场、合同与悬赏、工业、钱包与服务）。服务器和客户端共用。
@@ -47,6 +48,16 @@ export interface MarketQueryPayload {
 export interface MarketBookView {
   sells: OrderView[];
   buys: OrderView[];
+  standingBrokerDiscount?: Partial<Record<import('../faction/types').StandingTarget, number>>;
+}
+/** 选定交易站和角色的有效费率。每笔费用分别取整。 */
+export interface MarketFeeRates {
+  tax: number;
+  implant: number;
+  lord: number;
+  tariff: number;
+  broker: number;
+  brokerOwner: number;
 }
 /** MarketMyOrders = 321 的回应 */
 export interface MyOrdersView {
@@ -131,7 +142,7 @@ export interface PriceHistoryView {
 
 // —— 合同与悬赏（330～338）——
 
-export type ContractType = 'exchange' | 'auction' | 'courier';
+export type ContractType = 'exchange' | 'auction' | 'courier' | 'employment';
 export type ContractStatus = 'open' | 'accepted' | 'completed' | 'failed' | 'expired' | 'cancelled';
 export type ContractVisibility = 'public' | 'private';
 
@@ -141,7 +152,7 @@ export interface ItemQuantity {
 }
 
 /** ContractCreate = 331 */
-export type ContractCreatePayload =
+export type ContractCreatePayload = (
   | {
       type: 'exchange';
       stationId: number;
@@ -175,9 +186,11 @@ export type ContractCreatePayload =
       durationDays: number;
       visibility: ContractVisibility;
       assigneeName?: string;
-    };
+    }) & { description?: string };
 
 export interface ContractView {
+  description?: string;
+  employment?: { task: string; durationDays: number; worker: 'character' | 'corp'; workerCorpId?: number; targetName?: string };
   id: number;
   type: ContractType;
   status: ContractStatus;
@@ -203,6 +216,14 @@ export interface ContractView {
   mine: boolean;
 }
 
+export interface EmploymentCreateRequest {
+  task: string;
+  durationDays: number;
+  reward: number;
+  worker: 'character' | 'corp';
+  targetName?: string;
+}
+
 /** ContractQuery = 330 */
 export interface ContractQueryPayload {
   scope: 'mine' | 'available';
@@ -222,15 +243,20 @@ export interface ContractBidPayload {
 }
 
 /** BountyPlace = 337（整币，≥ 100 万，另收 5% 手续费） */
+export type BountyTargetType = 'character' | 'corp' | 'faction';
+
 export interface BountyPlacePayload {
+  targetType?: BountyTargetType;
   targetName: string;
   amount: number;
 }
 /** BountyQuery = 338：不给 targetName 时返回全部有余额的悬赏池 */
 export interface BountyQueryPayload {
+  targetType?: BountyTargetType;
   targetName?: string;
 }
 export interface BountyView {
+  targetType?: BountyTargetType;
   targetId: number;
   targetName: string;
   /** 悬赏池余额（整币） */
@@ -257,7 +283,7 @@ export interface JobView {
   /** 设施费（整币） */
   fee: number;
   /** 作业类型（缺省为制造） */
-  activity?: 'manufacture' | ScienceActivity;
+  activity?: 'manufacture' | ScienceActivity | RelicActivity;
 }
 
 export interface BlueprintView {
@@ -272,6 +298,7 @@ export interface BlueprintView {
   locked: boolean;
   /** 拷贝剩余次数（原件为 null） */
   runsLeft?: number | null;
+  corporate?: { name: string; division: number; stock: Record<string, number> };
 }
 
 /** IndustryQuery = 340 的回应 */
@@ -284,6 +311,7 @@ export interface IndustryListView {
   blueprints: BlueprintView[];
   /** 蓝图所在玩家空间站的科研开工参数。 */
   scienceStations?: ScienceStationView[];
+  relics?: { itemId: number; typeKey: string; quantity: number; stationId: number }[];
 }
 
 export interface ScienceStationView {
@@ -306,6 +334,12 @@ export interface IndustryStartPayload {
   /** 作业类型（M4 任务 11）：不填为制造；研究材料效率 / 时间效率、复制、发明 */
   activity?: 'manufacture' | 'researchME' | 'researchTE' | 'copy' | 'invention';
   /** 发明时的推演芯片物品 key */
+  decryptor?: string;
+}
+
+export interface RelicJobStartPayload {
+  activity: RelicActivity;
+  itemId: number;
   decryptor?: string;
 }
 /** IndustryCancel = 342 */
@@ -371,4 +405,6 @@ export interface RepairQuotePayload {
 export interface RepairQuoteView {
   /** 维修费（整币）；满血为 0 */
   cost: number;
+  /** 空间站一并修复的热损模块数量。 */
+  damagedModules?: number;
 }

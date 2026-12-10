@@ -5,6 +5,7 @@ import { encodeFleetOwner } from '@xj/shared/military/types';
 import { isNpcFactionKey } from '@xj/shared/nation/types';
 import type { Queryable } from '../db/db';
 import { factionOf } from '../faction/index';
+import { noteFactionCombat } from '../faction/standingCombat';
 import type { GameServer } from '../game';
 import { deleteFleet, fleetById, fleetsByIds, squadronsOf, type FleetRow, type SquadronRow } from '../military/fleetRepo';
 import { siegeOf } from '../siege/index';
@@ -138,6 +139,7 @@ export class BorderOutposts {
       hostile: (ship) => this.hostile(sys, live, ship),
       hit: (sourceId, charId, damage) => {
         if (damage <= 0) return;
+        noteFactionCombat(sys, charId, faction);
         live.sources.set(sourceId, sys.time);
         if (charId != null) {
           const before = live.attackers.get(charId);
@@ -195,7 +197,7 @@ export class BorderOutposts {
         const current = live.guards.get(squad.id);
         if (current?.row.updated_at === squad.updated_at) continue;
         if (current) dismissOutpostGuard(sys, current);
-        const guard = spawnOutpostGuard(sys, live.body, squad, slot);
+        const guard = spawnOutpostGuard(sys, live.body, squad, slot, row.faction_key);
         if (guard) live.guards.set(squad.id, guard);
       }
     }
@@ -209,7 +211,8 @@ export class BorderOutposts {
     if (!canSeeEntity(ship, null)) return false;
     const sourceAt = live.sources.get(ship.id) ?? -Infinity;
     const pilotAt = ship.owner == null ? -Infinity : live.attackers.get(ship.owner)?.at ?? -Infinity;
-    return ship.threat != null || this.recent(sys, Math.max(sourceAt, pilotAt));
+    return ship.threat != null || this.recent(sys, Math.max(sourceAt, pilotAt))
+      || (ship.owner != null && isNpcFactionKey(live.row.faction_key) && factionOf(this.game).service.isHostileStanding(ship.owner, live.row.faction_key));
   }
 
   private defend(sys: StarSystem): void {
@@ -311,6 +314,8 @@ export class BorderOutposts {
   }
 
   private async destroy(id: number, now: number, claimant?: FactionKey, hits: [number, number][] = []): Promise<OutpostRow | null> {
+    const { warOf } = await import('../war/index');
+    const taskBoard = warOf(this.game).taskBoard;
     const result = await this.game.db.tx(async (q) => {
       const row = await outpostById(q, id, true);
       if (!row || row.destroyed_at != null || !isNpcFactionKey(row.faction_key)) return null;
@@ -327,16 +332,22 @@ export class BorderOutposts {
         await factionOf(this.game).grantContribution(q, Number(charId), amount, 'war', { type: 'npcOutpost', id });
       }
       const saved = await startOutpostRebuild(q, id, faction, now, dueAt);
-      return { saved, original: row, chars: Object.keys(rewards).map(Number) };
+      const campaign = faction === row.rival_key ? await taskBoard.completeBorderCampaign(q, row.rival_key, row.faction_key, row.system_id,
+        new Map(Object.entries(weights).map(([charId, damage]) => [Number(charId), damage])), now) : null;
+      return { saved, original: row, chars: Object.keys(rewards).map(Number), campaign };
     });
     if (!result) return null;
-    const { saved, original } = result;
+    const { saved, original, campaign } = result;
     this.rows.set(id, saved);
     if (original.garrison_fleet_id != null && isNpcFactionKey(original.faction_key)) {
       const { ownerId } = encodeFleetOwner({ type: 'npcFaction', faction: original.faction_key });
       void this.game.events.emit('fleetChanged', { ownerId, fleetId: original.garrison_fleet_id });
     }
-    for (const charId of result.chars) this.game.push(charId, ['faction']);
+    for (const charId of result.chars) this.game.push(charId, campaign ? ['faction', 'wallet'] : ['faction']);
+    if (campaign) {
+      await taskBoard.publish([original.rival_key]);
+      for (const charId of campaign) this.game.push(charId, ['skills']);
+    }
     return saved;
   }
 

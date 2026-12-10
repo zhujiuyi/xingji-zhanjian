@@ -47,6 +47,7 @@ export interface ApiDeps {
   characters: CharacterService;
   status: () => unknown;
   gm?: GmRoute;
+  publicData?: (req:IncomingMessage,res:ServerResponse,url:URL)=>Promise<void>;
   /** HTTPS 部署时给 Cookie 加 Secure */
   secureCookie?: boolean;
 }
@@ -63,6 +64,7 @@ export function makeApiHandler(d: ApiDeps) {
     try {
       const url = new URL(req.url ?? '/', 'http://x');
       const path = url.pathname;
+      if(path.startsWith('/api/public/v1/')&&d.publicData)return await d.publicData(req,res,url);
       if (path.startsWith('/api/gm/') && d.gm) return d.gm(req, res, url);
       const token = parseCookie(req.headers.cookie)[COOKIE];
       if (req.method === 'GET' && path === '/status') return json(res, 200, d.status());
@@ -90,8 +92,10 @@ export function makeApiHandler(d: ApiDeps) {
       if (req.method === 'GET' && path === '/api/me') {
         const acc = await findAccountById(d.db, s.accountId);
         const c = await d.characters.byAccount(s.accountId);
+        const fallen = c ? [] : await d.db.query<{ faction_key: FactionKey }>(`select faction_key from npc_faction_state where fallen_at is not null`);
         return json(res, 200, {
           account: { id: acc!.id, email: acc!.email, role: acc!.role },
+          fallenFactions: fallen.map((row) => row.faction_key),
           character: c
             ? {
                 id: c.id,

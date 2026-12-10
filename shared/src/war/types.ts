@@ -185,7 +185,19 @@ export interface AmnestyRespondRequest {
 }
 
 /** CorpWarAction（514）：军团宣战（50 万 S15，24 小时准备，持续 7 天可续；`diplo.war` 权限） */
-export type CorpWarActionRequest = { action: 'declare'; targetCorpId: number } | { action: 'renew'; warId: number } | { action: 'cancel'; warId: number };
+export interface OrganizationPeaceOffer {
+  id: number;
+  warId: number;
+  proposer: OrganizationWarParty;
+  receiver: OrganizationWarParty;
+  amount: number;
+  surrender: boolean;
+}
+export type OrganizationPeaceAction =
+  | { action: 'listPeace' }
+  | { action: 'offerPeace'; warId: number; amount: number; surrender: boolean }
+  | { action: 'respondPeace'; treatyId: number; accept: boolean };
+export type CorpWarActionRequest = { action: 'declare'; targetCorpId: number } | { action: 'renew'; warId: number } | { action: 'cancel'; warId: number } | OrganizationPeaceAction;
 
 // ———————————————— 征召（4.9，工程决定 21） ————————————————
 

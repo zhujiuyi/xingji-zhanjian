@@ -22,6 +22,9 @@ import { warOf } from '../war/index';
 import { tagPunitiveFleet } from '../wreck/repo';
 import { frontierTargets } from './frontier';
 import { refillNobles } from './nobility';
+import { threatPatrolTargets } from './threatPatrol';
+import { reportById } from '../battle/battleRepo';
+import { worldEventOf } from '../worldEvent/index';
 import * as R from './aiRepo';
 
 const DAY_MS = 86_400_000;
@@ -264,6 +267,7 @@ export class StrategyAiService {
     if (development?.direction === 'frontier' || leader.personalities.includes('expansive') || (this.cfg.factions[leader.faction]?.expand ?? 1) > 1) {
       for (const target of await frontierTargets(this.game, q, f, now)) add({ action: 'expand', urgency: 2, ...target });
     }
+    for (const target of await threatPatrolTargets(this.game, q, f, now)) add({ action: 'clearThreat', ...target });
     return out.sort((a, b) => b.score - a.score);
   }
 
@@ -330,9 +334,11 @@ export class StrategyAiService {
     const mainPunitive = priorityPunitive && cands.find((c) => c.action === 'punitive' && c.warTarget === priorityPunitive.target);
     const defensive = policies.some((p) => p.kind === 'development' && p.direction === 'garrison');
     const done: AiCandidate[] = [];
+    const allocations: { action: AiActionKey; systemId: number; fleets: number[] }[] = [];
     const used = new Set<number>();
     let expansionSent = false;
     let replenished = false;
+    let patrolSent = false;
     for (const c of cands) {
       if (c.action === 'punitive' && c.warId != null) {
         if (mainPunitive && mainPunitive !== c) continue;
@@ -344,12 +350,24 @@ export class StrategyAiService {
       } else if (c.action === 'replenish' && defensive && !replenished) {
         replenished = true;
         if (await npcArmyOf(this.game).replenish(f)) done.push(c);
+      } else if (c.action === 'clearThreat' && c.systemId != null && !patrolSent) {
+        const ids = await this.allocate(this.game.db, f, c.systemId, 1, used);
+        if (!ids.length) continue;
+        const result = await strategicOf(this.game).setOrders(this.ownerIdOf(f), { fleetIds: ids, order: { kind: 'attack', systemId: c.systemId } });
+        if (result && 'code' in result) continue;
+        patrolSent = true;
+        allocations.push({ action: c.action, systemId: c.systemId, fleets: ids });
+        ids.forEach((id) => used.add(id));
+        done.push(c);
+        await this.game.db.tx((q) => this.log(q, f, 'clearThreat', `派舰队清剿${this.map.systems[c.systemId!].name}`,
+          { systemId: c.systemId, fleets: ids, urgency: c.urgency, value: c.value, score: c.score }));
       } else if ((c.action === 'defend' || c.action === 'recover' || (c.action === 'expand' && !expansionSent)) && c.systemId != null) {
         const ids = await this.allocate(this.game.db, f, c.systemId, c.action === 'expand' ? 1 : 2, used);
         if (!ids.length) continue;
         const order = c.action === 'defend' ? { kind: 'garrison' as const, systemId: c.systemId } : { kind: 'siege' as const, planetId: c.planetId! };
         const r = await strategicOf(this.game).setOrders(this.ownerIdOf(f), { fleetIds: ids, order });
         if (r && typeof r === 'object' && 'code' in r) continue;
+        allocations.push({ action: c.action, systemId: c.systemId, fleets: ids });
         ids.forEach((id) => used.add(id));
         done.push(c);
         if (c.action === 'expand') {
@@ -360,10 +378,38 @@ export class StrategyAiService {
       }
     }
     await this.game.db.tx(async (q) => {
-      await this.log(q, f, 'round', `候选 ${cands.length} 个，执行 ${done.length} 个`, { top: cands.slice(0, 5), done: done.map((d) => d.action) });
+      await this.log(q, f, 'round', `候选 ${cands.length} 个，执行 ${done.length} 个`,
+        { top: cands.slice(0, 5), candidates: cands, done: done.map((candidate) => candidate.action), allocations });
       await R.updateState(q, f, { last_round: this.round, last_round_at: now }, now);
     });
     return done;
+  }
+
+  async settleThreatPatrol(reportId: number): Promise<void> {
+    const result = await this.game.db.tx(async (q) => {
+      const battle = await reportById(q, reportId);
+      if (!battle || battle.payload.winner === 'draw') return false;
+      const { systemId, winner, sides, startedAt, endedAt } = battle.payload;
+      if (controlOf(this.game).systemController(systemId) != null) return false;
+      const side = winner === 'a' ? 0 : 1;
+      if (sides[1 - side].ownerIds.length) return false;
+      const faction = FACTIONS.find((f) => sides[side].ownerIds.includes(this.ownerIdOf(f)));
+      if (!faction) return false;
+      const patrol = (await R.logsOf(q, faction, { kind: 'clearThreat', since: startedAt - DAY_MS, limit: 20 })).find((e) => e.data.systemId === systemId && e.at <= startedAt);
+      if (!patrol) return false;
+      await R.stateOf(q, faction, true);
+      const settled = (await R.logsOf(q, faction, { kind: 'threatCleared', since: startedAt - DAY_MS, limit: 20 })).some((e) => e.data.patrolId === patrol.id);
+      if (settled) return false;
+      const stage = this.game.pack.worldEvent;
+      await worldEventOf(this.game).invasions.natives.reduce(q, systemId, stage.pirates.outpostReduction);
+      const [nest] = await q.query<{ swarm_level: number }>(`update world_native_system
+         set swarm_level=greatest(0,swarm_level-1),swarm_at=$2 where system_id=$1 and swarm_level>0 returning swarm_level`,
+      [systemId, endedAt + stage.natives.nestHours * HOUR_MS]);
+      if (nest) await q.query(`delete from world_native_presence where system_id=$1 and kind='nest'`, [systemId]);
+      await this.log(q, faction, 'threatCleared', `清剿${this.map.systems[systemId].name}获胜`, { systemId, reportId, patrolId: patrol.id });
+      return true;
+    });
+    if (result) await worldEventOf(this.game).invasions.natives.refresh();
   }
 
   // ———————————————— 讨伐 ————————————————
@@ -447,12 +493,18 @@ export class StrategyAiService {
 
   private async campaignDue(q: Queryable, f: FactionKey, rival: FactionKey, now: number): Promise<boolean> {
     const last = (await R.logsOf(q, f, { kind: 'campaign', limit: 20 })).find((l) => l.data.rival === rival);
-    if (!last) return true;
     const bc = this.cfg.borderCampaign;
+    if (!last) {
+      const [opened] = await q.query<{ value: number }>(`select value from server_state where key='server_opened_at'`);
+      return opened != null && now - Number(opened.value) >= (bc.firstCampaignDay - 1) * DAY_MS;
+    }
     const isRival = this.cfg.rivalry.rivals.some(([a, b]) => (a === f && b === rival) || (a === rival && b === f));
+    const opposite = (await R.logsOf(q, rival, { kind: 'campaign', limit: 20 })).find((line) => line.data.rival === f);
+    const quietSince = Math.max(last.at, opposite?.at ?? 0) + this.cfg.rivalry.calmDays * DAY_MS;
+    const baseDays = bc.intervalDays.min + (bc.intervalDays.max - bc.intervalDays.min) * seededRand(f, rival, last.round);
+    if (isRival && now >= quietSince) return now >= quietSince + baseDays / this.cfg.rivalry.otherMult * DAY_MS;
     const mult = isRival ? this.cfg.rivalry.rivalMult : this.cfg.rivalry.otherMult;
-    const days = (bc.intervalDays.min + (bc.intervalDays.max - bc.intervalDays.min) * seededRand(f, rival, last.round)) / mult;
-    return now - last.at >= days * DAY_MS;
+    return now - last.at >= baseDays / mult * DAY_MS;
   }
 
   /** 一场边境战役：按双方军队战力定胜负；连续赢够场次、本条国境 30 天内易手不到上限时夺一颗对方邻境封地星球 */
@@ -495,11 +547,18 @@ export class StrategyAiService {
       .filter((sid) => (this.graph ?? systemGraph(this.map)).get(sid)?.some((n) => ctl.systemController(n) === rival))
       .sort((a, b) => a - b)[0];
     const duration = Math.round((bc.durationH.min + (bc.durationH.max - bc.durationH.min) * seededRand(f, rival, this.round, 'dur')) * HOUR_MS);
-    const objective = await borderOutpostsOf(this.game).campaign(f, rival, win, now + duration);
+    const war = warOf(this.game);
+    let summons: number[] = [];
     if (front != null) {
       const st = await R.stateOf(this.game.db, f);
-      await warOf(this.game).conscription.issue({ issuer: f, reason: 'borderCampaign', musterSystemId: front, fullWar: st?.full_war_since != null, regionIds: [this.map.systems[front].regionId] });
-      await warOf(this.game).taskBoard.openCampaign(f, rival, objective ?? front, now, duration);
+      summons = await war.conscription.issue({ issuer: f, reason: 'borderCampaign', musterSystemId: front, fullWar: st?.full_war_since != null, regionIds: [this.map.systems[front].regionId] });
+    }
+    const startsAt = summons.length ? now + this.game.pack.war.conscription.noticeS * 1_000 : now;
+    const objective = await borderOutpostsOf(this.game).campaign(f, rival, win, startsAt + duration);
+    if (front != null) {
+      const campaign = await war.taskBoard.openCampaign(f, rival, objective ?? front, now, duration, startsAt);
+      if (campaign && summons.length) await this.game.db.query(`update conscription_order set campaign_id=$1 where id=any($2::bigint[])`, [campaign, summons]);
+      void this.game.events.emit('npcFactionLine', { faction: f, template: 'borderCampaign', values: { 据点名: this.map.systems[objective ?? front]?.name ?? front } });
     }
     await this.game.db.tx(async (q) => {
       await this.log(q, f, 'campaign', `对${FACTION_NAME[rival]}的边境战役${win ? '获胜' : '失利'}${flipped != null ? `，夺得星球 #${flipped}` : ''}`, { rival, win, streak, flipped });

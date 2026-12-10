@@ -360,6 +360,7 @@ export class NationService {
       leaderId: f.leader_id,
       leaderName: names.get(f.leader_id) ?? '',
       mainCorpId: f.main_corp_id,
+      accent: f.settings.accent,
       rankNames: f.rank_names,
       foundedAt: f.founded_at,
       status: f.status,

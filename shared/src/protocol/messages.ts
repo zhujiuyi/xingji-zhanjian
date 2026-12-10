@@ -340,6 +340,55 @@ export enum MsgType {
   KeybindsQuery = 760,
   /** 请求 { overrides: KeybindOverrides }（整组替换，只含与默认不同的项）；回应 KeybindsView */
   SaveKeybinds = 761,
+  /** 模块超载，请求 { slot, enabled }，从下一个周期起生效。 */
+  ModuleOverload = 770,
+  /** 用货舱内的维修膏修复装配模块，请求 { slot }。 */
+  ModuleHeatRepair = 771,
+  /** 无畏舰展开或收起炮击姿态，请求 { enabled }。 */
+  SiegeStance = 772,
+  /** 切换太空中的已装模块在线状态，请求 { slot, online }。 */
+  ModuleOnline = 773,
+  /** 设置舰队船坞自动补员模板，请求 { fleetId, templateId: number | null }。 */
+  ShipyardAutoReplenish = 774,
+  FleetGroupQuery = 800,
+  FleetGroupInvite = 801,
+  FleetGroupAction = 802,
+  FleetGroupUpdate = 803,
+  BoosterQuery = 804,
+  BoosterUse = 805,
+  InterfaceQuery = 830,
+  SaveInterface = 831,
+  OverviewDetails = 832,
+  MarketFeeQuery = 833,
+  PublicDataSettings = 834,
+  PublicDataAction = 835,
+  ServerNotice = 836,
+  InterfaceContext = 837,
+  RackCommand = 838,
+  SelfDestruct = 839,
+
+  BookmarkQuery = 780,
+  BookmarkSave = 781,
+  BookmarkDelete = 782,
+  BookmarkNavigate = 783,
+
+  NpcFreightQuery = 790,
+  NpcFreightQuote = 791,
+  NpcFreightStart = 792,
+  LearningQuery = 793,
+  LearningAction = 794,
+  RookieTravelPrompt = 795,
+  SignalShare = 796,
+  SystemDiscoveriesQuery = 797,
+  EmploymentCreate = 798,
+
+  CorpBoardQuery = 810,
+  CorpBoardAction = 811,
+  CommunicationGroupsQuery = 812,
+  CommunicationGroupAction = 813,
+  FittingShare = 814,
+  FittingShareQuery = 815,
+  GatePassagesQuery = 816,
   // 开发
   DevCommand = 190,
   // 服务器 → 客户端
@@ -399,14 +448,16 @@ export type FlightState =
   | 'docking';
 
 /** 当前移动指令（服务器下发给客户端用于推算）。 */
+type NavigationTarget = { target: number } | { bookmark: { id: number; pos: Vec3; radius: number } };
+
 export type MoveCmd =
   | { kind: 'stop' }
   | { kind: 'direction'; dir: Vec3 }
   | { kind: 'approach'; target: number }
   | { kind: 'orbit'; target: number; radius: number }
   | { kind: 'keepRange'; target: number; range: number }
-  | { kind: 'align'; target: number }
-  | { kind: 'warp'; target: number; landing: number }
+  | ({ kind: 'align' } & NavigationTarget)
+  | ({ kind: 'warp'; landing: number } & NavigationTarget)
   | { kind: 'moveTo'; pos: Vec3 }
   | { kind: 'jump'; gate: number }
   | { kind: 'dock'; station: number };
@@ -446,6 +497,7 @@ export interface EntitySnapshot {
   visual: string;
   owner: number | null;
   standing: Standing;
+  piloted?: boolean;
   squadronId?: number;
   /** 天体的星图静态编号（星门、空间站、行星、小行星带） */
   staticId?: number;
@@ -463,14 +515,21 @@ export interface EntitySnapshot {
 }
 
 export interface ModuleState {
+  range?:{optimal:number;maximum:number};
   key: string;
   slot: number;
   active: boolean;
+  online?: boolean;
   stopping: boolean;
   /** 本周期开始时刻和周期长度（星系时间 s） */
   cycleStart: number;
   cycleTime: number;
   targetId: number | null;
+  overloadRequested?: boolean;
+  overloaded?: boolean;
+  heatDamage?: number;
+  heatRepairAt?: number | null;
+  superReadyAt?: number;
 }
 
 export interface LockState {
@@ -482,6 +541,8 @@ export interface LockState {
 
 /** 自己舰船的详细状态（每步推送）。 */
 export interface ShipStatePayload {
+  selfDestructAt?:number;
+  lockRange?:number;
   shipId: number;
   time: number;
   hp: LayerHp;
@@ -491,6 +552,8 @@ export interface ShipStatePayload {
   maxSpeed: number;
   speedFrac: number;
   modules: ModuleState[];
+  rackHeat?: { weapon: number; active: number };
+  offlineSlots?: import('../formulas/fitting').SlotRef[];
   locks: LockState[];
   activeTarget: number | null;
   wallet: number;
@@ -509,6 +572,7 @@ export interface ShipStatePayload {
     ice?: { used: number; cap: number } | null;
     gas?: { used: number; cap: number } | null;
     fuel?: { used: number; cap: number } | null;
+    deploy?: { used: number; cap: number } | null;
   };
 }
 
@@ -534,6 +598,7 @@ export interface SquadronInfo {
   id: number;
   name: string;
   owner: number | null;
+  canCommand?: boolean;
   side: 'player' | 'rival' | NpcGroup;
   shipType: string;
   shipIds: number[];
@@ -591,6 +656,7 @@ export interface SystemEnterPayload {
   band: 'high' | 'low' | 'null';
   /** 停靠中的空间站（停靠时 entities 为空） */
   dockedStationId: number | null;
+  forwardDockName?: string;
   /** 当前座舰（没有为 null） */
   shipId: number | null;
   wallet: number;

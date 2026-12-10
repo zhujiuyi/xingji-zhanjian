@@ -10,9 +10,13 @@ import { battlesOf } from '../src/battle/index';
 import { militaryOf } from '../src/military/index';
 import { socialOf } from '../src/social/index';
 import { strategicOf } from '../src/strategic/index';
+import { structuresOf } from '../src/structure/index';
+import { insertRow, updateRow } from '../src/structure/repo';
+import { defaultSettings } from '../src/structure/structureService';
 import { makePlayer, map } from './gameHelpers';
 import { giveRank, M3_HIRE_RANK } from './factionHelpers';
 import { pack, seededRng } from './helpers';
+import { baronCorp } from './territoryHelpers';
 
 let clock = Date.UTC(2026, 11, 14, 12, 0, 0);
 let game: GameServer;
@@ -125,5 +129,31 @@ describe('M3 防御预案与授权', () => {
     // 增援到达后加入防守方
     expect(rep.events.some((e) => e.text.includes(`舰队 #${reserve.id} 加入防守方`))).toBe(true);
     expect(rep.sides[1].fleetIds).toContain(reserve.id);
+  });
+
+  it('sends reserves when a listening post sees an incoming attack before battle', async () => {
+    const defender = await baronCorp(game);
+    const attacker = await player();
+    const ownerId = defender.leader;
+    const garrison = ok(await M().fleets.recruit(ownerId, { typeKey: 'shuttle_spear', count: 3 }));
+    const reserve = ok(await M().fleets.recruit(ownerId, { typeKey: 'shuttle_spear', count: 3 }));
+    const low = nearestLow(garrison.systemId);
+    ok(await M().defense.save(ownerId, { systemId: low, garrisonFleetIds: [garrison.id], reinforceFleetIds: [reserve.id], retreat: 'holdOut', protectFleetIds: [] }));
+    await advance(async () => (await fleetOf(ownerId, garrison.id)).status === 'garrison');
+    const enemy = ok(await M().fleets.recruit(attacker.id, { typeKey: 'shuttle_spear', count: 2 }));
+    const planet = Object.values(map.planets).find((entry) => entry.systemId === enemy.systemId)!;
+    const post = await db.tx(async (q) => {
+      const row = await insertRow(q, { typeKey: 'listeningPost', corpId: defender.corpId, systemId: enemy.systemId,
+        planetId: planet.id, moonIndex: null, slot: 7, deployEndsAt: clock,
+        hp: pack.structureTypes.listeningPost.hp, settings: defaultSettings('预警观察站'),
+        miningOre: null, deployedBy: ownerId, at: clock });
+      await updateRow(q, row.id, { state: 'online', deploy_ends_at: null, fuel: 100 }, clock);
+      return row.id;
+    });
+    await structuresOf(game).refresh(post);
+    ok(await S().setOrders(attacker.id, { fleetIds: [enemy.id], order: { kind: 'attack', targetFleetId: garrison.id } }));
+    await advance(async () => (await fleetOf(ownerId, reserve.id)).orders[0]?.kind === 'garrison', 3);
+    expect((await fleetOf(ownerId, reserve.id)).orders[0]).toMatchObject({ kind: 'garrison', systemId: low });
+    expect(B().battleIn(low)).toBeUndefined();
   });
 });

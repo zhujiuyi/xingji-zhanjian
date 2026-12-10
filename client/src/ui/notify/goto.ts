@@ -26,6 +26,7 @@ export function runGoto(goto: string | null | undefined): void {
   }
   if (kind === 'window' && a) {
     if (a === 'faction') openWindowIntent('faction', b ? { tab: b as FactionTab } : undefined);
+    else if (a === 'military' && b === 'delegation') openWindowIntent('military', { tab: 'delegation' });
     else if (a === 'mail') {
       const id = Number(b);
       openWindowIntent('mail', { id: Number.isSafeInteger(id) && id > 0 ? id : undefined });

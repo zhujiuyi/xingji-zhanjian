@@ -3,6 +3,7 @@ import { CONTACT_MAX, type ContactEditPayload, type ContactOwnerType, type Conta
 import type { Fail } from '@xj/shared/protocol/errors';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
+import { warOf } from '../war/index';
 
 interface ContactRow {
   owner_type: string;
@@ -50,15 +51,17 @@ export class SocialService {
     return r?.name ?? null;
   }
 
-  private async view(q: Queryable, r: ContactRow): Promise<ContactView> {
+  private async view(q: Queryable, r: ContactRow, visibleOnline: ReadonlySet<number>): Promise<ContactView> {
+    const targetId = Number(r.target_id);
+    const session = this.game.sessions.get(targetId);
     return {
       targetType: r.target_type,
-      targetId: Number(r.target_id),
+      targetId,
       name: (await this.nameOf(q, r.target_type, Number(r.target_id))) ?? `#${r.target_id}`,
       tag: r.tag,
       note: r.note,
       group: r.group_name,
-      online: r.target_type === 'character' ? this.game.sessions.has(Number(r.target_id)) : null,
+      online: r.target_type === 'character' && visibleOnline.has(targetId) ? !!session?.helloDone && !session.closed : null,
     };
   }
 
@@ -66,15 +69,21 @@ export class SocialService {
     const q = this.game.db;
     const corp = await this.hooks.corpOf(q, charId);
     const alliance = await this.alliance?.scope(q, charId);
+    const visibleOnline = new Set((await q.query<{ owner_id: number }>(
+      `select c.owner_id from contact c
+        where c.owner_type = 'character' and c.target_type = 'character' and c.target_id = $1 and c.tag = 'friendly'
+          and not exists (select 1 from contact_block b
+            where (b.character_id = c.owner_id and b.target_id = $1) or (b.character_id = $1 and b.target_id = c.owner_id))`, [charId],
+    )).map((r) => Number(r.owner_id)));
     const blocked = await q.query<{ target_id: number; name: string }>(
       `select b.target_id, c.name from contact_block b join character c on c.id = b.target_id where b.character_id = $1 order by b.target_id`,
       [charId],
     );
     return {
-      contacts: await Promise.all((await this.rows(q, 'character', charId)).map((r) => this.view(q, r))),
-      corpTags: corp != null ? await Promise.all((await this.rows(q, 'corp', corp)).map((r) => this.view(q, r))) : [],
+      contacts: await Promise.all((await this.rows(q, 'character', charId)).map((r) => this.view(q, r, visibleOnline))),
+      corpTags: corp != null ? await Promise.all((await this.rows(q, 'corp', corp)).map((r) => this.view(q, r, visibleOnline))) : [],
       ...(alliance ? { alliance: { name: alliance.name, canEdit: alliance.leaderId === charId,
-        tags: await Promise.all((await this.rows(q, 'alliance', alliance.id)).map((r) => this.view(q, r))) } } : {}),
+        tags: await Promise.all((await this.rows(q, 'alliance', alliance.id)).map((r) => this.view(q, r, visibleOnline))) } } : {}),
       blocked: blocked.map((b) => ({ charId: Number(b.target_id), name: b.name })),
       max: CONTACT_MAX,
     };
@@ -162,11 +171,6 @@ export class SocialService {
     };
   }
 
-  private async sameCorp(q: Queryable, a: number, b: number): Promise<boolean> {
-    const ca = await this.hooks.corpOf(q, a);
-    return ca != null && ca === (await this.hooks.corpOf(q, b));
-  }
-
   /** 标记优先级：个人、军团、联盟；同一层取最具体的目标。 */
   async tagOf(q: Queryable, a: number, b: number): Promise<StandingTag> {
     const ca = await this.hooks.corpOf(q, a);
@@ -190,9 +194,14 @@ export class SocialService {
   }
 
   /** 授权前提：同军团，或双方互标友好 */
-  async relationOk(a: number, b: number): Promise<boolean> {
-    const q = this.game.db;
-    if (await this.sameCorp(q, a, b)) return true;
+  async relationOk(a: number, b: number, q: Queryable = this.game.db): Promise<boolean> {
+    const war = warOf(this.game).state;
+    if (q === this.game.db) await war.ensureLoaded();
+    const parties = await war.partiesOfCharacters(q, [a, b]);
+    const own = parties.get(a) ?? [];
+    const theirs = parties.get(b) ?? [];
+    if (war.isHostileParties(own, theirs)) return false;
+    if (own.some((party) => (party.startsWith('corp:') || party.startsWith('alliance:') || party.startsWith('pf:')) && theirs.includes(party))) return true;
     return (await this.tagOf(q, a, b)) === 'friendly' && (await this.tagOf(q, b, a)) === 'friendly';
   }
 }

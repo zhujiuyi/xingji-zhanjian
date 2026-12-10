@@ -305,9 +305,11 @@ export class SkillService {
 
   /** 最近一次操作后的技能等级（角色 → 技能 → 等级）；实时模拟这类同步代码读它（例如战术指挥等级） */
   readonly levelCache = new Map<number, Record<string, number>>();
+  readonly installedCache = new Map<number, string[]>();
 
   private afterCommit(w: Work, push: ('skills' | 'wallet' | 'inventory')[]): void {
     this.levelCache.set(w.charId, levelsOf(w.st));
+    this.installedCache.set(w.charId, w.implants.map((implant) => implant.type_key));
     for (const c of w.st.completed) void this.game.events.emit('skillTrained', { charId: w.charId, skillKey: c.skillKey, level: c.level });
     if (w.st.completed.length || push.length) this.game.sendTo(w.charId, MsgType.SkillUpdate, this.updatePayload(w));
     if (push.length) this.game.push(w.charId, push);

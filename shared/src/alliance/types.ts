@@ -1,4 +1,5 @@
 import type { FactionKey } from '../config/types';
+import type { OrganizationPeaceAction } from '../war/types';
 
 export const ALLIANCE_CREATE_FEE = 2_000_000;
 export const ALLIANCE_MIN_RANK = 3;
@@ -107,4 +108,5 @@ export type TradeAgreementActionRequest =
 
 export type AllianceWarActionRequest =
   | { action: 'declare'; targetType: 'corp' | 'alliance'; targetId: number }
-  | { action: 'renew' | 'cancel'; warId: number };
+  | { action: 'renew' | 'cancel'; warId: number }
+  | OrganizationPeaceAction;

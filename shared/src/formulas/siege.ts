@@ -2,6 +2,7 @@ import type { ConfigPack, SiegeConfig, SiteWaveEntry, TurretSpec } from '../conf
 import type { PlanetDef } from '../world/starMap';
 import { alive, applyToSquad, combatPower, ROUND_S, type BSide, type BSquad, type BState, type HullClassCol } from './battle';
 import { hullCombatOf } from './military';
+import { turretTargetScore } from './structure';
 
 /**
  * 星球攻占的共享公式（M6 任务 7；《舰船装配与战斗设计》9.1～9.5、7.3 第 7 步、10.3；M6 计划工程决定 8、9）。
@@ -13,7 +14,7 @@ import { hullCombatOf } from './military';
  *   命中系数按 7.4 的“标准交战”口径给出（防空炮台按 7.4 末尾的点防御规则：护卫舰 0.8、无人机 1.0、更大的 0）；
  *   重型轨道炮台“专打大船”，对旗舰级以上高、对战列舰以下很低——这一行是按 10.3 平衡基准
  *   “30 艘战列舰 20～30 min 打掉 6 级护盾（含炮台还击）”标定的暂定值。M7 战列舰按主动防御装配结算后，
- *   对战列舰的系数从 0.10 调到 0.15，使两种模式的轨道炮台都能继续对重型攻坚舰形成有效还击。
+ *   对战列舰的系数从 0.10 调到 0.15。加入有承受上限的远程维修后校准为 0.17，两种模式仍共享该值。
  * - 数值结算里星球防御是守方的一个“静态中队”（1 个单位）：血量层 s = 护盾，a = 发生器（装甲 + 结构），h = 炮台合计
  *   （没有活着的炮台时 a = 发生器装甲、h = 发生器结构）。所以护盾在线时炮台和发生器不受伤（9.2、9.3），护盾归零后先打发生器、再打炮台。
  *   静态中队自身 DPS 记 0（不走 resolveRound 的输出），炮台还击由 planetDefenseFire 按上面的命中系数单独结算。
@@ -199,7 +200,7 @@ export function shipPower(pack: ConfigPack, cfg: SiegeConfig, typeKey: string, c
 
 /** 星球炮台对各舰级的命中系数（见文件头；两种结算共用） */
 export const PLANET_TURRET_HIT: Record<PlanetTurretKind, Record<HullClassCol, number>> = {
-  heavy: { frigate: 0.01, destroyer: 0.02, cruiser: 0.04, battlecruiser: 0.07, battleship: 0.15, capital: 0.5, super: 0.7, drone: 0, structure: 1 },
+  heavy: { frigate: 0.01, destroyer: 0.02, cruiser: 0.04, battlecruiser: 0.07, battleship: 0.17, capital: 0.5, super: 0.7, drone: 0, structure: 1 },
   aa: { frigate: 0.8, destroyer: 0, cruiser: 0, battlecruiser: 0, battleship: 0, capital: 0, super: 0, drone: 1, structure: 0 },
 };
 
@@ -331,14 +332,18 @@ export function planetDefenseFire(st: BState, sideIdx: 0 | 1, sq: PlanetSquad, c
   for (const kind of ['heavy', 'aa'] as const) {
     const n = live.filter((t) => t.kind === kind).length;
     if (!n) continue;
-    const dps = n * turretSpec(cfg, kind).dps;
-    const cands = targets.filter((t) => PLANET_TURRET_HIT[kind][t.col] > 0);
+    const spec = turretSpec(cfg, kind);
+    const dps = n * spec.dps;
+    const cands = targets.filter((t) => PLANET_TURRET_HIT[kind][t.col] > 0).map((squad) => {
+      const max = Math.max(1, squad.max.s + squad.max.a + squad.max.h);
+      const health = squad.ships.reduce((least, ship) => ship.evacuated ? least : Math.min(least, (ship.s + ship.a + ship.h) / max), 1);
+      return { squad, score: turretTargetScore(kind, squad.tactics?.signature ?? squad.power, health, PLANET_TURRET_HIT[kind][squad.col]) };
+    }).sort((a, b) => b.score - a.score || a.squad.id - b.squad.id).slice(0, n * spec.maxTargets);
     if (!cands.length) continue;
-    const weights = cands.map((t) => alive(t) * (kind === 'heavy' ? t.power || 1 : 1 / (t.power || 1)));
-    const wsum = weights.reduce((a, b) => a + b, 0) || 1;
-    cands.forEach((t, k) => {
+    const wsum = cands.reduce((sum, item) => sum + item.score, 0) || 1;
+    cands.forEach(({ squad: t, score }) => {
       const f = forceOfSq(foe, t);
-      const dmg = dps * PLANET_TURRET_HIT[kind][t.col] * t.resistK * first * ROUND_S * (weights[k] / wsum) * (f?.withdrawing != null ? 0.5 : 1);
+      const dmg = dps * PLANET_TURRET_HIT[kind][t.col] * t.resistK * first * ROUND_S * (score / wsum) * (f?.withdrawing != null ? 0.5 : 1);
       if (dmg <= 0) return;
       sq.dealt += dmg;
       total += dmg;

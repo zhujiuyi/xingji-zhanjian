@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import type { BountyListView, BountyView } from '@xj/shared/econ/types';
+import type { BountyListView, BountyTargetType, BountyView } from '@xj/shared/econ/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { useUi } from '../../state/store';
 import { ConfirmDialog } from '../inventory/widgets';
-import { econ, nameOf, request, run } from './contractApi';
+import { econ, nameOf, request, run, toast } from './contractApi';
+import { useLearning } from '../missions/LearningPanel';
 import { bountyPreview, contractErrorText, fmtCoins } from './contractLogic';
 
 /**
@@ -13,6 +14,7 @@ import { bountyPreview, contractErrorText, fmtCoins } from './contractLogic';
 export function BountyTab() {
   const ver = useUi((s) => s.dataVersion.wallet);
   const [q, setQ] = useState('');
+  const [scope, setScope] = useState<BountyTargetType>('character');
   const [list, setList] = useState<BountyView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [target, setTarget] = useState('');
@@ -20,10 +22,12 @@ export function BountyTab() {
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const seq = useRef(0);
+  const learning = useLearning(true);
+  const canFollow = learning?.progress.find((route) => route.route === 'combat')?.step === 1;
 
   const search = (name: string) => {
     const my = ++seq.current;
-    void request(MsgType.BountyQuery, name.trim() ? { targetName: name.trim() } : {}).then((r) => {
+    void request(MsgType.BountyQuery, { targetType: scope, ...(name.trim() ? { targetName: name.trim() } : {}) }).then((r) => {
       if (my !== seq.current) return;
       if (r.ok) {
         setList((r.payload as BountyListView).bounties ?? []);
@@ -34,14 +38,14 @@ export function BountyTab() {
       }
     });
   };
-  useEffect(() => search(q), [ver]);
+  useEffect(() => search(q), [ver, scope]);
 
   const pv = bountyPreview(target, amount, econ);
 
   const place = async () => {
     if (!pv.ok) return;
     setBusy(true);
-    const r = await run(MsgType.BountyPlace, pv.payload, `已对 ${pv.payload.targetName} 发布悬赏 ${fmtCoins(pv.payload.amount)} 币`);
+    const r = await run(MsgType.BountyPlace, { ...pv.payload, targetType: scope }, `已对 ${pv.payload.targetName} 发布悬赏 ${fmtCoins(pv.payload.amount)} 币`);
     setBusy(false);
     if (r.ok) {
       setAmount('');
@@ -54,7 +58,10 @@ export function BountyTab() {
     <div className="ctr-bounty">
       <div className="ctr-bounty-list">
         <div className="ctr-bar">
-          <input placeholder="对象角色名（留空列出全部）" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && search(q)} />
+          <select aria-label="悬赏对象" value={scope} onChange={(event) => { setScope(event.target.value as BountyTargetType); setQ(''); setTarget(''); }}>
+            <option value="character">角色</option><option value="corp">军团</option><option value="faction">玩家势力</option>
+          </select>
+          <input placeholder="对象名称（留空列出全部）" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && search(q)} />
           <button onClick={() => search(q)}>查询</button>
         </div>
         <div className="ctr-scroll">
@@ -74,6 +81,11 @@ export function BountyTab() {
                     {fmtCoins(b.pool)} 币
                   </td>
                   <td>
+                    {canFollow && scope === 'character' && <button onClick={async () => {
+                      const result = await request(MsgType.LearningAction, { kind: 'bounty', targetId: b.targetId });
+                      if (result.ok) toast(`已接受对 ${b.targetName} 的悬赏`);
+                      else toast('请选择其他有效悬赏', 'error');
+                    }}>接受悬赏</button>}
                     <button onClick={() => setTarget(b.targetName)}>追加</button>
                   </td>
                 </tr>
@@ -87,7 +99,7 @@ export function BountyTab() {
         <div className="t">发布悬赏</div>
         <div className="ctr-field">
           <span className="k">对象</span>
-          <input placeholder="角色名" value={target} onChange={(e) => setTarget(e.target.value)} />
+          <input placeholder="对象名称" value={target} onChange={(e) => setTarget(e.target.value)} />
         </div>
         <div className="ctr-field">
           <span className="k">金额</span>

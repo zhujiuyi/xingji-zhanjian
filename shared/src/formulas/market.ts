@@ -45,8 +45,8 @@ export function brokerFeeRate(lvl: number, k: MarketK): number {
 }
 
 /** 挂单费（整币）= 挂单总额 × 挂单费率，四舍五入，至少 100 币。立即成交的部分不收。 */
-export function brokerFee(totalCoins: number, lvl: number, k: MarketK): number {
-  return Math.max(k.market.brokerFeeMinCoins, rateOf(totalCoins, brokerFeeRate(lvl, k)));
+export function brokerFee(totalCoins: number, lvl: number, k: MarketK, standingDiscount = 0): number {
+  return Math.max(k.market.brokerFeeMinCoins, rateOf(totalCoins, Math.max(0, brokerFeeRate(lvl, k) - standingDiscount)));
 }
 
 /** 改价费（整币）= 改价后剩余总额 × 0.3%，四舍五入，至少 100 币。 */

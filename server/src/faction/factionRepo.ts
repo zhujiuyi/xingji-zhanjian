@@ -12,11 +12,12 @@ export interface LoyaltyRow {
   loyalty: FactionKey | null;
   loyalty_changed_at: number | null;
   clone_base_station_id: number;
+  created_at: number;
 }
 
 export async function loyaltyRow(q: Queryable, charId: number, lock = false): Promise<LoyaltyRow | null> {
   const [r] = await q.query<LoyaltyRow>(
-    `select id, origin_faction, loyalty, loyalty_changed_at, clone_base_station_id from character where id = $1${lock ? ' for update' : ''}`,
+    `select id, origin_faction, loyalty, loyalty_changed_at, clone_base_station_id, created_at from character where id = $1${lock ? ' for update' : ''}`,
     [charId],
   );
   return r ?? null;

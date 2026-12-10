@@ -13,6 +13,7 @@ import type { Queryable } from '../db/db';
 import { shipById, shipsOfOwner } from '../db/repos/shipRepo';
 import { addBalance } from '../db/repos/walletRepo';
 import type { ShipRow } from '../db/rows';
+import { standingServiceAllowed } from '../faction/standingPolicy';
 import type { GameServer } from '../game';
 import { activePolicies, closePolicy, createPolicy, lockOpenPolicy, policyView } from './repo';
 
@@ -25,11 +26,12 @@ export interface InsuranceSettlement {
 export class InsuranceService {
   constructor(private readonly game: GameServer, private readonly config: InsuranceConfig) {}
 
-  private requireInsuranceAt(stationId: number): void {
+  private async requireInsuranceAt(q: Queryable, charId: number, stationId: number): Promise<void> {
     const station = this.game.map.stations[stationId];
     if (!station || !this.game.pack.stations[station.stationType]?.services.includes('insurance')) {
       bail('INVALID_INPUT', { reason: 'noInsuranceService' });
     }
+    if (!await standingServiceAllowed(this.game, q, charId, stationId)) bail('NO_PERMISSION', { reason: 'standingStationService' });
   }
 
   private insurablePrice(ship: ShipRow): number | null {
@@ -45,7 +47,7 @@ export class InsuranceService {
 
   query(charId: number): Promise<InsuranceView | Fail> {
     return this.game.assets.runOp(charId, async (q, stationId) => {
-      this.requireInsuranceAt(stationId);
+      await this.requireInsuranceAt(q, charId, stationId);
       const policies = new Map((await activePolicies(q, charId, this.game.now())).map((policy) => [policy.ship_id, policy]));
       const ships = (await shipsOfOwner(q, charId)).flatMap((ship) => {
         const basePrice = this.insurablePrice(ship);
@@ -68,7 +70,7 @@ export class InsuranceService {
     const { shipId, tier } = request;
     if (!Number.isSafeInteger(shipId) || shipId < 1 || !INSURANCE_TIERS.includes(tier)) return { code: 'INVALID_INPUT' };
     const result = await this.game.assets.runOp(charId, async (q, stationId) => {
-      this.requireInsuranceAt(stationId);
+      await this.requireInsuranceAt(q, charId, stationId);
       const ship = await shipById(q, shipId, true);
       if (!ship || ship.owner_character_id !== charId) return bail('NO_PERMISSION');
       if (ship.station_id !== stationId) return bail('NOT_DOCKED', { reason: 'otherStation' });

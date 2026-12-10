@@ -1,7 +1,7 @@
 import type { ExplorationSiteTemplate } from '@xj/shared/config/types';
 import { systemGraph } from '@xj/shared/world/starMap';
 import type { ExplorationIntel, TrackingClueView } from '@xj/shared/exploration/types';
-import { readArchive, recordExplorationFind } from './archive';
+import { announceDiscovery, claimDiscovery, readArchive, recordExplorationFind } from './archive';
 import { anomalyOf } from '../anomaly/index';
 import { maintainSignalRegion } from './regionalSignals';
 import type {
@@ -29,6 +29,8 @@ import type { Queryable } from '../db/db';
 import { shipById } from '../db/repos/shipRepo';
 import { awardSiteLoot } from './loot';
 import type { GameServer } from '../game';
+import { recordRookieActivity } from '../missions/rookieRoutes';
+import { creditOpportunity } from '../worldEvent/opportunities';
 import { ResourceSites } from '../resource/sites';
 import { ResourceRights } from '../resource/rights';
 import { skillsOf } from '../skills/index';
@@ -288,7 +290,8 @@ export class ExplorationService {
       strength,
       resolved,
       band: null,
-      ...(resolved ? { kind: tpl?.kind ?? s.kind, name: tpl?.names?.[Number(s.id) % (tpl.names?.length || 1)] ?? tpl?.key, tier: s.tier, pos: this.posOf(s) } : {}),
+      ...(resolved ? { kind: tpl?.kind ?? s.kind, name: s.code.startsWith('WVR-') ? '织网回响' : s.code.startsWith('MTR-') ? '富矿流星群'
+        : tpl?.names?.[Number(s.id) % (tpl.names?.length || 1)] ?? tpl?.key, tier: s.tier, pos: this.posOf(s) } : {}),
       ...(shipPos && !resolved ? { direction: norm(sub(this.posOf(s), shipPos)) } : {}),
     };
   }
@@ -407,7 +410,11 @@ export class ExplorationService {
     const b = await sk.levelOf(charId, 'signal_analysis');
     const l = this.launcherOf(charId) ?? 'probe_launcher';
     const mult = l.endsWith('_adv') ? this.k.scan.launcherMult.advanced : l.endsWith('_imp') ? this.k.scan.launcherMult.improved : this.k.scan.launcherMult.standard;
-    return this.k.scan.baseStrength * (1 + 0.05 * a) * (1 + 0.05 * b) * mult;
+    const here = this.here(charId);
+    const ship = here?.sys.ship(here.shipId);
+    const link = ship?.groupLinkMods?.find((m) => m.attr === 'scanStrength')?.value ?? 0;
+    const implant = ship?.skillMods.reduce((n,m) => n + (m.attr === 'scan.strength' ? m.value : 0),0) ?? 0;
+    return this.k.scan.baseStrength * (1 + 0.05 * a) * (1 + 0.05 * b) * mult * (1 + link / 100) * (1 + implant / 100);
   }
 
   /** 探针扫描：每个信号按覆盖探针算强度；100% 定位（第一次定位生成站点、发训练点） */
@@ -451,18 +458,22 @@ export class ExplorationService {
 
   /** 第一次定位：发训练点（扫描定位每个 100，日上限由技能模块截断），生成站点并刷出信标 */
   private async onResolved(charId: number, s: SignalRow, now: number): Promise<void> {
-    const site = await this.game.db.tx(async (q) => {
+    const { site, discovered, name } = await this.game.db.tx(async (q) => {
       // 每个（角色, 信号）只发一次，记录落库，重启后清空内存也不会重复发
       const [first] = await q.query(`insert into signal_scan_reward (character_id, signal_id, created_at) select $1, id, $3 from signal where id = $2
         on conflict do nothing returning signal_id`, [charId, s.id, now]);
       if (first) await skillsOf(this.game).grantPoints(q, charId, 100, 'scan', { type: 'signal', id: Number(s.id) });
-      return s.kind === 'mission' || s.kind === 'riftEntry' ? null : this.ensureSite(q, s, now);
+      const name = s.kind === 'riftEntry' ? '裂隙信号' : this.game.pack.explorationSites[s.site_key]?.names?.[0] ?? s.site_key;
+      const origin = this.game.map.systems[s.system_id]?.id ?? null;
+      const discovered = !!first && s.owner_character_id == null && s.kind !== 'mission' && await claimDiscovery(q, `signal:${s.site_key}`, name, charId, origin, now);
+      return { site: s.kind === 'mission' || s.kind === 'riftEntry' ? null : await this.ensureSite(q, s, now), discovered, name };
     });
     if (site?.status === 'active') await this.spawnInSim(site, s, charId);
     if (s.kind === 'riftEntry') {
       await worldEventOf(this.game).rifts.reveal(Number(s.id), s.system_id, charId);
       this.game.sendTo(charId, MsgType.WorldEventUpdate, {});
     }
+    if (discovered) await announceDiscovery(this.game, charId, name);
     void skillsOf(this.game).pushUpdate(charId);
     void this.game.events.emit('signalResolved', { charId, signalId: Number(s.id), systemId: s.system_id });
   }
@@ -522,11 +533,13 @@ export class ExplorationService {
     if (set.has(site.id)) return;
     const rows = resource ? await this.resources.deposits(sys, Number(s.id), tpl, this.posOf(s)) : [];
     if (set.has(site.id) || s.expires_at <= this.game.now() || (resource && !rows.length)) return;
-    const name = tpl?.names?.[Number(s.id) % (tpl.names?.length || 1)] ?? site.site_key;
+    const echo = s.code.startsWith('WVR-');
+    const meteor = s.code.startsWith('MTR-');
+    const name = echo ? '织星者巨构' : meteor ? '富矿流星群' : tpl?.names?.[Number(s.id) % (tpl.names?.length || 1)] ?? site.site_key;
     const waves = tpl?.guards && (tpl.kind === 'combat' || rngOf(site.id)() < (tpl.guardChance ?? 1)) ? tpl.guards : null;
     const privateTo = s.owner_character_id != null ? Number(s.owner_character_id) : undefined;
     let deployed: ReturnType<StarSystem['sites']['spawnMissionSite']> | undefined;
-    if (waves?.length) {
+    if (waves?.length && !echo) {
       const boss = tpl.boss;
       const created = sys.sites.spawnMissionSite(sys, this.posOf(s), {
         name,
@@ -540,6 +553,7 @@ export class ExplorationService {
       if (s.code.startsWith('TSK-') && privateTo != null) this.missionSites.set(Number(s.id), { systemId: s.system_id, ...created });
     } else {
       const beacon = sys.addBeacon(name, `site_${site.kind}`, this.posOf(s), -site.id);
+      if (echo) beacon.visual = '环星巨城残段';
       beacon.privateTo = privateTo;
       set.set(site.id, beacon.id);
       if (s.code.startsWith('TSK-') && privateTo != null) this.missionSites.set(Number(s.id), { systemId: s.system_id, beaconId: beacon.id });
@@ -553,7 +567,7 @@ export class ExplorationService {
         else sys.removeEntity(beaconId);
         set.delete(site.id);
         this.resourceViewers.get(sys)?.delete(Number(s.id));
-      });
+      }, meteor ? this.game.pack.worldEvent.opportunities.meteorShower.yieldMultiplier : 1);
     }
   }
 
@@ -705,9 +719,52 @@ export class ExplorationService {
     if (systemId == null) return { code: 'MUST_BE_IN_SPACE' };
     const now = this.game.now();
     const rows = this.visible(await this.game.db.tx((q) => this.ensureSignals(q, systemId, now)), charId);
-    const mine = this.known.get(charId);
-    const signals = rows.map((r) => mine?.get(Number(r.id))).filter((v): v is SignalView => v != null);
+    const accepted = await this.game.db.query<{ signal_id: number }>(`select signal_id from signal_scan_reward where character_id=$1
+      union select signal_id from signal_share where character_id=$1`, [charId]);
+    const resolved = new Set(accepted.map((row) => Number(row.signal_id)));
+    const mine = this.known.get(charId) ?? new Map<number, SignalView>();
+    const sites = await this.game.db.query<SiteRow>(`select * from site_state where system_id=$1 and status='active'`, [systemId]);
+    const bySignal = new Map(sites.map((site) => [Number(site.signal_id), site]));
+    for (const row of rows) {
+      const id = Number(row.id);
+      if (!resolved.has(id)) continue;
+      mine.set(id, this.signalView(row, 100));
+      const site = bySignal.get(id);
+      if (site) await this.spawnInSim(this.normSite(site), row, charId);
+      if (row.kind === 'riftEntry') await worldEventOf(this.game).rifts.reveal(id, row.system_id, charId);
+    }
+    this.known.set(charId, mine);
+    const signals = rows.map((r) => mine.get(Number(r.id))).filter((v): v is SignalView => v != null);
     return this.buildSignalView(charId, systemId, signals);
+  }
+
+  async shareSignal(charId: number, signalId: number, scope: 'group' | 'corp'): Promise<Fail | { shared: number }> {
+    if (!Number.isSafeInteger(signalId) || signalId < 1 || (scope !== 'group' && scope !== 'corp')) return { code: 'INVALID_INPUT' };
+    const now = this.game.now();
+    const result = await this.game.db.tx(async (q) => {
+      const [signal] = await q.query<SignalRow>(`select s.* from signal s where s.id=$2 and s.expires_at>$3 and s.owner_character_id is null
+        and (exists(select 1 from signal_scan_reward r where r.character_id=$1 and r.signal_id=s.id)
+          or exists(select 1 from signal_share r where r.character_id=$1 and r.signal_id=s.id))`, [charId, signalId, now]);
+      if (!signal) return null;
+      const participants = scope === 'group'
+        ? await q.query<{ character_id: number }>(`select partner.character_id from player_fleet_member self join player_fleet_member partner on partner.group_id=self.group_id where self.character_id=$1 and partner.character_id<>$1`, [charId])
+        : await q.query<{ character_id: number }>(`select partner.character_id from corp_member self join corp_member partner on partner.corp_id=self.corp_id where self.character_id=$1 and partner.character_id<>$1`, [charId]);
+      const ids = participants.map(({ character_id }) => Number(character_id)).sort((a, b) => a - b);
+      const recipients = await q.query<{ character_id: number }>(`insert into signal_share(character_id,signal_id,shared_by,shared_at)
+        select id,$1,$2,$3 from unnest($4::bigint[]) as recipient(id)
+        where not exists(select 1 from signal_scan_reward r where r.character_id=recipient.id and r.signal_id=$1)
+        on conflict do nothing returning character_id`, [signalId, charId, now, ids]);
+      return { signal, recipients };
+    });
+    if (!result) return { code: 'NO_PERMISSION', params: { reason: 'signalPublicResolved' } };
+    for (const { character_id } of result.recipients) {
+      if (!this.game.sessions.has(character_id)) continue;
+      this.game.notify(character_id, 'normal', `收到共享信号 ${result.signal.code}`);
+      if (this.here(character_id)?.sys.layout.systemId !== result.signal.system_id) continue;
+      const view = await this.signalsView(character_id);
+      if (!('code' in view)) this.pushSignalView(character_id, view);
+    }
+    return { shared: result.recipients.length };
   }
 
   resolvedSignalOf(charId: number, signalId: number, systemId: number): boolean {
@@ -807,7 +864,7 @@ export class ExplorationService {
         symbols: g.symbols,
         attemptsMax: attempts,
         attemptsLeft: attempts,
-        deadline: now + cfg.timeS * 1000,
+        deadline: now + Math.round(cfg.timeS * 1000 * h.sys.boosterFactor(charId,'hackingTime') * (1 + (h.sys.ship(h.shipId)?.skillMods.reduce((n,m) => n + (m.attr === 'hacking.timeLimit' ? m.value : 0),0) ?? 0) / 100)),
         revealed: Array.from({ length: reveal }, (_, i) => ({ index: i, symbol: answer[i] })),
         history: [],
       };
@@ -880,6 +937,7 @@ export class ExplorationService {
     const h = this.here(charId);
     let loot: NonNullable<MinigameState['loot']> = [];
     let siteDone = false;
+    let completedArchive = false;
     let siteRow: SiteRow | null = null;
     await this.game.db.tx(async (q) => {
       const [row] = await q.query<SiteRow>(`select * from site_state where id = $1 for update`, [sess.state.siteId]);
@@ -900,7 +958,11 @@ export class ExplorationService {
           loot = await awardSiteLoot(q, tpl.containers.loot, tpl.containers.rolls, share, rng, charId, h.shipId, now);
           const totals = new Map<string, number>();
           for (const drop of loot) totals.set(drop.typeKey, (totals.get(drop.typeKey) ?? 0) + drop.quantity);
-          for (const [key, count] of totals) await recordExplorationFind(q, charId, key, count, `site:${site.id}:${c.id}`, now);
+          for (const [key, count] of totals) {
+            if (await recordExplorationFind(q, charId, key, count, `site:${site.id}:${c.id}`, now, this.game.map.systems[site.system_id]?.id)) {
+              completedArchive = true;
+            }
+          }
         }
       } else {
         c.failures++;
@@ -921,13 +983,16 @@ export class ExplorationService {
       ]);
       if (siteDone) {
         await this.scheduleSiteRemoval(q, site, now);
+        if (site.tier >= 2 && share > 0) await recordRookieActivity(this.game, q, charId, 'site', site.id);
         const tp = [500, 1000, 2000, 3500][Math.max(1, Math.min(4, site.tier)) - 1];
         const points = this.game.universe.riftLayouts.has(site.system_id) ? tp * 1.5 : tp;
         await skillsOf(this.game).grantPoints(q, charId, points, 'site', { type: 'site', id: site.id });
       }
+      if (share > 0) await creditOpportunity(q, site.signal_id, charId, share * this.game.pack.worldEvent.scoring.objective, now);
     });
     sess.state.loot = loot;
     if (!siteRow) return { ...sess.state, status: 'quit' };
+    if (completedArchive) await announceDiscovery(this.game, charId, '织网档案');
     this.game.push(charId, ['inventory', 'exploration']);
     void this.game.events.emit('containerOpened', { charId, siteId: sess.state.siteId, containerId: sess.state.containerId, success: share > 0 });
     const done = siteRow as SiteRow | null;

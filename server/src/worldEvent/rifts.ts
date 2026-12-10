@@ -11,6 +11,7 @@ import { beaconDeploying, jumpInProgress } from '../capital/flight';
 import type { Queryable } from '../db/db';
 import { shipById, updateShip } from '../db/repos/shipRepo';
 import type { ShipRow } from '../db/rows';
+import { announceDiscovery, claimDiscovery } from '../exploration/archive';
 import { explorationOf } from '../exploration/index';
 import type { GameServer } from '../game';
 import { recordRiftEntry } from '../profile/index';
@@ -362,17 +363,20 @@ export class RiftService {
       await q.query('update rift_portal set stability = stability - $2 where id = $1', [portalId, cost]);
       const move = await this.writeMove(q, row, side.dest, { ...landing, x: landing.x + 1200 }, ship.hp);
       if (side.form === 'entrance' || side.form === 'deeper') await recordRiftEntry(this.game, q, charId, side.dest, space.depth);
+      const discovery = side.form === 'deeper' && space.depth > 1 && await claimDiscovery(q,
+        `rift:${space.system_id}`, `${space.depth} 层裂隙`, charId, space.origin_system_id, now);
       const collapse = cost === p.stability && p.form !== 'drift' ? await this.closeSpaces(q, p.inside_system_id, now) : null;
       const signals = cost === p.stability && p.form === 'drift'
         ? await q.query<SignalId>('delete from signal where id = $1 returning id, system_id', [side.signalId])
         : [];
-      return { p, move, collapse, signals };
+      return { p, move, collapse, signals, discovery, depth: space.depth };
     });
     this.refreshPortal(result.p);
     this.removeSignals(result.signals);
     const ejected = result.collapse?.ships.find((row) => row.id === ship.id);
     if (result.collapse) this.publishCollapse(result.collapse);
     if (!ejected) this.publishMove(result.move);
+    if (result.discovery) await announceDiscovery(this.game, charId, `${result.depth} 层裂隙`);
     return { systemId: (ejected ?? result.move).system_id };
   }
 

@@ -12,8 +12,8 @@ import { createItem } from '../src/db/repos/itemRepo';
 import { pilotedShip, shipById, updateShip } from '../src/db/repos/shipRepo';
 import { explorationOf } from '../src/exploration/index';
 import { GameServer } from '../src/game';
-import { missionsOf } from '../src/missions/index';
-import { taskById, tasksOf, type TaskRow } from '../src/missions/repo';
+import { missionsOf, TEMPLATE_IMPLS } from '../src/missions/index';
+import { insertTask, taskById, tasksOf, type TaskRow } from '../src/missions/repo';
 import { spawnStoryShip } from '../src/missions/storyEscort';
 import { dealDamage, destroyShip } from '../src/space/combat';
 import { giveRank } from './factionHelpers';
@@ -269,6 +269,53 @@ describe('M7 剧情任务链', () => {
       client.close();
     }
   }, 120_000);
+  it('escort agents give a real convoy that can complete with surviving transports', async () => {
+    const player = await makePlayer(game, '代理人护航员');
+    const charId = player.characterId;
+    const client = await TestClient.connect(port, player.email, player.password);
+    try {
+      await client.waitFor((f) => f.type === MsgType.Welcome);
+      const stationId = (await game.characterOf(charId)).clone_base_station_id;
+      const origin = map.stations[stationId].systemId;
+      const mission = await db.tx(async (q) => {
+        const created = await TEMPLATE_IMPLS.escort!.create({ game, q, charId, template: 'escort', tier: 1, stationId,
+          systemId: origin, rng: () => 0.5 });
+        return insertTask(q, { character_id: charId, template: 'escort', tier: 1, source: 'agent', agent_id: null, faction_key: 'xuanqiong', dept: null,
+          status: 'active', params: { ...created.params, target: created.target, title: '护送验收', steps: ['会合', '护航', '到站'] }, step: 0,
+          progress: {}, location: created.location ? { ...created.location } : null, deposit: 0, rewards: { coins: 100, contribution: 1, trainingPoints: 0, items: [] }, first_time: false,
+          tracked: true, story_key: null, story_index: null, accepted_at: clock, expires_at: clock + 1_000_000, ended_at: null, reward_paid_at: null, created_at: clock });
+      });
+      expect(mission.params).toMatchObject({ ordinaryEscort: true, convoy: 2, ambushes: 2 });
+      const loc = location(mission);
+      const here = (await relocate(charId, origin))!;
+      await M().watch!.tick();
+      const convoy = here.sys.ships().filter((ship) => ship.privateTo === charId && ship.noWreck);
+      expect(convoy).toHaveLength(2);
+      destroyShip(here.sys, convoy[0], null);
+      await M().watch!.tick();
+      expect((await taskById(db, mission.id))?.status).toBe('active');
+
+      for (const next of route(origin, loc.systemId)) {
+        const point = next === loc.systemId ? map.stations[loc.stationId!].pos : undefined;
+        await relocate(charId, next, point);
+        await M().watch!.tick();
+        for (let wave = 0; wave < Number(mission.params.ambushes); wave++) {
+          const active = game.universe.locate(game.sessions.get(charId)!.shipId!)!.sys;
+          if (![...active.entities.values()].some((entity) => entity.kind === 'beacon' && entity.name === '护送船队遭遇伏击' && entity.privateTo === charId)) break;
+          await defeatWaves(charId, mission, '护送船队遭遇伏击');
+          await M().watch!.tick();
+        }
+      }
+      await M().watch!.tick();
+      expect((await taskById(db, mission.id))?.progress).toMatchObject({ convoyArrived: true, convoyAmbushes: 2 });
+      await relocate(charId, loc.systemId, undefined, loc.stationId);
+      await M().watch!.tick();
+      expect((await taskById(db, mission.id))?.status).toBe('completed');
+    } finally {
+      client.close();
+    }
+  });
+
   it('story escort ships leave no salvageable wreck', async () => {
     const systemId = Object.values(map.systems).find((s) => s.band === 'low' && !s.isNewbie)!.id;
     const sys = game.universe.activate(systemId);

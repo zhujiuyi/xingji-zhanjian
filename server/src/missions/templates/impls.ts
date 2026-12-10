@@ -110,7 +110,7 @@ TEMPLATE_IMPLS.defend = combatTemplate('defend', {
   holdRadius: 20_000,
 });
 
-// —— 护送：高级剧情使用真实船队，其余沿用代理人护送模板。 ——
+// —— 护送：新接取的代理人任务使用真实船队。 ——
 
 TEMPLATE_IMPLS.escort = {
   create(ctx) {
@@ -124,11 +124,25 @@ TEMPLATE_IMPLS.escort = {
         params: { storyEscort: true, convoy: Number(story.convoy), ambushes: Number(story.ambushes), ...opponents },
       };
     }
+    if (!story) {
+      const map = ctx.game.map;
+      const candidates = nearbySystems(map, ctx.systemId, 3, ctx.tier <= 2).filter((system) => system.hops > 0
+        && Object.values(map.stations).some((station) => station.systemId === system.id && station.id !== ctx.stationId));
+      const destination = candidates.length ? pick(candidates, ctx.rng) : { id: ctx.systemId, hops: 0 };
+      const stationId = stationIn(map, destination.id, ctx.rng, ctx.stationId);
+      return {
+        target: base.target,
+        location: { systemId: destination.id, stationId, originSystemId: ctx.systemId, originStationId: ctx.stationId },
+        params: { ordinaryEscort: true, convoy: 1 + Math.floor(ctx.rng() * 3), ambushes: 1 + Math.floor(ctx.rng() * 2), jumps: destination.hops },
+      };
+    }
     const sys = targetSystem(ctx, 1);
     return { params: {}, location: { systemId: sys.id, stationId: stationIn(ctx.game.map, sys.id, ctx.rng, ctx.stationId) }, target: base.target };
   },
   steps: (t, texts) => {
-    const stages = t.params.storyEscort ? ['在出发星系会合船队', '护送船队并击退伏击', '船队抵达后停靠目的空间站'] : texts;
+    const fleet = t.progress.convoyHp as { shield: number; armor: number; structure: number }[] | undefined;
+    const health = fleet?.length ? `，存活 ${fleet.length}/${t.params.convoy} 艘，结构 ${Math.floor(fleet.reduce((total, ship) => total + ship.structure, 0))}` : '';
+    const stages = t.params.storyEscort || t.params.ordinaryEscort ? ['在出发星系会合船队', `护送船队并击退伏击${health}`, '船队抵达后停靠目的空间站'] : texts;
     return stages.map((text, i) => ({ text, done: i < t.step }));
   },
 };
@@ -457,9 +471,9 @@ export class MissionWatch {
         if (d) await this.deployTick(t, d, now);
         continue;
       }
-      // 护送：到目的站停靠即完成
+      // 护送：真实船队要会合、击退伏击并抵达。旧任务保留原来的停靠条件。
       if (base === 'escort') {
-        if (t.params.storyEscort) {
+        if (t.params.storyEscort || t.params.ordinaryEscort) {
           await this.escorts.tick(t, here ?? null, s?.dockedStationId ?? null);
           continue;
         }

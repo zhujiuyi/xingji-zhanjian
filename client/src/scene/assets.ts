@@ -13,17 +13,25 @@ let manifest: Manifest = { models: {}, textures: {}, icons: {}, missing: [] };
 const gltfCache = new Map<string, Promise<GLTF | null>>();
 const texCache = new Map<string, THREE.Texture>();
 const loader = new GLTFLoader();
-const texLoader = new THREE.TextureLoader();
+const imageLoader = new THREE.ImageLoader();
 
 const url = (rel: string) => `/assets/${rel.split('/').map(encodeURIComponent).join('/')}`;
 
-export async function loadManifest(): Promise<Manifest> {
-  try {
-    const r = await fetch('/assets/manifest.json');
-    if (r.ok) manifest = (await r.json()) as Manifest;
-  } catch {
-    // 没导入素材时全部用占位几何体
+async function loadAsset<T>(load:()=>Promise<T>):Promise<T|null>{
+  for(let attempt=0;attempt<=3;attempt++){
+    try{return await load();}
+    catch{if(attempt<3)await new Promise(resolve=>setTimeout(resolve,150*2**attempt));}
   }
+  return null;
+}
+
+export async function loadManifest(): Promise<Manifest> {
+  const loaded=await loadAsset(async()=>{
+    const r = await fetch('/assets/manifest.json');
+    if(!r.ok)throw new Error(String(r.status));
+    return await r.json() as Manifest;
+  });
+  if(loaded)manifest=loaded;
   return manifest;
 }
 
@@ -34,7 +42,7 @@ export function loadModel(name: string): Promise<GLTF | null> {
   let p = gltfCache.get(name);
   if (!p) {
     const rel = manifest.models[name];
-    p = rel ? loader.loadAsync(url(rel)).catch(() => null) : Promise.resolve(null);
+    p = rel ? loadAsset(()=>loader.loadAsync(url(rel))) : Promise.resolve(null);
     gltfCache.set(name, p);
   }
   return p;
@@ -45,7 +53,18 @@ export function loadTexture(name: string, equirect = false): THREE.Texture | nul
   if (!rel) return null;
   let t = texCache.get(name);
   if (!t) {
-    t = texLoader.load(url(rel));
+    t = new THREE.Texture();
+    const texture=t;
+    void loadAsset(()=>imageLoader.loadAsync(url(rel))).then(image=>{
+      if(image)texture.image=image;
+      else{
+        const fallback=document.createElement('canvas');fallback.width=fallback.height=2;
+        const ctx=fallback.getContext('2d');
+        if(ctx){ctx.fillStyle='#333d48';ctx.fillRect(0,0,2,2);}
+        texture.image=fallback;
+      }
+      texture.needsUpdate=true;
+    });
     t.colorSpace = THREE.SRGBColorSpace;
     if (equirect) t.mapping = THREE.EquirectangularReflectionMapping;
     texCache.set(name, t);

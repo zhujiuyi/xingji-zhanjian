@@ -3,6 +3,7 @@ import type { ShipStatePayload, SquadronInfo, TacticSkillState } from '@xj/share
 import type { DataKind, ItemView } from '@xj/shared/asset/types';
 import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
 import type { SecurityBand } from '@xj/shared/world/starMap';
+import type { BookmarkView } from '@xj/shared/world/bookmark';
 import { comboFromEvent, effectiveKeybinds, keybindAction, parseCombo } from '@xj/shared/input/keybinds';
 
 export interface LocationState {
@@ -13,6 +14,7 @@ export interface LocationState {
   security: number;
   /** 停靠中的空间站（太空中为 null） */
   stationId: number | null;
+  forwardDockName?: string;
   rift?: boolean;
   raid?: boolean;
 }
@@ -51,6 +53,8 @@ export interface ContextMenuState {
   x: number;
   y: number;
   entityId: number | null;
+  bookmarkId?: number;
+  candidates?:number[];
 }
 
 /**
@@ -75,17 +79,21 @@ export type WindowKey =
   | 'exploration'
   | 'pve'
   | 'contacts'
+  | 'group'
+  | 'bookmarks'
   | 'chat'
   | 'mail'
   | 'territory'
   | 'structure'
   | 'notifications'
+  | 'help'
   /** 设置 → 键位（侧边主菜单最下方“设置”打开，《操作与界面设计》第 9 章） */
   | 'settings';
 export type WindowsState = Record<WindowKey, boolean> & { map: MapMode | null };
 
 /** 打开窗口时带的意图（物品右键“在市场出售”“精炼”等），窗口读取后自行清除。 */
 export interface WindowIntent {
+  military?: { tab: 'delegation' };
   pve?: { tab: 'threat' | 'anomaly' | 'worldEvent' | 'raid' };
   mail?: { id?: number };
   battleReports?: { reportId: number };
@@ -113,7 +121,7 @@ export type FactionTab = 'rank' | 'shop' | 'donate' | 'standing' | 'loyalty' | '
  * 2026-12-09：资产默认 Alt+A → Alt+Y（Alt+A 常被微信、QQ 截图占用，见 9.6）。
  */
 export const SIDE_MENU_WINDOWS: { key: WindowKey; label: string; action: string; hotkey: string | null; code: string | null }[] = (
-  ['inventory', 'assets', 'fitting', 'market', 'industry', 'skills', 'faction', 'territory', 'corp', 'military', 'missions', 'exploration', 'pve', 'contracts', 'contacts', 'chat', 'mail', 'battleReports'] as WindowKey[]
+  ['inventory', 'assets', 'fitting', 'market', 'industry', 'skills', 'faction', 'territory', 'corp', 'military', 'group', 'missions', 'exploration', 'pve', 'contracts', 'contacts', 'bookmarks', 'chat', 'mail', 'battleReports'] as WindowKey[]
 ).map(windowEntry);
 
 /** 不在侧边菜单里、但有 Alt 快捷键的窗口（M6：通知中心 Alt+V，入口是右下角铃铛）。 */
@@ -221,7 +229,10 @@ export interface UiState {
   skillTime: number;
   /** 本人技能等级（M4 任务 15：技能 key → 等级，登录后和技能变化时刷新） */
   skillLevels: Record<string, number>;
+  implantKeys: string[];
   selectedId: number | null;
+  selectedBookmarkId: number | null;
+  bookmarks: BookmarkView[];
   pending: PendingCmd;
   view: ViewMode;
   /** 界面刷新节拍（4 Hz） */
@@ -301,12 +312,15 @@ export const useUi = create<UiState>((set, get) => ({
     exploration: false,
     pve: false,
     contacts: false,
+    group: false,
+    bookmarks: false,
     chat: false,
     mail: false,
     territory: false,
     structure: false,
     notifications: false,
     settings: false,
+    help: false,
     map: null,
   },
   windowIntent: {},
@@ -318,7 +332,10 @@ export const useUi = create<UiState>((set, get) => ({
   tacticSkills: [],
   skillTime: 0,
   skillLevels: {},
+  implantKeys: [],
   selectedId: null,
+  selectedBookmarkId: null,
+  bookmarks: [],
   pending: null,
   view: 'captain',
   tick: 0,
@@ -337,7 +354,7 @@ export const useUi = create<UiState>((set, get) => ({
   warpLanding: 0,
   fps: 0,
   frameMs: 0,
-  set: (p) => set(p),
+  set: (p) => set('selectedId' in p ? { selectedBookmarkId: null, ...p } : p),
   toast: (text, kind = 'error') => {
     const t: Toast = { id: toastId++, text, kind, at: Date.now() };
     set({ toasts: [...get().toasts.slice(-3), t] });
@@ -355,6 +372,9 @@ export const useUi = create<UiState>((set, get) => ({
  * 窗口打开先后（Esc 关最上层窗口用，《操作与界面设计》9.1）。按 windows 状态变化维护：新打开的放到末尾，关闭的移除。
  */
 let windowOrder: WindowKey[] = [];
+export function focusWindow(key: WindowKey): void {
+  if (useUi.getState().windows[key]) windowOrder = [...windowOrder.filter((k) => k !== key),key];
+}
 useUi.subscribe((s, prev) => {
   if (s.windows === prev.windows) return;
   const open = (k: string) => k !== 'map' && s.windows[k as WindowKey] === true;

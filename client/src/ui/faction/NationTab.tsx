@@ -247,6 +247,7 @@ function Org({ v, reload }: { v: NationView; reload: () => void }) {
   const [post, setPost] = useState<{ charId: string; post: NationPost; limit: string }>({ charId: '', post: 'military', limit: '' });
   const [names, setNames] = useState(n.rankNames.join(' '));
   const [prices, setPrices] = useState({ quota: String(v.prices?.quotaPerWeek ?? ''), loan: String(v.prices?.loanPerDay ?? '') });
+  const [accent,setAccent]=useState(n.accent??'#D4A64A');
   const [deliveryPercent, setDeliveryPercent] = useState(String(Number(((v.prices?.materialDeliveryPayRatio ?? 0) * 100).toFixed(2))));
   const loadM = () => void act.conn.request(MsgType.NationMembership, { action: 'list' }).then((r) => r.ok && setM(r.payload as NationMembershipView));
   useEffect(loadM, [v]);
@@ -322,6 +323,8 @@ function Org({ v, reload }: { v: NationView; reload: () => void }) {
             <button onClick={() => void action({ action: 'rankNames', names: names.split(/\s+/).filter(Boolean) })}>保存</button>
           </div>
           <h4>价格</h4>
+          <label>势力界面强调色 <input type="color" value={accent} onChange={e=>setAccent(e.target.value)}/></label>
+          <button onClick={()=>void action({action:'accent',color:accent})}>保存颜色</button>
           <div className="row">
             兵力配额 <input className="num" value={prices.quota} onChange={(e) => setPrices({ ...prices, quota: e.target.value })} /> 点 / 兵力点 / 周（{pack.nation.quota.pricePerWeek.min}～{pack.nation.quota.pricePerWeek.max}）· 借用舰队{' '}
             <input className="num" value={prices.loan} onChange={(e) => setPrices({ ...prices, loan: e.target.value })} /> 点 / 兵力点 / 天（{pack.nation.loan.pricePerDay.min}～{pack.nation.loan.pricePerDay.max}）

@@ -2,6 +2,7 @@ import type { Fail } from '@xj/shared/protocol/errors';
 import type { StructureQueryRequest } from '@xj/shared/structure/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { GameServer, Reply } from '../game';
+import { listeningAlert } from './listeningAlerts';
 import { registerPlayerStations } from '../universe/playerStations';
 import { attachHost, StructureService } from './structureService';
 
@@ -49,6 +50,7 @@ export function register(game: GameServer): void {
   registerPlayerStations(game, s);
   // 每 10 s 结算到期的建筑（部署 / 拆除完成、每 60 s 燃烧、采矿、自毁）
   game.scheduler.every('structureTick', 10_000, () => s.settleDue(game.now()));
+  game.events.on('fleetArrived', (arrival) => listeningAlert(game, s, arrival));
   // 星系卸载前把模拟里的血量写库
   const prevUnload = game.universe.onBeforeUnload;
   game.universe.onBeforeUnload = async (sys) => {

@@ -29,3 +29,6 @@
 .comms-compose, .comms-compose label:not(.comms-row) { display: flex; flex-direction: column; gap: 6px; }
 .comms-compose { gap: 10px; }
 .comms textarea { padding: 6px; resize: vertical; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--border); }
+.comms-groups { max-height: min(260px, 50vh); padding: 6px; border: 1px solid var(--border); }
+.comms-groups summary { cursor: pointer; margin: 5px 0; }
+.comms-groups input[type='number'] { width: 3.5rem; }

@@ -1,0 +1,13 @@
+.git
+.claude
+.serena
+.env*
+**/node_modules
+**/dist
+**/coverage
+**/*.tsbuildinfo
+data
+backups
+shared/generated
+client/public/assets
+素材/原图

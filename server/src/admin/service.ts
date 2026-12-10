@@ -1,21 +1,33 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { GmAccountSearch, GmAccountStatus, GmAction, GmActionResult, GmAuditView, GmCharacterDetail, GmIdentity, GmMapExport } from '@xj/shared/admin/types';
+import type { FactionKey } from '@xj/shared/config/types';
 import { CRATE_KEY } from '../asset/assetService';
 import { econReport, itemReport } from '../audit/index';
 import { lastAuditRun, openAlerts } from '../audit/auditRepo';
 import type { Queryable } from '../db/db';
-import { updateAccount } from '../db/repos/accountRepo';
+import { inviteDigest, updateAccount } from '../db/repos/accountRepo';
+import { hashPassword } from '../auth/passwords';
+import { INVITE_TTL_MS } from '../world/initWorld';
+import { systemMailOf } from '../social/communications';
+import { pilotedShip, shipById, updateShip } from '../db/repos/shipRepo';
+import { saveShipState } from '../universe/shipPersistence';
+import { jumps } from '@xj/shared/world/route';
+import { dist } from '@xj/shared/math/vec3';
+import { PLAYER_STATION_ID_BASE } from '@xj/shared/formulas/structure';
 import { lockItems } from '../db/repos/itemRepo';
 import { addBalance, balanceOf, lockWallets } from '../db/repos/walletRepo';
 import type { ItemRow } from '../db/rows';
 import type { GameServer } from '../game';
 import { notifyOf } from '../notify/index';
+import { sensitiveWords, storeSensitiveWord } from '../social/sensitiveText';
 import { insertAnnouncement } from '../notify/notifyRepo';
 import { dayOf } from '../util/scheduler';
+import { MAINTENANCE_MS, saveMaintenance } from './maintenance';
 import * as R from './adminRepo';
 import { conflict, forbidden, GmError, invalid, missing } from './inputs';
 import { leagueAction, leagueList } from './league';
 import { GmStarMap } from './starMap';
+import { simulationView } from './simulation';
 
 export const GM_SESSION_SECONDS = 8 * 3600;
 const PAGE = 50;
@@ -24,12 +36,14 @@ const validToken = (token: string | undefined): token is string => !!token && /^
 const reclaimable = (item: ItemRow) => item.location_type === 'hangar' && item.type_key !== CRATE_KEY;
 
 interface ActionOutcome {
+  oneTimeValue?:string;
   result: Record<string, unknown>;
   afterCommit?: () => void | Promise<void>;
 }
 
 function targetOf(action: GmAction): { targetKind?: string; targetId?: number } {
-  if (action.kind === 'ban') return { targetKind: 'account', targetId: action.accountId };
+  if (action.kind === 'sensitiveWordSet' || action.kind === 'sensitiveWordRemove') return { targetKind: 'sensitiveWord' };
+  if ('accountId' in action) return { targetKind: 'account', targetId: action.accountId };
   if (action.kind === 'mapEdit') return { targetKind: action.edit.kind, targetId: action.edit.id };
   if ('leagueId' in action) return { targetKind: 'league', targetId: action.leagueId };
   if ('charId' in action) return { targetKind: 'character', targetId: action.charId };
@@ -80,6 +94,8 @@ export class GmService {
 
   me(actor: GmIdentity): Promise<GmIdentity> { return this.read(actor, 'sessionRead', {}, () => actor); }
 
+  sensitiveWords(actor: GmIdentity) { return this.read(actor, 'sensitiveWordsRead', {}, sensitiveWords); }
+
   accounts(actor: GmIdentity, opts: { query: string; before: number | null; accountId: number | null; status: GmAccountStatus | null }): Promise<GmAccountSearch> {
     return this.read(actor, 'accountSearch', opts, async (q) => {
       const rows = await R.accountSearch(q, { ...opts, limit: PAGE + 1 });
@@ -124,6 +140,10 @@ export class GmService {
     });
   }
 
+  simulation(actor: GmIdentity, filters: { faction: FactionKey | null; from: number; until: number }) {
+    return this.read(actor, 'simulationRead', filters, (q) => simulationView(q, filters));
+  }
+
   map(actor: GmIdentity) { return this.read(actor, 'mapRead', {}, (q) => this.maps.view(q)); }
 
   exportMap(actor: GmIdentity, baseVersion: string, revision: number): Promise<GmMapExport> {
@@ -134,12 +154,17 @@ export class GmService {
     return this.read(actor, 'leagueRead', { before }, (q) => leagueList(q, before, 20));
   }
 
+  async invites(actor:GmIdentity){
+    return this.read(actor,'inviteRead',{},q=>q.query<{id:number;expires:number;used:boolean}>(
+      'select id,expires_at as expires,used_by is not null as used from invite_code order by id desc limit 100'));
+  }
+
   async action(actor: GmIdentity, action: GmAction, requestKey: string): Promise<GmActionResult> {
     const entry = { actorId: actor.id, action: action.kind, at: this.game.now(), params: action, ...targetOf(action) };
     let done: ActionOutcome & { auditId: number };
     try {
       done = await this.game.db.tx(async (q) => {
-        if (action.kind === 'ban') await q.query('select id from account where id in ($1, $2) order by id for update', [actor.id, action.accountId]);
+        if ('accountId' in action) await q.query('select id from account where id in ($1, $2) order by id for update', [actor.id, action.accountId]);
         if ((await R.activeGm(q, actor.id, true))?.role !== 'gmAdmin') return forbidden();
         const auditId = await R.writeAudit(q, { ...entry, requestKey });
         if (auditId == null) {
@@ -162,11 +187,16 @@ export class GmService {
     }
     try { await done.afterCommit?.(); }
     catch (error) { this.game.log(`GM 操作 ${done.auditId} 的推送出错：${(error as Error).message}`); }
-    return { auditId: done.auditId, result: done.result };
+    return { auditId: done.auditId, result: done.result,...(done.oneTimeValue?{oneTimeValue:done.oneTimeValue}:{}) };
   }
 
   private async perform(q: Queryable, actor: GmIdentity, action: GmAction, auditId: number, now: number): Promise<ActionOutcome> {
     switch (action.kind) {
+      case 'sensitiveWordSet':
+      case 'sensitiveWordRemove': {
+        await storeSensitiveWord(q, action.word, action.kind === 'sensitiveWordRemove', now);
+        return { result: { word: action.word } };
+      }
       case 'currency': {
         if (!await R.lockCharacter(q, action.charId)) return missing('角色不存在');
         await lockWallets(q, [{ ownerType: 'character', ownerId: action.charId }]);
@@ -212,9 +242,77 @@ export class GmService {
           }
         } };
       }
+      case 'activate': case 'resetPassword': {
+        const target=await R.lockBanTarget(q,action.accountId);
+        if(!target)return missing('账号不存在');
+        if(action.kind==='activate'){
+          if(target.status!=='pending')return invalid('账号当前没有等待激活');
+          await updateAccount(q,action.accountId,{status:'active'});
+          return {result:{status:'active'}};
+        }
+        const password=randomBytes(18).toString('base64url');
+        await updateAccount(q,action.accountId,{password_hash:await hashPassword(password),locked_until:null,failed_logins:0});
+        await R.revokeSessions(q,action.accountId);
+        return {result:{reset:true},oneTimeValue:password,afterCommit:()=>{
+          this.game.auth.revokeAccountTickets(action.accountId);
+          if(target.char_id!=null)this.game.sessions.get(target.char_id)?.ws.close(4006,'password changed');
+        }};
+      }
+      case 'issueInvite': {
+        const code=randomBytes(15).toString('base64url');
+        const [row]=await q.query<{id:number}>(`insert into invite_code(code,created_by,expires_at,created_at) values($1,$2,$3,$4) returning id`,
+          [inviteDigest(code),actor.id,now+INVITE_TTL_MS,now]);
+        return {result:{inviteId:row.id,expiresAt:now+INVITE_TTL_MS},oneTimeValue:code};
+      }
+      case 'backup': return {result:{status:'queued'}};
+      case 'systemMail': {
+        const mail=systemMailOf(this.game);
+        const {delivery,full}=await mail.systemMail(q,action.title,action.text,now);
+        return {result:{id:delivery.id,recipients:delivery.recipients.length,full},afterCommit:()=>mail.publish(delivery)};
+      }
+      case 'revokeInvite': {
+        const canceled=await q.query('update invite_code set expires_at=$1 where id=$2 and used_by is null and expires_at>$1 returning id',[now,action.inviteId]);
+        if(!canceled.length)return invalid('邀请码已使用、已过期或不存在');
+        return {result:{revoked:true}};
+      }
+      case 'renameCharacter': {
+        const name=action.name;
+        if(!this.game.characters.nameAllowed(name))return invalid('该角色名不可用');
+        const locked=await R.lockCharacter(q,action.charId);
+        if(!locked)return missing('角色不存在');
+        if((await q.query('select id from character where name=$1 and id<>$2',[name,action.charId])).length)return conflict('角色名已使用');
+        await q.query('update character set name=$1,updated_at=$3 where id=$2',[name,action.charId,now]);
+        return {result:{name},afterCommit:()=>{this.game.sessions.get(action.charId)?.ws.close(4006,'character renamed');}};
+      }
+      case 'rescueShip': {
+        const character=await R.lockCharacter(q,action.charId);
+        const active=character&&await pilotedShip(q,action.charId);
+        const ship=active&&await shipById(q,active.id,true);
+        if(!ship||ship.pilot_character_id!==action.charId)return missing('没有可转移的座舰');
+        if(ship.station_id!=null&&ship.space_state==='docked')return {result:{stationId:ship.station_id,shipId:ship.id}};
+        const located=this.game.universe.locate(ship.id);
+        const from=located?.sys.layout.systemId??ship.system_id;
+        const pos=located?.ship.pos??{x:ship.pos_x??0,y:ship.pos_y??0,z:ship.pos_z??0};
+        const all=Object.values(this.game.map.stations).filter(s=>s.id<PLAYER_STATION_ID_BASE);
+        const local=all.filter(s=>s.systemId===from).sort((a,b)=>dist(a.pos,pos)-dist(b.pos,pos));
+        const station=local[0]??(from!=null&&this.game.map.systems[from]?all.map(s=>({s,hops:jumps(this.game.map,from,s.systemId)}))
+          .filter(v=>Number.isFinite(v.hops)).sort((a,b)=>a.hops-b.hops||a.s.id-b.s.id)[0]?.s:undefined)??this.game.map.stations[character!.clone_base_station_id];
+        if(!station)return missing('找不到可停靠的空间站');
+        if(located)await saveShipState(q,located.sys.layout.systemId,located.ship);
+        await updateShip(q,ship.id,{space_state:'docked',station_id:station.id,system_id:station.systemId,linger_until:null,self_destruct_at:null});
+        return {result:{stationId:station.id,shipId:ship.id},afterCommit:async()=>{
+          this.game.autopilot.onManualMove(action.charId);
+          await this.game.handleTransit(station.systemId,{kind:'dock',shipId:ship.id,stationStaticId:station.id});
+        }};
+      }
       case 'announce': {
         const rows = await insertAnnouncement(q, { title: action.title, text: action.text, level: action.level, auditId, at: now });
         return { result: { recipients: rows.length }, afterCommit: () => notifyOf(this.game).publishAnnouncements(rows) };
+      }
+      case 'maintenance': {
+        const endAt=action.cancel?0:now+10*60_000+MAINTENANCE_MS;
+        await saveMaintenance(q,endAt);
+        return {result:{startAt:endAt?endAt-MAINTENANCE_MS:0,endAt},afterCommit:()=>this.game.maintenance.update(endAt)};
       }
       case 'mapEdit': return { result: { revision: await this.maps.edit(q, action.edit, action.baseVersion, action.revision, now) } };
       default: return { result: await leagueAction(q, action, now) };

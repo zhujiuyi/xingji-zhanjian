@@ -30,7 +30,7 @@ export interface KeybindAction {
 }
 
 /** 侧边主菜单和其他 Alt 窗口的动作编号：`window.<窗口 key>`。 */
-const WINDOW_ACTIONS: [string, string, string][] = [
+const WINDOW_ACTIONS: [string, string, string | null][] = [
   ['inventory', '仓库', 'Alt+H'],
   ['assets', '资产', 'Alt+Y'],
   ['fitting', '装配', 'Alt+G'],
@@ -46,6 +46,8 @@ const WINDOW_ACTIONS: [string, string, string][] = [
   ['pve', 'PvE 活动', 'Alt+P'],
   ['contracts', '合同', 'Alt+K'],
   ['contacts', '通讯录', 'Alt+N'],
+  ['group', '编队', null],
+  ['bookmarks', '地点', null],
   ['chat', '聊天', 'Alt+C'],
   ['mail', '邮件', 'Alt+I'],
   ['battleReports', '战报', 'Alt+W'],
@@ -68,6 +70,8 @@ const MODULE_ACTIONS: KeybindAction[] = [1, 2, 3, 4, 5, 6, 7, 8].flatMap((n) => 
 export const KEYBIND_ACTIONS: readonly KeybindAction[] = [
   { id: 'global.commandView', label: '舰长视角 ⇄ 指挥视角', context: 'global', def: 'Tab' },
   { id: 'global.hideUi', label: '隐藏 / 显示全部界面', context: 'global', def: 'Ctrl+Shift+U' },
+  { id: 'global.layouts', label: '布局菜单', context:'global', def:'Alt+Z' },
+  ...Array.from({length:10},(_,i)=>({id:`global.layout${i+1}`,label:`切换布局 ${i+1}`,context:'global' as const,def:null})),
   ...WINDOW_ACTIONS.map(([key, label, def]) => ({ id: `window.${key}`, label, context: 'window' as const, def })),
   { id: 'flight.approach', label: '接近（按住 + 左键）', context: 'captain', def: 'Q', hold: true },
   { id: 'flight.orbit', label: '环绕（按住 + 左键）', context: 'captain', def: 'W', hold: true },
@@ -80,6 +84,7 @@ export const KEYBIND_ACTIONS: readonly KeybindAction[] = [
   { id: 'flight.speedDown', label: '速度 -10%', context: 'captain', def: '-' },
   { id: 'flight.speedFull', label: '全速', context: 'captain', def: 'Shift+=' },
   { id: 'flight.autopilot', label: '自动驾驶开 / 关', context: 'captain', def: 'P' },
+  { id: 'flight.bookmark', label: '保存当前位置为书签', context: 'captain', def: 'B' },
   { id: 'target.lock', label: '锁定当前选中项', context: 'captain', def: 'R' },
   ...MODULE_ACTIONS,
   { id: 'drone.attack', label: '无人机攻击当前目标', context: 'captain', def: 'F' },

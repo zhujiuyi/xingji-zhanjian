@@ -5,7 +5,7 @@ import { bail, whereIs } from '../asset/assetService';
 import type { Effects } from '../contract/common';
 import type { Queryable } from '../db/db';
 import { createItem } from '../db/repos/itemRepo';
-import { recordExplorationFind } from '../exploration/archive';
+import { announceDiscovery, recordExplorationFind } from '../exploration/archive';
 import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
 import type { MissionService } from './missionService';
@@ -197,7 +197,10 @@ export class Storyline {
     const stationId = Number(t.location?.stationId ?? await cloneStationOf(q, t.character_id));
     for (const item of def.bonusItems ?? []) {
       await createItem(q, { ...item, ownerId: t.character_id, locationType: 'hangar', locationId: stationId }, 'MISSION', now);
-      await recordExplorationFind(q, t.character_id, item.typeKey, item.quantity, 'story:' + def.faction + ':' + def.chapter, now);
+      const systemId = this.game.map.stations[stationId]?.systemId;
+      if (await recordExplorationFind(q, t.character_id, item.typeKey, item.quantity, 'story:' + def.faction + ':' + def.chapter, now, systemId)) {
+        fx.after(() => void announceDiscovery(this.game, t.character_id, '织网档案'));
+      }
     }
     fx.push(t.character_id, 'inventory', 'missions', 'exploration');
     fx.note(t.character_id, 'important', '故事线「' + def.title + '」完成，获得称号「' + title + '」');

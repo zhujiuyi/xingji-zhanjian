@@ -32,6 +32,7 @@ export interface AchievementView {
 }
 
 export interface ProfileView {
+  bounty?: number;
   id: number;
   name: string;
   faction: FactionKey;

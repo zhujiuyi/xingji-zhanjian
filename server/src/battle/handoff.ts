@@ -6,8 +6,9 @@ import type { SystemLayout } from '@xj/shared/world/systemLayout';
 import type { GameServer } from '../game';
 import { fleetsByIds, type FleetRow } from '../military/fleetRepo';
 import { applySupplyToShip } from '../military/supplyService';
-import { detachBattleCraft, liveBattleCraft, restoreNpcDeployment } from '../space/craft';
+import { detachBattleCraft, liveBattleCraft, restoreHatchedCraft, restoreNpcDeployment } from '../space/craft';
 import type { StarSystem } from '../space/starSystem';
+import type { ShipEntity } from '../space/entity';
 import type { BattleService, LiveBattle } from './battleService';
 
 /** 实时战斗里连续这么久没有玩家，切回数值结算（7.1） */
@@ -22,6 +23,7 @@ export function battleAnchor(layout: SystemLayout): Vec3 {
 interface RtBattle {
   /** 结算中队键（side:id）→ 实时舰船编号（与 BSquad.ships 一一对应） */
   ships: Map<string, number[]>;
+  totals: Map<number, NonNullable<ShipEntity['battleTotals']>>;
   beaconId: number | null;
   lastPlayerAt: number;
   /** 上一次记一“轮”（回放帧、撤离计时）的时间 */
@@ -68,13 +70,15 @@ export class Handoff {
     const info = this.rt.get(b.id);
     const sys = this.sys(b.systemId);
     if (!info || !sys) return;
-    for (const f of await fleetsByIds(this.game.db, fleetIds)) this.noteSupply(f);
+    const fleets = new Map((await fleetsByIds(this.game.db, fleetIds)).map((f) => [f.id, f]));
+    for (const f of fleets.values()) this.noteSupply(f);
     const pvp = b.saved.state.sides[1].forces.some((f) => f.fleetId != null);
     b.saved.state.sides.forEach((side, si) => {
       side.squads.forEach((q, k) => {
-        if (q.fleetId != null && fleetIds.includes(q.fleetId) && !info.ships.has(keyOf(si, q))) this.spawn(sys, info, si, side, q, k, pvp, DEFAULT_TACTICS.stance);
+        if (q.fleetId != null && fleetIds.includes(q.fleetId) && !info.ships.has(keyOf(si, q))) this.spawn(sys, info, si, side, q, k, pvp, DEFAULT_TACTICS.stance, undefined, null, fleets.get(q.fleetId));
       });
     });
+    this.restoreTargetLocks(sys, info, b.saved.state.sides);
   }
 
   /** 星系里有在线玩家在太空中（停靠的不算）。 */
@@ -100,7 +104,7 @@ export class Handoff {
     const sys = this.sys(b.systemId);
     if (!sys) return;
     const { anchor, gap } = this.placeOf(sys, b);
-    const info: RtBattle = { ships: new Map(), beaconId: null, lastPlayerAt: this.game.now(), lastRoundAt: this.game.now(), anchor, gap };
+    const info: RtBattle = { ships: new Map(), totals: new Map(), beaconId: null, lastPlayerAt: this.game.now(), lastRoundAt: this.game.now(), anchor, gap };
     this.rt.set(b.id, info);
     info.beaconId = sys.addBeacon(`交战：${b.saved.state.sides[0].label} 对 ${b.saved.state.sides[1].label}`, 'battle', anchor, 0).id;
     const fleets = new Map(
@@ -120,8 +124,35 @@ export class Handoff {
     b.saved.state.sides.forEach((side, si) => {
       side.squads.forEach((q, k) => {
         const f = fleets.get(q.fleetId ?? -1);
-        this.spawn(sys, info, si, side, q, k, pvp, f?.tactics.stance ?? DEFAULT_TACTICS.stance, f?.tactics.formation, f?.commander_id != null ? (levels.get(f.commander_id) ?? null) : null);
+        this.spawn(sys, info, si, side, q, k, pvp, f?.tactics.stance ?? DEFAULT_TACTICS.stance, f?.tactics.formation, f?.commander_id != null ? (levels.get(f.commander_id) ?? null) : null, f);
       });
+    });
+    this.restoreTargetLocks(sys, info, b.saved.state.sides);
+  }
+
+  private restoreTargetLocks(sys: StarSystem, info: RtBattle, sides: [BSide, BSide]): void {
+    sides.forEach((side, si) => {
+      for (const q of side.squads) {
+        if (q.lastTargetId == null || this.forceOf(side, q).withdrawing != null) continue;
+        const foes = info.ships.get(`${1 - si}:${q.lastTargetId}`) ?? [];
+        const ships = info.ships.get(keyOf(si, q)) ?? [];
+        if (!foes.length) continue;
+        ships.forEach((id, index) => {
+          const ship = sys.ship(id);
+          const target = sys.ship(foes[index % foes.length]);
+          if (!ship || !target || ship.locks.length || sys.lock(ship.id, target.id)) return;
+          const lock = ship.locks.find((entry) => entry.targetId === target.id);
+          if (!lock) return;
+          lock.doneAt = sys.time;
+          ship.activeTarget = target.id;
+          for (const module of ship.modules) {
+            if (module.type.family !== 'turret' && module.type.family !== 'missile') continue;
+            if (sys.activateModule(ship.id, module.slot, target.id)) continue;
+            const offset = Math.floor(sys.rng() * (module.type.cycleTime ?? 1));
+            module.cycleStart = module.nextCycleAt = sys.time + offset;
+          }
+        });
+      }
     });
   }
 
@@ -136,6 +167,7 @@ export class Handoff {
     stance: 'aggressive' | 'balanced' | 'cautious',
     formation?: 'line' | 'wedge' | 'sphere' | 'spread',
     commanderLevel: number | null = null,
+    fleet?: FleetRow,
   ): void {
     const combatants = q.hasEvacuated ? q.ships.filter((ship) => !ship.evacuated) : q.ships;
     const n = combatants.length;
@@ -148,6 +180,7 @@ export class Handoff {
     const sq = sys.ai.createSquadron(sys, {
       name: q.fleetId != null ? `舰队 #${q.fleetId} · ${this.game.pack.names[q.typeKey] ?? q.typeKey}` : (this.game.pack.names[q.typeKey] ?? q.typeKey),
       owner: q.ownerId,
+      fleet,
       // 进攻方和 PvE 的玩家方 = player；舰队对舰队时防守方 = rival，两边才会互相攻击
       side: q.fleetId == null ? 'unflagged' : si === 1 && pvp ? 'rival' : 'player',
       fitting: fit,
@@ -168,12 +201,19 @@ export class Handoff {
       const s = sys.ship(id);
       const h = combatants[i];
       if (!s || !h) return;
+      s.battleTotals = { dealt: 0, taken: 0, repaired: 0 };
+      info.totals.set(id, s.battleTotals);
       s.hp = { shield: Math.min(s.hpMax.shield, h.s / f.hpK), armor: Math.min(s.hpMax.armor, h.a / f.hpK), structure: Math.min(s.hpMax.structure, h.h / f.hpK) };
+      s.energy *= 0.8;
       if (q.fleetId != null) {
         s.wreckFleetId = q.fleetId;
         s.wreckSquadronId = q.id;
       }
       if (h.wreckDamage) s.wreckDamage = new Map(Object.entries(h.wreckDamage).map(([owner, damage]) => [Number(owner), { damage, at: sys.time }]));
+      if (q.hatched && q.tactics?.hatchLimit) {
+        const count = Math.floor(q.hatched / n) + (i < Math.floor(q.hatched) % n ? 1 : 0);
+        restoreHatchedCraft(sys, s, count);
+      }
       for (const placements of q.emplacements ?? []) {
         if (i >= placements.startCount) continue;
         const hp = placements.ships[i];
@@ -216,24 +256,37 @@ export class Handoff {
       for (const q of side.squads) {
         const ids = info.ships.get(keyOf(si, q));
         if (!ids) continue;
-        const f = this.forceOf(side, q);
         const keep: number[] = [];
         const hp: BSquad['ships'] = q.hasEvacuated ? q.ships.filter((ship) => ship.evacuated) : [];
+        const firstLoss = !st.kills.some((k) => k.side === si);
         ids.forEach((id) => {
           const s = sys.ship(id);
-          if (!s) return;
+          const totals = info.totals.get(id);
+          if (totals) {
+            q.dealt += totals.dealt;
+            q.taken += totals.taken;
+            q.repaired = (q.repaired ?? 0) + totals.repaired;
+            totals.dealt = totals.taken = totals.repaired = 0;
+          }
+          if (!s) {
+            const byOwner = totals?.attackerOwnerId ?? foeOwner;
+            st.kills.push({ round: st.round, side: si as 0 | 1, typeKey: q.typeKey, squadId: q.id, byOwner, bounty: q.bounty,
+              realtime: true, wreckId: totals?.wreckId });
+            if (q.fleetId == null && byOwner != null && byOwner > 0) st.damageByOwner[byOwner] = (st.damageByOwner[byOwner] ?? 0) + q.max.s + q.max.a + q.max.h;
+            info.totals.delete(id);
+            return;
+          }
           keep.push(id);
           const wreckDamage = s.wreckDamage && Object.fromEntries([...s.wreckDamage].map(([id, hit]) => [id, hit.damage]));
-          hp.push({ s: s.hp.shield * f.hpK, a: s.hp.armor * f.hpK, h: s.hp.structure * f.hpK, ...(wreckDamage ? { wreckDamage } : {}) });
+          hp.push({
+            s: q.max.s * s.hp.shield / Math.max(1, s.hpMax.shield),
+            a: q.max.a * s.hp.armor / Math.max(1, s.hpMax.armor),
+            h: q.max.h * s.hp.structure / Math.max(1, s.hpMax.structure),
+            ...(wreckDamage ? { wreckDamage } : {}),
+          });
         });
         const killed = ids.length - keep.length;
-        const firstLoss = !st.kills.some((k) => k.side === si);
-        for (let i = 0; i < killed; i++) {
-          st.kills.push({ round: st.round, side: si as 0 | 1, typeKey: q.typeKey, squadId: q.id, byOwner: foeOwner, bounty: q.bounty, realtime: true });
-          if (q.fleetId == null && foeOwner != null) st.damageByOwner[foeOwner] = (st.damageByOwner[foeOwner] ?? 0) + q.max.s + q.max.a + q.max.h;
-        }
         if (killed && firstLoss) st.events.push({ round: st.round, text: `${side.label}首舰损失` });
-        q.taken += Math.max(0, q.ships.reduce((n, h) => n + h.s + h.a + h.h, 0) - hp.reduce((n, h) => n + h.s + h.a + h.h, 0));
         q.ships = hp;
         if (q.tactics?.hatchLimit || q.emplacements?.length) {
           const craft = liveBattleCraft(sys, ids);
@@ -268,7 +321,7 @@ export class Handoff {
             for (const q of side.squads.filter((x) => x.fleetId === f.fleetId)) {
               const ids = info.ships.get(keyOf(si, q)) ?? [];
               const sqId = ids.map((id) => sys.ship(id)?.squadronId).find((x) => x != null);
-              if (sqId != null && f.ownerId != null) sys.ai.order(sys, f.ownerId, [sqId], { kind: 'retreat' });
+              if (sqId != null && f.ownerId != null) sys.ai.order(sys, f.ownerId, [sqId], { kind: 'retreat' }, false);
             }
             st.events.push({ round: st.round, text: `${side.label}舰队 #${f.fleetId} 损失 ${Math.round(lost * 100)}%，触发撤退` });
           }

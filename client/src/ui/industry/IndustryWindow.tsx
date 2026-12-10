@@ -11,24 +11,28 @@ import { JobQueue } from './JobQueue';
 import { NewJobPanel } from './NewJobPanel';
 import { ReactionTab } from './ReactionTab';
 import { RefinePanel } from './RefinePanel';
+import { RelicPanel } from './RelicPanel';
 import { SciencePanel } from './SciencePanel';
 import './industry.css';
 
 const pack = loadConfigPack();
 
-type Tab = 'manufacture' | 'research' | 'invention' | 'refine' | 'reaction' | 'colony';
+type Tab = 'manufacture' | 'research' | 'invention' | 'relic' | 'refine' | 'reaction' | 'colony';
 const TABS: { key: Tab; label: string; later?: boolean }[] = [
   { key: 'manufacture', label: '生产' },
   { key: 'research', label: '研究' },
   { key: 'invention', label: '发明' },
+  ...(pack.relic ? [{ key: 'relic' as const, label: '遗物逆向' }] : []),
   { key: 'refine', label: '精炼' },
   ...(pack.reactions ? [{ key: 'reaction' as const, label: '反应' }] : []),
   { key: 'colony', label: '殖民地' },
 ];
 
 /** 工业数据（IndustryQuery = 340）：打开窗口和收到 DataChanged {industry} 时重新拉取。 */
-function useIndustryList(): { data: IndustryListView | null; error: string | null; reload: () => void } {
+function useIndustryList(watchInventory: boolean): { data: IndustryListView | null; error: string | null; reload: () => void } {
   const ver = useUi((s) => s.dataVersion.industry);
+  const corp = useUi((s) => s.dataVersion.corp);
+  const inventory = useUi((s) => watchInventory ? s.dataVersion.inventory : 0);
   const researchLevel = useUi((s) => s.skillLevels.research);
   const [data, setData] = useState<IndustryListView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +47,7 @@ function useIndustryList(): { data: IndustryListView | null; error: string | nul
         setError(null);
       } else setError(industryErrorText(pack, r.code, r.params));
     });
-  }, [ver, nonce, researchLevel]);
+  }, [ver, nonce, researchLevel, inventory, corp]);
   return { data, error, reload: () => setNonce((n) => n + 1) };
 }
 
@@ -58,7 +62,7 @@ export function IndustryWindow() {
   const [refineIds, setRefineIds] = useState<number[] | null>(null);
   const [colonyPlanet, setColonyPlanet] = useState<number | null>(null);
   const intent = useUi((s) => s.windowIntent.industry);
-  const list = useIndustryList();
+  const list = useIndustryList(tab === 'relic');
 
   // 打开窗口即清除侧边菜单角标；窗口开着时角标不会再累加
   useEffect(() => clearIndustryBadge(), []);
@@ -97,13 +101,14 @@ export function IndustryWindow() {
               <NewJobPanel data={list.data} onStarted={list.reload} />
             </div>
           </div>
-        ) : tab === 'research' || tab === 'invention' ? (
+        ) : tab === 'research' || tab === 'invention' || tab === 'relic' ? (
           <div className="ind-main">
             <div className="ind-left">
               <JobQueue data={list.data} error={list.error} science />
             </div>
             <div className="ind-right">
-              <SciencePanel key={tab} mode={tab} data={list.data} onStarted={list.reload} />
+              {tab === 'relic' ? <RelicPanel pack={pack} data={list.data} onStarted={list.reload} />
+                : <SciencePanel key={tab} mode={tab} data={list.data} onStarted={list.reload} />}
             </div>
           </div>
         ) : tab === 'reaction' && pack.reactions ? (

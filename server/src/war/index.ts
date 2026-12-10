@@ -73,7 +73,7 @@ export interface WarModule {
   /** 攻占范围（8.1、8.2、8.8）：无主星球可直接打；有主星球要与控制者交战；NPC 核心区要先控制相邻星系；新手星系、万象不可 */
   canAttackPlanet(attacker: PolityKey, planetId: number, now?: number): { ok: boolean; reason?: 'noPlanet' | 'locked' | 'own' | 'notAtWar' | 'frontline' };
   /** 角色的外交身份（效忠势力 + `corp:<编号>`），调用方事务里传 q */
-  partiesOfCharacters(q: Queryable, charIds: number[]): Promise<Map<number, WarPartyKey[]>>;
+  partiesOfCharacters(q: Queryable, charIds: number[], includeEmployment?: boolean): Promise<Map<number, WarPartyKey[]>>;
 
   // —— 任务 5 ——
   /** 带地叛乱：建国完成事务里调用，立即与原势力交战（无准备金、无准备期）；提交后调 publish() */
@@ -164,7 +164,7 @@ export function register(game: GameServer): void {
       }
       return { ok: true };
     },
-    partiesOfCharacters: (q, ids) => state.partiesOfCharacters(q, ids),
+    partiesOfCharacters: (q, ids, includeEmployment) => state.partiesOfCharacters(q, ids, includeEmployment),
     startRebellionWar: (q, nation, origin, at) => diplomacy.startRebellionWar(q, nation, origin, at),
     endWarsOf: (q, party, kind, at) => diplomacy.endWarsOf(q, party, kind, at),
     npcDeclareWar: (npc, target) => diplomacy.npcDeclareWar(npc, target),

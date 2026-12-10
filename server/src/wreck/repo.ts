@@ -166,6 +166,18 @@ export function wreckThreatDrops(q: Queryable, killId: number | null): Promise<T
   return q.query<ThreatWreckDrop>(`select id, owner_id, type_key, quantity, runs from threat_drop where kill_id = $1 and taken_at is null order by id`, [killId]);
 }
 
+export async function initialBattleLoot(q: Queryable, wreckIds: number[]): Promise<Map<number, { typeKey: string; quantity: number }[]>> {
+  const loot = new Map(wreckIds.map((id) => [id, [] as { typeKey: string; quantity: number }[]]));
+  if (!wreckIds.length) return loot;
+  const rows = await q.query<{ wreck_id: number; type_key: string; quantity: number }>(
+    `select split_part(to_loc, ':', 2)::bigint as wreck_id, type_key, sum(delta)::bigint as quantity
+     from item_ledger where delta>0 and to_loc like 'wreck:%' and to_loc=any($1::text[]) group by to_loc, type_key order by to_loc, type_key`,
+    [wreckIds.map((id) => `wreck:${id}`)],
+  );
+  for (const row of rows) loot.get(Number(row.wreck_id))?.push({ typeKey: row.type_key, quantity: Number(row.quantity) });
+  return loot;
+}
+
 export async function lockThreatDrop(q: Queryable, killId: number, id: number): Promise<ThreatWreckDrop | null> {
   const [r] = await q.query<ThreatWreckDrop>(
     `select id, owner_id, type_key, quantity, runs from threat_drop where kill_id = $1 and id = $2 and taken_at is null for update`,

@@ -1,5 +1,6 @@
 import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
 import { encodeFleetOwner } from '@xj/shared/military/types';
+import { isNpcFactionKey } from '@xj/shared/nation/types';
 import type { Squadron } from '../ai/npcAi';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
@@ -42,7 +43,7 @@ function health(ships: readonly ShipEntity[]): GuardHealth {
   return { count: survivors.length, hpPool };
 }
 
-export function spawnOutpostGuard(sys: StarSystem, body: StructureEntity, row: SquadronRow, slot: number): OutpostGuard | null {
+export function spawnOutpostGuard(sys: StarSystem, body: StructureEntity, row: SquadronRow, slot: number, faction?: string): OutpostGuard | null {
   const fit = Object.values(sys.pack.fittings).find(({ shipType }) => shipType === row.type_key);
   if (!fit || row.count <= 0) return null;
   const pos = { ...body.pos, x: body.pos.x + 4_000 + slot * 1_500, z: body.pos.z + 5_000 };
@@ -52,6 +53,7 @@ export function spawnOutpostGuard(sys: StarSystem, body: StructureEntity, row: S
   });
   const ships = group.shipIds.map((id) => sys.ship(id)!);
   for (const ship of ships) {
+    if (isNpcFactionKey(faction)) ship.npcFaction = faction;
     ship.wreckFleetId = row.fleet_id;
     ship.wreckSquadronId = row.id;
     ship.hp = {

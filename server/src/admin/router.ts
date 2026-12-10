@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { GmAccountStatus } from '@xj/shared/admin/types';
+import { FACTIONS, type FactionKey } from '@xj/shared/config/types';
 import type { GameServer } from '../game';
 import { clientIp, json, parseCookie, readJson } from '../net/api';
 import { actionOf, GmError, integer, invalid, mapVersion, queryId, revision, text } from './inputs';
@@ -48,6 +49,8 @@ export function makeGmRouter(game: GameServer, secureCookie: boolean): GmRoute {
       if (!actor) throw new GmError(401, 'NO_PERMISSION');
       if (method === 'GET') {
         if (path === '/api/gm/me') return json(res, 200, await service.me(actor));
+        if (path === '/api/gm/sensitive-words') return json(res, 200, await service.sensitiveWords(actor));
+        if(path==='/api/gm/invites')return json(res,200,await service.invites(actor));
         if (path === '/api/gm/accounts') {
           const status = params.get('status') as GmAccountStatus | null;
           if (status && !statuses.includes(status)) return invalid('账号状态');
@@ -59,6 +62,14 @@ export function makeGmRouter(game: GameServer, secureCookie: boolean): GmRoute {
           return json(res, 200, await service.character(actor, charId, queryId(params.get('before'))));
         }
         if (path === '/api/gm/items') return json(res, 200, await service.catalog(actor, text(params.get('q'), 100, '物品搜索', true)));
+        if (path === '/api/gm/simulation') {
+          const faction = params.get('faction') as FactionKey | null;
+          if (faction && !FACTIONS.includes(faction)) return invalid('势力');
+          const until = params.has('until') ? integer(Number(params.get('until')), 0, Number.MAX_SAFE_INTEGER, '截止时间') : game.now();
+          const from = params.has('from') ? integer(Number(params.get('from')), 0, until, '起始时间') : Math.max(0, until - 7 * DAY);
+          if (until - from > 366 * DAY) return invalid('状态报表一次最多查询 366 天');
+          return json(res, 200, await service.simulation(actor, { faction, from, until }));
+        }
         if (path === '/api/gm/audit') {
           const until = params.has('until') ? integer(Number(params.get('until')), 0, Number.MAX_SAFE_INTEGER, '截止时间') : game.now();
           const from = params.has('from') ? integer(Number(params.get('from')), 0, until, '起始时间') : Math.max(0, until - 7 * DAY);

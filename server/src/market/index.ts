@@ -63,6 +63,10 @@ export function register(game: GameServer): void {
   mods.set(game, mod);
 
   economyOf(game).wallets.addEscrowSource('orders', (q, charId) => buyEscrowOf(q, charId));
+  game.registerHandler(MsgType.MarketFeeQuery, async (s,p) => {
+    if (!isId(p?.stationId) || !game.map.stations[p.stationId]) return { err: { code: 'INVALID_INPUT' } };
+    return { err: null, payload: await market.feeRates(s.characterId,p.stationId) };
+  }, { readOnly: true });
 
   game.registerHandler(
     MsgType.MarketQuery,

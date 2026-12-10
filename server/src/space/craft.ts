@@ -1,14 +1,18 @@
+import { implantedModule } from '@xj/shared/formulas/implants';
 import type { ActiveCraft, CraftCommand, CraftKind, CraftMode, CraftStatus } from '@xj/shared/combatSystems/types';
+import { MAX_DEPLOYMENTS_PER_ENGAGEMENT } from '@xj/shared/combatSystems/types';
 import { factionModuleIcon } from '@xj/shared/config/pack';
 import type { DamageVector, ModuleType, ShipType } from '@xj/shared/config/types';
 import { scaleDamage, turretHitChance } from '@xj/shared/formulas/combat';
 import { computeShipAttributes } from '@xj/shared/formulas/fitting';
+import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
 import { add, cross, dist, len, norm, sub, type Vec3 } from '@xj/shared/math/vec3';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { cloaked } from './cloak';
 import { applyJam, combatSignature, jammed, shipBonusMultiplier } from './ewar';
 import type { ShipEntity } from './entity';
 import { craftLinkBroken, resonanceMultiplier } from './routeMechanics';
+import { remoteRepair } from './repairs';
 import type { StarSystem } from './starSystem';
 
 const LINK_RANGE = 60_000;
@@ -58,6 +62,7 @@ interface Craft {
   abandonAt: number | null;
   recover?: CraftHooks;
   recoveryPending?: boolean;
+  recoverAt?: number;
 }
 
 /**
@@ -122,6 +127,18 @@ export function releaseCraft(sys: StarSystem): void {
   worlds.delete(sys);
 }
 
+export function readyForwardDocks(sys: StarSystem): { ship: ShipEntity; parent: ShipEntity }[] {
+  return [...(worlds.get(sys)?.entities.values() ?? [])].flatMap((unit) =>
+    unit.spec.forwardRegen && unit.parent.isPlayerShip && unit.parent.owner != null && unit.armedAt <= sys.time
+      && unit.ordered !== 'returning' && sys.ship(unit.ship.id) === unit.ship ? [{ ship: unit.ship, parent: unit.parent }] : []);
+}
+
+export function expireForwardDock(sys: StarSystem, shipId: number): void {
+  const fleet = worlds.get(sys);
+  const unit = fleet?.entities.get(shipId);
+  if (fleet && unit?.spec.forwardRegen) discard(sys, fleet, unit);
+}
+
 export function restoreNpcDeployment(sys: StarSystem, parent: ShipEntity, typeKey: string, hp: ShipEntity['hp'] | null): void {
   const bag = npcBays.get(parent);
   if (bag) bag.set(typeKey, Math.max(0, (bag.get(typeKey) ?? 0) - 1));
@@ -170,11 +187,17 @@ export function directNpcCraft(sys: StarSystem, parent: ShipEntity, target: Ship
     return;
   }
   const hatch = parent.fitted.attrs.hatchBay ?? 0;
-  if (hatch > 0 && !world(sys).hatching.has(parent)) {
+  if (hatch > 0 && (parent.supplyRepairMult ?? 1) >= 0.8 && !world(sys).hatching.has(parent)) {
     const current = active.reduce((sum, unit) => sum + (unit.spec.kind === 'subcraft' ? surviving(unit) : 0), 0);
     if (current < hatch && !validateHatch(sys, parent, hatch - current)) hatchCraft(sys, parent, hatch - current);
   }
-  for (const [typeKey, remaining] of bay) {
+  const supplies = [...bay];
+  if (parent.shipType.route === 'yinglei') {
+    const priority = (key: string) => target.shipType.route === 'xiangwei' && key === 'deploy_phase_anchor'
+      || !!target.fitted.attrs.hatchBay && !!sys.pack.modules[key]?.params?.missilesPerCycle ? 1 : 0;
+    supplies.sort((a, b) => priority(b[0]) - priority(a[0]));
+  }
+  for (const [typeKey, remaining] of supplies) {
     if (remaining <= 0) continue;
     const type = sys.pack.modules[typeKey];
     const count = type?.family === 'fighter' ? Math.min(remaining, type.params?.squadronMax ?? 6) : 1;
@@ -200,7 +223,8 @@ function aircraftVisual(source: ShipEntity, type: ModuleType): string {
 }
 
 function equipmentSpec(sys: StarSystem, parent: ShipEntity, typeKey: string): CraftSpec | null {
-  const type = sys.pack.modules[typeKey];
+  const raw = sys.pack.modules[typeKey];
+  const type = raw && implantedModule(raw,parent.skillMods);
   if (!type) {
     const uav = sys.pack.ships[typeKey];
     if (uav?.npcOnly && uav.route === 'zhixie') {
@@ -305,6 +329,11 @@ export function validateLaunch(sys: StarSystem, parent: ShipEntity, typeKey: str
     const deployCount = active.filter((craft) => craft.spec.kind === 'deployable').length;
     if (parent.shipType.route !== 'yinglei' || (typeKey === 'deploy_forward_dock' && !parent.shipType.roles?.includes('dock'))
       || quantity !== 1 || deployCount >= (parent.shipType.params?.deployMax ?? 0)) return { code: 'NO_PERMISSION', params: { reason: 'deployLimit' } };
+    const deployed = [...(worlds.get(sys)?.entities.values() ?? [])].filter((unit) =>
+      unit.spec.kind === 'deployable' && dist(unit.ship.pos, position ?? parent.pos) <= 500_000);
+    const samePlayer = parent.owner != null && parent.owner > 0 ? deployed.filter((unit) => unit.parent.owner === parent.owner).length : 0;
+    const sameFleet = parent.wreckFleetId != null ? deployed.filter((unit) => unit.parent.wreckFleetId === parent.wreckFleetId).length : 0;
+    if (Math.max(samePlayer, sameFleet) >= MAX_DEPLOYMENTS_PER_ENGAGEMENT) return { code: 'NO_PERMISSION', params: { reason: 'deployLimit' } };
     if (len(parent.vel) >= 20 || (position && (![position.x, position.y, position.z].every(Number.isFinite) || dist(parent.pos, position) > 5_000))) {
       return { code: 'INVALID_INPUT', params: { reason: 'deployPosition' } };
     }
@@ -335,6 +364,17 @@ export function hatchCraft(sys: StarSystem, parent: ShipEntity, quantity: number
   world(sys).hatching.set(parent, { remaining: quantity, at: sys.time + hatchInterval(parent), recover });
 }
 
+/** 数值战斗已出动的子舰，在交接时按存活数量摆回母舰周围。 */
+export function restoreHatchedCraft(sys: StarSystem, parent: ShipEntity, count: number): void {
+  let remaining = Math.min(Math.floor(count), parent.fitted.attrs.hatchBay ?? 0);
+  const fleet = world(sys);
+  while (remaining > 0 && fleet.entities.size < MAX_CRAFT_ENTITIES) {
+    const group = Math.min(HATCH_GROUP, remaining);
+    materialize(sys, parent, SUBCRAFT, group, launchPosition(parent, fleet.entities.size % HATCH_GROUP));
+    remaining -= group;
+  }
+}
+
 const hatchInterval = (parent: ShipEntity): number => Math.max(1, (parent.shipType.params?.hatchIntervalS ?? 10) * shipBonusMultiplier(parent, 'hatchInterval'));
 
 export function orderCraft(sys: StarSystem, parent: ShipEntity, cmd: Exclude<CraftCommand, { kind: 'launch' | 'hatch' }>): Fail | null {
@@ -348,9 +388,8 @@ export function orderCraft(sys: StarSystem, parent: ShipEntity, cmd: Exclude<Cra
     unit.ordered = cmd.kind === 'attack' ? 'attacking' : cmd.kind === 'recall' ? 'returning' : 'following';
     unit.targetId = target?.id ?? null;
     if (unit.spec.kind !== 'deployable') unit.mode = unit.ordered;
-    if (unit.spec.kind === 'deployable' && unit.ordered === 'returning' && dist(unit.ship.pos, parent.pos) <= 5_000) {
-      unit.armedAt = sys.time + 20;
-    }
+    if (unit.ordered !== 'returning') unit.recoverAt = undefined;
+    else if (unit.spec.kind === 'deployable' && dist(unit.ship.pos, parent.pos) <= 5_000) unit.recoverAt ??= sys.time + 20;
   }
   return null;
 }
@@ -426,6 +465,16 @@ function fire(sys: StarSystem, unit: Craft, target: ShipEntity, hit: CraftHit): 
   hit(unit.ship, target, scaleDamage(spec.damage, surviving(unit) * damageBonus * hitK));
 }
 
+function sameControllerFleet(sys: StarSystem, parent: ShipEntity, candidate: ShipEntity): boolean {
+  if (candidate.side !== parent.side) return false;
+  if (parent.wreckFleetId != null) return candidate.wreckFleetId === parent.wreckFleetId;
+  if (parent.owner != null) {
+    const group = sys.playerGroupOf(parent.owner);
+    return candidate.owner === parent.owner || group != null && candidate.owner != null && sys.playerGroupOf(candidate.owner) === group;
+  }
+  return parent.squadronId != null && candidate.squadronId === parent.squadronId;
+}
+
 function deployCycle(sys: StarSystem, unit: Craft, hit: CraftHit, allow: AllowCraftAttack): void {
   const spec = unit.spec;
   if (spec.repair || spec.forwardRegen || spec.pointDefense) {
@@ -435,9 +484,10 @@ function deployCycle(sys: StarSystem, unit: Craft, hit: CraftHit, allow: AllowCr
   const nearby = sys.ships().filter((ship) => ship.id !== unit.ship.id && !ship.warp && dist(ship.pos, unit.ship.pos) <= spec.reach);
   const friends = nearby.filter((ship) => ship.side === unit.ship.side);
   if (spec.repair) for (const ship of friends.sort((a, b) => a.hp.armor / Math.max(1, a.hpMax.armor) - b.hp.armor / Math.max(1, b.hpMax.armor)).slice(0, 5)) {
-    ship.hp.armor = Math.min(ship.hpMax.armor, ship.hp.armor + spec.repair);
+    const repaired = remoteRepair(sys, unit.parent, ship, 'armor', spec.repair);
+    if (repaired > 0) sys.events.push({ kind: 'hp', id: ship.id, hp: { ...ship.hp } });
   }
-  if (spec.forwardRegen) for (const ship of friends) for (const layer of ['shield', 'armor', 'structure'] as const) {
+  if (spec.forwardRegen && (!unit.parent.isPlayerShip || unit.ship.forwardDockOnline)) for (const ship of friends) for (const layer of ['shield', 'armor', 'structure'] as const) {
     if (!ship.isPlayerShip) ship.hp[layer] = Math.min(ship.hpMax[layer], ship.hp[layer] + ship.hpMax[layer] * spec.forwardRegen / 100 * spec.cycle / 60);
   }
   if (spec.pointDefense) {
@@ -483,19 +533,37 @@ export function stepCraft(sys: StarSystem, hit: CraftHit, allow: AllowCraftAttac
   for (const unit of fleet.entities.values()) {
     if (!sys.ship(unit.ship.id) || unit.ship.destroyed) { discard(sys, fleet, unit); continue; }
     if (!sys.ship(unit.parent.id) && unit.spec.kind === 'uav') {
-      const successor = sys.ships().filter((ship) => ship.side === unit.ship.side && (ship.fitted.attrs.uavBay ?? 0) > activeOf(sys, ship).filter((craft) => craft.spec.kind === 'uav').length)
+      const successor = sys.ships().filter((ship) => sameControllerFleet(sys, unit.parent, ship) && !ship.warp && !ship.transit
+        && (ship.fitted.attrs.uavBay ?? 0) > activeOf(sys, ship).filter((craft) => craft.spec.kind === 'uav').length)
         .sort((a, b) => dist(a.pos, unit.ship.pos) - dist(b.pos, unit.ship.pos))[0];
       if (successor) { unit.parent = successor; unit.ship.owner = successor.owner; }
-      else { discard(sys, fleet, unit); continue; }
+      else {
+        unit.mode = 'unlinked';
+        if (unit.ship.warp) discard(sys, fleet, unit);
+        else if (unit.ship.cmd.kind !== 'warp') {
+          const exit = [...sys.entities.values()].filter((entity) => entity.kind === 'celestial' && (entity.celestial === 'stargate' || entity.celestial === 'station')
+            && dist(entity.pos, unit.ship.pos) - entity.radius >= WARP_MIN_DISTANCE)
+            .sort((a, b) => dist(a.pos, unit.ship.pos) - dist(b.pos, unit.ship.pos))[0];
+          if (exit) sys.issueMove(unit.ship.id, { kind: 'warp', target: exit.id, landing: 0 });
+          else discard(sys, fleet, unit);
+        }
+        continue;
+      }
     }
     const parent = sys.ship(unit.parent.id);
     if (unit.spec.kind === 'deployable') {
       if (!parent) unit.abandonAt ??= sys.time + 7_200;
       else unit.abandonAt = null;
       if ((unit.abandonAt ?? Infinity) <= sys.time) { discard(sys, fleet, unit); continue; }
-      if (sys.time < unit.armedAt) continue;
-      if (unit.ordered === 'returning' && parent && dist(parent.pos, unit.ship.pos) <= 5_000) recoverCraft(sys, fleet, unit);
-      else deployCycle(sys, unit, hit, allow);
+      if (unit.ordered === 'returning' && parent && !parent.warp && !parent.transit && dist(parent.pos, unit.ship.pos) <= 5_000) {
+        unit.recoverAt ??= sys.time + 20;
+        unit.mode = 'returning';
+        if (sys.time >= unit.recoverAt) recoverCraft(sys, fleet, unit);
+      } else {
+        unit.recoverAt = undefined;
+        unit.mode = 'deployed';
+        if (sys.time >= unit.armedAt) deployCycle(sys, unit, hit, allow);
+      }
       continue;
     }
     if (!parent || parent.warp || parent.transit) {
@@ -526,7 +594,8 @@ export function stepCraft(sys: StarSystem, hit: CraftHit, allow: AllowCraftAttac
       follow(sys, unit, parent, parent.radius + 600, true);
       if (unit.spec.repair && sys.time >= unit.nextCycleAt && gap <= unit.spec.reach) {
         unit.nextCycleAt = sys.time + unit.spec.cycle;
-        parent.hp.armor = Math.min(parent.hpMax.armor, parent.hp.armor + unit.spec.repair);
+        const repaired = remoteRepair(sys, parent, parent, 'armor', unit.spec.repair);
+        if (repaired > 0) sys.events.push({ kind: 'hp', id: parent.id, hp: { ...parent.hp } });
       }
     }
   }

@@ -12,7 +12,7 @@ interface MailRecord {
   recipients: MailPerson[];
   subject: string;
   body: string;
-  kind: 'player' | 'offlineChat';
+  kind: 'player' | 'offlineChat' | 'system';
   sent_at: number;
 }
 

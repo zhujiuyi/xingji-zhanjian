@@ -37,11 +37,13 @@ export const DEFAULT_TACTICS: FleetTactics = { stance: 'balanced', retreatAt: 0.
 /** 一条战略指令（Shift 连续下令时排成队列） */
 export interface StrategicOrder {
   kind: StrategicOrderKind;
+  /** 服务器记录提交此条战略指令的玩家。 */
+  issuedBy?: number;
   /** 目标星系（move / attack / garrison / retreat / scout） */
   systemId?: number;
   /** 巡逻经过的星系（patrol） */
   systemIds?: number[];
-  /** 目标舰队（attack）或被跟随、护航的对象角色（follow / escort） */
+  /** 目标舰队（attack）、商船队（escort）或被跟随、护航的对象角色（follow / escort） */
   targetFleetId?: number;
   targetCharId?: number;
   /** 驻守的 NPC 空间站（garrison，可选） */
@@ -92,6 +94,7 @@ export interface FleetInfo {
   stationId: number | null;
   status: FleetStatus;
   commanderId: number | null;
+  currentCommander?: string;
   squadrons: SquadronInfo[];
   orders: StrategicOrder[];
   tactics: FleetTactics;
@@ -177,6 +180,9 @@ export interface BattleSideReport {
   endStrength: number;
   losses: { typeKey: string; count: number }[];
   commanderXp: { commanderId: number; xp: number }[];
+  startValue?: number;
+  lostValue?: number;
+  squadrons?: { id: number; typeKey: string; start: number; survivors: number; hp: number; damageDealt?: number; damageTaken?: number; repaired?: number }[];
 }
 
 export interface BattleReport {
@@ -189,6 +195,11 @@ export interface BattleReport {
   winner: 'a' | 'b' | 'draw';
   sides: [BattleSideReport, BattleSideReport];
   events: { at: number; text: string }[];
+  modeSwitches?: { at: number; mode: BattleMode }[];
+  planetId?: number;
+  captureProgress?: { start: number; end: number; state: import('../siege/types').CaptureState };
+  warScores?: { warId: number; side: 'a' | 'b'; points: number }[];
+  kills?: { at: number; side: 'a' | 'b'; typeKey: string; squadId: number; attackerOwnerId: number | null; wreckId?: number; loot?: { typeKey: string; quantity: number }[] }[];
   bounty: number;
   /** 回放帧：每 5 秒一帧，各中队的位置（米，战场平面）和血量比例 */
   replay: { t: number; squads: { side: 'a' | 'b'; typeKey: string; x: number; y: number; hp: number; count: number }[] }[];
@@ -237,13 +248,14 @@ export interface DefensePlan {
  * vision 共享视野；viewPlans 查看预案；editPlans 编辑预案；defense 防御指令（驻守、巡逻、撤退、移动）；attack 进攻指令；realtime 实时指挥；
  * structure 建筑操作（M5：替授权人设置其军团建筑的炮台交战规则；开关行星护盾随 M6）。
  */
-export type DelegationPermission = 'vision' | 'viewPlans' | 'editPlans' | 'defense' | 'attack' | 'realtime' | 'structure';
+export type DelegationPermission = 'vision' | 'viewPlans' | 'editPlans' | 'defense' | 'attack' | 'realtime' | 'structure' | 'recruit';
+export type DelegationOrganization = 'corp' | 'playerFaction';
 /** 预设模板（11.3）：观察员、守备官（默认推荐）、全权指挥 */
 export type DelegationPreset = 'observer' | 'guard' | 'full';
 export const DELEGATION_PRESETS: Record<DelegationPreset, DelegationPermission[]> = {
   observer: ['vision', 'viewPlans'],
   guard: ['vision', 'viewPlans', 'editPlans', 'defense', 'realtime', 'structure'],
-  full: ['vision', 'viewPlans', 'editPlans', 'defense', 'realtime', 'attack', 'structure'],
+  full: ['vision', 'viewPlans', 'editPlans', 'defense', 'realtime', 'attack', 'structure', 'recruit'],
 };
 /** 截止时间可选：8 小时、24 小时、7 天，或直到撤销（null） */
 export const DELEGATION_DURATIONS_MS = [8 * 3_600_000, 24 * 3_600_000, 7 * 86_400_000] as const;
@@ -261,12 +273,18 @@ export interface Delegation {
   /** 仅在授权人离线时生效 */
   onlyOffline: boolean;
   expiresAt: number | null;
+  organization?: { type: DelegationOrganization; id: number };
+  systemId?: number | null;
+  planetId?: number | null;
+  recruitBudget?: number | null;
+  recruitSpent?: number;
 }
 
 // —— 消息负载（M3 任务 3） ——
 
 /** FleetRecruit：在停靠的 NPC 空间站船坞雇佣舰船。fleetId 为空时新建舰队（name 为舰队名）。 */
 export interface FleetRecruitPayload {
+  useRookieVoucher?: boolean;
   typeKey: string;
   count: number;
   fleetId?: number | null;
@@ -388,6 +406,10 @@ export interface DefensePlanDeletePayload {
 export interface DelegationGrantPayload {
   granteeName: string;
   preset: DelegationPreset;
+  organization?: DelegationOrganization;
+  systemId?: number;
+  planetId?: number;
+  recruitBudget?: number;
   fleetIds?: number[];
   onlyOffline?: boolean;
   durationMs?: number | null;
@@ -401,6 +423,7 @@ export interface DelegationRevokePayload {
 export interface DelegationOverview {
   given: Delegation[];
   received: Delegation[];
+  organizationChoices?: { type: DelegationOrganization; id: number; fleets: { id: number; name: string }[] }[];
   /** 离线期间别人用授权做的事（11.6，最近 50 条） */
   log: { at: number; granteeName: string; fleetId: number | null; action: string }[];
 }
@@ -504,6 +527,8 @@ export interface ShipyardRecruitRequest {
   fleetId?: number;
   /** M6 任务 6：用本军团的兵力配额招募（招募费与装配包从本军团主账户扣，舰队记为该军团的配额舰队，军饷由该军团付） */
   quota?: boolean;
+  /** 使用指定授权补充已在船坞的授权舰队。 */
+  delegationId?: number;
 }
 export interface ShipyardJobView {
   id: number;
@@ -519,5 +544,6 @@ export interface ShipyardJobView {
 /** ShipyardRecruit（524）不带 typeKey 时返回本势力作业和候选舰队。 */
 export interface ShipyardQueryResult {
   jobs: ShipyardJobView[];
-  fleets: { id: number; name: string; stationId: number; quota: boolean }[];
+  fleets: { id: number; name: string; stationId: number; quota: boolean; autoTemplateId?: number }[];
+  templates?: { id: number; name: string }[];
 }

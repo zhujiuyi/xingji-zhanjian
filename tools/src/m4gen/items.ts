@@ -52,6 +52,7 @@ export function materials(): MaterialDef[] {
     // 消耗品（4.7；配方按 2.2 消耗品配比，消耗品不在 shipType / moduleType 表里，先按基准价手配）
     { key: 'scan_probe', name: '扫描探针', volume: 0.5, basePrice: 1500, note: '探针发射器消耗（可回收，寿命 2 小时）；基准价暂定' },
     { key: 'energy_cell', name: '能量电池', volume: 0.05, basePrice: 100, note: '能量注入器每次消耗一枚；基准价暂定' },
+    { key: 'repair_paste', name: '维修膏', volume: 0.05, basePrice: 100, icon: '维修膏', note: '太空修复单个过热受损模块' },
     // 探索产物（1.8；按“点”计的研究数据 1 单位 = 1 点；基准价暂定，任务 3 的教程、掉落引用）
     { key: 'research_data', name: '通用研究数据', volume: 0.01, basePrice: 1000, note: '数据站点、科研开发、任务奖励；发明、遗物逆向（1 单位 = 1 点）' },
     { key: 'research_data_xuanqiong', name: '玄穹研究数据', volume: 0.01, basePrice: 2000, icon: '势力研究数据_玄穹', note: '打捞玄穹专属舰残骸等；仿制研发、融合路线；NPC 不收购' },

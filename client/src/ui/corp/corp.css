@@ -16,3 +16,11 @@
 .cp-roles tr.sel td { background: rgba(62, 142, 208, 0.18); }
 .cp-perms { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 8px; font-size: 12px; }
 .cp-perms label { display: flex; align-items: center; gap: 4px; }
+.cp-board-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cp-board-head h3 { margin: 0; }
+.cp-board-entry { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.cp-board-entry:last-child { border-bottom: 0; }
+.cp-board-entry p { margin: 5px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cp-board-editor { display: grid; gap: 8px; margin: 10px 0; }
+.cp-board-editor label { display: grid; grid-template-columns: 5rem minmax(0, 1fr); align-items: start; gap: 8px; }
+.cp-board-editor textarea { min-height: 5rem; resize: vertical; }

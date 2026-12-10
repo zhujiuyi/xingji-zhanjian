@@ -11,6 +11,7 @@ import { onTxRetry } from '../db/txRetry';
 import { addBalance, balanceOf } from '../db/repos/walletRepo';
 import { ensureRankRecord, rankRecord, updateRankRecord } from '../faction/factionRepo';
 import type { GameServer } from '../game';
+import { spendNpcReserve } from '../strategyAi/reserve';
 import { controlOf } from '../territory/control';
 import * as D from './diplomacyRepo';
 import { TREASURY, type DiplomacyService } from './diplomacy';
@@ -276,7 +277,10 @@ export class TreatyService {
       if (payerId != null && payeeId != null) await this.dip.transfer(q, payerId, payeeId, x.amount, 'reparation', Number(t.id), now);
       else if (payerId != null) {
         if ((await addBalance(q, TREASURY, payerId, -x.amount, 'S14', { type: 'treaty', id: Number(t.id) }, now)) == null) bail('NOT_ENOUGH_MONEY', { need: x.amount });
-      } else if (payeeId != null) await addBalance(q, TREASURY, payeeId, x.amount, 'F08', { type: 'treaty', id: Number(t.id) }, now);
+      } else if (payeeId != null) {
+        await addBalance(q, TREASURY, payeeId, x.amount, 'F08', { type: 'treaty', id: Number(t.id) }, now);
+        if (isNpcFactionKey(x.payer)) await spendNpcReserve(this.game, q, x.payer, x.amount, now);
+      }
     }
     await T.setTreatyStatus(q, t.id, 'executed', now);
     const vassal = terms.find((x): x is Extract<TreatyTerm, { kind: 'vassal' }> => x.kind === 'vassal');
@@ -324,7 +328,9 @@ export class TreatyService {
       const t = await T.insertTreaty(q, { warId: w ? Number(w.id) : null, kind: 'amnesty', proposer: npc, receiver: pf, terms: [], status: 'proposed', at: now, expiresAt: now + this.cfg.amnesty.proposalExpireS * 1000 });
       if (w) await W.insertWarEvent(q, { warId: Number(w.id), kind: 'amnestyOffered', side: sideOf(w, npc), points: 0, refType: 'treaty', refId: Number(t.id), at: now });
       const names = await this.state.namesOf(q, [npc]);
-      this.state.notifyParties(fx, 'amnestyOffered', [pf], '招安', `${names.get(npc)}提出招安：领土并入、领袖获封侯爵`, { treatyId: Number(t.id) }, 'window:faction:war');
+      const lines = this.game.pack.npcMessages?.find((m) => m.event === 'amnestyOffer')?.lines[npc] ?? [];
+      const quote = lines.length ? `「${lines[Math.floor(Math.random() * lines.length)]}」` : '';
+      this.state.notifyParties(fx, 'amnestyOffered', [pf], '招安', `${names.get(npc)}提出招安：领土并入、领袖获封侯爵。${quote}`, { treatyId: Number(t.id) }, 'window:faction:war');
       fx.push([npc, pf], ['treaty']);
       return Number(t.id);
     });

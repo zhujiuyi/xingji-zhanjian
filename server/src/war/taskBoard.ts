@@ -13,6 +13,7 @@ import { loyaltyRow } from '../faction/factionRepo';
 import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
 import { countActiveAgentTasks, lockAgentTaskSlots } from '../missions/repo';
+import { recordRookieActivity } from '../missions/rookieRoutes';
 import { contractById, contractsIn, type ContractRow } from '../npcEconomy/depotRepo';
 import { siegeOf } from '../siege/index';
 import { captureRow } from '../siege/repo';
@@ -21,6 +22,7 @@ import type { KillRecord } from '../space/starSystem';
 import { controlOf } from '../territory/control';
 import { DAY_MS, dayOf } from '../util/scheduler';
 import { clearNeeds, invasionNeeds, restorationNeeds, scoutNeeds } from './taskBoardNeeds';
+import { settleConscriptionMerit } from './conscriptionMerit';
 import * as R from './taskBoardRepo';
 
 const HOUR_MS = 3_600_000;
@@ -84,7 +86,7 @@ export class TaskBoardService {
     await this.game.db.tx(async (q) => {
       const parties = async (owners: number[]) => {
         const chars = owners.filter((o) => o > 0);
-        const m = await W.partiesOfCharacters(q, chars);
+        const m = await W.partiesOfCharacters(q, chars, true);
         return [...owners.map((o) => this.partyOfOwner(o)).filter((x): x is WarPartyKey => !!x), ...chars.flatMap((c) => m.get(c) ?? [])];
       };
       const pa = await parties(sides[0].ownerIds);
@@ -205,15 +207,17 @@ export class TaskBoardService {
   }
 
   /** 完成：按份额分贡献和游戏币（没有份额记录的参加者平分） */
-  private async complete(q: Queryable, e: R.EntryRow, now: number): Promise<void> {
+  private async complete(q: Queryable, e: R.EntryRow, now: number): Promise<number[]> {
     await R.closeEntry(q, e.id, 'done', now);
     const ps = await R.participants(q, e.id);
-    if (!ps.length) return;
+    if (!ps.length) return [];
     const total = ps.reduce((a, p) => a + p.share, 0);
     const ref = { type: 'taskBoard', id: e.id };
     const pf = isPlayerFactionKey(e.polity) ? Number(e.polity.slice(3)) : null;
     const F = factionOf(this.game).service;
     const payouts: { ownerType: string; ownerId: number; coins: number }[] = [];
+    const training: { charId: number; points: number }[] = [];
+    const warTraining = e.kind === 'borderCampaign' ? this.game.pack.training.sources.war?.range : null;
     for (const p of ps) {
       // 只发给结算时仍效忠发布方的参加者；已离开的那份作废，不分给别人
       if ((await R.loyaltyOf(q, p.character_id)) !== e.polity) continue;
@@ -230,8 +234,10 @@ export class TaskBoardService {
       }
       if (pts > 0) await F.grantContribution(q, p.character_id, pts, SOURCE[e.kind as TaskBoardKind] ?? 'mission', ref);
       if (pf != null && pts > 0 && typeof e.params.tier === 'number' && e.kind === 'nationTask') {
-        const training = this.game.pack.missionConstants.rewards[e.params.tier - 1]?.trainingPoints ?? 0;
-        await skillsOf(this.game).grantPoints(q, p.character_id, Math.floor(training * w), 'mission', ref);
+        const points = this.game.pack.missionConstants.rewards[e.params.tier - 1]?.trainingPoints ?? 0;
+        training.push({ charId: p.character_id, points: Math.floor(points * w) });
+      } else if (warTraining && p.share > 0) {
+        training.push({ charId: p.character_id, points: Math.round(warTraining.min + (warTraining.max - warTraining.min) * w) });
       }
       const coins = Math.floor(e.reward_coins * w);
       if (coins > 0) payouts.push({ ownerType: 'character', ownerId: p.character_id, coins });
@@ -246,6 +252,11 @@ export class TaskBoardService {
         for (const p of payouts) await N.transfer(q, pf, p, -p.coins, { kind: 'taskReward', charId: p.ownerId });
       }
     }
+    const trained: number[] = [];
+    for (const { charId, points } of training) {
+      if (await skillsOf(this.game).grantPoints(q, charId, points, warTraining ? 'war' : 'mission', ref) > 0) trained.push(charId);
+    }
+    return trained;
   }
 
   // ———————————————— 系统生成 ————————————————
@@ -297,7 +308,7 @@ export class TaskBoardService {
     if (targets.length) (await import('./index')).warOf(this.game).state.pushTo(targets, ['taskBoard'], []);
   }
 
-  private async finishObjective(q: Queryable, entry: R.EntryRow, points: ReadonlyMap<number, number>, at: number, signedUp: boolean): Promise<void> {
+  private async finishObjective(q: Queryable, entry: R.EntryRow, points: ReadonlyMap<number, number>, at: number, signedUp: boolean): Promise<number[]> {
     const joined = new Set(signedUp ? (await R.participants(q, entry.id)).map((p) => p.character_id) : []);
     let awarded = false;
     for (const [charId, score] of [...points.entries()].sort(([a], [b]) => a - b)) {
@@ -306,8 +317,9 @@ export class TaskBoardService {
       awarded = true;
     }
     await R.setProgress(q, entry.id, entry.goal);
-    if (awarded) await this.complete(q, { ...entry, progress: entry.goal }, at);
-    else await R.closeEntry(q, entry.id, 'done', at);
+    if (awarded) return this.complete(q, { ...entry, progress: entry.goal }, at);
+    await R.closeEntry(q, entry.id, 'done', at);
+    return [];
   }
 
   async scoutFromScan(e: { charId: number; systemId: number; kind: string }): Promise<void> {
@@ -487,7 +499,7 @@ export class TaskBoardService {
   }
 
   /** 边境战役条目（AI 开战役时调用） */
-  async openCampaign(f: FactionKey, rival: FactionKey, systemId: number, now: number, durationMs: number): Promise<number | null> {
+  async openCampaign(f: FactionKey, rival: FactionKey, systemId: number, now: number, durationMs: number, startsAt = now): Promise<number | null> {
     return this.open({
       polity: f,
       kind: 'borderCampaign',
@@ -496,10 +508,22 @@ export class TaskBoardService {
       rewardContribution: this.game.pack.war.contribution.outpost,
       rewardCoins: this.game.pack.war.contribution.outpost * this.cfg.coinsPerPoint,
       needKey: `campaign:${rival}`,
-      params: { rival },
+      params: { rival, startsAt },
       at: now,
-      expiresAt: now + durationMs,
+      expiresAt: startsAt + durationMs,
     });
+  }
+
+  /** 据点击破与任务板结算共用事务，据点自身发放贡献，任务板发游戏币和训练点。 */
+  async completeBorderCampaign(q: Queryable, polity: string, rival: string, systemId: number, scores: ReadonlyMap<number, number>, now: number): Promise<number[] | null> {
+    const entry = await R.activeBorderCampaign(q, polity, rival, systemId, now);
+    if (!entry) return null;
+    for (const [charId, score] of scores) {
+      if (score > 0 && await R.loyaltyOf(q, charId) === polity) await recordRookieActivity(this.game, q, charId, 'border', entry.id);
+    }
+    const settled = await this.finishObjective(q, { ...entry, reward_contribution: 0 }, scores, now, false);
+    await settleConscriptionMerit(this.game, q, now, entry.id);
+    return settled;
   }
 
   // ———————————————— 查询 ————————————————

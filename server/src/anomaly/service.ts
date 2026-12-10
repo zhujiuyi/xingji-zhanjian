@@ -3,13 +3,14 @@ import { anomalyCapacity, anomalyCount, anomalyRewards, chooseAnomalyTemplate, p
 import { AU } from '@xj/shared/formulas/motion';
 import { dist, len, type Vec3 } from '@xj/shared/math/vec3';
 import type { AnomalyQueryResult } from '@xj/shared/pve/types';
-import { isPlayerFactionKey } from '@xj/shared/nation/types';
+import { isNpcFactionKey, isPlayerFactionKey } from '@xj/shared/nation/types';
 import type { SystemDef } from '@xj/shared/world/starMap';
 import { layoutFromMap, mulberry32 } from '@xj/shared/world/systemLayout';
 import type { Queryable } from '../db/db';
 import { explorationOf } from '../exploration/index';
 import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
+import { recordRookieActivity } from '../missions/rookieRoutes';
 import { skillsOf } from '../skills/index';
 import type { AnomalyProgress } from '../space/anomalyProgress';
 import type { KillRecord, StarSystem } from '../space/starSystem';
@@ -252,12 +253,15 @@ export class AnomalyService {
     const controller = controlOf(this.game).systemController(site.system_id);
     const zone = this.game.map.regions[site.region_id].zone;
     const eligibleTerritory = controller != null && (isPlayerFactionKey(controller) || zone === 'core' || zone === 'fief');
+    const standingTarget = isNpcFactionKey(controller) ? controller : zone === 'wanxiang' ? 'wanxiang' : null;
     const ref = { type: 'anomaly', id: site.id };
     for (const charId of participants) {
-      await skillsOf(this.game).grantPoints(q, charId, reward.trainingPoints, 'anomaly', ref);
+      if (standingTarget) await factionOf(this.game).addFactionStanding(q, charId, standingTarget, this.game.pack.faction.factionStanding.anomalyGain);
       if (eligibleTerritory && (await factionOf(this.game).loyaltyOf(charId, q)) === controller) {
         await factionOf(this.game).service.grantContribution(q, charId, reward.contribution, 'anomaly', ref);
       }
+      await skillsOf(this.game).grantPoints(q, charId, reward.trainingPoints, 'anomaly', ref);
+      if (site.tier >= 2) await recordRookieActivity(this.game, q, charId, 'anomaly', site.id);
     }
     let clueOwner: number | null = null;
     if (participants.length && this.rng() < config.clueChance) {

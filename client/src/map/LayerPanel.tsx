@@ -41,6 +41,8 @@ export function LayerPanel() {
   const layer = useMapUi((s) => s.layer);
   const showNames = useMapUi((s) => s.showNames);
   const showGates = useMapUi((s) => s.showGates);
+  const showBookmarks = useMapUi((s) => s.showBookmarks);
+  const showGroup = useMapUi((s) => s.showGroup);
   const showOwnFleets = useMapUi((s) => s.showOwnFleets);
   const set = useMapUi((s) => s.set);
   const terrVer = useTerritoryMap((s) => s.version);
@@ -85,12 +87,14 @@ export function LayerPanel() {
           我方 NPC 舰队位置
         </label>
         <JumpLayerToggle />
-        {['书签', '编队成员位置'].map((n) => (
-          <label key={n} className="disabled" title="后续版本开放（还没有这项功能）">
-            <input type="checkbox" disabled />
-            {n}
-          </label>
-        ))}
+        <label>
+          <input type="checkbox" checked={showBookmarks} onChange={(e) => set({ showBookmarks: e.target.checked })} />
+          书签
+        </label>
+        <label>
+          <input type="checkbox" checked={showGroup} onChange={(e) => set({showGroup:e.target.checked})} />
+          编队成员位置
+        </label>
       </div>
     </section>
   );

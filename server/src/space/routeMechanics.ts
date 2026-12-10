@@ -8,6 +8,7 @@ import { cloaked, detectCloaked } from './cloak';
 import { shipBonusMultiplier, shortScrambled } from './ewar';
 import type { ModuleRuntime, ShipEntity } from './entity';
 import type { StarSystem } from './starSystem';
+import { siegeDeployed } from './siegeWeapons';
 import { isLocked } from './targeting';
 
 const DAMAGE_TYPES: readonly DamageType[] = ['kin', 'therm', 'exp', 'cor'];
@@ -89,6 +90,7 @@ export function routeWeapon(ship: ShipEntity, type: ModuleType, at: number): Mod
 
 export function routeEnergyCost(ship: ShipEntity, type: ModuleType): number {
   const base = type.energyCost ?? 0;
+  if (type.family === 'commandLink') return base * shipBonusMultiplier(ship, 'commandLinkCost');
   return base > 0 && type.family === 'turret' && type.damage?.therm ? base * shipBonusMultiplier(ship, 'energyWeaponCost') : base;
 }
 
@@ -182,13 +184,15 @@ export function prismAndOvercharge(sys: StarSystem, ship: ShipEntity, incoming: 
   const corrosion = state?.corrosion;
   const etch = corrosion && corrosion.until > sys.time ? corrosion.stacks * 0.03 : 0;
   const brace = braced(ship, sys.time) ? state?.brace?.module.type.params?.armorResist ?? 10 : 0;
+  const siegeArmor = siegeDeployed(ship, sys.time) ? ship.shipType.params?.siegeArmorResist ?? 0 : 0;
   let resists = ship.fitted.resists;
-  if (prism || brace || etch) {
+  if (prism || brace || siegeArmor || etch) {
     resists = { ...resists, shield: { ...resists.shield }, armor: { ...resists.armor } };
     for (const key of DAMAGE_TYPES) {
       const charge = prism?.[key];
       if (charge) resists.shield[key] = Math.min(0.80, resists.shield[key] + charge.value);
       if (brace) resists.armor[key] = Math.min(0.80, 1 - (1 - resists.armor[key]) * (1 - brace / 100));
+      if (siegeArmor) resists.armor[key] = Math.min(0.80, resists.armor[key] + siegeArmor / 100);
       if (etch) resists.armor[key] = Math.max(0, resists.armor[key] - etch);
     }
   }

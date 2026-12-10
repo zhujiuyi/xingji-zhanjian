@@ -76,6 +76,17 @@ export interface GmAuditView {
   alerts: { id: number; kind: string; target: string; details: Record<string, unknown> }[];
 }
 
+export interface GmSimulationView {
+  logs: { id: number; faction: string; kind: string; text: string; at: number; data: Record<string, unknown> }[];
+  economy: {
+    money: number; produced: number; recycled: number; npcPurchase: number; bountyAndMission: number;
+    transactions: number; npcTransactions: number; npcVolume: number; totalVolume: number;
+    wealth: number; richestTenth: number;
+    sampledHourly: { activity: 'mission' | 'courier'; completed: number; hours: number; income: number }[];
+    shortages: { owner: string; regionId: number; category: string; ratio: number }[];
+  };
+}
+
 export type GmMapEdit =
   | { kind: 'system'; id: number; name: string; py: string; skybox: string }
   | { kind: 'planet'; id: number; name: string; visual: string }
@@ -103,11 +114,20 @@ export interface GmLeagueView {
 }
 
 export type GmAction = (
+  | { kind: 'sensitiveWordSet' | 'sensitiveWordRemove'; word: string }
   | { kind: 'currency'; charId: number; amount: number }
   | { kind: 'grant'; charId: number; typeKey: string; quantity: number }
   | { kind: 'reclaim'; charId: number; itemId: number; quantity: number }
   | { kind: 'ban'; accountId: number; banned: boolean }
   | { kind: 'announce'; title: string; text: string; level: 'important' | 'urgent' }
+  | { kind: 'maintenance'; cancel: boolean }
+  | { kind:'activate'|'resetPassword'; accountId:number }
+  | { kind:'issueInvite' }
+  | { kind:'backup' }
+  | { kind:'systemMail'; title:string; text:string }
+  | { kind:'revokeInvite'; inviteId:number }
+  | { kind:'renameCharacter'; charId:number; name:string }
+  | { kind:'rescueShip'; charId:number }
   | { kind: 'mapEdit'; baseVersion: string; revision: number; edit: GmMapEdit }
   | { kind: 'leagueCreate'; name: string }
   | { kind: 'leagueEnter'; leagueId: number; charId: number }
@@ -117,6 +137,7 @@ export type GmAction = (
 ) & { reason?: string };
 
 export interface GmActionResult {
+  oneTimeValue?:string;
   auditId: number;
   result: Record<string, unknown>;
 }

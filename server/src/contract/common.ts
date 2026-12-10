@@ -73,6 +73,20 @@ export interface Ctx {
   fx: Effects;
 }
 
+/** 保留在线结算提示，并在成功提交后同步写入离线也能查看的站内通知。 */
+export function noteContractUpdate(ctx: Ctx, charId: number, contractId: number, status: 'accepted' | 'completed', text: string): void {
+  ctx.fx.note(charId, 'normal', text);
+  ctx.fx.after(() => void ctx.game.events.emit('notifyEvent', {
+    type: 'contractUpdated',
+    recipients: [{ kind: 'character', id: charId }],
+    title: `合同 #${contractId}${status === 'accepted' ? '已被接受' : '已完成'}`,
+    text,
+    data: { contractId, status },
+    goto: 'window:contracts',
+    banner: false,
+  }));
+}
+
 export const contractWallet = (id: number) => ({ ownerType: 'contract' as const, ownerId: id });
 export const charWallet = (id: number) => ({ ownerType: 'character' as const, ownerId: id });
 

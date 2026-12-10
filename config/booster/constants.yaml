@@ -1,0 +1,9 @@
+# 成长探索与 PvE 2.4。基础持续时间、同时生效上限及副作用概率。
+durationS: 3600
+maxActive: 2
+sideChance: 0.30
+penaltyPct: 5
+types:
+  shield: { name: 护盾回复, effect: shieldRegen, percent: 10 }
+  warp: { name: 跃迁扰动抗性, effect: warpResistance, percent: 8 }
+  hacking: { name: 破解时限, effect: hackingTime, percent: 8 }

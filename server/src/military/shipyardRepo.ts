@@ -84,6 +84,31 @@ export async function pendingJobsOf(q: Queryable, factionId: number): Promise<Re
   return (await q.query<RecruitJobRow>(`select * from shipyard_recruit where faction_id = $1 and status = 'pending' order by ends_at, id`, [factionId])).map(norm);
 }
 
+export interface ShipyardAutoRow {
+  fleetId: number;
+  actorId: number;
+  templateId: number;
+}
+
+export async function shipyardAutoRows(q: Queryable, fleetIds?: number[]): Promise<ShipyardAutoRow[]> {
+  if (fleetIds?.length === 0) return [];
+  const filter = fleetIds ? 'where auto.fleet_id = any($1::bigint[])' : "where fleet.status='docked' and fleet.station_id is not null";
+  const rows = await q.query<{ fleet_id: number; actor_id: number; template_id: number }>(
+    `select auto.fleet_id, auto.actor_id, auto.template_id from shipyard_auto_replenish auto join fleet on fleet.id=auto.fleet_id ${filter} order by auto.fleet_id`,
+    fleetIds ? [fleetIds] : [],
+  );
+  return rows.map((r) => ({ fleetId: Number(r.fleet_id), actorId: Number(r.actor_id), templateId: Number(r.template_id) }));
+}
+
+export async function setShipyardAuto(q: Queryable, fleetId: number, actorId: number, templateId: number | null): Promise<void> {
+  if (templateId == null) {
+    await q.query('delete from shipyard_auto_replenish where fleet_id=$1', [fleetId]);
+    return;
+  }
+  await q.query('insert into shipyard_auto_replenish (fleet_id, actor_id, template_id) values ($1,$2,$3) on conflict (fleet_id) do update set actor_id=excluded.actor_id, template_id=excluded.template_id',
+    [fleetId, actorId, templateId]);
+}
+
 export async function finishJob(q: Queryable, id: number, fleetId: number, at: number): Promise<void> {
   await q.query(`update shipyard_recruit set status = 'done', done_fleet_id = $2, done_at = $3 where id = $1`, [id, fleetId, at]);
 }

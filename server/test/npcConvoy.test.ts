@@ -145,11 +145,17 @@ describe('NPC 商船队', () => {
       await updateFleet(db, raider.id, { tactics: { priority: 'small' } }, clock);
       const visible = await strategicOf(game).visibleFor(raider.owner_id);
       expect(visible.fleets.find((f) => f.fleetId === nextConvoyId)).toMatchObject({ merchantFaction: faction, status: 'garrison' });
+      const ally = await makePlayer(game, '商路护卫', 'xuanqiong', { skills: 'starter' });
+      const escort = await insertFleet(db, { ownerId: ally.characterId, name: '商船护航队', systemId: firstStop, stationId: null, at: clock, rentPaidUntil: clock });
+      await insertSquadron(db, { fleetId: escort.id, typeKey: 'shuttle_spear', count: 1, at: clock });
+      await strategicOf(game).visibleFor(ally.characterId);
+      expect(await strategicOf(game).setOrders(ally.characterId, { fleetIds: [escort.id], order: { kind: 'escort', targetFleetId: nextConvoyId } })).toBeNull();
       const battle = new Promise<number[]>((resolve) => {
         game.events.on('battleStarted', (event) => resolve(event.fleetIds));
       });
       expect(await strategicOf(game).setOrders(raider.owner_id, { fleetIds: [raider.id], order: { kind: 'attack', targetFleetId: nextConvoyId } })).toBeNull();
-      expect(await battle).toEqual(expect.arrayContaining([raider.id, nextConvoyId]));
+      expect(await battle).toEqual(expect.arrayContaining([raider.id, nextConvoyId, escort.id]));
+      expect(battlesOf(game).battleIn(firstStop)?.saved.state.sides[1].forces.map((force) => force.fleetId)).toContain(escort.id);
       clock += CONVOY_GATE_DWELL_MS;
       expect(await convoys.advanceStopovers()).toBe(0);
       expect((await fleetById(db, nextConvoyId))?.status).toBe('combat');

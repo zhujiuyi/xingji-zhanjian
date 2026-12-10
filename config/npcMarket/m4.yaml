@@ -24,6 +24,7 @@
 # —— 消耗品 ——
 - { typeKey: scan_probe, quantity: 2000, rho: 0.15 }   # 1500 币
 - { typeKey: energy_cell, quantity: 30000, rho: 0.15 }   # 100 币
+- { typeKey: repair_paste, quantity: 30000, rho: 0.15 }  # 100 币
 
 # —— 通用舰蓝图原件（标准型，10 种）——
 - { typeKey: shihuang_bpo, quantity: 3, rho: 0.03, hubs: core }

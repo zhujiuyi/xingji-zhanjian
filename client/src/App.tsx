@@ -1,6 +1,13 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, type CSSProperties } from 'react';
 import { add, scale, sub } from '@xj/shared/math/vec3';
-import { startGame } from './game/actions';
+import { startGame, conn } from './game/actions';
+import { MsgType } from '@xj/shared/protocol/messages';
+import { startInterfaceSettings } from './game/interfaceSettings';
+import { watchVisibleShips } from './game/overviewDetails';
+import { HelpWindow, FlightHints, MaintenanceNotice } from './ui/settings/FlightHelp';
+import { useDesktop } from './state/desktop';
+import { WindowAccessories } from './ui/Window';
+import { clearGroup, refreshGroup, usePlayerGroup } from './game/playerGroups';
 import * as api from './net/api';
 import { renderPos } from './net/prediction';
 import { useUi } from './state/store';
@@ -41,6 +48,8 @@ const MissionsWindow = lazy(() => import('./ui/missions/MissionsWindow').then((m
 const ExplorationWindow = lazy(() => import('./ui/exploration/ExplorationWindow').then((m) => ({ default: m.ExplorationWindow })));
 const PveWindow = lazy(() => import('./ui/pve/PveWindow').then((m) => ({ default: m.PveWindow })));
 const ContactsWindow = lazy(() => import('./ui/contacts/ContactsWindow').then((m) => ({ default: m.ContactsWindow })));
+const PlayerGroupWindow = lazy(() => import('./ui/group/PlayerGroupWindow').then((m) => ({ default: m.PlayerGroupWindow })));
+const BookmarksWindow = lazy(() => import('./ui/bookmarks/BookmarksWindow').then((m) => ({ default: m.BookmarksWindow })));
 const ChatWindow = lazy(() => import('./ui/communications/ChatWindow').then((m) => ({ default: m.ChatWindow })));
 const MailWindow = lazy(() => import('./ui/communications/MailWindow').then((m) => ({ default: m.MailWindow })));
 const TerritoryWindow = lazy(() => import('./ui/territory/TerritoryWindow').then((m) => ({ default: m.TerritoryWindow })));
@@ -64,11 +73,38 @@ function focusSquadrons(ids: number[]) {
 }
 
 function Game() {
+  const interfaceScale = useDesktop((s) => s.prefs.scale);
+  const accent=useDesktop(s=>s.accent),reduced=useDesktop(s=>s.prefs.reducedMotion);
+  const factionVersion=useUi(s=>s.dataVersion.faction);
+  const nationVersion=useUi(s=>s.m6Version.nation);
+  const charId = useUi((s) => s.characterId);
   const viewMode = useUi((s) => s.view);
   const hide = useUi((s) => s.hideUi);
   const phase = useUi((s) => s.phase);
+  useEffect(()=>{
+    if(phase!=='game'||!charId)return;
+    let current=true;
+    const update=()=>void conn.request(MsgType.InterfaceContext).then(r=>{
+      if(current&&r.ok)useDesktop.setState(r.payload as {openedAt:number|null;accent:string});
+    });
+    update();
+    return ()=>{current=false;};
+  },[phase,charId,factionVersion,nationVersion]);
+  useEffect(() => {
+    if(phase==='game' && charId) return startInterfaceSettings(charId);
+  },[phase,charId]);
+  const groupLocation = useUi((s) => s.location?.systemId);
+  useEffect(() => {
+    if (phase !== 'game') return;
+    void refreshGroup();
+    const timer = window.setInterval(() => { if (usePlayerGroup.getState().group) void refreshGroup(); }, 5000);
+    return () => { window.clearInterval(timer); clearGroup(); };
+  }, [phase, groupLocation]);
   const reason = useUi((s) => s.disconnectReason);
   const docked = useUi((s) => s.location?.stationId != null);
+  useEffect(()=>{
+    if(phase==='game'&&!docked&&groupLocation!=null)return watchVisibleShips();
+  },[phase,docked,groupLocation]);
   const windows = useUi((s) => s.windows);
   // M6 任务 15：邮件 / 推送链接带的 ?goto= 在进入游戏后跳转一次
   useEffect(() => {
@@ -78,7 +114,11 @@ function Game() {
     <>
       <GameView />
       {!hide && (
-        <div className="ui-root">
+        <div className={'ui-root'+(reduced?' reduced-motion':'')} style={{'--accent':accent,zoom:interfaceScale,width:`calc(100vw / ${interfaceScale})`,height:`calc(100vh / ${interfaceScale})`} as CSSProperties}>
+          <WindowAccessories />
+          <MaintenanceNotice/>
+          {windows.help&&<HelpWindow/>}
+          {phase==='game'&&<FlightHints key={charId}/>}
           <SideMenu />
           <SystemInfoBar />
           {windows.map ? null : docked ? (
@@ -143,8 +183,12 @@ function Game() {
           <LazyWindow show={windows.pve}>
             <PveWindow />
           </LazyWindow>
+          <LazyWindow show={windows.group}><PlayerGroupWindow /></LazyWindow>
           <LazyWindow show={windows.contacts}>
             <ContactsWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.bookmarks}>
+            <BookmarksWindow />
           </LazyWindow>
           <LazyWindow show={windows.chat}>
             <ChatWindow />

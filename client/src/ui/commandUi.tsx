@@ -72,7 +72,7 @@ export function BattleBar() {
 /** 左侧中队列表：单击选中，双击选中并把镜头移过去。 */
 export function SquadList({ onFocus }: { onFocus: (ids: number[]) => void }) {
   useUi((s) => s.tick);
-  const squads = useUi((s) => s.squadrons).filter((q) => q.owner != null && q.owner === world.myCharId);
+  const squads = useUi((s) => s.squadrons).filter((q) => q.canCommand || (q.owner != null && q.owner === world.myCharId));
   const sel = useUi((s) => s.cmdSelection);
   const groups = useUi((s) => s.groups);
   const groupOf = (id: number) =>

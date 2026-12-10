@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { gameDate } from '../../game/calendar';
 import type { OfflineSummary } from '@xj/shared/notify/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
@@ -11,7 +12,7 @@ const LOSS_NAME = { ship: '舰船', fleet: '舰队', structure: '建筑' } as co
 
 /** 摘要里有没有值得弹出的内容 */
 export function hasSummary(s: OfflineSummary | null): boolean {
-  return !!s && (s.reports.length > 0 || s.territory.length > 0 || s.losses.length > 0 || s.unreadNotifications > 0 || s.unreadMail > 0);
+  return !!s && (s.reports.length > 0 || s.territory.length > 0 || s.losses.length > 0 || !!s.delegation?.length || s.unreadNotifications > 0 || s.unreadMail > 0);
 }
 
 /**
@@ -31,13 +32,14 @@ export function OfflineSummaryCard() {
     });
   }, [phase]);
   if (!hasSummary(s)) return null;
+  const delegation = s?.delegation ?? [];
   const close = () => setS(null);
   return (
     <div className="offline-summary" style={{ position: 'absolute', left: '50%', top: 80, transform: 'translateX(-50%)', width: 460, pointerEvents: 'auto', zIndex: 50 }}>
       <div className="row">
         <b>离线期间摘要</b>
         <span className="dim">
-          {new Date(s!.since).toLocaleString('zh-CN')} 起
+          {gameDate(s!.since)} 起
         </span>
         <button style={{ marginLeft: 'auto' }} onClick={close}>
           ×
@@ -94,6 +96,14 @@ export function OfflineSummaryCard() {
           <button onClick={() => { runGoto('window:mail'); close(); }}>打开收件箱</button>
         </div>
       )}
+      {delegation.length > 0 && <div>
+        <h4>离线期间托管记录 {delegation.length} 条</h4>
+        {delegation.slice(0, 5).map((entry, i) => <div key={i} className="row">
+          {gameDate(entry.at)} · {entry.granteeName} · {entry.action}
+          {entry.fleetId != null && ` · 舰队 #${entry.fleetId}`}
+        </div>)}
+        <button onClick={() => { runGoto('window:military:delegation'); close(); }}>查看托管授权</button>
+      </div>}
     </div>
   );
 }

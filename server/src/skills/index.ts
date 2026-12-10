@@ -1,3 +1,4 @@
+import { registerBoosters } from './boosters';
 import type {
   ImplantInstallPayload,
   SkillBookBuyPayload,
@@ -84,13 +85,14 @@ const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSaf
  */
 export function register(game: GameServer): void {
   const svc = new SkillService(game);
+  registerBoosters(game);
   // 实时模拟里的战术技能数按“战术指挥”真实等级（M4 任务 8；缓存在每次技能操作后更新，上线时 ensureStarted 也会刷新）
   NpcAi.tacticsLevelOf = (by) => svc.levelCache.get(by)?.tactical_command ?? 0;
   // 舰船属性：驾驶员技能的舰体加成等级和属性修正器（M4 任务 8；没有缓存的角色按起步前的 0 级）
   // 装配和换乘的技能需求（M4 任务 8）
   game.fitting.skillLevelOf = (q, charId, skill) => svc.levelOf(charId, skill, q);
   game.universe.shipSkillsOf = (charId, shipKey) => {
-    const ctx = shipSkillContext(game.pack, svc.levelCache.get(charId) ?? {}, shipKey);
+    const ctx = shipSkillContext(game.pack, svc.levelCache.get(charId) ?? {}, shipKey, svc.installedCache.get(charId));
     return { skillLevel: ctx.bonusLevel, skillMods: ctx.mods };
   };
   const api: SkillsApi = {

@@ -63,6 +63,23 @@ const wreckEntity = (id: number) => [...game.universe.locate(attacker.shipId)!.s
   .find((e): e is WreckEntity => e.kind === 'wreck' && e.wreckId === id)!;
 
 describe('M7b 残骸与打捞', () => {
+  it('a damaged living NPC ship devours an open nearby wreck', async () => {
+    const { sys, ship } = game.universe.locate(attacker.shipId)!;
+    const pos = { ...ship.pos, x: ship.pos.x + 300_000 };
+    const squad = sys.ai.createSquadron(sys, { owner: null, side: 'player', count: 1, fitting: 'fit_daiweina_std', name: '活体维修测试', pos });
+    const npc = sys.ship(squad.shipIds[0])!;
+    const wounded = npc.hp.armor = npc.hpMax.armor * 0.1;
+    const at = clock - (tuned.wreck.reservedS + 1) * 1000;
+    const wreck = await db.tx((q) => wreckOf(game).service.createWreck(q, {
+      origin: 'npc-devour-fixture', systemId: sys.layout.systemId, position: { ...pos, x: pos.x + 1_000 },
+      shipTypeKey: 'shuttle_spear', owner: null, at,
+    }, [{ typeKey: 'grey_iron', quantity: 2 }]));
+    await tickUntil(game, () => [...sys.entities.values()].some((entity) => entity.kind === 'wreck' && entity.wreckId === wreck!.id), 5);
+    await tickUntil(game, () => ![...sys.entities.values()].some((entity) => entity.kind === 'wreck' && entity.wreckId === wreck!.id), 38);
+    expect(await byOrigin('npc-devour-fixture')).toBeUndefined();
+    expect(npc.hp.armor).toBeGreaterThan(wounded + npc.hpMax.armor * 0.15);
+  });
+
   it('ship destroyed leaves wreck at the live position and destroys rigs', async () => {
     const local = game.universe.locate(attacker.shipId)!;
     const ship = local.sys.ship(victim.shipId)!;
@@ -83,6 +100,24 @@ describe('M7b 残骸与打捞', () => {
     expect((view.payload as WreckView).loot).toContainEqual({ source: 'item', id: cargo.id, typeKey: cargo.type_key, quantity: 7, reservedUntil: null });
     const destroyed = await db.query<{ item_id: number }>(`select item_id from item_ledger where code = 'DESTROY' and item_id = any($1::bigint[])`, [rigs.map((r) => r.item_id)]);
     expect(destroyed).toHaveLength(rigs.length);
+
+    const credits = () => db.query<{ delta: number; ref_id: number }>(`select delta,ref_id from training_ledger where character_id=$1 and source='pvp'`, [attacker.charId]);
+    const [first] = await credits();
+    expect(first.ref_id).toBe(ship.id);
+    expect(first.delta).toBeGreaterThan(0);
+
+    // 同一玩家开出另一艘舰，损失正常入账，同一天的训练点只计一次。
+    const second = await db.tx(async (q) => {
+      const capsule = (await pilotedShip(q, victim.charId))!;
+      await updateShip(q, capsule.id, { pilot_character_id: null });
+      return createFittedShip(q, tuned, { typeKey: 'shihuang', skin: 'xuanqiong', ownerId: victim.charId, pilotId: victim.charId,
+        systemId: local.sys.layout.systemId, stationId: null, fittingKey: 'fit_shihuang_std', code: 'GM', at: clock });
+    });
+    const duplicateVictim = game.universe.placeShip(second, tuned.fittings.fit_shihuang_std.modules, ship.pos);
+    destroyShip(local.sys, duplicateVictim, local.ship);
+    await tickN(game, 1);
+    expect(await db.query(`select 1 from player_ship_loss where ship_id=$1`, [second.id])).toHaveLength(1);
+    expect(await credits()).toEqual([first]);
   });
 
   it('salvage yields materials after a module cycle and preserves unclaimed cargo', async () => {

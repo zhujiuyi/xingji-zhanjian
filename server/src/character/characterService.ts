@@ -55,6 +55,9 @@ export class CharacterService {
     const [r] = await this.db.query<CharacterRow>(`select * from character where name = $1`, [name]);
     return r ?? null;
   }
+  nameAllowed(name:string):boolean {
+    return validCharacterName(name)&&!this.reserved.has(name);
+  }
 
   /**
    * 建角色（一个事务）：角色行、钱包（0）、绑定的「启程」（外观 = 出身势力、已装配）停在出身势力新手星系空间站，
@@ -79,7 +82,7 @@ export class CharacterService {
         if (has) throw new CharError({ code: 'ALREADY_TAKEN', params: { field: 'account' } });
         const [dup] = await q.query(`select 1 from character where name = $1`, [name]);
         if (dup) throw new CharError({ code: 'ALREADY_TAKEN', params: { field: 'name' } });
-        const now = Date.now();
+        const now = this.clock();
         const [c] = await q.query<CharacterRow>(
           `insert into character (account_id, name, origin_faction, background, clone_base_station_id, created_at, updated_at)
            values ($1, $2, $3, $4, $5, $6, $6) returning *`,

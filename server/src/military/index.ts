@@ -26,8 +26,10 @@ import { CommanderFateService } from './commanderFateService';
 import { CommanderService } from './commanderService';
 import { DefenseService } from './defenseService';
 import { DelegationService } from './delegationService';
+import { fleetById, templatesOf } from './fleetRepo';
 import { FleetService } from './fleetService';
 import { ShipyardService } from './shipyardService';
+import { RealtimeCommand } from './realtimeCommand';
 import { SupplyService } from './supplyService';
 
 export { CommanderService, statsOf } from './commanderService';
@@ -50,6 +52,7 @@ export interface MilitaryModule {
   supply: SupplyService;
   fate: CommanderFateService;
   shipyard: ShipyardService;
+  realtimeCommand: RealtimeCommand;
   /** 战略层服务（战略层模块登记时填入） */
   strategic?: StrategicService;
 }
@@ -85,10 +88,23 @@ export function register(game: GameServer): void {
   });
   const supply = new SupplyService(game);
   const fate = new CommanderFateService(game, supply);
-  const shipyard = new ShipyardService(game, supply);
-  mods.set(game, { fleets, commanders, delegation, defense, supply, fate, shipyard });
+  const shipyard = new ShipyardService(game, supply, delegation);
+  const realtimeCommand = new RealtimeCommand(game, commanders);
+  mods.set(game, { fleets, commanders, delegation, defense, supply, fate, shipyard, realtimeCommand });
   // 实时指挥：所有者，或持有“实时指挥”授权的人（仍需身在该星系，由实时指令本身保证）
-  NpcAi.canCommand = (by, owner) => owner != null && delegation.allowed(by, owner, 'realtime');
+  NpcAi.canCommand = (by, owner, fleet) => owner != null && (by === owner || (fleet ? !!delegation.fleetGrant(by, fleet, 'realtime') : delegation.allowed(by, owner, 'realtime')));
+  NpcAi.onCommand = (by, squadron, action) => {
+    realtimeCommand.commanded(by, squadron);
+    if (squadron.owner == null || squadron.owner === by) return;
+    const grantor = squadron.fleet ? delegation.fleetGrant(by, squadron.fleet, 'realtime')?.grantor_id : squadron.owner;
+    if (grantor != null) void delegation.record(by, grantor, squadron.fleet?.id ?? null, action).catch((error) => game.log(String(error)));
+  };
+  game.events.on('fleetChanged', async ({ fleetId }) => {
+    const affected = [...game.universe.systems.values()].flatMap((sys) => [...sys.ai.squadrons.values()].filter((s) => s.fleet?.id === fleetId));
+    if (!affected.length) return;
+    const fleet = await fleetById(game.db, fleetId);
+    for (const squadron of affected) if (squadron.fleet) squadron.fleet = fleet ?? { ...squadron.fleet, owner_only: true };
+  });
 
   game.registerHandler(
     MsgType.MilitaryQuery,
@@ -145,11 +161,13 @@ export function register(game: GameServer): void {
   game.registerHandler(MsgType.ShipyardRecruit, async (s, p) => {
     const x = p as unknown as Partial<ShipyardRecruitRequest>;
     if (x?.typeKey == null) {
-      const [jobs, fleets] = await Promise.all([shipyard.jobsOf(s.characterId), shipyard.fleetOptions(s.characterId)]);
-      return reply({ jobs, fleets });
+      if (typeof x?.delegationId === 'number') return reply({ jobs: [], fleets: await shipyard.delegatedFleetOptions(s.characterId, x.delegationId) });
+      const [jobs, fleets, templates] = await Promise.all([shipyard.jobsOf(s.characterId), shipyard.fleetOptions(s.characterId), templatesOf(game.db, s.characterId)]);
+      return reply({ jobs, fleets, templates: templates.map(({ id, name }) => ({ id, name })) });
     }
     return reply(await shipyard.recruit(s.characterId, x as ShipyardRecruitRequest));
   });
+  game.registerHandler(MsgType.ShipyardAutoReplenish, async (s, p) => reply(await shipyard.configureAuto(s.characterId, p.fleetId as number, p.templateId as number | null, p.capture === true)));
   game.scheduler.every('fleetSupply', game.pack.supply.tickS * 1000, async (at) => {
     await supply.settle(Math.max(at, game.now()));
   });
@@ -158,6 +176,9 @@ export function register(game: GameServer): void {
   });
   game.scheduler.every('shipyardRecruit', 10_000, async () => {
     await shipyard.completeDue();
+  });
+  game.scheduler.every('shipyardAutoReplenish', RENT_SCAN_MS, async () => {
+    await shipyard.autoReplenish();
   });
   game.events.on('daily', async (e) => {
     await supply.settleWages(e.day);

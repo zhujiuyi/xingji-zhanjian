@@ -38,6 +38,7 @@ export async function updateShip(
       | 'pos_z'
       | 'space_state'
       | 'linger_until'
+      | 'self_destruct_at'
       | 'shield_hp'
       | 'armor_hp'
       | 'structure_hp'

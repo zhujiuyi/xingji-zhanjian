@@ -6,14 +6,18 @@ import { BountyTab } from './BountyTab';
 import { ContractDetail } from './ContractDetail';
 import { ContractList } from './ContractList';
 import { CreateWizard } from './CreateWizard';
+import { FreightPanel } from './FreightPanel';
+import { EmploymentPanel } from './EmploymentPanel';
 import './contract.css';
 
-type Tab = 'mine' | 'available' | 'create' | 'bounty';
+type Tab = 'mine' | 'available' | 'create' | 'bounty' | 'freight' | 'employment';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'mine', label: '我的合同' },
   { key: 'available', label: '可接合同' },
   { key: 'create', label: '创建' },
   { key: 'bounty', label: '悬赏' },
+  { key: 'freight', label: 'NPC 货运' },
+  { key: 'employment', label: '雇佣' },
 ];
 
 /**
@@ -78,6 +82,8 @@ export function ContractWindow() {
             />
           )}
           {tab === 'bounty' && <BountyTab />}
+          {tab === 'freight' && <FreightPanel />}
+          {tab === 'employment' && <EmploymentPanel onCreated={(contract) => { setTab('mine'); setDetail(contract); }} />}
         </div>
       </div>
     </Window>

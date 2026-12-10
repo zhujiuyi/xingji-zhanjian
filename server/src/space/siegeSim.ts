@@ -4,6 +4,7 @@ import { applyDamage, scaleDamage } from '@xj/shared/formulas/combat';
 import { planetTurretShot } from '@xj/shared/formulas/siege';
 import { TURRET_CYCLE_S, TURRET_DAMAGE, turretMaxRange, turretTargetScore } from '@xj/shared/formulas/structure';
 import { dist } from '@xj/shared/math/vec3';
+import { noteFactionCombat } from '../faction/standingCombat';
 import { dealDamage } from './combat';
 import { isStructure, type ShipEntity, type StructureEntity } from './entity';
 import type { AiHooks } from './hooks';
@@ -31,6 +32,7 @@ export interface SiegeSimHost {
   onDestroyed(sys: StarSystem, e: StructureEntity, attackers: number[]): void;
   /** 炮台能不能打这艘船 */
   hostile(sys: StarSystem, e: StructureEntity, s: ShipEntity): boolean;
+  canRepairDevice?(e: StructureEntity, s: ShipEntity): boolean;
   /** 护盾是否在线（星球编号） */
   shieldUp(planetId: number): boolean;
   /** 玩家建筑是否在某颗星球的护盾保护下：返回星球编号（同步；没有为 null） */
@@ -44,6 +46,10 @@ export class SiegeSim implements AiHooks {
   static readonly hosts = new WeakMap<object, SiegeSimHost>();
 
   host: SiegeSimHost | null = null;
+
+  canRepairDevice(target: StructureEntity, source: ShipEntity): boolean {
+    return target.siege?.role === 'device' && !target.destroyed && this.host?.canRepairDevice?.(target, source) === true;
+  }
   /** 攻击过星球防御的角色 → 星球 → 星系时间（s）：炮台优先还击 */
   readonly aggressors = new Map<number, Map<number, number>>();
 
@@ -96,6 +102,7 @@ export class SiegeSim implements AiHooks {
     }
     if (dst.destroyed) return 0;
     const r = applyDamage(dst.hp, structureResists(dst.resist), dmg);
+    if (r.dealt > 0) noteFactionCombat(sys, src?.owner, dst.siege?.polity);
     dst.hp = r.hp;
     dst.lastDamagedAt = sys.time;
     dst.dirty = true;

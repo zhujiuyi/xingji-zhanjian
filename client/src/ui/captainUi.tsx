@@ -2,16 +2,25 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { dist, len } from '@xj/shared/math/vec3';
+import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
+import { defaultFlightAction, warpStatus } from '../game/flightDisplay';
+import { editRack,groupFor,rackLayout,reorderRack } from '../game/moduleRack';
+import { InfoDialog } from './inventory/widgets';
+import { isBookmarkSource } from '@xj/shared/world/bookmark';
 import type { LayerHp } from '@xj/shared/formulas/combat';
 import { renderPos } from '../net/prediction';
 import * as act from '../game/actions';
-import { moduleKeyLabel, moduleRows } from '../input/keybinds';
+import { HEAT_MAX, overloadEffect, type HeatRack } from '@xj/shared/combatSystems/heat';
+import { markPendingUsed, moduleKeyLabel, moduleRows } from '../input/keybinds';
 import { bindingLabel, bindingOf, eventInitOf } from '../input/bindings';
 import { openWindowIntent, useUi } from '../state/store';
 import { world } from '../state/world';
 import { iconUrl } from '../scene/assets';
 import { STANDING_COLOR } from '../scene/overlay';
-import { formatDistance, overviewRows, type OverviewTab } from './overviewRows';
+import { formatDistance, overviewRows, type OverviewRow } from './overviewRows';
+import { OverviewTable } from './OverviewTable';
+import { useDesktop } from '../state/desktop';
+import { usePlayerGroup } from '../game/playerGroups';
 import { flightStateText } from './shellLogic';
 import { asteroidKind, asteroidMenu, asteroidOre, formatReserve, harvestHoldBar, mineCheck, RESOURCE_ACTION, type AsteroidMenuEntry } from './mining';
 import { holdRestrictionText } from './inventory/holdLabels';
@@ -26,6 +35,7 @@ import { securityMarkLabel } from './security/SecurityControls';
 
 /** 当前移动指令目标的名字。 */
 function cmdTargetName(cmd: MoveCmd): string | null {
+  if ('bookmark' in cmd) return useUi.getState().bookmarks.find((b) => b.id === cmd.bookmark.id)?.name ?? '书签';
   const id = 'target' in cmd ? cmd.target : cmd.kind === 'jump' ? cmd.gate : cmd.kind === 'dock' ? cmd.station : null;
   return id == null ? null : (world.entities.get(id)?.snap.name ?? null);
 }
@@ -90,111 +100,57 @@ export async function mineAsteroid(id: number): Promise<void> {
 /** 总览（3.2）：页签、按距离排序；单击选中、Ctrl + 单击锁定、双击接近。 */
 export function Overview() {
   useUi((s) => s.tick);
-  const selectedId = useUi((s) => s.selectedId);
-  const shipState = useUi((s) => s.shipState);
-  const locks = shipState?.locks ?? [];
-  const [tab, setTab] = useState<OverviewTab>('general');
+  const systemId = useUi((s) => s.location?.systemId);
+  const bookmarks = useUi((s) => s.bookmarks);
+  const pending = useUi((s) => s.pending);
+  const group = usePlayerGroup((s) => s.group);
+  const presets = useDesktop((s) => s.prefs.overview);
+  const beginner = useDesktop((s) => s.prefs.beginner);
+  const beginnerTabs=presets.tabs.filter(t=>['general','combat','navigation'].includes(t.mode));
+  const tabs=beginner&&beginnerTabs.length?beginnerTabs:presets.tabs;
+  const [selectedTab, setTab] = useState('general');
+  const filter = tabs.find((tab) => tab.id === selectedTab) ?? tabs[0];
   const me = world.me();
-  const myPos = me ? renderPos(me.pred) : null;
   const rows = overviewRows(
     [...world.entities.values()].map((e) => ({
-      snap: e.snap,
-      pos: e.snap.kind === 'ship' || e.snap.kind === 'wreck' ? renderPos(e.pred) : e.snap.motion.pos,
-      vel: e.pred.vel,
-      typeName: typeName(e.snap.id),
-      icon: overviewIcon(e.snap),
-    })),
-    world.myShipId,
-    myPos,
-    tab,
-  ).slice(0, 300);
-  const pending = useUi((s) => s.pending);
-  const click = (id: number, e: React.MouseEvent) => {
+      snap: e.snap, pos: e.snap.kind === 'ship' || e.snap.kind === 'wreck' ? renderPos(e.pred) : e.snap.motion.pos,
+      vel: e.pred.vel, typeName: typeName(e.snap.id), icon: overviewIcon(e.snap),
+    })), world.myShipId, me ? renderPos(me.pred) : null, filter.mode,
+    bookmarks.filter((b) => b.systemId === systemId),
+    new Set((group?.members ?? []).flatMap((m) => m.shipId == null ? [] : [m.shipId])),
+  );
+  const click = (row: OverviewRow, event: React.MouseEvent) => {
     const ui = useUi.getState();
-    if (pending) {
-      act.runPending(pending, id);
+    if (row.kind === 'bookmark') {
+      if (pending) {
+        markPendingUsed();
+        if (pending === 'align') void act.alignBookmark(row.id);
+        if (pending === 'warp') void act.warpBookmark(row.id);
+      } else ui.set({ selectedId:null, selectedBookmarkId:row.id });
       return;
     }
-    if (e.ctrlKey && e.shiftKey) void act.unlock(id);
-    else if (e.ctrlKey) void act.lock(id);
+    if (pending) act.runPending(pending,row.id);
+    else if (event.ctrlKey && event.shiftKey) void act.unlock(row.id);
+    else if (event.ctrlKey) void act.lock(row.id);
     else {
-      ui.set({ selectedId: id });
-      if (locks.some((l) => l.targetId === id && l.progress >= 1)) void act.setActiveTarget(id);
+      ui.set({ selectedId:row.id, selectedBookmarkId:null });
+      if (ui.shipState?.locks.some((l) => l.targetId === row.id && l.progress >= 1)) void act.setActiveTarget(row.id);
     }
   };
-  return (
-    <Window id="overview" title="总览" def={{ x: -12, y: 300, w: 420, h: 420 }}>
-      <div className="tabs">
-        <button className={tab === 'general' ? 'active' : ''} onClick={() => setTab('general')}>
-          综合
-        </button>
-        <button className={tab === 'combat' ? 'active' : ''} onClick={() => setTab('combat')}>
-          战斗
-        </button>
-        <button className={tab === 'mining' ? 'active' : ''} onClick={() => setTab('mining')}>
-          采矿
-        </button>
-      </div>
-      <table className="grid">
-        <thead>
-          <tr>
-            <th style={{ width: 24 }} />
-            <th>距离</th>
-            <th>名称</th>
-            {tab === 'mining' ? (
-              <th>储量</th>
-            ) : (
-              <>
-                <th>类型</th>
-                <th>速度</th>
-              </>
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => {
-              const owner = world.entities.get(r.id)?.snap.owner;
-              const security = owner == null ? null : securityMarkLabel(shipState?.securityMarks?.[owner]);
-            const locked = locks.some((l) => l.targetId === r.id);
-            return (
-              <tr
-                key={r.id}
-                className={r.id === selectedId ? 'sel' : ''}
-                onClick={(e) => click(r.id, e)}
-                onDoubleClick={() => void act.approach(r.id)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  useUi.getState().set({ contextMenu: { x: e.clientX, y: e.clientY, entityId: r.id } });
-                }}
-              >
-                <td>
-                  {r.icon ? (
-                    <img src={r.icon} width={16} height={16} style={{ verticalAlign: 'middle' }} />
-                  ) : (
-                    <span style={{ color: r.kind === 'ship' ? STANDING_COLOR[r.standing] : '#9AA4B2' }}>{r.kind === 'ship' ? '▲' : r.kind === 'structure' ? '■' : '●'}</span>
-                  )}
-                </td>
-                <td className="mono">{formatDistance(r.distance)}</td>
-                <td style={{ color: r.kind === 'ship' ? STANDING_COLOR[r.standing] : undefined }}>
-                  {locked ? '◎ ' : ''}
-                  {r.name}
-                  {security && <span className={`security-mark ${security === '罪犯' ? 'security-criminal' : 'security-suspect'}`}>{security}</span>}
-                </td>
-                {tab === 'mining' ? (
-                  <td className="mono">{formatReserve(r.remaining)}</td>
-                ) : (
-                  <>
-                    <td>{r.type}</td>
-                    <td className="mono">{r.kind === 'ship' ? `${Math.round(r.speed)} m/s` : ''}</td>
-                  </>
-                )}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </Window>
-  );
+  return <Window id="overview" title="总览" def={{x:-12,y:300,w:420,h:420}}>
+    <div className="tabs">{tabs.map((tab) => <button key={tab.id} className={tab.id===filter.id?'active':''} onClick={()=>setTab(tab.id)}>{tab.name}</button>)}</div>
+    <OverviewTable rows={rows} filter={filter} onClick={click} onDoubleClick={(row)=>{
+      if(row.kind==='bookmark') void (row.distance>=WARP_MIN_DISTANCE?act.warpBookmark(row.id,0):act.alignBookmark(row.id));
+      else {
+        const action=defaultFlightAction(row.id);
+        if(action==='warp')void act.warpTo(row.id,0);
+        else if(action==='approach')void act.approach(row.id);
+      }
+    }} onMenu={(row,e)=>{
+      e.preventDefault();
+      useUi.getState().set({contextMenu:{x:e.clientX,y:e.clientY,entityId:row.kind==='bookmark'?null:row.id,...(row.kind==='bookmark'?{bookmarkId:row.id}:{})}});
+    }}/>
+  </Window>;
 }
 
 function HpBars({ hp, max }: { hp?: LayerHp; max?: LayerHp }) {
@@ -215,8 +171,10 @@ function HpBars({ hp, max }: { hp?: LayerHp; max?: LayerHp }) {
 
 /** 选中项面板（3.3）：接近、环绕、保持距离、对准、跃迁、锁定；距离下拉框。 */
 export function SelectedItem() {
+  const [inspect,setInspect]=useState(false);
   useUi((s) => s.tick);
   const id = useUi((s) => s.selectedId);
+  const bookmark = useUi((s) => s.bookmarks.find((b) => b.id === s.selectedBookmarkId));
   const { orbitRange, keepRange, warpLanding, set } = useUi();
   const e = id != null ? world.entities.get(id) : undefined;
   const me = world.me();
@@ -227,7 +185,19 @@ export function SelectedItem() {
   const resource = e?.snap.kind === 'asteroid' ? { key: asteroidOre(e.snap), kind: asteroidKind(e.snap, pack) } : null;
   return (
     <Window id="selected" title="选中项" def={{ x: -12, y: 120, w: 420, h: 170 }}>
-      {!e ? (
+      {e&&inspect&&<InfoDialog typeKey={e.snap.typeKey} title={e.snap.name} extra={[['类型',typeName(e.snap.id)],['距离',formatDistance(Math.max(0,d))]]} onClose={()=>setInspect(false)}/>}
+      {bookmark ? (
+        <div className="selitem">
+          <div>{bookmark.name} · 书签</div>
+          <div className="btns">
+            <button onClick={() => void act.alignBookmark(bookmark.id)}>对准 {bindingLabel('flight.align')}</button>
+            <button onClick={() => void act.warpBookmark(bookmark.id)}>跃迁 {bindingLabel('flight.warp')}</button>
+            <select aria-label="跃迁落点距离" value={warpLanding} onChange={(ev) => set({ warpLanding: Number(ev.target.value) })}>
+              {WARP_PRESETS.map((v) => <option key={v} value={v}>{v === 0 ? '0 km' : km(v)}</option>)}
+            </select>
+          </div>
+        </div>
+      ) : !e ? (
         <div style={{ padding: 8, color: 'var(--text3)' }}>未选中对象</div>
       ) : (
         <div className="selitem">
@@ -274,6 +244,8 @@ export function SelectedItem() {
               ))}
             </select>
             {(e.snap.kind === 'ship' || e.snap.kind === 'asteroid' || e.snap.kind === 'structure' || e.snap.kind === 'wreck') && <button onClick={() => void act.lock(e.snap.id)}>锁定 R</button>}
+            {isBookmarkSource(e.snap.kind) && <button onClick={() => void act.saveBookmark(e.snap.id)}>保存书签</button>}
+            <button onClick={()=>setInspect(true)}>查看信息</button>
             {resource && <button onClick={() => void mineAsteroid(e.snap.id)}>{RESOURCE_ACTION[resource.kind]}</button>}
             {e.snap.kind === 'wreck' && <button onClick={() => openWreckPanel(e.snap.id)}>打开货物</button>}
             {e.snap.wreck?.salvageable && <button onClick={() => void activateWreckTools(e.snap.id, 'salvager')}>打捞</button>}
@@ -288,6 +260,11 @@ export function SelectedItem() {
 export function ShipHud() {
   useUi((s) => s.tick);
   const st = useUi((s) => s.shipState);
+  const pending = act.useFlightPending(s=>s.command);
+  const beginner = useDesktop(s=>s.prefs.beginner);
+  const draggedSpeed = useRef<number|null>(null);
+  const [menuSlot,setMenuSlot]=useState<number|null>(null),[infoModule,setInfoModule]=useState<string|null>(null);
+  useDesktop(s=>s.prefs.racks);
   const me = world.me();
   if (!st || !me) return null;
   const speed = len(me.pred.vel);
@@ -310,35 +287,90 @@ export function ShipHud() {
     );
   };
   const rows = moduleRows();
+  const rack=rackLayout(st.shipId),menuMod=st.modules.find(m=>m.slot===menuSlot);
   const state = me.pred.motion.state;
   const autopilot = st.autopilot;
   const now = world.serverNow();
+  const warp = warpStatus(now);
+  const heatMeter = (rack: HeatRack, label: string) => {
+    const heat = st.rackHeat?.[rack] ?? 0;
+    return <div className="rack-heat" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={HEAT_MAX} aria-valuenow={Math.round(heat)} title={`${label} ${Math.round(heat)}%`}><span style={{ width: `${heat}%` }} /></div>;
+  };
   const modBtn = (slot: number, key: string) => {
     const m = st.modules.find((x) => x.slot === slot);
     if (!m) return null;
     const frac = m.active && m.cycleTime > 0 ? Math.min(1, Math.max(0, (now - m.cycleStart) / m.cycleTime)) : 0;
     const c = 2 * Math.PI * 21;
+    const type = pack.modules[m.key];
+    const mayOverload = !!type && overloadEffect(type) != null;
+    const damage = m.heatDamage ?? 0;
+    const burned = damage >= HEAT_MAX;
+    const offline = m.online === false;
+    const repairing = m.heatRepairAt != null;
+    const superCooling = (m.superReadyAt ?? 0) > now;
+    const groupSize=groupFor(slot).length;
+    const title = [pack.names[m.key] ?? m.key, key,m.range?'射程 '+formatDistance(m.range.maximum):'',type?.damage?'基础伤害 '+Object.values(type.damage).reduce((a,b)=>a+b,0):'',
+      type?.energyCost?'能耗 '+type.energyCost:'',m.cycleTime?'循环 '+m.cycleTime+' 秒':'',burned ? '已烧毁' : damage > 0 ? `热损伤 ${Math.round(damage)}%` : '',
+      offline ? '已离线，可在装配窗上线' : '',
+      repairing ? '正在修复' : damage > 0 && !m.active ? '右键用维修膏修复' : '',
+      superCooling ? `冷却 ${Math.ceil(m.superReadyAt! - now)} 秒` : '',
+      mayOverload && !burned && !repairing ? 'Shift + 左键切换超载' : ''].filter(Boolean).join(' · ');
     return (
-      <div
+      <button
+        type="button"
         key={slot}
-        className={`mod ${m.active ? 'on' : ''} ${m.stopping ? 'stopping' : ''}`}
-        title={pack.names[m.key]}
-        onClick={() => pack.modules[m.key]?.family === 'phaseBlink' ? openTacticalSystems() : act.toggleModule(slot)}
+        className={`mod ${m.active ? 'on' : ''} ${m.stopping ? 'stopping' : ''} ${m.overloaded ? 'overloaded' : m.overloadRequested ? 'overload-pending' : ''} ${burned ? 'burned' : ''} ${repairing ? 'repairing' : ''} ${offline ? 'offline' : ''}`}
+        title={title}
+        aria-label={title}
+        draggable
+        onDragStart={e=>e.dataTransfer.setData('application/x-xj-rack',String(slot))}
+        onDragOver={e=>{if(e.dataTransfer.types.includes('application/x-xj-rack'))e.preventDefault();}}
+        onDrop={e=>{const value=e.dataTransfer.getData('application/x-xj-rack');if(value!==''){e.preventDefault();reorderRack(st,Number(value),slot);}}}
+        onPointerEnter={()=>{world.hoveredModuleSlot=slot;}}
+        onPointerLeave={()=>{world.hoveredModuleSlot=null;}}
+        onClick={(event) => {
+          if (burned || repairing) return;
+          if (event.shiftKey) {
+            if (mayOverload) act.toggleOverload(slot);
+          } else if (type?.family === 'phaseBlink') openTacticalSystems();
+          else act.toggleModule(slot);
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          setMenuSlot(slot);
+        }}
       >
         <svg width={48} height={48}>
           {m.active && (
             <circle cx={24} cy={24} r={21} fill="none" stroke={m.stopping ? '#5b6472' : '#30a46c'} strokeWidth={2} strokeDasharray={`${c * frac} ${c}`} transform="rotate(-90 24 24)" />
           )}
         </svg>
-        {(pack.names[m.key] ?? m.key).replace(/^(小型|中型)/, '')}
-        <span className="key">{key}</span>
-      </div>
+        {repairing ? `${Math.max(0, Math.ceil(m.heatRepairAt! - now))} 秒`
+          : superCooling ? `${Math.ceil(m.superReadyAt! - now)} 秒` : (pack.names[m.key] ?? m.key).replace(/^(小型|中型)/, '')}
+        {beginner&&<span className="key">{key}</span>}
+        {groupSize>1&&<sup>×{groupSize}</sup>}
+      </button>
     );
   };
   return (
     <div className="hud">
+      {infoModule&&<InfoDialog typeKey={infoModule} onClose={()=>setInfoModule(null)}/>}
+      {menuMod&&<div className="rack-options" onPointerLeave={()=>setMenuSlot(null)}>
+        <strong>{pack.names[menuMod.key]??menuMod.key}</strong>
+        <button onClick={()=>{setInfoModule(menuMod.key);setMenuSlot(null);}}>查看信息</button>
+        {pack.modules[menuMod.key]?.slotType==='weapon'&&<button onClick={()=>{
+          const split=rack.split.includes(menuMod.key)?rack.split.filter(k=>k!==menuMod.key):[...rack.split,menuMod.key];
+          void editRack(st,{split});setMenuSlot(null);
+        }}>{rack.split.includes(menuMod.key)?'合并同型武器':'拆分同型武器'}</button>}
+        <button onClick={()=>{const slots=groupFor(menuMod.slot),single=rack.single.filter(s=>!slots.includes(s));
+          if(!rack.single.includes(menuMod.slot))single.push(...slots);void editRack(st,{single});setMenuSlot(null);
+        }}>{rack.single.includes(menuMod.slot)?'开启自动循环':'切换为单次循环'}</button>
+        {(menuMod.heatDamage??0)>0&&!menuMod.active&&<button onClick={()=>{void act.repairModuleHeat(menuMod.slot);setMenuSlot(null);}}>使用维修膏</button>}
+        <button onClick={()=>setMenuSlot(null)}>关闭</button>
+      </div>}
       <div>
         <div className="hud-core">
+          {beginner&&<div className="rookie-layers">{(['shield','armor','structure'] as const).map((layer,i)=><div key={layer}>{['护盾','装甲','结构'][i]} {Math.round(100*st.hp[layer]/Math.max(1,st.hpMax[layer]))}%</div>)}</div>}
           <svg width={180} height={180}>
             {ring(80, st.hp.shield / st.hpMax.shield, 'var(--shield)')}
             {ring(70, st.hp.armor / st.hpMax.armor, 'var(--armor)')}
@@ -352,7 +384,12 @@ export function ShipHud() {
             </text>
           </svg>
         </div>
-        <div className="hud-state">{flightStateText(state, me.pred.motion.cmd, cmdTargetName(me.pred.motion.cmd), autopilot)}</div>
+        <div className="hud-state">{pending?.shipId===st.shipId ? <>{flightStateText(pending.state,pending.cmd,cmdTargetName(pending.cmd),false)} <small>发送中</small></>
+          :flightStateText(state, me.pred.motion.cmd, cmdTargetName(me.pred.motion.cmd), autopilot)}
+          {warp?.percent!=null && <div><progress aria-label="跃迁准备" value={warp.percent} max={100}/> {warp.percent}%</div>}
+          {warp?.remaining!=null && <div>{formatDistance(warp.remaining)} · {warp.seconds} 秒</div>}
+          {st.selfDestructAt!=null&&<div role="alert">自毁倒计时 {Math.max(0,Math.ceil(st.selfDestructAt-now))} 秒 <button onClick={()=>void act.req(MsgType.SelfDestruct,{action:'cancel'})}>取消自毁</button></div>}
+        </div>
       </div>
       <div className="speed">
         {(['ore', 'ice', 'gas'] as const).map((kind) => {
@@ -370,20 +407,32 @@ export function ShipHud() {
             </div>
           );
         })}
+        {rows.weapon.length > 0 && heatMeter('weapon', '武器排热量')}
         <div className="rack">
           {rows.weapon.map((s, i) => modBtn(s, moduleKeyLabel('weapon', i + 1)))}
         </div>
-        <div className="rack" style={{ marginTop: 14 }}>
+        {rows.active.length > 0 && <div className="rack-heat-gap">{heatMeter('active', '主动排热量')}</div>}
+        <div className="rack">
           {rows.active.map((s, i) => modBtn(s, moduleKeyLabel('active', i + 1)))}
         </div>
         <div
           className="speed-bar"
           style={{ marginTop: 16 }}
-          title="点击设定速度上限；滚轮 ±10%"
-          onClick={(e) => {
-            const r = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
-            void act.setSpeed(Math.round(((e.clientX - r.left) / r.width) * 10) / 10);
+          title="点击或拖动设定速度上限，滚轮调整 10%"
+          onPointerDown={(e) => {
+            if(e.button!==0)return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            const r=e.currentTarget.getBoundingClientRect();
+            draggedSpeed.current=Math.max(0,Math.min(1,Math.round((e.clientX-r.left)/r.width*10)/10));
+            void act.setSpeed(draggedSpeed.current);
           }}
+          onPointerMove={(e)=>{
+            if(!e.currentTarget.hasPointerCapture(e.pointerId))return;
+            const r=e.currentTarget.getBoundingClientRect();
+            const value=Math.max(0,Math.min(1,Math.round((e.clientX-r.left)/r.width*10)/10));
+            if(value!==draggedSpeed.current){draggedSpeed.current=value;void act.setSpeed(value);}
+          }}
+          onLostPointerCapture={()=>{draggedSpeed.current=null;}}
           onWheel={(e) => void act.setSpeed(Math.max(0, Math.min(1, st.speedFrac + (e.deltaY < 0 ? 0.1 : -0.1))))}
         >
           <div className="speed-fill" style={{ width: `${st.speedFrac * 100}%` }} />
@@ -461,7 +510,7 @@ export function SystemInfo() {
 /** 舰队快捷栏（2.4）：集火我的目标（G）、跟随我（Shift + G）、全体撤退（二次确认）。 */
 export function FleetQuickBar() {
   useUi((s) => s.tick);
-  const squads = useUi((s) => s.squadrons).filter((q) => q.owner != null && q.owner === world.myCharId);
+  const squads = useUi((s) => s.squadrons).filter((q) => q.canCommand || (q.owner != null && q.owner === world.myCharId));
   const [confirm, setConfirm] = useState(false);
   if (!squads.length) return null;
   const ORDER: Record<string, string> = { idle: '待命', follow: '跟随', attack: '攻击', moveTo: '移动', retreat: '撤退' };
@@ -505,24 +554,32 @@ const isDockableStructure = (typeKey: string): boolean => {
 
 /** 右键菜单（3.7）：列出对对象可执行的操作。 */
 export function ContextMenu() {
+  const [inspect,setInspect]=useState<{key:string;name:string}|null>(null);
   const m = useUi((s) => s.contextMenu);
+  const scale = useDesktop((s) => s.prefs.scale);
+  const group = usePlayerGroup((s) => s.group);
+  const bookmarks = useUi((s) => s.bookmarks);
+  const systemId = useUi((s) => s.location?.systemId);
   const menuRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = menuRef.current;
     if (!m || !el) return;
     const place = () => {
-      el.style.left = `${Math.max(0, Math.min(m.x, window.innerWidth - el.offsetWidth))}px`;
-      el.style.top = `${Math.max(0, Math.min(m.y, window.innerHeight - el.offsetHeight))}px`;
+      el.style.left = `${Math.max(0, Math.min(m.x / scale, window.innerWidth / scale - el.offsetWidth))}px`;
+      el.style.top = `${Math.max(0, Math.min(m.y / scale, window.innerHeight / scale - el.offsetHeight))}px`;
     };
     place();
     const observer = new ResizeObserver(place);
     observer.observe(el);
     window.addEventListener('resize', place);
     return () => { observer.disconnect(); window.removeEventListener('resize', place); };
-  }, [m]);
-  if (!m) return null;
+  }, [m, scale]);
+  if (!m) return inspect?<InfoDialog typeKey={inspect.key} title={inspect.name} onClose={()=>setInspect(null)}/>:null;
   const close = () => useUi.getState().set({ contextMenu: null });
   const e = m.entityId != null ? world.entities.get(m.entityId) : undefined;
+  const bookmark = m.bookmarkId == null ? undefined : bookmarks.find((b) => b.id === m.bookmarkId);
+  if (m.bookmarkId != null && !bookmark) return null;
+  const localBookmarks = bookmarks.filter((b) => b.systemId === systemId && !b.systemOnly);
   const item = (label: string, fn: () => void, hint = '') => (
     <div
       key={label}
@@ -537,14 +594,38 @@ export function ContextMenu() {
     </div>
   );
   return (
-    <div ref={menuRef} className="ctxmenu" style={{ maxHeight: '100vh', overflowY: 'auto', boxSizing: 'border-box' }} onPointerDown={(ev) => ev.stopPropagation()}>
-      {e?.snap.kind === 'asteroid' ? (
+    <div ref={menuRef} className="ctxmenu" style={{ maxHeight: `calc(100vh / ${scale})`, overflowY: 'auto', boxSizing: 'border-box' }} onPointerDown={(ev) => ev.stopPropagation()}>
+      {m.candidates?.length?<>
+        <div className="title">选择对象</div>{m.candidates.filter(id=>world.entities.has(id)).map(id=><button key={id} className="item"
+          onClick={()=>useUi.getState().set({contextMenu:{x:m.x,y:m.y,entityId:id},selectedId:id})}>{world.entities.get(id)!.snap.name} · {typeName(id)}</button>)}
+      </>:bookmark ? (
+        <>
+          <div className="title">{bookmark.name}</div>
+          {item('对准', () => void act.alignBookmark(bookmark.id), bindingLabel('flight.align'))}
+          {WARP_PRESETS.map((v) => item(`跃迁至 ${v === 0 ? '0 km' : km(v)}`, () => void act.warpBookmark(bookmark.id, v)))}
+        </>
+      ) : e?.snap.kind === 'asteroid' ? (
         <AsteroidMenu id={e.snap.id} name={e.snap.name} close={close} />
       ) : e?.snap.kind === 'structure' && !pack.npcs[e.snap.typeKey] ? (
-        <StructureMenu id={e.snap.id} close={close} />
-      ) : e ? (
+        <>
+          <StructureMenu id={e.snap.id} close={close} />
+          {item('保存书签', () => void act.saveBookmark(e.snap.id))}
+        </>
+      ) : e&&e.snap.id===world.myShipId ? <>
+          <div className="title">{e.snap.name}</div>
+          {item('停船',()=>void act.stop())}
+          {item('打开货舱',()=>{const ui=useUi.getState();ui.set({windows:{...ui.windows,inventory:true}});})}
+          {item('舰载单位与无人机舱',()=>openTacticalSystems())}
+          {item('查看装配',()=>{const ui=useUi.getState();ui.set({windows:{...ui.windows,fitting:true}});})}
+          {item('查看信息',()=>setInspect({key:e.snap.typeKey,name:e.snap.name}))}
+          {item('保存当前位置',()=>void act.saveBookmark())}
+          {item('自毁座舰…',()=>{
+            if(window.confirm('启动座舰自毁程序？')&&window.confirm('舰船将在 60 秒后自毁，保险免赔。确认启动？'))void act.req(MsgType.SelfDestruct,{action:'arm',confirmed:true});
+          })}
+      </> : e ? (
         <>
           <div className="title">{e.snap.name}</div>
+          {item('查看信息',()=>setInspect({key:e.snap.typeKey,name:e.snap.name}))}
           {e.snap.typeKey === 'threat_spoils' && item('查看战利品', () => openWindowIntent('pve', { tab: 'threat' }))}
           {e.snap.kind === 'wreck' && item('打开货物', () => openWreckPanel(e.snap.id))}
           {e.snap.wreck?.salvageable && item('打捞', () => void activateWreckTools(e.snap.id, 'salvager'))}
@@ -553,19 +634,39 @@ export function ContextMenu() {
           {ORBIT_PRESETS.filter((v) => v >= 1000 && v <= 30_000).map((v) => item(`环绕 ${km(v)}`, () => void act.orbit(e.snap.id, v)))}
           {item('保持距离 10 km', () => void act.keepRange(e.snap.id, 10_000), bindingLabel('flight.keepRange'))}
           {item('对准', () => void act.align(e.snap.id), bindingLabel('flight.align'))}
-          {WARP_PRESETS.slice(0, 4).map((v) => item(`跃迁至 ${v === 0 ? '0 km' : km(v)}`, () => void act.warpTo(e.snap.id, v), v === 0 ? bindingLabel('flight.warp') : ''))}
+            {(e.snap.standing !== 'player' || group?.members.some((p) => p.shipId === e.snap.id)) && WARP_PRESETS.slice(0, 4).map((v) => item(`跃迁至 ${v === 0 ? '0 km' : km(v)}`, () => void act.warpTo(e.snap.id, v), v === 0 ? bindingLabel('flight.warp') : ''))}
+            {e.snap.standing === 'player' && e.snap.owner != null && (!group || group.leaderId === useUi.getState().characterId) && !group?.members.some((p) => p.charId === e.snap.owner) && item('邀请加入编队', () => void act.req(MsgType.FleetGroupInvite, {charId:e.snap.owner}))}
           {(e.snap.kind === 'ship' || e.snap.kind === 'structure' || e.snap.kind === 'wreck') && item('锁定', () => void act.lock(e.snap.id), 'Ctrl+左键')}
           {(e.snap.kind === 'ship' || e.snap.kind === 'structure' || e.snap.kind === 'wreck') && item('解锁', () => void act.unlock(e.snap.id))}
           {e.snap.celestial === 'station' && item('停靠', () => void act.dock(e.snap.id), bindingLabel('flight.dock'))}
           {e.snap.celestial === 'stargate' && item('跳跃', () => void act.jumpGate(e.snap.id), bindingLabel('flight.dock'))}
           {e.snap.celestial === 'station' && e.snap.staticId != null && item('设为目的地', () => void act.setDestination(e.snap.staticId!))}
           {e.snap.celestial === 'stargate' && e.snap.gateDest && item(`设为目的地（${e.snap.gateDest.name}）`, () => void act.setDestination(e.snap.gateDest!.systemId))}
+          {isBookmarkSource(e.snap.kind) && item('保存书签', () => void act.saveBookmark(e.snap.id))}
           {item('选中', () => useUi.getState().set({ selectedId: e.snap.id }))}
         </>
       ) : (
         <>
           <div className="title">太空</div>
+            {(['star','planet','stargate','station','asteroidBelt','beacon'] as const).map((kind,i)=>{
+              const places=[...world.entities.values()].filter(e=>kind==='beacon'?e.snap.kind==='beacon':e.snap.celestial===kind);
+              return places.length>0&&<details key={kind}><summary className="item">{['恒星','行星','星门','空间站','小行星带','信标'][i]} ▸</summary>
+                {places.map(p=><button className="item" key={p.snap.id} onClick={()=>useUi.getState().set({selectedId:p.snap.id,contextMenu:{x:m.x,y:m.y,entityId:p.snap.id}})}>{p.snap.name}</button>)}</details>;
+            })}
           {item('停船', () => void act.stop(), bindingLabel('flight.stop'))}
+          {item('在此保存书签', () => void act.saveBookmark(), bindingLabel('flight.bookmark'))}
+          {localBookmarks.length > 0 && (
+            <details>
+              <summary className="item">书签　▸</summary>
+              {localBookmarks.map((b) => (
+                <details key={b.id} style={{ marginLeft: 12 }}>
+                  <summary className="item">{b.name}　▸</summary>
+                  {item('对准', () => void act.alignBookmark(b.id))}
+                  {WARP_PRESETS.map((v) => item(`跃迁至 ${v === 0 ? '0 km' : km(v)}`, () => void act.warpBookmark(b.id, v)))}
+                </details>
+              ))}
+            </details>
+          )}
           {[...world.entities.values()]
             .filter((x) => x.snap.celestial === 'station')
             .map((x) => item(`停靠 ▸ ${x.snap.name}`, () => void act.dock(x.snap.id)))}

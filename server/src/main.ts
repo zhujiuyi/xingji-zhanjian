@@ -22,23 +22,27 @@ async function main(): Promise<void> {
     secureCookie: process.env.SECURE_COOKIE === '1',
     tickMs: Number(process.env.TICK_MS ?? 1000),
   });
+  let stopping:Promise<void>|undefined,terminating=false;
+  const stop=()=>stopping??=(async()=>{
+    try{await game.shutdown();}finally{await db.close();}
+  })();
+  const shutdown=()=>{
+    terminating=true;
+    void stop().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});
+  };
+  game.maintenance.onDue=()=>{
+    void stop().then(async()=>{
+      if(terminating)return;
+      process.off('SIGINT',shutdown);process.off('SIGTERM',shutdown);
+      await main();
+    }).catch(e=>{console.error(e);process.exit(1);});
+  };
   const p = await game.start();
   console.log(`游戏服务器已启动：http://localhost:${p}（配置版本 ${game.pack.version}，星图 ${game.map.version}${latencyMs ? `，人为延迟 ${latencyMs} ms` : ''}）`);
   // 子进程测试用：就绪信号
   if (process.send) process.send({ ready: true, port: p });
-  let stopping = false;
-  const shutdown = async () => {
-    if (stopping) return;
-    stopping = true;
-    try {
-      await game.shutdown();
-      await db.close();
-    } finally {
-      process.exit(0);
-    }
-  };
-  process.on('SIGINT', () => void shutdown());
-  process.on('SIGTERM', () => void shutdown());
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 }
 
 main().catch((e) => {

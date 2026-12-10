@@ -12,6 +12,7 @@ export interface AchievementProgress {
   trade: number;
   corp: number;
   deepRift: number;
+  mentorMilestones?: number;
 }
 
 interface Definition extends Omit<AchievementView, 'earnedAt'> {
@@ -33,10 +34,11 @@ export const ACHIEVEMENTS: readonly Definition[] = [
   { key: 'trade', category: '贸易', name: '首笔成交', goal: '完成一次市场交易', points: 5, trainingPoints: 500, progress: 'trade', threshold: 1 },
   { key: 'corp', category: '社交', name: '找到同伴', goal: '加入军团', points: 5, trainingPoints: 500, progress: 'corp', threshold: 1 },
   { key: 'deepRift', category: '探索', name: '深层回声', points: 30, trainingPoints: 3000, progress: 'deepRift', threshold: 1, title: '裂隙行者' },
+  { key: 'mentor', category: '社交', name: '引路人', goal: '学员累计达成 5 项导师里程碑', points: 20, trainingPoints: 0, progress: 'mentorMilestones', threshold: 5, title: '引路人' },
 ];
 
 export function achieved(points: AchievementProgress): Definition[] {
-  return ACHIEVEMENTS.filter((def) => points[def.progress] >= def.threshold);
+  return ACHIEVEMENTS.filter((def) => (points[def.progress] ?? 0) >= def.threshold);
 }
 
 export function achievementViews(earned: ReadonlyMap<string, number>, own: boolean): AchievementView[] {

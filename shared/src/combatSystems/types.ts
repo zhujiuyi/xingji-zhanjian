@@ -2,6 +2,7 @@ import type { Vec3 } from '../math/vec3';
 
 export type CraftKind = 'drone' | 'fighter' | 'subcraft' | 'uav' | 'deployable';
 export type CraftMode = 'following' | 'attacking' | 'returning' | 'orbiting' | 'unlinked' | 'berserk' | 'deployed';
+export const MAX_DEPLOYMENTS_PER_ENGAGEMENT = 30;
 
 export interface CraftBayEntry {
   typeKey: string;
@@ -48,6 +49,7 @@ export type RouteAbility =
   | { kind: 'fireControlMode'; slot: number; mode: 'tracking' | 'range' };
 
 export interface TacticalShipState {
+  siegeStance?: { mode: 'deploying' | 'deployed' | 'retracting'; readyAt: number };
   cloaked: boolean;
   warpBlocked: boolean;
   overShield: number;

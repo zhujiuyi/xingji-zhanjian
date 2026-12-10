@@ -57,7 +57,10 @@ const nativeFactionNames: Partial<Record<string, string>> = {
 const nameOf = (key: string): string => names[key] ?? key;
 const factionNameOf = (key: string): string => names[key] ?? nativeFactionNames[key] ?? key;
 const THREAT_ROLE = { raider: '袭扰', tackler: '拦截', brawler: '近战', ranged: '远程', repair: '维修', electronic: '电子战', summoner: '增援', guard: '守卫' };
-const eventNames: Partial<Record<string, string>> = INVASION_LABEL;
+const eventNames: Partial<Record<string, string>> = { ...INVASION_LABEL,
+  weaverEcho: '织网回响', meteorShower: '富矿流星群', supplyCrisis: '补给危机', pirateBlockade: '海盗封锁',
+  oreBoom: '矿脉爆发', relicSurge: '遗迹现世',
+};
 const eventStages: Partial<Record<string, string>> = INVASION_STAGE_LABEL;
 
 export const worldEventName = (key: string): string => eventNames[key] ?? nameOf(key);

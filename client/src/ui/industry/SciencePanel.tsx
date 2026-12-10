@@ -46,7 +46,7 @@ export function SciencePanel(props: { mode: 'research' | 'invention'; data: Indu
     [opt?.bp.stationId, dockedStationId],
   );
   const hangar = useContainer(hangarLoc);
-  const stock = hangarLoc && hangar?.view ? stockOf(hangar.view.items) : null;
+  const stock = opt?.bp.corporate?.stock ?? (hangarLoc && hangar?.view ? stockOf(hangar.view.items) : null);
   const ps = opt ? (props.data?.scienceStations?.find((x) => x.stationId === opt.bp.stationId) ?? null) : null;
   const runs = Number(runsText) || 1;
   const preview = opt ? sciencePreview(pack, opt, act, runs, levels, stock, wallet, act === 'invention' ? decryptor : null, ps) : null;
@@ -124,6 +124,7 @@ export function SciencePanel(props: { mode: 'research' | 'invention'; data: Indu
                 {o.bp.isOriginal ? '原件' : '拷贝'} ME {o.bp.me} TE {o.bp.te}
               </span>
               <span className="loc">{o.here ? '本站' : `${o.stationName} · ${o.jumps == null ? '?' : o.jumps} 跳`}</span>
+              {o.bp.corporate && <span className="sub">{o.bp.corporate.name} · 分区 {o.bp.corporate.division}</span>}
               {o.disabled && <span className="why">{o.disabled}</span>}
             </div>
           ))

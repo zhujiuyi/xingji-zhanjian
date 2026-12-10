@@ -6,6 +6,7 @@ import type { PortraitKey } from '@xj/shared/appearance/types';
 export interface Me {
   account: { id: number; email: string; role: string };
   character: { id: number; name: string; faction: FactionKey; background: string; backgroundName: string; portrait?: PortraitKey } | null;
+  fallenFactions?: FactionKey[];
 }
 
 export interface ApiError {

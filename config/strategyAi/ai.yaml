@@ -91,6 +91,7 @@ warReservePerPlanet: 50
 # 边境战役（《势力爵位与领地系统》2.5）
 borderCampaign:
   intervalDays: { min: 2, max: 3 }
+  firstCampaignDay: 3
   durationH: { min: 6, max: 24 }
   targets: { min: 1, max: 3 }
   siegeAfter: 2
@@ -110,9 +111,11 @@ playerThreat: { ratio: 0.15, adjacentSystems: 3 }
 # 开拓无主区（1.7）：一半封贵族、一半进拍卖
 expandNobleShare: 0.5
 
-# 经济事件调度（经济 8.6）：同时最多 3 个（矿脉繁荣、遗迹涌现依赖还没有的资源点和遗迹刷新，后续版本）
+# 经济事件调度（经济 8.6）：同时最多 3 个。
 economyEvents:
   maxConcurrent: 3
   kinds:
     supplyCrisis: { weight: 2, days: 5 }
     pirateBlockade: { weight: 2, days: 3 }
+    oreBoom: { weight: 2, days: 3 }
+    relicSurge: { weight: 1, days: 7 }

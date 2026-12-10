@@ -36,6 +36,7 @@ afterAll(async () => {
   await db?.close();
 });
 
+
 async function connected(p: Player): Promise<TestClient> {
   const c = await TestClient.connect(port, p.email, p.password);
   await c.waitFor((f) => f.type === MsgType.SystemEnter);

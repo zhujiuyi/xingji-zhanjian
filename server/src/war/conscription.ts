@@ -8,6 +8,7 @@ import type { Queryable } from '../db/db';
 import { addBalance } from '../db/repos/walletRepo';
 import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
+import { settleConscriptionMerit } from './conscriptionMerit';
 import { fiefsOfHolder } from '../territory/repo';
 import { bumpOverdue } from '../territory/tributeRepo';
 import * as R from './conscriptionRepo';
@@ -188,10 +189,15 @@ export class ConscriptionService {
         if ((FACTIONS as readonly string[]).includes(o.issuer)) {
           const F = factionOf(this.game).service;
           for (const charId of await R.memberIdsPresent(q, o.corp_id, o.muster_system_id)) {
-            await F.grantContribution(q, charId, this.game.pack.war.contribution.conscription.min, 'conscription', { type: 'conscription', id: o.id });
+            if (await F.loyaltyOf(charId, q) !== o.issuer) continue;
+            const rule = this.game.pack.war.contribution;
+            const ref = { type: 'conscription', id: o.id };
+            const points = await F.grantContribution(q, charId, rule.conscription.min, 'conscription', ref);
+            if (points > 0) await addBalance(q, 'character', charId, points * rule.coinsPerPoint, 'F08', ref, now);
           }
         }
       }
+      await settleConscriptionMerit(this.game, q, now);
     });
     return { attended, noShow };
   }

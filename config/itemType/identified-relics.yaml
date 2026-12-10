@@ -1,0 +1,6 @@
+- { key: relic_damaged_weapon, category: material, volume: 1, basePrice: 65000, icon: 未鉴定遗物_残损 }
+- { key: relic_damaged_defense, category: material, volume: 1, basePrice: 65000, icon: 未鉴定遗物_残损 }
+- { key: relic_intact_weapon, category: material, volume: 1, basePrice: 310000, icon: 未鉴定遗物_完好 }
+- { key: relic_intact_defense, category: material, volume: 1, basePrice: 310000, icon: 未鉴定遗物_完好 }
+- { key: relic_pristine_weapon, category: material, volume: 1, basePrice: 1650000, icon: 未鉴定遗物_精密 }
+- { key: relic_pristine_defense, category: material, volume: 1, basePrice: 1650000, icon: 未鉴定遗物_精密 }

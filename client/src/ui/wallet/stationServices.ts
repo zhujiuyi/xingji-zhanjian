@@ -76,16 +76,16 @@ export type RepairOutcome =
   | { kind: 'error'; text: string };
 
 /**
- * 收费维修流程：RepairQuote → 费用 0 提示“无需维修”（只缺护盾时服务器也报 0）→
- * 费用 > 0 弹确认框“维修费 X 币” → 确认后 RepairShip（实际扣费以服务器返回的 cost 为准）。
+ * 根据报价确认舰船和模块维修，实际扣费以服务器返回的 cost 为准。
  */
 export async function runRepair(send: ServiceSend, shipId: number, confirm: (text: string, cost: number) => Promise<boolean>): Promise<RepairOutcome> {
   const q = await send(MsgType.RepairQuote, { shipId });
   if (!q.ok) return { kind: 'error', text: repairErrorText(q.code, q.params) };
-  const cost = (q.payload as RepairQuoteView).cost;
-  // 装甲、结构都满（只缺护盾也算，护盾会自然回充、不收费）：不发 RepairShip
-  if (cost <= 0) return { kind: 'noNeed' };
-  if (!(await confirm(`维修费 ${fmtCoins(cost)} 币`, cost))) return { kind: 'declined', cost };
+  const { cost, damagedModules = 0 } = q.payload as RepairQuoteView;
+  // 装甲、结构和模块均完好时无需维修；护盾免费自然回充。
+  if (cost <= 0 && !damagedModules) return { kind: 'noNeed' };
+  const quote = cost > 0 ? `维修费 ${fmtCoins(cost)} 币` : `免费修复 ${damagedModules} 个模块`;
+  if (!(await confirm(quote, cost))) return { kind: 'declined', cost };
   const r = await send(MsgType.RepairShip, { shipId });
   if (!r.ok) return { kind: 'error', text: repairErrorText(r.code, r.params) };
   return { kind: 'repaired', cost: (r.payload as { cost?: number } | undefined)?.cost ?? cost };

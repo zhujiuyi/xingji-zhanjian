@@ -77,6 +77,7 @@ export interface PlayerFactionSummary {
   core: { structureId: number | null; planetId: number | null; state: NationCoreState | null };
   /** 星图着色（工程决定 2：玩家势力各一色，任务 14 分配） */
   color?: string;
+  accent?: string;
 }
 
 /** 势力里的一支军团 */
@@ -213,6 +214,7 @@ export type PlayerFactionActionRequest =
   | { action: 'enfeoff'; kind: FiefKind; targetId: number; corpId: number }
   | { action: 'revoke'; fiefId: number }
   | { action: 'tributeRate'; fiefId: number; contribution: number; coinShare: number }
+  | { action: 'accent'; color:string }
   | { action: 'prices'; quotaPerWeek?: number; loanPerDay?: number; taskRewardRatio?: number; materialDeliveryPayRatio?: number }
   | { action: 'abdicate'; toCharId: number }
   | { action: 'abdicateAccept' | 'abdicateDecline' }

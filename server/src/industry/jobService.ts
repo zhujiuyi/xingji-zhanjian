@@ -1,15 +1,23 @@
-import type { BlueprintView, IndustryListView, IndustryStartPayload, JobView, ScienceStationView } from '@xj/shared/econ/types';
+import { implantFactor } from '../skills/implantEffects';
+import type { BlueprintView, IndustryListView, IndustryStartPayload, JobView, RelicJobStartPayload, ScienceStationView } from '@xj/shared/econ/types';
 import { canStartRemotely, engineeredMaterials, engineeredTimeS, facilityFee, jobMaterials, jobTimeS, manufacturingLines, maxRunsOf, remoteJumps } from '@xj/shared/formulas/industry';
+import { isRelicActivity } from '@xj/shared/formulas/relic';
 import { researchLines, SCIENCE_ACTIVITIES } from '@xj/shared/formulas/science';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { jumps } from '@xj/shared/world/route';
 import { AssetError, bail, whereIs } from '../asset/assetService';
+import { corpOf } from '../corp/index';
 import type { Queryable } from '../db/db';
 import { lockItems, locKey } from '../db/repos/itemRepo';
+import type { ItemRow } from '../db/rows';
 import { addBalance, lockWallets } from '../db/repos/walletRepo';
 import type { GameServer } from '../game';
+import { recordRookieActivity } from '../missions/rookieRoutes';
+import { grantMeasuredTraining } from '../skills/activity';
 import { skillsOf } from '../skills/index';
 import { deliverScience, scienceJob } from './science';
+import { deliverRelic, relicTerms } from './relic';
+import { deliverIndustryProduct, logCorpIndustry, returnIndustryItem } from './storage';
 import {
   activeJobCount,
   blueprintsOf,
@@ -90,17 +98,40 @@ export class JobService {
     return { systemId: st?.systemId ?? null, docked: w.docked };
   }
 
+  private async openingContext(q: Queryable, charId: number, stationId: number) {
+    if (!hasIndustry(this.game, stationId)) bail('INVALID_INPUT', { reason: 'noIndustry' });
+    const station = playerStationAt(this.game, stationId);
+    if (station && !stationHas(station, 'engineering')) bail('INVALID_INPUT', { reason: 'noEngineering' });
+    const pos = await this.position(q, charId);
+    const systemId = this.game.map.stations[stationId].systemId;
+    const distance = pos.systemId == null ? Infinity : jumps(this.game.map, pos.systemId, systemId);
+    const sameRegion = pos.systemId != null && this.game.map.systems[pos.systemId]?.regionId === this.game.map.systems[systemId]?.regionId;
+    const levels = await skillsOf(this.game).service.levels(charId, q);
+    const remote = levels.remote_management ?? 0;
+    if (!canStartRemotely(this.pack.economy, remote, { dockedAtStation: pos.docked === stationId, jumps: distance, sameRegion })) {
+      bail('OUT_OF_RANGE', { reason: 'remote', jumps: Number.isFinite(distance) ? distance : null, maxJumps: remoteJumps(this.pack.economy, remote) });
+    }
+    return { station, levels };
+  }
+
   start(charId: number, p: IndustryStartPayload): Promise<Fail | JobView> {
     return this.run(charId, async (q) => {
       const now = this.game.now();
-      const [tag] = await q.query<{ replica_of: string | null }>('select replica_of from item where id=$1 and owner_type=\'character\' and owner_id=$2', [p.blueprintItemId, charId]);
+      const [tag] = await q.query<Pick<ItemRow, 'replica_of' | 'owner_type' | 'owner_id' | 'location_id' | 'location_type'>>(
+        `select replica_of,owner_type,owner_id,location_id,location_type from item where id=$1`, [p.blueprintItemId]);
+      if (!tag) return bail('NO_PERMISSION');
+      if (tag.owner_type === 'character' && tag.owner_id !== charId) return bail('NO_PERMISSION');
+      const divisions = tag.owner_type === 'corp' ? await corpOf(this.game).industryHangars(q, charId, true) : [];
+      const corporate = tag.location_type === 'corpHangar' ? divisions.find((slot) => slot.id === tag.location_id && slot.corpId === tag.owner_id) : undefined;
+      if (tag.owner_type !== 'character' && !corporate) return bail('NO_PERMISSION', { reason: 'industryHangarAccess' });
       if (tag?.replica_of && !(await nationOf(this.game).replica.canUse(q, charId, tag.replica_of, true, true))) {
         return bail('NO_PERMISSION', { reason: 'notTech' });
       }
       // 加锁顺序：钱包 → 物品（M2 全局约束“串行”）
       await lockWallets(q, [{ ownerType: 'character', ownerId: charId }]);
       const [bp] = await lockItems(q, [p.blueprintItemId]);
-      if (!bp || bp.owner_type !== 'character' || bp.owner_id !== charId || bp.replica_of !== tag?.replica_of) bail('NO_PERMISSION');
+      if (!bp || bp.owner_type !== tag.owner_type || bp.owner_id !== tag.owner_id || bp.replica_of !== tag.replica_of
+        || bp.location_type !== tag.location_type || bp.location_id !== tag.location_id) bail('NO_PERMISSION');
       const product = this.pack.items[bp!.type_key]?.blueprintOf;
       const recipe = product ? this.pack.recipes[product] : undefined;
       if (!product || !recipe) bail('INVALID_INPUT', { reason: 'notBlueprint' });
@@ -108,24 +139,10 @@ export class JobService {
         bail('NO_PERMISSION', { reason: 'replicaBlueprint' });
       }
       if (bp!.location_type === 'industry') bail('INVALID_INPUT', { reason: 'locked' });
-      if (bp!.location_type !== 'hangar') bail('INVALID_INPUT', { reason: 'notInHangar' });
-      const stationId = bp!.location_id;
-      if (!hasIndustry(this.game, stationId)) bail('INVALID_INPUT', { reason: 'noIndustry' });
-      // 玩家空间站要运行中的工程中心（M5 任务 12）
-      const ps = playerStationAt(this.game, stationId);
-      if (ps && !stationHas(ps, 'engineering')) bail('INVALID_INPUT', { reason: 'noEngineering' });
-
-      // 远程管理（3 级 = 10 跳）
-      const pos = await this.position(q, charId);
-      const st = this.game.map.stations[stationId];
-      const j = pos.systemId == null ? Infinity : jumps(this.game.map, pos.systemId, st.systemId);
-      const sameRegion = pos.systemId != null && this.game.map.systems[pos.systemId]?.regionId === this.game.map.systems[st.systemId]?.regionId;
-      const levels = await skillsOf(this.game).service.levels(charId, q);
-      const lvRemote = levels.remote_management ?? 0;
+      if (bp!.location_type !== 'hangar' && !corporate) bail('INVALID_INPUT', { reason: 'notInHangar' });
+      const stationId = corporate?.station_id ?? bp!.location_id;
+      const { station: ps, levels } = await this.openingContext(q, charId, stationId);
       const lvMfg = levels.manufacturing ?? 0;
-      if (!canStartRemotely(this.pack.economy, lvRemote, { dockedAtStation: pos.docked === stationId, jumps: j, sameRegion })) {
-        bail('OUT_OF_RANGE', { reason: 'remote', jumps: Number.isFinite(j) ? j : null, maxJumps: remoteJumps(this.pack.economy, lvRemote) });
-      }
 
       // 批数（科研作业按各自规则，M4 任务 11）
       const bpRow = await lockBlueprint(q, bp!.id);
@@ -136,6 +153,10 @@ export class JobService {
       if (!sci) {
         // 船坞（4.6）：要船坞的配方只能在有船坞的玩家空间站开工；配方要求的技能（建筑制造等）
         if (recipe!.facility === 'shipyard' && !stationHas(ps, 'shipyard')) bail('INVALID_INPUT', { reason: 'needShipyard' });
+        const grade = (this.pack.modules[product!]?.grade ?? this.pack.ships[product!]?.grade);
+        if (grade === 'anc' && (levels.advanced_manufacturing ?? 0) < 4) {
+          bail('SKILL_REQUIRED', { skill: 'advanced_manufacturing', level: 4, have: levels.advanced_manufacturing ?? 0 });
+        }
         for (const req of recipe!.requiredSkills ?? []) {
           const have = levels[req.skill] ?? 0;
           if (have < req.level) bail('SKILL_REQUIRED', { skill: req.skill, level: req.level, have });
@@ -151,7 +172,11 @@ export class JobService {
       // 材料
       const eng = ps ? this.engineeringAt(ps) : null;
       const materials = sci ? sci.materials : eng ? engineeredMaterials(recipe!, p.runs, bpRow.material_level, eng.materialReduction) : jobMaterials(recipe!, p.runs, bpRow.material_level);
-      const stacks = (await lockHangarStacks(q, charId, stationId, Object.keys(materials)))
+      const stationDivisions = divisions.filter((slot) => slot.station_id === stationId).map((slot) => slot.id);
+      const available = corporate ? await q.query<ItemRow>(`select * from item where owner_type='corp' and owner_id=$1
+        and location_type='corpHangar' and location_id=any($2::bigint[]) and type_key=any($3::text[]) order by id for update`,
+      [corporate.corpId, stationDivisions, Object.keys(materials)]) : await lockHangarStacks(q, charId, stationId, Object.keys(materials));
+      const stacks = available
         .filter((stack) => !stack.replica_of || stack.replica_of === bp!.replica_of);
       const missing: Record<string, number> = {};
       for (const [key, need] of Object.entries(materials)) {
@@ -166,11 +191,14 @@ export class JobService {
       const fee = fees.recycle + (fees.to?.amount ?? 0);
       let timeS = sci ? sci.timeS : jobTimeS(recipe!, p.runs, bpRow.time_level, lvMfg, this.pack.economy);
       if (ps && eng) timeS = await this.engineeredTime(q, ps, timeS, eng.timeReduction, !!sci);
+      if (!sci) timeS = Math.max(1, Math.ceil(timeS * await implantFactor(q,this.pack,charId,'industry.time')));
       const endsAt = now + timeS * 1000;
       const job = await insertJob(q, {
         activity,
         character_id: charId,
         station_id: stationId,
+        owner_corp_id: corporate?.corpId ?? null,
+        owner_division_id: corporate?.id ?? null,
         blueprint_item_id: bp!.id,
         product: sci ? sci.out : product!,
         runs: sci ? sci.runs : p.runs,
@@ -194,11 +222,57 @@ export class JobService {
           if (s.type_key !== key) continue;
           const n = Math.min(rest, s.quantity);
           await this.game.assets.lockToEscrow(q, s, n, loc, 'BUILD_IN');
+          if (corporate) await logCorpIndustry(q, job, s.location_id, s.type_key, n, 'out', now);
           rest -= n;
         }
       }
       await this.game.assets.lockToEscrow(q, bp!, 1, loc, 'JOB');
+      if (corporate) await logCorpIndustry(q, job, corporate.id, bp!.type_key, 1, 'out', now);
       if (!sci && !bpRow.is_original) await setRunsLeft(q, bp!.id, (bpRow.runs_left ?? 0) - p.runs);
+      if (activity === 'researchME') await recordRookieActivity(this.game, q, charId, 'researchStart', job.id);
+      return jobView(job);
+    });
+  }
+
+  /** 个人遗物使用同一科研线和交付调度，原料与遗物随作业托管。 */
+  startRelic(charId: number, request: RelicJobStartPayload): Promise<Fail | JobView> {
+    return this.run(charId, async (q) => {
+      const now = this.game.now();
+      await lockWallets(q, [{ ownerType: 'character', ownerId: charId }]);
+      const [relic] = await lockItems(q, [request.itemId]);
+      if (!relic || relic.owner_type !== 'character' || relic.owner_id !== charId) bail('NO_PERMISSION');
+      if (relic.location_type !== 'hangar') bail('INVALID_INPUT', { reason: 'notInHangar' });
+      const stationId = relic.location_id;
+      const { station, levels } = await this.openingContext(q, charId, stationId);
+      const capacity = researchLines(this.pack, levels);
+      if (await activeJobCount(q, charId, false) >= capacity) bail('INVALID_INPUT', { reason: 'researchLines', lines: capacity });
+      const terms = relicTerms(this.game, request.activity, relic.type_key, levels, request.decryptor);
+      const timeS = station ? await this.engineeredTime(q, station, terms.timeS, this.engineeringAt(station).timeReduction, true) : terms.timeS;
+      const materials = await lockHangarStacks(q, charId, stationId, Object.keys(terms.materials));
+      for (const [key, needed] of Object.entries(terms.materials)) {
+        const have = materials.filter((stack) => stack.type_key === key).reduce((sum, stack) => sum + stack.quantity, 0);
+        if (have < needed) bail('INVALID_INPUT', { reason: 'materials', missing: { [key]: needed - have } });
+      }
+      const job = await insertJob(q, {
+        activity: request.activity, character_id: charId, station_id: stationId,
+        blueprint_item_id: relic.id, product: relic.type_key, runs: 1,
+        materials: terms.materials, fee: terms.fee, started_at: now, ends_at: now + timeS * 1000,
+      });
+      if (terms.fee > 0 && (await addBalance(q, 'character', charId, -terms.fee, 'S15', { type: 'job', id: job.id }, now)) == null) {
+        bail('NOT_ENOUGH_MONEY', { need: terms.fee });
+      }
+      const escrow = { type: 'industry' as const, id: job.id };
+      const escrowRelic = await this.game.assets.lockToEscrow(q, relic, 1, escrow, 'BUILD_IN');
+      if (escrowRelic.id !== relic.id) await q.query(`update industry_job set blueprint_item_id=$2 where id=$1`, [job.id, escrowRelic.id]);
+      for (const [key, needed] of Object.entries(terms.materials)) {
+        let left = needed;
+        for (const stack of materials.filter((item) => item.type_key === key)) {
+          if (!left) break;
+          const quantity = Math.min(left, stack.quantity);
+          await this.game.assets.lockToEscrow(q, stack, quantity, escrow, 'BUILD_IN');
+          left -= quantity;
+        }
+      }
       return jobView(job);
     });
   }
@@ -228,11 +302,11 @@ export class JobService {
     return ps.size === 'L' ? engineeringLarge : engineering;
   }
 
-  private async scienceStations(blueprints: BlueprintView[]): Promise<ScienceStationView[]> {
+  private async scienceStations(stationIds: number[]): Promise<ScienceStationView[]> {
     const bonuses = new Map<number, { researchTime: number; inventionChance: number }>();
     const stations: ScienceStationView[] = [];
     const dev = territoryOf(this.game).planetDev;
-    for (const stationId of new Set(blueprints.map((blueprint) => blueprint.stationId))) {
+    for (const stationId of new Set(stationIds)) {
       const ps = playerStationAt(this.game, stationId);
       if (!ps) continue;
       let bonus = bonuses.get(ps.planetId);
@@ -265,19 +339,30 @@ export class JobService {
   cancel(charId: number, jobId: number): Promise<Fail | null> {
     return this.run(charId, async (q) => {
       const job = await lockJob(q, jobId);
-      if (!job || job.character_id !== charId) bail('NO_PERMISSION');
+      if (!job) return bail('NO_PERMISSION');
+      if (job.owner_corp_id != null) {
+        const visible = await corpOf(this.game).industryHangars(q, charId);
+        if (!visible.some((slot) => slot.id === job.owner_division_id && slot.corpId === job.owner_corp_id)) return bail('NO_PERMISSION', { reason: 'industryHangarAccess' });
+      } else if (job.character_id !== charId) return bail('NO_PERMISSION');
       if (job!.status !== 'active') bail('INVALID_INPUT', { reason: 'notActive' });
-      const hangar = { kind: 'hangar' as const, stationId: job!.station_id };
-      for (const it of await lockJobItems(q, jobId)) {
-        await this.game.assets.releaseFromEscrow(q, it, it.quantity, hangar, charId, 'JOB');
-      }
-      if (job!.activity === 'manufacture') {
-        const bpRow = await lockBlueprint(q, job!.blueprint_item_id);
-        if (!bpRow.is_original) await setRunsLeft(q, job!.blueprint_item_id, (bpRow.runs_left ?? 0) + job!.runs);
-      }
-      await finishJob(q, jobId, 'cancelled', this.game.now());
+      await this.cancelIn(q, job!, this.game.now());
       return null;
     });
+  }
+
+  private async cancelIn(q: Queryable, job: JobRow, now: number): Promise<void> {
+    for (const item of await lockJobItems(q, job.id)) await returnIndustryItem(this.game, q, job, item, now);
+    if (job.activity === 'manufacture') {
+      const blueprint = await lockBlueprint(q, job.blueprint_item_id);
+      if (!blueprint.is_original) await setRunsLeft(q, job.blueprint_item_id, (blueprint.runs_left ?? 0) + job.runs);
+    }
+    await finishJob(q, job.id, 'cancelled', now);
+  }
+
+  /** 军团清算前退回托管，后续按原有清算规则处理。 */
+  async cancelCorpJobs(q: Queryable, corpId: number, now: number): Promise<void> {
+    const jobs = await q.query<JobRow>(`select * from industry_job where owner_corp_id=$1 and status='active' order by id for update`, [corpId]);
+    for (const job of jobs) await this.cancelIn(q, job, now);
   }
 
   /** 工业窗口数据：产线上限、作业（进行中 + 7 天内结束的）、名下蓝图（机库里的和作业中锁定的）。 */
@@ -287,24 +372,44 @@ export class JobService {
     const bpKeys = Object.values(this.pack.items)
       .filter((i) => i.category === 'blueprint')
       .map((i) => i.key);
-    const rows = await blueprintsOf(db, charId, bpKeys);
+    const divisions = await corpOf(this.game).industryHangars(db, charId);
+    const divisionIds = divisions.map((slot) => slot.id);
+    const byDivision = new Map(divisions.map((slot) => [slot.id, slot]));
+    const rows = await blueprintsOf(db, charId, bpKeys, divisionIds);
     const levels = await skillsOf(this.game).service.levels(charId);
-    const blueprints: BlueprintView[] = rows.map((r) => ({
-      itemId: r.id,
-      product: this.pack.items[r.type_key]?.blueprintOf ?? r.type_key,
-      isOriginal: r.is_original ?? true,
-      me: r.material_level ?? 0,
-      te: r.time_level ?? 0,
-      stationId: r.location_type === 'industry' ? (r.job_station_id ?? 0) : r.location_id,
-      locked: r.location_type === 'industry',
-      runsLeft: r.is_original === false ? (r.runs_left ?? 0) : null,
-    }));
+    const stock = divisionIds.length ? await db.query<{ station_id: number; type_key: string; quantity: number }>(
+      `select d.station_id,i.type_key,sum(i.quantity)::bigint as quantity from item i join corp_hangar_division d on d.id=i.location_id
+       where i.owner_type='corp' and i.location_type='corpHangar' and i.location_id=any($1::bigint[]) and i.replica_of is null group by d.station_id,i.type_key`, [divisionIds]) : [];
+    const byStation = new Map<number, Record<string, number>>();
+    for (const { station_id, type_key, quantity } of stock) {
+      const contents = byStation.get(station_id) ?? {};
+      contents[type_key] = Number(quantity);
+      byStation.set(station_id, contents);
+    }
+    const blueprints: BlueprintView[] = rows.map((r) => {
+      const corporate = r.owner_type === 'corp' ? byDivision.get(r.location_id) : undefined;
+      return {
+        itemId: r.id, product: this.pack.items[r.type_key]?.blueprintOf ?? r.type_key,
+        isOriginal: r.is_original ?? true, me: r.material_level ?? 0, te: r.time_level ?? 0,
+        stationId: corporate?.station_id ?? (r.location_type === 'industry' ? r.job_station_id ?? 0 : r.location_id),
+        locked: r.location_type === 'industry', runsLeft: r.is_original === false ? r.runs_left ?? 0 : null,
+        ...(corporate ? { corporate: { name: corporate.corpName, division: corporate.division, stock: byStation.get(corporate.station_id) ?? {} } } : {}),
+      };
+    });
+    const grades = Object.entries(this.pack.relic?.grades ?? {});
+    const keys = grades.flatMap(([key, grade]) => [key, ...Object.values(grade.identified)]);
+    const relics = keys.length ? await db.query<{ itemId: number; typeKey: string; quantity: number; stationId: number }>(
+      `select id as "itemId", type_key as "typeKey", quantity, location_id as "stationId" from item
+       where owner_type='character' and owner_id=$1 and location_type='hangar' and type_key=any($2::text[]) order by location_id, id`,
+      [charId, keys],
+    ) : [];
     return {
       lines: manufacturingLines(levels.manufacturing ?? 0, this.pack.economy),
       researchLines: researchLines(this.pack, levels),
       jobs: jobs.map(jobView),
       blueprints,
-      scienceStations: await this.scienceStations(blueprints),
+      relics,
+      scienceStations: await this.scienceStations([...blueprints.map((blueprint) => blueprint.stationId), ...relics.map((relic) => relic.stationId)]),
     };
   }
 
@@ -321,15 +426,16 @@ export class JobService {
         continue;
       }
       done++;
-      this.game.push(d.character_id, ['industry', 'inventory']);
+      this.game.push(d.character_id, r.trained ? ['industry', 'inventory', 'skills'] : ['industry', 'inventory']);
       const name = this.pack.names[r.product] ?? r.product;
-      this.game.notify(d.character_id, 'normal', `生产完成：${name} × ${r.qty}`);
+      const notice = r.notice ?? `生产完成：${name} × ${r.qty}`;
+      this.game.notify(d.character_id, 'normal', notice);
       // 离线通知（M6 任务 11）
       void this.game.events.emit('notifyEvent', {
         type: 'jobCompleted',
         recipients: [{ kind: 'character', id: d.character_id }],
-        title: '生产完成',
-        text: `生产完成：${name} × ${r.qty}`,
+        title: r.notice ? '遗物作业完成' : '生产完成',
+        text: notice,
         goto: 'window:industry',
         banner: false,
       });
@@ -338,40 +444,49 @@ export class JobService {
   }
 
   /** 交付一个作业（事务内）。已不是进行中或还没到期返回 null。 */
-  private async deliver(q: Queryable, jobId: number, now: number): Promise<{ product: string; qty: number } | null> {
+  private async deliver(q: Queryable, jobId: number, now: number): Promise<{ product: string; qty: number; trained: boolean; notice?: string } | null> {
     const job = await lockJob(q, jobId);
     if (!job || job.status !== 'active' || job.ends_at > now) return null;
     const charId = job.character_id;
-    const hangar = { kind: 'hangar' as const, stationId: job.station_id };
     const ref = { type: 'job', id: job.id };
+    if (isRelicActivity(job.activity)) {
+      const output = await deliverRelic(this.game, q, job, now, this.rng);
+      await finishJob(q, jobId, 'delivered', now, output.product);
+      if (job.activity === 'relicIdentify') await recordRookieActivity(this.game, q, charId, 'identify', job.id);
+      const trained = await grantMeasuredTraining(this.game, q, charId, 'industry', job.ends_at - job.started_at, ref) > 0;
+      return { ...output, trained };
+    }
     let bpItem = null;
     for (const it of await lockJobItems(q, jobId)) {
       if (it.id === job.blueprint_item_id) bpItem = it;
       else await this.game.assets.takeFrom(q, it, it.quantity, 'BUILD_IN', null, ref);
     }
-    // 科研作业（研究、复制、发明）
+    let output: { product: string; qty: number };
     if (job.activity && job.activity !== 'manufacture') {
       const ps = job.activity === 'invention' ? playerStationAt(this.game, job.station_id) : null;
       const bonus = ps ? ((await territoryOf(this.game).planetDev?.researchBonus(q, ps.planetId))?.inventionChance ?? 0) : 0;
-      const r = await deliverScience(this.game, q, job, bpItem, now, this.rng, bonus);
-      await finishJob(q, jobId, 'delivered', now);
-      return { product: r.product, qty: r.qty };
-    }
-    const qty = job.runs * (this.pack.recipes[job.product]?.outputQuantity ?? 1);
-    const isShip = this.pack.items[job.product]?.category === 'ship';
-    const replicaOf = bpItem?.replica_of ?? null;
-    await this.game.assets.putInto(q, charId, { type_key: job.product, packaged: isShip, bound: !!replicaOf, replica_of: replicaOf },
-      qty, hangar, 'BUILD_OUT', locKey('industry', job.id));
-    if (bpItem) {
-      const bpRow = await lockBlueprint(q, bpItem.id);
-      if (!bpRow.is_original && (bpRow.runs_left ?? 0) <= 0) {
-        // 拷贝用完消失（4.2）
-        await this.game.assets.takeFrom(q, bpItem, bpItem.quantity, 'JOB', null, ref);
-      } else {
-        await this.game.assets.releaseFromEscrow(q, bpItem, 1, hangar, charId, 'JOB');
+      output = await deliverScience(this.game, q, job, bpItem, now, this.rng, bonus);
+    } else {
+      const qty = job.runs * (this.pack.recipes[job.product]?.outputQuantity ?? 1);
+      const isShip = this.pack.items[job.product]?.category === 'ship';
+      const replicaOf = bpItem?.replica_of ?? null;
+      await deliverIndustryProduct(this.game, q, job, { type_key: job.product, packaged: isShip, bound: !!replicaOf, replica_of: replicaOf }, qty, now);
+      if (bpItem) {
+        const bpRow = await lockBlueprint(q, bpItem.id);
+        if (!bpRow.is_original && (bpRow.runs_left ?? 0) <= 0) {
+          // 拷贝用完消失（4.2）
+          await this.game.assets.takeFrom(q, bpItem, bpItem.quantity, 'JOB', null, ref);
+        } else {
+          await returnIndustryItem(this.game, q, job, bpItem, now);
+        }
       }
+      output = { product: job.product, qty };
     }
     await finishJob(q, jobId, 'delivered', now);
-    return { product: job.product, qty };
+    if (job.activity === 'researchME') await recordRookieActivity(this.game, q, charId, 'researchFinish', job.id);
+    if (job.activity === 'invention') await recordRookieActivity(this.game, q, charId, 'invention', job.id);
+    if (job.activity === 'manufacture' && this.pack.ships[job.product]?.class === 'frigate') await recordRookieActivity(this.game, q, charId, 'frigate', job.id);
+    const trained = await grantMeasuredTraining(this.game, q, charId, 'industry', job.ends_at - job.started_at, ref) > 0;
+    return { ...output, trained };
   }
 }

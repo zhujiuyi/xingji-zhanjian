@@ -22,6 +22,7 @@ function warMaybe(game: GameServer): WarModule | null {
  */
 export class StrategicPolity {
   private readonly parties = new Map<number, readonly WarPartyKey[]>();
+  private readonly combatParties = new Map<number, readonly WarPartyKey[]>();
 
   constructor(private readonly game: GameServer) {}
 
@@ -37,6 +38,8 @@ export class StrategicPolity {
     if (!war || !miss.length) return;
     const m = await war.partiesOfCharacters(this.game.db, miss);
     for (const id of miss) this.parties.set(id, m.get(id) ?? []);
+    const combat = await war.partiesOfCharacters(this.game.db, miss, true);
+    for (const id of miss) this.combatParties.set(id, combat.get(id) ?? []);
   }
 
   /** 非角色所有者的外交身份（不查库） */
@@ -53,8 +56,11 @@ export class StrategicPolity {
     if (!war) return;
     const chars = [...new Set([...fleets.map((f) => f.owner_id).filter((id) => id > 0), ...this.game.sessions.keys()])];
     const m = await war.partiesOfCharacters(this.game.db, chars);
+    const combat = await war.partiesOfCharacters(this.game.db, chars, true);
     this.parties.clear();
+    this.combatParties.clear();
     for (const id of chars) this.parties.set(id, m.get(id) ?? []);
+    for (const id of chars) this.combatParties.set(id, combat.get(id) ?? []);
     for (const f of fleets) if (f.owner_id < 0 && !this.parties.has(f.owner_id)) this.parties.set(f.owner_id, StrategicPolity.ownerParties(f.owner_id));
   }
 
@@ -71,15 +77,15 @@ export class StrategicPolity {
     } catch {
       // 领土模块没有登记
     }
-    const pa = this.partiesOf(a);
-    const pb = this.partiesOf(b);
+    const pa = this.combatParties.get(a) ?? this.partiesOf(a);
+    const pb = this.combatParties.get(b) ?? this.partiesOf(b);
     return pa.length > 0 && pb.length > 0 && war.isHostileParties(pa, pb);
   }
 
   /** 所有者 owner 与外交身份 target 交战（授权进攻的目标校验：系统的控制者） */
   atWarWith(owner: number, target: WarPartyKey): boolean {
     const war = warMaybe(this.game);
-    return !!war && war.isHostileParties(this.partiesOf(owner), [target]);
+    return !!war && war.isHostileParties(this.combatParties.get(owner) ?? this.partiesOf(owner), [target]);
   }
 
   /** viewer 共享战略视野、显示为友方的所有者（同一玩家势力、结盟、宗主与附庸；玩家势力舰队也算） */

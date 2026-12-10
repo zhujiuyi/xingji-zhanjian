@@ -1,0 +1,42 @@
+import { expect, it } from 'vitest';
+import { movementMaxSpeed } from '../src/space/movement';
+import { setSiegeStance, siegeDeployed } from '../src/space/siegeWeapons';
+import { makeSystem, offset, origin, run } from './helpers';
+
+it('deploys and retracts a dreadnought siege stance and fires its fitted siege artillery', () => {
+  const sys = makeSystem(() => 0);
+  const gunner = sys.spawnShip({ shipType: 'pili', modules: ['siege_cannon'], side: 'player', owner: null, isPlayerShip: true, pos: origin() });
+  const target = sys.spawnShip({ shipType: 'pili', modules: [], side: 'rival', owner: null, isPlayerShip: false, pos: offset(10_000) });
+  expect(sys.lock(gunner.id, target.id)).toBeNull();
+  expect(setSiegeStance(sys, gunner, true)).toBeNull();
+  run(sys, 29);
+  expect(siegeDeployed(gunner, sys.time)).toBe(false);
+  expect(movementMaxSpeed(gunner, sys.time)).toBe(0);
+  run(sys, 1);
+  expect(siegeDeployed(gunner, sys.time)).toBe(true);
+  expect(sys.activateModule(gunner.id, gunner.modules[0].slot, target.id)).toBeNull();
+  const fired = sys.step(1).combat.find((event) => event.kind === 'fire' && event.src === gunner.id);
+  expect(fired).toMatchObject({ kind: 'fire', weapon: 'siege_cannon', hit: true });
+  expect(target.hp.shield).toBeLessThan(target.hpMax.shield);
+  expect(setSiegeStance(sys, gunner, false)).toBeNull();
+  run(sys, 30);
+  expect(movementMaxSpeed(gunner, sys.time)).toBeGreaterThan(0);
+});
+
+it('charges a titan superweapon for thirty seconds, discharges, and begins its cooldown', () => {
+  const sys = makeSystem(() => 0);
+  sys.layout.band = 'low';
+  const gunner = sys.spawnShip({ shipType: 'kaitian', modules: ['superweapon'], side: 'player', owner: null, isPlayerShip: true, pos: origin() });
+  const target = sys.spawnShip({ shipType: 'pili', modules: [], side: 'rival', owner: null, isPlayerShip: false, pos: offset(10_000) });
+  expect(sys.lock(gunner.id, target.id)).toBeNull();
+  run(sys, 30);
+  expect(sys.activateModule(gunner.id, gunner.modules[0].slot, target.id)).toBeNull();
+  expect(movementMaxSpeed(gunner, sys.time)).toBe(0);
+  run(sys, 29);
+  expect(target.hp.shield).toBe(target.hpMax.shield);
+  const fired = sys.step(1).combat.find((event) => event.kind === 'fire' && event.src === gunner.id);
+  expect(fired).toMatchObject({ kind: 'fire', weapon: 'superweapon', hit: true });
+  expect(target.hp.shield).toBeLessThan(target.hpMax.shield);
+  expect(gunner.modules[0].superReadyAt).toBe(sys.time + 900);
+  expect(movementMaxSpeed(gunner, sys.time)).toBeGreaterThan(0);
+});

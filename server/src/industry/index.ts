@@ -1,4 +1,5 @@
-import type { IndustryCancelPayload, IndustryStartPayload, RefinePayload } from '@xj/shared/econ/types';
+import type { IndustryCancelPayload, IndustryStartPayload, RefinePayload, RelicJobStartPayload } from '@xj/shared/econ/types';
+import { isRelicActivity } from '@xj/shared/formulas/relic';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { GameServer, Reply } from '../game';
 import { JobService } from './jobService';
@@ -49,7 +50,15 @@ export function register(game: GameServer): void {
   game.registerHandler(MsgType.IndustryQuery, async (s) => ({ err: null, payload: await mod.jobs.list(s.characterId) }), { readOnly: true });
 
   game.registerHandler(MsgType.IndustryStart, async (s, p) => {
-    const q = p as unknown as IndustryStartPayload;
+    const request = (p ?? {}) as unknown as IndustryStartPayload | RelicJobStartPayload;
+    if (isRelicActivity(request.activity)) {
+      const q = request as RelicJobStartPayload;
+      if (!isId(q.itemId)) return bad('itemId');
+      const result = await mod.jobs.startRelic(s.characterId, { activity: q.activity, itemId: q.itemId, decryptor: q.decryptor });
+      if (!('code' in result)) game.push(s.characterId, result.fee > 0 ? ['industry', 'inventory', 'wallet'] : ['industry', 'inventory']);
+      return reply(result);
+    }
+    const q = request as IndustryStartPayload;
     if (!isId(q.blueprintItemId)) return bad('blueprintItemId');
     if (!Number.isSafeInteger(q.runs) || q.runs < 1) return bad('runs');
     const r = await mod.jobs.start(s.characterId, { blueprintItemId: q.blueprintItemId, runs: q.runs, activity: q.activity, decryptor: q.decryptor });

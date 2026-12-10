@@ -1,10 +1,14 @@
 import type { LocationRef } from '@xj/shared/asset/types';
+import { planRoute } from '@xj/shared/world/route';
 import { AssetError, bail } from '../asset/assetService';
 import { lockItems } from '../db/repos/itemRepo';
 import { lockWallets } from '../db/repos/walletRepo';
 import type { ItemRow } from '../db/rows';
 import { moveMoney } from '../economy/escrow';
-import { charWallet, contractWallet, COURIER_CRATE, DAY_MS, payOutContractWallet, type Ctx } from './common';
+import { recordRookieActivity } from '../missions/rookieRoutes';
+import { skillsOf } from '../skills/index';
+import { controlOf } from '../territory/control';
+import { charWallet, contractWallet, COURIER_CRATE, DAY_MS, noteContractUpdate, payOutContractWallet, type Ctx } from './common';
 import { lockItemsAt, updateContract, type ContractRow } from './contractRepo';
 
 /**
@@ -47,7 +51,7 @@ export async function acceptCourier(ctx: Ctx, c: ContractRow, carrierId: number)
   await updateContract(ctx.q, c.id, { status: 'accepted', acceptor_id: carrierId, crate_item_id: crateId, accepted_at: ctx.now, due_at: dueAt });
   ctx.fx.push(carrierId, 'contracts', 'wallet', 'inventory');
   ctx.fx.push(c.issuer_id, 'contracts');
-  ctx.fx.note(c.issuer_id, 'normal', `运输委托 #${c.id} 已被接单`);
+  noteContractUpdate(ctx, c.issuer_id, c.id, 'accepted', `运输委托 #${c.id} 已被接单`);
 }
 
 /** 完成（承运方）：货箱必须在终点站、承运方的机库里。 */
@@ -64,10 +68,31 @@ export async function completeCourier(ctx: Ctx, c: ContractRow, carrierId: numbe
   await ctx.game.assets.takeFrom(ctx.q, crate!, crate!.quantity, 'CRATE_OPEN', null, { type: 'contract', id: c.id });
   const paid = await payOutContractWallet(ctx, c, carrierId);
   await updateContract(ctx.q, c.id, { status: 'completed', finished_at: ctx.now });
+  const points = courierTrainingPoints(ctx, c);
+  if (await recordRookieActivity(ctx.game, ctx.q, carrierId, 'courier', c.id)) ctx.fx.push(carrierId, 'missions');
+  if (await skillsOf(ctx.game).grantPoints(ctx.q, carrierId, points, 'courier', { type: 'contract', id: c.id }) > 0) {
+    ctx.fx.push(carrierId, 'skills');
+  }
   ctx.fx.push(carrierId, 'contracts', 'wallet', 'inventory');
   ctx.fx.push(c.issuer_id, 'contracts', 'inventory');
-  ctx.fx.note(c.issuer_id, 'normal', `运输委托 #${c.id} 已送达`);
-  ctx.fx.note(carrierId, 'normal', `运输委托 #${c.id} 已完成，收到报酬和押金 ${paid} 币`);
+  noteContractUpdate(ctx, c.issuer_id, c.id, 'completed', `运输委托 #${c.id} 已送达`);
+  noteContractUpdate(ctx, carrierId, c.id, 'completed', `运输委托 #${c.id} 已完成，收到报酬和押金 ${paid} 币`);
+}
+
+/** 用最少星门的基准航路定档，每跳 50 点，沿途每个低安加 50、无主星系加 100。 */
+function courierTrainingPoints({ game, now }: Ctx, c: ContractRow): number {
+  const range = game.pack.training.sources.courier?.range;
+  if (!range) return 0;
+  const from = game.map.stations[c.station_id]?.systemId;
+  const to = c.end_station_id == null ? null : game.map.stations[c.end_station_id]?.systemId;
+  const route = from != null && to != null ? planRoute(game.map, from, to, { preference: 'shortest' }) : null;
+  if (!route) return range.min;
+  const control = controlOf(game);
+  const risk = route.reduce((points, systemId) => {
+    const band = control.securityInfo(systemId, now).band;
+    return points + (band === 'null' ? 100 : band === 'low' ? 50 : 0);
+  }, 0);
+  return Math.min(range.max, range.min + 50 * (route.length - 1) + risk);
 }
 
 /** 超期失败（委托方宣告）：报酬和押金归委托方；货箱就地拆开，货物归承运方。 */

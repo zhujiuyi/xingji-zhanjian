@@ -6,7 +6,10 @@ import type { Queryable } from '../db/db';
 import type { GameServer, Reply } from '../game';
 import { militaryOf } from '../military/index';
 import { registerCommunications } from './communications';
+import { registerPlayerGroups } from './playerGroups';
 import { SocialService } from './socialService';
+import { registerGroups } from './rooms';
+import { registerReferences } from './references';
 
 export { SocialService } from './socialService';
 
@@ -38,7 +41,15 @@ export function register(game: GameServer): void {
     },
   });
   mods.set(game, s);
-  militaryOf(game).delegation.relationOk = (a, b) => s.relationOk(a, b);
+  const delegation = militaryOf(game).delegation;
+  delegation.relationOk = (a, b, q) => s.relationOk(a, b, q);
+  const revalidate = () => delegation.revalidateRelations();
+  game.onBoot('delegationRelations', revalidate);
+  game.events.on('corpChanged', revalidate);
+  game.events.on('loyaltyChanged', revalidate);
+  game.events.on('diplomacyChanged', revalidate);
+  game.events.on('contactChanged', revalidate);
+  game.scheduler.every('delegationRelations', 10_000, revalidate);
   game.registerHandler(MsgType.ContactsQuery, async (ss) => reply(await s.query(ss.characterId)), { readOnly: true });
   game.registerHandler(MsgType.ContactEdit, async (ss, p) => reply(await s.edit(ss.characterId, p as unknown as ContactEditPayload)));
   game.registerHandler(MsgType.ContactBlock, async (ss, p) => {
@@ -47,4 +58,7 @@ export function register(game: GameServer): void {
   });
   game.registerHandler(MsgType.ContactSearch, async (ss, p) => reply(await s.search((p as unknown as ContactSearchPayload)?.name)), { readOnly: true });
   registerCommunications(game);
+  registerPlayerGroups(game);
+  registerGroups(game);
+  registerReferences(game);
 }

@@ -18,9 +18,13 @@ import {
   type TacticSkillState,
 } from '@xj/shared/protocol/messages';
 import type { Vec3 } from '@xj/shared/math/vec3';
+import type { FlightState, MoveCmd } from '@xj/shared/protocol/messages';
+import { create } from 'zustand';
+import type { BookmarkView } from '@xj/shared/world/bookmark';
 import { Connection, type Reply } from '../net/connection';
 import { useJumpMap } from '../map/capital/state';
 import { useUi, type RouteStateUi } from '../state/store';
+import { rackLayout, groupFor } from './moduleRack';
 import { useKeybinds } from '../input/bindings';
 import type { KeybindOverrides, KeybindsView } from '@xj/shared/input/keybinds';
 import { world } from '../state/world';
@@ -28,6 +32,7 @@ import { HOLD_LABELS, labelForHold } from '../ui/inventory/holdLabels';
 import { miningErrorText } from '../ui/mining';
 
 export const conn = new Connection();
+export const useMaintenanceNotice=create(()=>({startAt:0,endAt:0}));
 
 function fmtDistance(m: unknown): string {
   const n = Number(m);
@@ -40,6 +45,7 @@ export function showError(r: Reply, type?: MsgType): void {
   if (r.ok || !r.code) return;
   let text = ERROR_TEXT[r.code] ?? r.code;
   const p = r.params ?? {};
+  if(r.code==='INTERNAL'&&p.traceId)text+=`（记录号 ${p.traceId}）`;
   if (r.code === 'OUT_OF_RANGE' && p.distance != null) text += `：当前 ${fmtDistance(p.distance)}，需要 ${fmtDistance(p.required)} 以内`;
   if (r.code === 'OUT_OF_RANGE' && p.required === 150_000) text = `距离太近，无法跃迁（至少 150 km）`;
   if (r.code === 'ILLEGAL_TARGET' && p.reason === 'notLocked') text = '需要先锁定目标';
@@ -54,6 +60,7 @@ export function showError(r: Reply, type?: MsgType): void {
   if (p.reason === 'securityOfficer') text = '执法舰不接受锁定';
   if (p.reason === 'safetyLock') text = '交战安全锁拦截了非法攻击';
   if (p.reason === 'criminalDock') text = '罪犯标记期间无法驾驶舰船停靠';
+  if (p.reason === 'standingDock') text = '势力声望过低，空间站拒绝停靠';
   if (p.reason === 'criminalGate') text = '高安罪犯标记期间无法驾驶舰船跳门';
   if (p.reason === 'wantedNewbie') text = '通缉角色无法进入新手星系';
   if (p.reason === 'capitalGate') text = '旗舰级舰船须使用跳跃引擎或跳跃桥';
@@ -86,7 +93,23 @@ export function showError(r: Reply, type?: MsgType): void {
   if (r.code === 'INVALID_INPUT' && p.reason === 'slotTaken') text = '这个槽位已经装了模块';
   if (r.code === 'INVALID_INPUT' && p.reason === 'size') text = '模块尺寸不适合这艘船';
   if (r.code === 'INVALID_INPUT' && p.reason === 'slotType') text = '槽位类型不对';
-  if (r.code === 'INVALID_INPUT' && p.reason === 'limitGroup') text = '推进器只能装 1 个';
+  if (r.code === 'INVALID_INPUT' && p.reason === 'limitGroup') text = '同类模块只能装 1 个';
+  if (r.code === 'INVALID_INPUT' && p.reason === 'rigCapacity') text = '舰船的改装容量不足';
+  if (r.code === 'INVALID_INPUT' && p.reason === 'route') text = '当前舰体的技术路线无法装配这种模块';
+  if (r.code === 'INVALID_INPUT' && p.reason === 'role') text = '当前舰体的职能无法装配这种模块';
+  if (p.reason === 'moduleBurned') text = '模块已烧毁，维修后才能激活';
+  if (p.reason === 'moduleOffline') text = '模块已离线，请在装配中上线';
+  if (p.reason === 'moduleHeatDamage') text = '模块有热损伤，请先修理舰船';
+  if (p.reason === 'noOverload') text = '这个模块无法超载';
+  if (p.reason === 'rackOverheated') text = '这一排模块需要先降温';
+  if (p.reason === 'moduleRepairing') text = '请关闭模块，并等待当前周期或修复结束';
+  if (p.reason === 'noRepairPaste') text = '货舱没有维修膏';
+  if (p.reason === 'siegeStance') text = '请展开无畏舰的炮击姿态';
+  if (p.reason === 'siegeTravelBlocked') text = '请先收起炮击姿态或结束主炮充能';
+  if (p.reason === 'forwardDockAccess') text = '前线船坞仅接待舰主和同编队的巡洋舰及以下舰船';
+  if (p.reason === 'forwardDockFuel') text = '展开前线船坞需要携带燃料棒';
+  if (p.reason === 'superWeaponTarget') text = '超级主炮只能在高安以外攻击旗舰级舰船或建筑';
+  if (p.reason === 'superWeaponCooldown') text = '超级主炮正在冷却';
   if (r.code === 'INVALID_INPUT' && p.reason === 'agentLimit') text = `代理人任务名额不足，同时最多 ${p.max} 份`;
   if (r.code === 'INVALID_INPUT' && p.reason === 'contractReserved') text = '剩余采购份额已被预留';
   if (r.code === 'INVALID_INPUT' && p.reason === 'contractClosed') text = '采购合同已结束';
@@ -96,6 +119,18 @@ export function showError(r: Reply, type?: MsgType): void {
   if (p.reason === 'riftSkill') text = `穿越此通道需要裂隙航行 ${p.level} 级`;
   if (p.reason === 'riftShipClass') text = '当前舰级无法穿越此裂隙通道';
   if (p.reason === 'riftNeedsScan') text = '请先用探针扫描定位裂隙通道';
+  if (p.reason === 'bookmarkInstance') text = '临时星系中的位置无法保存为书签';
+  if (p.reason === 'bookmarkMissing') text = '书签不存在';
+  if (p.reason === 'bookmarkOtherSystem') text = '请先前往书签所在星系';
+  if (p.reason === 'bookmarkNeedsLocation') text = '请先通过任务指引定位目标';
+  if (p.reason === 'newerMovement') text = '已执行更新的飞行指令';
+  if (p.reason === 'corpAnnouncementLimit') text = '军团最多保留 5 条置顶公告';
+  if (p.reason === 'corpEventTime') text = '活动开始时间必须晚于现在';
+  if (p.reason === 'chatMuted') text = '你在此频道被禁言';
+  if (p.reason === 'groupNameTaken') text = '该名称已使用';
+  if (p.reason === 'delegationBudget') text = '超出本项托管的补员预算';
+  if (p.reason === 'delegationScope') text = '目标不在此项托管范围内';
+  if (p.reason === 'corpLeaderActive') text = '仅副军团长可在军团长连续缺席满规定天数后接任';
   if (type === MsgType.RiftTraverse && r.code === 'OUT_OF_RANGE') text = `请接近通道至 ${fmtDistance(p.required)} 以内`;
   if (type === MsgType.RiftTraverse && r.code === 'COMBAT_TIMER') text = '跃迁或交战计时期间无法穿越裂隙通道';
   useUi.getState().toast(text);
@@ -107,18 +142,44 @@ export async function req(type: MsgType, payload?: unknown): Promise<Reply> {
     if (!window.confirm('攻击会扣除治安值并触发罪犯标记。在高安星系，执法舰队会击毁你的舰船。确认攻击？')) return r;
     r = await conn.request(type, { ...(payload as Record<string, unknown>), target: r.params.target, confirmed: true });
   }
+  if ((type === MsgType.UnfitModule || type === MsgType.ApplyFitting) && r.params?.reason === 'confirmRigRemoval') {
+    if (!window.confirm('拆下的改装件会销毁。确认继续？')) return r;
+    r = await conn.request(type, { ...(payload as Record<string, unknown>), destroyRigs: true });
+  }
   showError(r, type);
   return r;
 }
 
 // —— 飞行 ——
-export const moveDirection = (dir: Vec3) => req(MsgType.MoveDirection, { dir });
-export const approach = (target: number) => req(MsgType.Approach, { target });
-export const orbit = (target: number, radius = useUi.getState().orbitRange) => req(MsgType.Orbit, { target, radius });
-export const keepRange = (target: number, range = useUi.getState().keepRange) => req(MsgType.KeepRange, { target, range });
-export const align = (target: number) => req(MsgType.Align, { target });
-export const warpTo = (target: number, landing = useUi.getState().warpLanding) => req(MsgType.WarpTo, { target, landing });
-export const stop = () => req(MsgType.Stop);
+export const useFlightPending = create(()=>({command:null as {shipId:number;cmd:MoveCmd;state:FlightState}|null}));
+let lastOrder: {key:string;at:number;result:Promise<Reply>}|undefined;
+function sendFlight(type:MsgType,payload:unknown,cmd:MoveCmd) {
+  const ship=world.me();
+  if(!ship||['warping','jumping','docking'].includes(ship.pred.motion.state))return req(type,payload);
+  const key=JSON.stringify([ship.snap.id,world.systemName,type,payload]);
+  const at=performance.now();
+  if(lastOrder?.key===key&&at-lastOrder.at<300)return lastOrder.result;
+  const state:FlightState=cmd.kind==='warp'?'warpPrep':cmd.kind==='stop'?'idle':cmd.kind==='jump'?'gateApproach':cmd.kind==='dock'?'dockApproach':cmd.kind==='moveTo'?'direction':cmd.kind;
+  const command={shipId:ship.snap.id,cmd,state};
+  const prediction={...ship.pred.motion,cmd,state};
+  ship.pred.motion=prediction;
+  useFlightPending.setState({command});
+  const finish=(ok:boolean)=>{
+    if(useFlightPending.getState().command!==command)return;
+    if(!ok&&ship.pred.motion===prediction)ship.pred.motion=ship.snap.motion;
+    useFlightPending.setState({command:null});
+  };
+  const result=req(type,payload).then(r=>{finish(r.ok);return r;},e=>{finish(false);throw e;});
+  lastOrder={key,at,result};
+  return result;
+}
+export const moveDirection = (dir: Vec3) => sendFlight(MsgType.MoveDirection, { dir }, {kind:'direction',dir});
+export const approach = (target: number) => sendFlight(MsgType.Approach, { target }, {kind:'approach',target});
+export const orbit = (target: number, radius = useUi.getState().orbitRange) => sendFlight(MsgType.Orbit, { target, radius },{kind:'orbit',target,radius});
+export const keepRange = (target: number, range = useUi.getState().keepRange) => sendFlight(MsgType.KeepRange, { target, range },{kind:'keepRange',target,range});
+export const align = (target: number) => sendFlight(MsgType.Align, { target },{kind:'align',target});
+export const warpTo = (target: number, landing = useUi.getState().warpLanding) => sendFlight(MsgType.WarpTo, { target, landing },{kind:'warp',target,landing});
+export const stop = () => sendFlight(MsgType.Stop,undefined,{kind:'stop'});
 export const setSpeed = (frac: number) => req(MsgType.SetSpeed, { frac });
 
 // —— 战斗 ——
@@ -135,9 +196,20 @@ export function toggleModule(slot: number): void {
     ui.set({ windows: { ...ui.windows, map: 'nav' } });
     return;
   }
-  if (m.active && !m.stopping) void req(MsgType.ModuleDeactivate, { slot });
-  else void req(MsgType.ModuleActivate, { slot });
+  const slots=groupFor(slot);
+  const stop=st!.modules.some(x=>slots.includes(x.slot)&&x.active&&!x.stopping);
+  const once=rackLayout(st!.shipId).single.includes(slot);
+  if(slots.length>1)void req(MsgType.RackCommand,{slots,stop,once});
+  else if(stop)void req(MsgType.ModuleDeactivate,{slot});
+  else void req(MsgType.ModuleActivate,{slot,once});
 }
+
+export function toggleOverload(slot: number): void {
+  const module = useUi.getState().shipState?.modules.find((entry) => entry.slot === slot);
+  if (module) void req(MsgType.ModuleOverload, { slot, enabled: !module.overloadRequested });
+}
+
+export const repairModuleHeat = (slot: number) => req(MsgType.ModuleHeatRepair, { slot });
 
 // —— 指挥 ——
 export const quickOrder = (kind: 'focusMyTarget' | 'followMe' | 'retreat') => req(MsgType.FleetQuickOrder, { kind });
@@ -150,7 +222,20 @@ export const dev = (c: DevCommandPayload) => req(MsgType.DevCommand, c);
 // —— 停靠、跳门、目的地（M1）——
 export const dock = (station: number) => req(MsgType.Dock, { station });
 export const undock = () => req(MsgType.Undock);
-export const jumpGate = (gate: number) => req(MsgType.JumpGate, { gate });
+function confirmRookieTravel(band: unknown): boolean {
+  return window.confirm(band === 'null'
+    ? '首次进入无主区。这里没有 NPC 执法，其他玩家可以攻击你，舰船及货物可能丢失。确认跳门？'
+    : '首次进入低安全区。离开星门与空间站后没有高安执法保护，舰船及货物可能丢失。确认跳门？');
+}
+
+export const jumpGate = async (gate: number) => {
+  const result = await conn.request(MsgType.JumpGate, { gate });
+  if (!result.ok && result.params?.reason === 'rookieTravel') {
+    return confirmRookieTravel(result.params.band) ? req(MsgType.JumpGate, { gate, confirmed: true }) : result;
+  }
+  if (!result.ok) showError(result, MsgType.JumpGate);
+  return result;
+};
 export const setDestination = (
   destination: number | null,
   o: { waypoints?: number[]; avoid?: number[]; preference?: 'shortest' | 'safest' | 'avoidLowsec' } = {},
@@ -210,7 +295,7 @@ export async function startGame(): Promise<void> {
       world.myShipId = w.shipId;
       world.myCharId = w.characterId;
       world.playerName = w.characterName;
-      useUi.getState().set({ characterId: w.characterId, characterName: w.characterName, shipId: w.shipId });
+      useUi.getState().set({ characterId: w.characterId, characterName: w.characterName, shipId: w.shipId, bookmarks: [] });
     });
     conn.on(MsgType.SystemEnter, (p) => {
       const e = p as SystemEnterPayload;
@@ -221,6 +306,7 @@ export async function startGame(): Promise<void> {
         location: {
           systemId: e.systemId, systemName: e.systemName, regionName: e.regionName,
           band: e.band, security: e.security, stationId: station, rift: e.rift, raid: e.raid,
+          forwardDockName: e.forwardDockName,
         },
         shipId: e.shipId,
         wallet: e.wallet,
@@ -233,6 +319,7 @@ export async function startGame(): Promise<void> {
       });
       // 跳门抵达：屏幕中上方横幅 3 s（星系名、安全区、主权，《操作与界面设计》1.4）
       if (station == null && prev && prev.systemId !== e.systemId) {
+        void refreshBookmarks();
         useUi.getState().set({ banner: { name: e.systemName, band: e.band, security: e.security, owner: e.regionName, at: Date.now() } });
         setTimeout(() => {
           if (Date.now() - (useUi.getState().banner?.at ?? 0) >= 2_900) useUi.getState().set({ banner: null });
@@ -271,6 +358,10 @@ export async function startGame(): Promise<void> {
       const s = p as SquadronStatePayload;
       useUi.getState().set({ squadrons: s.squadrons, tacticSkills: s.skills ?? [], skillTime: s.time ?? 0 });
     });
+    conn.on(MsgType.ServerNotice,p=>{
+      const notice=p as {kind:string;startAt:number;endAt:number};
+      if(notice.kind==='maintenance')useMaintenanceNotice.setState({startAt:notice.startAt,endAt:notice.endAt});
+    }),
     conn.on(MsgType.Notify, (p) => {
       const n = p as NotifyPayload;
       useUi.getState().notify(n.level, n.text);
@@ -278,6 +369,12 @@ export async function startGame(): Promise<void> {
     conn.on(MsgType.RouteState, (p) => {
       const r = p as RouteStateUi;
       useUi.getState().set({ route: r });
+    });
+    conn.on(MsgType.RookieTravelPrompt, (p) => {
+      const { gate, band } = p as { gate: number; band: string };
+      if (confirmRookieTravel(band)) void req(MsgType.JumpGate, { gate, confirmed: true }).then((result) => {
+        if (result.ok) void toggleAutopilot(true);
+      });
     });
     conn.on(MsgType.DataChanged, (p) => {
       const d = p as DataChangedPayload;
@@ -292,6 +389,7 @@ export async function startGame(): Promise<void> {
       set({ dataVersion: { ...dataVersion, pve: dataVersion.pve + 1 } });
     };
     conn.on(MsgType.WorldEventUpdate, refreshPve);
+    conn.on(MsgType.MissionUpdate, () => void refreshBookmarks());
     conn.on(MsgType.RaidUpdate, refreshPve);
     conn.on(MsgType.SkillUpdate, (p) => {
       if ((p as { completed?: unknown[] })?.completed?.length) void refreshSkills();
@@ -316,7 +414,42 @@ export async function startGame(): Promise<void> {
   useUi.getState().set({ phase: 'game' });
   void refreshSkills();
   void loadKeybinds();
+  void refreshBookmarks();
 }
+
+let bookmarkRequest = 0;
+
+export async function refreshBookmarks(): Promise<void> {
+  const request = ++bookmarkRequest;
+  const { characterId } = useUi.getState();
+  const r = await conn.request(MsgType.BookmarkQuery);
+  const ui = useUi.getState();
+  if (!r.ok || request !== bookmarkRequest || ui.characterId !== characterId) return;
+  const bookmarks = r.payload as BookmarkView[];
+  ui.set({ bookmarks, selectedBookmarkId: bookmarks.some((b) => b.id === ui.selectedBookmarkId) ? ui.selectedBookmarkId : null });
+}
+
+export async function saveBookmark(target?: number): Promise<boolean> {
+  const r = await req(MsgType.BookmarkSave, { action: 'create', target });
+  if (!r.ok) return false;
+  useUi.getState().toast(`已保存书签 · ${(r.payload as BookmarkView).name}`, 'info');
+  await refreshBookmarks();
+  return true;
+}
+
+export async function renameBookmark(id: number, name: string): Promise<boolean> {
+  const r = await req(MsgType.BookmarkSave, { action: 'rename', id, name });
+  if (r.ok) await refreshBookmarks();
+  return r.ok;
+}
+
+export async function deleteBookmark(id: number): Promise<void> {
+  const r = await req(MsgType.BookmarkDelete, { id });
+  if (r.ok) await refreshBookmarks();
+}
+
+export const alignBookmark = (id: number) => req(MsgType.BookmarkNavigate, { id, action: 'align' });
+export const warpBookmark = (id: number, landing = useUi.getState().warpLanding) => req(MsgType.BookmarkNavigate, { id, action: 'warp', landing });
 
 /** 读取账号保存的键位（KeybindsQuery 760），读到后立即生效。 */
 export async function loadKeybinds(): Promise<void> {
@@ -338,6 +471,6 @@ export async function saveKeybinds(overrides: KeybindOverrides): Promise<boolean
 export async function refreshSkills(): Promise<void> {
   const r = await conn.request(MsgType.SkillsQuery);
   if (!r.ok) return;
-  const v = r.payload as { skills: { key: string; level: number }[] };
-  useUi.getState().set({ skillLevels: Object.fromEntries(v.skills.filter((x) => x.level > 0).map((x) => [x.key, x.level])) });
+  const v = r.payload as { skills: { key: string; level: number }[]; implants?: {typeKey:string}[] };
+  useUi.getState().set({ skillLevels: Object.fromEntries(v.skills.filter((x) => x.level > 0).map((x) => [x.key, x.level])), implantKeys: (v.implants ?? []).map((i) => i.typeKey) });
 }

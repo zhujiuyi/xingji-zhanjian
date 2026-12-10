@@ -22,6 +22,7 @@ import type { Queryable } from '../db/db';
 import { locKey } from '../db/repos/itemRepo';
 import { addBalance, balanceOf, lockWallets } from '../db/repos/walletRepo';
 import type { GameServer } from '../game';
+import { forwardDocksOf } from '../combatSystems/forwardDocks';
 import type { ShipEntity } from '../space/entity';
 import { refreshFitted } from '../space/modules';
 import { structuresOf } from '../structure/index';
@@ -156,7 +157,7 @@ export class SupplyService {
   }
 
   /** 是否在远征（工程决定 10）：不在己方控制的星系、舰队里没有补给舰、不在己方带船坞的玩家空间站 50 km 内（停靠或驻守在站上） */
-  expeditionOf(f: Pick<SupplyFleetRow, 'system_id' | 'station_id'>, polity: string | null, corpId: number | null, squads: Pick<SquadronRow, 'type_key' | 'count'>[]): boolean {
+  expeditionOf(f: Pick<SupplyFleetRow, 'system_id' | 'station_id'> & { id?: number }, polity: string | null, corpId: number | null, squads: Pick<SquadronRow, 'type_key' | 'count'>[]): boolean {
     let own = false;
     try {
       own = polity != null && controlOf(this.game).systemController(f.system_id) === polity;
@@ -166,6 +167,7 @@ export class SupplyService {
     if (own) return false;
     if (squads.some((s) => s.count > 0 && this.cfg.supplyShipTypes.includes(s.type_key))) return false;
     if (f.station_id != null && this.ownShipyard(f.station_id, polity, corpId)) return false;
+    if (f.id != null && forwardDocksOf(this.game)?.suppliesFleet(f.id, f.system_id, this.cfg.shipyardRangeM)) return false;
     return true;
   }
 

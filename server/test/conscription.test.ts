@@ -53,7 +53,7 @@ describe('M6 征召（任务 19）', () => {
 
   it('exemption fee blocked in full war', async () => {
     // 全面战争：不受冷却限制、不能缴免役金
-    const [id] = await C().issue({ issuer: 'xuanqiong', reason: 'recover', musterSystemId, fullWar: true });
+    const [id] = await C().issue({ issuer: 'xuanqiong', reason: 'borderCampaign', musterSystemId, fullWar: true });
     const o = (await C().query(a.leader, false)).orders.find((x) => x.id === id)!;
     expect(o.exemptionFee).toBeNull();
     expect(await C().respond(a.leader, { orderId: id, action: 'exempt' })).toMatchObject({ code: 'INVALID_INPUT', params: { reason: 'fullWar' } });
@@ -67,6 +67,9 @@ describe('M6 征召（任务 19）', () => {
 
   it('attendance counts as response', async () => {
     const o = (await C().query(a.leader, false)).orders.find((x) => x.status === 'issued')!;
+    const board = warOf(game).taskBoard;
+    const event = (await board.openCampaign('xuanqiong', 'yaoguang', musterSystemId, clock, 6 * HOUR, o.musterAt))!;
+    await db.query(`update conscription_order set campaign_id=$2 where id=$1`, [o.id, event]);
     // 军团长带上一支 15 艘巡洋舰的 NPC 舰队到集结星系（巡洋 4 兵力点 × 15 + 座舰 ≥ 50），集结时刻到了就记到场
     await moveShipTo(a.leader, musterSystemId);
     const [f] = await db.query<{ id: number }>(
@@ -82,6 +85,12 @@ describe('M6 征召（任务 19）', () => {
     expect((await C().scan(clock)).attended).toEqual([o.id]);
     const [c] = await db.query<{ n: number }>(`select count(*)::int as n from contribution_ledger where source = 'conscription' and ref_id = $1`, [o.id]);
     expect(Number(c.n)).toBe(1);
+    const score = new Map([[a.leader, 700]]);
+    await db.tx((q) => board.completeBorderCampaign(q, 'xuanqiong', 'yaoguang', musterSystemId, score, clock));
+    await C().scan(clock);
+    expect(await db.query(`select points from conscription_merit_reward where order_id=$1 and character_id=$2`, [o.id, a.leader])).toEqual([{ points: 4_000 }]);
+    expect(await db.query(`select delta_cumulative from contribution_ledger where ref_type='conscriptionMerit' and ref_id=$1`, [o.id]))
+      .toEqual([{ delta_cumulative: 4_000 }]);
   });
 
   it('no show adds overdue week', async () => {

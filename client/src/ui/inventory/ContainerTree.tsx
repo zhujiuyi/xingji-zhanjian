@@ -48,7 +48,7 @@ export function holdCapLookup(
   const docked = new Map(ships.map((s) => [s.id, s.typeKey]));
   return (shipId, resource) => {
     const shipType = docked.get(shipId);
-    if (shipType != null) return pack.ships[shipType]?.holds?.[resource] ?? 0;
+    if (shipType != null) return resource === 'deploy' ? pack.ships[shipType]?.attributes.deployBay ?? 0 : pack.ships[shipType]?.holds?.[resource] ?? 0;
     if (current?.shipId === shipId) return current.holds[resource]?.cap ?? 0;
     return 0;
   };

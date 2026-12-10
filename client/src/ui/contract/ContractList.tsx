@@ -9,6 +9,7 @@ const TYPE_FILTERS: { key: ContractType | null; label: string }[] = [
   { key: 'exchange', label: '交换' },
   { key: 'auction', label: '拍卖' },
   { key: 'courier', label: '运输' },
+  { key: 'employment', label: '雇佣' },
 ];
 
 /** 地点列：站名 + 跳数（离当前星系）。 */

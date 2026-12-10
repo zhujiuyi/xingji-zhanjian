@@ -17,6 +17,9 @@ export function AccountPanel({ editable, pending, mutate, reportError }: {
   const [detail, setDetail] = useState<GmCharacterDetail | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [banReason, setBanReason] = useState('');
+  const [secret,setSecret]=useState(''),[newName,setNewName]=useState('');
+  const [invites,setInvites]=useState<{id:number;expires:number;used:boolean}[]|null>(null);
+  const loadInvites=()=>request<{id:number;expires:number;used:boolean}[]>('invites').then(setInvites).catch(reportError);
   const charId = picked?.character?.id;
 
   const listPath = (before?: number) => `accounts?${new URLSearchParams({ q: scope.query, ...(scope.status ? { status: scope.status } : {}), ...(before ? { before: String(before) } : {}) })}`;
@@ -48,6 +51,14 @@ export function AccountPanel({ editable, pending, mutate, reportError }: {
   return (
     <div className="gm-account-layout">
       <section className="gm-card" aria-label="账号列表">
+        <details onToggle={e=>{if(e.currentTarget.open)void loadInvites();}}><summary>邀请码</summary>
+          {editable&&<button disabled={pending} onClick={async()=>{
+            const r=await mutate({kind:'issueInvite'});if(r){setSecret(r.oneTimeValue?'邀请码 '+r.oneTimeValue:'请重新生成以取得新码');await loadInvites();}
+          }}>生成邀请码</button>}
+          {invites?.map(i=><div key={i.id}>#{i.id} · {i.used?'已使用':i.expires<=Date.now()?'已失效':dateText(i.expires)+' 到期'}{' '}
+            {editable&&!i.used&&i.expires>Date.now()&&<button disabled={pending} onClick={async()=>{if(await mutate({kind:'revokeInvite',inviteId:i.id}))await loadInvites();}}>作废</button>}</div>)}
+        </details>
+        {secret&&<div><label>仅本次显示<input readOnly value={secret} onFocus={e=>e.currentTarget.select()}/></label><button onClick={()=>setSecret('')}>收起</button></div>}
         <form className="gm-toolbar" onSubmit={(e) => { e.preventDefault(); setScope({ query: query.trim(), status }); }}>
           <input aria-label="邮箱、角色名或编号" placeholder="邮箱、角色名或编号" value={query} onChange={(e) => setQuery(e.target.value)} />
           <select value={status} aria-label="账号状态" onChange={(e) => setStatus(e.target.value)}>
@@ -70,6 +81,21 @@ export function AccountPanel({ editable, pending, mutate, reportError }: {
         {picked ? <>
           <div className="gm-subhead"><h3>{picked.character?.name ?? picked.email}</h3><span className="gm-muted">{ROLE[picked.role]} · {STATUS[picked.status]}</span></div>
           <dl className="gm-facts"><div><dt>邮箱</dt><dd>{picked.email}</dd></div><div><dt>注册</dt><dd>{dateText(picked.createdAt)}</dd></div></dl>
+          {editable&&<div className="gm-toolbar">
+            {picked.status==='pending'&&<button disabled={pending} onClick={async()=>{if(await mutate({kind:'activate',accountId:picked.id})){setPicked({...picked,status:'active'});setRefresh(n=>n+1);}}}>激活账号</button>}
+            <button disabled={pending} onClick={async()=>{
+              if(!window.confirm('重置此账号密码并结束现有登录？'))return;
+              const r=await mutate({kind:'resetPassword',accountId:picked.id});
+              if(r)setSecret(r.oneTimeValue?'新密码 '+r.oneTimeValue:'这次重试没有生成新密码');
+            }}>重置密码</button>
+            {charId!=null&&<><input aria-label="新角色名" maxLength={12} value={newName} onChange={e=>setNewName(e.target.value)}/>
+            <button disabled={pending||!newName.trim()} onClick={async()=>{
+              if(!window.confirm('确认改名？在线玩家需要重新登录。'))return;
+              if(await mutate({kind:'renameCharacter',charId,name:newName.trim()})){setNewName('');setRefresh(n=>n+1);}
+            }}>角色改名</button><button disabled={pending} onClick={async()=>{
+              if(window.confirm('将当前座舰连同货舱移到最近的常设空间站？')&&await mutate({kind:'rescueShip',charId}))setRefresh(n=>n+1);
+            }}>救援座舰</button></>}
+          </div>}
           {editable && (picked.status === 'active' || picked.status === 'banned') && (
             <div className="gm-toolbar"><input aria-label="封禁或解封原因" placeholder="操作理由（选填）" value={banReason} maxLength={240} onChange={(e) => setBanReason(e.target.value)} />
               <button className={picked.status === 'active' ? 'gm-danger-button' : ''} disabled={pending} onClick={() => void ban()}>{picked.status === 'active' ? '封禁账号' : '解封账号'}</button></div>

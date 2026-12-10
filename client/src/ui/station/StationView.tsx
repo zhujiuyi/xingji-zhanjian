@@ -26,6 +26,7 @@ const OWNER: Record<string, string> = { xuanqiong: '玄穹帝国', yaoguang: '�
  */
 export function StationView() {
   const stationId = useUi((s) => s.location?.stationId ?? null);
+  const forwardDock = useUi((s) => s.location?.forwardDockName);
   const shipId = useUi((s) => s.shipId);
   const ver = useUi((s) => s.dataVersion.ships);
   const player = usePlayerStation(stationId);
@@ -58,7 +59,7 @@ export function StationView() {
   useEffect(() => { hangar.setTheme(st?.ownerFaction ?? null); }, [st?.ownerFaction]);
   if (stationId == null) return null;
   const type = st ? pack.stations[st.stationType] : undefined;
-  const buttons = player ? player.buttons : stationServiceButtons(type?.services ?? []);
+  const buttons = player ? player.buttons : stationServiceButtons(forwardDock ? ['fitting', 'repair'] : type?.services ?? []);
   const damaged = active && (active.hp.shield < active.hpMax.shield - 0.5 || active.hp.armor < active.hpMax.armor - 0.5 || active.hp.structure < active.hpMax.structure - 0.5);
 
   const confirmRepair = (text: string) =>
@@ -98,7 +99,7 @@ export function StationView() {
   return (
     <>
       <div className="station-title">
-        <div style={{ fontSize: 16 }}>{player ? player.info.name : (st?.name ?? `空间站 ${stationId}`)}</div>
+        <div style={{ fontSize: 16 }}>{player ? player.info.name : (forwardDock ?? st?.name ?? `空间站 ${stationId}`)}</div>
         <div style={{ color: 'var(--text2)' }}>
           {player ? player.info.owner : st?.ownerFaction ? OWNER[st.ownerFaction] : st?.stationType.startsWith('station_wanxiang') ? '万象商会' : '独立'}
         </div>
@@ -117,6 +118,7 @@ export function StationView() {
       </div>
       <div className="station-undock">
         <button
+          data-guide="undock"
           className="active"
           disabled={!active || busy}
           onClick={() => {

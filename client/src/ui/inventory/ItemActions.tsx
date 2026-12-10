@@ -208,6 +208,15 @@ export function useItemActions() {
         run: () => setDialog({ kind: 'deploy', item }),
       });
     }
+    if (item.typeKey === 'attribute_booster') {
+      for (const [kind,type] of Object.entries(pack.boosters.types)) entries.push({
+        group:2, label:`使用强化剂 · ${type.name} +${type.percent}%`, disabled:ro,
+        run:async () => {
+          const result = await act.req(MsgType.BoosterUse,{itemId:item.id,kind});
+          if (result.ok) useUi.getState().toast(`${type.name}强化已生效`, 'info');
+        },
+      });
+    }
     // 植入体（M4）：停靠时安装，装上拆不下，同槽位旧植入体销毁
     if (implantSpecOf(pack, item.typeKey)) {
       const ui = useUi.getState();

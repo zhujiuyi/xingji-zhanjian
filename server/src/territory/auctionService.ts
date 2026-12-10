@@ -453,6 +453,10 @@ export class AuctionService {
           const text = `${who}：「${line}」（「${fiefName}」的出价已被超过，冻结的 ${refunded.amount} 点贡献已退回军团贡献池）`;
           this.game.notify(refunded.charId, 'important', text);
           this.notifyAuction('auctionOutbid', refunded.charId, lot.id, '竞拍出价被超过', text);
+          const bidder = this.game.sessions.get(refunded.charId);
+          if (bidder?.dockedStationId != null) void this.game.events.emit('npcLocalLine', {
+            systemId: bidder.systemId, stationId: bidder.dockedStationId, speaker: { id: -30_000_000_000 - pick.nobleId, name: who }, text: line,
+          });
         }
       });
       return pick.nobleId;

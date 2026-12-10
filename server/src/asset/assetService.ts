@@ -24,12 +24,12 @@ export type StationLocator = (stationId: number) => { systemId: number; regionId
 export type AssetCode = ItemLedgerCode;
 
 /** 托管位置（M2）：订单、合同、密封货箱、生产作业。 */
-export type EscrowLoc = { type: 'order' | 'contract' | 'crate' | 'industry'; id: number };
+export type EscrowLoc = { type: 'order' | 'contract' | 'crate' | 'industry' | 'npcFreight'; id: number };
 /** NPC 一方物品的 owner_id（owner_type = 'npc'）。 */
 export const NPC_OWNER_ID = 0;
 
 function noHoldReason(kind: Exclude<ShipHoldLocation, 'cargo'>): string {
-  return { oreHold: 'noOreHold', iceHold: 'noIceHold', gasHold: 'noGasHold', fuelHold: 'noFuelHold' }[kind];
+  return { oreHold: 'noOreHold', iceHold: 'noIceHold', gasHold: 'noGasHold', fuelHold: 'noFuelHold', deployHold: 'noDeployHold' }[kind];
 }
 
 /** 容器引用 → item 表的 location_type / location_id。 */
@@ -85,6 +85,7 @@ export class AssetService {
   async holdCapacity(q: Queryable, ship: ShipRow, kind: ShipHoldLocation): Promise<number> {
     const type = this.pack.ships[ship.type_key];
     if (!type) return 0;
+    if (kind === 'deployHold') return type.attributes.deployBay ?? 0;
     if (kind !== 'cargo') return type.holds?.[HOLD_RESOURCE[kind]] ?? 0;
     const modules = (await fittingOf(q, ship.id)).filter((row) => row.online).map((row) => this.pack.modules[row.type_key]).filter(Boolean);
     const levels = await skillLevelsOf(q, ship.pilot_character_id ?? ship.owner_character_id);
@@ -237,7 +238,8 @@ export class AssetService {
     if (loc.kind === 'cargo') return this.ensureCargoSpace(q, ship, vol);
     const targetKind = HOLD_RESOURCE[loc.kind];
     const catalog = this.pack.resourceCatalog;
-    const resourceKind = typeKey === DEUTERIUM ? 'fuel' : catalog ? depositKind(catalog, typeKey) : 'ore';
+    const resourceKind = this.pack.modules[typeKey]?.family === 'deployable' ? 'deploy'
+      : typeKey === DEUTERIUM ? 'fuel' : catalog ? depositKind(catalog, typeKey) : 'ore';
     if (resourceKind !== targetKind || (targetKind === 'ore' && this.pack.items[typeKey]?.category !== 'ore')) {
       bail('INVALID_INPUT', { reason: `${targetKind}Only` });
     }
@@ -317,9 +319,17 @@ export class AssetService {
    * 默认流水代码：order / contract → ESCROW_IN，crate → CRATE_PACK，industry → JOB。调用方须已对 item 加锁。
    */
   async lockToEscrow(q: Queryable, item: ItemRow, qty: number, loc: EscrowLoc, code?: AssetCode): Promise<ItemRow> {
-    if (loc.type !== 'industry') this.assertTradable(item);
+    if (loc.type !== 'industry' && loc.type !== 'npcFreight') this.assertTradable(item);
     const c: AssetCode = code ?? (loc.type === 'crate' ? 'CRATE_PACK' : loc.type === 'industry' ? 'JOB' : 'ESCROW_IN');
     return this.transfer(q, item, qty, { type: loc.type, id: loc.id }, { type: item.owner_type, id: item.owner_id }, c, { merge: false, ref: loc });
+  }
+
+  /** 调用方已加物品锁并确认军团仓库权限。整件移动沿用物品编号及蓝图等附加数据。 */
+  async putInCorpHangar(q: Queryable, item: ItemRow, qty: number, corpId: number, divisionId: number, code: AssetCode): Promise<number> {
+    const row = await this.transfer(q, item, qty, { type: 'corpHangar', id: divisionId }, { type: 'corp', id: corpId }, code, {
+      merge: true, ref: { type: item.location_type, id: item.location_id },
+    });
+    return row.id;
   }
 
   /**
@@ -422,8 +432,8 @@ export class AssetService {
   }
 
   private async shipView(s: ShipRow, charId: number): Promise<ShipView> {
-    const fitted = await this.db.query<{ type_key: string; slot_type: string; slot_index: number }>(
-      `select i.type_key, f.slot_type, f.slot_index from ship_fitting f join item i on i.id = f.item_id
+    const fitted = await this.db.query<{ type_key: string; slot_type: string; slot_index: number; online: boolean }>(
+      `select i.type_key, f.slot_type, f.slot_index, f.online from ship_fitting f join item i on i.id = f.item_id
        where f.ship_id = $1 order by f.slot_type, f.slot_index`,
       [s.id],
     );
@@ -434,7 +444,7 @@ export class AssetService {
       skin: s.skin,
       active: s.pilot_character_id === charId,
       hp: { shield: s.shield_hp, armor: s.armor_hp, structure: s.structure_hp },
-      hpMax: this.hpMax(s, fitted.map((f) => f.type_key)),
+      hpMax: this.hpMax(s, fitted.filter((f) => f.online).map((f) => f.type_key)),
       createdAt: s.created_at,
       mounted: fitted.map((f) => ({ slot: f.slot_type, index: f.slot_index, typeKey: f.type_key })),
     };

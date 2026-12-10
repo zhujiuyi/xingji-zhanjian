@@ -1,15 +1,23 @@
-import type { BountyView } from '@xj/shared/econ/types';
+import type { BountyTargetType, BountyView } from '@xj/shared/econ/types';
+import { isPlayerFactionKey, playerFactionIdOf } from '@xj/shared/nation/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { AssetError, bail } from '../asset/assetService';
+import { characterParties } from '../alliance/repo';
+import type { Queryable } from '../db/db';
 import { addBalance, balanceOf, lockWallets } from '../db/repos/walletRepo';
 import { moveMoney } from '../economy/escrow';
 import { assertNotFrozen } from '../economy/frozen';
 import type { GameServer } from '../game';
 import type { M2Events } from '../services';
 import { charWallet, Effects } from './common';
-import { bountyPools, characterIdByName, insertBounty, insertBountyPayout } from './contractRepo';
+import { bountyPools, bountyTargetId, bountyWalletType, insertBounty, insertBountyPayout } from './contractRepo';
 
-const poolWallet = (targetId: number) => ({ ownerType: 'bounty' as const, ownerId: targetId });
+const targetTypes: readonly BountyTargetType[] = ['character', 'corp', 'faction'];
+const poolWallet = (type: BountyTargetType, targetId: number) => ({ ownerType: bountyWalletType(type), ownerId: targetId });
+
+type BountyPerson = Awaited<ReturnType<typeof characterParties>>[number];
+const targetOf = (person: BountyPerson, type: BountyTargetType): number | null => type === 'character' ? person.id
+  : type === 'corp' ? person.corp_id : playerFactionIdOf(person.loyalty);
 
 /**
  * 按伤害比例把 total 分给各方（最大余数法，合计恰好 = total）。damage ≤ 0 的不参与。
@@ -48,7 +56,8 @@ export class BountyService {
     return Math.round(amount * this.game.pack.economy.bounty.feeRate);
   }
 
-  async place(charId: number, targetName: string, amount: number): Promise<Fail | BountyView> {
+  async place(charId: number, targetName: string, amount: number, type: BountyTargetType = 'character'): Promise<Fail | BountyView> {
+    if (!targetTypes.includes(type)) return { code: 'INVALID_INPUT', params: { field: 'targetType' } };
     if (typeof targetName !== 'string' || !targetName) return { code: 'INVALID_INPUT', params: { field: 'targetName' } };
     if (typeof amount !== 'number' || !Number.isSafeInteger(amount)) return { code: 'INVALID_INPUT', params: { field: 'amount' } };
     const k = this.game.pack.economy.bounty;
@@ -58,18 +67,20 @@ export class BountyService {
       const r = await this.game.assets.queue.run(charId, () =>
         this.game.db.tx(async (q) => {
           const now = this.game.now();
-          const targetId = await characterIdByName(q, targetName);
+          const targetId = await bountyTargetId(q, type, targetName);
           if (targetId == null) bail('INVALID_INPUT', { field: 'targetName' });
-          if (targetId === charId) bail('INVALID_INPUT', { reason: 'self' });
+          const [caller] = await characterParties(q, [charId], now);
+          if (caller && targetId === targetOf(caller, type)) bail('INVALID_INPUT', { reason: 'self' });
           await assertNotFrozen(q, charId);
           const fee = this.fee(amount);
-          await lockWallets(q, [charWallet(charId), poolWallet(targetId!)]);
-          await insertBounty(q, { targetId: targetId!, createdBy: charId, amount, fee, at: now });
-          const ref = { type: 'bounty', id: targetId! };
+          const pool = poolWallet(type, targetId!);
+          await lockWallets(q, [charWallet(charId), pool]);
+          await insertBounty(q, { targetType: type, targetId: targetId!, createdBy: charId, amount, fee, at: now });
+          const ref = { type: pool.ownerType, id: targetId! };
           if ((await addBalance(q, 'character', charId, -fee, 'S17', ref, now)) == null) bail('NOT_ENOUGH_MONEY', { need: amount + fee });
-          if (!(await moveMoney(q, charWallet(charId), poolWallet(targetId!), amount, ref, now))) bail('NOT_ENOUGH_MONEY', { need: amount + fee });
+          if (!(await moveMoney(q, charWallet(charId), pool, amount, ref, now))) bail('NOT_ENOUGH_MONEY', { need: amount + fee });
           fx.push(charId, 'wallet');
-          return { targetId: targetId!, targetName, pool: await balanceOf(q, 'bounty', targetId!) };
+          return { targetId: targetId!, targetName, ...(type === 'character' ? {} : { targetType: type }), pool: await balanceOf(q, pool.ownerType, targetId!) };
         }),
       );
       fx.flush(this.game);
@@ -88,26 +99,46 @@ export class BountyService {
 
   /** shipDestroyed 的监听：对象有悬赏池时按伤害比例支付。返回付出的总额。 */
   async onShipDestroyed(e: M2Events['shipDestroyed']): Promise<number> {
-    const targetId = e.ownerId;
     const k = this.game.pack.economy.bounty;
-    const attackers = e.attackers.filter((a) => a.charId !== targetId && a.damage > 0);
+    const attackers = e.attackers.filter((a) => a.charId !== e.ownerId && a.damage > 0);
     if (!attackers.length) return 0;
-    if ((await balanceOf(this.game.db, 'bounty', targetId)) <= 0) return 0;
     const loss = this.lossValue(e);
     const fx = new Effects();
     const paid = await this.game.db.tx(async (q) => {
       const now = this.game.now();
-      await lockWallets(q, [poolWallet(targetId), ...attackers.map((a) => charWallet(a.charId))]);
-      const pool = await balanceOf(q, 'bounty', targetId);
-      const total = Math.min(pool, Math.floor(loss * k.payoutRate));
+      const people = await characterParties(q, [e.ownerId, ...attackers.map((actor) => actor.charId)], now);
+      const target = people.find((person) => Number(person.id) === e.ownerId);
+      if (!target) return 0;
+      const byId = new Map(people.map((p) => [Number(p.id), p]));
+      const group = this.game.universe.playerGroupOf?.(e.ownerId);
+      const eligible = attackers.filter(({ charId }) => {
+        const person = byId.get(charId);
+        return person && !(target.corp_id != null && target.corp_id === person.corp_id)
+          && !(target.alliance_id != null && target.alliance_id === person.alliance_id)
+          && !(isPlayerFactionKey(target.loyalty) && target.loyalty === person.loyalty)
+          && !(group != null && group === this.game.universe.playerGroupOf?.(charId));
+      });
+      if (!eligible.length) return 0;
+      const pools = targetTypes.flatMap((targetType) => {
+        const targetId = targetOf(target, targetType);
+        return targetId == null ? [] : [{ targetType, targetId, wallet: poolWallet(targetType, targetId) }];
+      });
+      if (!(await Promise.all(pools.map(({ targetId, wallet }) => balanceOf(q, wallet.ownerType, targetId)))).some((balance) => balance > 0)) return 0;
+      const [claim] = await q.query(`insert into bounty_ship_claim (ship_id) values ($1) on conflict do nothing returning ship_id`, [e.shipId]);
+      if (!claim) return 0;
+      await lockWallets(q, [...pools.map(({ wallet }) => wallet), ...eligible.map((a) => charWallet(a.charId))]);
+      const cap = Math.floor(loss * k.payoutRate);
       let sum = 0;
-      for (const s of splitByDamage(total, attackers)) {
-        const ok = await moveMoney(q, poolWallet(targetId), charWallet(s.charId), s.amount, { type: 'bounty', id: targetId }, now);
-        if (!ok) throw new Error(`悬赏池 ${targetId} 余额不足`);
-        await insertBountyPayout(q, { targetId, killerId: s.charId, shipId: e.shipId, lossValue: loss, amount: s.amount, at: now });
-        fx.push(s.charId, 'wallet');
-        fx.note(s.charId, 'normal', `获得悬赏 ${s.amount} 币`);
-        sum += s.amount;
+      for (const { targetType, targetId, wallet } of pools) {
+        const total = Math.min(cap - sum, await balanceOf(q, wallet.ownerType, targetId));
+        for (const s of splitByDamage(total, eligible)) {
+          const ok = await moveMoney(q, wallet, charWallet(s.charId), s.amount, { type: wallet.ownerType, id: targetId }, now);
+          if (!ok) throw new Error(`悬赏池 ${targetId} 余额不足`);
+          await insertBountyPayout(q, { targetType, targetId, killerId: s.charId, shipId: e.shipId, lossValue: loss, amount: s.amount, at: now });
+          fx.push(s.charId, 'wallet');
+          fx.note(s.charId, 'normal', `获得悬赏 ${s.amount} 币`);
+          sum += s.amount;
+        }
       }
       return sum;
     });
@@ -115,14 +146,25 @@ export class BountyService {
     return paid;
   }
 
-  async query(targetName?: string | null): Promise<Fail | BountyView[]> {
+  async totalFor(q: Queryable, charId: number): Promise<number> {
+    const [person] = await characterParties(q, [charId], this.game.now());
+    if (!person) return 0;
+    const amounts = await Promise.all(targetTypes.map((type) => {
+      const id = targetOf(person, type);
+      return id == null ? 0 : balanceOf(q, bountyWalletType(type), id);
+    }));
+    return amounts.reduce((sum, amount) => sum + amount, 0);
+  }
+
+  async query(targetName?: string | null, type: BountyTargetType = 'character'): Promise<Fail | BountyView[]> {
+    if (!targetTypes.includes(type)) return { code: 'INVALID_INPUT', params: { field: 'targetType' } };
     let targetId: number | null = null;
     if (targetName != null) {
       if (typeof targetName !== 'string') return { code: 'INVALID_INPUT', params: { field: 'targetName' } };
-      targetId = await characterIdByName(this.game.db, targetName);
+      targetId = await bountyTargetId(this.game.db, type, targetName);
       if (targetId == null) return [];
     }
-    const rows = await bountyPools(this.game.db, targetId);
-    return rows.map((r) => ({ targetId: r.targetId, targetName: r.name, pool: r.pool }));
+    const rows = await bountyPools(this.game.db, targetId, type);
+    return rows.map((r) => ({ targetId: r.targetId, targetName: r.name, pool: r.pool, ...(type === 'character' ? {} : { targetType: type }) }));
   }
 }

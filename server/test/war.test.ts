@@ -426,4 +426,26 @@ describe('外交与宣战（M6 任务 9）', () => {
     expect(await warRow(warId)).toMatchObject({ status: 'ended', end_kind: 'expired' });
     await auditClean();
   });
+
+  it('corporations agree to paid peace and transfer the exact proposed amount', async () => {
+    const a = await baronCorp(game, { name: '和谈发起团' });
+    const b = await baronCorp(game, { name: '停战申请团' });
+    await db.tx(async (q) => {
+      await addBalance(q, 'corp', a.corpId, 600_000, 'F10', undefined, clock, 1);
+      await addBalance(q, 'corp', b.corpId, 70_000, 'F10', undefined, clock, 1);
+    });
+    const war = ok(await M().corpWar.declare(a.leader, b.corpId));
+    clock += 24 * HOUR;
+    await M().scan(clock);
+    ok(await M().corpWar.action(b.leader, { action: 'offerPeace', warId: war.warId, amount: 30_000, surrender: false }));
+    const offers = ok(await M().corpWar.action(a.leader, { action: 'listPeace' }));
+    if (!('offers' in offers)) throw new Error('未返回和谈提议');
+    const offer = offers.offers.find((p) => p.warId === war.warId)!;
+    const aBefore = await balanceOf(db, 'corp', a.corpId);
+    const bBefore = await balanceOf(db, 'corp', b.corpId);
+    ok(await M().corpWar.action(a.leader, { action: 'respondPeace', treatyId: offer.id, accept: true }));
+    expect(await balanceOf(db, 'corp', a.corpId)).toBe(aBefore + 30_000);
+    expect(await balanceOf(db, 'corp', b.corpId)).toBe(bBefore - 30_000);
+    expect(await warRow(war.warId)).toMatchObject({ status: 'ended', end_kind: 'peace' });
+  });
 });

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { gameDate } from '../game/calendar';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import { dist } from '@xj/shared/math/vec3';
 import * as act from '../game/actions';
@@ -52,6 +53,7 @@ export function SystemInfoBar() {
       </div>
       <div style={{ color: 'var(--text2)' }}>
         {loc.regionName}
+        <span title="开服当日为万象历 200 年 1 月 1 日"> · {gameDate(Date.now())}</span>
         {loc.rift && <button className="sysinfo-activity" onClick={() => {
           const { windows, set } = useUi.getState();
           if (!windows.exploration) set({ windows: { ...windows, exploration: true } });

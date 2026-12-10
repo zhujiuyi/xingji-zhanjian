@@ -1,8 +1,10 @@
 import { STRATEGIC_TICK_MS } from '@xj/shared/formulas/strategic';
 import type { RoutePreviewPayload, StrategicOrderCancelPayload, StrategicOrderSetPayload } from '@xj/shared/military/types';
 import { MsgType } from '@xj/shared/protocol/messages';
+import { bail } from '../asset/assetService';
 import { memberOf } from '../corp/corpRepo';
 import type { GameServer } from '../game';
+import type { Queryable } from '../db/db';
 import type { FleetRow } from '../military/fleetRepo';
 import { canManageFleets, factionRoleOf, militaryOf, reply } from '../military/index';
 import { nationOf } from '../nation/index';
@@ -24,9 +26,9 @@ export function strategicOf(game: GameServer): StrategicService {
  * 谁能指挥玩家势力的舰队（M6 任务 11）：本势力领袖、军务、军需，或主体军团有 fleet.command / fleet.build 的成员；
  * 配额舰队另外给它所属附庸军团有 fleet.command 的成员；借用中的舰队给借用人（任务 6）。
  */
-async function factionFleetCommander(game: GameServer, by: number, f: FleetRow): Promise<boolean> {
+async function factionFleetCommander(game: GameServer, by: number, f: FleetRow, q: Queryable = game.db): Promise<boolean> {
   if (f.owner_type !== 'playerFaction') return false;
-  const role = await factionRoleOf(game, game.db, by);
+  const role = await factionRoleOf(game, q, by);
   if (!role || role.factionId !== -f.owner_id) return false;
   if (role.leader || role.posts.includes('military') || role.posts.includes('quartermaster')) return true;
   if (f.quota_corp_id != null && role.corpId === Number(f.quota_corp_id) && role.corpPerms.has('fleet.command')) return true;
@@ -37,7 +39,7 @@ async function factionFleetCommander(game: GameServer, by: number, f: FleetRow):
     return false;
   }
   if (role.corpId != null && role.corpId === nation.service.byId(role.factionId)?.main_corp_id && canManageFleets(role)) return true;
-  return (await nation.loan.borrowerOf(game.db, f.id)) === by;
+  return (await nation.loan.borrowerOf(q, f.id)) === by;
 }
 
 /**
@@ -52,12 +54,17 @@ export function register(game: GameServer): void {
   mods.set(game, svc);
   mil.strategic = svc;
   // 授权（任务 8）：被授权人可以下防御 / 进攻指令；授权人共享视野；被授权人的指令记日志并通知授权人
-  svc.hooks.canCommand = async (by, f, kind) => mil.delegation.canOrder(by, f, kind) || (f.owner_id < 0 && (await factionFleetCommander(game, by, f)));
+  svc.hooks.canCommand = async (by, f, kind, q) => mil.delegation.canOrder(by, f, kind) || (f.owner_id < 0 && (await factionFleetCommander(game, by, f, q)));
   svc.hooks.friendsOf = async (charId) => mil.delegation.visionFrom(charId);
-  // 势力舰队（所有者编号为负）的指令不是授权，不记授权日志
-  svc.hooks.delegated = async (by, owner, fleetId, action) => {
-    if (owner > 0) await mil.delegation.record(by, owner, fleetId, action);
+  svc.hooks.seesFleet = (by, fleet) => !!mil.delegation.fleetGrant(by, fleet, 'vision');
+  svc.hooks.authorizedOrder = async (q, by, fleet, order) => {
+    if (fleet.owner_id === by || await factionFleetCommander(game, by, fleet, q)) return null;
+    const grant = mil.delegation.orderGrant(by, fleet, order.kind);
+    if (!grant) return bail('NO_PERMISSION');
+    await mil.delegation.checkOrderScope(q, grant, fleet, order);
+    return grant.grantor_id;
   };
+  svc.hooks.delegated = (by, owner, fleetId, action) => mil.delegation.record(by, owner, fleetId, action);
   // 监听站视野（M5 任务 13，工程决定 13）：本军团运行中的监听站所在星系及 3 跳对成员可见
   svc.hooks.listening = async (charId) => {
     const structures = structuresOf(game);
@@ -66,7 +73,7 @@ export function register(game: GameServer): void {
     return m ? structures.listeningCoverage(Number(m.corp_id)) : { systemIds: [], sizeError: 0 };
   };
 
-  game.registerHandler(MsgType.StrategicOrderSet, async (s, p) => reply(await svc.setOrders(s.characterId, p as unknown as StrategicOrderSetPayload)));
+  game.registerHandler(MsgType.StrategicOrderSet, async (s, p) => reply(await svc.setOrders(s.characterId, p as unknown as StrategicOrderSetPayload, s.characterId)));
   game.registerHandler(MsgType.StrategicOrderCancel, async (s, p) => reply(await svc.cancel(s.characterId, (p as unknown as StrategicOrderCancelPayload).fleetIds)));
   game.registerHandler(MsgType.StrategicQuery, async (s) => reply(await svc.visibleFor(s.characterId)), { readOnly: true });
   game.registerHandler(
@@ -86,6 +93,7 @@ export function register(game: GameServer): void {
   const dirty = new Set<number>();
   let scheduled = false;
   game.events.on('fleetChanged', (e) => {
+    void game.track(mil.defense.onFleetApproach(e.fleetId));
     if (!game.sessions.has(e.ownerId)) return;
     dirty.add(e.ownerId);
     if (scheduled) return;

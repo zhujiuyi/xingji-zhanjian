@@ -6,21 +6,29 @@ import { marketOf } from '../market/index';
 import { seedRiftResourceSignals } from '../resource/signals';
 import type { StarSystem, StepResult } from '../space/starSystem';
 import { InvasionService } from './invasion';
+import { OpportunityEvents } from './opportunities';
+import { PirateInterdictions } from './pirateInterdiction';
 import { RiftService } from './rifts';
 
 class WorldEventService {
   readonly invasions: InvasionService;
   readonly rifts: RiftService;
+  readonly opportunities: OpportunityEvents;
+  readonly interdictions: PirateInterdictions;
 
   constructor(readonly game: GameServer) {
     this.invasions = new InvasionService(game);
+    this.opportunities = new OpportunityEvents(game);
+    this.interdictions = new PirateInterdictions(game);
     this.rifts = new RiftService(game);
     const catalog = game.pack.resourceCatalog;
     if (catalog) this.rifts.seedResources = (q, seed, now) => seedRiftResourceSignals(q, catalog, game.pack.signals, seed, now, game.universe.rng);
   }
 
-  query(charId = 0, systemId = 0) {
-    return this.invasions.query(charId, systemId);
+  async query(charId = 0, systemId = 0) {
+    const result = await this.invasions.query(charId, systemId);
+    const opportunities = await this.opportunities.query(this.game.now(), charId);
+    return { events: [...result.events, ...opportunities.events], prizes: [...(result.prizes ?? []), ...(opportunities.prizes ?? [])] };
   }
 
   /** 外部消费者按常规星系编号读取；裂隙没有领土状态。 */
@@ -51,6 +59,7 @@ class WorldEventService {
 
   async afterStep(sys: StarSystem, step: StepResult): Promise<void> {
     if (sys.rift) return;
+    this.interdictions.prune(sys, this.game.now());
     this.invasions.natives.sync(sys);
     await this.invasions.afterStep(sys,step,this.game.now());
     await this.invasions.natives.kills(sys,step.kills,this.game.now());
@@ -59,6 +68,7 @@ class WorldEventService {
   async tick(now = this.game.now()): Promise<void> {
     await this.invasions.tick(now);
     await this.rifts.tick(now);
+    await this.opportunities.tick(now);
     await marketOf(this.game).npc.applyRaidModifiers();
   }
 }

@@ -27,7 +27,7 @@ import type { WorldEventDetail, WorldEventPrizeView } from './worldEventView';
 
 /** WorldEventQuery（580）：已经开始且未完成的世界事件。stageEndsAt 为 UTC 毫秒。 */
 export interface WorldEventQueryResult {
-  events: ({ id: number; kind: string; stage: string; systemIds: number[]; stageEndsAt: number } & Partial<WorldEventDetail>)[];
+  events: ({ id: number; kind: string; stage: string; systemIds: number[]; stageEndsAt: number } & Partial<Omit<WorldEventDetail, 'kind' | 'stage'>>)[];
   prizes?: WorldEventPrizeView[];
 }
 

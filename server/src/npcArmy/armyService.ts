@@ -7,6 +7,7 @@ import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
 import { insertSquadron } from '../military/fleetRepo';
 import { NEVER_DUE } from '../military/index';
+import { spendNpcReserve } from '../strategyAi/reserve';
 import { controlOf } from '../territory/control';
 import { territoryOf } from '../territory/index';
 import * as R from './armyRepo';
@@ -192,7 +193,9 @@ export class NpcArmyService {
           changed.push({ planetId: id, faction: f, strength, power: this.powerOf(f, strength) });
         } else if (kind === 'fleet') {
           await insertSquadron(q, { fleetId: id, typeKey: r.type_key, count: got, at: now });
-        }
+        } else continue;
+        const value = this.game.pack.items[r.type_key]?.basePrice ?? this.game.pack.ships[r.type_key]?.basePrice ?? 0;
+        await spendNpcReserve(this.game, q, f, got * value, now);
       }
     });
     for (const c of changed) void this.game.events.emit('garrisonChanged', { ...c, reason: 'replenish' });

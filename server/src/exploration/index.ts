@@ -33,6 +33,7 @@ export function register(game: GameServer): void {
   game.registerHandler(MsgType.ScanProbes, async (ss, p) => reply(await s.scanProbes(id(ss), (p as unknown as ScanProbesPayload)?.band ?? 'wide')));
   game.registerHandler(MsgType.ProbeRecall, async (ss) => reply(s.recallProbes(id(ss))));
   game.registerHandler(MsgType.SignalsQuery, async (ss) => reply(await s.signalsView(id(ss))), { readOnly: true });
+  game.registerHandler(MsgType.SignalShare, async (ss, p) => reply(await s.shareSignal(id(ss), Number(p?.signalId), p?.scope as 'group' | 'corp')));
   game.registerHandler(MsgType.ExplorationIntelQuery, async (ss) => reply(await s.intel(id(ss))), { readOnly: true });
   game.registerHandler(MsgType.MinigameStart, async (ss, p) => {
     const m = p as { siteId?: number; containerId?: number };

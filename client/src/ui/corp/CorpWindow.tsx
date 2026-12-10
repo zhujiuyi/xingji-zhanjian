@@ -4,11 +4,14 @@ import { loadConfigPack } from '@xj/shared/config/pack';
 import { FACTION_NAME } from '@xj/shared/config/types';
 import { CORP_PERMISSIONS_LATER, type CorpDirectoryEntry, type CorpHangarItem, type CorpMemberView, type MyCorpView, type WalletDivision } from '@xj/shared/corp/types';
 import { MsgType } from '@xj/shared/protocol/messages';
+import { corpPartyKey } from '@xj/shared/war/types';
 import * as act from '../../game/actions';
 import { toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
 import { AllianceTab } from './AllianceTab';
 import { CorpRoles } from './CorpRoles';
+import { CorpBoardPanel } from './CorpBoardPanel';
+import { WarPeacePanel } from './WarPeacePanel';
 import './corp.css';
 
 const pack = loadConfigPack();
@@ -17,7 +20,7 @@ const fmt = (n: number | null) => (n == null ? '—' : Math.round(n).toLocaleStr
 /** 权限键的显示（后续版本的权限标灰） */
 export const permText = (p: string) => ((CORP_PERMISSIONS_LATER as readonly string[]).includes(p) ? `${p}（后续版本）` : p);
 
-type Tab = 'overview' | 'members' | 'roles' | 'wallet' | 'hangar' | 'recruit' | 'directory' | 'alliance';
+type Tab = 'overview' | 'members' | 'roles' | 'wallet' | 'hangar' | 'recruit' | 'directory' | 'alliance' | 'calendar' | 'war';
 
 /** 军团窗口（M4 任务 19；Alt + O，960×640）：概况与设置、成员与职位、钱包与贡献池、仓库、招募与申请、军团名录 / 创建。 */
 export function CorpWindow() {
@@ -29,6 +32,8 @@ export function CorpWindow() {
   const tabs: [Tab, string][] = v?.corp
     ? [
         ['overview', '概况'],
+        ['calendar', '活动日历'],
+        ...(v.myPermissions.includes('diplo.war') ? [['war', '战事'] as [Tab, string]] : []),
         ['members', '成员'],
         ['roles', '职位'],
         ['wallet', '钱包'],
@@ -56,7 +61,12 @@ export function CorpWindow() {
         </div>
         <div className="cp-body">
           {!v && <div className="cp-msg">读取中…</div>}
-          {v && cur === 'overview' && <Overview v={v} reload={load} />}
+          {v?.corp && cur === 'overview' && <>
+            <CorpBoardPanel key={`announcement-${v.corp.id}`} version={ver} />
+            <Overview v={v} reload={load} />
+          </>}
+          {v?.corp && cur === 'calendar' && <CorpBoardPanel key={`calendar-${v.corp.id}`} version={ver} calendar />}
+          {v?.corp && cur === 'war' && <WarPeacePanel party={corpPartyKey(v.corp.id)} />}
           {v && cur === 'members' && <Members v={v} reload={load} />}
           {v && cur === 'roles' && <CorpRoles v={v} reload={load} />}
           {v && cur === 'wallet' && <Wallet v={v} reload={load} />}
@@ -146,6 +156,9 @@ function Members({ v, reload }: { v: MyCorpView; reload: () => void }) {
   const can = (p: string) => v.myPermissions.includes(p as never);
   return (
     <div className="cp-pad">
+      {v.canSucceedLeader && <button className="primary" onClick={() => {
+        if (confirm('军团长已超过规定时间未上线。确认接任军团长？')) void run(MsgType.CorpMemberAction, { kind: 'succeedLeader' }, reload, '已接任军团长');
+      }}>接任军团长</button>}
       <table className="grid">
         <thead>
           <tr>
@@ -237,12 +250,21 @@ function Hangar({ v }: { v: MyCorpView }) {
   const [items, setItems] = useState<CorpHangarItem[]>([]);
   const [mine, setMine] = useState<InventoryView['items']>([]);
   const [division, setDivision] = useState(1);
+  const [showLog, setShowLog] = useState(false);
+  const [log, setLog] = useState<{ id: number; division: number; character_name: string | null; type_key: string; quantity: number; direction: 'in' | 'out'; at: number }[]>([]);
   const load = () => {
     if (stationId == null) return;
     void act.conn.request(MsgType.CorpQuery, { kind: 'hangar', stationId }).then((r) => r.ok && setItems(r.payload as CorpHangarItem[]));
     void act.conn.request(MsgType.InventoryQuery, { location: { kind: 'hangar', stationId } }).then((r) => r.ok && setMine((r.payload as InventoryView).items.filter((i) => !i.bound)));
   };
   useEffect(load, [stationId, inv]);
+  useEffect(() => {
+    if (stationId == null || !showLog) return;
+    let active = true;
+    setLog([]);
+    void act.conn.request(MsgType.CorpQuery, { kind: 'hangarLog', stationId }).then((r) => { if (r.ok && active) setLog(r.payload as typeof log); });
+    return () => { active = false; };
+  }, [stationId, showLog, inv]);
   if (stationId == null) return <div className="cp-msg">停靠在有军团办公室的空间站才能存取仓库。</div>;
   const names = v.corp!.hangarDivisions;
   return (
@@ -300,6 +322,15 @@ function Hangar({ v }: { v: MyCorpView }) {
         </tbody>
       </table>
       {!items.length && <div className="dim">这里的军团仓库是空的（或你没有查看权限）。</div>}
+      {names.some((n) => v.myPermissions.includes(`hangar.view.${n.division}` as never)) && <details onToggle={(e) => setShowLog(e.currentTarget.open)}>
+        <summary>仓库存取日志</summary>
+        {log.length ? <table className="grid"><thead><tr><th>时间</th><th>成员</th><th>分区</th><th>物品</th><th>数量</th></tr></thead>
+          <tbody>{log.map((row) => <tr key={row.id}>
+            <td>{new Date(row.at).toLocaleString('zh-CN')}</td><td>{row.character_name ?? '系统'}</td>
+            <td>{names.find((n) => n.division === row.division)?.name ?? row.division}</td>
+            <td>{pack.names[row.type_key] ?? row.type_key}</td><td>{row.direction === 'in' ? '+' : '-'}{fmt(row.quantity)}</td>
+          </tr>)}</tbody></table> : <div className="dim">暂无可查看的仓库日志</div>}
+      </details>}
     </div>
   );
 }

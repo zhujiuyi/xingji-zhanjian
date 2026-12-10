@@ -34,6 +34,8 @@ export class World {
   readonly entities = new Map<number, WorldEntity>();
   readonly clock = new ServerClock();
   myShipId: number | null = null;
+  hoveredModuleSlot:number|null=null;
+  structureVersion=0;
   systemName = '';
   skybox = '';
   playerName = '';
@@ -44,8 +46,9 @@ export class World {
 
   readonly lookup = (id: number): Predicted | undefined => this.entities.get(id)?.pred;
 
-  onCombat(l: CombatListener): void {
+  onCombat(l: CombatListener): () => void {
     this.combatListeners.push(l);
+    return ()=>{const i=this.combatListeners.indexOf(l);if(i>=0)this.combatListeners.splice(i,1);};
   }
   onEntity(l: EntityListener): void {
     this.entityListeners.push(l);
@@ -67,11 +70,13 @@ export class World {
     this.skybox = p.skybox;
     this.dockedStationId = p.dockedStationId;
     this.myShipId = p.shipId;
+    this.hoveredModuleSlot=null;
     this.clock.observe(p.time, this.localSec());
     for (const s of p.entities) this.spawn(s);
   }
 
   spawn(s: EntitySnapshot): void {
+    if(s.kind==='structure')this.structureVersion++;
     if (s.standing === 'self' && s.owner != null) this.myCharId = s.owner;
     const existing = this.entities.get(s.id);
     if (existing) {
@@ -92,6 +97,7 @@ export class World {
     const e = this.entities.get(id);
     if (!e) return;
     this.entities.delete(id);
+    if(e.snap.kind==='structure')this.structureVersion++;
     for (const l of this.entityListeners) l('despawn', e);
   }
 
@@ -104,6 +110,7 @@ export class World {
   private applyMotion(m: EntityMotion, t: number, now: number): void {
     const e = this.entities.get(m.id);
     if (!e) return;
+    e.snap.motion = m;
     applyServerMotion(e.pred, m, t, now, this.lookup);
   }
 

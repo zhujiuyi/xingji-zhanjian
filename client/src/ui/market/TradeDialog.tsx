@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ItemView } from '@xj/shared/asset/types';
 import type { ConfigPack } from '@xj/shared/config/types';
-import type { MarketBookView, OrderRange, TradeResult } from '@xj/shared/econ/types';
+import type { MarketBookView, MarketFeeRates, OrderRange, TradeResult } from '@xj/shared/econ/types';
 import { rangeCovers } from '@xj/shared/formulas/market';
+import { MsgType } from '@xj/shared/protocol/messages';
 import type { Send } from '../../state/inventory';
 import type { StarMap } from '@xj/shared/world/starMap';
 import { ItemIcon } from '../inventory/widgets';
@@ -18,8 +19,7 @@ import {
   priceText,
   RANGE_NAME,
   RANGE_OPTIONS,
-  salesTaxPct,
-  brokerPct,
+  pct,
   stationHasMarket,
   tradeRequest,
   tradeResultText,
@@ -94,6 +94,17 @@ export function TradeDialog(props: {
 
   const sellStation = side === 'sell' ? (stack ? props.dockedStationId : null) : null;
   const stationId = side === 'sell' ? sellStation : buyStation;
+  const feeStation = side==='sell'||mode==='place' ? stationId : null;
+  const [quote,setQuote] = useState<{station:number;rates?:MarketFeeRates} | null>(null);
+  useEffect(()=>{
+    if(feeStation==null)return;
+    let current=true;
+    void props.send(MsgType.MarketFeeQuery,{stationId:feeStation}).then(r=>{
+      if(current)setQuote({station:feeStation,rates:r.ok?r.payload as MarketFeeRates:undefined});
+    }).catch(()=>{if(current)setQuote({station:feeStation});});
+    return ()=>{current=false;};
+  },[feeStation,props.send]);
+  const rates = quote?.station===feeStation ? quote?.rates : undefined;
   const availSells = book.sells.reduce((s, o) => s + o.quantityLeft, 0);
   const maxQty = side === 'sell' ? (stack?.quantity ?? 0) : mode === 'instant' ? Math.max(availSells, 0) : MAX_ORDER_QTY;
   const price = parsePrice(priceStr).value;
@@ -113,16 +124,16 @@ export function TradeDialog(props: {
 
   const preview = useMemo(
     () =>
-      price && qty
-        ? previewTrade({ side, mode, price, qty, stationId: mode === 'instant' && side === 'buy' ? null : stationId, range, book, map, k })
+      price && qty && (feeStation==null||rates)
+        ? previewTrade({ side, mode, price, qty, stationId: mode === 'instant' && side === 'buy' ? null : stationId, range, book, map, k, rates })
         : null,
-    [side, mode, price, qty, stationId, range, book, map, k],
+    [side, mode, price, qty, stationId, range, book, map, k, feeStation, rates],
   );
   const form = { side, mode, typeKey: init.typeKey, price: price ?? 0, quantity: qty ?? 0, stationId, itemId, durationDays: duration, range, minQuantity: minQty };
   const req = tradeRequest(form);
   const lowMoney = side === 'buy' && preview ? props.wallet < preview.needBalance : false;
   const reason =
-    props.blocked ??
+    props.blocked ?? (feeStation!=null && !rates ? (quote?.station===feeStation?'无法取得本站费率，请重新打开交易窗口':'正在查询本站费率') : null) ??
     (side === 'sell' && props.dockedStationId == null
       ? '停靠在空间站后才能卖出机库里的物品'
       : side === 'sell' && !stationHasMarket(map, pack, props.dockedStationId!)
@@ -310,13 +321,14 @@ export function TradeDialog(props: {
               </tr>
               {side === 'sell' && (
                 <tr>
-                  <td>交易税（{salesTaxPct(k)}）</td>
+                  <td>交易税（{pct((rates?.tax??0)*(rates?.implant??1))}）</td>
                   <td className="num">−{fmtCoins(p.tax)} 币</td>
                 </tr>
               )}
+              {p.surcharge>0 && <tr><td>领主附加费及关税</td><td className="num">−{fmtCoins(p.surcharge)} 币</td></tr>}
               {mode === 'place' && (
                 <tr>
-                  <td>挂单费（{brokerPct(k)}，至少 {k.market.brokerFeeMinCoins}）</td>
+                  <td>挂单费（{pct(rates?.broker??0)}，至少 {k.market.brokerFeeMinCoins}{rates?.brokerOwner ? `，业主另收 ${pct(rates.brokerOwner)}` : ''}）</td>
                   <td className="num">{p.rest > 0 ? `−${fmtCoins(p.broker)} 币` : '0（全部立即成交）'}</td>
                 </tr>
               )}

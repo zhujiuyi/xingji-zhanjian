@@ -23,7 +23,7 @@ export function hasTacticalSystems(st: ShipStatePayload): boolean {
   const root = world.me();
   const hull = root && pack.ships[root.snap.typeKey];
   const a = hull?.attributes;
-  return !!(a?.droneBay || a?.hangarSlots || a?.deployBay || a?.hatchBay || a?.uavBay || hull?.params?.innatePhaseEvadeCooldownS
+  return !!(a?.droneBay || a?.hangarSlots || a?.deployBay || a?.hatchBay || a?.uavBay || hull?.class === 'dreadnought' || hull?.params?.innatePhaseEvadeCooldownS
     || st.modules.some((slot) => ['phaseBlink', 'trackingDisruptor', 'intrusionLink'].includes(pack.modules[slot.key]?.family)));
 }
 
@@ -86,6 +86,7 @@ export function TacticalSystemsPanel({ ship }: { ship: ShipStatePayload }) {
     void ability({ kind: 'blink', slot, direction, distanceM: Math.min(maxDistance, distance) * 1_000 });
   };
   const hull = pack.ships[world.me()?.snap.typeKey ?? ''];
+  const siege = ship.tactical?.siegeStance;
 
   return <>
     <button type="button" className={open ? 'active' : ''} onClick={() => useTacticalPanel.setState({ open: !open })}>舰载战术</button>
@@ -109,8 +110,10 @@ export function TacticalSystemsPanel({ ship }: { ship: ShipStatePayload }) {
             const required = item.kind === 'fighter' ? type?.params?.squadronMin ?? 3 : 1;
             const allowed = item.kind === 'fighter' ? type?.params?.squadronMax ?? 6 : item.kind === 'deployable' ? 1 : quantity;
             const count = Math.min(item.quantity, allowed, Math.max(required, quantity));
-            return <div className="row" key={item.typeKey}>
+            return <div className="row" key={item.typeKey} draggable={count>=required} title="拖到太空放出，或使用放出按钮"
+              onDragStart={e=>e.dataTransfer.setData('application/x-xj-craft',JSON.stringify({typeKey:item.typeKey,quantity:count}))}>
               <span>{pack.names[item.typeKey] ?? item.typeKey} ×{item.quantity}</span>
+              {!!type?.params?.regenPctPerMin && <span className="dim">每小时消耗一根燃料棒</span>}
               <button type="button" disabled={count < required} onClick={() => void craft({ kind: 'launch', typeKey: item.typeKey, quantity: count })}>
                 {item.kind === 'deployable' ? '部署' : `放出 ${count}`}
               </button>
@@ -127,6 +130,13 @@ export function TacticalSystemsPanel({ ship }: { ship: ShipStatePayload }) {
           </tbody></table>}
         </>}
         {hull?.params?.innatePhaseEvadeCooldownS && <button type="button" onClick={() => void ability({ kind: 'evade' })}>相位规避</button>}
+        {hull?.class === 'dreadnought' && <button type="button" className={siege?.mode === 'deployed' ? 'active' : ''}
+          disabled={siege?.mode === 'deploying' || siege?.mode === 'retracting'}
+          onClick={() => void req(MsgType.SiegeStance, { enabled: !siege })}>
+          {siege?.mode === 'deploying' || siege?.mode === 'retracting'
+            ? `${siege.mode === 'deploying' ? '展开' : '收起'}中 · ${Math.max(0, Math.ceil(siege.readyAt - world.serverNow()))} 秒`
+            : siege ? '收起炮击姿态' : '展开炮击姿态'}
+        </button>}
         {ship.modules.map((slot) => {
           const type = pack.modules[slot.key];
           if (type?.family === 'phaseBlink') return <div className="row" key={slot.slot}>

@@ -31,7 +31,7 @@ export class ResourceSites {
   }
 
   show(sys: StarSystem, signalId: number, expiresAt: number, rows: Awaited<ReturnType<ResourceSites['deposits']>>,
-    revealedTo: ReadonlySet<number>, cleanup: () => void): void {
+    revealedTo: ReadonlySet<number>, cleanup: () => void, yieldMultiplier = 1): void {
     const catalog = this.game.pack.resourceCatalog;
     if (!catalog) return;
     const sites = this.live.get(sys) ?? new Map<number, ResourceSite>();
@@ -48,7 +48,7 @@ export class ResourceSites {
         typeKey: node.type_key, ore: node.type_key, beltId: 0, idx: node.ordinal,
         visual, radius: kind === 'gas' ? 3000 : kind === 'ice' ? 700 : 900,
         remaining: node.remaining, pos: { x: node.pos_x, y: node.pos_y, z: node.pos_z }, vel: { x: 0, y: 0, z: 0 },
-        deposit: { signalId, expiresAt }, revealedTo,
+        deposit: { signalId, expiresAt, ...(yieldMultiplier === 1 ? {} : { yieldMultiplier }) }, revealedTo,
       });
       nodes.set(node.ordinal, entity);
     }

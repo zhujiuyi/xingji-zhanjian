@@ -6,6 +6,7 @@ import type { ContactSearchResult } from '@xj/shared/social/types';
 import { alliancePartyKey, type WarQueryResult, type WarView } from '@xj/shared/war/types';
 import * as act from '../../game/actions';
 import { useUi } from '../../state/store';
+import { WarPeacePanel } from './WarPeacePanel';
 
 const rules = loadConfigPack().war.declare.corp;
 
@@ -59,5 +60,6 @@ export function AllianceWarPanel({ allianceId, onDone }: { allianceId: number; o
         <button onClick={() => confirm('确定取消宣战？') && void run({ action: 'cancel', warId: war.id })}>取消宣战</button>
       </>}
     </div>)}
+    <WarPeacePanel party={mine} />
   </section>;
 }

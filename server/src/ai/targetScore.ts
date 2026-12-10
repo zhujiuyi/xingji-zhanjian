@@ -1,13 +1,17 @@
 import { damageTotal, effectiveHp, missileDamageFactor, turretHitChance } from '@xj/shared/formulas/combat';
 import { fittedDamage } from '@xj/shared/formulas/fitting';
+import { isOffensiveEwar } from '@xj/shared/formulas/tacticalSystems';
 import { dist, len } from '@xj/shared/math/vec3';
 import { angularVelocity } from '../space/combat';
 import type { ShipEntity } from '../space/entity';
-import { maxRangeOf } from '../space/modules';
+import { isRemoteRepair, maxRangeOf } from '../space/modules';
 
 export type Priority = 'big' | 'small' | 'support';
 
-const CLASS_INDEX: Record<string, number> = { frigate: 1, destroyer: 2, cruiser: 3 };
+const CLASS_INDEX: Record<string, number> = {
+  frigate: 1, destroyer: 2, cruiser: 3, battlecruiser: 4, battleship: 5,
+  carrier: 6, dreadnought: 6, supercarrier: 7, titan: 7,
+};
 
 /** 主武器：取装配的第一件武器（M0 足够）。 */
 export function mainWeapon(ship: ShipEntity) {
@@ -51,7 +55,9 @@ export function panelDps(ship: ShipEntity): number {
  */
 export function targetScore(shooter: ShipEntity, target: ShipEntity, priority: Priority): number {
   const cls = CLASS_INDEX[target.shipType.class] ?? 1;
-  const wPri = priority === 'big' ? cls : priority === 'small' ? 8 - cls : 1;
+  const wPri = priority === 'big' ? cls : priority === 'small' ? 8 - cls
+    : target.shipType.roles?.includes('logistics') || target.modules.some((module) => isRemoteRepair(module.type)) ? 3
+      : target.modules.some((module) => isOffensiveEwar(module.type.family)) ? 2 : 1;
   const total = target.hpMax.shield + target.hpMax.armor + target.hpMax.structure;
   const cur = target.hp.shield + target.hp.armor + target.hp.structure;
   const wKill = 1 + (1 - cur / total);

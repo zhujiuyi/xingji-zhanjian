@@ -3,6 +3,7 @@ import { SAFETY_MODES, type SafetyMode } from '@xj/shared/security/types';
 import { battlesOf } from '../battle/index';
 import { jumpOf, jumpReply } from '../capital';
 import { explorationOf } from '../exploration/index';
+import { npcFleetFaction, settleFactionCombat, type FactionCombatImpact } from '../faction/standingCombat';
 import type { GameServer } from '../game';
 import { activate, moduleAt, needsTarget } from '../space/modules';
 import { threatOf } from '../threat/index';
@@ -55,9 +56,13 @@ export function registerSecurity(game: GameServer, offlineLoss: (systemId: numbe
   threatOf(game).creditSecurity = (q, charId, tier, now) => runtime.service.creditPirate(q, charId, tier, now);
   battlesOf(game).hooks.settleSecurity = async (q, battle, now) => {
     const tiersByPilot = new Map<number, number[]>();
+    const strikes: FactionCombatImpact[] = [];
     for (const kill of battle.saved.state.kills) {
-      if (kill.bounty <= 0 || kill.byOwner == null || kill.byOwner <= 0) continue;
+      if (kill.byOwner == null || kill.byOwner <= 0) continue;
       const squad = battle.saved.state.sides[kill.side].squads.find((entry) => entry.id === kill.squadId);
+      const faction = npcFleetFaction(squad?.ownerId);
+      if (faction && !kill.realtime) strikes.push({ charId: kill.byOwner, faction, kills: 1 });
+      if (kill.bounty <= 0) continue;
       const npc = game.pack.npcs[kill.wreck?.npcKey ?? squad?.npcKey ?? ''];
       if (!npc) continue;
       const tiers = tiersByPilot.get(kill.byOwner) ?? [];
@@ -67,6 +72,7 @@ export function registerSecurity(game: GameServer, offlineLoss: (systemId: numbe
     for (const [charId, tiers] of [...tiersByPilot].sort(([a], [b]) => a - b)) {
       await runtime.service.creditPirates(q, charId, tiers, now);
     }
+    await settleFactionCombat(game, q, battle.systemId, strikes, now);
   };
   return runtime;
 }

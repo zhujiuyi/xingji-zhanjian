@@ -1,5 +1,6 @@
 import { coinsOf } from '@xj/shared/formulas/economy';
 import type { Db, Queryable } from '../db/db';
+import { freightCargoMatches } from '../contract/npcFreightRepo';
 import { setTradeFrozen } from '../economy/frozen';
 import { checkContributionLedger } from '../faction/audit';
 import { checkTrainingLedger } from '../skills/audit';
@@ -168,7 +169,7 @@ export class AuditService {
     }
 
     // ④ 托管
-    alerts.push(...(await this.checkMarket(q)), ...(await this.checkContracts(q)), ...(await this.checkIndustry(q)));
+    alerts.push(...(await this.checkMarket(q)), ...(await this.checkContracts(q)), ...(await this.checkIndustry(q)), ...(await this.checkFreight(q)));
     // ⑤ 训练点和贡献账本（M4 全局约束：余额 = 流水之和）
     alerts.push(...(await checkTrainingLedger(q)), ...(await checkContributionLedger(q)));
     // M5 竞拍托管：托管账户余额 = 进行中拍品的玩家领先价，已结束为 0
@@ -241,7 +242,7 @@ export class AuditService {
     for (const it of items) if (!expectedLocs.has(`${it.location_type}:${it.location_id}`)) out.push(strayItem(it));
     for (const b of await bountyMismatches(q)) {
       out.push(
-        escrow(`bounty:${b.target_id}`, { balance: Number(b.balance), placed: Number(b.placed), paid: Number(b.paid), expected: Number(b.placed) - Number(b.paid) }, []),
+        escrow(`${b.owner_type}:${b.target_id}`, { balance: Number(b.balance), placed: Number(b.placed), paid: Number(b.paid), expected: Number(b.placed) - Number(b.paid) }, []),
       );
     }
     return out;
@@ -279,10 +280,35 @@ export class AuditService {
     for (const it of items) if (!jobIds.has(Number(it.location_id))) out.push(strayItem(it));
     return out;
   }
+
+  private async checkFreight(q: Queryable): Promise<AuditAlert[]> {
+    const orders = await q.query<{ id: number; character_id: number; items: Record<string, number> }>(
+      `select id, character_id, items from npc_freight_order where delivered_at is null`,
+    );
+    const items = await q.query<StrayItemRow>(`select id,type_key,quantity,owner_type,owner_id,location_type,location_id from item where location_type='npcFreight'`);
+    const byOrder = new Map<number, StrayItemRow[]>();
+    for (const it of items) {
+      const id = Number(it.location_id);
+      const rows = byOrder.get(id) ?? [];
+      rows.push(it);
+      byOrder.set(id, rows);
+    }
+    const alerts: AuditAlert[] = [];
+    for (const order of orders) {
+      const id = Number(order.id);
+      if (!freightCargoMatches(order.items, byOrder.get(id) ?? [], order.character_id)) {
+        alerts.push(escrow(`npcFreight:${id}`, { expectedItems: order.items }, [Number(order.character_id)]));
+      }
+      byOrder.delete(id);
+    }
+    for (const rows of byOrder.values()) for (const item of rows) alerts.push(strayItem(item));
+    return alerts;
+  }
 }
 
 /** 合同钱包应有的余额（任务 8 的约定）。 */
 function expectedBalance(c: ContractCheckRow): number {
+  if (c.type === 'employment' && (c.status === 'open' || c.status === 'accepted')) return Number(c.reward ?? 0);
   if (c.status === 'open') {
     if (c.type === 'exchange') return Number(c.give_coins);
     if (c.type === 'auction') return Number(c.top_bid ?? 0);

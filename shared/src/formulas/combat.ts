@@ -1,5 +1,8 @@
 import type { DamageType, DamageVector } from '../config/types';
 
+/** 远程维修每秒对同一目标同一层的总上限，按该层最大血量计。 */
+export const REMOTE_REPAIR_FRACTION_PER_SECOND = 0.04;
+
 /** 锁定时间 = 基准锁定时间 × √(100 / 目标信号)，取值范围 [1 s, 60 s]（2.4）。 */
 export function lockTime(lockTimeBase: number, targetSig: number): number {
   const t = lockTimeBase * Math.sqrt(100 / Math.max(1, targetSig));

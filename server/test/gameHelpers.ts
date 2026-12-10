@@ -121,6 +121,9 @@ export class TestClient {
       c.closeCode = code;
     });
     await new Promise((r) => c.ws.once('open', r));
+    const heartbeat=setInterval(()=>{if(c.ws.readyState===WebSocket.OPEN)c.send(MsgType.Ping);},5000);
+    heartbeat.unref();
+    c.ws.once('close',()=>clearInterval(heartbeat));
     c.send(MsgType.Hello, { protocol: PROTOCOL_VERSION, configVersion });
     return c;
   }

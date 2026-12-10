@@ -9,6 +9,8 @@ import type { GameServer } from '../game';
 import { explorationOf } from '../exploration/index';
 import type { M2Events } from '../services';
 import { consumeDeposit } from '../resource/deposits';
+import { grantMeasuredTraining } from '../skills/activity';
+import { creditOpportunity } from '../worldEvent/opportunities';
 import { populateAsteroids } from '../space/asteroids';
 import type { ShipEntity } from '../space/entity';
 import { stopMiner } from '../space/mining';
@@ -84,8 +86,10 @@ export class MiningService {
     }
     const now = this.game.now();
     const exploration = explorationOf(this.game);
-    const { owners, depletion, rejected, denied } = await this.game.db.tx(async (q) => {
+    const { owners, trained, depletion, rejected, denied } = await this.game.db.tx(async (q) => {
       const owners = new Set<number>();
+      const trained = new Set<number>();
+      const volumes = new Map<number, number>();
       const depletion = new Set<number>();
       const rejected: { shipId: number; hold: HarvestHold; volume: number }[] = [];
       const denied: M2Events['harvest']['events'] = [];
@@ -119,11 +123,17 @@ export class MiningService {
           const ref = ev.signalId == null ? { type: 'asteroid', id: asteroidRef(ev.beltId, ev.idx) } : { type: 'resourceSignal', id: ev.signalId };
           await this.addOre(q, ship.owner_character_id, lt, ship.id, ev.typeKey, units, ref);
           capacity.used += units * vol;
+          const miner = ev.charId ?? ship.pilot_character_id ?? ship.owner_character_id;
+          volumes.set(miner, (volumes.get(miner) ?? 0) + units * vol);
+          if (signalId != null) await creditOpportunity(q, signalId, miner, units * vol, now);
         }
         if (ship) owners.add(ship.owner_character_id);
       }
       await this.belts.write(q, [...touched.values()]);
-      return { owners, depletion, rejected, denied };
+      for (const [charId, volume] of [...volumes].sort(([a], [b]) => a - b)) {
+        if (await grantMeasuredTraining(this.game, q, charId, 'mining', volume) > 0) trained.add(charId);
+      }
+      return { owners, trained, depletion, rejected, denied };
     });
     for (const { shipId, hold, volume } of rejected) {
       const ship = this.game.universe.locate(shipId)?.ship;
@@ -141,6 +151,7 @@ export class MiningService {
     }
     for (const signalId of depletion) exploration.resources.remove(e.systemId, signalId);
     for (const charId of owners) this.game.push(charId, ['inventory']);
+    for (const charId of trained) this.game.push(charId, ['skills']);
   }
 
   private async usedVolume(q: Queryable, shipId: number, lt: ShipHoldLocation): Promise<number> {

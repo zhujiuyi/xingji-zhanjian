@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { gameDate } from '../../game/calendar';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import {
   NOTIFY_EVENT_TYPES,
@@ -96,7 +97,7 @@ function List({ level, setLevel, type, setType }: { level: NotifyLevel | ''; set
             <b>[{LEVEL_NAME[n.level]}] {n.title}</b>
             {n.count > 1 && <span className="dim">×{n.count}</span>}
             <span className="dim" style={{ marginLeft: 'auto' }}>
-              {noteTime(n.updatedAt)}
+              {gameDate(n.updatedAt)}
             </span>
           </div>
           <div>{n.text}</div>

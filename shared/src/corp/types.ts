@@ -198,6 +198,7 @@ export interface MyCorpView {
   myRoleIds: number[];
   myPermissions: CorpPermission[];
   isLeader: boolean;
+  canSucceedLeader?: boolean;
   /** 我收到的邀请、我发出的申请 */
   invites: CorpApplicationView[];
   applications: CorpApplicationView[];
@@ -225,6 +226,7 @@ export type CorpMemberActionPayload =
   | { kind: 'kick'; charId: number }
   | { kind: 'leave' }
   | { kind: 'setRoles'; charId: number; roleIds: number[] }
+  | { kind: 'succeedLeader' }
   | { kind: 'transferLeader'; charId: number };
 /** CorpRoleEdit：新建 / 修改 / 删除职位（只有军团长） */
 export type CorpRoleEditPayload =

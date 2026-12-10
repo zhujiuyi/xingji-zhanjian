@@ -1,7 +1,7 @@
 import type { ContractCreatePayload, ContractType, ContractView, ItemQuantity } from '@xj/shared/econ/types';
 import { contractAmount, contractFee } from '@xj/shared/formulas/contract';
 import type { Fail } from '@xj/shared/protocol/errors';
-import { AssetError, bail } from '../asset/assetService';
+import { AssetError, bail, whereIs } from '../asset/assetService';
 import type { Queryable } from '../db/db';
 import { lockItems } from '../db/repos/itemRepo';
 import { addBalance, lockWallets } from '../db/repos/walletRepo';
@@ -12,7 +12,9 @@ import type { GameServer } from '../game';
 import { skillsOf } from '../skills/index';
 import { KeyedQueue } from '../util/keyedQueue';
 import { placeBid, settleAuction } from './auction';
-import { charWallet, contractWallet, DAY_MS, Effects, returnEscrow, type Ctx } from './common';
+import { charWallet, contractWallet, DAY_MS, Effects, noteContractUpdate, returnEscrow, type Ctx } from './common';
+import { communicationText } from '../social/communicationText';
+import { sensitiveFilter } from '../social/sensitiveText';
 import {
   bidStats,
   characterIdByName,
@@ -33,6 +35,8 @@ import {
   type ContractRow,
 } from './contractRepo';
 import { acceptCourier, completeCourier, crateLost, failCourier, goodsVolume } from './courier';
+import { acceptEmployment, employmentDue, finishEmployment } from './employment';
+import type { EmploymentCreateRequest } from '@xj/shared/econ/types';
 
 /** 一张合同最多带多少堆物品、要求多少种物品（防滥用的工程上限，规格没写）。 */
 export const MAX_CONTRACT_ITEMS = 100;
@@ -114,6 +118,10 @@ export class ContractService {
     if (!isInt(p.stationId) || !game.map.stations[p.stationId]) badField('stationId');
     if (p.visibility !== 'public' && p.visibility !== 'private') badField('visibility');
     if (!isInt(p.durationDays, 1) || !this.k.contract.durationsDays.includes(p.durationDays)) badField('durationDays');
+    const description = p.description == null || (typeof p.description === 'string' && !p.description.trim())
+      ? undefined : communicationText(p.description, 1000, true);
+    if (description === null) badField('description');
+    const safeDescription = description ? (await sensitiveFilter(q))(description) : undefined;
     const ids = Array.isArray(p.itemIds) ? p.itemIds : badField('itemIds');
     if (ids.length > MAX_CONTRACT_ITEMS || ids.some((i) => !isInt(i, 1)) || new Set(ids).size !== ids.length) badField('itemIds');
 
@@ -196,6 +204,7 @@ export class ContractService {
         items: itemsQ,
         wantItems,
         fee,
+        ...(safeDescription ? { description: safeDescription } : {}),
         ...(p.type === 'courier' ? { volume: goodsVolume((t) => game.assets.unitVolume(t), itemsQ), deadlineDays } : {}),
       },
     });
@@ -209,6 +218,50 @@ export class ContractService {
       ctx.fx.note(assigneeId, 'normal', `你收到一份指定给你的合同 #${c.id}`);
     }
     return c;
+  }
+
+  createEmployment(charId: number, p: EmploymentCreateRequest): Promise<Fail | ContractView> {
+    return this.game.assets.queue.run(charId, () => this.run(async (ctx) => {
+      const { q, now } = ctx;
+      const task = communicationText(p?.task, 400, true);
+      const name = typeof p?.targetName === 'string' ? p.targetName.trim() : '';
+      if (!task || task.length > 400 || !isInt(p?.durationDays, 1) || p.durationDays > 14 || !isInt(p.reward, 1)
+        || (p.worker !== 'character' && p.worker !== 'corp')) return badField('employmentTerms');
+      const safeTask = (await sensitiveFilter(q))(task);
+      const { docked: station } = await whereIs(q, charId);
+      if (station == null || !this.game.map.stations[station]) return bail('NOT_DOCKED');
+      let assignee: number | null = null;
+      let namedCorpId: number | undefined;
+      if (name && p.worker === 'corp') {
+        const [corp] = await q.query<{ leader_id: number; id: number }>(`select id,leader_id from corp where name=$1 and disband_at is null`, [name]);
+        if (!corp || corp.leader_id === charId) return badField('assigneeName');
+        assignee = corp.leader_id;
+        namedCorpId = corp.id;
+      } else if (name) {
+        assignee = await characterIdByName(q, name);
+        if (assignee == null || assignee === charId) return badField('assigneeName');
+      }
+      await assertNotFrozen(q, charId);
+      await lockWallets(q, [charWallet(charId)]);
+      const limit = await this.limitOf(charId, q);
+      if (await countActiveIssued(q, charId) >= limit) return bail('INVALID_INPUT', { reason: 'contractLimit', limit });
+      const region = this.regionOfStation(station);
+      if (region == null) return badField('stationId');
+      const visibility = assignee == null ? 'public' : 'private';
+      const fee = contractFee(this.k.contract, visibility, p.reward);
+      const contract = await insertContract(q, { type: 'employment', issuer_id: charId, visibility, assignee_id: assignee, region_id: region,
+        station_id: station, end_station_id: null, give_coins: 0, want_coins: 0, start_price: null, buyout: null,
+        reward: p.reward, collateral: null, issued_at: now, expires_at: now + 7 * DAY_MS,
+        details: { items: [], wantItems: [], fee, employment: { task: safeTask, durationDays: p.durationDays, worker: p.worker, targetName: name || undefined, namedCorpId } } });
+      const ref = { type: 'contract', id: contract.id };
+      if ((await addBalance(q, 'character', charId, -fee, 'S04', ref, now)) == null
+        || !await moveMoney(q, charWallet(charId), contractWallet(contract.id), p.reward, ref, now)) {
+        return bail('NOT_ENOUGH_MONEY', { need: fee + p.reward });
+      }
+      ctx.fx.push(charId, 'contracts', 'wallet');
+      if (assignee != null) ctx.fx.push(assignee, 'contracts');
+      return this.viewOne(q, contract.id, charId);
+    }));
   }
 
   private normWantItems(v: unknown): ItemQuantity[] {
@@ -244,6 +297,7 @@ export class ContractService {
       const c = await this.checkTaker(ctx, id, charId);
       if (c.type === 'auction') bail('INVALID_INPUT', { reason: 'auctionUseBid' });
       if (c.type === 'exchange') await this.acceptExchange(ctx, c, charId);
+      else if (c.type === 'employment') await acceptEmployment(ctx, c, charId);
       else await acceptCourier(ctx, c, charId);
       return this.viewOne(ctx.q, id, charId);
     });
@@ -282,7 +336,7 @@ export class ContractService {
     await updateContract(q, c.id, { status: 'completed', acceptor_id: acceptorId, accepted_at: now, finished_at: now });
     ctx.fx.push(acceptorId, 'contracts', 'wallet', 'inventory');
     ctx.fx.push(c.issuer_id, 'contracts', 'wallet', 'inventory');
-    ctx.fx.note(c.issuer_id, 'normal', `交换合同 #${c.id} 已被接受`);
+    noteContractUpdate(ctx, c.issuer_id, c.id, 'completed', `交换合同 #${c.id} 已被接受`);
   }
 
   bid(charId: number, id: number, amount: number): Promise<Fail | ContractView> {
@@ -315,6 +369,10 @@ export class ContractService {
       const c = await lockContract(ctx.q, id);
       if (!c) badField('contractId');
       if (c!.issuer_id !== charId) bail('NO_PERMISSION');
+      if (c!.type === 'employment' && c!.status === 'accepted') {
+        await finishEmployment(ctx, c!);
+        return this.viewOne(ctx.q, id, charId);
+      }
       if (c!.status !== 'open') bail('ALREADY_TAKEN');
       if (c!.type === 'auction' && (await bidStats(ctx.q, [id])).get(id)) bail('INVALID_INPUT', { reason: 'hasBids' });
       await returnEscrow(ctx, c!, 'cancelled');
@@ -349,6 +407,15 @@ export class ContractService {
         return true;
       });
       if (r === true) n++;
+    }
+    for (const id of await employmentDue(this.game.db, now)) {
+      const settled = await this.onContract(id, null, async (ctx) => {
+        const contract = await lockContract(ctx.q, id);
+        if (contract?.type !== 'employment' || contract.status !== 'accepted' || (contract.due_at ?? Infinity) > now) return false;
+        await finishEmployment({ ...ctx, now }, contract);
+        return true;
+      });
+      if (settled === true) n++;
     }
     n += await this.handleLostCrates();
     return n;
@@ -386,7 +453,7 @@ export class ContractService {
 
   async query(charId: number, scope: 'mine' | 'available', type?: ContractType | null): Promise<Fail | ContractView[]> {
     if (scope !== 'mine' && scope !== 'available') return { code: 'INVALID_INPUT', params: { field: 'scope' } };
-    if (type != null && !['exchange', 'auction', 'courier'].includes(type)) return { code: 'INVALID_INPUT', params: { field: 'type' } };
+    if (type != null && !['exchange', 'auction', 'courier', 'employment'].includes(type)) return { code: 'INVALID_INPUT', params: { field: 'type' } };
     const q = this.game.db;
     const rows =
       scope === 'mine'
@@ -423,6 +490,7 @@ export class ContractService {
         wantItems: r.details.wantItems ?? [],
         expiresAt: r.expires_at,
         mine: r.issuer_id === charId,
+        description: r.details.description,
       };
       if (r.acceptor_id != null) v.acceptorName = names.get(r.acceptor_id) ?? '';
       if (r.type === 'auction') {
@@ -438,6 +506,11 @@ export class ContractService {
         v.collateral = r.collateral ?? 0;
         v.volume = r.details.volume ?? 0;
         if (r.due_at != null) v.dueAt = r.due_at;
+      }
+      if (r.type === 'employment' && r.details.employment) {
+        v.reward = r.reward ?? 0;
+        if (r.due_at != null) v.dueAt = r.due_at;
+        v.employment = r.details.employment;
       }
       return v;
     });

@@ -509,14 +509,15 @@ export class StructureService {
 
   async delegatedList(charId: number, grantorId: number, structureId?: number): Promise<Fail | DelegatedStructureList> {
     const denied: Fail = { code: 'NO_PERMISSION', params: { reason: 'structure' } };
-    if (!Number.isSafeInteger(grantorId) || !militaryOf(this.game).delegation.allowed(charId, grantorId, 'structure')) return denied;
-    const perms = await structurePermsOf(this.game.db, grantorId);
-    if (!perms?.manage) return denied;
-    const rows = await R.rowsOfCorp(this.game.db, perms.corpId);
-    const structures = rows.filter((r) => structureId == null || r.id === structureId).map((r) => ({
-      id: r.id, typeKey: r.type_key, name: r.settings.name || this.game.pack.names[r.type_key] || r.type_key,
-      systemId: r.system_id, ticker: r.corp_ticker,
-    }));
+    if (!Number.isSafeInteger(grantorId)) return denied;
+    const delegation = militaryOf(this.game).delegation;
+    const structures: DelegatedStructureList['structures'] = [];
+    for (const r of this.cache.values()) {
+      if ((structureId != null && r.id !== structureId) || !(await delegation.structureGrant(charId, r, grantorId))) continue;
+      structures.push({ id: r.id, typeKey: r.type_key, name: r.settings.name || this.game.pack.names[r.type_key] || r.type_key,
+        systemId: r.system_id, ticker: r.corp_ticker });
+    }
+    if (!structures.length && !delegation.allowed(charId, grantorId, 'structure')) return denied;
     return { structures };
   }
 
@@ -1156,25 +1157,41 @@ export class StructureService {
    */
   listeningCoverage(corpId: number): { systemIds: number[]; sizeError: number; posts: { structureId: number; systemId: number }[] } {
     const posts = [...this.cache.values()].filter((r) => r.owner_corp_id === corpId && r.state === 'online' && this.typeOf(r.type_key)?.functions.includes('listening'));
-    const seen = new Set<number>();
-    for (const p of posts) {
-      let frontier = [p.system_id];
-      seen.add(p.system_id);
-      for (let j = 0; j < this.k.listening.jumps; j++) {
-        const next: number[] = [];
-        for (const sid of frontier) {
-          for (const gid of this.game.map.systems[sid]?.gateIds ?? []) {
-            const dest = this.game.map.gates[gid]?.destSystemId;
-            if (dest != null && !seen.has(dest)) {
-              seen.add(dest);
-              next.push(dest);
-            }
+    const seen = new Set(posts.map((p) => p.system_id));
+    let frontier = [...seen];
+    for (let j = 0; j < this.k.listening.jumps && frontier.length; j++) {
+      const next: number[] = [];
+      for (const sid of frontier) {
+        for (const gid of this.game.map.systems[sid]?.gateIds ?? []) {
+          const dest = this.game.map.gates[gid]?.destSystemId;
+          if (dest != null && !seen.has(dest)) {
+            seen.add(dest);
+            next.push(dest);
           }
         }
-        frontier = next;
       }
+      frontier = next;
     }
     return { systemIds: [...seen].sort((a, b) => a - b), sizeError: this.k.listening.sizeError, posts: posts.map((p) => ({ structureId: p.id, systemId: p.system_id })) };
+  }
+
+  hasActiveListeningPosts(): boolean {
+    for (const station of this.cache.values()) {
+      if (station.state === 'online' && this.typeOf(station.type_key)?.functions.includes('listening')) return true;
+    }
+    return false;
+  }
+
+  /** 抵达星系新进入了哪些军团的有效监听范围。 */
+  newlyListeningCorps(fromSystemId: number, systemId: number): number[] {
+    const owners = new Set<number>();
+    for (const row of this.cache.values()) {
+      if (row.state === 'online' && this.typeOf(row.type_key)?.functions.includes('listening')) owners.add(row.owner_corp_id);
+    }
+    return [...owners].filter((corpId) => {
+      const covered = this.listeningCoverage(corpId).systemIds;
+      return covered.includes(systemId) && !covered.includes(fromSystemId);
+    });
   }
 }
 

@@ -31,6 +31,17 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('zh-CN', { month: '2-d
  * 6 个槽位、本次登录安装过的植入体、本站机库里可安装的植入体（安装后拆不下，同槽位旧植入体销毁）。
  */
 export function ImplantPanel({ v }: { v: SkillsView | null }) {
+  const changed = useUi((s) => s.dataVersion.skills);
+  const [boosts,setBoosts] = useState<import('@xj/shared/skills/boosters').ActiveBooster[]>([]);
+  useEffect(() => {
+    let current = true;
+    const query = () => void act.conn.request(MsgType.BoosterQuery).then((r) => {
+      if (r.ok && current) setBoosts((r.payload as {active:typeof boosts}).active);
+    });
+    query();
+    const timer = window.setInterval(query,30000);
+    return () => {current=false; window.clearInterval(timer);};
+  },[changed]);
   const stationId = useUi((s) => s.location?.stationId ?? null);
   const neural = useUi((s) => s.skillLevels[NEURAL_SKILL] ?? 0);
   const installed = useImplants((s) => s.installed);
@@ -46,6 +57,8 @@ export function ImplantPanel({ v }: { v: SkillsView | null }) {
       </div>
       {bonus != null && <div className="row">当前学识类加成：训练速度 {bonus > 0 ? `+${bonus}` : bonus}%（由训练速度换算）</div>}
       <h4>槽位</h4>
+      {boosts.map((b) => <p key={b.kind}>强化剂 · {pack.boosters.types[b.kind].name}（至 {fmtTime(b.expiresAt)}）
+        {b.penalty && ` · 副作用：${pack.boosters.types[b.penalty].name} −${pack.boosters.penaltyPct}%`}</p>)}
       <table className="grid">
         <tbody>
           {IMPLANT_SLOT_NAME.map((nm, i) => {

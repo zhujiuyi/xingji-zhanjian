@@ -5,6 +5,8 @@ import { MapCamera, type V3 } from './mapCamera';
 import { INTERIOR_RADIUS, MAP_FOV, screenFraction, zoomLevel } from './levels';
 import { BAND_COLORS, factionBorders, OWNER_COLORS, regionShapes, ringColor, STAR_COLORS, type RegionShape } from './mapLogic';
 import { useMapUi } from './mapState';
+import { useStructures } from '../ui/structure/structureState';
+import { world } from '../state/world';
 import { MapLabels } from './mapLabels';
 import { systemLord, territoryColor } from './territoryMap';
 import { controllerStyle, useTerritoryMap } from './territoryState';
@@ -26,7 +28,7 @@ const PLANET_COLORS: Record<PlanetKind, string> = {
   relic: '#B58CFF',
 };
 
-export type InteriorKind = 'star' | 'planet' | 'gate' | 'station';
+export type InteriorKind = 'star' | 'planet' | 'gate' | 'station' | 'structure';
 
 export interface InteriorObj {
   kind: InteriorKind;
@@ -84,6 +86,8 @@ export class MapScene {
   nodePx = 4;
   interiorObjs: InteriorObj[] = [];
   interiorFor: number | null = null;
+  private structureViews=useStructures.getState().views;
+  private structureVersion=-1;
 
   private flatK = 0;
   private posFlatK = -1;
@@ -339,6 +343,25 @@ export class MapScene {
       g.add(m);
       add({ kind: 'station', id: st.id, name: st.name, local });
     }
+    const markers=new Map<number,{name:string;planet:number|undefined}>();
+    for(const v of Object.values(this.structureViews)){
+      if(v.systemId===sysId)markers.set(v.id,{name:v.name,planet:v.planetId});
+    }
+    if(useUi.getState().location?.systemId===sysId)for(const e of world.entities.values()){
+      const s=e.snap;
+      if(!s.structure||markers.has(s.structure.structureId))continue;
+      const closest=[...planets].sort((a,b)=>Math.hypot(a.pos.x-s.motion.pos.x,a.pos.z-s.motion.pos.z)-Math.hypot(b.pos.x-s.motion.pos.x,b.pos.z-s.motion.pos.z))[0];
+      markers.set(s.structure.structureId,{name:s.name,planet:closest?.id});
+    }
+    const next=new Map<number|undefined,number>();
+    for(const [id,v] of markers){
+      const anchor=v.planet==null?null:planetLocal.get(v.planet),index=next.get(v.planet)??0;
+      next.set(v.planet,index+1);
+      const a=index*2.4,local={x:(anchor?.x??0)+Math.cos(a)*R*.08,y:R*.07,z:(anchor?.z??0)+Math.sin(a)*R*.08};
+      const mesh=new THREE.Mesh(this.gBox,this.mat('#81c5f5'));
+      mesh.scale.setScalar(R*.025);mesh.position.set(local.x,local.y,local.z);g.add(mesh);
+      add({kind:'structure',id,name:v.name,local});
+    }
     this.interior = g;
     this.interiorObjs = objs;
     this.scene.add(g);
@@ -399,7 +422,10 @@ export class MapScene {
       ms.set({ level, regionId, interiorId: level === 'system' ? ms.interiorId : null });
     }
     const interiorId = level === 'system' ? useMapUi.getState().interiorId : null;
-    if (interiorId !== this.interiorFor) this.buildInterior(interiorId);
+    const structures=useStructures.getState().views;
+    if(interiorId!==this.interiorFor || interiorId!=null&&(structures!==this.structureViews||world.structureVersion!==this.structureVersion)){
+      this.structureViews=structures;this.structureVersion=world.structureVersion;this.buildInterior(interiorId);
+    }
 
     // 2D / 3D 压平动画
     const flatGoal = ms.flat ? 1 : 0;

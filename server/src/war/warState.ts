@@ -29,7 +29,9 @@ import {
   type WarUpdatePayload,
 } from '@xj/shared/war/types';
 import { reportById } from '../battle/battleRepo';
+import { employmentParties } from '../contract/employment';
 import type { Queryable } from '../db/db';
+import { updateNationWarStanding } from '../faction/standingPolicy';
 import type { GameServer } from '../game';
 import type { M6Events, NotifyRecipient } from '../services';
 import { controlOf, type ControlUpdate } from '../territory/control';
@@ -280,11 +282,13 @@ export class WarStateService {
   // ———————————————— 身份解析 ————————————————
 
   /** 角色的外交身份：效忠的势力、军团和当前参战的联盟。 */
-  async partiesOfCharacters(q: Queryable, charIds: number[]): Promise<Map<number, WarPartyKey[]>> {
+  async partiesOfCharacters(q: Queryable, charIds: number[], includeEmployment = false): Promise<Map<number, WarPartyKey[]>> {
     const out = new Map<number, WarPartyKey[]>();
     const ids = [...new Set(charIds)];
+    const employed = includeEmployment ? await employmentParties(q, ids, this.game.now()) : [];
+    const participants = [...new Set([...ids, ...employed.map(({ employer_id }) => Number(employer_id))])];
     const rows: { id: number; loyalty: string | null; corp_id: number | null; alliance_id?: number | null }[] =
-      await (this.alliances?.characterParties(q, ids, this.game.now()) ?? D.charParties(q, ids));
+      await (this.alliances?.characterParties(q, participants, this.game.now()) ?? D.charParties(q, participants));
     for (const r of rows) {
       const l: WarPartyKey[] = [];
       if (r.loyalty && (isNpcFactionKey(r.loyalty) || isPlayerFactionKey(r.loyalty))) l.push(r.loyalty);
@@ -292,14 +296,21 @@ export class WarStateService {
       if (r.alliance_id != null) l.push(alliancePartyKey(r.alliance_id));
       out.set(Number(r.id), l);
     }
-    return out;
+    if (!employed.length) return out;
+    const memberships = new Map(ids.filter((id) => out.has(id)).map((id) => [id, new Set(out.get(id) ?? [])]));
+    for (const { worker_id, employer_id } of employed) {
+      for (const party of out.get(Number(employer_id)) ?? []) {
+        if (this.enemiesOf(party).length) memberships.get(Number(worker_id))?.add(party);
+      }
+    }
+    return new Map([...memberships].map(([id, parties]) => [id, [...parties]]));
   }
 
   /** 舰队 / 战斗力量所有者编号（角色为正；势力舰队为编码后的负数）→ 外交身份 */
-  async partiesOfOwners(q: Queryable, ownerIds: number[]): Promise<WarPartyKey[]> {
+  async partiesOfOwners(q: Queryable, ownerIds: number[], includeEmployment = false): Promise<WarPartyKey[]> {
     const out = new Set<WarPartyKey>();
     const chars = ownerIds.filter((x) => x > 0);
-    for (const l of (await this.partiesOfCharacters(q, chars)).values()) l.forEach((p) => out.add(p));
+    for (const l of (await this.partiesOfCharacters(q, chars, includeEmployment)).values()) l.forEach((p) => out.add(p));
     for (const id of ownerIds.filter((x) => x < 0)) {
       const o = decodeFleetOwner(-id >= NPC_FLEET_OWNER_BASE ? 'npcFaction' : 'playerFaction', id);
       if (o?.type === 'playerFaction') out.add(`pf:${o.id}`);
@@ -399,6 +410,9 @@ export class WarStateService {
     );
     await W.insertWarEvent(q, { warId: row.id, kind: 'declared', side: sideOf(row, o.attacker), points: 0, data: { attacker: o.attacker, fee: o.fee, text: o.text ?? null }, at: o.declaredAt });
     if (active) await W.insertWarEvent(q, { warId: row.id, kind: 'started', side: null, points: 0, at: o.declaredAt });
+    if (isPlayerFactionKey(o.attacker) && isNpcFactionKey(o.defender)) {
+      await updateNationWarStanding(this.game, q, o.attacker, o.defender, 'declare');
+    }
     await this.writeRelation(q, fx, a, b, { state: active ? 'war' : 'preparing', until: active ? (o.expiresAt ?? null) : o.startsAt, warId: Number(row.id) }, o.declaredAt);
     fx.wars.set(Number(row.id), toWarEntry(row));
     fx.push([a, b], ['wars'], [Number(row.id)]);
@@ -443,6 +457,10 @@ export class WarStateService {
     await W.insertWarEvent(q, { warId: w.id, kind: 'ended', side: null, points: 0, refType: treatyId != null ? 'treaty' : null, refId: treatyId, data: { endKind: kind }, at });
     const a = w.side_a as WarPartyKey;
     const b = w.side_b as WarPartyKey;
+    if (kind === 'peace') {
+      if (isPlayerFactionKey(a) && isNpcFactionKey(b)) await updateNationWarStanding(this.game, q, a, b, 'peace');
+      if (isPlayerFactionKey(b) && isNpcFactionKey(a)) await updateNationWarStanding(this.game, q, b, a, 'peace');
+    }
     const rel = await D.relationRow(q, a, b);
     if (!rel || rel.war_id == null || Number(rel.war_id) === Number(w.id) || rel.state === 'preparing' || rel.state === 'war') {
       if (after.state === 'delete' || after.state === 'neutral') await this.writeRelation(q, fx, a, b, null, at);
@@ -629,7 +647,7 @@ export class WarStateService {
       if (!rep) return;
       const sides = rep.payload.sides;
       const lost = sides.map((s) => s.losses.reduce((n, l) => n + this.powerOf(l.typeKey) * l.count, 0));
-      const parties = [await this.partiesOfOwners(q, sides[0].ownerIds), await this.partiesOfOwners(q, sides[1].ownerIds)];
+      const parties = [await this.partiesOfOwners(q, sides[0].ownerIds, true), await this.partiesOfOwners(q, sides[1].ownerIds, true)];
       await this.scoreKills(q, fx, parties[0], parties[1], lost[1], lost[0], { type: 'battle', id: e.battleId }, this.game.now());
     });
     this.flush(fx);
@@ -642,7 +660,7 @@ export class WarStateService {
     if (!(power > 0)) return;
     const fx = new WarFx();
     await this.game.db.tx(async (q) => {
-      const byChar = await this.partiesOfCharacters(q, [e.ownerId, ...e.attackers.map((a) => a.charId)]);
+      const byChar = await this.partiesOfCharacters(q, [e.ownerId, ...e.attackers.map((a) => a.charId)], true);
       const victim = byChar.get(e.ownerId) ?? [];
       const att = [...new Set(e.attackers.flatMap((a) => byChar.get(a.charId) ?? []))];
       await this.scoreKills(q, fx, att, victim, power, 0, { type: 'ship', id: e.shipId }, this.game.now());

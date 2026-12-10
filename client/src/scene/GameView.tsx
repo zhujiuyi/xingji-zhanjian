@@ -2,6 +2,9 @@ import { useEffect, useRef } from 'react';
 import { add, len, scale, sub, type Vec3 } from '@xj/shared/math/vec3';
 import { renderPos } from '../net/prediction';
 import * as act from '../game/actions';
+import { defaultFlightAction } from '../game/flightDisplay';
+import { useDesktop } from '../state/desktop';
+import { MsgType } from '@xj/shared/protocol/messages';
 import { useUi } from '../state/store';
 import { world } from '../state/world';
 import { boxSelect, pickMarker, sameTypeOnScreen, toggle } from '../command/selection';
@@ -33,6 +36,10 @@ export function GameView() {
     const scene = new SpaceScene(gl, world);
     const overlay = new Overlay(ov);
     const camera = view.camera;
+    let hitAt=-Infinity;
+    const stopHits=world.onCombat(events=>{
+      if(events.some(e=>(e.kind==='missileHit'||e.kind==='fire')&&e.dst===world.myShipId&&e.dmg>0))hitAt=performance.now();
+    });
     view.scene = scene;
     view.overlay = overlay;
     let raf = 0;
@@ -92,7 +99,7 @@ export function GameView() {
         }
         const m = me.pred.motion;
         const warping = m.state === 'warpPrep' || m.state === 'warping';
-        if (m.cmd.kind === 'warp') warpTarget = m.cmd.target;
+        if (m.cmd.kind === 'warp') warpTarget = 'target' in m.cmd ? m.cmd.target : null;
         const belt = warpArrivedAtBelt(wasWarping, warping, warpTarget, (id) => world.entities.get(id)?.snap.celestial === 'asteroidBelt');
         if (belt != null) {
           const b = world.entities.get(belt);
@@ -125,6 +132,12 @@ export function GameView() {
         return;
       }
       const pose = camera.pose(lastCenter);
+      const prefs=useDesktop.getState().prefs;
+      const strength=Math.max(0,1-(now-hitAt)/260);
+      if(strength&&prefs.shake!==false&&!prefs.reducedMotion&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+        const size=Math.min(100,camera.dist*.004)*strength;
+        pose.pos=add(pose.pos,{x:Math.sin(now*.074)*size,y:Math.cos(now*.081)*size*.6,z:0});
+      }
       scene.render(pose.pos, pose.look, pose.up, dt);
       overlay.draw(scene, world, {
         selectedId: ui.selectedId,
@@ -165,12 +178,13 @@ export function GameView() {
 
     const onDown = (e: PointerEvent) => {
       const p = local(e);
+      overlay.pointer=null;
       useUi.getState().set({ contextMenu: null });
       drag = { button: e.button, x: p.x, y: p.y, moved: false };
       ov.setPointerCapture(e.pointerId);
     };
     const onMove = (e: PointerEvent) => {
-      if (!drag) return;
+      if (!drag) {overlay.pointer=local(e);return;}
       const p = local(e);
       const dx = p.x - drag.x;
       const dy = p.y - drag.y;
@@ -231,8 +245,8 @@ export function GameView() {
           if (ui.shipState?.locks.some((l) => l.targetId === a.id && l.progress >= 1)) void act.setActiveTarget(a.id);
         }
       } else if (d.button === 2) {
-        const hit = overlay.pick(p.x, p.y);
-        ui.set({ contextMenu: { x: e.clientX, y: e.clientY, entityId: hit } });
+        const hits=overlay.pickAll(p.x,p.y);
+        ui.set({ contextMenu: { x: e.clientX, y: e.clientY, entityId:hits.length===1?hits[0]:null,candidates:hits.length>1?hits:undefined } });
       }
     };
 
@@ -285,7 +299,13 @@ export function GameView() {
         if (m?.own) ui.set({ cmdSelection: sameTypeOnScreen(overlay.squadMarkers, m, ov.clientWidth, ov.clientHeight) });
         return;
       }
-      if (overlay.pick(p.x, p.y) != null) return;
+      const hit = overlay.pick(p.x, p.y);
+      if(hit!=null){
+        const action=defaultFlightAction(hit);
+        if(action==='warp')void act.warpTo(hit,0);
+        else if(action==='approach')void act.approach(hit);
+        return;
+      }
       // 双击太空空白处：朝该方向飞（1.1）
       const dir = scene.rayDir(p.x, p.y, ov.clientWidth, ov.clientHeight);
       if (len(dir) > 0) void act.moveDirection(dir);
@@ -296,9 +316,11 @@ export function GameView() {
       else camera.zoom(e.deltaY);
     };
     const onCtx = (e: MouseEvent) => e.preventDefault();
+    const onLeave = ()=>{overlay.pointer=null;};
 
     ov.addEventListener('pointerdown', onDown);
     ov.addEventListener('pointermove', onMove);
+    ov.addEventListener('pointerleave', onLeave);
     ov.addEventListener('pointerup', onUp);
     ov.addEventListener('dblclick', onDbl);
     ov.addEventListener('wheel', onWheel, { passive: false });
@@ -311,12 +333,14 @@ export function GameView() {
     });
 
     return () => {
+      stopHits();
       alive = false;
       cancelAnimationFrame(raf);
       unbind();
       window.removeEventListener('resize', resize);
       ov.removeEventListener('pointerdown', onDown);
       ov.removeEventListener('pointermove', onMove);
+      ov.removeEventListener('pointerleave', onLeave);
       ov.removeEventListener('pointerup', onUp);
       ov.removeEventListener('dblclick', onDbl);
       ov.removeEventListener('wheel', onWheel);
@@ -332,7 +356,16 @@ export function GameView() {
   return (
     <div className="game-view">
       <canvas ref={glRef} className="layer" />
-      <canvas ref={uiRef} className="layer overlay" />
+      <canvas ref={uiRef} className="layer overlay" onDragOver={e=>{if(e.dataTransfer.types.includes('application/x-xj-craft'))e.preventDefault();}}
+        onDrop={e=>{
+          const raw=e.dataTransfer.getData('application/x-xj-craft');
+          if(!raw||world.dockedStationId!=null)return;
+          e.preventDefault();
+          try{
+            const {typeKey,quantity}=JSON.parse(raw);
+            if(typeof typeKey==='string'&&Number.isSafeInteger(quantity)&&quantity>0)void act.req(MsgType.CraftOrder,{kind:'launch',typeKey,quantity});
+          }catch{}
+        }}/>
     </div>
   );
 }

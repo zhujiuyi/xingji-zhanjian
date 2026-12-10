@@ -12,6 +12,7 @@ import { dealDamage } from '../src/space/combat';
 import { isStructure, type StructureEntity } from '../src/space/entity';
 import type { StarSystem } from '../src/space/starSystem';
 import { strategyAiOf } from '../src/strategyAi/index';
+import { warOf } from '../src/war/index';
 import { makePlayer, map } from './gameHelpers';
 import { pack, seededRng } from './helpers';
 
@@ -40,7 +41,7 @@ it('materializes all border outposts and persists guard losses, repairs and capt
     }
     const row = rows[0];
     const rival = row.rival_key;
-    if (!isNpcFactionKey(rival)) throw new Error('据点缺少边境对手');
+    if (!isNpcFactionKey(rival) || !isNpcFactionKey(row.faction_key)) throw new Error('据点缺少边境对手');
     const fleetId = row.garrison_fleet_id!;
     let sys = game.universe.activate(row.system_id);
     let body = structure(sys, row.id)!;
@@ -69,6 +70,14 @@ it('materializes all border outposts and persists guard losses, repairs and capt
     await service().tick();
     expect(body.hp).toEqual(body.hpMax);
 
+    const ai = strategyAiOf(game).service;
+    const board = warOf(game).taskBoard;
+    ai.hooks.campaignRand = () => 0;
+    await ai.runCampaign(rival, row.faction_key, now);
+    const campaign = (await board.query(player.characterId, {})).entries.find((entry) => entry.kind === 'borderCampaign' && entry.systemId === row.system_id)!;
+    expect(campaign).toBeTruthy();
+    expect(await board.join(player.characterId, { entryId: campaign.id })).toMatchObject({ joined: true });
+
     pilot = spawn();
     sys.structures.damage(sys, pilot, pilot.id, body, blow, new Set());
     sys.structures.damage(sys, pilot, pilot.id, body, blow, new Set());
@@ -79,6 +88,9 @@ it('materializes all border outposts and persists guard losses, repairs and capt
     expect(structure(sys, row.id)).toBeUndefined();
     expect(await fleetById(db, fleetId)).toBeNull();
     expect((await factionOf(game).contributionOf(player.characterId)).cumulative).toBe(pack.war.contribution.outpost);
+    expect(await db.query(`select status from task_board_entry where id=$1`, [campaign.id])).toEqual([{ status: 'done' }]);
+    expect(await db.query(`select delta,ref_id from training_ledger where character_id=$1 and source='war'`, [player.characterId]))
+      .toEqual([{ delta: 6_000, ref_id: campaign.id }]);
 
     await game.shutdown();
     now = destroyed.rebuild_at! - 1;
@@ -100,9 +112,9 @@ it('materializes all border outposts and persists guard losses, repairs and capt
     const defender = quiet.faction_key;
     if (!isNpcFactionKey(attacker) || !isNpcFactionKey(defender)) throw new Error('据点缺少交战势力');
     const quietSystem = game.universe.activate(quiet.system_id);
-    const ai = strategyAiOf(game).service;
-    ai.hooks.campaignRand = () => 0;
-    expect(await ai.runCampaign(attacker, defender, now)).toMatchObject({ win: true });
+    const restartedAi = strategyAiOf(game).service;
+    restartedAi.hooks.campaignRand = () => 0;
+    expect(await restartedAi.runCampaign(attacker, defender, now)).toMatchObject({ win: true });
     const dueAt = (await outpostById(db, quiet.id))?.campaign_capture_at;
     expect(dueAt).toBeGreaterThan(now);
     now = dueAt! - 1;

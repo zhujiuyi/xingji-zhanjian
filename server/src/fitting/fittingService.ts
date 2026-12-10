@@ -9,16 +9,18 @@ import {
   type SlotRef,
 } from '@xj/shared/formulas/fitting';
 import type { LayerHp } from '@xj/shared/formulas/combat';
+import type { RepairQuoteView } from '@xj/shared/econ/types';
 import { DEFAULT_REPAIR, repairCost } from '@xj/shared/formulas/economy';
 import { shipSkillContext, type ShipSkillContext } from '@xj/shared/formulas/skills';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { bail, type AssetService } from '../asset/assetService';
 import type { Db, Queryable } from '../db/db';
 import { createItem, ledger, locKey } from '../db/repos/itemRepo';
+import { fittingOf } from '../db/repos/shipRepo';
 import { addBalance } from '../db/repos/walletRepo';
 import type { ItemRow, SavedFittingRow, ShipRow } from '../db/rows';
 import { moveTechnologyItem } from '../nation/fusionOwnership';
-import { skillLevelsOf } from '../skills/skillsRepo';
+import { bodyImplants, skillLevelsOf } from '../skills/skillsRepo';
 
 export interface SavedFitting {
   id: number;
@@ -65,6 +67,12 @@ export class FittingService {
     return slots;
   }
 
+  async offlineSlotsOf(shipId: number, q: Queryable = this.db): Promise<SlotRef[]> {
+    return (await q.query<{ kind: SlotKind; index: number }>(
+      'select slot_type as kind, slot_index as index from ship_fitting where ship_id=$1 and not online', [shipId],
+    ));
+  }
+
   private async ownShipHere(q: Queryable, charId: number, here: number, shipId: number): Promise<ShipRow> {
     const [s] = await q.query<ShipRow>(`select * from ship where id = $1 for update`, [shipId]);
     if (!s || s.owner_character_id !== charId) bail('NO_PERMISSION');
@@ -73,10 +81,11 @@ export class FittingService {
   }
 
   /** 改装后保持“缺的血量”不变：新血量 = 新上限 − (旧上限 − 旧血量)，至少 1。 */
-  private async keepDamage(q: Queryable, ship: ShipRow, before: FittedSlots, after: FittedSlots): Promise<void> {
-    const keys = (s: FittedSlots) => SLOT_KINDS.flatMap((k) => s[k]).filter((x): x is string => !!x);
-    const m0 = this.assets.hpMax(ship, keys(before));
-    const m1 = this.assets.hpMax(ship, keys(after));
+  private async keepDamage(q: Queryable, ship: ShipRow, before: FittedSlots, after: FittedSlots, wasOffline: SlotRef[]): Promise<void> {
+    const keys = (s: FittedSlots, offline: SlotRef[]) => SLOT_KINDS.flatMap((kind) => s[kind].filter((_, index) =>
+      !offline.some((slot) => slot.kind === kind && slot.index === index))).filter((key): key is string => !!key);
+    const m0 = this.assets.hpMax(ship, keys(before, wasOffline));
+    const m1 = this.assets.hpMax(ship, keys(after, await this.offlineSlotsOf(ship.id, q)));
     const fix = (cur: number, a: number, b: number) => Math.max(1, Math.min(b, b - (a - cur)));
     await q.query(`update ship set shield_hp = $2, armor_hp = $3, structure_hp = $4, updated_at = $5 where id = $1`, [
       ship.id,
@@ -88,12 +97,14 @@ export class FittingService {
   }
 
   private async fittingSkills(q: Queryable, charId: number, shipType: string): Promise<ShipSkillContext> {
-    return shipSkillContext(this.pack, await skillLevelsOf(q, charId), shipType);
+    const implants = await bodyImplants(q,charId);
+    return shipSkillContext(this.pack, await skillLevelsOf(q, charId), shipType, implants.map((i) => i.type_key));
   }
 
   /** 装配方案一起校验资源，先装武器时仍能由方案中的 CPU 改装件提供容量。 */
-  private assertFitting(shipType: string, slots: FittedSlots, skills: ShipSkillContext | null): void {
-    const check = validateFitting(this.pack.ships[shipType], slots, this.pack, skills ?? undefined);
+  private assertFitting(shipType: string, slots: FittedSlots, skills: ShipSkillContext | null, offline: SlotRef[]): void {
+    const check = validateFitting(this.pack.ships[shipType], slots, this.pack, skills ?? undefined,
+      ({ kind, index }) => !offline.some((slot) => slot.kind === kind && slot.index === index));
     const error = check.errors.find((error) => skills != null || (error.code !== 'NOT_ENOUGH_CPU' && error.code !== 'NOT_ENOUGH_POWER'));
     if (error) {
       bail(error.code, { reason: error.reason, cpu: check.cpuUsed, cpuMax: check.cpuMax, power: check.powerUsed, powerMax: check.powerMax });
@@ -116,7 +127,7 @@ export class FittingService {
     if (!Number.isInteger(slot.index) || slot.index < 0 || slot.index >= (slots[slot.kind]?.length ?? 0)) bail('INVALID_INPUT', { field: 'slot' });
     if (slots[slot.kind][slot.index]) bail('INVALID_INPUT', { reason: 'slotTaken' });
     const next: FittedSlots = { ...slots, [slot.kind]: slots[slot.kind].map((k, i) => (i === slot.index ? it.type_key : k)) };
-    this.assertFitting(ship.type_key, next, skills);
+    this.assertFitting(ship.type_key, next, skills, await this.offlineSlotsOf(ship.id, q));
     await this.assets.takeFrom(q, it, 1, 'FIT', locKey('fitted', ship.id));
     const fitted = await createItem(q, { typeKey: it.type_key, quantity: 1, ownerId: charId, locationType: 'fitted', locationId: ship.id, replicaOf: it.replica_of }, 'FIT', this.assets.now());
     await q.query(`insert into ship_fitting (ship_id, slot_type, slot_index, item_id, online) values ($1, $2, $3, $4, true)`, [
@@ -128,15 +139,24 @@ export class FittingService {
     return next;
   }
 
-  private async unfitOne(q: Queryable, charId: number, ship: ShipRow, slot: SlotRef, to: LocationRef, slots: FittedSlots) {
-    const [row] = await q.query<{ item_id: number }>(`select item_id from ship_fitting where ship_id = $1 and slot_type = $2 and slot_index = $3`, [
+  private async unfitOne(q: Queryable, charId: number, ship: ShipRow, slot: SlotRef, to: LocationRef, slots: FittedSlots, destroyRigs: boolean) {
+    const [row] = await q.query<{ item_id: number; heat_damage: number; super_ready_wall_at: number }>(
+      `select item_id, heat_damage, super_ready_wall_at from ship_fitting where ship_id = $1 and slot_type = $2 and slot_index = $3`, [
       ship.id,
       slot.kind,
       slot.index,
     ]);
     if (!row) bail('INVALID_INPUT', { reason: 'slotEmpty' });
+    if (row.heat_damage > 0) bail('INVALID_INPUT', { reason: 'moduleHeatDamage' });
+    if (row.super_ready_wall_at > Date.now()) bail('ON_COOLDOWN', { reason: 'superWeaponCooldown' });
+    if (slot.kind === 'rig' && !destroyRigs) bail('INVALID_INPUT', { reason: 'confirmRigRemoval' });
     const [it] = await q.query<ItemRow>(`select * from item where id = $1 for update`, [row.item_id]);
     await q.query(`delete from ship_fitting where ship_id = $1 and slot_type = $2 and slot_index = $3`, [ship.id, slot.kind, slot.index]);
+    const next = { ...slots, [slot.kind]: slots[slot.kind].map((k, i) => (i === slot.index ? null : k)) };
+    if (slot.kind === 'rig') {
+      await this.assets.takeFrom(q, it, 1, 'DESTROY', null, { type: 'rigRemoval', id: ship.id });
+      return next;
+    }
     if (to.kind !== 'hangar') {
       const target = await this.assets.checkLocation(q, charId, ship.station_id!, to);
       await this.assets.ensureRoom(q, target!, to, it.type_key, 1);
@@ -149,25 +169,27 @@ export class FittingService {
       await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -1, ownerId: charId, from: locKey('fitted', ship.id), code: 'UNFIT', at: this.assets.now() });
       await this.assets.putInto(q, charId, { type_key: it.type_key, packaged: false, bound: false }, 1, to, 'UNFIT', locKey('fitted', ship.id));
     }
-    return { ...slots, [slot.kind]: slots[slot.kind].map((k, i) => (i === slot.index ? null : k)) };
+    return next;
   }
 
   fit(charId: number, shipId: number, itemId: number, slot: SlotRef): Promise<Fail | null> {
     return this.assets.runOp(charId, async (q, here) => {
       const ship = await this.ownShipHere(q, charId, here, shipId);
       const before = await this.slotsOf(shipId, q);
+      const wasOffline = await this.offlineSlotsOf(shipId, q);
       const after = await this.fitOne(q, charId, here, ship, itemId, slot, before, await this.fittingSkills(q, charId, ship.type_key));
-      await this.keepDamage(q, ship, before, after);
+      await this.keepDamage(q, ship, before, after, wasOffline);
       return null;
     });
   }
 
-  unfit(charId: number, shipId: number, slot: SlotRef, to?: LocationRef): Promise<Fail | null> {
+  unfit(charId: number, shipId: number, slot: SlotRef, to?: LocationRef, destroyRigs = false): Promise<Fail | null> {
     return this.assets.runOp(charId, async (q, here) => {
       const ship = await this.ownShipHere(q, charId, here, shipId);
       const before = await this.slotsOf(shipId, q);
-      const after = await this.unfitOne(q, charId, ship, slot, to ?? { kind: 'hangar', stationId: here }, before);
-      await this.keepDamage(q, ship, before, after);
+      const wasOffline = await this.offlineSlotsOf(shipId, q);
+      const after = await this.unfitOne(q, charId, ship, slot, to ?? { kind: 'hangar', stationId: here }, before, destroyRigs);
+      await this.keepDamage(q, ship, before, after, wasOffline);
       return null;
     });
   }
@@ -204,8 +226,8 @@ export class FittingService {
     return rows.length ? null : { code: 'INVALID_INPUT', params: { field: 'id' } };
   }
 
-  /** 载入方案：先卸下与方案不同的模块回机库，再从本站机库挑同类模块逐个装上；缺的列在 missing 里。 */
-  apply(charId: number, shipId: number, fittingId: number): Promise<Fail | { missing: { typeKey: string; count: number }[] }> {
+  /** 载入方案：普通模块卸回机库，改装件确认后拆除；缺失物品列在 missing 中。 */
+  apply(charId: number, shipId: number, fittingId: number, destroyRigs = false): Promise<Fail | { missing: { typeKey: string; count: number }[]; applied?: false }> {
     return this.assets.runOp(charId, async (q, here) => {
       const ship = await this.ownShipHere(q, charId, here, shipId);
       const [f] = await q.query<SavedFittingRow>(`select * from saved_fitting where id = $1 and character_id = $2`, [fittingId, charId]);
@@ -213,11 +235,28 @@ export class FittingService {
       if (f!.ship_type !== ship.type_key) bail('INVALID_INPUT', { reason: 'shipType' });
       const want = f!.slots as FittedSlots;
       const before = await this.slotsOf(shipId, q);
+      const wasOffline = await this.offlineSlotsOf(shipId, q);
+      const removedRigs = before.rig.some((key, index) => key && key !== (want.rig?.[index] ?? null));
+      if (removedRigs && !destroyRigs) bail('INVALID_INPUT', { reason: 'confirmRigRemoval' });
+      if (removedRigs) {
+        const required = new Map<string, number>();
+        for (const [index, key] of (want.rig ?? []).entries()) {
+          if (key && before.rig[index] !== key) required.set(key, (required.get(key) ?? 0) + 1);
+        }
+        const missing: { typeKey: string; count: number }[] = [];
+        for (const [typeKey, count] of required) {
+          const [stock] = await q.query<{ n: number }>(`select coalesce(sum(quantity),0) as n from item
+            where owner_type='character' and owner_id=$1 and location_type='hangar' and location_id=$2 and type_key=$3`, [charId, here, typeKey]);
+          const absent = count - Number(stock.n);
+          if (absent > 0) missing.push({ typeKey, count: absent });
+        }
+        if (missing.length) return { missing, applied: false };
+      }
       let cur = before;
       const hangar: LocationRef = { kind: 'hangar', stationId: here };
       for (const kind of SLOT_KINDS) {
         for (let i = 0; i < cur[kind].length; i++) {
-          if (cur[kind][i] && cur[kind][i] !== (want[kind]?.[i] ?? null)) cur = await this.unfitOne(q, charId, ship, { kind, index: i }, hangar, cur);
+          if (cur[kind][i] && cur[kind][i] !== (want[kind]?.[i] ?? null)) cur = await this.unfitOne(q, charId, ship, { kind, index: i }, hangar, cur, destroyRigs);
         }
       }
       const missing = new Map<string, number>();
@@ -236,8 +275,8 @@ export class FittingService {
           cur = await this.fitOne(q, charId, here, ship, src.id, { kind, index: i }, cur, null);
         }
       }
-      this.assertFitting(ship.type_key, cur, await this.fittingSkills(q, charId, ship.type_key));
-      await this.keepDamage(q, ship, before, cur);
+      this.assertFitting(ship.type_key, cur, await this.fittingSkills(q, charId, ship.type_key), await this.offlineSlotsOf(ship.id, q));
+      await this.keepDamage(q, ship, before, cur, wasOffline);
       return { missing: [...missing].map(([typeKey, count]) => ({ typeKey, count })) };
     });
   }
@@ -259,25 +298,27 @@ export class FittingService {
   }
 
   /** 舰船的维修费（S18，“已拍板的问题”1）和满血血量。常数读 pack.economy.repair，缺失时用默认值。 */
-  private async repairCostOf(q: Queryable, ship: ShipRow): Promise<{ cost: number; max: LayerHp }> {
-    const slots = await this.slotsOf(ship.id, q);
-    const max = this.assets.hpMax(ship, SLOT_KINDS.flatMap((k) => slots[k]).filter((x): x is string => !!x));
+  private async repairCostOf(q: Queryable, ship: ShipRow): Promise<{ cost: number; max: LayerHp; damagedModules: number }> {
+    const fitted = await fittingOf(q, ship.id);
+    const max = this.assets.hpMax(ship, fitted.filter((module) => module.online).map((module) => module.type_key));
     const hp = { shield: ship.shield_hp, armor: ship.armor_hp, structure: ship.structure_hp };
     const k = { repair: this.pack.economy?.repair ?? DEFAULT_REPAIR };
-    return { cost: repairCost(this.pack.ships[ship.type_key], hp, max, k), max };
+    const damagedModules = fitted.filter((module) => module.heat_damage > 0).length;
+    return { cost: repairCost(this.pack.ships[ship.type_key], hp, max, k), max, damagedModules };
   }
 
-  /** 维修报价：自有、停靠中的舰船。满血（或只缺护盾）为 0。 */
-  async repairQuote(charId: number, shipId: number): Promise<Fail | { cost: number }> {
+  /** 维修报价：自有、停靠中的舰船。装甲、结构及模块完好时为 0。 */
+  async repairQuote(charId: number, shipId: number): Promise<Fail | RepairQuoteView> {
     const [ship] = await this.db.query<ShipRow>(`select * from ship where id = $1`, [shipId]);
     if (!ship || ship.owner_character_id !== charId) return { code: 'NO_PERMISSION' };
     if (ship.station_id == null) return { code: 'NOT_DOCKED' };
-    return { cost: (await this.repairCostOf(this.db, ship)).cost };
+    const { cost, damagedModules } = await this.repairCostOf(this.db, ship);
+    return damagedModules > 0 ? { cost, damagedModules } : { cost };
   }
 
   /**
    * 修理（M2 收费，回收代码 S18）：只对停在当前站的自有舰船；canRepairAt 判断当前站有没有“维修”服务
-   * （没有回 INVALID_INPUT {reason: 'noRepairService'}）。修满三层血量，扣维修费；余额不足回
+   * （没有回 INVALID_INPUT {reason: 'noRepairService'}）。修满三层血量和模块耐久，扣维修费；余额不足回
    * NOT_ENOUGH_MONEY {need}，不修。满血免费。at = 流水时间（经济模块传 game.now()）。
    */
   repair(charId: number, shipId: number, opts: { canRepairAt?: (stationId: number) => boolean; at?: number } = {}): Promise<Fail | { cost: number }> {
@@ -296,6 +337,7 @@ export class FittingService {
         max.structure,
         Date.now(),
       ]);
+      await q.query('update ship_fitting set heat_damage=0 where ship_id=$1 and heat_damage>0', [shipId]);
       return { cost };
     });
   }

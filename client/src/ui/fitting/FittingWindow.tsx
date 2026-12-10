@@ -36,6 +36,7 @@ const toast = (text: string, kind: 'error' | 'info' = 'error') => useUi.getState
 const shipTypeName = (k: string) => pack.names[k] ?? k;
 
 interface FitData {
+  offlineSlots?: SlotRef[];
   fittings: SavedFitting[];
   slots: FittedSlots | null;
 }
@@ -77,20 +78,27 @@ export function FittingWindow() {
   const typeGuess = active?.typeKey ?? spaceType;
   const realType = typeGuess && pack.ships[typeGuess] ? typeGuess : null;
   const realSlots = useMemo(() => (realType && data ? normalizeSlots(pack.ships[realType], data.slots) : null), [realType, data]);
-  const readOnly = stationId == null ? '太空中只能查看和模拟，不能装卸（停靠后再改装）' : !active ? '当前舰船不在这个空间站' : null;
+  const readOnly = stationId == null ? '太空中可切换模块在线状态，装卸需停靠' : !active ? '当前舰船不在这个空间站' : null;
 
   const sim = useFittingSim(pack, { shipType: realType, slots: realSlots });
   const levels = useUi((s) => s.skillLevels);
   const shownType = sim.sim.on ? sim.sim.shipType : realType;
-  const skills = useMemo(() => shownType && Object.keys(levels).length ? shipSkillContext(pack, levels, shownType) : undefined, [shownType, levels]);
+  const implants = useUi((s) => s.implantKeys);
+  const skills = useMemo(() => shownType ? shipSkillContext(pack, levels, shownType, implants) : undefined, [shownType, levels, implants]);
+  const spaceOffline = useUi((s) => s.shipState?.offlineSlots);
+  const currentOffline = stationId == null ? spaceOffline ?? data?.offlineSlots : data?.offlineSlots;
   const ctx: FitContext | null = sim.sim.on
     ? { mode: 'sim', ship: pack.ships[sim.sim.shipType], slots: sim.sim.slots, skills, shipId: null, readOnly: null }
     : realType && realSlots
-      ? { mode: 'real', ship: pack.ships[realType], slots: realSlots, skills, shipId: active?.id ?? shipId, readOnly }
+      ? { mode: 'real', ship: pack.ships[realType], slots: realSlots, skills, shipId: active?.id ?? shipId, readOnly, offline: currentOffline }
       : null;
 
   const [selected, setSelected] = useState<SlotRef | null>(null);
   useEffect(() => setSelected(null), [ctx?.ship.key]);
+  const offline = ctx?.offline ?? [];
+  const selectedOffline = offline.some((slot) => slot.kind === selected?.kind && slot.index === selected.index);
+  const canToggle = stationId == null && ctx?.mode === 'real' && selected && selected.kind !== 'rig' && !!ctx.slots[selected.kind][selected.index];
+  const poweredSlots = ctx ? offline.reduce((slots, slot) => withSlot(slots, slot, null), ctx.slots) : null;
 
   // 已拥有的模块：本站机库 + 当前舰船货舱（未打包的模块）
   const owned = useMemo(() => {
@@ -121,7 +129,7 @@ export function FittingWindow() {
       base = withSlot(ctx.slots, drag.slot, null);
     }
     if (!key) return null;
-    const r = slotReasons(ctx.ship, base, key, pack, ctx.mode === 'sim', ctx.skills);
+    const r = slotReasons(ctx.ship, base, key, pack, ctx.mode === 'sim', ctx.skills, ctx.offline);
     if (ctx.mode === 'real') {
       for (const k of r.keys()) {
         if (ctx.readOnly) r.set(k, ctx.readOnly);
@@ -129,7 +137,7 @@ export function FittingWindow() {
       }
     }
     return r;
-  }, [ctx?.mode, ctx?.ship, ctx?.slots, ctx?.readOnly, ctx?.skills, drag]);
+  }, [ctx?.mode, ctx?.ship, ctx?.slots, ctx?.readOnly, ctx?.skills, ctx?.offline, drag]);
 
   const apply = (out: { ok: boolean; reason?: string | null; slots?: FittedSlots }) => {
     if (out.ok && ctx?.mode === 'sim' && out.slots) sim.setSlots(out.slots);
@@ -230,16 +238,20 @@ export function FittingWindow() {
               <SlotMap
                 ctx={ctx}
                 selected={selected}
+                offline={offline}
                 onSelect={setSelected}
                 reasons={reasons}
                 onDrop={(e, s) => void onDropSlot(e, s)}
                 onDragStart={onDragSlot}
                 onDoubleClick={(s) => void removeFromSlot(ctx, s, send).then(apply)}
               />
+              {canToggle && <button type="button" onClick={() => void send(MsgType.ModuleOnline, { slot: selected, online: selectedOffline })}>
+                {selectedOffline ? '上线选中模块' : '离线选中模块'}
+              </button>}
               <FittingsPanel ctx={ctx} realType={realType} fittings={data?.fittings ?? []} onSimLoad={sim.load} />
             </div>
             <div className="fit-mid">
-              <StatsPanel ship={ctx.ship} slots={ctx.slots} skills={ctx.skills} />
+              <StatsPanel ship={ctx.ship} slots={poweredSlots ?? ctx.slots} skills={ctx.skills} />
             </div>
             <div className="fit-right">
               <ItemBrowser
@@ -294,9 +306,11 @@ function FittingsPanel(p: { ctx: FitContext; realType: string | null; fittings: 
     const r = await send(MsgType.ApplyFitting, { shipId: p.ctx.shipId, fittingId: f.id });
     setBusy(false);
     if (!r.ok) return;
-    const miss = (r.payload as { missing?: { typeKey: string; count: number }[] } | undefined)?.missing ?? [];
+    const result = r.payload as { missing?: { typeKey: string; count: number }[]; applied?: false } | undefined;
+    const miss = result?.missing ?? [];
     setMissing({ name: f.name, list: miss });
-    toast(miss.length ? `方案「${f.name}」已载入，缺 ${miss.reduce((s, m) => s + m.count, 0)} 件` : `方案「${f.name}」已载入`, 'info');
+    toast(result?.applied === false ? '替换用的改装件不足，保留当前装配'
+      : miss.length ? `方案「${f.name}」已载入，缺 ${miss.reduce((s, m) => s + m.count, 0)} 件` : `方案「${f.name}」已载入`, 'info');
   };
 
   return (

@@ -1,4 +1,5 @@
 import type { Queryable } from '../db';
+import { createHash } from 'node:crypto';
 import type { AccountRole, AccountRow, AccountStatus } from '../rows';
 
 export async function findAccountByEmail(q: Queryable, email: string): Promise<AccountRow | null> {
@@ -52,12 +53,14 @@ export async function insertInvite(q: Queryable, code: string, createdBy: number
 
 /** 用掉邀请码：未用过且未过期才成功（加行锁，防止并发重复使用）。 */
 export async function consumeInvite(q: Queryable, code: string, accountId: number): Promise<boolean> {
+  if(code.startsWith('sha256:'))return false;
   const rows = await q.query<{ code: string }>(
-    `update invite_code set used_by = $2 where code = $1 and used_by is null and expires_at > $3 returning code`,
-    [code, accountId, Date.now()],
+    `update invite_code set used_by = $2 where code in ($1,$4) and used_by is null and expires_at > $3 returning code`,
+    [code, accountId, Date.now(),inviteDigest(code)],
   );
   return rows.length === 1;
 }
+export const inviteDigest=(code:string)=>'sha256:'+createHash('sha256').update(code).digest('hex');
 
 // —— 会话 ——
 

@@ -198,6 +198,7 @@ function MapShell({ mode }: { mode: MapMode }) {
         if (hit.obj) {
           const sysId = st.interiorId!;
           if (hit.obj.kind === 'station') st.set({ ctx: { x: e.clientX, y: e.clientY, systemId: sysId, stationId: hit.obj.id } });
+          else if(hit.obj.kind==='structure')openWindowIntent('structure',{structureId:hit.obj.id});
           else if (hit.obj.kind === 'planet') st.set({ ctx: { x: e.clientX, y: e.clientY, systemId: sysId, stationId: null, planetId: hit.obj.id } });
           else if (hit.obj.kind === 'gate' && hit.obj.destSystemId != null)
             st.set({ ctx: { x: e.clientX, y: e.clientY, systemId: hit.obj.destSystemId, stationId: null } });

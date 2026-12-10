@@ -14,6 +14,8 @@ import type { ItemRow, ShipRow } from '../db/rows';
 import { grantCargoDrop } from '../exploration/loot';
 import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
+import type { ShipEntity } from '../space/entity';
+import type { StarSystem } from '../space/starSystem';
 import { skillsOf } from '../skills/index';
 import type { WreckDeath } from './loss';
 import { rollSalvage, salvageChance, wreckHull, wreckOwnerOfDamage, type WreckProduct } from './loot';
@@ -282,18 +284,39 @@ export class WreckService {
       const ship = await this.lockPilot(q, charId, cycle.shipId, row.system_id);
       const biomass = module.type.params?.biomassYield ?? 20;
       await this.game.assets.ensureCargoSpace(q, ship, this.game.assets.unitVolume('biomass') * biomass);
-      const items = await R.wreckItems(q, row.id, true);
-      for (const item of items) await this.game.assets.takeFrom(q, item, item.quantity, 'DESTROY', null, { type: 'wreck', id: row.id });
-      if (row.threat_kill_id != null) await q.query('update threat_drop set taken_at=$2 where kill_id=$1 and taken_at is null', [row.threat_kill_id, now]);
+      const crate = await this.consumeWreck(q, row, now);
       await createItem(q, { typeKey: 'biomass', quantity: biomass, ownerId: charId, locationType: 'cargo', locationId: ship.id }, 'SALVAGE', now);
-      await R.deleteWreck(q, row.id);
       const armor = pilot.ship.hpMax.armor * (module.type.params?.armorPct ?? 15) / 100;
-      return { armor, biomass, crate: items.some((item) => item.type_key === CRATE_KEY) };
+      return { armor, biomass, crate };
     });
     if ('code' in result) return result;
     if (result.crate) await contractsOf(this.game).contracts.handleLostCrates();
     this.game.push(charId, ['inventory']);
     return result;
+  }
+
+  async finishNpcDevour(sys: StarSystem, ship: ShipEntity, wreckId: number, cycle: SalvageCycle): Promise<number> {
+    const now = this.game.now();
+    const module = ship.modules.find((entry) => entry.slot === cycle.slot && entry.type.key === cycle.moduleKey);
+    if (ship.isPlayerShip || !module || module.type.family !== 'devourer') return 0;
+    const consumed = await this.game.db.tx(async (q) => {
+      const row = await R.wreckById(q, wreckId, now, true);
+      if (!row || row.system_id !== sys.layout.systemId || row.salvaged_at != null || row.reserved_until > now
+        || dist(ship.pos, R.wreckPosition(row)) > (module.type.params?.range ?? 5_000)) return null;
+      if ((await R.wreckThreatDrops(q, row.threat_kill_id)).some((drop) => this.threatReservedUntil(row, drop, -1, now))) return null;
+      return { crate: await this.consumeWreck(q, row, now) };
+    });
+    if (!consumed) return 0;
+    if (consumed.crate) await contractsOf(this.game).contracts.handleLostCrates();
+    return ship.hpMax.armor * (module.type.params?.armorPct ?? 15) / 100;
+  }
+
+  private async consumeWreck(q: Queryable, row: R.WreckRow, now: number): Promise<boolean> {
+    const items = await R.wreckItems(q, row.id, true);
+    for (const item of items) await this.game.assets.takeFrom(q, item, item.quantity, 'DESTROY', null, { type: 'wreck', id: row.id });
+    if (row.threat_kill_id != null) await q.query('update threat_drop set taken_at=$2 where kill_id=$1 and taken_at is null', [row.threat_kill_id, now]);
+    await R.deleteWreck(q, row.id);
+    return items.some((item) => item.type_key === CRATE_KEY);
   }
 
   async expire(now = this.game.now()): Promise<void> {

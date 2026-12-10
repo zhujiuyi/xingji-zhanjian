@@ -2,6 +2,7 @@ import { MsgType } from '@xj/shared/protocol/messages';
 import { MAP_KILL_WINDOW_MS, type MapStatsView } from '@xj/shared/world/mapStats';
 import type { GameServer } from '../game';
 import type { Queryable } from '../db/db';
+import { worldEventOf } from '../worldEvent/index';
 
 export async function killCounts(q: Queryable, now: number): Promise<[number, number][]> {
   const rows = await q.query<{ system_id: number; count: number }>(
@@ -23,6 +24,16 @@ export function onlineCounts(systemIds: Iterable<number>): [number, number][] {
  * 在线人数读会话表，击毁数读已提交的玩家舰船损失记录。
  */
 export function register(game: GameServer): void {
+  game.registerHandler(MsgType.SystemDiscoveriesQuery, async (s, p) => {
+    const systemId = Number(p?.systemId);
+    if (!game.map.systems[systemId]) return { err: { code: 'INVALID_INPUT' } };
+    const discoveries = await game.db.query<{ label: string; characterName: string; at: number }>(`select d.label,c.name as "characterName",d.discovered_at as at
+      from archive_discovery d join character c on c.id=d.character_id where d.system_id=$1 and d.label is not null
+      order by d.discovered_at desc limit 15`, [systemId]);
+    const events = (await worldEventOf(game).query(s.characterId, systemId)).events.filter((event) => event.systemIds.includes(systemId))
+      .map(({ id, kind, stage, stageEndsAt }) => ({ id, kind, stage, at: stageEndsAt }));
+    return { err: null, payload: { discoveries, events } };
+  }, { readOnly: true });
   game.registerHandler(
     MsgType.MapStatsQuery,
     async () => {

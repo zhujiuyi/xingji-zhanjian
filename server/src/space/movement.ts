@@ -6,10 +6,10 @@ import {
   WARP_MIN_DISTANCE,
 } from '@xj/shared/formulas/motion';
 import { add, angleBetween, dist, len, lerp, norm, scale, sub, v3 } from '@xj/shared/math/vec3';
-import type { MoveCmd } from '@xj/shared/protocol/messages';
+import type { EntityMotion, MoveCmd } from '@xj/shared/protocol/messages';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { capital } from '@xj/shared/capital/travel';
-import { integrate, warpProgress, type TargetInfo } from '@xj/shared/sim/steering';
+import { bookmarkTarget, integrate, warpProgress, type TargetInfo } from '@xj/shared/sim/steering';
 import { playerStationIdOf } from '@xj/shared/formulas/structure';
 import { beaconDeploying, jumpInProgress } from '../capital/flight';
 import { canSeeEntity, type Entity, type ShipEntity } from './entity';
@@ -20,6 +20,7 @@ import { canWarpCloaked, cloakSpeedMultiplier } from './cloak';
 import { ewarMultiplier } from './ewar';
 import { interceptWarp, warpInterdicted } from './interdiction';
 import { braceBlocksTravel, braced } from './routeMechanics';
+import { siegeTravelBlocked } from './siegeWeapons';
 
 /** 默认距离（《操作与界面设计》1.1 预设表，暂定）。 */
 export const DEFAULT_ORBIT = 5_000;
@@ -35,9 +36,10 @@ function targetIdOf(cmd: MoveCmd): number | null {
     case 'approach':
     case 'orbit':
     case 'keepRange':
+      return cmd.target;
     case 'align':
     case 'warp':
-      return cmd.target;
+      return 'target' in cmd ? cmd.target : null;
     case 'jump':
       return cmd.gate;
     case 'dock':
@@ -49,13 +51,33 @@ function targetIdOf(cmd: MoveCmd): number | null {
 
 const isNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 
+function validateWarp(sys: StarSystem, ship: ShipEntity, target: Pick<TargetInfo, 'pos' | 'radius'>, landing: number): Fail | null {
+  if (warpInterdicted(sys, ship) || braceBlocksTravel(ship) || !canWarpCloaked(ship)) return { code: 'WARP_SCRAMBLED' };
+  if (!(isNum(landing) && landing >= 0 && landing <= 100_000)) return { code: 'INVALID_INPUT', params: { field: 'landing' } };
+  const d = dist(ship.pos, target.pos) - target.radius;
+  return d < WARP_MIN_DISTANCE ? { code: 'OUT_OF_RANGE', params: { distance: Math.round(d), required: WARP_MIN_DISTANCE } } : null;
+}
+
+/** 其他驾驶员收到可见船只的运动方向，私有书签落点只同步给本人。 */
+export function motionForViewer(motion: EntityMotion, own: boolean): EntityMotion {
+  if (own || !('bookmark' in motion.cmd)) return motion;
+  const { warp, ...visible } = motion;
+  const dir = norm(motion.vel);
+  // 保留速度预测；跃迁轨迹可能包含私有书签坐标，其他驾驶员只跟踪当前速度。
+  const maxSpeed = warp ? len(motion.vel) : motion.maxSpeed;
+  const speedFrac = warp || motion.state === 'warpPrep' ? 1 : motion.speedFrac;
+  return { ...visible, cmd: { kind: 'direction', dir }, maxSpeed, speedFrac };
+}
+
 /** 校验移动指令。跃迁中不接受任何移动指令（1.1：只有“跃迁中”不可替换）。 */
 export function validateMove(sys: StarSystem, ship: ShipEntity, cmd: MoveCmd): Fail | null {
   if (jumpInProgress(ship)) return { code: 'INVALID_INPUT', params: { reason: 'jumping' } };
+  if (siegeTravelBlocked(ship, sys.time) && cmd.kind !== 'stop') return { code: 'INVALID_INPUT', params: { reason: 'siegeTravelBlocked' } };
   if (beaconDeploying(ship) && cmd.kind !== 'stop') return { code: 'ON_COOLDOWN', params: { reason: 'beaconDeployed' } };
   if (ship.state === 'warping' || ship.state === 'jumping' || ship.state === 'docking') {
     return { code: 'INVALID_INPUT', params: { reason: ship.state } };
   }
+  if ('bookmark' in cmd) return cmd.kind === 'warp' ? validateWarp(sys, ship, cmd.bookmark, cmd.landing) : null;
   switch (cmd.kind) {
     case 'stop':
       return null;
@@ -74,6 +96,10 @@ export function validateMove(sys: StarSystem, ship: ShipEntity, cmd: MoveCmd): F
       const target = sys.get(tid);
       if (!target || target.id === ship.id || !canSeeEntity(target, ship.owner ?? ship.privateTo ?? null)) return { code: 'ILLEGAL_TARGET' };
       if (target.kind === 'ship' && target.destroyed) return { code: 'ILLEGAL_TARGET' };
+      if (cmd.kind === 'warp' && ship.isPlayerShip && target.kind === 'ship' && target.isPlayerShip) {
+        const group = ship.owner == null ? undefined : sys.playerGroupOf(ship.owner);
+        if (group == null || target.owner == null || sys.playerGroupOf(target.owner) !== group) return { code: 'ILLEGAL_TARGET' };
+      }
       if (cmd.kind === 'orbit' && !(isNum(cmd.radius) && cmd.radius >= 0)) {
         return { code: 'INVALID_INPUT', params: { field: 'radius' } };
       }
@@ -86,6 +112,7 @@ export function validateMove(sys: StarSystem, ship: ShipEntity, cmd: MoveCmd): F
           // 玩家空间站（M5 任务 12）：由建筑宿主按业主的停靠权限判断
           if (target.threat || ship.owner == null || !sys.structures.host?.canDock?.(target, ship.owner)) return { code: 'ILLEGAL_TARGET', params: { reason: 'dockAccess' } };
         } else if (target.kind !== 'celestial' || target.celestial !== want) return { code: 'ILLEGAL_TARGET' };
+        else if (cmd.kind === 'dock' && target.dockAccess && !target.dockAccess(ship)) return { code: 'NO_PERMISSION', params: { reason: 'forwardDockAccess' } };
         const restricted = sys.moveRestriction?.(sys, ship, cmd, target);
         if (restricted) return restricted;
         if (cmd.kind === 'jump' && capital(ship.shipType)) return { code: 'NO_PERMISSION', params: { reason: 'capitalGate' } };
@@ -93,16 +120,7 @@ export function validateMove(sys: StarSystem, ship: ShipEntity, cmd: MoveCmd): F
           return { code: 'COMBAT_TIMER', params: { remaining: Math.ceil(ship.combatTimerUntil - sys.time) } };
         }
       }
-      if (cmd.kind === 'warp') {
-        if (warpInterdicted(sys, ship) || braceBlocksTravel(ship) || !canWarpCloaked(ship)) return { code: 'WARP_SCRAMBLED' };
-        if (!(isNum(cmd.landing) && cmd.landing >= 0 && cmd.landing <= 100_000)) {
-          return { code: 'INVALID_INPUT', params: { field: 'landing' } };
-        }
-        const d = dist(ship.pos, target.pos) - target.radius;
-        if (d < WARP_MIN_DISTANCE) {
-          return { code: 'OUT_OF_RANGE', params: { distance: Math.round(d), required: WARP_MIN_DISTANCE } };
-        }
-      }
+      if (cmd.kind === 'warp') return validateWarp(sys, ship, target, cmd.landing);
       return null;
     }
   }
@@ -169,9 +187,9 @@ export function moveShips(sys: StarSystem, dt: number): void {
       continue;
     }
 
-    if (braceBlocksTravel(ship)) { ship.vel = v3(); continue; }
+    if (braceBlocksTravel(ship) || siegeTravelBlocked(ship, sys.time)) { ship.vel = v3(); continue; }
     const tid = targetIdOf(ship.cmd);
-    const target = tid == null ? null : targetInfo(sys.get(tid));
+    const target = tid == null ? bookmarkTarget(ship.cmd) : targetInfo(sys.get(tid));
     if (tid != null && !target) {
       // 目标消失（跃迁走、被击毁）→ 停船
       ship.cmd = { kind: 'stop' };
@@ -194,7 +212,9 @@ export function moveShips(sys: StarSystem, dt: number): void {
     if ((cmd.kind === 'jump' || cmd.kind === 'dock') && target) {
       const gap = dist(ship.pos, target.pos) - target.radius - ship.radius;
       if (gap <= TRANSIT_RANGE) {
-        if (sys.moveRestriction?.(sys, ship, cmd, sys.get(tid))) {
+        const transitTarget = sys.get(tid);
+        const dockDenied = cmd.kind === 'dock' && transitTarget?.kind === 'celestial' && transitTarget.dockAccess && !transitTarget.dockAccess(ship);
+        if (dockDenied || sys.moveRestriction?.(sys, ship, cmd, transitTarget)) {
           ship.cmd = { kind: 'stop' };
           ship.state = 'idle';
           continue;
@@ -233,7 +253,7 @@ export function moveShips(sys: StarSystem, dt: number): void {
 }
 
 export function movementMaxSpeed(ship: ShipEntity, at: number): number {
-  if (braceBlocksTravel(ship)) return 0;
+  if (braceBlocksTravel(ship) || siegeTravelBlocked(ship, at)) return 0;
   const slow = braced(ship, at) ? 1 : ewarMultiplier(ship, 'speed', at) * (ship.webbed?.factor ?? 1);
   return ship.fitted.attrs.maxSpeed * cloakSpeedMultiplier(ship) * slow;
 }
@@ -243,7 +263,8 @@ function enterWarp(sys: StarSystem, ship: ShipEntity, target: TargetInfo, landin
   const back = norm(sub(ship.pos, target.pos));
   const jitter = 1 + (sys.rng() * 2 - 1) * 0.1;
   const lateral = scale(norm({ x: sys.rng() - 0.5, y: (sys.rng() - 0.5) * 0.2, z: sys.rng() - 0.5 }), sys.rng() * 1500);
-  const to = add(add(target.pos, scale(back, target.radius + ship.radius + 1_000 + landing * jitter)), lateral);
+  const to = ship.groupWarpLanding ?? add(add(target.pos, scale(back, target.radius + ship.radius + 1_000 + landing * jitter)), lateral);
+  ship.groupWarpLanding = undefined;
   const D = dist(ship.pos, to);
   const W = ship.fitted.attrs.warpSpeed * AU;
   const cruise = Math.max(0, (D - W * WARP_ACCEL_TIME) / W);

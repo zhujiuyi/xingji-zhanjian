@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ItemView, LocationRef } from '@xj/shared/asset/types';
 import { loadConfigPack } from '@xj/shared/config/pack';
+import { putMessageReference } from '@xj/shared/social/references';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import * as act from '../../game/actions';
 import { ensureSummary, useInventory } from '../../state/inventory';
@@ -105,6 +106,7 @@ export function AssetsWindow() {
     useDrag.getState().set({ kind: 'items', items: visible.filter((i) => ids.includes(i.id)), from: hangarLoc, shift: e.shiftKey });
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', `xj-items:${ids.join(',')}`);
+    putMessageReference(e.dataTransfer, { kind: 'item', id: it.typeKey });
   };
   const current = allStations.find((s) => s.current);
 

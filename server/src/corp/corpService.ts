@@ -1,4 +1,5 @@
 import type { FactionKey } from '@xj/shared/config/types';
+import type { CorpBoardAction, CorpBoardView } from '@xj/shared/corp/board';
 import {
   CORP_PERMISSIONS,
   HANGAR_DIVISION_DEFAULT_NAME,
@@ -34,9 +35,11 @@ import { moveMoney } from '../economy/escrow';
 import { factionOf } from '../faction/index';
 import { addContribution } from '../faction/factionRepo';
 import type { GameServer } from '../game';
+import { announcementsOf, applyBoardAction, calendarOf } from './board';
 import * as R from './corpRepo';
 
 const WEEK_MS = 7 * 86_400_000;
+const DAY_MS = 86_400_000;
 /** 解散执行时还有出价或建筑：推迟这么久再试 */
 const DISBAND_RETRY_MS = 3_600_000;
 const isInt = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n);
@@ -73,6 +76,53 @@ export class CorpService {
   } = {};
 
   constructor(private readonly game: GameServer) {}
+
+  async board(charId: number): Promise<Fail | CorpBoardView> {
+    const q = this.game.db;
+    try {
+      const { corp, perms } = await this.me(q, charId);
+      return {
+        announcements: await announcementsOf(q, corp.id),
+        events: await calendarOf(q, corp.id, this.game.now()),
+        canAnnounce: perms.has('comm.announce'),
+        canSchedule: perms.has('comm.calendar'),
+      };
+    } catch (e) {
+      if (e instanceof AssetError) return e.fail;
+      throw e;
+    }
+  }
+
+  async boardAction(charId: number, p: CorpBoardAction): Promise<Fail | null> {
+    return this.op(charId, async (q, fx, now) => {
+      const { corp, roles } = await this.me(q, charId, true);
+      const member = await R.memberOf(q, charId);
+      if (!member || member.corp_id !== corp.id) return bail('NO_PERMISSION');
+      await applyBoardAction(q, { charId, corpId: corp.id, permissions: this.permsOf(member, corp, roles) }, p, this.game.map, now);
+      for (const m of await R.membersOf(q, corp.id)) fx.push(m.character_id, 'corp');
+      return null;
+    });
+  }
+
+  async showAnnouncements(charId: number): Promise<void> {
+    await this.game.db.query(`insert into character_last_seen (character_id, seen_at) values ($1, $2)
+      on conflict (character_id) do update set seen_at = greatest(character_last_seen.seen_at, excluded.seen_at)`, [charId, this.game.now()]);
+    const member = await R.memberOf(this.game.db, charId);
+    if (!member) return;
+    const announcements = await announcementsOf(this.game.db, member.corp_id);
+    if (announcements.length) this.game.notify(charId, 'important', `军团公告 · ${announcements.map((a) => a.title).join(' / ')}`);
+  }
+
+  private async canSucceedLeader(q: Queryable, m: R.MemberRow, corp: R.CorpRow, roles: R.RoleRow[], now: number): Promise<boolean> {
+    if (corp.leader_id === m.character_id || corp.disband_at != null || corp.disbanded_at != null
+      || !roles.some((r) => r.preset === 'deputy' && m.role_ids.includes(r.id))) return false;
+    if (this.game.sessions.has(corp.leader_id)) return false;
+    const [leader] = await q.query<{ at: number }>(
+      `select coalesce(s.seen_at, c.created_at) as at from character c left join character_last_seen s on s.character_id = c.id where c.id = $1`,
+      [corp.leader_id],
+    );
+    return now - Math.max(leader?.at ?? corp.created_at, corp.leader_since) >= this.k.leaderInactiveDays * DAY_MS;
+  }
 
   private get k() {
     return this.game.pack.corp;
@@ -243,10 +293,24 @@ export class CorpService {
   async memberAction(charId: number, p: CorpMemberActionPayload): Promise<Fail | null> {
     return this.op(charId, async (q, fx, now) => {
       const me = await this.me(q, charId, true);
+      if (p?.kind === 'succeedLeader') {
+        const member = await R.memberOf(q, charId);
+        if (!member || member.corp_id !== me.corp.id || !(await this.canSucceedLeader(q, member, me.corp, me.roles, now))) return bail('NO_PERMISSION', { reason: 'corpLeaderActive' });
+        await R.updateCorp(q, me.corp.id, { leader_id: charId, leader_since: now }, now);
+        const members = await R.membersOf(q, me.corp.id);
+        const successor = members.find((m) => m.character_id === charId)?.name ?? '副军团长';
+        for (const m of members) {
+          fx.push(m.character_id, 'corp');
+          fx.note(m.character_id, 'important', `${charId === m.character_id ? '你' : successor}已接任「${me.corp.name}」军团长`);
+        }
+        fx.after(() => void this.game.events.emit('corpChanged', { corpId: me.corp.id, charIds: [charId, me.corp.leader_id] }));
+        return null;
+      }
       if (p?.kind === 'leave') {
         if (me.leader) bail('INVALID_INPUT', { reason: 'leaderLeave' });
         await R.deleteMember(q, charId, me.corp.id, now);
         fx.push(charId, 'corp');
+        fx.after(() => void this.game.events.emit('corpChanged', { corpId: me.corp.id, charIds: [charId] }));
         return null;
       }
       const target = await R.memberOf(q, Number((p as { charId?: number }).charId));
@@ -259,6 +323,7 @@ export class CorpService {
           bail('NO_PERMISSION', { reason: 'kickPeer' });
         await R.deleteMember(q, target!.character_id, me.corp.id, now);
         fx.push(target!.character_id, 'corp');
+        fx.after(() => void this.game.events.emit('corpChanged', { corpId: me.corp.id, charIds: [target!.character_id] }));
         fx.note(target!.character_id, 'important', `你被移出了军团「${me.corp.name}」`);
         return null;
       }
@@ -278,7 +343,7 @@ export class CorpService {
       }
       if (p.kind === 'transferLeader') {
         if (!me.leader) bail('NO_PERMISSION', { reason: 'leaderOnly' });
-        await R.updateCorp(q, me.corp.id, { leader_id: target!.character_id }, now);
+        await R.updateCorp(q, me.corp.id, { leader_id: target!.character_id, leader_since: now }, now);
         fx.push(target!.character_id, 'corp');
         return null;
       }
@@ -466,6 +531,7 @@ export class CorpService {
 
   /** 每天检查：到期的办公室续租（付不起就记欠租，仓库照常保留，工程决定 11）；到期的解散执行 */
   async daily(): Promise<void> {
+    await this.game.db.query('delete from corp_hangar_log where at < $1', [this.game.now() - this.k.hangarLogDays * DAY_MS]);
     const now = this.game.now();
     for (const o of await R.officesDue(this.game.db, now)) {
       await this.game.db.tx(async (q) => {
@@ -491,8 +557,7 @@ export class CorpService {
         if (divId == null) bail('INVALID_INPUT', { reason: 'noOffice' });
         const [it] = await q.query<ItemRow>(`select * from item where id = $1 and owner_id = $2 and location_type = 'hangar' and location_id = $3 for update`, [Number(p.itemId), charId, station]);
         if (!it || it.quantity < qty || it.bound) bail('INVALID_INPUT', { field: 'itemId' });
-        await this.game.assets.takeFrom(q, it!, qty, 'CORP_HANGAR', `corpHangar:${divId}`);
-        await createItem(q, { typeKey: it!.type_key, quantity: qty, ownerId: me.corp.id, ownerType: 'corp', locationType: 'corpHangar', locationId: divId!, packaged: it!.packaged }, 'CORP_HANGAR', now);
+        await this.game.assets.putInCorpHangar(q, it!, qty, me.corp.id, divId!, 'CORP_HANGAR');
         await R.insertHangarLog(q, { corpId: me.corp.id, stationId: station!, division: d, charId, typeKey: it!.type_key, quantity: qty, direction: 'in', at: now });
       } else {
         const [it] = await q.query<ItemRow & { division: number }>(
@@ -502,13 +567,24 @@ export class CorpService {
         );
         if (!it || it.quantity < qty) bail('INVALID_INPUT', { field: 'itemId' });
         this.need(me.perms, `hangar.take.${Number(it!.division) as HangarDivision}`);
-        await this.game.assets.takeFrom(q, it!, qty, 'CORP_HANGAR', `hangar:${station}`);
-        await createItem(q, { typeKey: it!.type_key, quantity: qty, ownerId: charId, locationType: 'hangar', locationId: station!, packaged: it!.packaged }, 'CORP_HANGAR', now);
+        await this.game.assets.releaseFromEscrow(q, it!, qty, { kind: 'hangar', stationId: station! }, charId, 'CORP_HANGAR');
         await R.insertHangarLog(q, { corpId: me.corp.id, stationId: station!, division: Number(it!.division), charId, typeKey: it!.type_key, quantity: qty, direction: 'out', at: now });
       }
       fx.push(charId, 'inventory', 'corp');
       return null;
     });
+  }
+
+  /** 工业可托管当前成员拥有取用权的分区。开工时锁住军团，防止与军团清算交错。 */
+  async industryHangars(q: Queryable, charId: number, lock = false): Promise<{ id: number; station_id: number; division: number; corpId: number; corpName: string }[]> {
+    const member = await R.memberOf(q, charId);
+    if (!member) return [];
+    const corp = await R.corpById(q, member.corp_id, lock);
+    if (!corp || corp.disbanded_at != null || corp.disband_at != null) return [];
+    const roles = await R.rolesOf(q, corp.id);
+    const permissions = this.permsOf(member, corp, roles);
+    return (await R.allHangarDivisions(q, corp.id)).filter((slot) => permissions.has(`hangar.take.${slot.division as HangarDivision}`))
+      .map((slot) => ({ ...slot, corpId: corp.id, corpName: corp.name }));
   }
 
   private async hangarItems(q: Queryable, corpId: number, stationId: number, perms: Set<CorpPermission>): Promise<CorpHangarItem[]> {
@@ -574,8 +650,7 @@ export class CorpService {
         for (const div of await R.allHangarDivisions(q, corp.id)) {
           const items = await q.query<ItemRow>(`select * from item where location_type = 'corpHangar' and location_id = $1 for update`, [div.id]);
           for (const it of items) {
-            await this.game.assets.takeFrom(q, it, it.quantity, 'CORP_DISBAND', `hangar:${div.station_id}`);
-            await createItem(q, { typeKey: it.type_key, quantity: it.quantity, ownerId: corp.leader_id, locationType: 'hangar', locationId: Number(div.station_id), packaged: it.packaged }, 'CORP_DISBAND', now);
+            await this.game.assets.releaseFromEscrow(q, it, it.quantity, { kind: 'hangar', stationId: Number(div.station_id) }, corp.leader_id, 'CORP_DISBAND');
           }
         }
         const pool = await this.poolBalance(q, corp.id);
@@ -660,6 +735,7 @@ export class CorpService {
       myRoleIds: m.role_ids,
       myPermissions: [...perms],
       isLeader: corp.leader_id === charId,
+      canSucceedLeader: await this.canSucceedLeader(q, m, corp, roles, now),
       invites,
       applications: perms.has('member.recruit') ? (await R.openApplications(q, { corpId: corp.id }, now)).filter((a) => a.kind === 'apply').map((a) => this.appView(a)) : [],
     };
@@ -705,8 +781,9 @@ export class CorpService {
           this.need(me.perms, 'wallet.view');
           const d = Number(p.division ?? 1);
           const rows = await q.query<{ id: number; amount: number; balance_after: number; code: string; ref_type: string | null; ref_id: number | null; at: number }>(
-            `select id, amount, balance_after, code, ref_type, ref_id, at from wallet_ledger where wallet_key = $1 ${p.beforeId ? 'and id < $2' : ''} order by id desc limit 50`,
-            p.beforeId ? [walletKeyOf('corp', me.corp.id, d), p.beforeId] : [walletKeyOf('corp', me.corp.id, d)],
+            `select id, amount, balance_after, code, ref_type, ref_id, at from wallet_ledger
+              where wallet_key = $1 and at >= $2 and ($3::bigint is null or id < $3) order by id desc limit 50`,
+            [walletKeyOf('corp', me.corp.id, d), now - this.k.walletLogDays * DAY_MS, p.beforeId ?? null],
           );
           return rows.map<CorpWalletLedgerEntry>((r) => ({ id: Number(r.id), division: d as WalletDivision, amount: Number(r.amount), balanceAfter: Number(r.balance_after), code: r.code, refType: r.ref_type, refId: r.ref_id, actorId: null, at: Number(r.at) }));
         }
@@ -716,8 +793,9 @@ export class CorpService {
         }
         case 'hangarLog': {
           const me = await this.me(q, charId);
-          if (!HANGAR_DIVISIONS.some((d) => me.perms.has(`hangar.view.${d}`))) return { code: 'NO_PERMISSION' };
-          return await R.hangarLog(q, me.corp.id, Number(p.stationId), p.beforeId ?? null);
+          const divisions = HANGAR_DIVISIONS.filter((d) => me.perms.has(`hangar.view.${d}`));
+          if (!divisions.length) return { code: 'NO_PERMISSION' };
+          return await R.hangarLog(q, me.corp.id, Number(p.stationId), p.beforeId ?? null, divisions, now - this.k.hangarLogDays * DAY_MS);
         }
       }
       return { code: 'INVALID_INPUT', params: { field: 'kind' } };

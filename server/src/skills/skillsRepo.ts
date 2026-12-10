@@ -218,6 +218,31 @@ export async function sourceSumSince(q: Queryable, charId: number, source: Train
   return Number(r?.s ?? 0);
 }
 
+export type MeasuredTrainingSource = 'mining' | 'industry' | 'trade';
+
+/** 追加实际量，并锁住角色该来源的余量，直到扣除本次完整档位并提交。 */
+export async function addActivityRemainder(q: Queryable, charId: number, source: MeasuredTrainingSource, amount: number): Promise<number> {
+  const [row] = await q.query<{ remainder: number }>(
+    `insert into training_activity_progress (character_id, source, remainder) values ($1,$2,$3)
+     on conflict (character_id, source) do update set remainder = training_activity_progress.remainder + excluded.remainder
+     returning remainder`,
+    [charId, source, amount],
+  );
+  return Number(row.remainder);
+}
+
+export async function saveActivityRemainder(q: Queryable, charId: number, source: MeasuredTrainingSource, remainder: number): Promise<void> {
+  await q.query(`update training_activity_progress set remainder=$3 where character_id=$1 and source=$2`, [charId, source, remainder]);
+}
+
+export async function claimPvpCredit(q: Queryable, killerId: number, victimId: number, dayStart: number, shipId: number): Promise<boolean> {
+  const [claimed] = await q.query(
+    `insert into training_pvp_credit (killer_id, victim_id, day_start, ship_id) values ($1,$2,$3,$4) on conflict do nothing returning ship_id`,
+    [killerId, victimId, dayStart, shipId],
+  );
+  return !!claimed;
+}
+
 // —— 每周结算（1.10 低于中位数放宽） ——
 
 /** 近期活跃角色（last_online_at ≥ since）的总训练点（技能累计点之和）。 */

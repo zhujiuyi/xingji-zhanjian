@@ -83,6 +83,7 @@ interface SiegeMarker {
   planetId: number;
   attacker: PolityKey;
   defender: PolityKey | null;
+  captureStart?: number;
 }
 
 /** 可替换的挂接（任务 9、16 替换） */
@@ -408,6 +409,11 @@ export class SiegeService {
     onDamaged: (sys, e, attacker) => this.onDamaged(sys, e, attacker),
     onDestroyed: (sys, e, attackers) => this.onDestroyed(sys, e, attackers),
     hostile: (sys, e, s) => this.hostile(sys, e, s),
+    canRepairDevice: (entity, source) => {
+      const attacker = entity.siege?.polity as PolityKey | null | undefined;
+      const supporter = source.owner == null ? null : this.polityCached(source.owner);
+      return !!(attacker && supporter && (this.same(attacker, supporter) || this.hooks.allied(attacker, supporter)));
+    },
     shieldUp: (planetId) => this.shieldUpNow(planetId),
     protectedBy: (sys, e) => this.protectedBy(sys, e),
     step: (sys) => this.simStep(sys),
@@ -1230,7 +1236,7 @@ export class SiegeService {
       if (this.guardsPresentAt(planetId, now)) {
         if (!inBattle && idle.length) {
           const waves = wavesToSquads(this.game.pack, await this.nativeGuardWaves(planetId), () => this.nextNpcId());
-          const marker: SiegeMarker = { siege: 'guards', planetId, attacker, defender: null };
+          const marker: SiegeMarker = { siege: 'guards', planetId, attacker, defender: null, captureStart: this.captures.get(planetId)?.progress ?? 0 };
           const id = await battles.openBattle(p.systemId, idle, [], { label: '原住守卫', squads: waves.shift() ?? [], waves, marker: { ...marker } });
           if (id != null) this.markers.set(id, marker);
         }
@@ -1246,7 +1252,7 @@ export class SiegeService {
         for (const f of (await fleetsInSystem(this.game.db, p.systemId)).filter((x) => x.status === 'garrison')) {
           if (this.same((await this.fleetPolity(f)).polity, ctrl)) defenders.push(f);
         }
-        const marker: SiegeMarker = { siege: 'defense', planetId, attacker, defender: ctrl };
+        const marker: SiegeMarker = { siege: 'defense', planetId, attacker, defender: ctrl, captureStart: this.captures.get(planetId)?.progress ?? 0 };
         const id = await battles.openBattle(p.systemId, idle, defenders, { label: '守方', squads: [...(sq ? [sq] : []), ...garrison], resistAdd: this.cfg.defenderBonus.resistAdd, marker: { ...marker } });
         if (id != null) this.markers.set(id, marker);
         this.notifyPolity('planetAttacked', [ctrl], planetId, '我方星球遭到攻击', `${this.planetName(planetId)} 遭到舰队围攻`);

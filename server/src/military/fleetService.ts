@@ -21,8 +21,11 @@ import { AssetError, bail, whereIs } from '../asset/assetService';
 import { Effects } from '../contract/common';
 import type { Queryable } from '../db/db';
 import { addBalance } from '../db/repos/walletRepo';
+import type { ItemRow } from '../db/rows';
 import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
+import { recordRookieActivity } from '../missions/rookieRoutes';
+import { namesOf } from './delegationRepo';
 import {
   deleteFleet,
   deleteSquadron,
@@ -112,7 +115,13 @@ export class FleetService {
     return { id: s.id, typeKey: s.type_key, count: s.count, crewGrade: s.crew_grade, hp };
   }
 
-  fleetInfo(f: FleetRow, squads: SquadronRow[]): FleetInfo {
+  private commanderOnDuty(f: FleetRow): number | undefined {
+    const local = this.game.universe.systems.get(f.system_id);
+    const controller = local && [...local.ai.squadrons.values()].find((s) => s.fleet?.id === f.id && s.controllerId != null)?.controllerId;
+    return controller ?? f.orders[0]?.issuedBy;
+  }
+
+  fleetInfo(f: FleetRow, squads: SquadronRow[], currentCommander?: string): FleetInfo {
     const mine = squads.filter((s) => s.fleet_id === f.id);
     return {
       id: f.id,
@@ -122,6 +131,7 @@ export class FleetService {
       stationId: f.station_id,
       status: f.status,
       commanderId: f.commander_id,
+      ...(currentCommander ? { currentCommander } : {}),
       squadrons: mine.map((s) => this.squadInfo(s)),
       orders: f.orders,
       tactics: { ...DEFAULT_TACTICS, ...f.tactics },
@@ -137,7 +147,10 @@ export class FleetService {
 
   async fleetInfoById(q: Queryable, id: number): Promise<FleetInfo | null> {
     const f = await fleetById(q, id);
-    return f ? this.fleetInfo(f, await squadronsOf(q, [id])) : null;
+    if (!f) return null;
+    const actor = this.commanderOnDuty(f);
+    const names = actor != null ? await namesOf(q, [actor]) : null;
+    return this.fleetInfo(f, await squadronsOf(q, [id]), actor != null ? names?.get(actor) : undefined);
   }
 
   /** 角色全部舰队的规模合计。 */
@@ -186,8 +199,13 @@ export class FleetService {
     }));
     const used = this.totals(squads.map((s) => ({ typeKey: s.type_key, count: s.count })));
     const templates = (await templatesOf(q, charId)).map((t) => ({ id: t.id, name: t.name, squadrons: t.squadrons }));
+    const actors = new Map(fleets.map((fleet) => [fleet.id, this.commanderOnDuty(fleet)]));
+    const names = await namesOf(q, [...new Set([...actors.values()].filter((id): id is number => id != null))]);
     return {
-      fleets: fleets.map((f) => this.fleetInfo(f, squads)),
+      fleets: fleets.map((f) => {
+        const actor = actors.get(f.id);
+        return this.fleetInfo(f, squads, actor != null ? names.get(actor) : undefined);
+      }),
       commanders: cmd,
       templates,
       limits: await this.limitsOf(q, charId),
@@ -279,6 +297,13 @@ export class FleetService {
       const { docked } = await whereIs(q, charId);
       if (docked == null) bail('NOT_DOCKED');
       if (!this.hasShipyard(docked!)) bail('NO_PERMISSION', { reason: 'noShipyard' });
+      let voucher: ItemRow | undefined;
+      if (p.useRookieVoucher === true) {
+        if (p.fleetId != null || p.payWith === 'contribution') bail('INVALID_INPUT', { field: 'useRookieVoucher' });
+        [voucher] = await q.query<ItemRow>(`select * from item where owner_type='character' and owner_id=$1
+          and location_type='hangar' and location_id=$2 and type_key='rookie_hire_week' order by id limit 1 for update`, [charId, docked]);
+        if (!voucher) bail('INVALID_INPUT', { reason: 'rookieVoucherMissing' });
+      }
       let fleet: FleetRow;
       if (p.fleetId != null) {
         fleet = await this.ownFleet(q, charId, p.fleetId);
@@ -293,7 +318,7 @@ export class FleetService {
           systemId: this.game.map.stations[docked!].systemId,
           stationId: docked!,
           at: now,
-          rentPaidUntil: now + DAY_MS,
+          rentPaidUntil: now + (voucher ? 7 : 1) * DAY_MS,
         });
         if (p.payWith === 'contribution') {
           await updateFleet(q, fleet.id, { rent_currency: 'contribution' }, now);
@@ -301,9 +326,15 @@ export class FleetService {
         }
       }
       await this.checkLimits(q, charId, [{ typeKey: p.typeKey, count: p.count }]);
-      const pay = await this.payFirstDay(q, charId, fleet, [{ typeKey: p.typeKey, count: p.count }], now);
-      if (!pay.ok) bail(fleet.rent_currency === 'contribution' ? 'NOT_ENOUGH_CONTRIBUTION' : 'NOT_ENOUGH_MONEY', { need: pay.cost });
+      if (voucher) {
+        await this.game.assets.takeFrom(q, voucher, 1, 'MISSION', null, { type: 'fleet', id: fleet.id });
+        fx.push(charId, 'inventory');
+      } else {
+        const pay = await this.payFirstDay(q, charId, fleet, [{ typeKey: p.typeKey, count: p.count }], now);
+        if (!pay.ok) bail(fleet.rent_currency === 'contribution' ? 'NOT_ENOUGH_CONTRIBUTION' : 'NOT_ENOUGH_MONEY', { need: pay.cost });
+      }
       await this.addShips(q, fleet.id, p.typeKey, p.count, now);
+      await recordRookieActivity(this.game, q, charId, 'hire', fleet.id);
       fx.push(charId, 'military', fleet.rent_currency === 'contribution' ? 'faction' : 'wallet');
       this.changed(fx, charId, fleet.id);
       return (await this.fleetInfoById(q, fleet.id))!;
@@ -352,6 +383,7 @@ export class FleetService {
           if (!validName(p.name)) bail('INVALID_INPUT', { field: 'name' });
           to = await insertFleet(q, { ownerId: charId, name: p.name.trim(), systemId: from.system_id, stationId: from.station_id, at: now, rentPaidUntil: from.rent_paid_until });
           await updateFleet(q, to.id, { status: from.status, tactics: from.tactics }, now);
+          await recordRookieActivity(this.game, q, charId, 'fleet', to.id);
         } else {
           to = await this.ownFleet(q, charId, p.toFleetId);
           if (to.id === from.id) bail('INVALID_INPUT', { field: 'toFleetId' });

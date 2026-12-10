@@ -15,6 +15,7 @@ import {
   type WeeklyView,
 } from '@xj/shared/missions/types';
 import type { Fail } from '@xj/shared/protocol/errors';
+import { isNpcFactionKey } from '@xj/shared/nation/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { AssetError, bail, whereIs } from '../asset/assetService';
 import { Effects } from '../contract/common';
@@ -26,6 +27,7 @@ import type { GameServer } from '../game';
 import type { PoliticalWork } from '../governance/politics';
 import { skillsOf } from '../skills/index';
 import { controlOf } from '../territory/control';
+import { mentoredMissionMultiplier } from './learning';
 import {
   agentById,
   agentPlayer,
@@ -474,7 +476,12 @@ export class MissionService {
     }
     const f = factionOf(this.game);
     if (r.contribution > 0) await f.grantContribution(q, charId, r.contribution, 'mission', ref);
+    if (isNpcFactionKey(t.faction_key) || t.faction_key === 'wanxiang') {
+      r.factionStanding = this.game.pack.faction.factionStanding.gainByTier[t.tier - 1] ?? 0;
+      if (r.factionStanding > 0) await f.addFactionStanding(q, charId, t.faction_key, r.factionStanding);
+    }
     const sk = skillsOf(this.game);
+    if (r.trainingPoints > 0 && t.source !== 'tutorial') r.trainingPoints = Math.floor(r.trainingPoints * await mentoredMissionMultiplier(this.game, q, charId));
     if (r.trainingPoints > 0) await sk.grantPoints(q, charId, r.trainingPoints, 'mission', ref);
     if (r.deptStanding && t.dept) await f.addDeptStanding(q, charId, t.faction_key as FactionKey, t.dept as AgentDept, r.deptStanding);
     const station = (t.location?.stationId as number) ?? (await cloneStationOf(q, charId));

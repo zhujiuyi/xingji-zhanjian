@@ -6,6 +6,7 @@ import { openWindowIntent, takeWindowIntent, toggleWindowKey, useUi } from '../.
 import { Window } from '../Window';
 import { ReportControl, communicationDate } from './controls';
 import { MailCompose, type MailDraft } from './MailCompose';
+import { MessageText } from './MessageReferences';
 import { mailboxChanged, updateUnread, useCommunications } from './state';
 import './communications.css';
 
@@ -166,16 +167,16 @@ function MailDetailPane({ detail, labelDraft, setLabelDraft, marking, mark, onRe
     <article className="comms-mail-detail comms-scroll">
       <h3>{detail.subject}</h3>
       <div className="comms-dim">发件人 {detail.sender.name} · {communicationDate(detail.at)}</div>
-      <div className="comms-dim">收件人 {detail.recipients.map((p) => p.name).join('、')}</div>
+      <div className="comms-dim">收件人 {detail.kind==='system'?'全服角色':detail.recipients.map((p) => p.name).join('、')}</div>
       <div className="comms-row comms-wrap">
         {detail.folder === 'inbox' && <>
-          <button onClick={onReply}>回复</button>
+          {detail.kind!=='system'&&<button onClick={onReply}>回复</button>}
           <button disabled={marking} onClick={() => void mark({ ...box, action: 'unread' })}>标为未读</button>
           <ReportControl source="mail" id={detail.id} />
         </>}
         <button disabled={marking} onClick={() => { if (window.confirm('删除这封邮件？')) void mark({ ...box, action: 'delete' }); }}>删除</button>
       </div>
-      <div className="comms-mail-text">{detail.body}</div>
+      <div className="comms-mail-text"><MessageText text={detail.body} /></div>
       <div className="comms-row comms-wrap">
         {detail.labels.map((p) => <button key={p} aria-label={`移除标签${p}`} disabled={marking} onClick={() => void mark({ ...box, action: 'removeLabel', label: p })}>{p} ×</button>)}
       </div>

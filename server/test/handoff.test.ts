@@ -7,6 +7,8 @@ import { addBalance } from '../src/db/repos/walletRepo';
 import { GameServer } from '../src/game';
 import { battlesOf, handoffOf, NO_PLAYER_MS } from '../src/battle/index';
 import { militaryOf } from '../src/military/index';
+import { skillsOf } from '../src/skills/index';
+import { socialOf } from '../src/social/index';
 import { strategicOf } from '../src/strategic/index';
 import { makePlayer, map, TestClient, tickN } from './gameHelpers';
 import { giveRank, M3_HIRE_RANK } from './factionHelpers';
@@ -56,6 +58,14 @@ describe('M3 结算与实时交接', () => {
     await db.tx((q) => addBalance(q, 'character', p.characterId, 50_000_000, 'F10'));
     const F = militaryOf(game).fleets;
     const f = ok(await F.recruit(p.characterId, { typeKey: 'shuttle_spear', count: 16 }));
+    const commanders = militaryOf(game).commanders;
+    const [officer] = await commanders.poolFor(p.characterId);
+    ok(await commanders.hire(p.characterId, officer.id));
+    ok(await commanders.assign(p.characterId, { commanderId: officer.id, fleetId: f.id }));
+    const station = (await game.characterOf(p.characterId)).clone_base_station_id;
+    const implantId = await game.assets.grant(p.characterId, 'implant_moulue_basic', 1, station, 'GM');
+    ok(await skillsOf(game).service.gmSetLevels(p.characterId, { offense_command: 4, defense_command: 4, logistics_command: 4, mobility_command: 4, neural_adaptation: 1 }));
+    ok(await skillsOf(game).service.installImplant(p.characterId, implantId));
     ok(await strategicOf(game).setOrders(p.characterId, { fleetIds: [f.id], order: { kind: 'attack', systemId: f.systemId } }));
     for (let i = 0; i < 50 && !B().battleIn(f.systemId); i++) await sleep(10);
     const b = B().battleIn(f.systemId)!;
@@ -84,6 +94,9 @@ describe('M3 结算与实时交接', () => {
     // 交战信标；在场玩家可以直接指挥自己的舰队（中队所有者是玩家）
     expect([...sys.entities.values()].some((e) => e.kind === 'beacon' && e.name.startsWith('交战'))).toBe(true);
     expect(sys.ai.info().some((sq) => sq.owner === p.characterId && sq.side === 'player')).toBe(true);
+    const squadronIds = [...sys.ai.squadrons.values()].filter((sq) => sq.fleet?.id === f.id).map((sq) => sq.id);
+    expect(squadronIds.length).toBeGreaterThan(0);
+    expect((await c.request(MsgType.CommandOrder, { squadronIds, order: { kind: 'idle' } })).type).toBe(MsgType.Ok);
 
     // 实时打 5 s，同步回结算状态
     for (let i = 0; i < 5; i++) {
@@ -92,16 +105,44 @@ describe('M3 结算与实时交接', () => {
       await B().tick();
     }
     expect(B().live.has(b.id)).toBe(true);
+    expect(rtShips[0].fleetCommand?.damage).toBeCloseTo(1.09 * 1.05);
+    expect(rtShips[0].fleetCommand?.hp).toBeCloseTo(1.08);
+    expect(rtShips[0].fleetCommand?.repair).toBeCloseTo(1.16 * 1.05);
+    expect(rtShips[0].fitted.weaponDamageMult.S).toBeGreaterThanOrEqual(rtShips[0].fleetCommand!.damage);
+    const delegate = await makePlayer(game, '交接代将');
+    ok(await socialOf(game).edit(p.characterId, { owner: 'self', targetType: 'character', targetId: delegate.characterId, tag: 'friendly' }));
+    ok(await socialOf(game).edit(delegate.characterId, { owner: 'self', targetType: 'character', targetId: p.characterId, tag: 'friendly' }));
+    ok(await militaryOf(game).delegation.grant(p.characterId, { granteeName: '交接代将', preset: 'guard', fleetIds: [f.id] }));
+    const deputy = await TestClient.connect(port, delegate.email, delegate.password);
+    try {
+      await deputy.waitFor((frame) => frame.type === MsgType.Welcome);
+      expect((await deputy.request(MsgType.Undock)).type).toBe(MsgType.Ok);
+      expect((await deputy.request(MsgType.CommandOrder, { squadronIds, order: { kind: 'idle' } })).type).toBe(MsgType.Ok);
+      await militaryOf(game).realtimeCommand.beforeStep();
+      expect(rtShips[0].fleetCommand?.damage).toBeCloseTo(1.06 * 1.05);
+      expect(rtShips[0].fleetCommand?.hp).toBeCloseTo(1.06);
+    } finally {
+      deputy.close();
+    }
+    for (let i = 0; i < 50 && game.sessions.has(delegate.characterId); i++) await sleep(10);
+    expect((await c.request(MsgType.CommandOrder, { squadronIds, order: { kind: 'idle' } })).type).toBe(MsgType.Ok);
+    await militaryOf(game).realtimeCommand.beforeStep();
+    await B().tick();
     const mid = strengthOf(b.id);
     const liveIds = handoffOf(game).shipsOf(b.id, f.id).filter((id) => sys.ship(id));
     expect(mid[0].ships).toBe(liveIds.length);
-    const midHp = liveIds.reduce((n, id) => n + sys.ship(id)!.hp.shield + sys.ship(id)!.hp.armor + sys.ship(id)!.hp.structure, 0);
+    const midHp = liveIds.reduce((n, id) => {
+      const ship = sys.ship(id)!;
+      return n + (ship.hp.shield + ship.hp.armor + ship.hp.structure) / (ship.fleetCommand?.hp ?? 1);
+    }, 0);
     expect(Math.abs(midHp - mid[0].hp)).toBeLessThan(1);
 
     // 玩家下线：连续 60 s 没有玩家在太空中，收回为数值结算，存活和血量不变
     c.close();
     for (let i = 0; i < 50 && game.sessions.has(p.characterId); i++) await sleep(10);
     expect(game.sessions.has(p.characterId)).toBe(false);
+    await militaryOf(game).realtimeCommand.beforeStep();
+    expect(rtShips[0].fleetCommand?.damage).toBeLessThan(1.09 * 1.05);
     clock += NO_PLAYER_MS;
     await B().tick();
     expect(b.mode).toBe('numeric');

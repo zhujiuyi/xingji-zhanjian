@@ -21,6 +21,7 @@ import type { GameServer } from '../game';
 import type { PlayerSession } from '../net/session';
 import type { NotifyRecipient } from '../services';
 import * as repo from './notifyRepo';
+import { delegationLogOf, namesOf } from '../military/delegationRepo';
 import { mergeKeyOf } from './rules';
 
 /** emit 的负载（与 M6Events.notifyEvent 去掉 type、recipients 相同） */
@@ -250,8 +251,15 @@ export class NotifyService {
       if (!l || (l.kind !== 'ship' && l.kind !== 'fleet' && l.kind !== 'structure')) continue;
       losses.push({ kind: l.kind, name: String(l.name ?? ''), systemId: Number(l.systemId ?? 0), at: Number(n.created_at) });
     }
-    const [unreadNotifications, unreadMail] = await Promise.all([repo.unreadCount(db, charId), this.unreadMailOf(charId)]);
-    return { since, until, reports, territory, losses, unreadNotifications, unreadMail };
+    const [unreadNotifications, unreadMail, log] = await Promise.all([
+      repo.unreadCount(db, charId), this.unreadMailOf(charId), delegationLogOf(db, charId, 50, { since, until }),
+    ]);
+    const names = await namesOf(db, [...new Set(log.map((l) => Number(l.grantee_id)))]);
+    const delegation = log.map((l) => ({
+      at: Number(l.at), granteeName: names.get(Number(l.grantee_id)) ?? `#${l.grantee_id}`,
+      fleetId: l.fleet_id != null ? Number(l.fleet_id) : null, action: l.action,
+    }));
+    return { since, until, reports, territory, losses, unreadNotifications, unreadMail, ...(delegation.length ? { delegation } : {}) };
   }
 
   /** 每日清理：站内通知保留 keepDays 天 */

@@ -1,6 +1,6 @@
 import { add, dist, len, lerp, scale, sub, v3, type Vec3 } from '@xj/shared/math/vec3';
 import type { EntityMotion } from '@xj/shared/protocol/messages';
-import { integrate, warpProgress, type TargetInfo } from '@xj/shared/sim/steering';
+import { bookmarkTarget, integrate, warpProgress, type TargetInfo } from '@xj/shared/sim/steering';
 
 /**
  * 客户端推算（《技术方案》3.4）：服务器每秒下发一次运动状态，客户端按同一套舵机公式补帧；
@@ -29,7 +29,7 @@ export type Lookup = (id: number) => Predicted | undefined;
 
 function targetOf(m: EntityMotion, lookup: Lookup): TargetInfo | null {
   const c = m.cmd;
-  if (!('target' in c)) return null;
+  if (!('target' in c)) return bookmarkTarget(c);
   const t = lookup(c.target);
   if (!t) return null;
   return { pos: t.pos, vel: t.vel, radius: t.radius };

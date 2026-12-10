@@ -1,11 +1,14 @@
 import type { CorpHangarMovePayload, CorpMemberActionPayload, CorpRecruitPayload, CorpRoleEditPayload, CorpSettingsPayload, CorpWalletTransferPayload } from '@xj/shared/corp/types';
+import type { CorpBoardAction } from '@xj/shared/corp/board';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { factionOf } from '../faction/index';
 import type { GameServer, Reply } from '../game';
+import { industryOf } from '../industry/index';
 import { structuresOf } from '../structure/index';
 import { territoryOf, type FiefChange } from '../territory/index';
 import { CorpService } from './corpService';
+import { remindCorpCalendar } from './board';
 
 export { CorpService } from './corpService';
 
@@ -40,6 +43,10 @@ export function register(game: GameServer): void {
   game.registerHandler(MsgType.CorpSettings, async (ss, p) => reply(await s.settings(ss.characterId, p as unknown as CorpSettingsPayload)));
   game.registerHandler(MsgType.CorpDisband, async (ss, p) => reply(await s.disband(ss.characterId, !!(p as { cancel?: boolean })?.cancel)));
   game.registerHandler(MsgType.CorpHangarMove, async (ss, p) => reply(await s.hangarMove(ss.characterId, p as unknown as CorpHangarMovePayload)));
+  game.registerHandler(MsgType.CorpBoardQuery, async (ss) => reply(await s.board(ss.characterId)), { readOnly: true });
+  game.registerHandler(MsgType.CorpBoardAction, async (ss, p) => reply(await s.boardAction(ss.characterId, p as unknown as CorpBoardAction)));
+  game.events.on('characterOnline', ({ charId }) => s.showAnnouncements(charId));
+  game.scheduler.every('corpCalendar', 60_000, () => remindCorpCalendar(game));
   // 成员税、贡献税（8.4）
   game.incomeTax = (q, charId, amount) => s.taxIncome(q, charId, amount, game.now());
   factionOf(game).service.onGranted = (q, charId, amount) => s.taxContribution(q, charId, amount, game.now());
@@ -51,6 +58,7 @@ export function register(game: GameServer): void {
     return null;
   };
   s.dissolveHooks.onDissolve = async (q, corpId) => {
+    await industryOf(game).jobs.cancelCorpJobs(q, corpId, game.now());
     const fiefs = territoryOf(game).fiefs;
     const changes: FiefChange[] = [];
     for (const f of await fiefs.fiefsOfHolder(q, { type: 'corp', id: corpId }, true)) changes.push(await fiefs.releaseFief(q, f.id, 'corpDissolved'));

@@ -170,7 +170,15 @@ export class Autopilot {
       const ent = [...sys.entities.values()].find((e) => e.kind === 'celestial' && e.staticId === gate.id);
       if (!ent) continue;
       const already = (ship.cmd.kind === 'jump' && ship.cmd.gate === ent.id) || (ship.cmd.kind === 'warp' && ship.afterWarp?.kind === 'jump');
-      if (!already) sys.issueMove(ship.id, { kind: 'jump', gate: ent.id });
+      if (!already) {
+        const result = sys.issueMove(ship.id, { kind: 'jump', gate: ent.id });
+        if (result?.params?.reason === 'rookieTravel') {
+          p.on = false;
+          void this.game.track(this.save(charId, p));
+          this.push(charId);
+          s.send(MsgType.RookieTravelPrompt, { gate: ent.id, band: result.params.band });
+        }
+      }
     }
   }
 

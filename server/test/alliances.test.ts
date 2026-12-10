@@ -130,6 +130,12 @@ it('alliance founding', async () => {
   const incoming = p.waitNext((f) => f.type === MsgType.ChatMessage && (f.payload as ChatPush).room.key === room.room.key);
   await ok(l, MsgType.ChatSend, { channel, text: '准备集结' });
   expect((await incoming).payload).toMatchObject({ message: { sender: { charId: lead.leader }, text: '准备集结' } });
+  const sent = await ok<{ id: number }>(l, MsgType.MailSend, { recipients: { kind: 'alliance' }, subject: '联盟集结', body: '请核对出发地点' });
+  await p.waitFor((f) => f.type === MsgType.MailArrived && (f.payload as { id: number }).id === sent.id);
+  const inbox = await ok<{ items: Array<{ id: number; subject: string }> }>(p, MsgType.MailQuery, { folder: 'inbox' });
+  expect(inbox.items).toContainEqual(expect.objectContaining({ id: sent.id, subject: '联盟集结' }));
+  const delegate = await ok<{ granteeId: number }>(l, MsgType.DelegationGrant, { granteeName: (await game.characterOf(peer.leader)).name, preset: 'observer' });
+  expect(delegate.granteeId).toBe(peer.leader);
   expect((await allianceAction(p, { action: 'leave' })).alliance?.members.find(({ corpId }) => corpId === peer.corpId)?.exitAt).toBe(clock + DAY_MS);
   advance(DAY_MS - 1);
   expect((await allianceQuery(p)).alliance?.id).toBe(id);

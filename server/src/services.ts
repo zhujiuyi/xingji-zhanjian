@@ -48,6 +48,8 @@ import { register as registerArena } from './arena/index';
 import { register as registerProfile } from './profile/index';
 import { register as registerAlliance } from './alliance/index';
 import { register as registerSettings } from './settings/index';
+import { register as registerBookmarks } from './bookmark/index';
+import { registerGatePassages } from './world/gatePassages';
 import type { FoundingKind, NationChange, PolityKey } from '@xj/shared/nation/types';
 import type { DiplomacyState, WarEndKind, WarPartyKey, WarScoreReason } from '@xj/shared/war/types';
 import type { CaptureState, ControlChangeReason, ControlLevel } from '@xj/shared/siege/types';
@@ -86,7 +88,7 @@ export interface M2Events {
  */
 export interface M3Events {
   fleetChanged: { ownerId: number; fleetId: number };
-  fleetArrived: { fleetId: number; systemId: number };
+  fleetArrived: { fleetId: number; systemId: number; fromSystemId: number };
   encounter: { systemId: number; fleetIds: number[] };
   battleEnded: { battleId: number; systemId: number; reportId: number; winner: 'a' | 'b' | 'draw' };
   /** 开战或有舰队加入战斗（fleetIds = 这次进入战斗的玩家舰队），防御预案据此调兵增援 */
@@ -201,6 +203,8 @@ export type NotifyRecipient =
  * - economyHourly：NPC 经济一小时结算完成（hourAt = 结算的整点时刻；物价指数、采购合同、战略 AI 据此刷新）。
  */
 export interface M6Events {
+  npcLocalLine: { systemId: number; stationId?: number; speaker: { id: number; name: string }; text: string };
+  npcFactionLine: { faction: FactionKey; template: string; values: Record<string, string | number> };
   nationFounded: { factionId: number; key: `pf:${number}`; corpId: number; leaderId: number; planetId: number; kind: FoundingKind; origin: FactionKey | null };
   nationChanged: { factionId: number; changed: NationChange[]; charIds?: number[] };
   diplomacyChanged: { a: WarPartyKey; b: WarPartyKey; from: DiplomacyState; to: DiplomacyState; warId: number | null };
@@ -246,6 +250,8 @@ export function registerPveContent(game: GameServer): void {
   registerAlliance(game);
   // 设置：键位按账号保存（KeybindsQuery 760、SaveKeybinds 761）
   registerSettings(game);
+  registerBookmarks(game);
+  registerGatePassages(game);
 }
 
 /**

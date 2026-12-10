@@ -17,6 +17,9 @@ import { MsgType } from '@xj/shared/protocol/messages';
 import type { Queryable } from '../db/db';
 import { addBalance } from '../db/repos/walletRepo';
 import type { GameServer } from '../game';
+import { battleWarScores } from '../war/warStateRepo';
+import { captureRow } from '../siege/repo';
+import { initialBattleLoot } from '../wreck/repo';
 import type { CommanderService } from '../military/commanderService';
 import { deleteFleet, deleteSquadron, fleetById, fleetsByIds, fleetsInSystem, squadronsOf, updateFleet, updateSquadron, type FleetRow } from '../military/fleetRepo';
 import { RESPAWN_DELAY } from '../space/site';
@@ -129,6 +132,8 @@ export class BattleService {
       ownerId: f.owner_id,
       commanderId: f.commander_id,
       damageK: mods.damage * (sm?.damage ?? 1),
+      repairK: Math.min(1.30, mods.repair) * (sm?.repair ?? 1),
+      supplyRepairMult: sm?.repair ?? 1,
       hpK: mods.hp,
       resist: mods.resist,
       retreatAt: tactics.retreatAt >= 1 ? 1 : Math.max(0.05, Math.min(0.95, tactics.retreatAt + stanceAdj + mods.retreatAt - (sm?.retreatShift ?? 0))),
@@ -202,7 +207,9 @@ export class BattleService {
         const owners = new Set(targets.map((t) => t.owner_id));
         for (const t of targets) await this.addFleet(q, b, t);
         for (const g of await fleetsInSystem(q, e.systemId)) {
-          if (owners.has(g.owner_id) && g.status === 'garrison') await this.addFleet(q, b, g);
+          const order = g.orders[0];
+          const escort = order?.kind === 'escort' && targets.some((target) => target.id === order.targetFleetId);
+          if (g.id !== init.id && g.status === 'garrison' && (owners.has(g.owner_id) || escort)) await this.addFleet(q, b, g);
         }
       } else {
         if (!this.siteAvailable(e.systemId) || !this.game.pack.sites[SYSTEM_SITE]) return null;
@@ -305,7 +312,9 @@ export class BattleService {
         }
         const hostileTo = (side: BSide) => side.forces.some((x) => x.fleetId == null || (rows.get(x.fleetId!) && (this.strategic.isHostile(f, rows.get(x.fleetId!)!) || this.strategic.isHostile(rows.get(x.fleetId!)!, f))));
         const sameOwner = (side: BSide) => side.forces.some((x) => x.ownerId === f.owner_id);
-        const target = hostileTo(st.sides[1]) || sameOwner(st.sides[0]) ? st.sides[0] : hostileTo(st.sides[0]) || sameOwner(st.sides[1]) ? st.sides[1] : null;
+        const escort = f.orders[0]?.kind === 'escort' ? f.orders[0].targetFleetId : undefined;
+        const guarded = escort == null ? undefined : st.sides.find((side) => side.forces.some((force) => force.fleetId === escort));
+        const target = guarded ?? (hostileTo(st.sides[1]) || sameOwner(st.sides[0]) ? st.sides[0] : hostileTo(st.sides[0]) || sameOwner(st.sides[1]) ? st.sides[1] : null);
         if (!target) continue;
         await this.addFleet(q, target, f);
         await updateFleet(q, f.id, { status: 'combat', next_system_id: null, next_arrive_at: null }, now);
@@ -433,16 +442,36 @@ export class BattleService {
         const shares = Object.entries(st.damageByOwner).map(([id, d]) => ({ id: Number(id), amount: Math.floor((bountyTotal * d) / dmgSum) }));
         for (const s of shares) if (s.amount > 0) await addBalance(q, 'character', s.id, s.amount, 'F01', { type: 'battle', id: b.id }, now);
       }
+      const realtime = b.saved.switches.some((entry) => entry.mode === 'realtime');
       const sides = await Promise.all(st.sides.map((side, si) => this.sideReport(q, side, st, si as 0 | 1, winner)));
+      const marker = st.sides.find((side) => typeof side.marker?.planetId === 'number')?.marker;
+      const planetId = marker?.planetId;
+      const capture = typeof planetId === 'number' ? await captureRow(q, planetId) : null;
+      const loot = await initialBattleLoot(q, st.kills.flatMap((kill) => kill.wreckId != null ? [kill.wreckId] : []));
       const payload: Omit<BattleReport, 'id'> = {
         battleId: b.id,
         systemId: b.systemId,
-        mode: b.saved.switches.some((s) => s.mode === 'realtime') ? (b.saved.switches.some((s) => s.mode === 'numeric') ? 'mixed' : 'realtime') : 'numeric',
+        mode: realtime ? (b.saved.switches.some((s) => s.mode === 'numeric') ? 'mixed' : 'realtime') : 'numeric',
         startedAt: b.startedAt,
         endedAt: now,
         winner,
         sides: sides as [BattleSideReport, BattleSideReport],
         events: st.events.map((e) => ({ at: b.startedAt + e.round * ROUND_MS, text: e.text })),
+        modeSwitches: b.saved.switches,
+        ...(typeof planetId === 'number' ? { planetId } : {}),
+        ...(capture ? { captureProgress: {
+          start: typeof marker?.captureStart === 'number' ? marker.captureStart : 0,
+          end: capture.progress, state: capture.state,
+        } } : {}),
+        kills: st.kills.map((kill) => ({
+          at: Math.min(now, b.startedAt + kill.round * ROUND_MS),
+          side: kill.side === 0 ? 'a' : 'b',
+          typeKey: kill.typeKey,
+          squadId: kill.squadId,
+          attackerOwnerId: kill.wreck?.ownerId ?? kill.byOwner,
+          wreckId: kill.wreckId,
+          loot: kill.wreckId == null ? undefined : loot.get(kill.wreckId),
+        })),
         bounty: bountyTotal,
         replay: st.replay,
       };
@@ -507,6 +536,15 @@ export class BattleService {
       endStrength: all.reduce((n, x) => n + strength(x, alive(x)), 0),
       losses: [...losses.entries()].map(([typeKey, count]) => ({ typeKey, count })),
       commanderXp,
+      startValue: all.reduce((n, squad) => n + (this.game.pack.ships[squad.typeKey]?.basePrice ?? 0) * squad.startCount, 0),
+      lostValue: all.reduce((n, squad) => n + (this.game.pack.ships[squad.typeKey]?.basePrice ?? 0) * (squad.startCount - alive(squad)), 0),
+      squadrons: all.map((squad) => {
+        const survivors = alive(squad);
+        const max = squad.max.s + squad.max.a + squad.max.h;
+        const hp = squad.ships.reduce((n, ship) => n + ship.s + ship.a + ship.h, 0);
+        return { id: squad.id, typeKey: squad.typeKey, start: squad.startCount, survivors, hp: hp / Math.max(1, max * survivors),
+          damageDealt: squad.dealt, damageTaken: squad.taken, repaired: squad.repaired ?? 0 };
+      }),
     };
   }
 
@@ -571,7 +609,8 @@ export class BattleService {
   async report(charId: number, reportId: number): Promise<BattleReport | null> {
     const r = await reportById(this.game.db, reportId);
     if (!r || !r.ownerIds.includes(charId)) return null;
-    return { id: r.id, ...r.payload };
+    const warScores = await battleWarScores(this.game.db, r.payload.battleId);
+    return { id: r.id, ...r.payload, ...(warScores.length ? { warScores } : {}) };
   }
 }
 

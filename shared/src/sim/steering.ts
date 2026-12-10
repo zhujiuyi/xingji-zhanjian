@@ -21,6 +21,12 @@ export interface TargetInfo {
   radius: number;
 }
 
+/** 书签是静止的位置，无需作为可见实体同步。 */
+export function bookmarkTarget(cmd: MoveCmd): TargetInfo | null {
+  if (!('bookmark' in cmd)) return null;
+  return { pos: cmd.bookmark.pos, radius: cmd.bookmark.radius, vel: v3() };
+}
+
 /** 接近指令到达后与目标表面保持的距离（《操作与界面设计》1.1，500 m 暂定）。 */
 export const APPROACH_GAP = 500;
 const UP: Vec3 = { x: 0, y: 1, z: 0 };

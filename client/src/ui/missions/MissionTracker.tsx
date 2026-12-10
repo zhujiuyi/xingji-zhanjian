@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { MISSION_TEMPLATE_NAME } from '@xj/shared/missions/types';
+import { ROOKIE_ROUTES } from '@xj/shared/missions/learning';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
 import { toggleWindowKey, useUi } from '../../state/store';
 import { leftText, refreshMissions, useMissions } from './missionsState';
+import { useLearning } from './LearningPanel';
 
 /**
  * 任务追踪器和指引卡（M4 任务 16；《NPC 与任务清单》4.1、4.2）：屏幕右侧显示追踪中的任务（当前步骤、剩余时间）、
@@ -13,6 +15,7 @@ export function MissionTracker() {
   const v = useMissions((s) => s.view);
   const phase = useUi((s) => s.phase);
   const ver = useUi((s) => s.dataVersion.missions);
+  const learning = useLearning(phase === 'game' && v?.tutorial?.done === true);
   useUi((s) => s.tick);
   useEffect(() => {
     if (phase === 'game') void refreshMissions();
@@ -30,10 +33,14 @@ export function MissionTracker() {
   const tracked = v.missions.filter((m) => m.tracked);
   const guide = v.guide;
   const tut = v.tutorial && !v.tutorial.done ? v.tutorial : null;
-  if (!tracked.length && !guide && !tut) return null;
+  const recommended = learning?.afterTutorial ? learning.recommended.filter((key) => !learning.progress.some((route) => route.route === key && route.completed)) : [];
+  if (!tracked.length && !guide && !tut && !recommended.length) return null;
   const gAct = (action: 'next' | 'skip') => void act.req(MsgType.GuideAction, { template: guide!.template, action }).then(() => refreshMissions());
   return (
     <div className="ms-tracker">
+      {!!recommended.length && <button className="ms-track-item" onClick={() => toggleWindowKey('missions')}>
+        入门路线推荐 · {recommended.map((key) => ROOKIE_ROUTES[key].name).join('、')}
+      </button>}
       {tut && (
         <div className="ms-track-item" onClick={() => toggleWindowKey('missions')}>
           <div className="ms-track-title">

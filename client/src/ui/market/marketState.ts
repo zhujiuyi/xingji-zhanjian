@@ -1,5 +1,5 @@
 import type { ConfigPack, EconomyConstants, ItemCategory } from '@xj/shared/config/types';
-import type { InstantTradePayload, MarketBookView, OrderRange, OrderView, PlaceOrderPayload, PricePoint, TradeResult } from '@xj/shared/econ/types';
+import type { InstantTradePayload, MarketBookView, MarketFeeRates, OrderRange, OrderView, PlaceOrderPayload, PricePoint, TradeResult } from '@xj/shared/econ/types';
 import { coinsOf, PRICE_SCALE } from '@xj/shared/formulas/economy';
 import { M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
 import { brokerFee, brokerFeeRate, rangeCovers, rateOf, relistFee, salesTax, salesTaxRate, systemJumps } from '@xj/shared/formulas/market';
@@ -35,7 +35,7 @@ export function fmtPrice(p: number): string {
 export const pct = (rate: number): string => `${Math.round(rate * 10_000) / 100}%`;
 /** 3 级技能下的交易税率、挂单费率（对话框标签用）。 */
 export const salesTaxPct = (k: MarketK): string => pct(salesTaxRate(SKILL, k));
-export const brokerPct = (k: MarketK): string => pct(brokerFeeRate(SKILL, k));
+export const brokerPct = (k: MarketK, level = SKILL, discount = 0): string => pct(Math.max(0, brokerFeeRate(level, k) - discount));
 
 /** 整币 → “1,234”。 */
 export const fmtCoins = (n: number): string => Math.round(n).toLocaleString('en-US');
@@ -186,6 +186,7 @@ export interface TradePreview {
   tax: number;
   /** 挂单费（整币）：只对剩余挂在簿上的部分收，至少 100 币；立即成交为 0 */
   broker: number;
+  surcharge: number;
   /** 买单托管（整币）= coinsOf(限价, 剩余) */
   escrow: number;
   /** 卖：到手 = 成交额 − 交易税 − 挂单费；买：总支出 = 成交额 + 挂单费 */
@@ -195,6 +196,9 @@ export interface TradePreview {
 }
 
 export interface PreviewInput {
+  rates?: MarketFeeRates;
+  brokerLevel?: number;
+  standingBrokerDiscount?: number;
   side: 'buy' | 'sell';
   mode: 'instant' | 'place';
   /** 单价（0.01 币）：立即成交时为限价 */
@@ -217,6 +221,8 @@ function sellAmount(c: OrderView, qty: number): number {
 /** 按订单簿模拟撮合（规则同服务器 matching.ts：价格优先、范围、最小成交量），算出成交额、交易税、挂单费。 */
 export function previewTrade(p: PreviewInput): TradePreview {
   const fills: PreviewFill[] = [];
+  const rates = p.rates;
+  const taxAt = (amount: number) => rates ? Math.max(0,Math.round(rateOf(amount,rates.tax)*rates.implant)) : salesTax(amount,SKILL,p.k);
   let left = Math.max(0, p.qty);
   if (p.side === 'buy') {
     const sells = p.book.sells.filter((o) => o.quantityLeft > 0).sort((a, b) => a.price - b.price);
@@ -235,7 +241,7 @@ export function previewTrade(p: PreviewInput): TradePreview {
       const qty = Math.min(left, c.quantityLeft);
       if (qty < c.minQuantity && qty < c.quantityLeft) continue;
       const amount = sellAmount(c, qty);
-      fills.push({ orderId: c.id, stationId: c.stationId, price: c.price, qty, amount, tax: salesTax(amount, SKILL, p.k) });
+      fills.push({ orderId: c.id, stationId: c.stationId, price: c.price, qty, amount, tax: taxAt(amount) });
       left -= qty;
     }
   }
@@ -243,15 +249,19 @@ export function previewTrade(p: PreviewInput): TradePreview {
   const nowGross = fills.reduce((s, f) => s + f.amount, 0);
   const nowTax = fills.reduce((s, f) => s + f.tax, 0);
   const restValue = p.mode === 'place' && left > 0 ? coinsOf(p.price, left) : 0;
-  const broker = p.mode === 'place' && left > 0 ? brokerFee(restValue, SKILL, p.k) : 0;
-  const restTax = p.side === 'sell' && restValue > 0 ? salesTax(restValue, SKILL, p.k) : 0;
+  const brokerCost = (coins: number) => rates
+    ? Math.max(p.k.market.brokerFeeMinCoins,rateOf(coins,rates.broker))+rateOf(coins,rates.brokerOwner)
+    : brokerFee(coins, p.brokerLevel ?? SKILL, p.k, p.standingBrokerDiscount);
+  const broker = p.mode === 'place' && left > 0 ? brokerCost(restValue) : 0;
+  const restTax = p.side === 'sell' && restValue > 0 ? taxAt(restValue) : 0;
+  const surcharge = rates && p.side==='sell' ? [...fills.map(f=>f.amount),restValue].reduce((sum,v)=>sum+rateOf(v,rates.lord)+rateOf(v,rates.tariff),0) : 0;
   const gross = nowGross + restValue;
   const tax = nowTax + restTax;
   const escrow = p.side === 'buy' ? restValue : 0;
-  const total = p.side === 'sell' ? gross - tax - broker : gross + broker;
+  const total = p.side === 'sell' ? gross - tax - broker - surcharge : gross + broker;
   const full = coinsOf(p.price, p.qty);
-  const needBalance = p.side === 'buy' ? (p.mode === 'place' ? full + brokerFee(full, SKILL, p.k) : nowGross) : 0;
-  return { side: p.side, mode: p.mode, fills, filledNow, rest: left, gross, tax, broker, escrow, total, needBalance };
+  const needBalance = p.side === 'buy' ? (p.mode === 'place' ? full + brokerCost(full) : nowGross) : 0;
+  return { side: p.side, mode: p.mode, fills, filledNow, rest: left, gross, tax, broker, surcharge, escrow, total, needBalance };
 }
 
 export interface TradeForm {

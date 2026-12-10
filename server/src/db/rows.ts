@@ -50,6 +50,7 @@ export interface ShipRow {
   pos_z: number | null;
   space_state: SpaceState;
   linger_until: number | null;
+  self_destruct_at?:number|null;
   shield_hp: number;
   armor_hp: number;
   structure_hp: number;
@@ -65,7 +66,7 @@ export interface ShipRow {
  * npcStock（NPC 物资库，= 星域编号）。
  */
 /** corpHangar：军团仓库（location_id = corp_hangar_division.id，owner_type = corp，M4 任务 7） */
-export type LocationType = 'hangar' | import('@xj/shared/asset/types').ShipHoldLocation | 'fitted' | 'order' | 'contract' | 'crate' | 'industry' | 'npcStock' | 'corpHangar' | 'colonyStorage' | 'colonyLaunchpad' | 'orbital' | 'colonyTransfer' | 'structureMining' | 'wreck' | 'launched';
+export type LocationType = 'hangar' | import('@xj/shared/asset/types').ShipHoldLocation | 'fitted' | 'order' | 'contract' | 'crate' | 'industry' | 'npcFreight' | 'npcStock' | 'corpHangar' | 'colonyStorage' | 'colonyLaunchpad' | 'orbital' | 'colonyTransfer' | 'structureMining' | 'wreck' | 'launched';
 
 export interface ItemRow {
   id: number;
@@ -88,6 +89,8 @@ export interface ShipFittingRow {
   slot_index: number;
   item_id: number;
   online: boolean;
+  heat_damage: number;
+  super_ready_wall_at: number;
 }
 
 export interface SavedFittingRow {

@@ -25,7 +25,7 @@ import {
   type WizardDraft,
 } from './contractLogic';
 
-const TYPE_DESC: Record<ContractType, string> = {
+const TYPE_DESC: Record<Exclude<ContractType, 'employment'>, string> = {
   exchange: '用物品和 / 或游戏币换对方的物品和 / 或游戏币。对方接受时一次完成交换，物品都留在本空间站。',
   auction: '拍卖物品：设起拍价和可选的一口价，到期归最高出价者；截止前 10 分钟内有新出价会顺延 10 分钟。',
   courier: '请人把物品运到另一座空间站：你付报酬，承运方付押金；货物打包成密封货箱，送到后付报酬、退押金。',
@@ -52,6 +52,7 @@ export function CreateWizard(props: { initialItemIds: number[]; onCreated: (c: C
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [d, setD] = useState<WizardDraft>(() => emptyDraft(econ, docked, props.initialItemIds));
   const [busy, setBusy] = useState(false);
+  const [description, setDescription] = useState('');
   const patch = (p: Partial<WizardDraft>) => setD((x) => ({ ...x, ...p }));
 
   // —— 物品来源：合同空间站的个人机库 ——
@@ -99,7 +100,7 @@ export function CreateWizard(props: { initialItemIds: number[]; onCreated: (c: C
   const publish = async () => {
     if (!built.ok) return;
     setBusy(true);
-    const r = await run(MsgType.ContractCreate, built.payload, '合同已发布');
+    const r = await run(MsgType.ContractCreate, { ...built.payload, description: description.trim() || undefined }, '合同已发布');
     setBusy(false);
     if (r.ok) props.onCreated(r.payload as ContractView);
   };
@@ -121,7 +122,7 @@ export function CreateWizard(props: { initialItemIds: number[]; onCreated: (c: C
       {step === 1 && (
         <div className="ctr-wiz-body">
           {d.itemIds.length > 0 && <div className="hint">已带入 {d.itemIds.length} 堆物品，选好类型后在下一步确认。</div>}
-          {(Object.keys(TYPE_NAME) as ContractType[]).map((t) => (
+          {(Object.keys(TYPE_DESC) as (keyof typeof TYPE_DESC)[]).map((t) => (
             <div key={t} className={`ctr-type ${d.type === t ? 'sel' : ''}`} onClick={() => patch({ type: t })}>
               <div className="t">{TYPE_NAME[t]}</div>
               <div className="hint">{TYPE_DESC[t]}</div>
@@ -196,6 +197,10 @@ export function CreateWizard(props: { initialItemIds: number[]; onCreated: (c: C
             </>
           )}
           {d.type === 'courier' && <CourierFields d={d} patch={patch} suggest={suggest} />}
+          <label className="ctr-field">
+            <span className="k">合同说明</span>
+            <textarea value={description} placeholder="可留空" maxLength={1000} rows={3} onChange={(e) => setDescription(e.target.value)} />
+          </label>
           <div className="ctr-field">
             <span className="k">对象</span>
             <select value={d.visibility} onChange={(e) => patch({ visibility: e.target.value as WizardDraft['visibility'] })}>

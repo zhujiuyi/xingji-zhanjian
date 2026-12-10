@@ -1,18 +1,33 @@
 import { DAY_MS } from '@xj/shared/formulas/war';
 import type { Fail } from '@xj/shared/protocol/errors';
-import { allianceIdOfParty, corpIdOfParty, corpPartyKey, partyPair, type CorpWarActionRequest, type OrganizationWarParty } from '@xj/shared/war/types';
+import { allianceIdOfParty, corpIdOfParty, corpPartyKey, partyPair, type CorpWarActionRequest, type OrganizationPeaceAction, type OrganizationPeaceOffer, type OrganizationWarParty } from '@xj/shared/war/types';
 import { bail } from '../asset/assetService';
 import { corpById, memberOf, rolesOf } from '../corp/corpRepo';
 import type { Queryable } from '../db/db';
-import { addBalance } from '../db/repos/walletRepo';
+import { addBalance, balanceOf } from '../db/repos/walletRepo';
+import { moveMoney, type WalletKey } from '../economy/escrow';
 import type { GameServer } from '../game';
 import * as D from './diplomacyRepo';
 import type { DiplomacyService } from './diplomacy';
 import type { WarFx, WarStateService } from './warState';
 import * as W from './warStateRepo';
+import * as T from './treatyRepo';
 
 /** 军团钱包主账户（宣战费从这里扣，S15） */
 const CORP_MASTER_DIVISION = 1;
+const walletOf = (party: OrganizationWarParty): WalletKey => {
+  const corpId = corpIdOfParty(party);
+  return corpId != null ? { ownerType: 'corp', ownerId: corpId }
+    : { ownerType: 'alliance', ownerId: allianceIdOfParty(party)! };
+};
+
+type WarAnswer = { warId: number; startsAt?: number; expiresAt?: number | null } | { offers: OrganizationPeaceOffer[] };
+
+function peaceTerms(row: T.TreatyRow): { amount: number; surrender: boolean } | undefined {
+  const term = row.terms[0] as { kind?: unknown; amount?: unknown; surrender?: unknown } | undefined;
+  if (term?.kind !== 'organizationPeace' || typeof term.amount !== 'number' || !Number.isSafeInteger(term.amount) || term.amount < 0 || typeof term.surrender !== 'boolean') return undefined;
+  return { amount: term.amount, surrender: term.surrender };
+}
 
 /**
  * 军团宣战（M6 任务 9；《宇宙结构与社交设计》5.2）：发起方付 50 万（S15，军团主账户），24 小时准备期后生效，持续 7 天，可续期；
@@ -42,7 +57,7 @@ export class CorpWarService {
     return Number(corp.id);
   }
 
-  async action(charId: number, p: CorpWarActionRequest): Promise<Fail | { warId: number; startsAt?: number; expiresAt?: number | null }> {
+  async action(charId: number, p: CorpWarActionRequest): Promise<Fail | WarAnswer> {
     switch (p?.action) {
       case 'declare':
         return this.declare(charId, Number(p.targetCorpId));
@@ -50,9 +65,63 @@ export class CorpWarService {
         return this.renew(charId, Number(p.warId));
       case 'cancel':
         return this.cancel(charId, Number(p.warId));
+      case 'listPeace':
+      case 'offerPeace':
+      case 'respondPeace':
+        return this.dip.op(charId, async (q, fx, now) => this.peace(q, fx, corpPartyKey(await this.myCorp(q, charId)), p, now));
       default:
         return { code: 'INVALID_INPUT', params: { field: 'action' } };
     }
+  }
+
+  async peace(q: Queryable, fx: WarFx, party: OrganizationWarParty, request: OrganizationPeaceAction, now: number): Promise<WarAnswer> {
+    if (request.action === 'listPeace') {
+      const offers: OrganizationPeaceOffer[] = [];
+      for (const row of await T.treatiesOf(q, [party])) {
+        const terms = peaceTerms(row);
+        if (!terms || row.war_id == null || row.status !== 'proposed' || (row.expires_at != null && row.expires_at <= now)) continue;
+        const w = await W.warById(q, row.war_id);
+        if (w?.kind !== 'corp' || w.status === 'ended') continue;
+        offers.push({ id: row.id, warId: row.war_id, proposer: row.proposer as OrganizationWarParty, receiver: row.receiver as OrganizationWarParty, ...terms });
+      }
+      return { offers };
+    }
+    if (request.action === 'offerPeace') {
+      if (!Number.isSafeInteger(request.amount) || request.amount < 0 || typeof request.surrender !== 'boolean') return bail('INVALID_INPUT', { field: 'amount' });
+      const row = await W.warById(q, request.warId, true);
+      if (!row || row.kind !== 'corp' || row.status === 'ended' || (row.expires_at != null && row.expires_at <= now)
+        || (row.side_a !== party && row.side_b !== party) || row.attacker === party) return bail('NO_PERMISSION');
+      const old = await T.pendingTreaty(q, { warId: row.id, kind: 'peace' });
+      if (old && (old.expires_at == null || old.expires_at > now)) return bail('ALREADY_TAKEN', { reason: 'pending' });
+      if (old) await T.setTreatyStatus(q, old.id, 'expired', now);
+      const wallet = walletOf(party);
+      if (await balanceOf(q, wallet.ownerType, wallet.ownerId, CORP_MASTER_DIVISION) < request.amount) return bail('NOT_ENOUGH_MONEY', { need: request.amount });
+      const receiver = row.attacker as OrganizationWarParty;
+      const offer = await T.insertTreaty(q, { warId: row.id, kind: 'peace', proposer: party, receiver,
+        terms: [{ kind: 'organizationPeace', amount: request.amount, surrender: request.surrender }], status: 'proposed', at: now,
+        expiresAt: now + this.game.pack.war.peace.proposalExpireS * 1000 });
+      this.state.notifyParties(fx, 'treatyProposed', [receiver], request.surrender ? '收到投降提议' : '收到求和提议',
+        '被宣战方提出结束交战', { treatyId: offer.id, warId: row.id }, 'window:corp');
+      fx.push([party, receiver], ['treaty'], [row.id]);
+      return { warId: row.id };
+    }
+    if (!Number.isSafeInteger(request.treatyId) || typeof request.accept !== 'boolean') return bail('INVALID_INPUT', { field: 'treatyId' });
+    const offer = await T.treatyById(q, request.treatyId, true);
+    const terms = offer ? peaceTerms(offer) : undefined;
+    if (!offer || !terms || offer.war_id == null || offer.receiver !== party || offer.status !== 'proposed' || (offer.expires_at != null && offer.expires_at <= now)) return bail('NO_PERMISSION');
+    const war = await W.warById(q, offer.war_id, true);
+    if (!war || war.kind !== 'corp' || war.status === 'ended' || (war.expires_at != null && war.expires_at <= now)
+      || war.attacker !== party || (war.side_a !== offer.proposer && war.side_b !== offer.proposer)) return bail('NO_PERMISSION');
+    const proposer = offer.proposer as OrganizationWarParty;
+    if (request.accept) {
+      if (terms.amount > 0 && !(await moveMoney(q, walletOf(proposer), walletOf(party), terms.amount, { type: 'treaty', id: offer.id }, now))) {
+        return bail('NOT_ENOUGH_MONEY', { need: terms.amount });
+      }
+      await T.setTreatyStatus(q, offer.id, 'executed', now);
+      await this.state.endWar(q, fx, war.id, 'peace', now, { state: 'neutral' }, offer.id);
+    } else await T.setTreatyStatus(q, offer.id, 'rejected', now);
+    fx.push([proposer, party], ['treaty'], [war.id]);
+    return { warId: war.id };
   }
 
   /** 宣战：50 万 S15，24 h 后生效，到期 = 生效 + 7 天 */

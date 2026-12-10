@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BattleReport, BattleReportSummary } from '@xj/shared/military/types';
 import { MsgType } from '@xj/shared/protocol/messages';
+import { loadStarMap } from '@xj/shared/world/starMap';
 import * as act from '../../game/actions';
 import { takeWindowIntent, toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
 import { fmtDuration, fmtTime, frameAt, MODE_NAME, OUTCOME_NAME, replayLength, shipName, summaryText, systemName } from './battleLogic';
 import './battle.css';
+
+const map = loadStarMap();
 
 /**
  * 战报窗口（M3 任务 13，《操作与界面设计》3.8：Alt + W；《系统流程补遗》4.4：960×640）：
@@ -70,6 +73,7 @@ function ReportDetail({ r }: { r: BattleReport }) {
         <span className={`br-outcome ${outcome}`}>{OUTCOME_NAME[outcome]}</span>
         <span>
           {systemName(r.systemId)} · {MODE_NAME[r.mode]} · {fmtTime(r.startedAt)} 开始，历时 {fmtDuration(r.endedAt - r.startedAt)}
+          {r.planetId != null && ` · 围攻 ${map.planets[r.planetId]?.name ?? `星球 #${r.planetId}`}`}
           {r.bounty > 0 && ` · 赏金 ${r.bounty.toLocaleString()} 币`}
         </span>
       </div>
@@ -84,11 +88,37 @@ function ReportDetail({ r }: { r: BattleReport }) {
               舰船 {s.startShips} → {s.endShips} · 兵力点 {s.startStrength} → {s.endStrength}
             </div>
             <div className="dim">损失：{s.losses.length ? s.losses.map((l) => `${shipName(l.typeKey)} × ${l.count}`).join('、') : '无'}</div>
+            {s.lostValue != null && <div className="dim">损失价值 {s.lostValue.toLocaleString()} / 初始 {s.startValue?.toLocaleString()} 币</div>}
             {s.commanderXp.length > 0 && <div className="dim">指挥官经验：{s.commanderXp.map((c) => `+${c.xp}`).join('、')}</div>}
+            {s.squadrons?.length ? <details>
+              <summary>中队状态</summary>
+              {s.squadrons.map((squad) => <div key={squad.id}>
+                {shipName(squad.typeKey)} {squad.start} → {squad.survivors} · {Math.round(squad.hp * 100)}%
+                {squad.damageDealt != null && ` · 输出 ${Math.round(squad.damageDealt).toLocaleString()} / 受损 ${Math.round(squad.damageTaken ?? 0).toLocaleString()}`}
+                {!!squad.repaired && ` · 接受维修 ${Math.round(squad.repaired).toLocaleString()}`}
+              </div>)}
+            </details> : null}
           </div>
         ))}
       </div>
       <Replay r={r} />
+      {r.captureProgress && <div className="dim">占领进度 {Math.round(r.captureProgress.start * 100)}%
+        {' → '}{Math.round(r.captureProgress.end * 100)}%
+        {' · '}{({ advancing: '推进中', paused: '暂停', decaying: '衰减', completed: '已完成' })[r.captureProgress.state]}</div>}
+      {r.warScores?.length ? <div className="dim">
+        {r.warScores.map((score) => `战争 #${score.warId} · ${score.side === 'a' ? '宣战方' : '应战方'} +${score.points}`).join(' / ')}
+      </div> : null}
+      {r.modeSwitches && r.modeSwitches.length > 1 && <div className="dim">
+        {r.modeSwitches.map(({ at, mode }) => `+${fmtDuration(at - r.startedAt)} ${MODE_NAME[mode]}`).join(' · ')}
+      </div>}
+      {r.kills?.length ? <details>
+        <summary>击毁记录 · {r.kills.length} 艘</summary>
+        {r.kills.map((kill, i) => <div key={i}><span className="mono dim">+{fmtDuration(kill.at - r.startedAt)}</span> {r.sides[kill.side === 'a' ? 0 : 1].label} · {shipName(kill.typeKey)}
+          {kill.attackerOwnerId != null && ` · 击毁者 #${kill.attackerOwnerId}`}
+          {kill.wreckId != null && ` · 残骸 #${kill.wreckId}`}
+          {!!kill.loot?.length && <div className="dim">{kill.loot.map((item) => `${shipName(item.typeKey)} × ${item.quantity}`).join('、')}</div>}
+        </div>)}
+      </details> : null}
       <h4>关键事件</h4>
       <div className="br-events">
         {r.events.map((e, i) => (

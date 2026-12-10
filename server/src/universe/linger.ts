@@ -16,6 +16,7 @@ export interface LingerState {
   phase: 'stay' | 'warping' | 'deepStay';
   /** 当前阶段结束的宇宙时间 */
   until: number;
+  lastAttackNoticeAt?: number;
 }
 
 export class LingerManager {

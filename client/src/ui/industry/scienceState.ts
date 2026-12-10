@@ -1,6 +1,7 @@
 import type { ConfigPack } from '@xj/shared/config/types';
 import type { BlueprintView, IndustryStartPayload, ScienceStationView } from '@xj/shared/econ/types';
 import { engineeredTimeS, facilityFee, maxRunsOf } from '@xj/shared/formulas/industry';
+import type { RelicActivity } from '@xj/shared/formulas/relic';
 import {
   copyTimeS,
   DECRYPTORS,
@@ -16,11 +17,13 @@ import {
 import type { ErrorCode } from '@xj/shared/protocol/errors';
 import { industryErrorText, playerStationFee, type BlueprintOption, type MaterialRow } from './industryState';
 
-export const SCIENCE_NAME: Record<ScienceActivity, string> = {
+export const SCIENCE_NAME: Record<ScienceActivity | RelicActivity, string> = {
   researchME: '研究材料效率',
   researchTE: '研究时间效率',
   copy: '复制',
   invention: '发明',
+  relicIdentify: '遗物鉴定',
+  relicReverse: '遗物逆向',
 };
 
 type Pack = Pick<ConfigPack, 'items' | 'ships' | 'modules' | 'economy' | 'recipes' | 'names'>;

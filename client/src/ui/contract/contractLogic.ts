@@ -26,7 +26,7 @@ export type ContractK = Pick<EconomyConstants, 'contract' | 'auction' | 'bounty'
 export const MAX_CONTRACT_ITEMS = 100;
 export const MAX_WANT_ITEMS = 20;
 
-export const TYPE_NAME: Record<ContractType, string> = { exchange: '物品交换', auction: '拍卖', courier: '运输委托' };
+export const TYPE_NAME: Record<ContractType, string> = { exchange: '物品交换', auction: '拍卖', courier: '运输委托', employment: '雇佣合同' };
 export const STATUS_NAME: Record<ContractStatus, string> = {
   open: '进行中',
   accepted: '已接单',
@@ -104,7 +104,7 @@ export function minNextBid(c: Pick<ContractView, 'startPrice' | 'topBid'>, k: Co
 
 /** 向导草稿：数字输入保留原文（字符串），生成负载时统一解析校验。 */
 export interface WizardDraft {
-  type: ContractType;
+  type: Exclude<ContractType, 'employment'>;
   stationId: number | null;
   itemIds: number[];
   giveCoins: string;
@@ -294,6 +294,7 @@ export function contractActions(c: ContractView, me: { name: string; now: number
     if (c.acceptorName != null && c.acceptorName === me.name) out.push({ key: 'complete', label: '完成交付', disabled: null });
     if (c.mine) out.push({ key: 'fail', label: '宣告失败', disabled: c.dueAt != null && me.now > c.dueAt ? null : '还没超过完成期限' });
   }
+  if (c.type === 'employment' && c.status === 'accepted' && c.mine) out.push({ key: 'cancel', label: '解除雇佣', disabled: null });
   return out;
 }
 
@@ -324,6 +325,18 @@ export function contractErrorText(code: ErrorCode | undefined, params: Record<st
         return '要先把密封货箱放进终点空间站的个人机库，才能完成交付';
       case 'crateLost':
         return '密封货箱已不存在';
+      case 'freightHighSecRoute':
+        return '选一个与本站有全程高安航路的目的空间站';
+      case 'freightLocalItems':
+        return '可托运物品必须在本站的个人机库';
+      case 'freightItem':
+        return '托运数量或物品类型不符合要求';
+      case 'freightCapacity':
+        return `单次托运最多 ${fmtCoins(Number(p.max))} m³`;
+      case 'freightQuoteChanged':
+        return '运费已变化，请重新计算';
+      case 'employmentTerms':
+        return '请填写任务说明、1～14 天的雇期和报酬';
       case 'notOverdue':
         return '还没超过完成期限，不能宣告失败';
       case 'hasBids':
@@ -354,6 +367,7 @@ export function contractErrorText(code: ErrorCode | undefined, params: Record<st
     if (p.field) return `输入不合法（${String(p.field)}）`;
   }
   if (code === 'NO_PERMISSION') {
+    if (p.reason === 'employmentCorpLeader') return '需要由受雇军团的团长签约';
     if (p.reason === 'otherRegion') return '公开合同只能在本星域接受和出价，先飞到合同所在的星域';
     if (p.reason === 'auditFrozen') return '你的交易已被冻结（审计异常），请联系管理员';
     return '没有权限（这份合同不是给你的）';

@@ -2,12 +2,14 @@ import type { RefineQuoteView } from '@xj/shared/econ/types';
 import { refineFee, refineOutputs, refineYield, sumOutputs } from '@xj/shared/formulas/industry';
 import { rateOf } from '@xj/shared/formulas/market';
 import type { Fail } from '@xj/shared/protocol/errors';
+import { isRareOre } from '@xj/shared/resource/config';
 import { bail } from '../asset/assetService';
 import type { Queryable } from '../db/db';
 import { lockItems, locKey } from '../db/repos/itemRepo';
 import { addBalance, lockWallets } from '../db/repos/walletRepo';
 import type { ItemRow } from '../db/rows';
 import type { GameServer } from '../game';
+import { recordRookieActivity } from '../missions/rookieRoutes';
 import { skillsOf } from '../skills/index';
 import { territoryOf } from '../territory/index';
 import { payCorp } from '../universe/lordTax';
@@ -63,6 +65,10 @@ export class RefineService {
       for (const [mineral, n] of Object.entries(view.outputs)) {
         await this.game.assets.putInto(q, charId, { type_key: mineral, packaged: false, bound: false }, n, hangar, 'REFINE', from);
       }
+      const catalog = this.game.pack.resourceCatalog;
+      if (catalog && take.some((stack) => isRareOre(catalog, stack.item.type_key))) {
+        await recordRookieActivity(this.game, q, charId, 'refine', take[0].item.id);
+      }
       return view;
     });
   }
@@ -82,7 +88,7 @@ export class RefineService {
     for (const it of rows) {
       if (it.owner_type !== 'character' || it.owner_id !== charId) bail('NO_PERMISSION');
       if (it.location_type !== 'hangar' || it.location_id !== here) bail('INVALID_INPUT', { reason: 'notInHangar', itemId: it.id });
-      if (this.game.pack.items[it.type_key]?.category !== 'ore') bail('INVALID_INPUT', { reason: 'notOre', itemId: it.id });
+      if (!this.game.pack.items[it.type_key]?.refine) bail('INVALID_INPUT', { reason: 'notOre', itemId: it.id });
       const list = byOre.get(it.type_key) ?? [];
       list.push(it);
       byOre.set(it.type_key, list);

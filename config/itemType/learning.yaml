@@ -1,0 +1,6 @@
+- key: rookie_hire_week
+  category: material
+  volume: 0.01
+  basePrice: 1
+  tradable: false
+  icon: 密封货箱

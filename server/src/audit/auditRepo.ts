@@ -365,15 +365,18 @@ export async function contractEscrowItems(q: Queryable): Promise<StrayItemRow[]>
 }
 
 /** 悬赏池：钱包余额 ≠ 累计发布 − 累计支付 的对象角色。 */
-export async function bountyMismatches(q: Queryable): Promise<{ target_id: number; balance: number; placed: number; paid: number }[]> {
+export async function bountyMismatches(q: Queryable): Promise<{ owner_type: string; target_id: number; balance: number; placed: number; paid: number }[]> {
   return q.query(
-    `select coalesce(w.owner_id, b.target_id) as target_id, coalesce(w.balance, 0)::bigint as balance,
-            coalesce(b.total, 0)::bigint as placed, coalesce(p.total, 0)::bigint as paid
-       from (select owner_id, balance from wallet where owner_type = 'bounty' and division = 1) w
-       full join (select target_id, sum(amount) as total from bounty group by target_id) b on b.target_id = w.owner_id
-       left join (select target_id, sum(amount) as total from bounty_payout group by target_id) p on p.target_id = coalesce(w.owner_id, b.target_id)
+    `with balances as (select owner_type,owner_id as target_id,balance from wallet
+       where owner_type in ('bounty','bountyCorp','bountyFaction') and division=1),
+     placed as (select case target_type when 'corp' then 'bountyCorp' when 'faction' then 'bountyFaction' else 'bounty' end as owner_type,
+       target_id, sum(amount) as total from bounty group by target_type,target_id),
+     payouts as (select case target_type when 'corp' then 'bountyCorp' when 'faction' then 'bountyFaction' else 'bounty' end as owner_type,
+       target_id, sum(amount) as total from bounty_payout group by target_type,target_id)
+     select owner_type,target_id,coalesce(w.balance,0)::bigint as balance,coalesce(b.total,0)::bigint as placed,coalesce(p.total,0)::bigint as paid
+       from balances w full join placed b using (owner_type,target_id) full join payouts p using (owner_type,target_id)
       where coalesce(w.balance, 0) <> coalesce(b.total, 0) - coalesce(p.total, 0)
-      order by 1`,
+      order by owner_type,target_id`,
   );
 }
 

@@ -99,9 +99,9 @@ async function main(): Promise<void> {
   try {
     switch (cmd) {
       case 'init-world': {
-        const r = await initWorld(db, map, { gmEmail: process.env.GM_EMAIL, gmPassword: process.env.GM_INITIAL_PASSWORD });
+        const r = await initWorld(db, map, { gmEmail: process.env.GM_EMAIL, gmPassword: process.env.GM_INITIAL_PASSWORD, invites: args.includes('--no-invites') ? 0 : undefined });
         console.log(`开服状态：新写入星系 ${r.systems}、星域 ${r.regions}；${r.gmCreated ? '已创建 GM 账号' : 'GM 未新建（已存在或未设置 GM_EMAIL）'}`);
-        console.log(`邀请码（30 天有效）：\n  ${r.invites.join('\n  ')}`);
+        if (r.invites.length) console.log(`邀请码（30 天有效）：\n  ${r.invites.join('\n  ')}`);
         break;
       }
       case 'create-gm': {

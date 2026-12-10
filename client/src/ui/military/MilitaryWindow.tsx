@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { HireOffer, MilitaryOverview } from '@xj/shared/military/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
-import { toggleWindowKey, useUi } from '../../state/store';
+import { takeWindowIntent, toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
 import { DelegationTab, PlansTab } from './delegationTabs';
 import { CommandersTab, FleetsTab, HireTab, TemplatesTab } from './militaryTabs';
@@ -42,6 +42,7 @@ export function MilitaryWindow() {
   const [data, setData] = useState<MilitaryOverview | null>(null);
   const [offers, setOffers] = useState<HireOffer[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
+  const intent = useUi((s) => s.windowIntent.military);
   const seq = useRef(0);
 
   const reload = () => {
@@ -51,6 +52,9 @@ export function MilitaryWindow() {
     });
   };
   useEffect(reload, [ver, stationId]);
+  useEffect(() => {
+    if (intent) setTab(takeWindowIntent('military')?.tab ?? 'fleets');
+  }, [intent]);
   useEffect(() => {
     void act.conn.request(MsgType.HireOffersQuery).then((r) => r.ok && setOffers((r.payload as { offers: HireOffer[] }).offers));
   }, []);

@@ -4,7 +4,7 @@ import type { SecurityBand, StarMap } from '@xj/shared/world/starMap';
 import { layoutFromMap, type SystemLayout } from '@xj/shared/world/systemLayout';
 import type { ShipRow } from '../db/rows';
 import { populateAsteroids, type MinedLookup } from '../space/asteroids';
-import type { ShipEntity } from '../space/entity';
+import type { InstalledModule, ShipEntity } from '../space/entity';
 import { IdAllocator, StarSystem, type StarSystemOptions, type StepResult } from '../space/starSystem';
 
 /** 星系空了多久卸载（秒，M1 工程决定 11）。 */
@@ -18,9 +18,6 @@ export interface UniverseStep {
   durationMs: number;
 }
 
-/** 舰船在数据库里的装配（模块 key 按 武器、主动、被动 顺序）。 */
-export type ModuleLoader = (shipId: number) => string[];
-
 /**
  * 多星系宇宙（M1 计划任务 8）：只实时模拟有玩家舰船的星系（《技术方案》3.2）。
  * 所有星系共用一个宇宙时钟；实体编号全局唯一（玩家舰船 = 数据库编号，其余从 1e12 起）。
@@ -30,6 +27,8 @@ export class Universe {
   populateAnomalies?: (sys: StarSystem) => void;
   resourceYieldOf: (systemId: number) => number = () => 1;
   moveRestriction?: StarSystemOptions['moveRestriction'];
+  playerGroupOf?: (charId: number) => number | undefined;
+  boosterFactor?: (charId: number, effect: import('@xj/shared/skills/boosters').BoosterEffect) => number;
   time = 0;
   readonly systems = new Map<number, StarSystem>();
   readonly riftLayouts = new Map<number, { layout: SystemLayout; modsFor: (owner: number | null) => Modifier[] }>();
@@ -74,6 +73,8 @@ export class Universe {
       environmentMods: rift?.modsFor,
       resourceYieldMultiplier: () => this.resourceYieldOf(systemId),
       moveRestriction: this.moveRestriction,
+      playerGroupOf: (id) => this.playerGroupOf?.(id),
+      boosterFactor: (id,stat) => this.boosterFactor?.(id,stat) ?? 1,
       startTime: this.time,
       ids: this.ids,
       rewardBand: raid?.rewardBand ?? (() => rift ? layout.band : (this.rewardBandOf?.(systemId) ?? layout.band)),
@@ -95,7 +96,7 @@ export class Universe {
   }
 
   /** 把数据库里的舰船放进它所在星系的模拟（已在就直接返回）。 */
-  placeShip(row: ShipRow, modules: string[], pos?: { x: number; y: number; z: number }): ShipEntity {
+  placeShip(row: ShipRow, modules: readonly (string | InstalledModule)[], pos?: { x: number; y: number; z: number }): ShipEntity {
     const found = this.locate(row.id);
     if (found) return found.ship;
     const sys = this.activate(row.system_id);
@@ -115,6 +116,7 @@ export class Universe {
       visual: skins?.[row.skin as FactionKey],
       ...(row.pilot_character_id != null ? this.shipSkillsOf?.(row.pilot_character_id, row.type_key) : undefined),
     });
+    if(row.self_destruct_at!=null&&row.station_id==null)ship.selfDestructAt=sys.time+Math.max(0,(row.self_destruct_at-Date.now())/1000);
     this.onShipPlaced?.(sys, ship, row);
     return ship;
   }

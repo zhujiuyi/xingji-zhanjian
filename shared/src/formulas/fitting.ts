@@ -1,4 +1,5 @@
 import type { ConfigPack } from '../config/types';
+import { implantedModule } from './implants';
 import type { ErrorCode } from '../protocol/errors';
 import { BASE_RESISTS, damageTotal, effectiveHp, type Layer, type Resists } from './combat';
 import { fusionEquipmentKeys, mountedReplicaEquipment } from './fusion';
@@ -251,7 +252,9 @@ export interface FittingCheck {
   cpuMax: number;
   powerUsed: number;
   powerMax: number;
-  errors: { slot: SlotRef; code: ErrorCode; reason: 'size' | 'slotType' | 'harvestOnly' | 'limitGroup' | 'cpu' | 'power' | 'unknown' | 'route' }[];
+  rigUsed: number;
+  rigMax?: number;
+  errors: { slot: SlotRef; code: ErrorCode; reason: 'size' | 'slotType' | 'harvestOnly' | 'limitGroup' | 'cpu' | 'power' | 'unknown' | 'route' | 'role' | 'rigCapacity' }[];
 }
 
 export const SLOT_KINDS: SlotKind[] = ['weapon', 'active', 'passive', 'rig'];
@@ -282,13 +285,16 @@ export const slotModules = (slots: FittedSlots, pack: ConfigPack): ModuleType[] 
   SLOT_KINDS.flatMap((k) => slots[k]).filter((k): k is string => !!k).map((k) => pack.modules[k]).filter(Boolean);
 
 /**
- * 装配校验（《舰船装配与战斗设计》3.8 的顺序）：① 槽位类型和尺寸（采集船武器槽只能装采集器）→ ② 路线专属（M1 无）→ ③ 技能（M1 恒通过）
- * → ④ 同类限装（推进器限 1）→ ⑤ CPU、能源 → ⑥ 通过后由调用方重算属性。
+ * 检查槽位、尺寸、舰体适用范围、限装组和装配余量。实装时由服务端单独核对角色技能和物品所属势力。
  */
-export function validateFitting(ship: ShipType, slots: FittedSlots, pack: ConfigPack, skills?: ShipSkillContext): FittingCheck {
+export function validateFitting(
+  ship: ShipType, slots: FittedSlots, pack: ConfigPack, skills?: ShipSkillContext, isOnline: (slot: SlotRef) => boolean = () => true,
+): FittingCheck {
   const errors: FittingCheck['errors'] = [];
   const equipped: { module: ModuleType; slot: SlotRef }[] = [];
-  let propulsion = 0;
+  const limitGroups = new Set<ModuleType['limitGroup']>();
+  const roles = new Set(ship.roles ?? []);
+  const fusionModules = pack.fusion?.designs[ship.key] ? new Set(fusionEquipmentKeys(pack.fusion, ship.key)) : null;
   for (const kind of SLOT_KINDS) {
     const list = slots[kind] ?? [];
     if (list.length > ship.slots[kind]) {
@@ -303,25 +309,34 @@ export function validateFitting(ship: ShipType, slots: FittedSlots, pack: Config
       // 采集船的武器槽只能装采集器（M2，《舰船与装备清单》1.2）；M4 打捞船另可装打捞器、牵引光束
       if (kind === 'weapon' && ship.harvestOnly && !HARVEST_ONLY_FAMILIES.includes(m.family)) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'harvestOnly' });
       if (!moduleSizeAllowed(ship, m)) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'size' });
-      if (m.route && ((pack.fusion?.designs[ship.key] && !fusionEquipmentKeys(pack.fusion, ship.key).includes(key))
-        || (!pack.fusion?.designs[ship.key] && key.startsWith('replica_') && m.route !== ship.route))) {
+      if (m.route && (fusionModules ? !fusionModules.has(key) : m.route !== ship.route)) {
         return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'route' });
       }
-      if (m.limitGroup === 'propulsion' && ++propulsion > 1) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'limitGroup' });
+      if ((m.requiresRole && !m.requiresRole.some((role) => roles.has(role))) || m.forbidRole?.some((role) => roles.has(role))) {
+        return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'role' });
+      }
+      if (m.limitGroup) {
+        if (limitGroups.has(m.limitGroup)) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'limitGroup' });
+        limitGroups.add(m.limitGroup);
+      }
       equipped.push({ module: mountedReplicaEquipment(pack.fusion, ship.key, m), slot });
     });
   }
-  const modules = equipped.map(({ module }) => module);
-  const { cpu: cpuMax, power: powerMax } = computeShipAttributes(ship, modules, skills?.bonusLevel ?? M0_SKILL_LEVEL, [], skills?.mods).attrs;
+  const modules = equipped.filter(({ slot }) => isOnline(slot)).map(({ module }) => module);
+  const { cpu: cpuMax, power: powerMax, rigCapacity: rigMax } = computeShipAttributes(ship, modules, skills?.bonusLevel ?? M0_SKILL_LEVEL, [], skills?.mods).attrs;
   let cpuUsed = 0;
   let powerUsed = 0;
+  let rigUsed = 0;
   for (const { module, slot } of equipped) {
+    rigUsed += module.rigCost ?? 0;
+    if (slot.kind === 'rig' && rigMax != null && rigUsed > rigMax) errors.push({ slot, code: 'INVALID_INPUT', reason: 'rigCapacity' });
+    if (!isOnline(slot)) continue;
     cpuUsed += module.cpu;
     powerUsed += module.power;
     if (cpuUsed > cpuMax + 1e-9) errors.push({ slot, code: 'NOT_ENOUGH_CPU', reason: 'cpu' });
     else if (powerUsed > powerMax + 1e-9) errors.push({ slot, code: 'NOT_ENOUGH_POWER', reason: 'power' });
   }
-  return { ok: errors.length === 0, cpuUsed, cpuMax, powerUsed, powerMax, errors };
+  return { ok: errors.length === 0, cpuUsed, cpuMax, powerUsed, powerMax, rigUsed, rigMax, errors };
 }
 
 export interface FittingStats {
@@ -339,7 +354,7 @@ export interface FittingStats {
 
 /** 装配统计（装配窗口中间的属性面板）。 */
 export function fittingStats(ship: ShipType, slots: FittedSlots, pack: ConfigPack, skillLevel: number, skillMods: Modifier[] = []): FittingStats {
-  const mods = slotModules(slots, pack).map((module) => mountedReplicaEquipment(pack.fusion, ship.key, module));
+  const mods = slotModules(slots, pack).map((module) => implantedModule(mountedReplicaEquipment(pack.fusion, ship.key, module), skillMods));
   const f = computeShipAttributes(ship, mods, skillLevel, [], skillMods);
   const a = f.attrs;
   const ehp = effectiveHp({ shield: a.shieldHp, armor: a.armorHp, structure: a.structureHp }, f.resists);

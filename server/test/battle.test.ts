@@ -141,6 +141,11 @@ describe('M3 数值结算与战报', () => {
     expect(r.sides[1].label).toBe('无旗者');
     expect(r.sides[1].startShips).toBe(10);
     expect(r.sides[0].startShips).toBe(16);
+    expect(r.kills?.filter((kill) => kill.side === 'b')).toHaveLength(10);
+    expect(r.kills?.some((kill) => kill.wreckId != null)).toBe(true);
+    expect(r.kills?.find((kill) => kill.wreckId != null)?.loot).toEqual(expect.any(Array));
+    expect(r.sides[1].lostValue).toBe(r.sides[1].startValue);
+    expect(r.sides[0].squadrons?.[0]).toMatchObject({ start: 16, damageDealt: expect.any(Number) });
     expect(r.sides[0].endShips).toBe(after.squadrons.reduce((n, s) => n + s.count, 0));
     expect(r.events.some((e) => e.text.includes('增援到达'))).toBe(true);
     expect(r.replay.length).toBeGreaterThan(2);

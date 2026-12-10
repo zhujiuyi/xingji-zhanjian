@@ -55,6 +55,7 @@ import { addBalance, lockWallets } from '../db/repos/walletRepo';
 import type { ItemRow, ShipRow } from '../db/rows';
 import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
+import { recordRookieActivity } from '../missions/rookieRoutes';
 import { controlOf } from '../territory/control';
 import { hasIndustry } from '../industry/refineService';
 import { skillsOf } from '../skills/index';
@@ -610,6 +611,7 @@ export class ColonyService {
     fx.push(() => this.afterSettle(changed));
     const col = await R.insertColony(q, charId, p.id, hourFloor(now), now);
     await R.insertFacility(q, col.id, 'command', now);
+    await recordRookieActivity(this.game, q, charId, 'colony', col.id);
     fx.push(() => this.game.events.emit('colonyChanged', { colonyId: col.id, charId, planetId: p.id }));
     return this.view(q, col.id);
   }

@@ -1,24 +1,43 @@
 import { useEffect, useRef, useState } from 'react';
 import { MsgType } from '@xj/shared/protocol/messages';
-import { CHAT_LIMIT, type ChatChannel, type ChatMessageView, type ChatSendResult, type ChatView } from '@xj/shared/social/chat';
+import { CHAT_LIMIT, CHAT_STANDINGS, type ChatChannel, type ChatMessageView, type ChatSendResult, type ChatStanding, type ChatView } from '@xj/shared/social/chat';
+import { appendReference, droppedReference, MESSAGE_REFERENCE_TYPE } from '@xj/shared/social/references';
+import { RELATION_COLORS } from '@xj/shared/settings/interface';
 import { conn, req } from '../../game/actions';
 import { toggleWindowKey, useUi } from '../../state/store';
+import { useDesktop } from '../../state/desktop';
 import { Window } from '../Window';
 import { CharacterPicker, ReportControl, communicationDate } from './controls';
 import { useCommunications } from './state';
+import { GroupRegistry } from './GroupRegistry';
+import { MessageText, ReferenceInsert } from './MessageReferences';
 import './communications.css';
 
 const LOCAL: ChatChannel = { kind: 'local' };
+const STANDING: Record<ChatStanding, { label: string; shape: string }> = {
+  attacking: { label: '正在攻击', shape: '▲' },
+  illegal: { label: '可反击', shape: '▲' },
+  war: { label: '战争对象', shape: '▲' },
+  hostile: { label: '敌对标记', shape: '▲' },
+  group: { label: '编队成员', shape: '◆' },
+  corp: { label: '同军团', shape: '●' },
+  allied: { label: '同联盟或势力', shape: '●' },
+  friendly: { label: '友好标记', shape: '●' },
+  neutral: { label: '中立', shape: '○' },
+};
 
 export function ChatWindow() {
   const me = useUi((s) => s.characterId);
   const location = useUi((s) => s.location);
   const live = useCommunications((s) => s.live);
+  const colors = useDesktop((s) => s.prefs.colors);
   const [channel, setChannel] = useState<ChatChannel>(LOCAL);
   const [view, setView] = useState<ChatView | null>(null);
   const [older, setOlder] = useState<ChatMessageView[]>([]);
   const [historyDone, setHistoryDone] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [groupsOpen, setGroupsOpen] = useState(false);
+  const [sortRoster, setSortRoster] = useState(false);
   const [text, setText] = useState('');
   const [sentAsMail, setSentAsMail] = useState(false);
   const [sending, setSending] = useState(false);
@@ -109,7 +128,7 @@ export function ChatWindow() {
     setHistoryDone(!previous.hasMore);
   };
   const send = async () => {
-    if (!text.trim() || !view?.joined || sending) return;
+    if (!text.trim() || !view?.joined || view.room.muted || sending) return;
     setSending(true);
     const request = generation.current;
     const result = await req(MsgType.ChatSend, { channel, text });
@@ -121,16 +140,31 @@ export function ChatWindow() {
   };
 
   const channels = new Map((view?.channels ?? []).map((room) => [room.key, room]));
+  const insert = (token: string) => setText((current) => appendReference(current, token, CHAT_LIMIT));
   for (const entry of Object.values(live)) if (entry.room.channel.kind === 'private') channels.set(entry.room.key, entry.room);
+  const members = view?.members ?? [];
+  const roster = sortRoster && channel.kind === 'local'
+    ? [...members].sort((a, b) => CHAT_STANDINGS.indexOf(a.standing ?? 'neutral') - CHAT_STANDINGS.indexOf(b.standing ?? 'neutral') || a.name.localeCompare(b.name, 'zh-CN'))
+    : members;
+  const byId = new Map(members.map((m) => [m.charId, m]));
+  const identity = (id: number, name: string) => {
+    const key = byId.get(id)?.standing;
+    const mark = key ? STANDING[key] : null;
+    return <button className="comms-link" style={key ? { color: colors?.[key] ?? RELATION_COLORS[key] } : undefined} title={mark?.label} onClick={() => void openPrivate(id)}>
+      {mark && <span aria-hidden="true">{mark.shape} </span>}{name}
+    </button>;
+  };
   return (
     <Window id="chat-m7" title="聊天" def={{ x: 84, y: 240, w: 640, h: 408 }} extra={<button aria-label="关闭聊天" onClick={() => toggleWindowKey('chat')}>×</button>}>
       <div className="comms comms-chat">
         <div className="comms-row comms-wrap" aria-label="聊天频道">
           {[...channels.values()].map((room) => <button key={room.key} className={room.key === roomKey ? 'active' : ''} onClick={() => select(room.channel)}>{room.name}</button>)}
           <button onClick={() => setSearching((open) => !open)} aria-expanded={searching}>发起私聊</button>
+          <button onClick={() => { if (groupsOpen) setRefresh((n) => n + 1); setGroupsOpen(!groupsOpen); }} aria-expanded={groupsOpen}>自建频道</button>
           {view && <button className="comms-end" onClick={() => void toggleMembership()}>{view.joined ? '退出频道' : '加入频道'}</button>}
         </div>
         {searching && <CharacterPicker buttonText="私聊" onPick={(p) => void openPrivate(p.charId)} />}
+        {groupsOpen && <GroupRegistry kind="chat" pick={(group) => { select({ kind: 'custom', groupId: group.id }); setGroupsOpen(false); }} />}
         <div className="comms-chat-body">
           <div ref={scroll} className="comms-scroll comms-log" aria-label="聊天消息" onScroll={(e) => {
             const p = e.currentTarget;
@@ -143,30 +177,36 @@ export function ChatWindow() {
               <div className="comms-message" key={m.id}>
                 <div className="comms-row">
                   <span className="comms-dim">{communicationDate(m.at)}</span>
-                  {m.sender.charId === me ? <b>{m.sender.name}</b> : <button className="comms-link" onClick={() => void openPrivate(m.sender.charId)}>{m.sender.name}</button>}
-                  {m.sender.charId !== me && <details className="comms-end"><summary>操作</summary>
+                  {m.sender.npc ? <b>{m.sender.name} <span className="comms-dim">NPC</span></b>
+                    : m.sender.charId === me ? <b>{m.sender.name}</b> : identity(m.sender.charId, m.sender.name)}
+                  {!m.sender.npc && m.sender.charId !== me && <details className="comms-end"><summary>操作</summary>
                     <div className="comms-row comms-wrap"><button onClick={() => void block(m.sender.charId)}>屏蔽</button><ReportControl source="chat" id={m.id} /></div>
                   </details>}
                 </div>
-                <div className="comms-message-text">{m.text}</div>
+                <div className="comms-message-text"><MessageText text={m.text} /></div>
               </div>
             ))}
           </div>
           <aside className="comms-roster comms-scroll">
             <b>{channel.kind === 'local' && location?.rift ? '发言者' : '成员'} {view?.members.length ?? 0}</b>
-            {view?.members.map((p) => p.charId === me
-              ? <span key={p.charId}>{p.name}</span>
-              : <button key={p.charId} className="comms-link" onClick={() => void openPrivate(p.charId)}>{p.name}</button>)}
+            {channel.kind === 'local' && <button type="button" aria-pressed={sortRoster} onClick={() => setSortRoster(!sortRoster)}>按关系排序</button>}
+            {roster.map((p) => <div key={p.charId}>{p.charId === me ? <span>{p.name}</span> : identity(p.charId, p.name)}</div>)}
+            {view?.npcs?.map((npc) => <div key={npc.charId}>{npc.name} <span className="comms-dim">NPC</span></div>)}
           </aside>
         </div>
         {sentAsMail && <span role="status" className="comms-dim">对方离线，已转为游戏内邮件。</span>}
+        {view?.joined && !view.room.muted && <ReferenceInsert append={insert} />}
         <form className="comms-row" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-          <input ref={input} aria-label="聊天消息" placeholder="输入消息" maxLength={CHAT_LIMIT} value={text} disabled={!view?.joined}
+          <input ref={input} aria-label="聊天消息" placeholder={view?.room.muted ? '你在此频道被禁言' : '输入消息'} maxLength={CHAT_LIMIT} value={text} disabled={!view?.joined || view.room.muted}
+            onDragOver={(e) => { if (e.dataTransfer.types.includes(MESSAGE_REFERENCE_TYPE)) e.preventDefault(); }} onDrop={(e) => {
+              const token = droppedReference(e.dataTransfer);
+              if (token) { e.preventDefault(); insert(token); }
+            }}
             onChange={(e) => setText(e.target.value)} onKeyDown={(e) => {
               if (e.key === 'Escape') e.currentTarget.blur();
               if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault();
             }} />
-          <button type="submit" disabled={!view?.joined || !text.trim() || sending}>发送</button>
+          <button type="submit" disabled={!view?.joined || view.room.muted || !text.trim() || sending}>发送</button>
         </form>
       </div>
     </Window>

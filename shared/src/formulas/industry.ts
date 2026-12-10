@@ -66,7 +66,7 @@ export function refineOutputs(
   const outputs: Record<string, number> = {};
   if (batches > 0) {
     for (const [mineral, per] of Object.entries(table.outputs)) {
-      const n = Math.floor(per * batches * rate + EPS);
+      const n = Math.floor(per * batches * (table.fixedRatio ? 1 : rate) + EPS);
       if (n > 0) outputs[mineral] = n;
     }
   }
