@@ -72,6 +72,8 @@ export interface NumericEngagement extends PhaseTimers {
   disableUntil?: number;
   intrusionTarget?: number;
   intrusionReady?: number;
+  /** 原编制源舰和目标均为单舰时的入侵槽位。 */
+  intrusionSlot?: number;
   decay?: number;
   nextHatchAt?: number;
   resonanceUntil?: number;
@@ -493,10 +495,26 @@ function electronic(unit: NumericCombatant, at: number, rand: () => number): voi
   const t = q.tactics;
   const enemy = unit.aim;
   const target = enemy?.squad.tactics;
-  if (!t || !enemy || !target || !canAct(unit) || !updateLock(unit, at)) return;
+  if (!t) return;
+  const locked = enemy && target && canAct(unit) && updateLock(unit, at);
+  const gap = locked && enemy ? targetGap(unit, enemy) : Infinity;
+  const pending = q.engagement;
+  const pendingSlot = pending?.intrusionSlot;
+  if (pending?.intrusionReady != null && pendingSlot != null) {
+    const module = t.modules[pendingSlot];
+    if (module?.family !== 'intrusionLink' || !locked || pending.intrusionTarget !== enemy?.squad.id || gap > module.range) {
+      if (module?.family === 'intrusionLink') {
+        pending.due[pendingSlot] = at + (module.params?.cooldownS ?? 30);
+        pending.activeUntil[pendingSlot] = at;
+      }
+      pending.intrusionReady = undefined;
+      pending.intrusionTarget = undefined;
+      pending.intrusionSlot = undefined;
+    }
+  }
+  if (!locked || !enemy || !target) return;
   const rt = squadState(unit);
   const hostile = squadState(enemy);
-  const gap = targetGap(unit, enemy);
   for (const [slot, module] of t.modules.entries()) {
     if (gap > module.range) continue;
     const family = module.family;
@@ -508,18 +526,21 @@ function electronic(unit: NumericCombatant, at: number, rand: () => number): voi
     const potency = t.ewarStrength * ewarEffectScale(target.shipClass, family);
     if (potency <= 0) continue;
     if (family === 'intrusionLink') {
-      if (rt.intrusionReady != null && at >= rt.intrusionReady) {
+      if (rt.intrusionReady != null && at >= rt.intrusionReady && (rt.intrusionSlot ?? slot) === slot) {
         if (rt.intrusionTarget === enemy.squad.id) {
           if (target.route !== 'zhixie' && (target.hatchLimit || placement(enemy))) hostile.linkUntil = at + (p.linkCutS ?? 20);
           else if (target.route === 'huidun') hostile.energyLockUntil = at + (p.energyLockS ?? 15);
           else hostile.disableUntil = at + (p.disableS ?? 15);
         }
         rt.intrusionReady = undefined;
+        rt.intrusionTarget = undefined;
+        rt.intrusionSlot = undefined;
       }
       if (rt.intrusionReady != null || !useModule(rt, module, slot, at)) continue;
       const delay = Math.max(8, Math.min(40, 20 * (target.attrs.scanStrength ?? 10) / Math.max(1, t.attrs.intrusionStrength ?? 10)));
       rt.intrusionReady = at + delay * (target.route === 'huoti' || target.route === 'zhixie' || potency < 1 ? 2 : 1);
       rt.intrusionTarget = enemy.squad.id;
+      rt.intrusionSlot = independentWeaponLock(unit, enemy) ? slot : undefined;
       rt.due[slot] = rt.intrusionReady + (p.cooldownS ?? 45);
       continue;
     }
