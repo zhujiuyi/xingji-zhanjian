@@ -20,6 +20,8 @@ import type { BridgeBase, JumpActor, JumpStructure } from './structures';
 
 type Route = { kind: 'normal' } | { kind: 'blocked' } | { kind: 'march'; view: CapitalMarchView; plan: M.FleetMarch; scouts: Set<number> };
 type ShipGroup = { ship: ShipType; count: number };
+type MarchOwner = Pick<FleetRow, 'id' | 'owner_type' | 'owner_id' | 'quota_corp_id'>;
+type MarchSquad = Pick<SquadronRow, 'type_key' | 'count'>;
 
 const track = (legs: MarchLeg[]): M.MarchTrack => ({ legs, next: 0, departed: false });
 const nextAt = (t: M.MarchTrack): number => (t.departed ? t.legs[t.next]?.arriveAt : t.legs[t.next]?.departAt) ?? Infinity;
@@ -108,7 +110,7 @@ export class StrategicMarch {
     return result;
   }
 
-  private async actor(q: Queryable, f: FleetRow): Promise<JumpActor> {
+  private async actor(q: Queryable, f: MarchOwner): Promise<JumpActor> {
     const o = decodeFleetOwner(f.owner_type, f.owner_id);
     if (o?.type === 'character') return this.jump.structures.actor(q, o.id);
     if (o?.type === 'playerFaction') {
@@ -117,7 +119,7 @@ export class StrategicMarch {
     return o?.type === 'npcFaction' ? { ...noActor, faction: o.faction } : noActor;
   }
 
-  private groups(squads: SquadronRow[]): { capitals: ShipGroup[]; gates: ShipGroup[] } {
+  private groups(squads: MarchSquad[]): { capitals: ShipGroup[]; gates: ShipGroup[] } {
     const capitals: ShipGroup[] = [];
     const gates: ShipGroup[] = [];
     for (const s of squads) {
@@ -161,7 +163,7 @@ export class StrategicMarch {
     return windows;
   }
 
-  async route(q: Queryable, f: FleetRow, from: number, target: number, order: StrategicOrder, now: number, squads?: SquadronRow[]): Promise<Route> {
+  async route(q: Queryable, f: MarchOwner, from: number, target: number, order: StrategicOrder, now: number, squads?: MarchSquad[]): Promise<Route> {
     const { gates, capitals } = this.groups(squads ?? await squadronsOf(q, [f.id]));
     const canBridge = this.jump.structures.rows().some(r => r.type_key === 'jumpBridge');
     if ((!capitals.length && !canBridge) || from === target) return { kind: 'normal' };

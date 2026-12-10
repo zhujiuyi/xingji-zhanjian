@@ -5,11 +5,13 @@ import { strategicDistances, wanxiangSystems } from '@xj/shared/formulas/strateg
 import { actionScore, memberBattlePower, nextPunitiveAt, planetValue, polityStrength, punitiveScale, recoverUrgency, seededRand } from '@xj/shared/formulas/strategyAi';
 import { isPlayerFactionKey, type PolityKey } from '@xj/shared/nation/types';
 import { systemGraph } from '@xj/shared/world/starMap';
+import { AssetError } from '../asset/assetService';
+import { Effects } from '../contract/common';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
 import { governanceOf } from '../governance/index';
 import { fleetById, fleetsOf, insertSquadron, squadronsOf } from '../military/fleetRepo';
-import { encodeFleetOwner } from '@xj/shared/military/types';
+import { encodeFleetOwner, type StrategicOrder } from '@xj/shared/military/types';
 import { loyalCharIds } from '../nation/nationServiceRepo';
 import { insertNpcFleet, garrisonsOf } from '../npcArmy/armyRepo';
 import { borderOutpostsOf, npcArmyOf } from '../npcArmy/index';
@@ -20,6 +22,7 @@ import { strategicOf } from '../strategic/index';
 import { controlOf } from '../territory/control';
 import { devStates } from '../territory/planetDevRepo';
 import { warOf } from '../war/index';
+import { warById } from '../war/warStateRepo';
 import { tagPunitiveFleet } from '../wreck/repo';
 import { frontierTargets } from './frontier';
 import { refillNobles } from './nobility';
@@ -447,30 +450,31 @@ export class StrategyAiService {
 
   /** 派出一支讨伐舰队（到期才派；force 跳过时刻检查） */
   async dispatchPunitive(warId: number, now: number = this.game.now(), force = false): Promise<PunitiveDispatch | null> {
-    const w = (await R.activeNpcWars(this.game.db)).find((x) => x.id === warId);
-    if (!w) return null;
-    const f = ((FACTIONS as readonly string[]).includes(w.side_a) ? w.side_a : w.side_b) as FactionKey;
-    const pf = (f === w.side_a ? w.side_b : w.side_a) as `pf:${number}`;
-    if (!isPlayerFactionKey(pf)) return null;
-    if (!force && (w.next_punitive_at == null || w.next_punitive_at > now)) return null;
-    const ctl = controlOf(this.game);
-    const planets = ctl.planetsOf(pf);
-    if (!planets.length) return null;
-    const n = w.punitive_sent + 1;
-    const rand = seededRand(f, warId, n, 'scale');
-    const avg = await this.avgStrengthOf(this.game.db, pf, now);
-    const scale = punitiveScale(avg, { min: w.difficulty_min ?? 0.8, max: w.difficulty_max ?? 1.2 }, rand);
-    const army = npcArmyOf(this.game);
-    const comp = army.composePunitive(f, Math.max(1, scale));
-    const targetPlanetId = planets[Math.floor(seededRand(f, warId, n, 'target') * planets.length)];
-    const target = this.map.planets[targetPlanetId];
-    const muster = this.musterNear(f, target.systemId);
-    if (muster == null) return null;
-    const musterMs = Math.round((12 + 12 * seededRand(f, warId, n, 'muster')) * HOUR_MS);
-    const etaAt = now + musterMs;
-    const owner = this.ownerIdOf(f);
-    const fleetIds: number[] = [];
-    await this.game.db.tx(async (q) => {
+    const war = warOf(this.game);
+    const fleetEffects = new Effects();
+    const dispatched = await war.diplomacy.sys(async (q, fx) => {
+      const w = await warById(q, warId, true);
+      if (!w || w.kind !== 'npc' || w.status !== 'active') return null;
+      if (!force && (w.next_punitive_at == null || w.next_punitive_at > now)) return null;
+      const f = ((FACTIONS as readonly string[]).includes(w.side_a) ? w.side_a : w.side_b) as FactionKey;
+      const pf = f === w.side_a ? w.side_b : w.side_a;
+      if (!isPlayerFactionKey(pf)) return null;
+      const planets = controlOf(this.game).planetsOf(pf);
+      if (!planets.length) return null;
+      const n = w.punitive_sent + 1;
+      const avg = await this.avgStrengthOf(q, pf, now);
+      const scale = punitiveScale(avg, { min: w.difficulty_min ?? 0.8, max: w.difficulty_max ?? 1.2 }, seededRand(f, warId, n, 'scale'));
+      const army = npcArmyOf(this.game);
+      let comp = army.composePunitive(f, Math.max(1, scale));
+      const first = Math.floor(seededRand(f, warId, n, 'target') * planets.length);
+      const destination = await this.punitiveDestination(q, f, [...planets.slice(first), ...planets.slice(0, first)], now, comp.main > 0);
+      if (!destination) return null;
+      const { targetPlanetId, muster, allowCapital } = destination;
+      if (!allowCapital) comp = army.composePunitive(f, Math.max(1, scale), false);
+      const target = this.map.planets[targetPlanetId];
+      const etaAt = now + Math.round((12 + 12 * seededRand(f, warId, n, 'muster')) * HOUR_MS);
+      const owner = this.ownerIdOf(f);
+      const fleetIds: number[] = [];
       const make = async (fk: 'main' | 'standard', k: number) => {
         const id = await insertNpcFleet(q, { ownerId: owner, name: `${FACTION_NAME[f]}讨伐舰队 ${n}-${k}`, systemId: muster, stationId: null, at: now });
         await tagPunitiveFleet(q, id, n);
@@ -479,7 +483,9 @@ export class StrategyAiService {
       };
       for (let k = 0; k < comp.main; k++) await make('main', fleetIds.length + 1);
       for (let k = 0; k < comp.standard; k++) await make('standard', fleetIds.length + 1);
-      await R.setNextPunitive(q, warId, nextPunitiveAt({ startsAt: w.starts_at, lastAt: now, fullWar: w.full_war }, seededRand(f, warId, n, 'cadence')));
+      await strategicOf(this.game).setOrdersIn(q, fleetEffects, now, owner, { fleetIds, order: { kind: 'attack', systemId: target.systemId, arriveAt: etaAt } });
+      const nextAt = nextPunitiveAt({ startsAt: w.starts_at, lastAt: now, fullWar: w.full_war }, seededRand(f, warId, n, 'cadence'));
+      await war.recordPunitiveSentIn(q, fx, w, now, nextAt);
       await this.log(q, f, 'punitive', `讨伐 ${pf}：规模 ${scale}（7 天平均实力 ${Math.round(avg)}），主力 ${comp.main} 支、标准 ${comp.standard} 支，目标星球 #${targetPlanetId}`, {
         warId,
         target: pf,
@@ -488,15 +494,20 @@ export class StrategyAiService {
         targetPlanetId,
         muster,
         etaAt,
+        fleetIds,
       });
+      return { f, pf, n, avg, scale, comp, targetPlanetId, muster, etaAt, fleetIds, target, fullWar: w.full_war };
+    }).catch((error: unknown) => {
+      if (error instanceof AssetError) return null;
+      throw error;
     });
-    const orderError = await strategicOf(this.game).setOrders(owner, { fleetIds, order: { kind: 'attack', systemId: target.systemId, arriveAt: etaAt } });
-    if (orderError) return null;
+    if (!dispatched) return null;
+    const { f, pf, n, avg, scale, comp, targetPlanetId, muster, etaAt, fleetIds, target, fullWar } = dispatched;
     this.warnings.set(warId, [...(this.warnings.get(warId) ?? []).filter((x) => x.etaAt > now), ...fleetIds.map((fleetId) => ({ fleetId, musterSystemId: muster, targetPlanetId, etaAt }))]);
-    await warOf(this.game).recordPunitive(warId, 'sent');
+    fleetEffects.flush(this.game);
     // 征召（4.9）：讨伐时向本势力的玩家封臣发征召令，集结在同一星系
-    await warOf(this.game).conscription.issue({
-      issuer: f, reason: 'punitive', musterSystemId: muster, fullWar: w.full_war,
+    await war.conscription.issue({
+      issuer: f, reason: 'punitive', musterSystemId: muster, fullWar,
       battle: { key: `punitive:${warId}:${n}`, opponent: pf, targetSystemId: target.systemId, targetPlanetId, fleetIds },
     });
     void this.game.events.emit('notifyEvent', {
@@ -509,6 +520,28 @@ export class StrategyAiService {
       data: { warId, systemId: muster, planetId: targetPlanetId, etaAt },
     });
     return { warId, target: pf, avgStrength: avg, scale, composition: comp, fleetIds, targetPlanetId, musterSystemId: muster, etaAt };
+  }
+
+  /** 优先打原计划目标。旗舰无合法跳线时，先找仍可跳达的目标，再以同战力的常规舰队改走星门。 */
+  private async punitiveDestination(q: Queryable, f: FactionKey, planets: number[], now: number, withCapital: boolean) {
+    const march = strategicOf(this.game).hooks.capital;
+    const fleet = { id: 0, owner_type: 'npcFaction' as const, owner_id: this.ownerIdOf(f), quota_corp_id: null };
+    const main = this.game.pack.npcArmy.formations[f].main.map(({ typeKey, count }) => ({ type_key: typeKey, count }));
+    const scanned = new Set<number>();
+    let fallback: { targetPlanetId: number; muster: number; allowCapital: boolean } | null = null;
+    for (const targetPlanetId of planets) {
+      const systemId = this.map.planets[targetPlanetId].systemId;
+      if (scanned.has(systemId)) continue;
+      scanned.add(systemId);
+      const muster = this.musterNear(f, systemId);
+      if (muster == null) continue;
+      const order: StrategicOrder = { kind: 'attack', systemId };
+      if (!withCapital || !march || (await march.route(q, fleet, muster, systemId, order, now, main)).kind !== 'blocked') {
+        return { targetPlanetId, muster, allowCapital: true };
+      }
+      fallback ??= { targetPlanetId, muster, allowCapital: false };
+    }
+    return fallback;
   }
 
   // ———————————————— 边境战役 ————————————————
@@ -715,10 +748,11 @@ export class StrategyAiService {
   async loadWarnings(now: number = this.game.now()): Promise<void> {
     for (const f of FACTIONS) {
       for (const l of await R.logsOf(this.game.db, f, { kind: 'punitive', since: now - 2 * DAY_MS, limit: 50 })) {
-        const d = l.data as { warId?: number; muster?: number; targetPlanetId?: number; etaAt?: number };
-        if (d.warId == null || d.etaAt == null || d.etaAt <= now) continue;
+        const d = l.data as { warId?: number; muster?: number; targetPlanetId?: number; etaAt?: number; fleetIds?: number[] };
+        if (d.warId == null || d.muster == null || d.targetPlanetId == null || d.etaAt == null || d.etaAt <= now || !d.fleetIds?.length) continue;
         const list = this.warnings.get(d.warId) ?? [];
-        list.push({ fleetId: 0, musterSystemId: d.muster ?? 0, targetPlanetId: d.targetPlanetId ?? 0, etaAt: d.etaAt });
+        const { muster, targetPlanetId, etaAt } = d;
+        for (const fleetId of d.fleetIds) list.push({ fleetId, musterSystemId: muster, targetPlanetId, etaAt });
         this.warnings.set(d.warId, list);
       }
     }

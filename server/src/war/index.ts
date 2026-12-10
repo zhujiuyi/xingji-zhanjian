@@ -88,6 +88,8 @@ export interface WarModule {
   offerAmnesty(npc: FactionKey, pf: `pf:${number}`, opts?: { force?: boolean }): Promise<number | null>;
   /** 讨伐舰队派出 / 被打退（打退：玩家方 +20 分；返回第 n 支与奖励倍数 0.8^(n−1)，下限 0.2） */
   recordPunitive(warId: number, kind: 'sent' | 'repelled'): Promise<{ n: number; rewardMult: number } | null>;
+  /** 派兵事务内同时登记派出、下一批时间和战争事件。调用方先锁定战争。 */
+  recordPunitiveSentIn(q: Queryable, fx: WarFx, w: W.WarRow, now: number, nextAt?: number): Promise<{ n: number; rewardMult: number }>;
   /** 某 NPC 势力进入全面战争（8.8；核心区失守时本模块已自动标记，这里给战略 AI / GM 用） */
   setFullWar(npc: FactionKey): Promise<number[]>;
   /** 直接加分（GM、特殊来源）；points 缺省按原因取配置值 */
@@ -169,17 +171,18 @@ export function register(game: GameServer): void {
     endWarsOf: (q, party, kind, at) => diplomacy.endWarsOf(q, party, kind, at),
     npcDeclareWar: (npc, target) => diplomacy.npcDeclareWar(npc, target),
     offerAmnesty: (npc, pf, opts) => treaty.offerAmnesty(npc, pf, opts),
+    async recordPunitiveSentIn(q, fx, w, now, nextAt) {
+      const n = Number(w.punitive_sent) + 1;
+      await W.updateWar(q, w.id, { punitive_sent: n, ...(nextAt == null ? {} : { next_punitive_at: nextAt }) }, now);
+      await W.insertWarEvent(q, { warId: w.id, kind: 'punitiveMustered', side: npcSideOf(w), points: 0, at: now });
+      fx.push([w.side_a, w.side_b], ['punitive'], [w.id]);
+      return { n, rewardMult: 1 };
+    },
     async recordPunitive(warId, kind) {
       return diplomacy.sys(async (q, fx, now) => {
         let w = await W.warById(q, warId, true);
         if (!w || w.kind !== 'npc' || w.status !== 'active') return null;
-        if (kind === 'sent') {
-          const n = Number(w.punitive_sent) + 1;
-          await W.updateWar(q, w.id, { punitive_sent: n }, now);
-          await W.insertWarEvent(q, { warId, kind: 'punitiveMustered', side: npcSideOf(w), points: 0, at: now });
-          fx.push([w.side_a, w.side_b], ['punitive'], [warId]);
-          return { n, rewardMult: 1 };
-        }
+        if (kind === 'sent') return mod.recordPunitiveSentIn(q, fx, w, now);
         const n = Number(w.punitive_repelled) + 1;
         const npc = npcSideOf(w)!;
         w = await state.addScore(q, fx, w, npc === 'a' ? 'b' : 'a', scoreOf(game.pack.war, 'punitiveRepelled'), 'punitiveRepelled', null, now, { n });

@@ -218,36 +218,41 @@ export class StrategicService {
   async setOrders(charId: number, p: { fleetIds: number[]; order: StrategicOrder; append?: boolean }, issuer?: number): Promise<Fail | null> {
     if (!Array.isArray(p?.fleetIds) || p.fleetIds.length === 0 || p.fleetIds.length > 50) return { code: 'INVALID_INPUT', params: { field: 'fleetIds' } };
     return this.op(charId, async (q, fx, now) => {
-      const order = { ...await this.checkOrder(q, charId, p.order), issuedBy: issuer };
-      for (const id of p.fleetIds) {
-        const f = await this.commandable(q, charId, id, order.kind);
-        const grantor = this.hooks.authorizedOrder ? await this.hooks.authorizedOrder(q, charId, f, order)
-          : (f.owner_id > 0 && f.owner_id !== charId ? f.owner_id : null);
-        if (grantor != null) fx.after(() => void this.hooks.delegated(charId, grantor, f.id, `下达${ORDER_NAME[order.kind]}指令`));
-        // 授权的进攻指令只能打授权人的交战对象（M6 工程决定 13；无主星系的 PvE 不限）
-        if (order.kind === 'attack' && grantor != null && this.polity.enabled) await this.checkDelegatedAttack(q, f, order);
-        if (order.kind === 'attack' && order.targetFleetId === f.id) bail('INVALID_INPUT', { field: 'targetFleetId' });
-        const own = order.kind === 'siege' && this.hooks.prepareSiege ? await this.hooks.prepareSiege(q, grantor ?? charId, f, order) : order;
-        const orders = p.append ? [...f.orders, own] : [own];
-        if (!p.append) this.forgetAttack(f.id);
-        if (f.status === 'combat') {
-          await updateFleet(q, f.id, { orders }, now);
-        } else if (f.status === 'marching' && p.append) {
-          await updateFleet(q, f.id, { orders }, now);
-        } else {
-          // 行军中改令：先走完当前这一跳，到达后按新指令走；没在行军时立即出发
-          const rendezvous = f.status === 'marching' ? await this.hooks.capital?.redirect(q, f, now) : null;
-          const patch = rendezvous ?? await this.plan(q, { ...f, orders }, now, f.status === 'marching', true);
-          await updateFleet(q, f.id, { ...patch, orders: patch.orders ?? orders }, now);
-        }
-        fx.push(f.owner_id, 'military');
-        fx.after(() => void this.game.events.emit('fleetChanged', { ownerId: f.owner_id, fleetId: f.id }));
-        if (order.kind === 'attack') fx.after(() => void this.emitEncounterIfHere(f.id));
-        if (order.kind === 'patrol' && charId > 0
-          && await recordRookieActivity(this.game, q, charId, 'patrol', f.id)) fx.push(charId, 'missions', 'inventory');
-      }
+      await this.setOrdersIn(q, fx, now, charId, p, issuer);
       return null;
     });
+  }
+
+  /** 服务端已在建舰的事务中时，可同时保存整支舰队的行军命令。 */
+  async setOrdersIn(q: Queryable, fx: Effects, now: number, charId: number, p: { fleetIds: number[]; order: StrategicOrder; append?: boolean }, issuer?: number): Promise<void> {
+    const order = { ...await this.checkOrder(q, charId, p.order), issuedBy: issuer };
+    for (const id of p.fleetIds) {
+      const f = await this.commandable(q, charId, id, order.kind);
+      const grantor = this.hooks.authorizedOrder ? await this.hooks.authorizedOrder(q, charId, f, order)
+        : (f.owner_id > 0 && f.owner_id !== charId ? f.owner_id : null);
+      if (grantor != null) fx.after(() => void this.hooks.delegated(charId, grantor, f.id, `下达${ORDER_NAME[order.kind]}指令`));
+      // 授权的进攻指令只能打授权人的交战对象（M6 工程决定 13；无主星系的 PvE 不限）
+      if (order.kind === 'attack' && grantor != null && this.polity.enabled) await this.checkDelegatedAttack(q, f, order);
+      if (order.kind === 'attack' && order.targetFleetId === f.id) bail('INVALID_INPUT', { field: 'targetFleetId' });
+      const own = order.kind === 'siege' && this.hooks.prepareSiege ? await this.hooks.prepareSiege(q, grantor ?? charId, f, order) : order;
+      const orders = p.append ? [...f.orders, own] : [own];
+      if (!p.append) this.forgetAttack(f.id);
+      if (f.status === 'combat') {
+        await updateFleet(q, f.id, { orders }, now);
+      } else if (f.status === 'marching' && p.append) {
+        await updateFleet(q, f.id, { orders }, now);
+      } else {
+        // 行军中改令：先走完当前这一跳，到达后按新指令走；没在行军时立即出发
+        const rendezvous = f.status === 'marching' ? await this.hooks.capital?.redirect(q, f, now) : null;
+        const patch = rendezvous ?? await this.plan(q, { ...f, orders }, now, f.status === 'marching', true);
+        await updateFleet(q, f.id, { ...patch, orders: patch.orders ?? orders }, now);
+      }
+      fx.push(f.owner_id, 'military');
+      fx.after(() => void this.game.events.emit('fleetChanged', { ownerId: f.owner_id, fleetId: f.id }));
+      if (order.kind === 'attack') fx.after(() => void this.emitEncounterIfHere(f.id));
+      if (order.kind === 'patrol' && charId > 0
+        && await recordRookieActivity(this.game, q, charId, 'patrol', f.id)) fx.push(charId, 'missions', 'inventory');
+    }
   }
 
   /** 清空指令队列（行军中的舰队到达下一个星系后停下驻守）。 */

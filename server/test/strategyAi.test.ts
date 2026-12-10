@@ -8,6 +8,7 @@ import { fleetsOf } from '../src/military/fleetRepo';
 import { npcArmyOf } from '../src/npcArmy/index';
 import { strategicOf } from '../src/strategic';
 import { stateOf, upsertSnapshot, logsOf } from '../src/strategyAi/aiRepo';
+import { StrategyAiService } from '../src/strategyAi/aiService';
 import { strategyAiOf } from '../src/strategyAi/index';
 import { controlOf, territoryOf } from '../src/territory/index';
 import { warOf } from '../src/war/index';
@@ -116,6 +117,29 @@ describe('M6 战略 AI（任务 18）', () => {
     expect(await AI().dispatchPunitive(warId, clock + DAY)).toBeNull();
     const [n] = await db.query<{ n: number }>(`select count(*)::int as n from notification where type = 'punitiveMustering' and character_id = $1`, [A.corp.leader]);
     expect(Number(n.n)).toBe(1);
+  });
+
+  it('moves a large punitive wave and restores every fleet warning after reload', async () => {
+    const nation = await foundNation(game, adv);
+    const id = await startWar(game, nation, 'xuanqiong');
+    await upsertSnapshot(db, { polity: nation.key, day: Math.floor(clock / DAY), army: 1_610_000, defense: 0, members: 0, territory: 0, total: 1_610_000, at: clock });
+    await AI().schedulePunitive(clock);
+    const [scheduled] = await db.query<{ next_punitive_at: number }>(`select next_punitive_at from war where id = $1`, [id]);
+    clock = scheduled.next_punitive_at + 1;
+    const wave = await AI().dispatchPunitive(id, clock);
+    expect(wave).not.toBeNull();
+    expect(wave!.fleetIds.length).toBeGreaterThan(50);
+    expect(wave!.composition.main).toBe(0);
+    expect(wave!.composition.power).toBeGreaterThanOrEqual(wave!.scale);
+    const fleets = (await fleetsOf(db, AI().ownerIdOf('xuanqiong'))).filter((fleet) => wave!.fleetIds.includes(fleet.id));
+    expect(fleets).toHaveLength(wave!.fleetIds.length);
+    expect(fleets.every((fleet) => fleet.orders[0]?.kind === 'attack' && fleet.orders[0]?.arriveAt === wave!.etaAt)).toBe(true);
+    const [retained] = await db.query<{ punitive_sent: number }>(`select punitive_sent from war where id = $1`, [id]);
+    expect(retained.punitive_sent).toBe(1);
+
+    const restarted = new StrategyAiService(game);
+    await restarted.loadWarnings(clock);
+    expect(restarted.warnings.get(id)?.map((warning) => warning.fleetId)).toEqual(wave!.fleetIds);
   });
 
   it('strength counts member ships in recent battles', async () => {

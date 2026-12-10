@@ -165,10 +165,10 @@ export class NpcArmyService {
   }
 
   /** 讨伐编组（8.3、8.4）：先派主力舰队，再用标准舰队补足剩余战力。 */
-  composePunitive(faction: FactionKey, power: number): { main: number; standard: number; power: number } {
+  composePunitive(faction: FactionKey, power: number, allowCapital = true): { main: number; standard: number; power: number } {
     const mainPower = this.formationPower(faction, 'main');
     const standardPower = this.formationPower(faction, 'standard');
-    const main = Math.floor(power / mainPower);
+    const main = allowCapital ? Math.floor(power / mainPower) : 0;
     const standard = Math.max(main === 0 ? 1 : 0, Math.ceil(Math.max(0, power - main * mainPower) / standardPower));
     return { main, standard, power: main * mainPower + standard * standardPower };
   }
