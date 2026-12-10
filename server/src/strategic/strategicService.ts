@@ -502,11 +502,15 @@ export class StrategicService {
   async resume(fleetId: number): Promise<void> {
     const f0 = await fleetById(this.game.db, fleetId);
     if (!f0) return;
-    await this.op(f0.owner_id, async (q, _fx, now) => {
-      const f = await fleetById(q, fleetId, true);
-      if (!f || (f.status !== 'garrison' && f.status !== 'docked')) return;
-      await updateFleet(q, f.id, await this.plan(q, f, now), now);
-    });
+    const idleStatus = f0.station_id == null ? 'garrison' : 'docked';
+    const alreadyIdle = f0.status === idleStatus && !f0.orders.length && f0.next_system_id == null && f0.next_arrive_at == null;
+    if (!alreadyIdle) {
+      await this.op(f0.owner_id, async (q, _fx, now) => {
+        const f = await fleetById(q, fleetId, true);
+        if (!f || (f.status !== 'garrison' && f.status !== 'docked')) return;
+        await updateFleet(q, f.id, await this.plan(q, f, now), now);
+      });
+    }
     await this.game.events.emit('fleetChanged', { ownerId: f0.owner_id, fleetId });
   }
 

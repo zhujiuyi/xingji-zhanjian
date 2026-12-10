@@ -28,7 +28,7 @@ import { captureRow } from '../siege/repo';
 import { initialBattleLoot } from '../wreck/repo';
 import type { CommanderService } from '../military/commanderService';
 import { organizationAuthority } from '../military/delegationScope';
-import { deleteFleet, deleteSquadron, fleetById, fleetsByIds, fleetsInSystem, squadronsOf, updateFleet, updateSquadron, type FleetRow } from '../military/fleetRepo';
+import { deleteFleet, deleteSquadron, fleetById, fleetsByIds, fleetsInSystem, saveSquadronBattleResults, squadronsOf, updateFleet, type FleetRow, type SquadronBattleUpdate } from '../military/fleetRepo';
 import { recordNobleFleetLoss } from '../npcArmy/nobleFleet';
 import { RESPAWN_DELAY } from '../space/site';
 import { controlOf } from '../territory/control';
@@ -406,12 +406,13 @@ export class BattleService {
   private lostFleets: { ownerId: number; name: string; systemId: number; fleetId: number }[] = [];
 
   /** 把结算结果写回舰队：中队数量和血量（除掉指挥官防御倍率），打光的中队删除，打光的舰队解散。 */
-  private async writeBack(q: Queryable, side: BSide, f: BForce, retreat: boolean): Promise<void> {
+  private async writeBack(q: Queryable, side: BSide, f: BForce, retreat: boolean, results?: SquadronBattleUpdate[]): Promise<void> {
     const now = this.game.now();
     const fleet = await fleetById(q, f.fleetId!, true);
     if (!fleet) return;
     // 撤退写回可在战报结算前完成，重试时按仍在册的舰数登记战损。
     const beforeCounts = fleet.noble_private_id == null ? undefined : new Map((await squadronsOf(q, [fleet.id])).map((squad) => [squad.id, squad.count]));
+    const updates = results ?? [];
     let left = 0;
     for (const sq of side.squads.filter((x) => x.fleetId === f.fleetId)) {
       const n = alive(sq);
@@ -425,8 +426,10 @@ export class BattleService {
       const full = Math.abs(sum.s - sq.max.s * n) < 1 && Math.abs(sum.a - sq.max.a * n) < 1 && Math.abs(sum.h - sq.max.h * n) < 1;
       const crewService = sq.ships.some(h=>h.crewService!=null) ? sq.ships.map(h=>h.crewService??CREW_SERVICE.regular) : undefined;
       const droneStock = hasPersistentStandardDrones(sq.typeKey) ? sq.ships.map((ship) => ship.drones ? recoveredDroneStock(ship.drones) : null) : undefined;
-      await updateSquadron(q, sq.id, { count: n, crewService, droneStock, hpPool: full ? {} : { shield: Math.round(sum.s / f.hpK), armor: Math.round(sum.a / f.hpK), hull: Math.round(sum.h / f.hpK) } }, now);
+      updates.push({ id: sq.id, count: n, crew_service: crewService, drone_stock: droneStock,
+        hp_pool: full ? {} : { shield: Math.round(sum.s / f.hpK), armor: Math.round(sum.a / f.hpK), hull: Math.round(sum.h / f.hpK) } });
     }
+    if (!results) await saveSquadronBattleResults(q, updates, now);
     if (left === 0) {
       if (fleet.noble_private_id != null) await updateFleet(q, fleet.id, { status: 'garrison', orders: [] }, now);
       else await deleteFleet(q, fleet.id);
@@ -450,12 +453,14 @@ export class BattleService {
       await this.hooks.settleSecurity?.(q, b, now);
       // M6 任务 8：指挥官命运（写回之前：舰队还在、指挥官还挂在舰队上）
       await this.hooks.onFinish?.(q, b);
+      const squadronResults: SquadronBattleUpdate[] = [];
       for (const side of st.sides) {
         for (const f of side.forces) {
           if (f.fleetId == null || f.released) continue;
-          await this.writeBack(q, side, f, f.gone || f.trapped === true || f.withdrawing != null);
+          await this.writeBack(q, side, f, f.gone || f.trapped === true || f.withdrawing != null, squadronResults);
         }
       }
+      await saveSquadronBattleResults(q, squadronResults, now);
       // 赏金按对 NPC 造成的伤害分给各所有者（F01）
       const dmgSum = Object.values(st.damageByOwner).reduce((x, y) => x + y, 0);
       if (bountyTotal > 0 && dmgSum > 0) {

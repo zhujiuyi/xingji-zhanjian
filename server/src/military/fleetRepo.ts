@@ -223,6 +223,31 @@ export async function deleteSquadron(q: Queryable, id: number): Promise<void> {
   await q.query(`delete from squadron where id = $1`, [id]);
 }
 
+export interface SquadronBattleUpdate {
+  id: number;
+  count: number;
+  hp_pool: HpPool;
+  crew_service?: number[];
+  drone_stock?: (DroneStock | null)[];
+}
+
+/** 同一场战斗的中队伤势和逐舰消耗，在结算事务中一次写回。 */
+export async function saveSquadronBattleResults(q: Queryable, updates: SquadronBattleUpdate[], at: number): Promise<void> {
+  if (!updates.length) return;
+  await q.query(
+    `update squadron s set count = u.count, hp_pool = u.hp_pool, updated_at = $2,
+       crew_service = coalesce(u.crew_service, case when s.crew_service is not null then
+         (select coalesce(jsonb_agg(value order by ordinality), '[]'::jsonb)
+          from jsonb_array_elements(s.crew_service) with ordinality where ordinality <= u.count) end),
+       drone_stock = coalesce(u.drone_stock, case when s.drone_stock is not null then
+         (select coalesce(jsonb_agg(value order by ordinality), '[]'::jsonb)
+          from jsonb_array_elements(s.drone_stock) with ordinality where ordinality <= u.count) end)
+     from jsonb_to_recordset($1::jsonb) as u(id bigint, count int, hp_pool jsonb, crew_service jsonb, drone_stock jsonb)
+     where s.id = u.id`,
+    [JSON.stringify(updates), at],
+  );
+}
+
 export async function templatesOf(q: Queryable, ownerId: number): Promise<TemplateRow[]> {
   return (await q.query<TemplateRow>(`select * from fleet_template where owner_id = $1 order by id`, [ownerId])).map((r) => ({
     ...r,
