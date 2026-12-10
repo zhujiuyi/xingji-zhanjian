@@ -1,6 +1,7 @@
 import { decodeFleetOwner, NPC_FLEET_OWNER_BASE } from '@xj/shared/military/types';
 import { isPlayerFactionKey } from '@xj/shared/nation/types';
 import type { WarPartyKey } from '@xj/shared/war/types';
+import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
 import type { FleetRow } from '../military/fleetRepo';
 import { controlOf } from '../territory/control';
@@ -32,13 +33,13 @@ export class StrategicPolity {
   }
 
   /** 补查缓存里还没有的角色所有者（下令校验用） */
-  async ensure(ownerIds: number[]): Promise<void> {
+  async ensure(ownerIds: number[], q: Queryable = this.game.db): Promise<void> {
     const war = warMaybe(this.game);
     const miss = [...new Set(ownerIds.filter((id) => id > 0 && !this.parties.has(id)))];
     if (!war || !miss.length) return;
-    const m = await war.partiesOfCharacters(this.game.db, miss);
+    const m = await war.partiesOfCharacters(q, miss);
     for (const id of miss) this.parties.set(id, m.get(id) ?? []);
-    const combat = await war.partiesOfCharacters(this.game.db, miss, true);
+    const combat = await war.partiesOfCharacters(q, miss, true);
     for (const id of miss) this.combatParties.set(id, combat.get(id) ?? []);
   }
 

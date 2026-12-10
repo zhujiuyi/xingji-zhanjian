@@ -337,7 +337,7 @@ export class StrategicService {
     const [c] = await q.query<{ origin_faction: string }>(`select origin_faction from character where id = $1`, [f.owner_id]);
     let home: (st: { ownerFaction?: string | null; systemId: number }) => boolean = (st) => st.ownerFaction === c?.origin_faction;
     if (this.polity.enabled) {
-      await this.polity.ensure([f.owner_id]);
+      await this.polity.ensure([f.owner_id], q);
       const mine = this.polity.partiesOf(f.owner_id).find((p) => !p.startsWith('corp:')) ?? c?.origin_faction ?? null;
       const ctl = controlOf(this.game);
       home = (st) => mine != null && ctl.systemController(st.systemId) === mine;
@@ -522,7 +522,7 @@ export class StrategicService {
    */
   private async checkDelegatedAttack(q: Queryable, f: FleetRow, o: StrategicOrder): Promise<void> {
     const targets = o.targetFleetId != null ? [await fleetById(q, o.targetFleetId)] : (await fleetsInSystem(q, o.systemId!)).filter((x) => x.owner_id !== f.owner_id && !isNpcArmyOwner(x.owner_id));
-    await this.polity.ensure([f.owner_id, ...targets.map((t) => t?.owner_id ?? 0)]);
+    await this.polity.ensure([f.owner_id, ...targets.map((t) => t?.owner_id ?? 0)], q);
     for (const t of targets) if (!t || !this.polity.atWar(f.owner_id, t.owner_id, t.system_id)) bail('NO_PERMISSION', { reason: 'notAtWar' });
   }
 

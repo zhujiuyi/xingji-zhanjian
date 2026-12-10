@@ -7,6 +7,7 @@ import { openDb, type Db } from '../src/db/db';
 import { addBalance } from '../src/db/repos/walletRepo';
 import { GameServer } from '../src/game';
 import { militaryOf } from '../src/military/index';
+import { insertFleet, insertSquadron, updateFleet } from '../src/military/fleetRepo';
 import { strategicOf } from '../src/strategic/index';
 import { makePlayer, map } from './gameHelpers';
 import { giveRank, M3_HIRE_RANK } from './factionHelpers';
@@ -174,5 +175,24 @@ describe('M3 战略层', () => {
     expect(g.stationId).not.toBeNull();
     expect(F().hasShipyard(g.stationId!)).toBe(true);
     expect(g.squadrons[0].hp).toBe(1);
+  });
+
+  it('resumes a returned fleet’s retreat with its owner absent from the diplomacy cache', async () => {
+    const id = await player();
+    const station = (await game.characterOf(id)).clone_base_station_id;
+    const systemId = map.stations[station].systemId;
+    const fleet = await db.tx(async (q) => {
+      const row = await insertFleet(q, { ownerId: id, name: '战后撤退', systemId, stationId: null, at: clock, rentPaidUntil: clock + 86_400_000 });
+      await insertSquadron(q, { fleetId: row.id, typeKey: 'shuttle_spear', count: 2, at: clock });
+      await updateFleet(q, row.id, { status: 'garrison', orders: [{ kind: 'retreat' }] }, clock);
+      return row;
+    });
+    expect(S().polity.partiesOf(id)).toEqual([]);
+
+    await S().resume(fleet.id);
+
+    const returned = await fleetOf(id, fleet.id);
+    expect(returned).toMatchObject({ status: 'docked', systemId });
+    expect(F().hasShipyard(returned.stationId!)).toBe(true);
   });
 });
