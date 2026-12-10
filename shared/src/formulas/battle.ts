@@ -589,6 +589,10 @@ function engagementSquads(st: BState, start: number, rand: () => number): [Numer
 
 export function resolveRound(st: BState, rand: () => number): boolean {
   if (st.ended) return true;
+  // 子舰实况只在同轮交接使用，数值推进使用汇总编组。
+  if (st.missiles?.some((missile) => missile.observedSubcraftTarget)) {
+    st.missiles = st.missiles.filter((missile) => !missile.observedSubcraftTarget);
+  }
   const start = st.round * ROUND_S;
   st.round++;
   const groups = engagementSquads(st, start, rand);

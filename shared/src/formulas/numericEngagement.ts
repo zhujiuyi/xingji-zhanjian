@@ -22,6 +22,8 @@ export interface NumericMissile {
   to: number;
   side: 0 | 1;
   targetSlot?: number;
+  /** 实时观测的子舰目标；targetSlot 指母舰。 */
+  observedSubcraftTarget?: { at: number; groupSlot: number };
   at: number;
   damage: DamageVector;
   speed: number;

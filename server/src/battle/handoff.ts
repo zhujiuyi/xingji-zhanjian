@@ -183,10 +183,14 @@ export class Handoff {
       if (id < 0 && slot != null) info.slots.set(id, slot);
       return id;
     };
+    const subcraft = battleSubcraftIds(sys);
     for (const missile of st.missiles ?? []) {
       const source = st.sides[missile.side].squads.find((squad) => squad.id === missile.from);
       const ids = info.ships.get(`${1 - missile.side}:${missile.to}`) ?? [];
-      const dst = missile.targetSlot == null ? ids[0] : ids.find((id) => info.slots.get(id) === missile.targetSlot);
+      const hullId = missile.targetSlot == null ? ids[0] : ids.find((id) => info.slots.get(id) === missile.targetSlot);
+      const group = missile.observedSubcraftTarget;
+      if (group && group.at !== info.numericAt) continue;
+      const dst = group && hullId != null ? subcraft.get(hullId)?.[group.groupSlot] : hullId;
       if (!source || dst == null || missile.count <= 0) continue;
       const damage = scaleDamage(missile.damage, 1 / missile.count);
       const arriveAt = sys.time + Math.max(0, missile.at - info.numericAt);
@@ -582,7 +586,7 @@ export class Handoff {
         info.ships.set(keyOf(si, q), keep);
       }
     });
-    this.snapshotDamage(sys, info, st, membership, at);
+    this.snapshotDamage(sys, info, st, membership, subcraftTargets, at);
     // 2. 每 10 s 记一轮：回放帧、撤离计时、撤退判定、NPC 下一波
     if (now - info.lastRoundAt >= ROUND_S * 1000) {
       info.lastRoundAt = now;
@@ -650,16 +654,21 @@ export class Handoff {
   }
 
   private snapshotDamage(sys: StarSystem, info: RtBattle, st: BState,
-    membership: ReadonlyMap<number, { squad: BSquad; side: 0 | 1 }>, at: number): void {
+    membership: ReadonlyMap<number, { squad: BSquad; side: 0 | 1 }>, subcraft: ReadonlyMap<number, number[]>, at: number): void {
     st.missiles = sys.combat.missiles.flatMap((missile) => {
       const sourceId = craftOwnerShip(sys, missile.src)?.id ?? missile.src;
       const source = info.damageSources.get(sourceId);
-      const target = membership.get(missile.dst);
+      const parent = membership.has(missile.dst) ? undefined : craftOwnerShip(sys, missile.dst);
+      const groupSlot = parent ? subcraft.get(parent.id)?.indexOf(missile.dst) : undefined;
+      if (parent && (groupSlot == null || groupSlot < 0)) return [];
+      const hullId = parent?.id ?? missile.dst;
+      const target = membership.get(hullId);
       if (!source || !target || source.side === target.side) return [];
       info.damageSources.set(missile.src, source);
       const launcherSlot = info.slots.get(sourceId);
       return [{
-        from: source.squad.id, to: target.squad.id, side: source.side, targetSlot: info.slots.get(missile.dst),
+        from: source.squad.id, to: target.squad.id, side: source.side, targetSlot: info.slots.get(hullId),
+        ...(groupSlot != null ? { observedSubcraftTarget: { at, groupSlot } } : {}),
         at: at + Math.max(0, missile.arriveAt - sys.time), damage: scaleDamage(missile.damage, missile.count),
         ...missile.spec, count: missile.count,
         ...(launcherSlot != null ? { launchers: [{ slot: launcherSlot, count: missile.count }] } : {}),
@@ -683,7 +692,8 @@ export class Handoff {
     const info = this.rt.get(battleId);
     if (!info) return;
     const ids = [...info.ships.values()].flat();
-    const removed = new Set(ids);
+    const subcraft = battleSubcraftIds(sys);
+    const removed = new Set(ids.flatMap((id) => [id, ...(subcraft.get(id) ?? [])]));
     sys.combat.missiles = sys.combat.missiles.filter((missile) => !removed.has(missile.dst));
     detachBattleCraft(sys, ids);
     for (const id of ids) if (sys.ship(id)) sys.removeEntity(id);
