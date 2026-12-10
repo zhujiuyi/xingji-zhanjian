@@ -83,6 +83,8 @@ export interface InstalledModule {
 
 export interface ModuleRuntime {
   type: ModuleType;
+  /** 未应用炮程或导弹装配倍率的武器规格。 */
+  unfittedWeapon?: ModuleType;
   slot: number;
   rackIndex?: number;
   mount?: InstalledModule;

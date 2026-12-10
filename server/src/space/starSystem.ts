@@ -381,6 +381,7 @@ export class StarSystem {
         .filter(({ type }) => type.slotType !== 'passive' && type.slotType !== 'rig')
         .map(({ type, i, rackIndex, mount }) => ({
           type: withFittedWeapon(type, fitted),
+          unfittedWeapon: type.family === 'turret' || type.family === 'missile' ? type : undefined,
           slot: i,
           rackIndex,
           mount,

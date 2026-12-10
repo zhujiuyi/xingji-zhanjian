@@ -1,4 +1,4 @@
-import { computeShipAttributes } from '@xj/shared/formulas/fitting';
+import { computeShipAttributes, withFittedWeapon } from '@xj/shared/formulas/fitting';
 import { motionTau } from '@xj/shared/formulas/motion';
 import { dist } from '@xj/shared/math/vec3';
 import type { Modifier, ModuleType } from '@xj/shared/config/types';
@@ -245,7 +245,15 @@ export function refreshFitted(ship: ShipEntity): void {
     if (scale === 1) return m.type;
     return { ...m.type, modifiers: m.type.modifiers?.map((mod) => mod.attr === 'maxSpeed' && mod.value > 0 ? { ...mod, value: mod.value * scale } : mod) };
   });
-  ship.fitted = computeShipAttributes(ship.shipType, ship.modulesFitted, ship.skillLevel, active, [...ship.skillMods, ...commandFittingModifiers(ship)]);
-  const a = ship.fitted.attrs;
+  const previous = ship.fitted;
+  const fitted = computeShipAttributes(ship.shipType, ship.modulesFitted, ship.skillLevel, active, [...ship.skillMods, ...commandFittingModifiers(ship)]);
+  ship.fitted = fitted;
+  if (fitted.weaponRangeMult !== previous.weaponRangeMult || fitted.missileFlightTimeMult !== previous.missileFlightTimeMult
+    || fitted.missileExplosionVelocityMult !== previous.missileExplosionVelocityMult) {
+    for (const module of ship.modules) {
+      if (module.unfittedWeapon) module.type = withFittedWeapon(module.unfittedWeapon, fitted);
+    }
+  }
+  const a = fitted.attrs;
   ship.tau = motionTau(a.alignTime, a.mass / ship.baseMass, a.agility);
 }
