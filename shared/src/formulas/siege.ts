@@ -356,7 +356,12 @@ export function planetDefenseFire(st: BState, sideIdx: 0 | 1, sq: PlanetSquad, c
 export const captureDurationS = (stats: Pick<DefenseStatsLike, 'captureTimeS'>): number => Math.max(1, Math.round(stats.captureTimeS));
 
 /** 推进 dtS 秒 */
-export const advanceCapture = (progress: number, dtS: number, durationS: number): number => Math.min(1, progress + dtS / Math.max(1, durationS));
+export function advanceCapture(progress: number, dtS: number, durationS: number): number {
+  const duration = Math.max(1, durationS);
+  const next = Math.min(1, progress + dtS / duration);
+  // 占领时钟按毫秒推进，归整到期时累积的浮点余量。
+  return dtS > 0 && Math.round((1 - next) * duration * 1_000) === 0 ? 1 : next;
+}
 
 /** 装置被毁后的衰减：每小时降总进度的 decayPerHour（10 个百分点，暂定按绝对值；规格“每小时衰减 10%”） */
 export const decayCapture = (progress: number, dtS: number, decayPerHour: number): number => Math.max(0, progress - (decayPerHour * dtS) / 3600);

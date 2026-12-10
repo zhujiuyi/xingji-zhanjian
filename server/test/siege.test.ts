@@ -403,6 +403,26 @@ describe('星球攻占（M6 任务 7）', () => {
     expect(led.reduce((n, l) => n + Number(l.delta_available), 0)).toBe(reward);
   });
 
+  it('counts a same-system fleet toward capture after it leaves the station for garrison', async () => {
+    const planet = Object.values(map.planets).find((entry) => entry.name === '霆关·三')!;
+    const station = map.systems[planet.systemId].stationIds[0];
+    const attacker = 'pf:905';
+    const { charId } = await attackerAt(planet, attacker);
+    const fleet = await db.tx(async (q) => {
+      const f = await insertFleet(q, { ownerId: charId, name: '驻守部队', systemId: planet.systemId, stationId: station,
+        at: clock, rentPaidUntil: clock + 86_400_000 });
+      await insertSquadron(q, { fleetId: f.id, typeKey: 'xuanjia', count: 2, at: clock });
+      return f;
+    });
+    const power = () => S().powers(planet.id, attacker, C().planetController(planet.id));
+    expect((await power()).attacker).toBe(0);
+
+    expect(ok(await strategicOf(game).setOrders(charId, {
+      fleetIds: [fleet.id], order: { kind: 'garrison', systemId: planet.systemId },
+    }))).toBeNull();
+    expect((await power()).attacker).toBeGreaterThan(0);
+  });
+
   it('30 battleships drop level 6 shield in 20 to 30 min', () => {
     // 10.3：防御开发 6 级、星球系数 1；30 艘战列舰（各型标准装配轮流编入），死战不退；含炮台还击和护盾回充
     const max = defenseMaxOf(pack.defenseDev.rows[6], cfg);

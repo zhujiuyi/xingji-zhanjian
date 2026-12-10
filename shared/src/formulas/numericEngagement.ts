@@ -3,7 +3,7 @@ import type { BattleAircraftFlight } from '../combatSystems/types';
 import { add, cross, dist, len, norm, scale, sub, v3, type Vec3 } from '../math/vec3';
 import type { MoveCmd } from '../protocol/messages';
 import { integrate } from '../sim/steering';
-import { aircraftSurvivors } from './aircraft';
+import { aircraftSurvivors, SUBCRAFT_GROUP_SIZE } from './aircraft';
 import type { BForce, BSide, BSquad, BState, LayerHp } from './battle';
 import { applyDamage, BASE_RESISTS, damageTotal, lockTime, missileDamageFactor, REMOTE_REPAIR_FRACTION_PER_SECOND, scaleDamage, turretHitChance } from './combat';
 import type { PointDefenseSpec } from './deployables';
@@ -709,7 +709,7 @@ function fly(craft: CraftGroup, target: NumericCombatant, speed: number, range: 
   return gap - step;
 }
 
-function fireCraft(st: BState, unit: NumericCombatant, at: number, shots: Shot[]): void {
+function fireCraft(st: BState, unit: NumericCombatant, at: number, rand: () => number, shots: Shot[]): void {
   const q = unit.squad;
   const t = q.tactics;
   const target = unit.aim;
@@ -753,7 +753,16 @@ function fireCraft(st: BState, unit: NumericCombatant, at: number, shots: Shot[]
       const hit = turretHitChance({ distance: anchored ? distance : 800, optimal: 1_000, falloff: 0, tracking: 0.6, weaponSig: 20,
         targetSig: signal(target, at), angularVelocity });
       const factor = (rt.resonanceUntil ?? 0) > at ? rt.resonanceK ?? 1 : 1;
-      shots.push({ source: unit, target, damage: { ...ZERO_DAMAGE, cor: 2 * t.hatchDps * Math.min(q.hatched, unit.count * t.hatchLimit) * factor * hit } });
+      const count = Math.min(q.hatched, unit.count * t.hatchLimit);
+      let effectiveCount = count * hit;
+      // 单艘母舰对固定的单舰目标可沿用实时口径，按子舰编组掷骰。
+      if (anchored && unit.count === 1 && target.count === 1 && (q.ownerId != null || target.squad.ownerId != null)) {
+        effectiveCount = 0;
+        for (let start = 0; start < count; start += SUBCRAFT_GROUP_SIZE) {
+          if (rand() < hit) effectiveCount += Math.min(count - start, SUBCRAFT_GROUP_SIZE) * (0.9 + rand() * 0.2);
+        }
+      }
+      if (effectiveCount > 0) shots.push({ source: unit, target, damage: { ...ZERO_DAMAGE, cor: 2 * t.hatchDps * effectiveCount * factor } });
     }
   }
   if (!t.fighters.length && !t.uavs.length) return;
@@ -1052,6 +1061,6 @@ export function advanceEngagement(st: BState, groups: [NumericCombatant[], Numer
   });
   pointDefense(st, groups, units, at, hit);
   shots.length = 0;
-  for (const unit of units) fireCraft(st, unit, at, shots);
+  for (const unit of units) fireCraft(st, unit, at, rand, shots);
   for (const shot of shots) hit(shot.source, shot.target, shot.damage, at, shot.ship);
 }

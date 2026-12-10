@@ -688,12 +688,12 @@ export class SiegeService {
 
   // ———————————————— 战力比较（9.5） ————————————————
 
-  /** 星球 50 km 内（战略层：同星系驻守的舰队）双方战力值；perChar = 攻方各角色的战力（参与度） */
+  /** 星球 50 km 内（战略层：同星系驻守或交战的舰队）双方战力值；perChar = 攻方各角色的战力（参与度） */
   async powers(planetId: number, attacker: PolityKey, ctrl: PolityKey | null): Promise<{ attacker: number; defender: number; defenderDps: number; perChar: Map<number, number> }> {
     const p = this.planetOf(planetId);
     const q = this.game.db;
     const out = { attacker: 0, defender: 0, defenderDps: 0, perChar: new Map<number, number>() };
-    const fleets = (await fleetsInSystem(q, p.systemId)).filter((f) => f.status !== 'marching');
+    const fleets = (await fleetsInSystem(q, p.systemId)).filter((f) => f.status === 'garrison' || f.status === 'combat');
     const squads = await squadronsOf(
       q,
       fleets.map((f) => f.id),

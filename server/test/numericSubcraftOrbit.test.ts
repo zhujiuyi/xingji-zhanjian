@@ -19,7 +19,7 @@ function engagement(target: string) {
     events: [], kills: [], replay: [], damageByOwner: {}, ended: null,
   };
   for (let i = 0; i < 16; i++) if (resolveRound(state, battleRoundRng(116100, state.round))) break;
-  return { swarm, defender };
+  return { swarm, defender, state };
 }
 
 it('uses the subcraft orbit only against a hull immobilized by its active brace', () => {
@@ -35,4 +35,18 @@ it('uses the subcraft orbit only against a hull immobilized by its active brace'
   expect(mobile.defender.engagement!.braceReady).toBeUndefined();
   expect(mobile.swarm.engagement!.subcraft).toBeDefined();
   expect(mobile.swarm.engagement!.subcraft!.velocity).toBeUndefined();
+});
+
+it('uses the battle random stream for grouped player subcraft firing at an anchored hull', () => {
+  const subcraftDamage = (roll: number) => {
+    const { swarm, state } = engagement('zhenyue');
+    // 把母舰导弹排除在本次伤害观察外，保留已经取得的正常作战姿态和子舰。
+    swarm.tactics = { ...swarm.tactics!, modules: swarm.tactics!.modules.filter((module) => module.family !== 'missile') };
+    state.missiles = [];
+    const previous = swarm.dealt;
+    resolveRound(state, () => roll);
+    return swarm.dealt - previous;
+  };
+  expect(subcraftDamage(0.999)).toBe(0);
+  expect(subcraftDamage(0.001)).toBeGreaterThan(0);
 });

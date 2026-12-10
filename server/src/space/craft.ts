@@ -4,7 +4,7 @@ import type { ActiveCraft, CraftCommand, CraftKind, CraftMode, CraftStatus } fro
 import { MAX_DEPLOYMENTS_PER_ENGAGEMENT } from '@xj/shared/combatSystems/types';
 import { factionModuleIcon } from '@xj/shared/config/pack';
 import type { ConfigPack, DamageVector, MissileSpec, ModuleType, ShipType } from '@xj/shared/config/types';
-import { isBattleUav, npcAircraftBays } from '@xj/shared/formulas/aircraft';
+import { isBattleUav, npcAircraftBays, SUBCRAFT_GROUP_SIZE as HATCH_GROUP } from '@xj/shared/formulas/aircraft';
 import { BASE_RESISTS, scaleDamage, turretHitChance } from '@xj/shared/formulas/combat';
 import { computeShipAttributes } from '@xj/shared/formulas/fitting';
 import { deploymentPriority, PHASE_ANCHOR_KEY, pointDefenseSpec, type PointDefenseSpec } from '@xj/shared/formulas/deployables';
@@ -19,7 +19,6 @@ import { remoteRepair } from './repairs';
 import type { StarSystem } from './starSystem';
 
 const LINK_RANGE = 60_000;
-const HATCH_GROUP = 5;
 const MAX_CRAFT_ENTITIES = 300;
 const SUBCRAFT: CraftSpec = {
   kind: 'subcraft', typeKey: 'subcraft', name: '虫群子舰', visual: '无人机_轻型_奥瑟里亚', sizeM: 20, speed: 600,

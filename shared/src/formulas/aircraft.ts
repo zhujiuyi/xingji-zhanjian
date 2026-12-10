@@ -1,6 +1,8 @@
 import type { AircraftHp, BattleAircraftFlight, BattleAircraftKind, BattleAircraftState, BattleDroneStock, DroneStock } from '../combatSystems/types';
 import type { ConfigPack } from '../config/types';
 
+export const SUBCRAFT_GROUP_SIZE = 5;
+
 export function isBattleUav(pack: ConfigPack, typeKey: string): boolean {
   const ship = pack.ships[typeKey];
   return !!ship?.npcOnly && ship.route === 'zhixie';
