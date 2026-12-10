@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CREW_SERVICE } from '@xj/shared/formulas/crew';
 import { trainingWeekStart } from '@xj/shared/formulas/skills';
 import type { RaidInstanceView, RaidQueryResult } from '@xj/shared/pve/raidTypes';
 import { MsgType, type SystemEnterPayload } from '@xj/shared/protocol/messages';
@@ -77,7 +78,8 @@ describe('团队空间', () => {
       expect((await captain.request(MsgType.RaidOpen, { templateKey: 'silent_foundry', invitees: [guest.characterId] })).payload).toMatchObject({ params: { reason: 'raidInviteUnavailable' } });
       await db.query('delete from contact_block where character_id=$1 and target_id=$2', [guest.characterId, leader.characterId]);
       const fleet = await insertFleet(db, { ownerId: leader.characterId, name: '现实损失测试舰队', systemId: originSystem, stationId: null, at: now, rentPaidUntil: now + WEEK });
-      await insertSquadron(db, { fleetId: fleet.id, typeKey: 'shuttle_spear', count: 2, at: now });
+      await insertSquadron(db, { fleetId: fleet.id, typeKey: 'shuttle_spear', count: 2,
+        crewService: [CREW_SERVICE.recruit, CREW_SERVICE.veteran], at: now });
       const first = await open(captain, [guest.characterId]);
       expect(await instance(wingmate, first.id)).toMatchObject({ status: 'forming', invited: true, expiresAt: now + 90 * MINUTE });
       expect((await request<RaidQueryResult>(captain, MsgType.RaidQuery)).fleets).toEqual([{ id: fleet.id, name: fleet.name, ships: 2 }]);
@@ -92,7 +94,10 @@ describe('团队空间', () => {
       expect((await observer.request(MsgType.RaidTraverse, { id: first.id })).payload).toMatchObject({ params: { reason: 'raidNeedsInvite' } });
       const sys = () => game.universe.systems.get(systemId)!;
       const lead = () => sys().ship(leadShip.id)!;
+      const rentedShips = () => sys().ships().filter((ship) => !ship.isPlayerShip && ship.owner === leader.characterId);
       expect(await instance(captain, first.id)).toMatchObject({ stage: 1, remaining: 4, difficulty: 1.2, npcShips: 2, inside: true });
+      expect(rentedShips().map((ship) => ship.crewService)).toEqual([CREW_SERVICE.recruit, CREW_SERVICE.veteran]);
+      expect(rentedShips()[1].modulesFitted.filter((module) => module.grade === 'imp')).toHaveLength(2);
       kill(sys(), lead(), enemies(sys())[0]);
       await game.tick();
       expect(await instance(captain, first.id)).toMatchObject({ stage: 1, remaining: 3, objectiveUntil: now + MINUTE });
@@ -102,7 +107,7 @@ describe('团队空间', () => {
       for (const enemy of enemies(sys())) kill(sys(), lead(), enemy);
       await game.tick();
       expect(await raidById(db, first.id)).toMatchObject({ stage: 2 });
-      const ally = sys().ships().find((ship) => !ship.isPlayerShip && ship.owner === leader.characterId)!;
+      const ally = rentedShips()[0];
       destroyShip(sys(), ally, null);
       for (const [i, enemy] of enemies(sys()).entries()) kill(sys(), i === 0 ? sys().ship(guestShip.id)! : lead(), enemy);
       await game.tick();
@@ -115,7 +120,7 @@ describe('团队空间', () => {
       wingmate = await connect(guest);
       observer = await connect(stranger);
       expect(await instance(captain, first.id)).toMatchObject({ stage: 2, wave: 2, inside: true });
-      expect(sys().ships().filter((ship) => !ship.isPlayerShip && ship.owner === leader.characterId)).toHaveLength(1);
+      expect(rentedShips().map((ship) => ship.crewService)).toEqual([CREW_SERVICE.veteran]);
       const losses = () => request<MapStatsView>(observer!, MsgType.MapStatsQuery);
       expect((await losses()).online.map(([id]) => id)).not.toContain(systemId);
       destroyShip(sys(), sys().ship(guestShip.id)!, null);
@@ -136,7 +141,7 @@ describe('团队空间', () => {
       expect(await instance(captain, first.id)).toMatchObject({ stage: 3, status: 'cleared', reward: { claimed: false, drops: expect.any(Array) } });
       expect(await instance(wingmate, first.id)).toMatchObject({ status: 'cleared', reward: { claimed: false } });
       expect(await fleetById(db, fleet.id)).toMatchObject({ system_id: originSystem, status: 'garrison' });
-      expect(await squadronsOf(db, [fleet.id])).toEqual([expect.objectContaining({ count: 1 })]);
+      expect(await squadronsOf(db, [fleet.id])).toEqual([expect.objectContaining({ count: 1, crew_service: [CREW_SERVICE.veteran] })]);
       const credits = () => db.query<{ character_id: number; delta: number }>("select character_id,delta from training_ledger where source='raid' order by character_id,id");
       expect(await credits()).toEqual([{ character_id: leader.characterId, delta: 8000 }, { character_id: guest.characterId, delta: 8000 }]);
       const initialBalance = await db.query<{ sum: number }>("select coalesce(sum(amount),0)::bigint as sum from wallet_ledger where code='F01' and ref_type='raid' and ref_id=$1", [first.id]);

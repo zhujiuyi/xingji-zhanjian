@@ -1,5 +1,6 @@
 import { buildSquad } from '@xj/shared/formulas/battle';
 import type { LayerHp } from '@xj/shared/formulas/combat';
+import { crewGradeOf, crewRoster, trainedCrew } from '@xj/shared/formulas/crew';
 import { standardFittingOf } from '@xj/shared/formulas/military';
 import type { RaidTemplateConfig } from '@xj/shared/pve/raidConfig';
 import type { Vec3 } from '@xj/shared/math/vec3';
@@ -13,7 +14,7 @@ import type { StarSystem } from '../space/starSystem';
 import { isLocked } from '../space/targeting';
 import type { RaidRow } from './repo';
 
-interface WingShip { hp: LayerHp; pos: Vec3 }
+interface WingShip { hp: LayerHp; pos: Vec3; crewService: number }
 interface WingSquad {
   id: number;
   fitting: string;
@@ -75,7 +76,9 @@ export async function deployFleet(game: GameServer, q: Queryable, raid: RaidRow,
   if (!initialCount || initialCount > game.pack.raid.maxNpcShips) return bail('INVALID_INPUT', { reason: 'raidFleetSize', max: game.pack.raid.maxNpcShips });
   const wings: WingSquad[] = [];
   for (const [index, squad] of squads.entries()) {
-    const sim = buildSquad(game.pack, { id: squad.id, fleetId, ownerId: pilotId, typeKey: squad.type_key, count: squad.count, pool: squad.hp_pool });
+    const crewService = crewRoster(squad.crew_service, squad.count, squad.crew_grade);
+    const sim = buildSquad(game.pack, { id: squad.id, fleetId, ownerId: pilotId, typeKey: squad.type_key,
+      count: squad.count, pool: squad.hp_pool, crewService });
     const fitting = standardFittingOf(game.pack, squad.type_key);
     if (!sim || !fitting || !eligibleHull(game, template, squad.type_key)) return bail('NO_PERMISSION', { reason: 'raidFleetClass' });
     wings.push({
@@ -83,6 +86,7 @@ export async function deployFleet(game: GameServer, q: Queryable, raid: RaidRow,
       ships: sim.ships.map((hp, slot) => ({
         pos: { x: -2200 - slot * 500, y: 0, z: index * 2200 },
         hp: { shield: hp.s, armor: hp.a, structure: hp.h },
+        crewService: crewService[slot],
       })),
     });
   }
@@ -108,7 +112,7 @@ export async function releaseFleet(q: Queryable, raid: RaidRow, state: RaidFleet
       hpPool.armor += hp.armor;
       hpPool.hull += hp.structure;
     }
-    await updateSquadron(q, squad.id, { count: ships.length, hpPool }, now);
+    await updateSquadron(q, squad.id, { count: ships.length, hpPool, crewService: ships.map((ship) => ship.crewService) }, now);
   }
   if (count) await updateFleet(q, fleet.id, { system_id: raid.system_id, status: 'garrison', orders: [] }, now);
   else await deleteFleet(q, fleet.id);
@@ -125,7 +129,8 @@ export class RaidWing {
       if (!squad.ships.length) continue;
       const live = sys.ai.createSquadron(sys, {
         name: state.fleetName, owner: state.pilotId, side: 'player', fitting: squad.fitting,
-        crewGrade: squad.grade, count: squad.ships.length, pos: squad.ships[0].pos,
+        crewGrade: squad.grade, crewService: squad.ships.map((ship) => ship.crewService),
+        count: squad.ships.length, pos: squad.ships[0].pos,
       });
       this.entityIds.set(squad.id, live.shipIds);
       for (const [index, id] of live.shipIds.entries()) {
@@ -139,6 +144,18 @@ export class RaidWing {
   }
 
   lostShip(id: number): boolean { return this.wingIds.delete(id); }
+
+  advanceCrew(dt: number): boolean {
+    let promoted = false;
+    for (const id of this.wingIds) {
+      const ship = this.sys.ship(id);
+      if (ship?.crewService == null || ship.lastCombatAt <= this.sys.time - dt) continue;
+      const previous = ship.crewService;
+      ship.crewService = trainedCrew(previous, dt);
+      if (crewGradeOf(previous) !== crewGradeOf(ship.crewService)) promoted = true;
+    }
+    return promoted;
+  }
 
   attemptTackle(): void {
     for (const id of this.wingIds) {
@@ -161,7 +178,7 @@ export class RaidWing {
         ...squad,
         ships: (this.entityIds.get(squad.id) ?? []).flatMap((id) => {
           const ship = this.sys.ship(id);
-          return ship ? [{ hp: { ...ship.hp }, pos: { ...ship.pos } }] : [];
+          return ship && this.wingIds.has(id) ? [{ hp: { ...ship.hp }, pos: { ...ship.pos }, crewService: ship.crewService! }] : [];
         }),
       })),
     };

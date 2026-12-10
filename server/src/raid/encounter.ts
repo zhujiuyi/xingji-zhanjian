@@ -205,6 +205,7 @@ export class RaidEncounter {
     if (this.outcome) return;
     const now = this.now();
     if (now >= this.expiresAt) return;
+    if (this.wing?.advanceCrew(dt)) this.dirty = true;
     const phase = this.phase;
     let bossDefeated = false;
     let unitDefeated = false;
