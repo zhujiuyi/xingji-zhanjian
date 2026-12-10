@@ -5,7 +5,7 @@ import type { MoveCmd } from '../protocol/messages';
 import { integrate } from '../sim/steering';
 import { aircraftSurvivors } from './aircraft';
 import type { BForce, BSide, BSquad, BState, LayerHp } from './battle';
-import { damageTotal, lockTime, missileDamageFactor, REMOTE_REPAIR_FRACTION_PER_SECOND, scaleDamage, turretHitChance } from './combat';
+import { applyDamage, BASE_RESISTS, damageTotal, lockTime, missileDamageFactor, REMOTE_REPAIR_FRACTION_PER_SECOND, scaleDamage, turretHitChance } from './combat';
 import type { PointDefenseSpec } from './deployables';
 import { closingDistance } from './motion';
 import { tickNumericCorrosion } from './numericCorrosion';
@@ -904,19 +904,34 @@ function stopMissiles(missile: NumericMissile, source: NumericCombatant, cells: 
   return stopped;
 }
 
-function pointDefenseHullDamage(source: NumericCombatant, enemies: NumericCombatant[], origin: Vec3,
+function pointDefenseUavDamage(flights: BattleAircraftFlight[], origin: Vec3, spec: PointDefenseSpec, damage: DamageVector): void {
+  for (let i = flights.length - 1; i >= 0; i--) {
+    const flight = flights[i];
+    if (flight.kind !== 'uav' || flight.mode !== 'attacking' || flight.order !== 'attacking' || !flight.position || flight.pointDefenseSignature == null
+      || flight.pointDefenseSignature > spec.maxSignature || dist(flight.position, origin) > spec.radius) continue;
+    const result = applyDamage(flight.hp, BASE_RESISTS, damage);
+    flight.hp = result.hp;
+    // 被击毁的无人舰从飞行记录移除，回收和后续交接都没有这架库存。
+    if (result.destroyed) flights.splice(i, 1);
+  }
+}
+
+function pointDefenseAreaDamage(source: NumericCombatant, enemies: NumericCombatant[], origin: Vec3,
   spec: PointDefenseSpec, at: number, hit: NumericHit): void {
   if (!(spec.damage > 0)) return;
   const damage = { ...ZERO_DAMAGE, kin: spec.damage };
   for (const target of enemies) {
-    if (!target.squad.tactics || deadOrLeaving(target) || signal(target, at) > spec.maxSignature
+    if (!target.squad.tactics || deadOrLeaving(target)
       || (source.squad.ownerId != null && source.squad.ownerId === target.squad.ownerId)) continue;
     const hulls = target.squad.ships;
     const singlePosition = hulls.length === 1 ? target.squad.position : undefined;
+    const hullsInSignature = signal(target, at) <= spec.maxSignature;
     // 传入实舰槽位，击毁后也不会把剩余伤害分摊给圈外同中队舰。
-    for (const ship of [...hulls]) {
+    for (const ship of hullsInSignature ? [...hulls] : hulls) {
+      if (ship.evacuated || ship.h <= 0) continue;
+      if (ship.aircraft) pointDefenseUavDamage(ship.aircraft.flights, origin, spec, damage);
       const position = ship.position ?? singlePosition;
-      if (position && !ship.evacuated && ship.h > 0 && dist(position, origin) <= spec.radius) {
+      if (hullsInSignature && position && dist(position, origin) <= spec.radius) {
         hit(source, target, damage, at, ship);
       }
     }
@@ -954,7 +969,7 @@ function pointDefense(st: BState, groups: [NumericCombatant[], NumericCombatant[
           spent ||= intercepted > 0;
         }
       }
-      pointDefenseHullDamage(unit, groups[1 - unit.side], origin, spec, at, hit);
+      pointDefenseAreaDamage(unit, groups[1 - unit.side], origin, spec, at, hit);
     }
   }
   if (spent) st.missiles = st.missiles?.filter((missile) => missile.count > 0);

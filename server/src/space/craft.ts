@@ -5,7 +5,7 @@ import { MAX_DEPLOYMENTS_PER_ENGAGEMENT } from '@xj/shared/combatSystems/types';
 import { factionModuleIcon } from '@xj/shared/config/pack';
 import type { ConfigPack, DamageVector, MissileSpec, ModuleType, ShipType } from '@xj/shared/config/types';
 import { isBattleUav, npcAircraftBays } from '@xj/shared/formulas/aircraft';
-import { scaleDamage, turretHitChance } from '@xj/shared/formulas/combat';
+import { BASE_RESISTS, scaleDamage, turretHitChance } from '@xj/shared/formulas/combat';
 import { computeShipAttributes } from '@xj/shared/formulas/fitting';
 import { deploymentPriority, PHASE_ANCHOR_KEY, pointDefenseSpec, type PointDefenseSpec } from '@xj/shared/formulas/deployables';
 import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
@@ -14,7 +14,7 @@ import type { Fail } from '@xj/shared/protocol/errors';
 import { cloaked } from './cloak';
 import { applyJam, combatSignature, jammed, shipBonusMultiplier } from './ewar';
 import type { ShipEntity } from './entity';
-import { craftLinkBroken, resonanceMultiplier } from './routeMechanics';
+import { craftLinkBroken, resonanceMultiplier, snapshotCorrosionEtch } from './routeMechanics';
 import { remoteRepair } from './repairs';
 import type { StarSystem } from './starSystem';
 
@@ -232,6 +232,9 @@ export function snapshotBattleAircraft(sys: StarSystem, parent: ShipEntity, batt
     const damage = spec.damage ? Object.values(spec.damage).reduce((sum, v) => sum + v, 0) : 0;
     const recallS =
       unit.ordered === 'returning' ? Math.max(0, (dist(unit.ship.pos, parent.pos) - parent.radius - 500) / Math.max(1, spec.speed)) : 0;
+    const observed = battleOrigin && spec.kind === 'uav' && unit.mode === 'attacking';
+    const pointDefenseSignature = observed && unit.ordered === 'attacking' && unit.ship.fitted.resists === BASE_RESISTS && !snapshotCorrosionEtch(unit.ship, sys.time)
+      && combatSignature(unit.ship, sys.time) === unit.ship.fitted.attrs.signature ? unit.ship.fitted.attrs.signature : undefined;
     flights.push({
       kind: spec.kind,
       typeKey: spec.typeKey,
@@ -245,8 +248,8 @@ export function snapshotBattleAircraft(sys: StarSystem, parent: ShipEntity, batt
       recallS,
       unitDps: (damage / Math.max(0.01, spec.cycle)) * (spec.kind === 'fighter' ? shipBonusMultiplier(parent, 'fighterDamage') : 1),
       ...(target?.battleSquadId == null ? {} : { targetSquadId: target.battleSquadId }),
-      ...(battleOrigin && spec.kind === 'uav' && unit.mode === 'attacking'
-        ? { position: sub(unit.ship.pos, battleOrigin) } : {}),
+      ...(observed ? { position: sub(unit.ship.pos, battleOrigin) } : {}),
+      ...(pointDefenseSignature != null ? { pointDefenseSignature } : {}),
     });
   }
   return Object.keys(reserve).length || flights.length ? { reserve, flights } : undefined;
