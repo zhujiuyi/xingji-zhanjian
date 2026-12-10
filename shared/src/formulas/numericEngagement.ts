@@ -742,7 +742,9 @@ function fireCraft(st: BState, unit: NumericCombatant, at: number, rand: () => n
   if ((rt.linkUntil ?? 0) > at || deadOrLeaving(target)) return;
   const launch = () => ({ position: position(unit), ready: at });
   const gap = targetGap(unit, target);
-  if (q.hatched && gap <= 60_000) {
+  // 母舰受 ECM 压制时，已孵化的子舰暂停攻击。
+  const subcraftLinked = (rt.jamUntil ?? 0) <= at;
+  if (q.hatched && subcraftLinked && gap <= 60_000) {
     const craft: NonNullable<NumericEngagement['subcraft']> = rt.subcraft ??= launch();
     const targetRuntime = target.squad.engagement;
     const targetSpeed = len(velocity(target));
