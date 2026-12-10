@@ -193,6 +193,7 @@ export interface ShipEntity extends BaseEntity {
   lastCombatAt: number;
   /** 船员技能等效等级（玩家 M0 按 3 级） */
   skillLevel: number;
+  crewService?: number;
   /** 驾驶员技能给的属性修正器（M4 任务 8；NPC 为空） */
   skillMods: Modifier[];
   groupLinkMods?: Modifier[];

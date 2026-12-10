@@ -179,12 +179,17 @@ export class NpcArmyService {
       const now = this.game.now();
       for (const r of await R.replenishOf(q, faction)) {
         const f = r.faction_key as FactionKey;
+        const [kind, idStr] = r.target.split(':');
+        const id = Number(idStr);
+        if (kind === 'fleet') {
+          // 战损写回先锁舰队。舰队作战中或被锁定时保留补员需求，下次扫描再处理。
+          const [available] = await q.query(`select id from fleet where id=$1 and status<>'combat' for update skip locked`, [id]);
+          if (!available) continue;
+        }
         const got = Math.min(r.count, await this.hooks.takeFromDepot(q, f, r.region_id, r.type_key, r.count));
         if (got <= 0) continue;
         total += got;
         await R.setReplenishCount(q, r.id, r.count - got);
-        const [kind, idStr] = r.target.split(':');
-        const id = Number(idStr);
         if (kind === 'garrison') {
           const g = await R.garrisonOf(q, id, true);
           if (!g) continue;

@@ -116,7 +116,8 @@ function FleetDetail({ ctx, f }: { ctx: MilitaryCtx; f: FleetInfo }) {
             <tr key={s.id}>
               <td>{shipName(s.typeKey)}</td>
               <td className="mono">{s.count}</td>
-              <td>{CREW_NAME[s.crewGrade]}</td>
+              <td>{s.crewMix ? (Object.keys(CREW_NAME) as (keyof typeof CREW_NAME)[])
+                .filter(grade => s.crewMix?.[grade]).map(grade => `${CREW_NAME[grade]} ×${s.crewMix?.[grade]}`).join('、') : CREW_NAME[s.crewGrade]}</td>
               <td className="mono">{Math.round(s.hp * 100)}%</td>
               <td>
                 <button disabled={busy} onClick={() => confirm(`解雇 1 艘${shipName(s.typeKey)}？不退租金。`) && run(ctx, MsgType.FleetDismiss, { fleetId: f.id, squadronId: s.id, count: 1 })}>

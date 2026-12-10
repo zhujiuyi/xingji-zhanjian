@@ -300,12 +300,12 @@ export interface DevPreview {
 }
 
 /** 方向的开工条件：本军团直接持有、有 fief.develop、没有进行中的工程、没到上限、已设领地仓库 */
-export function devBlocked(view: PlanetDevView, dir: DevDirection, opts: { held: boolean; canDevelop: boolean; hasWarehouse: boolean }): string | null {
+export function devBlocked(view: PlanetDevView, dir: DevDirection, opts: { held: boolean; canDevelop: boolean; hasWarehouse: boolean; nation?: boolean }): string | null {
   if (!opts.held) return '不是本军团直接持有的星球';
   if (!opts.canDevelop) return '没有星球开发权限';
   if (view.project) return `正在建设${DEV_DIRECTION_NAME[view.project.direction]} ${view.project.targetLevel} 级，同一颗星球同时只建一个方向`;
   if (!view.nextCost[dir] || view.levels[dir] >= view.caps[dir]) return `${DEV_DIRECTION_NAME[dir]}已到等级上限（${view.caps[dir]} 级）`;
-  if (!opts.hasWarehouse) return '先在“我的封地”页设置领地仓库';
+  if (!opts.hasWarehouse) return opts.nation ? '势力核心空间站的仓库暂不可用' : '先在“我的封地”页设置领地仓库';
   return null;
 }
 
@@ -320,7 +320,7 @@ export function devPreview(
   stock: Record<string, number> | null,
   pd: Pick<PlanetDevConfig, 'midItems'>,
   names: Record<string, string>,
-  opts: { held: boolean; canDevelop: boolean; hasWarehouse: boolean },
+  opts: { held: boolean; canDevelop: boolean; hasWarehouse: boolean; nation?: boolean },
 ): DevPreview {
   const cost = view.nextCost[dir];
   const blocked = devBlocked(view, dir, opts);
@@ -412,6 +412,11 @@ const RATE_FIELD: Record<string, string> = { marketSurcharge: '交易附加税',
 export function territoryErrorText(code: string | undefined, params: Record<string, unknown> | undefined, ctx: { names?: Record<string, string>; rankName?: (rank: number) => string } = {}): string {
   const p = params ?? {};
   const n = (k: string) => fmtInt(Number(p[k] ?? 0));
+  if (p.reason === 'publicContributionPermission') return '使用公共贡献需要领袖权限，或同时具备军需与金库职务';
+  if (p.reason === 'publicContributionBalance') return `公共贡献库余额不足，需要 ${n('need')} 点，现有 ${n('have')} 点`;
+  if (p.reason === 'developmentCostChanged') return '开发等级已变化，请刷新后确认开工造价';
+  if (p.reason === 'directDevelopmentChanged') return '直辖权限或势力仓库已变化，请刷新项目';
+  if (p.reason === 'nationDevelopmentTreasury') return `势力金库余额不足，需要 ${n('need')} 币，现有 ${n('have')} 币`;
   if (code === 'NO_PERMISSION') {
     const perm = String(p.permission ?? '');
     return perm === 'leader' ? '只有军团长可以这样做' : `没有权限：${PERM_TEXT[perm] ?? perm}`;

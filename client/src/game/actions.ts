@@ -61,6 +61,7 @@ export function showError(r: Reply, type?: MsgType): void {
   if (p.reason === 'safetyLock') text = '交战安全锁拦截了非法攻击';
   if (p.reason === 'criminalDock') text = '罪犯标记期间无法驾驶舰船停靠';
   if (p.reason === 'standingDock') text = '势力声望过低，空间站拒绝停靠';
+  if (p.reason === 'unflaggedDock') text = '无旗者据点只允许治安值不高于 0 的角色停靠';
   if (p.reason === 'criminalGate') text = '高安罪犯标记期间无法驾驶舰船跳门';
   if (p.reason === 'wantedNewbie') text = '通缉角色无法进入新手星系';
   if (p.reason === 'capitalGate') text = '旗舰级舰船须使用跳跃引擎或跳跃桥';
@@ -71,6 +72,8 @@ export function showError(r: Reply, type?: MsgType): void {
   if (p.reason === 'jumpBridgeSystem') text = '每个星系只能部署一座跳跃桥';
   if (p.reason === 'bridgeUnavailable') text = '桥端需要保持在线、获准使用且有氘晶';
   if (p.reason === 'needsSuperShipyard') text = '旗舰招募需要运行中的超级船坞';
+  if (p.reason === 'publicContributionPermission') text = '使用公共贡献需要领袖权限，或同时具备金库与项目职务';
+  if (p.reason === 'publicContributionBalance') text = `公共贡献库余额不足，需要 ${p.need} 点，现有 ${p.have} 点`;
   if (p.reason === 'jumpFuel') text = `氘晶不足，需要 ${p.need}，现有 ${p.have}`;
   if (r.code === 'OUT_OF_RANGE' && (type === MsgType.JumpDrive || type === MsgType.JumpBridgePair) && p.distance != null) {
     text = `星系相距 ${Number(p.distance).toFixed(2)} 光年，最大距离 ${p.required} 光年`;
@@ -95,6 +98,8 @@ export function showError(r: Reply, type?: MsgType): void {
   if (r.code === 'INVALID_INPUT' && p.reason === 'slotType') text = '槽位类型不对';
   if (r.code === 'INVALID_INPUT' && p.reason === 'limitGroup') text = '同类模块只能装 1 个';
   if (r.code === 'INVALID_INPUT' && p.reason === 'rigCapacity') text = '舰船的改装容量不足';
+  if (r.code === 'INVALID_INPUT' && p.reason === 'turretHardpoint') text = '舰船的炮塔安装位已满';
+  if (r.code === 'INVALID_INPUT' && p.reason === 'missileHardpoint') text = '舰船的发射器安装位已满';
   if (r.code === 'INVALID_INPUT' && p.reason === 'route') text = '当前舰体的技术路线无法装配这种模块';
   if (r.code === 'INVALID_INPUT' && p.reason === 'role') text = '当前舰体的职能无法装配这种模块';
   if (p.reason === 'moduleBurned') text = '模块已烧毁，维修后才能激活';

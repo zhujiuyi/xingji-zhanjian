@@ -3,7 +3,7 @@ import { systemGraph } from '@xj/shared/world/starMap';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
 import { tradeHubs } from '../market/regions';
-import { garrisonsOf } from '../npcArmy/armyRepo';
+import { garrisonsOf, nobleReplenishmentIn } from '../npcArmy/armyRepo';
 import type { NpcConvoyService } from '../npcTrade/service';
 import { controlOf } from '../territory/control';
 import { devStates } from '../territory/planetDevRepo';
@@ -101,6 +101,10 @@ export class NpcEconomyService {
       const siege = this.cfg.items[this.game.pack.siege.device.item];
       // 物资库常备一台占领装置；实际出征时扣除，用后按工厂产能补回。
       if (siege) add(siege.category, siege.factor / this.cfg.targetDays, 0);
+      for (const { type_key, count } of await nobleReplenishmentIn(q, owner, regionId)) {
+        const hull = this.cfg.items[type_key];
+        if (hull) add(hull.category, count * hull.factor / this.cfg.targetDays, 0);
+      }
       const ctl = controlOf(this.game);
       const mine = planetIds.filter((pid) => ctl.planetController(pid) === owner);
       const pop = (await devStates(q, mine)).reduce((a, s) => a + s.levels.pop, 0);

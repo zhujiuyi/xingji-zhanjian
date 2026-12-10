@@ -5,6 +5,7 @@ import { loadStarMap } from '@xj/shared/world/starMap';
 import * as act from '../../game/actions';
 import { takeWindowIntent, toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
+import { CREW_NAME } from '../military/militaryLogic';
 import { fmtDuration, fmtTime, frameAt, MODE_NAME, OUTCOME_NAME, replayLength, shipName, summaryText, systemName } from './battleLogic';
 import './battle.css';
 
@@ -96,6 +97,8 @@ function ReportDetail({ r }: { r: BattleReport }) {
                 {shipName(squad.typeKey)} {squad.start} → {squad.survivors} · {Math.round(squad.hp * 100)}%
                 {squad.damageDealt != null && ` · 输出 ${Math.round(squad.damageDealt).toLocaleString()} / 受损 ${Math.round(squad.damageTaken ?? 0).toLocaleString()}`}
                 {!!squad.repaired && ` · 接受维修 ${Math.round(squad.repaired).toLocaleString()}`}
+                {squad.crewMix && ' · ' + (Object.keys(CREW_NAME) as (keyof typeof CREW_NAME)[])
+                  .filter(grade=>squad.crewMix?.[grade]).map(grade=>`${CREW_NAME[grade]} ×${squad.crewMix?.[grade]}`).join('、')}
               </div>)}
             </details> : null}
           </div>

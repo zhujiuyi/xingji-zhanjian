@@ -8,6 +8,7 @@ import type { Queryable } from '../db/db';
 import { addBalance } from '../db/repos/walletRepo';
 import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
+import { assignNobleFleets } from '../npcArmy/nobleFleet';
 import { openConscriptionOperation, recordConscriptionBattles, settleConscriptionMerit, type ConscriptionBattleScope } from './conscriptionMerit';
 import { fiefsOfHolder } from '../territory/repo';
 import { bumpOverdue } from '../territory/tributeRepo';
@@ -56,6 +57,7 @@ export class ConscriptionService {
         const opened = await openConscriptionOperation(q, p.issuer, p.reason, p.battle, now);
         if (opened == null) return;
         operationId = opened;
+        await assignNobleFleets(q, this.game.map, p.issuer, p.battle.fleetIds, p.regionIds);
       }
       const corps = new Set<number>();
       for (const r of await R.corpFiefsOfFaction(q, p.issuer)) {

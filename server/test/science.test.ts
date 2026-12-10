@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { IndustryListView, JobView } from '@xj/shared/econ/types';
+import { computeShipAttributes, type SlotRef } from '@xj/shared/formulas/fitting';
 import { blueprintKeyOf, inventionTargetOf } from '@xj/shared/formulas/science';
 import { playerStationIdOf } from '@xj/shared/formulas/structure';
 import type { Fail } from '@xj/shared/protocol/errors';
@@ -7,12 +8,13 @@ import { MsgType } from '@xj/shared/protocol/messages';
 import { insertCorp } from '../src/corp/corpRepo';
 import { openDb, type Db } from '../src/db/db';
 import { createItem } from '../src/db/repos/itemRepo';
+import { createFittedShip, pilotedShip } from '../src/db/repos/shipRepo';
 import { addBalance, balanceOf } from '../src/db/repos/walletRepo';
 import { GameServer } from '../src/game';
 import { industryOf } from '../src/industry/index';
 import { skillsOf } from '../src/skills/index';
 import { structuresOf } from '../src/structure/index';
-import { makePlayer, map, TestClient } from './gameHelpers';
+import { makePlayer, map, TestClient, tickN } from './gameHelpers';
 import { pack, seededRng } from './helpers';
 
 let clock = Date.UTC(2026, 11, 23, 12, 0, 0);
@@ -187,6 +189,100 @@ describe('M4 研究、复制、发明', () => {
     } finally {
       jobs.rng = oldRng;
       client.close();
+    }
+  });
+
+  it('manufactures all four new relic products and uses them on a command ship', async () => {
+    const player = await makePlayer(game, '遗物工匠', 'xuanqiong', { skills: 'starter' });
+    const wingman = await makePlayer(game, '协同飞行员', 'xuanqiong', { skills: 'starter' });
+    const charId = player.characterId;
+    const wingmanShip = (await pilotedShip(db, wingman.characterId))!;
+    const station = Object.values(map.stations).find((s) => pack.stations[s.stationType]?.services.includes('industry'))!;
+    await db.query(`update ship set station_id=$2, system_id=$3 where pilot_character_id in ($1, $4)`, [charId, station.id, station.systemId, wingman.characterId]);
+    const commandShip = await db.tx((q) => createFittedShip(q, pack, {
+      typeKey: 'shuaiqi', ownerId: charId, pilotId: null, stationId: station.id, systemId: station.systemId, skin: 'xuanqiong', code: 'CREATE',
+    }));
+    expect(await skillsOf(game).service.gmSetLevels(charId, {
+      archaeology: 1, reverse_engineering: 1, hull_engineering: 1, propulsion_engineering: 1, electronics_engineering: 1,
+      advanced_manufacturing: 4, battlecruiser_piloting: 4, hull_reinforcement: 5, propulsion_operation: 5, electronics: 5, fleet_coordination: 5,
+    })).toBeNull();
+    await addBalance(db, 'character', charId, 10_000_000, 'F10');
+    let client = await TestClient.connect(port, player.email, player.password);
+    const ally = await TestClient.connect(port, wingman.email, wingman.password);
+    const jobs = industryOf(game).jobs;
+    const oldRng = jobs.rng;
+    const products = [
+      { grade: 'relic_damaged', category: 'hull', roll: 2.5 / 6, product: 'hull_reinforcer_m_anc', slot: { kind: 'passive', index: 0 } },
+      { grade: 'relic_intact', category: 'propulsion', roll: 3.5 / 6, product: 'afterburner_m_anc', slot: { kind: 'active', index: 0 } },
+      { grade: 'relic_pristine', category: 'electronics', roll: 4.5 / 6, product: 'sensor_booster_anc', slot: { kind: 'active', index: 1 } },
+      { grade: 'relic_damaged', category: 'command', roll: 5.5 / 6, product: 'command_link_mobility_anc', slot: { kind: 'active', index: 2 } },
+    ] satisfies Array<{ grade: string; category: string; roll: number; product: string; slot: SlotRef }>;
+    try {
+      await Promise.all([client, ally].map((conn) => conn.waitFor((frame) => frame.type === MsgType.Welcome)));
+      for (const { grade, category, roll, product, slot } of products) {
+        const artifact = await game.assets.grant(charId, grade, 1, station.id, 'GM');
+        jobs.rng = () => roll;
+        const appraisal = await client.request(MsgType.IndustryStart, { activity: 'relicIdentify', itemId: artifact });
+        expect(appraisal.type).toBe(MsgType.Ok);
+        expect(await jobs.completeDue(clock = (appraisal.payload as JobView).endsAt)).toBe(1);
+        const catalog = (await client.request(MsgType.IndustryQuery)).payload as IndustryListView;
+        const identified = catalog.relics!.find((r) => r.typeKey === `${grade}_${category}`);
+        expect(identified).toMatchObject({ stationId: station.id, quantity: 1 });
+
+        jobs.rng = () => 0;
+        const terms = pack.relic!.grades[grade];
+        await game.assets.grant(charId, 'research_data', terms.data, station.id, 'GM');
+        const reverse = await client.request(MsgType.IndustryStart, { activity: 'relicReverse', itemId: identified!.itemId });
+        expect(reverse.type).toBe(MsgType.Ok);
+        expect(await jobs.completeDue(clock = (reverse.payload as JobView).endsAt)).toBe(1);
+        const blueprint = ((await client.request(MsgType.IndustryQuery)).payload as IndustryListView).blueprints.find((b) => b.product === product);
+        expect(blueprint).toMatchObject({ isOriginal: false, runsLeft: terms.runs.min, stationId: station.id });
+
+        for (const [key, quantity] of Object.entries(pack.recipes[product].inputs)) {
+          await game.assets.grant(charId, key, quantity, station.id, 'GM');
+        }
+        const manufacture = await client.request(MsgType.IndustryStart, { blueprintItemId: blueprint!.itemId, runs: 1 });
+        expect(manufacture.type).toBe(MsgType.Ok);
+        expect(await jobs.completeDue(clock = (manufacture.payload as JobView).endsAt)).toBe(1);
+        const [item] = await db.query<{ id: number; quantity: number }>(`select id, quantity from item where owner_id=$1 and type_key=$2 and location_id=$3`, [charId, product, station.id]);
+        expect(item.quantity).toBe(1);
+        const fit = await client.request(MsgType.FitModule, { shipId: commandShip.id, itemId: item.id, slot });
+        expect(fit.type).toBe(MsgType.Ok);
+      }
+
+      // 工业作业集中提交后重新连接，验证已装配的成品跨会话保留并避开每秒指令上限。
+      client.close();
+      client = await TestClient.connect(port, player.email, player.password);
+      await client.waitFor((frame) => frame.type === MsgType.Welcome);
+      expect((await client.request(MsgType.FleetGroupInvite, { charId: wingman.characterId })).type).toBe(MsgType.Ok);
+      const [invite] = await db.query<{ group_id: number }>(`select group_id from player_fleet_invite where character_id=$1`, [wingman.characterId]);
+      expect((await ally.request(MsgType.FleetGroupAction, { action: 'accept', groupId: invite.group_id })).type).toBe(MsgType.Ok);
+      expect((await client.request(MsgType.BoardShip, { shipId: commandShip.id })).type).toBe(MsgType.Ok);
+      expect((await client.request(MsgType.Undock)).type).toBe(MsgType.Ok);
+      expect((await ally.request(MsgType.Undock)).type).toBe(MsgType.Ok);
+      const ship = game.universe.locate(commandShip.id)!.ship;
+      const alliedShip = game.universe.locate(wingmanShip.id)!.ship;
+      const initial = ship.fitted.attrs;
+      const alliedInitial = alliedShip.fitted.attrs;
+      const bareHull = computeShipAttributes(ship.shipType, [], ship.skillLevel, [], ship.skillMods).attrs.structureHp;
+      expect(initial.structureHp - bareHull).toBeCloseTo(950 * 1.25);
+
+      for (const { product, slot } of products) {
+        if (slot.kind === 'active') {
+          const runtime = ship.modules.find((module) => module.type.key === product)!;
+          expect(await client.request(MsgType.ModuleActivate, { slot: runtime.slot }), product).toMatchObject({ type: MsgType.Ok });
+        }
+      }
+      await tickN(game, 1);
+      expect(ship.fitted.attrs.maxSpeed).toBeCloseTo(initial.maxSpeed * 2.65 * 1.165);
+      expect(ship.fitted.attrs.lockRange).toBeCloseTo(initial.lockRange * 1.34);
+      expect(ship.fitted.attrs.lockTimeBase).toBeCloseTo(initial.lockTimeBase * 0.73);
+      expect(alliedShip.fitted.attrs.maxSpeed).toBeCloseTo(alliedInitial.maxSpeed * 1.165);
+      expect(alliedShip.fitted.attrs.alignTime).toBeCloseTo(alliedInitial.alignTime * 0.79);
+    } finally {
+      jobs.rng = oldRng;
+      client.close();
+      ally.close();
     }
   });
 

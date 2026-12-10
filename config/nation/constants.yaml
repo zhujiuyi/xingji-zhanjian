@@ -47,6 +47,15 @@ loan:
   pricePerDay: { min: 0, max: 10, default: 3 }
   maxDays: 7
 
+# 公共贡献库首版：每抵扣 1 份势力研究数据花 2 点，每种数据最多抵扣四分之一（向下取整）。
+# 直辖星球按项目的专用高级品数量每件 10 点，核心加装超级船坞固定 6000 点，工期缩短四分之一。
+publicProjects:
+  researchDataShare: 0.25
+  pointsPerResearchData: 2
+  buildTimeReduction: 0.25
+  pointsPerDevelopmentMaterial: 10
+  superShipyardPoints: 6000
+
 # NPC 势力的“贡献雇佣”（工程决定 7）：10 点 / 兵力点 / 天（9.8 舰队档 2,000 点 ÷ 200 兵力点），最低 100 点 / 天（护卫档）
 contributionHire: { perStrengthPerDay: 10, minPerDay: 100 }
 

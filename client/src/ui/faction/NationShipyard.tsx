@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
+import { researchDataFunding } from '@xj/shared/formulas/nation';
 import { playerStationIdOf } from '@xj/shared/formulas/structure';
 import type { ShipyardQueryResult } from '@xj/shared/military/types';
 import type { FusionListView, ReplicaBlueprintView, ReplicaFinishedItemView } from '@xj/shared/nation/fusion';
-import type { NationView, NationWarehouseView } from '@xj/shared/nation/types';
+import { canSpendNationPool, type NationView, type NationWarehouseView } from '@xj/shared/nation/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
 import { useUi } from '../../state/store';
@@ -148,6 +149,8 @@ export function ReplicaPanel({ v }: { v: NationView }) {
   };
   useEffect(load, [ver, inventoryVer]);
   const can = v.me!.leader || v.me!.posts.includes('tech');
+  const canFund = can && canSpendNationPool(v.me!);
+  const pool = v.pool ?? 0;
   const core = v.nation?.core.structureId;
   const warehouse = core == null ? null : playerStationIdOf(core);
   const call = async (p: object) => {
@@ -161,12 +164,14 @@ export function ReplicaPanel({ v }: { v: NationView }) {
     }
   };
   const cost = pack.ships[pick] ? REPLICA_COST[pack.ships[pick].class] : undefined;
+  const funding = cost && researchDataFunding(pack.nation.publicProjects, cost.data);
   const fac = (k: string) => FACTION_NAME[k as FactionKey] ?? k;
   return (
     <div>
       <div className="dim">
         从势力仓库投入研究数据和精密仪器，领取仿制舰体和同级专属装备的蓝图。仿制装备保留 85% 效果，融合路线选用的装备在对应舰体上发挥 70% 效果。
       </div>
+      {can && <div className="row mono">公共贡献库 {fmt(pool)} 点{!canFund && ' · 使用时需兼任金库'}</div>}
       {can && (
         <div className="row">
           <select value={pick} onChange={(e) => setPick(e.target.value)}>
@@ -184,6 +189,15 @@ export function ReplicaPanel({ v }: { v: NationView }) {
           <button disabled={!pick || working} onClick={() => void call({ action: 'replicaStart', shipType: pick })}>
             立项
           </button>
+          {canFund && funding && funding.points > 0 && (
+            <button disabled={working || pool < funding.points} onClick={() => {
+              if (confirm(`为「${nameOf(pick)}」立项并消耗 ${fmt(funding.points)} 公共贡献点？之后还需投入 ${fmt(funding.remaining)} 份研究数据及全部精密仪器。`)) {
+                void call({ action: 'replicaStart', shipType: pick, useContributionPool: true });
+              }
+            }}>
+              公费立项 · {fmt(funding.points)} 点 · 需 {fmt(funding.remaining)} 数据
+            </button>
+          )}
         </div>
       )}
       {!list.length && <div className="fc-msg">还没有仿制研发项目</div>}
@@ -222,7 +236,9 @@ export function ReplicaPanel({ v }: { v: NationView }) {
             <tbody>
               {fusion.projects.map((project) => {
                 const [first, second] = project.originals;
-                const ready = first.itemId != null && second.itemId != null && project.materials.every(({ need, have }) => have >= need);
+                const hasOriginals = first.itemId != null && second.itemId != null;
+                const ready = hasOriginals && project.materials.every(({ need, have }) => have >= need);
+                const fundedReady = hasOriginals && project.materials.every(({ fundedNeed, have }) => have >= fundedNeed);
                 return (
                   <tr key={project.hull}>
                     <th scope="row">{nameOf(project.hull)}</th>
@@ -237,14 +253,22 @@ export function ReplicaPanel({ v }: { v: NationView }) {
                       {project.materials.map((material) => (
                         <div key={material.typeKey} className={material.have < material.need ? 'dim' : ''}>
                           {nameOf(material.typeKey)} {fmt(material.have)} / {fmt(material.need)}
+                          {canFund && material.fundedNeed < material.need && `（公费需 ${fmt(material.fundedNeed)}）`}
                         </div>
                       ))}
                     </td>
                     <td>
                       {project.researched ? <span className="ok">已解锁</span> : fusion.canResearch && (
-                        <button disabled={working || !ready} onClick={() => void call({ action: 'fusionResearch', hull: project.hull, originalIds: [first.itemId, second.itemId] })}>
-                          消耗原件并融合
-                        </button>
+                        <div className="row">
+                          <button disabled={working || !ready} onClick={() => void call({ action: 'fusionResearch', hull: project.hull, originalIds: [first.itemId, second.itemId] })}>
+                            消耗原件并融合
+                          </button>
+                          {canFund && project.poolCost > 0 && <button disabled={working || !fundedReady || pool < project.poolCost} onClick={() => {
+                            if (confirm(`消耗 ${fmt(project.poolCost)} 公共贡献点、两份原件和折算后的材料，研发「${nameOf(project.hull)}」？`)) {
+                              void call({ action: 'fusionResearch', hull: project.hull, originalIds: [first.itemId, second.itemId], useContributionPool: true });
+                            }
+                          }}>公费融合 · {fmt(project.poolCost)} 点</button>}
+                        </div>
                       )}
                     </td>
                   </tr>

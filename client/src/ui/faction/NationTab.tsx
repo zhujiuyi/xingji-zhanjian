@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { FACTION_NAME } from '@xj/shared/config/types';
+import { fundedBuildTime } from '@xj/shared/formulas/nation';
 import {
   NATION_POST_NAME,
   NATION_POSTS,
@@ -9,6 +10,7 @@ import {
   type NationFiefEntry,
   type NationFoundPreview,
   type NationMembershipView,
+  type NationPoolLedgerView,
   type NationPost,
   type NationTreasuryView,
   type NationView,
@@ -18,6 +20,8 @@ import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
 import { useUi } from '../../state/store';
 import { systemName } from '../battle/battleLogic';
+import { NationPlanetDevTab } from '../territory/PlanetDevTab';
+import { durationText } from '../territory/territoryLogic';
 import { ReplicaPanel, ShipyardPanel } from './NationShipyard';
 
 const pack = loadConfigPack();
@@ -45,7 +49,7 @@ export function countdown(at: number, now: number): string {
 }
 const day = (t: number) => new Date(t).toLocaleDateString('zh-CN');
 
-type Sub = 'overview' | 'fiefs' | 'org' | 'force' | 'shipyard' | 'tech' | 'treasury';
+type Sub = 'overview' | 'fiefs' | 'org' | 'force' | 'shipyard' | 'tech' | 'development' | 'treasury';
 
 /**
  * 势力窗口“玩家势力”页签（M6 任务 13）：身在玩家势力时显示概况、分封、组织（军团、职务、申请、爵位名称、价格）、兵力（配额、借用舰队）、
@@ -53,10 +57,11 @@ type Sub = 'overview' | 'fiefs' | 'org' | 'force' | 'shipyard' | 'tech' | 'treas
  */
 export function NationTab() {
   const ver = useUi((s) => s.m6Version.nation);
+  const inventory = useUi((s) => s.dataVersion.inventory);
   const [v, setV] = useState<NationView | null>(null);
   const [sub, setSub] = useState<Sub>('overview');
   const load = () => void act.conn.request(MsgType.NationQuery, {}).then((r) => r.ok && setV(r.payload as NationView));
-  useEffect(load, [ver]);
+  useEffect(load, [ver, inventory]);
   if (!v) return <div className="fc-msg">读取中…</div>;
   if (!v.nation || !v.me) return <NoNation />;
   const subs: [Sub, string][] = [
@@ -66,6 +71,7 @@ export function NationTab() {
     ['force', '兵力'],
     ['shipyard', '船坞'],
     ['tech', '科技'],
+    ['development', '直辖开发'],
     ['treasury', '金库与仓库'],
   ];
   return (
@@ -83,6 +89,7 @@ export function NationTab() {
       {sub === 'force' && <Force v={v} />}
       {sub === 'shipyard' && <ShipyardPanel v={v} />}
       {sub === 'tech' && <ReplicaPanel v={v} />}
+      {sub === 'development' && <NationPlanetDevTab key={v.nation.id} v={v} />}
       {sub === 'treasury' && <Treasury v={v} />}
     </div>
   );
@@ -107,6 +114,7 @@ function Overview({ v, reload }: { v: NationView; reload: () => void }) {
         {me.posts.length > 0 && ` · 职务 ${me.posts.map((p) => NATION_POST_NAME[p]).join('、')}`}
       </div>
       <div className="row">势力核心：{n.core.state ? CORE_STATE[n.core.state] : '没有'}{v.superShipyard && ` · 超级船坞${v.superShipyard.state === 'online' ? '在线' : `加装中（${countdown(v.superShipyard.endsAt ?? now, now)}）`}`}</div>
+      {me.leader && n.core.state === 'online' && !v.superShipyard && <SuperShipyardInstall v={v} onInstalled={reload} />}
       {v.restricted && <div className="row warn">势力核心被毁：在本势力星球上重建之前，不能宣战、不能新分封、不能建造超级旗舰</div>}
       <h4>财政</h4>
       <div className="row mono">
@@ -142,6 +150,33 @@ function Overview({ v, reload }: { v: NationView; reload: () => void }) {
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+function SuperShipyardInstall({ v, onInstalled }: { v: NationView; onInstalled: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const kit = v.superShipyardKit;
+  if (!kit) return <div className="row dim">加装超级船坞需将套件放入势力仓库或核心站的领袖机库。</div>;
+  const type = pack.structureTypes[pack.nation.superShipyardStructureType];
+  const funding = pack.nation.publicProjects;
+  const normal = durationText(type.deployTimeS);
+  const funded = durationText(fundedBuildTime(funding, type.deployTimeS));
+  const useKit = async (usePool: boolean) => {
+    const cost = usePool ? `和 ${fmt(funding.superShipyardPoints)} 公共贡献点` : '';
+    if (!confirm(`消耗一套超级船坞套件${cost}进行加装？工期 ${usePool ? funded : normal}。`)) return;
+    setBusy(true);
+    try {
+      if ((await act.req(MsgType.PlayerFactionAction, { action: 'superShipyard', itemId: kit.itemId, useContributionPool: usePool })).ok) onInstalled();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="row">
+      <span>超级船坞套件 · {kit.source === 'warehouse' ? '势力仓库' : '核心站领袖机库'}</span>
+      <button disabled={busy} onClick={() => void useKit(false)}>加装 · {normal}</button>
+      <button disabled={busy || (v.pool ?? 0) < funding.superShipyardPoints} onClick={() => void useKit(true)}>公费加装 · {funded} · {fmt(funding.superShipyardPoints)} 点</button>
     </div>
   );
 }
@@ -418,11 +453,21 @@ function Treasury({ v }: { v: NationView }) {
   const ver = useUi((s) => s.m6Version.nation);
   const [t, setT] = useState<NationTreasuryView | null>(null);
   const [w, setW] = useState<NationWarehouseView | null>(null);
+  const [poolLedger, setPoolLedger] = useState<NationPoolLedgerView | null>(null);
+  const [older, setOlder] = useState(false);
   const [amount, setAmount] = useState('');
   const [ex, setEx] = useState<Record<string, string>>({});
+  const loadPool = async (page?: number) => {
+    const result = await act.conn.request(MsgType.NationTreasury, { action: 'poolLedger', page });
+    if (result.ok) {
+      setOlder(page != null);
+      setPoolLedger(result.payload as NationPoolLedgerView);
+    }
+  };
   const load = () => {
     void act.conn.request(MsgType.NationTreasury, { action: 'query' }).then((r) => r.ok && setT(r.payload as NationTreasuryView));
     void act.conn.request(MsgType.NationWarehouse, { action: 'query' }).then((r) => r.ok && setW(r.payload as NationWarehouseView));
+    void loadPool();
   };
   useEffect(load, [ver]);
   const call = async (type: MsgType, p: object) => {
@@ -456,6 +501,29 @@ function Treasury({ v }: { v: NationView }) {
           </table>
         </>
       )}
+      <h4>公共贡献库</h4>
+      <div className="row mono">余额 {fmt(poolLedger?.available ?? v.pool ?? 0)} 点</div>
+      {poolLedger && (poolLedger.entries.length ? (
+        <>
+          <table className="fc-table">
+            <thead><tr><th>时间</th><th>用途</th><th>变动</th><th>变动后余额</th></tr></thead>
+            <tbody>
+              {poolLedger.entries.map((entry) => (
+                <tr key={entry.id}>
+                  <td>{new Date(entry.at).toLocaleString('zh-CN')}</td>
+                  <td>{poolEntryName(entry)}{entry.refId != null && ` #${entry.refId}`}</td>
+                  <td className="mono">{entry.deltaAvailable > 0 ? '+' : ''}{fmt(entry.deltaAvailable)}</td>
+                  <td className="mono">{fmt(entry.availableAfter)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="row">
+            {older && <button onClick={() => void loadPool()}>最新流水</button>}
+            {poolLedger.more && <button onClick={() => void loadPool(poolLedger.entries.at(-1)?.id)}>较早流水</button>}
+          </div>
+        </>
+      ) : <div className="dim">暂无公共贡献流水</div>)}
       <h4>势力仓库（兑换价 = 可用贡献，可另加游戏币）</h4>
       {w && !w.stationId && <div className="dim">势力核心被毁，仓库暂时不可用</div>}
       {w && w.stationId != null && (
@@ -498,6 +566,16 @@ function Treasury({ v }: { v: NationView }) {
       )}
     </div>
   );
+}
+
+function poolEntryName(entry: NationPoolLedgerView['entries'][number]): string {
+  switch (entry.refType) {
+    case 'replica': return '仿制研发';
+    case 'fusion': return '融合研发';
+    case 'planetDev': return '直辖开发加速';
+    case 'superShipyard': return '超级船坞加装加速';
+    default: return entry.source === 'founding' ? '建国结转' : entry.deltaAvailable > 0 ? '贡赋入库' : '项目支出';
+  }
 }
 
 /** 不在玩家势力里：建国预览、申请加入 */

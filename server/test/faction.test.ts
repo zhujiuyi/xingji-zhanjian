@@ -174,7 +174,8 @@ describe('M4 效忠、贡献、爵位、商店', () => {
     const id = p.characterId;
     const st = await stationOf(id);
     expect(map.stations[st].ownerFaction).toBe('xuanqiong');
-    const type = Object.values(pack.items).find((t) => t.category === 'module' && t.tradable && !t.faction && t.basePrice >= 50_000 && t.stackable)!;
+    // 固定使用适合小额试报和整周捐献的装备，新增高价装备不应改变这套数据。
+    const type = pack.items.rapid_gun_s_imp;
     const qty = Math.ceil(4_000_000 / type.basePrice);
     const itemId = await game.assets.grant(id, type.key, qty, st, 'GM');
     // 估价（没有成交时参考价 = NPC 常态价 = 基准价）

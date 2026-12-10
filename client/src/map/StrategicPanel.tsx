@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useFleetGroups } from '../ui/military/FleetGroupsTab';
 import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
 import { NPC_FACTION_CODE, NPC_FLEET_OWNER_BASE, type FleetSupplyView, type StrategicOrderKind } from '@xj/shared/military/types';
 import type { WarView } from '@xj/shared/war/types';
@@ -70,6 +71,7 @@ export const SUPPLY_COLOR: Record<string, string> = { full: '#30A46C', low: '#F5
 
 export function StrategicFleetList() {
   const fleets = useStrategic((s) => s.fleets);
+  const groups = useFleetGroups();
   const [supply, setSupply] = useState<Map<number, FleetSupplyView>>(new Map());
   const selected = useStrategic((s) => s.selected);
   const battles = useStrategic((s) => s.battles);
@@ -85,6 +87,10 @@ export function StrategicFleetList() {
   return (
     <section className="map-sec">
       <h3>舰队列表</h3>
+      {groups.length > 0 && <label className="row">舰队群 <select value="" onChange={e=>{
+        const group=groups.find(g=>g.id===Number(e.target.value));
+        if(group) useStrategic.getState().set({selected:group.fleetIds.filter(id=>mine.some(f=>f.fleetId===id)),preview:null,pending:null,patrol:[]});
+      }}><option value="">选中整组</option>{groups.map(g=><option key={g.id} value={g.id} disabled={!g.fleetIds.length}>{g.name}</option>)}</select></label>}
       {!mine.length && <div className="map-dim">还没有舰队：打开 NPC 军队窗口（Alt+U）雇佣。</div>}
       {mine.map((f) => (
         <div

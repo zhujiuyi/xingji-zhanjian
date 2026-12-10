@@ -1,3 +1,4 @@
+import { registerFleetGroups } from './fleetGroups';
 import type {
   DefensePlanDeletePayload,
   DefensePlanSavePayload,
@@ -78,6 +79,7 @@ export const reply = <T>(r: Fail | T): Reply =>
  * - 每 60 s 收一次到期的日租和日薪（S10，钱不够整支解雇 / 指挥官离开）并给停在船坞的舰队自动补员。
  */
 export function register(game: GameServer): void {
+  registerFleetGroups(game);
   const fleets = new FleetService(game);
   const commanders = new CommanderService(game, fleets);
   const delegation = new DelegationService(game);

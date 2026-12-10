@@ -100,6 +100,19 @@
   outputQuantity: 1
   timeS: 10800
 
+# 远古科技型中型推进加力器：目标 3000000 → 基准价 2992330
+- key: afterburner_m_anc
+  product: afterburner_m_anc
+  inputs:
+    phase_lattice: 850
+    superconducting_matrix: 360
+    selfheal_armor: 350
+    void_resonator: 190
+    weaver_alloy_shard: 68
+    relic_parts: 55
+  outputQuantity: 1
+  timeS: 14400
+
 # 改进型中型推进加力器：目标 300000 → 基准价 299112
 - key: afterburner_m_imp
   product: afterburner_m_imp
@@ -1008,6 +1021,19 @@
     precision_instrument: 35
   outputQuantity: 1
   timeS: 5400
+
+# 远古科技型机动协同指挥链路：目标 3000000 → 基准价 2992330
+- key: command_link_mobility_anc
+  product: command_link_mobility_anc
+  inputs:
+    phase_lattice: 850
+    superconducting_matrix: 360
+    selfheal_armor: 350
+    void_resonator: 190
+    weaver_alloy_shard: 68
+    relic_parts: 55
+  outputQuantity: 1
+  timeS: 7200
 
 # 改进型机动协同指挥链路：目标 200000 → 基准价 195195
 - key: command_link_mobility_imp
@@ -2418,6 +2444,19 @@
     precision_instrument: 53
   outputQuantity: 1
   timeS: 10800
+
+# 远古科技型中型结构加固：目标 3000000 → 基准价 2992330
+- key: hull_reinforcer_m_anc
+  product: hull_reinforcer_m_anc
+  inputs:
+    phase_lattice: 850
+    superconducting_matrix: 360
+    selfheal_armor: 350
+    void_resonator: 190
+    weaver_alloy_shard: 68
+    relic_parts: 55
+  outputQuantity: 1
+  timeS: 14400
 
 # 改进型中型结构加固：目标 300000 → 基准价 298967
 - key: hull_reinforcer_m_imp
@@ -5958,6 +5997,19 @@
     precision_instrument: 35
   outputQuantity: 1
   timeS: 5400
+
+# 远古科技型传感器增幅器：目标 3000000 → 基准价 2992330
+- key: sensor_booster_anc
+  product: sensor_booster_anc
+  inputs:
+    phase_lattice: 850
+    superconducting_matrix: 360
+    selfheal_armor: 350
+    void_resonator: 190
+    weaver_alloy_shard: 68
+    relic_parts: 55
+  outputQuantity: 1
+  timeS: 7200
 
 # 改进型传感器增幅器：目标 200000 → 基准价 194685
 - key: sensor_booster_imp

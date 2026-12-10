@@ -34,3 +34,8 @@
   model: 独立空间站
   radius: 1000
   services: [market, fitting, repair]
+- key: station_unflagged
+  owner: unflagged
+  model: 独立空间站
+  radius: 1000
+  services: [fitting, repair]

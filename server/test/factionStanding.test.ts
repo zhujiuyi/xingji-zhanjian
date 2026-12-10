@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { openDb, type Db } from '../src/db/db';
+import { pilotedShip } from '../src/db/repos/shipRepo';
+import { addBalance } from '../src/db/repos/walletRepo';
 import { factionOf } from '../src/faction/index';
 import { GameServer } from '../src/game';
 import { dealDamage } from '../src/space/combat';
-import { makePlayer, map, TestClient } from './gameHelpers';
+import { makePlayer, map, TestClient, tickUntil } from './gameHelpers';
 import { pack, seededRng } from './helpers';
 
 let clock = Date.UTC(2026, 11, 12, 12);
@@ -53,6 +55,41 @@ describe('势力声望与亡国加成', () => {
       expect(await faction.factionStandingOf(charId, 'xuanqiong')).toBe(-5.2);
     } finally {
       c.close();
+    }
+  });
+
+  it('docks a low-security-status pilot at an unflagged outpost and provides fitting and repair', async () => {
+    const outposts = Object.values(map.stations).filter((station) => pack.stations[station.stationType].owner === 'unflagged');
+    expect(outposts).toHaveLength(3);
+    expect(new Set(outposts.map((station) => map.systems[station.systemId].regionId)).size).toBe(3);
+    const [station] = outposts;
+    expect(map.regions[map.systems[station.systemId].regionId].zone).toBe('nearWild');
+    expect(pack.stations[station.stationType].services).toEqual(['fitting', 'repair']);
+
+    const player = await makePlayer(game, '荒域补给员');
+    const charId = player.characterId;
+    const start = (await pilotedShip(db, charId))!;
+    await db.query(`update character set security_status=-1 where id=$1`, [charId]);
+    await db.query(`update ship set system_id=$2, station_id=null, space_state='active', pos_x=$3, pos_y=$4, pos_z=$5, armor_hp=1 where id=$1`,
+      [start.id, station.systemId, station.pos.x + 500, station.pos.y, station.pos.z]);
+    await addBalance(db, 'character', charId, 1_000_000, 'F10');
+    const client = await TestClient.connect(port, player.email, player.password);
+    try {
+      await client.waitFor((frame) => frame.type === MsgType.Welcome);
+      const { sys } = game.universe.locate(start.id)!;
+      const dock = [...sys.entities.values()].find((entity) => entity.kind === 'celestial' && entity.staticId === station.id)!;
+      expect((await client.request(MsgType.Dock, { station: dock.id })).type).toBe(MsgType.Ok);
+      await tickUntil(game, () => game.sessions.get(charId)?.dockedStationId === station.id, 12);
+      expect((await pilotedShip(db, charId))?.station_id).toBe(station.id);
+
+      const slot = { kind: 'weapon', index: 0 };
+      expect((await client.request(MsgType.UnfitModule, { shipId: start.id, slot })).type).toBe(MsgType.Ok);
+      const itemId = await game.assets.grant(charId, 'rapid_gun_s', 1, station.id, 'GM');
+      expect((await client.request(MsgType.FitModule, { shipId: start.id, itemId, slot })).type).toBe(MsgType.Ok);
+      expect((await client.request(MsgType.RepairShip, { shipId: start.id })).type).toBe(MsgType.Ok);
+      expect((await pilotedShip(db, charId))?.armor_hp).toBeGreaterThan(1);
+    } finally {
+      client.close();
     }
   });
 

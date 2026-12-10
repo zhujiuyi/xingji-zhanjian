@@ -221,9 +221,7 @@
     - rig_armor_armor_layering_m
     - rig_armor_armor_layering_m
   bays:
-    deploy_heavy_turret: 1
-    deploy_light_turret: 2
-    deploy_point_defense: 1
+    deploy_light_turret: 1
 
 # 烽台·标准
 - key: fit_fengtai_std
@@ -387,10 +385,10 @@
 - key: fit_zhaobi_std
   shipType: zhaobi
   modules:
-    - lance_beam_m
-    - lance_beam_m
-    - lance_beam_m
-    - lance_beam_m
+    - pulse_laser_m
+    - pulse_laser_m
+    - pulse_laser_m
+    - pulse_laser_m
     - afterburner_m
     - shield_booster_m
     - shield_overcharger_m
@@ -1027,11 +1025,12 @@
     - intrusion_link_m
     - missile_standard
     - missile_standard
+    - missile_standard
     - afterburner_m
     - shield_booster_m
     - coherent_cloak_m
     - ecm_m
-    - sensor_dampener
+    - energy_neutralizer_m
     - shield_extender_m
     - missile_guidance
     - shield_extender_m

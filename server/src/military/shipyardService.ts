@@ -1,5 +1,6 @@
 import { hullCombatOf, npcPackPriceOf, recruitFeeOf, recruitTimeSOf, strengthOf } from '@xj/shared/formulas/military';
 import { structureIdOfStation } from '@xj/shared/formulas/structure';
+import { crewRoster } from '@xj/shared/formulas/crew';
 import type { ShipyardJobView, ShipyardQueryResult, ShipyardRecruitRequest } from '@xj/shared/military/types';
 import { playerFactionKey } from '@xj/shared/nation/types';
 import type { Fail } from '@xj/shared/protocol/errors';
@@ -323,7 +324,7 @@ export class ShipyardService {
   private async addShips(q: Queryable, fleetId: number, typeKey: string, count: number, at: number): Promise<void> {
     const same = (await squadronsOf(q, [fleetId])).find((s) => s.type_key === typeKey);
     if (!same) {
-      await insertSquadron(q, { fleetId, typeKey, count, at });
+      await insertSquadron(q, { fleetId, typeKey, count, crewGrade: 'recruit', at });
       return;
     }
     const p = same.hp_pool;
@@ -333,6 +334,7 @@ export class ShipyardService {
       const b = poolOf(this.game, { type_key: typeKey, count, hp_pool: {} });
       hpPool = { shield: a.shield + b.shield, armor: a.armor + b.armor, hull: a.hull + b.hull };
     }
-    await updateSquadron(q, same.id, { count: same.count + count, hpPool }, at);
+    const crewService = crewRoster(same.crew_service, same.count, same.crew_grade).concat(crewRoster(null, count, 'recruit'));
+    await updateSquadron(q, same.id, { count: same.count + count, hpPool, crewService }, at);
   }
 }

@@ -1,4 +1,4 @@
-# 《成长、探索与 PvE 设计》3.7。鉴定类别从当前配置有产物的类别中抽取。
+# 《成长、探索与 PvE 设计》3.7。鉴定等概率抽取六个类别。
 identifyTimeS: 3600
 chanceCap: 0.85
 grades:
@@ -8,21 +8,39 @@ grades:
     data: 3
     chance: 0.20
     runs: { min: 1, max: 3 }
-    identified: { weapon: relic_damaged_weapon, defense: relic_damaged_defense }
+    identified:
+      weapon: relic_damaged_weapon
+      defense: relic_damaged_defense
+      hull: relic_damaged_hull
+      propulsion: relic_damaged_propulsion
+      electronics: relic_damaged_electronics
+      command: relic_damaged_command
   relic_intact:
     identifyFee: 60000
     timeS: 57600
     data: 6
     chance: 0.35
     runs: { min: 3, max: 6 }
-    identified: { weapon: relic_intact_weapon, defense: relic_intact_defense }
+    identified:
+      weapon: relic_intact_weapon
+      defense: relic_intact_defense
+      hull: relic_intact_hull
+      propulsion: relic_intact_propulsion
+      electronics: relic_intact_electronics
+      command: relic_intact_command
   relic_pristine:
     identifyFee: 150000
     timeS: 86400
     data: 10
     chance: 0.50
     runs: { min: 6, max: 10 }
-    identified: { weapon: relic_pristine_weapon, defense: relic_pristine_defense }
+    identified:
+      weapon: relic_pristine_weapon
+      defense: relic_pristine_defense
+      hull: relic_pristine_hull
+      propulsion: relic_pristine_propulsion
+      electronics: relic_pristine_electronics
+      command: relic_pristine_command
 categories:
   weapon:
     skill: weapon_engineering
@@ -32,3 +50,19 @@ categories:
     skill: hull_engineering
     effect: hull
     products: [shield_booster_m_anc, armor_repairer_m_anc]
+  hull:
+    skill: hull_engineering
+    effect: hull
+    products: [hull_reinforcer_m_anc]
+  propulsion:
+    skill: propulsion_engineering
+    effect: propulsion
+    products: [afterburner_m_anc]
+  electronics:
+    skill: electronics_engineering
+    effect: electronics
+    products: [sensor_booster_anc]
+  command:
+    skill: electronics_engineering
+    effect: electronics
+    products: [command_link_mobility_anc]

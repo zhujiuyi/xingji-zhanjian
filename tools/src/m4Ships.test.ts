@@ -56,6 +56,7 @@ describe('M4 任务 4 舰船与装备', () => {
       expect(placed, s.key).toBe(fit.modules.length);
       const check = validateFitting(s, slots, pack);
       expect(check.errors, s.key).toEqual([]);
+      expect(s.hardpoints, s.key).toEqual({ turret: expect.any(Number), missile: expect.any(Number) });
       // 属性面板（技能按 3 级）：大型、旗舰尺寸的武器加成不出 NaN
       const st = fittingStats(s, slots, pack, 3);
       expect(Number.isFinite(st.dps) && Number.isFinite(st.ehp) && Number.isFinite(st.attrs.maxSpeed), s.key).toBe(true);

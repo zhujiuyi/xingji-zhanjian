@@ -125,7 +125,7 @@
   class: cruiser
   grade: std
   slots:
-    weapon: 3
+    weapon: 4
     active: 5
     passive: 3
     rig: 3

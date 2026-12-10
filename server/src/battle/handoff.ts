@@ -1,5 +1,6 @@
 import { alive, forcePower, frameOf, recordCharacterBattleDamage, ROUND_S, WITHDRAW_ROUNDS, type BForce, type BSide, type BSquad } from '@xj/shared/formulas/battle';
 import { hullCombatOf } from '@xj/shared/formulas/military';
+import { trainedCrew } from '@xj/shared/formulas/crew';
 import { DEFAULT_TACTICS } from '@xj/shared/military/types';
 import { add, type Vec3 } from '@xj/shared/math/vec3';
 import type { SystemLayout } from '@xj/shared/world/systemLayout';
@@ -28,6 +29,7 @@ interface RtBattle {
   lastPlayerAt: number;
   /** 上一次记一“轮”（回放帧、撤离计时）的时间 */
   lastRoundAt: number;
+  lastCrewAt: number;
   anchor: Vec3;
   gap: number;
 }
@@ -104,7 +106,7 @@ export class Handoff {
     const sys = this.sys(b.systemId);
     if (!sys) return;
     const { anchor, gap } = this.placeOf(sys, b);
-    const info: RtBattle = { ships: new Map(), totals: new Map(), beaconId: null, lastPlayerAt: this.game.now(), lastRoundAt: this.game.now(), anchor, gap };
+    const info: RtBattle = { ships: new Map(), totals: new Map(), beaconId: null, lastPlayerAt: this.game.now(), lastRoundAt: this.game.now(), lastCrewAt:sys.time, anchor, gap };
     this.rt.set(b.id, info);
     info.beaconId = sys.addBeacon(`交战：${b.saved.state.sides[0].label} 对 ${b.saved.state.sides[1].label}`, 'battle', anchor, 0).id;
     const fleets = new Map(
@@ -192,6 +194,7 @@ export class Handoff {
       bounty: 0,
       skillLevel: npc ? (npc.crewGrade === 'recruit' ? 2 : 3) : 3,
       crewGrade: npc?.crewGrade,
+      crewService: combatants.map(h=>h.crewService),
       attitude: stance,
       formation,
       commanderLevel,
@@ -253,6 +256,8 @@ export class Handoff {
     }
     const now = this.game.now();
     const st = b.saved.state;
+    const lastCrewAt=info.lastCrewAt;
+    info.lastCrewAt=sys.time;
     // 1. 存活和血量
     st.sides.forEach((side, si) => {
       const foeOwner = st.sides[1 - si].forces.find((f) => f.ownerId != null)?.ownerId ?? null;
@@ -265,6 +270,9 @@ export class Handoff {
         ids.forEach((id) => {
           const s = sys.ship(id);
           const totals = info.totals.get(id);
+          if (s?.crewService != null && (s.lastCombatAt >= lastCrewAt || totals?.repaired)) {
+            s.crewService=trainedCrew(s.crewService,Math.min(ROUND_S,sys.time-lastCrewAt));
+          }
           if (totals) {
             q.dealt += totals.dealt;
             q.taken += totals.taken;
@@ -290,6 +298,7 @@ export class Handoff {
           const aircraft=snapshotBattleAircraft(sys,s);
           hp.push({
             ...(aircraft?{aircraft}:{}),
+            crewService:s.crewService,
             s: q.max.s * s.hp.shield / Math.max(1, s.hpMax.shield),
             a: q.max.a * s.hp.armor / Math.max(1, s.hpMax.armor),
             h: q.max.h * s.hp.structure / Math.max(1, s.hpMax.structure),

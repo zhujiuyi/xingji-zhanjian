@@ -1066,12 +1066,18 @@ export class GameServer {
     }
     if (t.kind === 'dockStart') {
       const place = this.universe.locate(t.shipId);
-      if (place?.ship.owner != null && await standingDockRestriction(this, this.db, place.ship.owner, t.stationStaticId)) {
-        place.ship.transit = null;
-        place.sys.issueMove(t.shipId, { kind: 'stop' });
-        this.autopilot.onManualMove(place.ship.owner);
-        this.notify(place.ship.owner, 'important', '势力声望过低，空间站拒绝停靠。');
-        return;
+      if (place?.ship.owner != null) {
+        const restriction = await standingDockRestriction(this, this.db, place.ship.owner, t.stationStaticId);
+        if (restriction) {
+          place.ship.transit = null;
+          place.sys.issueMove(t.shipId, { kind: 'stop' });
+          this.autopilot.onManualMove(place.ship.owner);
+          const message = restriction.params?.reason === 'unflaggedDock'
+            ? '无旗者据点只允许治安值不高于 0 的角色停靠。'
+            : '势力声望过低，空间站拒绝停靠。';
+          this.notify(place.ship.owner, 'important', message);
+          return;
+        }
       }
       await this.db.tx(async (q) => {
         if (place) await saveShipState(q, systemId, place.ship);

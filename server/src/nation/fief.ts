@@ -1,6 +1,6 @@
 import { FIEF_KINDS, type FiefKind } from '@xj/shared/territory/types';
 import { tributeContributionRange } from '@xj/shared/formulas/nation';
-import { playerFactionKey, type NationFiefEntry } from '@xj/shared/nation/types';
+import { canSpendNationPool, playerFactionKey, type NationFiefEntry } from '@xj/shared/nation/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { bail } from '../asset/assetService';
 import type { Effects } from '../contract/common';
@@ -9,7 +9,7 @@ import type { Queryable } from '../db/db';
 import { factionOf } from '../faction/index';
 import { controlOf } from '../territory/control';
 import { territoryOf, type FiefChange } from '../territory/index';
-import type { DevKeeper } from '../territory/planetDevService';
+import type { DevKeeper, DirectDeveloper } from '../territory/planetDevService';
 import * as TR from '../territory/repo';
 import * as F from './fiefRepo';
 import { isInt, type FiefActionRequest, type NationMemberCtx, type NationService } from './nationService';
@@ -226,16 +226,34 @@ export class NationFiefs {
   }
 
   /** 角色能否开发这颗直辖星球：本势力领袖或“军需”，星球归本势力控制且没有封给军团 */
-  async directDeveloper(q: Queryable, charId: number, planetId: number): Promise<Extract<DevKeeper, { type: 'playerFaction' }> | null> {
+  async directDeveloper(q: Queryable, charId: number, planetId: number): Promise<DirectDeveloper | null> {
     const c = await this.n.memberCtx(q, charId);
     if (!c || (!c.leader && !c.posts.includes('quartermaster'))) return null;
-    if (controlOf(this.game).planetController(planetId) !== c.key) return null;
+    if ((await controlOf(this.game).planetQ(q, planetId))?.controller !== c.key) return null;
     if (await territoryOf(this.game).fiefs.directHolderOfPlanet(q, planetId)) return null;
     return {
       type: 'playerFaction',
       id: c.faction.id,
       stationId: this.n.warehouseStationOf(c.faction),
+      canSpendPool: canSpendNationPool(c),
     };
+  }
+
+  /** 势力成员可查看本势力直接经营的全部星球。 */
+  async directPlanets(q: Queryable, charId: number): Promise<number[]> {
+    const c = await this.n.memberCtx(q, charId);
+    if (!c) return [];
+    const all = await controlOf(this.game).planetsOfQ(q, c.key);
+    const idx = await territoryOf(this.game).fiefs.indexOfFaction(q, c.key as never);
+    return all.filter((planetId) => !idx.directFiefOfPlanet(planetId));
+  }
+
+  async spendDevelopmentPool(q: Queryable, charId: number, factionId: number, points: number, id: number): Promise<void> {
+    const member = await this.n.requireMember(q, charId);
+    if (member.faction.id !== factionId || (!member.leader && !member.posts.includes('quartermaster'))) {
+      bail('NO_PERMISSION', { reason: 'publicContributionPermission' });
+    }
+    await this.n.spendProjectPool(q, member, points, { type: 'planetDev', id });
   }
 
   /** 一次税收入账之后（同一事务）：封臣军团按各封地的 coin_share 把这部分税收转入金库（T），金库有钱后先抵欠款 */

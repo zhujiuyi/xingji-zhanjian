@@ -13,6 +13,7 @@ import {
 import { hullCombatOf, strengthOf } from '@xj/shared/formulas/military';
 import { numericTactics } from '@xj/shared/formulas/numericTactics';
 import { M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
+import { crewGradeCounts, crewRoster, CREW_SERVICE } from '@xj/shared/formulas/crew';
 import type { BattleMode, BattleReport, BattleReportSummary, BattleSideReport, BattleUpdatePayload } from '@xj/shared/military/types';
 import { DEFAULT_TACTICS, NPC_FLEET_OWNER_BASE } from '@xj/shared/military/types';
 import { MsgType } from '@xj/shared/protocol/messages';
@@ -24,6 +25,7 @@ import { captureRow } from '../siege/repo';
 import { initialBattleLoot } from '../wreck/repo';
 import type { CommanderService } from '../military/commanderService';
 import { deleteFleet, deleteSquadron, fleetById, fleetsByIds, fleetsInSystem, squadronsOf, updateFleet, updateSquadron, type FleetRow } from '../military/fleetRepo';
+import { recordNobleFleetLoss } from '../npcArmy/nobleFleet';
 import { RESPAWN_DELAY } from '../space/site';
 import { controlOf } from '../territory/control';
 import type { StrategicService } from '../strategic/strategicService';
@@ -126,7 +128,8 @@ export class BattleService {
     const squads: BSquad[] = [];
     for (const s of await squadronsOf(q, [f.id])) {
       if (s.count <= 0) continue;
-      const sq = this.squad({ id: s.id, fleetId: f.id, ownerId: f.owner_id, typeKey: s.type_key, count: s.count, hpK: mods.hp, pool: s.hp_pool, bounty: 0 });
+      const crewService = crewRoster(s.crew_service,s.count,s.crew_grade);
+      const sq = this.squad({ id: s.id, fleetId: f.id, ownerId: f.owner_id, typeKey: s.type_key, count: s.count, hpK: mods.hp, pool: s.hp_pool, bounty: 0, crewService });
       if (sq) squads.push(sq);
     }
     const force: BForce = {
@@ -338,10 +341,11 @@ export class BattleService {
     const now = this.game.now();
     for (const b of [...this.live.values()]) {
       if (b.mode === 'realtime') {
+        const previousRound = b.saved.state.round;
         const r = await this.hooks.syncRealtime(b);
         if (r === 'toNumeric') await this.switchTo(b, 'numeric');
         else if (r === 'ended') await this.finish(b);
-        else if (b.saved.state.characterDamageTaken) await saveBattle(this.game.db, b.id, b.mode, b.saved);
+        else if (b.saved.state.round !== previousRound || b.saved.state.characterDamageTaken) await saveBattle(this.game.db, b.id, b.mode, b.saved);
         continue;
       }
       if (this.hooks.playerPresent(b.systemId)) {
@@ -399,20 +403,25 @@ export class BattleService {
     const now = this.game.now();
     const fleet = await fleetById(q, f.fleetId!, true);
     if (!fleet) return;
+    // 撤退写回可在战报结算前完成，重试时按仍在册的舰数登记战损。
+    const beforeCounts = fleet.noble_private_id == null ? undefined : new Map((await squadronsOf(q, [fleet.id])).map((squad) => [squad.id, squad.count]));
     let left = 0;
     for (const sq of side.squads.filter((x) => x.fleetId === f.fleetId)) {
       const n = alive(sq);
       left += n;
+      if (beforeCounts) await recordNobleFleetLoss(q, fleet, sq.typeKey, (beforeCounts.get(sq.id) ?? 0) - n, now);
       if (n === 0) {
         await deleteSquadron(q, sq.id);
         continue;
       }
       const sum = sq.ships.reduce((acc, h) => ({ s: acc.s + h.s, a: acc.a + h.a, h: acc.h + h.h }), { s: 0, a: 0, h: 0 });
       const full = Math.abs(sum.s - sq.max.s * n) < 1 && Math.abs(sum.a - sq.max.a * n) < 1 && Math.abs(sum.h - sq.max.h * n) < 1;
-      await updateSquadron(q, sq.id, { count: n, hpPool: full ? {} : { shield: Math.round(sum.s / f.hpK), armor: Math.round(sum.a / f.hpK), hull: Math.round(sum.h / f.hpK) } }, now);
+      const crewService = sq.ships.some(h=>h.crewService!=null) ? sq.ships.map(h=>h.crewService??CREW_SERVICE.regular) : undefined;
+      await updateSquadron(q, sq.id, { count: n, crewService, hpPool: full ? {} : { shield: Math.round(sum.s / f.hpK), armor: Math.round(sum.a / f.hpK), hull: Math.round(sum.h / f.hpK) } }, now);
     }
     if (left === 0) {
-      await deleteFleet(q, fleet.id);
+      if (fleet.noble_private_id != null) await updateFleet(q, fleet.id, { status: 'garrison', orders: [] }, now);
+      else await deleteFleet(q, fleet.id);
       this.lostFleets.push({ ownerId: fleet.owner_id, name: fleet.name, systemId: fleet.system_id, fleetId: fleet.id });
       return;
     }
@@ -549,8 +558,10 @@ export class BattleService {
         const survivors = alive(squad);
         const max = squad.max.s + squad.max.a + squad.max.h;
         const hp = squad.ships.reduce((n, ship) => n + ship.s + ship.a + ship.h, 0);
+        const roster = squad.ships.flatMap(ship=>ship.crewService == null ? [] : [ship.crewService]);
         return { id: squad.id, typeKey: squad.typeKey, start: squad.startCount, survivors, hp: hp / Math.max(1, max * survivors),
-          damageDealt: squad.dealt, damageTaken: squad.taken, repaired: squad.repaired ?? 0 };
+          damageDealt: squad.dealt, damageTaken: squad.taken, repaired: squad.repaired ?? 0,
+          ...(roster.length ? {crewMix:crewGradeCounts(roster)} : {}) };
       }),
     };
   }
@@ -589,7 +600,18 @@ export class BattleService {
     const now = this.game.now();
     for (const r of await unfinishedBattles(this.game.db)) {
       const saved = r.state;
-      for(const side of saved.state.sides)for(const squad of [...side.squads,...side.waves.flat()]){
+      const squads = saved.state.sides.flatMap(side => [...side.squads, ...side.waves.flat()]);
+      const legacy = squads.filter(sq => sq.fleetId != null && sq.ships.some(ship => ship.crewService == null));
+      if (legacy.length) {
+        const fleets = [...new Set(legacy.map(sq => sq.fleetId!))];
+        const byId = new Map((await squadronsOf(this.game.db,fleets)).map(row => [row.id,row]));
+        for (const squad of legacy) {
+          const roster = byId.get(squad.id);
+          const initial = roster ? crewRoster(roster.crew_service,squad.ships.length,roster.crew_grade) : [];
+          squad.ships.forEach((ship,index) => { ship.crewService ??= initial[index] ?? CREW_SERVICE.regular; });
+        }
+      }
+      for(const squad of squads){
         const tactics=squad.tactics;
         if(!tactics||tactics.aircraft||!(tactics.fighterDps||tactics.uavDps))continue;
         const hull=hullCombatOf(this.game.pack,squad.typeKey);

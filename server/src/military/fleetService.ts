@@ -1,4 +1,5 @@
 import { commanderWageOf, dailyRentOf, hullCombatOf, strengthOf } from '@xj/shared/formulas/military';
+import { crewGradeCounts, crewRoster } from '@xj/shared/formulas/crew';
 import { contributionHirePerDay } from '@xj/shared/formulas/nation';
 import { isNpcFactionKey } from '@xj/shared/nation/types';
 import { wanxiangSystems } from '@xj/shared/formulas/strategic';
@@ -112,7 +113,10 @@ export class FleetService {
       const p = poolOf(this.game, s);
       hp = full > 0 ? Math.max(0, Math.min(1, (p.shield + p.armor + p.hull) / full)) : 1;
     }
-    return { id: s.id, typeKey: s.type_key, count: s.count, crewGrade: s.crew_grade, hp };
+    const roster = crewRoster(s.crew_service, s.count, s.crew_grade);
+    const crewMix = crewGradeCounts(roster);
+    const crewGrade = (['recruit', 'regular', 'veteran', 'elite'] as const).find(grade => crewMix[grade]) ?? s.crew_grade;
+    return { id: s.id, typeKey: s.type_key, count: s.count, crewGrade, crewMix, hp };
   }
 
   private commanderOnDuty(f: FleetRow): number | undefined {
@@ -265,9 +269,10 @@ export class FleetService {
         const b = poolOf(this.game, { type_key: typeKey, count, hp_pool: {} });
         hpPool = { shield: a.shield + b.shield, armor: a.armor + b.armor, hull: a.hull + b.hull };
       }
-      await updateSquadron(q, same.id, { count: same.count + count, hpPool }, at);
+      const crewService = crewRoster(same.crew_service, same.count, same.crew_grade).concat(crewRoster(null, count, 'recruit'));
+      await updateSquadron(q, same.id, { count: same.count + count, hpPool, crewService }, at);
     } else {
-      await insertSquadron(q, { fleetId, typeKey, count, at });
+      await insertSquadron(q, { fleetId, typeKey, count, crewGrade: 'recruit', at });
     }
   }
 
@@ -390,15 +395,18 @@ export class FleetService {
           if (!idle(to) || to.system_id !== from.system_id || to.station_id !== from.station_id) bail('INVALID_INPUT', { reason: 'notTogether' });
         }
         const moved = scalePool(sq!, p.count);
+        const roster = crewRoster(sq!.crew_service, sq!.count, sq!.crew_grade);
+        const movedCrew = roster.splice(roster.length - p.count);
         if (p.count === sq!.count) await deleteSquadron(q, sq!.id);
-        else await updateSquadron(q, sq!.id, { count: sq!.count - p.count, hpPool: scalePool(sq!, sq!.count - p.count) }, now);
+        else await updateSquadron(q, sq!.id, { count: sq!.count - p.count, hpPool: scalePool(sq!, sq!.count - p.count), crewService: roster }, now);
         const same = (await squadronsOf(q, [to.id])).find((s) => s.type_key === sq!.type_key);
         if (same) {
           const a = poolOf(this.game, same);
           const b = moved ?? poolOf(this.game, { ...sq!, count: p.count });
-          await updateSquadron(q, same.id, { count: same.count + p.count, hpPool: { shield: a.shield + b.shield!, armor: a.armor + b.armor!, hull: a.hull + b.hull! } }, now);
+          const crewService = crewRoster(same.crew_service, same.count, same.crew_grade).concat(movedCrew);
+          await updateSquadron(q, same.id, { count: same.count + p.count, hpPool: { shield: a.shield + b.shield!, armor: a.armor + b.armor!, hull: a.hull + b.hull! }, crewService }, now);
         } else {
-          await insertSquadron(q, { fleetId: to.id, typeKey: sq!.type_key, count: p.count, crewGrade: sq!.crew_grade, hpPool: moved, at: now });
+          await insertSquadron(q, { fleetId: to.id, typeKey: sq!.type_key, count: p.count, crewGrade: sq!.crew_grade, crewService: movedCrew, hpPool: moved, at: now });
         }
         touched.add(from.id).add(to.id);
       } else {

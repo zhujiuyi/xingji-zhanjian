@@ -33,6 +33,7 @@ station_oseria: 奥瑟里亚空间站
 station_wanxiang_hub: 万象港中枢站
 station_wanxiang_gate: 万象外关站
 station_independent: 独立空间站
+station_unflagged: 无旗者据点
 # —— M2 民用舰、采集模块 ——
 mining_ant: 掘蚁
 deep_plow: 深犁

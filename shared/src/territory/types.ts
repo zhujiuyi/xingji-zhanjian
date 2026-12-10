@@ -350,6 +350,7 @@ export interface PlanetDevView {
 /** PlanetDevQuery（480）请求：不带 planetId 列出本军团直接持有的全部星球 */
 export interface PlanetDevQueryRequest {
   planetId?: number;
+  scope?: 'nation';
 }
 
 export interface PlanetDevListView {
@@ -362,6 +363,9 @@ export interface PlanetDevelopRequest {
   direction: DevDirection;
   /** 中级品任选：物品 key → 数量，合计必须等于 midQty */
   midItems: Record<string, number>;
+  /** 本次看到的目标级。界面用来避免按已经更新的造价再次开工。 */
+  targetLevel?: number;
+  useContributionPool?: boolean;
 }
 
 export interface PlanetDevelopResult {

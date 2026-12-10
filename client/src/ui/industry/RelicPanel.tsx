@@ -86,6 +86,7 @@ export function RelicPanel({ pack, data, onStarted }: { pack: ConfigPack; data: 
           </select>
         </label>
         <div className="ind-row">成功率 {Math.round(relicChance(pack, config, identified.grade, identified.category, levels, chip) * 1_000) / 10}%</div>
+        <div className="ind-row">可能获得的蓝图 {identified.category.products.map((key) => pack.names[key] ?? key).join('、')}</div>
         <div className="ind-row">成功产出 {identified.grade.runs.min}～{identified.grade.runs.max} 次蓝图拷贝；失败返还 {Math.floor(identified.grade.data / 2)} 点研究数据。</div>
       </>}
       <div className="ind-row">预计耗时 {fmtDuration(timeS)}</div>

@@ -1,4 +1,5 @@
 import { replicaHullTier } from '@xj/shared/formulas/fusion';
+import { researchDataFunding } from '@xj/shared/formulas/nation';
 import type { FusionConfig, FusionDesign, FusionListView, FusionProjectView, FusionResearchRequest, FusionResearchResult } from '@xj/shared/nation/fusion';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { bail } from '../asset/assetService';
@@ -13,7 +14,7 @@ import { setItemReplica } from './replicaRepo';
 import { FACTION_HANGAR, FACTION_OWNER, putIntoWarehouse } from './treasuryRepo';
 
 type Stock = ItemRow & { replica_of: string | null; is_original: boolean };
-type Design = Omit<FusionProjectView, 'materials' | 'researched'> & { inputs: Record<string, number> };
+type Design = Omit<FusionProjectView, 'materials' | 'researched'> & { inputs: Record<string, number>; fundedInputs: Record<string, number> };
 
 /** 势力科技在一个事务内核对并消耗原件与材料，产品仍是所属势力的原件。 */
 export class FusionService {
@@ -32,13 +33,13 @@ export class FusionService {
       const keys = [...new Set(designs.flatMap((d) => [...Object.keys(d.inputs), ...d.originals.map((original) => original.blueprint)]))];
       const stock = station == null ? [] : await this.stock(q, member.faction.id, station, keys);
       const researched = await this.researched(q, member.key, designs.map((d) => d.blueprint));
-      return { canResearch, projects: designs.map(({ inputs, ...design }) => ({
+      return { canResearch, projects: designs.map(({ inputs, fundedInputs, ...design }) => ({
         ...design,
         originals: [
           { ...design.originals[0], itemId: this.original(stock, design.originals[0].blueprint, member.key)?.id ?? null },
           { ...design.originals[1], itemId: this.original(stock, design.originals[1].blueprint, member.key)?.id ?? null },
         ],
-        materials: Object.entries(inputs).map(([typeKey, need]) => ({ typeKey, need, have: this.quantity(stock, typeKey) })),
+        materials: Object.entries(inputs).map(([typeKey, need]) => ({ typeKey, need, fundedNeed: fundedInputs[typeKey], have: this.quantity(stock, typeKey) })),
         researched: researched.has(design.blueprint),
       })) };
     });
@@ -52,6 +53,8 @@ export class FusionService {
     const configured = typeof request.hull === 'string' && Object.hasOwn(this.config?.designs ?? {}, request.hull) ? this.config!.designs[request.hull] : null;
     if (!configured) return { code: 'INVALID_INPUT', params: { reason: 'unknownFusionHull' } };
     const design = this.design(request.hull, configured);
+    const usePool = request.useContributionPool === true;
+    const inputs = usePool ? design.fundedInputs : design.inputs;
     const result = await this.nation.op(charId, async (q, _fx, now) => {
       const initial = await this.nation.requireMember(q, charId);
       const faction = await factionById(q, initial.faction.id, true);
@@ -62,11 +65,11 @@ export class FusionService {
       if (station == null || faction.core_destroyed_at != null) return bail('NO_PERMISSION', { reason: 'noResearchFacility' });
       if ((await this.researched(q, member.key, [design.blueprint])).has(design.blueprint)) bail('ALREADY_TAKEN', { reason: 'fusionResearched' });
 
-      const keys = [...design.originals.map((original) => original.blueprint), ...Object.keys(design.inputs)];
+      const keys = [...design.originals.map((original) => original.blueprint), ...Object.keys(inputs)];
       const stock = await this.stock(q, faction.id, station, keys, true);
       const [first, second] = design.originals.map(({ blueprint }) => this.original(stock, blueprint, member.key, ids));
       if (!first || !second) return bail('INVALID_INPUT', { reason: 'twoReplicaOriginals' });
-      for (const [typeKey, need] of Object.entries(design.inputs)) {
+      for (const [typeKey, need] of Object.entries(inputs)) {
         const have = this.quantity(stock, typeKey);
         if (have < need) return bail('INVALID_INPUT', { reason: 'materials', typeKey, need, have });
       }
@@ -75,9 +78,10 @@ export class FusionService {
         { type_key: design.blueprint, packaged: false, bound: true }, 1, false, 'NATION', null, now);
       await setItemReplica(q, blueprintItemId, member.key);
       const ref = { type: 'fusion', id: blueprintItemId };
+      if (usePool) await this.nation.spendProjectPool(q, member, design.poolCost, { type: 'fusion', id: blueprintItemId });
       const destination = locKey('fusion', blueprintItemId);
       for (const item of [first, second]) await this.game.assets.takeFrom(q, item, 1, 'NATION', destination, ref);
-      for (const [typeKey, required] of Object.entries(design.inputs)) {
+      for (const [typeKey, required] of Object.entries(inputs)) {
         let remaining = required;
         for (const stack of stock) {
           if (remaining === 0) break;
@@ -90,7 +94,7 @@ export class FusionService {
       return { factionId: faction.id, hull: design.hull, blueprintItemId };
     });
     if ('code' in result) return result;
-    this.nation.push(result.factionId, ['warehouse']);
+    this.nation.push(result.factionId, usePool ? ['warehouse', 'pool'] : ['warehouse']);
     return { hull: result.hull, blueprintItemId: result.blueprintItemId };
   }
 
@@ -113,7 +117,15 @@ export class FusionService {
     if (!output || !blueprint) throw new Error(`融合舰型 ${hull} 缺少配置或原件`);
     const originals: Design['originals'] = [parent(design.components[0]), parent(design.components[1])];
     if (originals[0].faction === originals[1].faction) throw new Error(`融合舰型 ${hull} 的来源势力必须不同`);
-    return { hull, shipClass: output.class, blueprint, originals, inputs };
+    const fundedInputs = { ...inputs };
+    let poolCost = 0;
+    for (const original of originals) {
+      const key = researchDataOf(original.faction);
+      const funding = researchDataFunding(this.nation.cfg.publicProjects, inputs[key]);
+      fundedInputs[key] = funding.remaining;
+      poolCost += funding.points;
+    }
+    return { hull, shipClass: output.class, blueprint, originals, inputs, fundedInputs, poolCost };
   }
 
   private original(stock: Stock[], blueprint: string, faction: string, ids?: number[]): Stock | undefined {

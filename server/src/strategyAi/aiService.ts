@@ -13,6 +13,7 @@ import { encodeFleetOwner } from '@xj/shared/military/types';
 import { loyalCharIds } from '../nation/nationServiceRepo';
 import { insertNpcFleet, garrisonsOf } from '../npcArmy/armyRepo';
 import { borderOutpostsOf, npcArmyOf } from '../npcArmy/index';
+import { assignNobleFleets } from '../npcArmy/nobleFleet';
 import { npcEconomyOf } from '../npcEconomy/index';
 import { siegeOf } from '../siege/index';
 import { strategicOf } from '../strategic/index';
@@ -295,9 +296,10 @@ export class StrategyAiService {
   // ———————————————— 兵力分配 ————————————————
 
   /** 按到目标的跳数选可达的机动舰队，留下近卫、据点守军、讨伐舰队、商船队和先导舰。 */
-  async allocate(q: Queryable, f: FactionKey, systemId: number, n: number, excluded: ReadonlySet<number> = new Set()): Promise<number[]> {
+  async allocate(q: Queryable, f: FactionKey, systemId: number, n: number, excluded: ReadonlySet<number> = new Set(), standardOnly = false): Promise<number[]> {
     const fleets = (await R.npcFleets(q, this.ownerIdOf(f))).filter((x) => (x.status === 'docked' || x.status === 'garrison')
-      && x.ships > 0 && x.orders[0]?.kind !== 'siege' && !excluded.has(x.id) && !/近卫|据点|讨伐/.test(x.name));
+      && x.ships > 0 && x.orders[0]?.kind !== 'siege' && !excluded.has(x.id) && !/近卫|据点|讨伐/.test(x.name)
+      && (!standardOnly || !x.name.includes('主力舰队')));
     const { capital, convoyFactions } = strategicOf(this.game).hooks;
     const fleetIds = fleets.map(x => x.id);
     const merchants = await convoyFactions?.(q, fleetIds);
@@ -352,7 +354,7 @@ export class StrategyAiService {
         if (await this.dispatchPunitive(c.warId, now)) done.push(c);
       } else if (c.action === 'borderCampaign' && c.rival) {
         if (mainCampaign && mainCampaign !== c) continue;
-        await this.runCampaign(f, c.rival, now);
+        await this.runCampaign(f, c.rival, now, used);
         done.push(c);
       } else if (c.action === 'replenish' && defensive && !replenished) {
         replenished = true;
@@ -528,7 +530,7 @@ export class StrategyAiService {
   }
 
   /** 一场边境战役：按双方军队战力定胜负；连续赢够场次、本条国境 30 天内易手不到上限时夺一颗对方邻境封地星球 */
-  async runCampaign(f: FactionKey, rival: FactionKey, now: number = this.game.now()): Promise<{ win: boolean; flipped: number | null }> {
+  async runCampaign(f: FactionKey, rival: FactionKey, now: number = this.game.now(), used = new Set<number>()): Promise<{ win: boolean; flipped: number | null }> {
     const bc = this.cfg.borderCampaign;
     const ctl = controlOf(this.game);
     const pf = await this.armyPower(this.game.db, f);
@@ -569,9 +571,17 @@ export class StrategyAiService {
     const duration = Math.round((bc.durationH.min + (bc.durationH.max - bc.durationH.min) * seededRand(f, rival, this.round, 'dur')) * HOUR_MS);
     const war = warOf(this.game);
     let summons: number[] = [];
+    let nobleFleetId: number | undefined;
     if (front != null) {
       const st = await R.stateOf(this.game.db, f);
-      summons = await war.conscription.issue({ issuer: f, reason: 'borderCampaign', musterSystemId: front, fullWar: st?.full_war_since != null, regionIds: [this.map.systems[front].regionId] });
+      const regions = [this.map.systems[front].regionId];
+      summons = await war.conscription.issue({ issuer: f, reason: 'borderCampaign', musterSystemId: front, fullWar: st?.full_war_since != null, regionIds: regions });
+      const candidates = await this.allocate(this.game.db, f, front, this.game.pack.npcArmy.mobile.standard, used, true);
+      const [privateFleet] = await this.game.db.tx((q) => assignNobleFleets(q, this.map, f, candidates, regions, 1));
+      if (privateFleet != null && !await strategicOf(this.game).setOrders(this.ownerIdOf(f), { fleetIds: [privateFleet], order: { kind: 'garrison', systemId: front } })) {
+        nobleFleetId = privateFleet;
+        used.add(privateFleet);
+      }
     }
     const startsAt = summons.length ? now + this.game.pack.war.conscription.noticeS * 1_000 : now;
     const objective = await borderOutpostsOf(this.game).campaign(f, rival, win, startsAt + duration);
@@ -581,7 +591,8 @@ export class StrategyAiService {
       void this.game.events.emit('npcFactionLine', { faction: f, template: 'borderCampaign', values: { 据点名: this.map.systems[objective ?? front]?.name ?? front } });
     }
     await this.game.db.tx(async (q) => {
-      await this.log(q, f, 'campaign', `对${FACTION_NAME[rival]}的边境战役${win ? '获胜' : '失利'}${flipped != null ? `，夺得星球 #${flipped}` : ''}`, { rival, win, streak, flipped });
+      await this.log(q, f, 'campaign', `对${FACTION_NAME[rival]}的边境战役${win ? '获胜' : '失利'}${flipped != null ? `，夺得星球 #${flipped}` : ''}`,
+        { rival, win, streak, flipped, nobleFleetId });
       if (flipped != null) await this.log(q, f, 'flip', `边境战役夺得星球 #${flipped}`, { rival, planetId: flipped });
     });
     const government = governanceOf(this.game);

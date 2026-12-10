@@ -136,6 +136,10 @@ export function register(game: GameServer): void {
   if (dev) {
     dev.hooks.directRule = (q) => fiefs.directRule(q);
     dev.hooks.directDeveloper = (q, charId, planetId) => fiefs.directDeveloper(q, charId, planetId);
+    dev.hooks.directPlanets = (q, charId) => fiefs.directPlanets(q, charId);
+    dev.hooks.spendDevelopmentPool = (q, charId, factionId, points, id) => fiefs.spendDevelopmentPool(q, charId, factionId, points, id);
+    dev.hooks.onDirectDevelopmentStarted = (factionId, funded) => service.push(factionId, funded ? ['development', 'treasury', 'warehouse', 'pool'] : ['development', 'treasury', 'warehouse']);
+    dev.hooks.onDevelopmentChanged = (factionId) => service.push(factionId, ['development']);
     dev.hooks.afterTax = (q, keeper, byPlanet) => fiefs.afterTax(q, keeper, byPlanet);
   }
   // 船坞招募的兵力上限（直属 = 上限 − 配额；配额招募 = 该军团的配额）
@@ -163,7 +167,7 @@ export function register(game: GameServer): void {
     // 任务 21：仿制研发（replicaList / replicaStart { shipType } / replicaInvest { projectId }）
     const r = p as unknown as PlayerFactionActionRequest | undefined;
     if (r?.action === 'replicaList') return reply(await replica.list(ss.characterId));
-    if (r?.action === 'replicaStart') return reply(await replica.start(ss.characterId, String(r.shipType ?? '')));
+    if (r?.action === 'replicaStart') return reply(await replica.start(ss.characterId, String(r.shipType ?? ''), r.useContributionPool === true));
     if (r?.action === 'replicaInvest') return reply(await replica.invest(ss.characterId, Number(r.projectId)));
     if (r?.action === 'replicaRecall') return reply(await replica.recall(ss.characterId, Number(r.itemId)));
     if (r?.action === 'replicaCheckout' || r?.action === 'replicaReturn') return reply(await replica.moveTechnology(ss.characterId, Number(r.itemId), r.action === 'replicaCheckout'));

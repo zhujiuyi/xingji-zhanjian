@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import type { ShipType } from '@xj/shared/config/types';
 import type { Layer } from '@xj/shared/formulas/combat';
-import { validateFitting, type FittedSlots } from '@xj/shared/formulas/fitting';
+import { validateFitting, weaponHardpoint, type FittedSlots } from '@xj/shared/formulas/fitting';
 import type { ShipSkillContext } from '@xj/shared/formulas/skills';
 import { statsOf } from './fittingLogic';
 
@@ -58,6 +58,11 @@ export function StatsPanel(p: { ship: ShipType; slots: FittedSlots; skills?: Shi
     <div className="fit-stats">
       <Bar label="CPU" used={check.cpuUsed} max={check.cpuMax} />
       <Bar label="能源" used={check.powerUsed} max={check.powerMax} />
+      {p.ship.hardpoints && <div className="row" title="炮塔、导弹发射器分别计数，离线装备依然占用安装位">
+        {(['turret','missile'] as const).map((family,index) => <span key={family}>
+          {index === 0 ? '炮塔' : '发射器'} {p.slots.weapon.filter(key=>key && pack.modules[key] && weaponHardpoint(pack.modules[key])===family).length}/{p.ship.hardpoints![family]}
+        </span>)}
+      </div>}
 
       <div className="fit-sec">防御</div>
       <table className="fit-hp">

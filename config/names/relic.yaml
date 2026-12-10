@@ -1,6 +1,23 @@
 relic_damaged_weapon: 残损遗物（武器）
 relic_damaged_defense: 残损遗物（防御）
+relic_damaged_hull: 残损遗物（舰体）
+relic_damaged_propulsion: 残损遗物（推进）
+relic_damaged_electronics: 残损遗物（电子）
+relic_damaged_command: 残损遗物（指挥）
 relic_intact_weapon: 完好遗物（武器）
 relic_intact_defense: 完好遗物（防御）
+relic_intact_hull: 完好遗物（舰体）
+relic_intact_propulsion: 完好遗物（推进）
+relic_intact_electronics: 完好遗物（电子）
+relic_intact_command: 完好遗物（指挥）
 relic_pristine_weapon: 精密遗物（武器）
 relic_pristine_defense: 精密遗物（防御）
+relic_pristine_hull: 精密遗物（舰体）
+relic_pristine_propulsion: 精密遗物（推进）
+relic_pristine_electronics: 精密遗物（电子）
+relic_pristine_command: 精密遗物（指挥）
+
+hull_reinforcer_m_anc: 远古科技型中型结构加固
+afterburner_m_anc: 远古科技型中型推进加力器
+sensor_booster_anc: 远古科技型传感器增幅器
+command_link_mobility_anc: 远古科技型机动协同指挥链路

@@ -39,6 +39,17 @@ export function postEligible(cfg: Pick<NationConfig, 'postMinRank'>, post: Natio
   return rank >= cfg.postMinRank[post];
 }
 
+/** 公共经费抵扣一种势力研究数据后的需求和贡献点花费。 */
+export function researchDataFunding(cfg: NationConfig['publicProjects'], quantity: number): { points: number; remaining: number } {
+  const replaced = Math.floor(quantity * cfg.researchDataShare);
+  return { points: replaced * cfg.pointsPerResearchData, remaining: quantity - replaced };
+}
+
+/** 公共工程加速后的工期，以秒计。 */
+export function fundedBuildTime(cfg: NationConfig['publicProjects'], buildTimeS: number): number {
+  return Math.ceil(buildTimeS * (1 - cfg.buildTimeReduction));
+}
+
 /** 名称长度校验（按字符数；去掉首尾空白后） */
 export function nameLengthOk(name: string, range: { min: number; max: number }): boolean {
   const n = [...name.trim()].length;

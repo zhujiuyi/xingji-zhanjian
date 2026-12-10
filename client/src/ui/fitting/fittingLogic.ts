@@ -52,6 +52,10 @@ const checkReason = (e: FittingCheck['errors'][number], check: FittingCheck, shi
       return m ? `这是${SLOT_NAME[m.slotType]}模块，不能装进${SLOT_NAME[e.slot.kind]}` : '槽位类型不对';
     case 'limitGroup':
       return m?.limitGroup === 'propulsion' ? '推进器只能装 1 个' : '同类模块只能装 1 个';
+    case 'turretHardpoint':
+      return `炮塔安装位已满（${ship.hardpoints?.turret ?? 0}）`;
+    case 'missileHardpoint':
+      return `发射器安装位已满（${ship.hardpoints?.missile ?? 0}）`;
     case 'route':
       return '这种专属模块不适合当前舰体的技术路线';
     case 'role':

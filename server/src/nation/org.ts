@@ -1,6 +1,6 @@
 import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
 import { rankForCumulative } from '@xj/shared/formulas/faction';
-import { nameLengthOk, postEligible } from '@xj/shared/formulas/nation';
+import { fundedBuildTime, nameLengthOk, postEligible } from '@xj/shared/formulas/nation';
 import {
   NATION_POSTS,
   NATION_POST_NAME,
@@ -68,7 +68,7 @@ export class OrgService {
         return this.n.hooks.fiefAction(charId, p);
       }
       case 'superShipyard':
-        return this.installSuperShipyard(charId, Number(p.itemId));
+        return this.installSuperShipyard(charId, Number(p.itemId), p.useContributionPool === true);
       case 'dissolve':
         return this.dissolve(charId);
       case 'abdicateAccept':
@@ -203,12 +203,13 @@ export class OrgService {
    * 在势力核心上加装超级船坞（4.9：7 天，燃料在核心上 +30/小时）：领袖；核心完好且已上线；套件在势力仓库或领袖在核心空间站的机库里。
    * 套件进核心（流水 STRUCTURE）；到期由定时任务置为在线。
    */
-  async installSuperShipyard(charId: number, itemId: number): Promise<Fail | NationView> {
+  async installSuperShipyard(charId: number, itemId: number, useContributionPool = false): Promise<Fail | NationView> {
     if (!isInt(itemId)) return { code: 'INVALID_INPUT', params: { field: 'itemId' } };
     const r = await this.n.op(charId, async (q, _fx, now) => {
       const c = await this.n.requireLeader(q, charId);
       const f = c.faction;
-      if (!this.n.coreIntact(f.id) || f.core_structure_id == null) bail('NO_PERMISSION', { reason: 'coreDestroyed' });
+      if (f.leader_id !== charId || f.status !== 'active') bail('NO_PERMISSION', { reason: 'notLeader' });
+      if (f.core_destroyed_at != null || f.core_structure_id == null) bail('NO_PERMISSION', { reason: 'coreDestroyed' });
       const core = await FR.structureState(q, f.core_structure_id!);
       if (!core || core.state === 'deploying' || core.state === 'unanchoring') bail('INVALID_INPUT', { reason: 'coreNotOnline' });
       if (f.super_shipyard_state) bail('ALREADY_TAKEN', { reason: 'superShipyard' });
@@ -220,17 +221,20 @@ export class OrgService {
       const inWarehouse = it!.owner_type === FACTION_OWNER && Number(it!.owner_id) === f.id && it!.location_type === FACTION_HANGAR && Number(it!.location_id) === station;
       const inHangar = it!.owner_type === 'character' && Number(it!.owner_id) === charId && it!.location_type === 'hangar' && Number(it!.location_id) === station;
       if (!inWarehouse && !inHangar) bail('INVALID_INPUT', { reason: 'kitNotAtCore' });
+      const projects = this.cfg.publicProjects;
+      const buildS = useContributionPool ? fundedBuildTime(projects, t!.deployTimeS) : t!.deployTimeS;
+      if (useContributionPool) await this.n.spendProjectPool(q, c, projects.superShipyardPoints, { type: 'superShipyard', id: f.core_structure_id! });
       await this.game.assets.takeFrom(q, { ...it!, quantity: Number(it!.quantity), owner_id: Number(it!.owner_id), location_id: Number(it!.location_id) }, 1, 'STRUCTURE', `structure:${f.core_structure_id}`, {
         type: 'structure',
         id: f.core_structure_id!,
       });
-      await R.updateFaction(q, f.id, { super_shipyard_state: 'deploying', super_shipyard_ends_at: now + t!.deployTimeS * 1000 }, now);
+      await R.updateFaction(q, f.id, { super_shipyard_state: 'deploying', super_shipyard_ends_at: now + buildS * 1000 }, now);
       return f.id;
     });
     if (typeof r !== 'number') return r;
     await this.n.reload();
     this.game.push(charId, ['inventory']);
-    this.n.push(r, ['core', 'warehouse']);
+    this.n.push(r, useContributionPool ? ['core', 'warehouse', 'pool'] : ['core', 'warehouse']);
     return this.n.view(charId);
   }
 

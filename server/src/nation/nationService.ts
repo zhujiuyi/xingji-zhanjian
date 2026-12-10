@@ -2,6 +2,7 @@ import { FACTIONS, type FactionKey } from '@xj/shared/config/types';
 import { nationUpkeepPerDay } from '@xj/shared/formulas/nation';
 import { playerStationIdOf } from '@xj/shared/formulas/structure';
 import {
+  canSpendNationPool,
   isPlayerFactionKey,
   playerFactionIdOf,
   playerFactionKey,
@@ -31,7 +32,7 @@ import { territoryOf, type FiefChange } from '../territory/index';
 import { quotasOf } from './fiefRepo';
 import * as FR from './foundingRepo';
 import * as R from './nationServiceRepo';
-import { insertTreasuryLog } from './treasuryRepo';
+import { FACTION_HANGAR, FACTION_OWNER, insertTreasuryLog } from './treasuryRepo';
 import type { M6Events } from '../services';
 import type { FoundingService } from './founding';
 import type { OrgService } from './org';
@@ -311,6 +312,15 @@ export class NationService {
     return r != null;
   }
 
+  /** 项目在调用方事务中消耗公共贡献；只写势力支出流水。 */
+  async spendProjectPool(q: Queryable, member: NationMemberCtx, points: number, ref: { type: 'replica' | 'fusion' | 'planetDev' | 'superShipyard'; id: number }): Promise<void> {
+    if (!canSpendNationPool(member)) bail('NO_PERMISSION', { reason: 'publicContributionPermission' });
+    if (!isInt(points) || points <= 0) bail('INVALID_INPUT', { reason: 'publicContributionCost' });
+    if (!(await this.addPool(q, member.faction.id, -points, 'factionPool', ref))) {
+      bail('NOT_ENOUGH_CONTRIBUTION', { reason: 'publicContributionBalance', need: points, have: await this.poolAvailable(q, member.faction.id) });
+    }
+  }
+
   // ———————————————— 推送 ————————————————
 
   /**
@@ -390,9 +400,10 @@ export class NationService {
     const settings = f.settings;
     const showAbdicate = f.abdicate_to != null && (f.abdicate_expires_at ?? 0) > this.game.now() && (me.leader || f.abdicate_to === charId);
     const rankName = f.rank_names[me.rank] ?? `第 ${me.rank} 级`;
+    const nation = await this.summary(q, f);
     return {
       ...empty,
-      nation: await this.summary(q, f),
+      nation,
       me: { rank: me.rank as RankLevel, rankName, posts: me.posts, leader: me.leader },
       corps: await this.corpViews(q, f),
       posts: posts.map((p) => ({ charId: p.character_id, name: names.get(p.character_id) ?? '', post: p.post, appointedAt: p.appointed_at, dailyLimit: p.post === 'treasury' ? (p.daily_limit ?? 0) : null })),
@@ -404,10 +415,22 @@ export class NationService {
         materialDeliveryPayRatio: settings.materialDeliveryPayRatio ?? 0,
       },
       superShipyard: f.super_shipyard_state ? { state: f.super_shipyard_state, endsAt: f.super_shipyard_ends_at } : null,
+      superShipyardKit: me.leader && nation.core.state === 'online' && !f.super_shipyard_state ? await this.superShipyardKit(q, f, charId) : null,
       abdicate: showAbdicate ? { toCharId: f.abdicate_to!, toName: names.get(f.abdicate_to!) ?? '', expiresAt: f.abdicate_expires_at! } : null,
       restricted: !this.coreIntact(f.id),
       ...extras,
     };
+  }
+
+  private async superShipyardKit(q: Queryable, faction: R.PlayerFactionRow, charId: number): Promise<NationView['superShipyardKit']> {
+    const station = this.warehouseStationOf(faction);
+    const type = this.game.pack.structureTypes[this.cfg.superShipyardStructureType];
+    if (station == null || !type) return null;
+    const [kit] = await q.query<{ id: number; owner_type: string }>(`select id, owner_type from item
+      where type_key = $1 and location_id = $2 and ((owner_type = $3 and owner_id = $4 and location_type = $5)
+        or (owner_type = 'character' and owner_id = $6 and location_type = 'hangar'))
+      order by (owner_type = $3) desc, id limit 1`, [type.kitItem, station, FACTION_OWNER, faction.id, FACTION_HANGAR, charId]);
+    return kit ? { itemId: Number(kit.id), source: kit.owner_type === FACTION_OWNER ? 'warehouse' : 'hangar' } : null;
   }
 
   private async corpViews(q: Queryable, f: R.PlayerFactionRow): Promise<NationView['corps']> {

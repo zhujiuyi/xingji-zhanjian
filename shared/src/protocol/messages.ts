@@ -367,6 +367,8 @@ export enum MsgType {
   InterfaceContext = 837,
   RackCommand = 838,
   SelfDestruct = 839,
+  FleetGroupsQuery = 840,
+  FleetGroupEdit = 841,
 
   BookmarkQuery = 780,
   BookmarkSave = 781,

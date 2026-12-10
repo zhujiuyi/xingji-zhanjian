@@ -19,7 +19,7 @@ import type {
   SiteTemplate,
   StationType,
 } from '@xj/shared/config/types';
-import { HARVEST_ONLY_FAMILIES, moduleSizeAllowed } from '@xj/shared/formulas/fitting';
+import { HARVEST_ONLY_FAMILIES, moduleSizeAllowed, weaponHardpoint } from '@xj/shared/formulas/fitting';
 import { baseOreKey, depositKind } from '@xj/shared/resource/config';
 import { buildResourceTemplates } from '@xj/shared/resource/templates';
 import type { StarMap } from '@xj/shared/world/starMap';
@@ -373,6 +373,34 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     if (m.family === 'miner') {
       if (!m.harvest || !isPosNum(m.harvest.m3) || !isPosNum(m.harvest.range)) throw new ConfigError(file, m.key, '采集器必须有 harvest { m3, range }');
       if (m.slotType !== 'weapon') throw new ConfigError(file, m.key, '采集器必须装在武器槽');
+    }
+  }
+
+  // 舰体有总武器槽和两类独立安装位。保留所有现有正式装配所需的安装位。
+  const hardpointMinimum = new Map<string, { turret: number; missile: number }>();
+  for (const fit of Object.values(fittings)) {
+    const used = { turret: 0, missile: 0 };
+    for (const key of fit.modules) {
+      const family = modules[key] && weaponHardpoint(modules[key]);
+      if (family) used[family]++;
+    }
+    const previous = hardpointMinimum.get(fit.shipType);
+    hardpointMinimum.set(fit.shipType, {
+      turret: Math.max(previous?.turret ?? 0, used.turret),
+      missile: Math.max(previous?.missile ?? 0, used.missile),
+    });
+  }
+  for (const ship of Object.values(ships)) {
+    const weaponSlots = ship.slots.weapon;
+    const minimum = hardpointMinimum.get(ship.key) ?? { turret: 0, missile: 0 };
+    const versatile = !ship.harvestOnly && !ship.roles?.includes('hauler');
+    const alternate = versatile ? Math.ceil(weaponSlots * (ship.route ? 1 / 3 : 2 / 3)) : 0;
+    ship.hardpoints ??= { turret: Math.max(alternate, minimum.turret), missile: Math.max(alternate, minimum.missile) };
+    for (const family of ['turret', 'missile'] as const) {
+      const limit = ship.hardpoints[family];
+      if (!Number.isInteger(limit) || limit < minimum[family] || limit > weaponSlots) {
+        throw new ConfigError(productFile[ship.key], ship.key, `${family} 安装位须为 ${minimum[family]}～${weaponSlots} 的整数`);
+      }
     }
   }
 

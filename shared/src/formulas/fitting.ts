@@ -254,7 +254,7 @@ export interface FittingCheck {
   powerMax: number;
   rigUsed: number;
   rigMax?: number;
-  errors: { slot: SlotRef; code: ErrorCode; reason: 'size' | 'slotType' | 'harvestOnly' | 'limitGroup' | 'cpu' | 'power' | 'unknown' | 'route' | 'role' | 'rigCapacity' }[];
+  errors: { slot: SlotRef; code: ErrorCode; reason: 'size' | 'slotType' | 'harvestOnly' | 'limitGroup' | 'cpu' | 'power' | 'unknown' | 'route' | 'role' | 'rigCapacity' | 'turretHardpoint' | 'missileHardpoint' }[];
 }
 
 export const SLOT_KINDS: SlotKind[] = ['weapon', 'active', 'passive', 'rig'];
@@ -287,12 +287,18 @@ export const slotModules = (slots: FittedSlots, pack: ConfigPack): ModuleType[] 
 /**
  * 检查槽位、尺寸、舰体适用范围、限装组和装配余量。实装时由服务端单独核对角色技能和物品所属势力。
  */
+export function weaponHardpoint(module: ModuleType): 'turret' | 'missile' | null {
+  if (module.slotType !== 'weapon') return null;
+  return module.family === 'turret' || module.family === 'missile' ? module.family : null;
+}
+
 export function validateFitting(
   ship: ShipType, slots: FittedSlots, pack: ConfigPack, skills?: ShipSkillContext, isOnline: (slot: SlotRef) => boolean = () => true,
 ): FittingCheck {
   const errors: FittingCheck['errors'] = [];
   const equipped: { module: ModuleType; slot: SlotRef }[] = [];
   const limitGroups = new Set<ModuleType['limitGroup']>();
+  const hardpointUsed = { turret: 0, missile: 0 };
   const roles = new Set(ship.roles ?? []);
   const fusionModules = pack.fusion?.designs[ship.key] ? new Set(fusionEquipmentKeys(pack.fusion, ship.key)) : null;
   for (const kind of SLOT_KINDS) {
@@ -318,6 +324,10 @@ export function validateFitting(
       if (m.limitGroup) {
         if (limitGroups.has(m.limitGroup)) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'limitGroup' });
         limitGroups.add(m.limitGroup);
+      }
+      const hardpoint = weaponHardpoint(m);
+      if (hardpoint && ship.hardpoints && ++hardpointUsed[hardpoint] > ship.hardpoints[hardpoint]) {
+        errors.push({ slot, code: 'INVALID_INPUT', reason: hardpoint === 'turret' ? 'turretHardpoint' : 'missileHardpoint' });
       }
       equipped.push({ module: mountedReplicaEquipment(pack.fusion, ship.key, m), slot });
     });

@@ -132,12 +132,12 @@
     passive: 3
     rig: 3
   attributes:
-    shieldHp: 5230
+    shieldHp: 5100
     shieldRechargeTime: 500
     armorHp: 3820
     structureHp: 3450
     energyMax: 1840
-    energyRegen: 14.4
+    energyRegen: 11.25
     maxSpeed: 195
     mass: 12000
     agility: 1
@@ -561,7 +561,7 @@
     armorHp: 2980
     structureHp: 2550
     energyMax: 1600
-    energyRegen: 12.5
+    energyRegen: 15
     maxSpeed: 214.5
     mass: 12000
     agility: 1
@@ -587,6 +587,10 @@
     - attr: phaseCooldown
       op: pct
       value: -5
+      perLevel: true
+    - attr: weaponTracking:M
+      op: pct
+      value: 6.5
       perLevel: true
   model: 澄心
   lengthM: 263

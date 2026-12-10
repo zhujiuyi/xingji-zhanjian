@@ -27,6 +27,9 @@ export interface FleetRow {
   rent_currency: 'coins' | 'contribution';
   /** 配额舰队：在兵力配额内由该附庸军团出钱招募和养的势力舰队（M6 任务 6） */
   quota_corp_id: number | null;
+  /** 已划给贵族的 NPC 勢力舰队，继续计入原所属势力。 */
+  noble_private_id?: number | null;
+  noble_depot_region_id?: number | null;
 }
 
 /** 中队剩余血量（数值结算、交接用；空对象 = 满血）。值为整个中队的合计。 */
@@ -42,6 +45,7 @@ export interface SquadronRow {
   type_key: string;
   count: number;
   crew_grade: 'recruit' | 'regular' | 'veteran' | 'elite';
+  crew_service?: number[] | null;
   hp_pool: HpPool;
   created_at: number;
   updated_at: number;
@@ -59,12 +63,15 @@ const json = <T>(v: unknown): T => (typeof v === 'string' ? (JSON.parse(v) as T)
 
 function normFleet(r: FleetRow): FleetRow {
   r.quota_corp_id = r.quota_corp_id == null ? null : Number(r.quota_corp_id);
+  r.noble_private_id = r.noble_private_id == null ? null : Number(r.noble_private_id);
+  r.noble_depot_region_id = r.noble_depot_region_id == null ? null : Number(r.noble_depot_region_id);
   r.orders = json<StrategicOrder[]>(r.orders) ?? [];
   r.tactics = json<Partial<FleetTactics>>(r.tactics) ?? {};
   return r;
 }
 function normSquadron(r: SquadronRow): SquadronRow {
   r.hp_pool = json<HpPool>(r.hp_pool) ?? {};
+  r.crew_service = json<number[] | null>(r.crew_service) ?? null;
   return r;
 }
 
@@ -158,17 +165,17 @@ export async function squadronById(q: Queryable, id: number): Promise<SquadronRo
 
 export async function insertSquadron(
   q: Queryable,
-  s: { fleetId: number; typeKey: string; count: number; crewGrade?: SquadronRow['crew_grade']; hpPool?: HpPool; at: number },
+  s: { fleetId: number; typeKey: string; count: number; crewGrade?: SquadronRow['crew_grade']; crewService?: number[]; hpPool?: HpPool; at: number },
 ): Promise<SquadronRow> {
   const [r] = await q.query<SquadronRow>(
-    `insert into squadron (fleet_id, type_key, count, crew_grade, hp_pool, created_at, updated_at)
-     values ($1, $2, $3, $4, $5::jsonb, $6, $6) returning *`,
-    [s.fleetId, s.typeKey, s.count, s.crewGrade ?? 'regular', JSON.stringify(s.hpPool ?? {}), s.at],
+    `insert into squadron (fleet_id, type_key, count, crew_grade, hp_pool, created_at, updated_at, crew_service)
+     values ($1, $2, $3, $4, $5::jsonb, $6, $6, $7::jsonb) returning *`,
+    [s.fleetId, s.typeKey, s.count, s.crewGrade ?? 'regular', JSON.stringify(s.hpPool ?? {}), s.at, s.crewService ? JSON.stringify(s.crewService) : null],
   );
   return normSquadron(r);
 }
 
-export async function updateSquadron(q: Queryable, id: number, patch: { count?: number; hpPool?: HpPool; fleetId?: number }, at: number): Promise<void> {
+export async function updateSquadron(q: Queryable, id: number, patch: { count?: number; hpPool?: HpPool; fleetId?: number; crewService?: number[] }, at: number): Promise<void> {
   const sets: string[] = [];
   const vals: unknown[] = [id];
   if (patch.count != null) {
@@ -178,6 +185,14 @@ export async function updateSquadron(q: Queryable, id: number, patch: { count?: 
   if (patch.hpPool) {
     vals.push(JSON.stringify(patch.hpPool));
     sets.push(`hp_pool = $${vals.length}::jsonb`);
+  }
+  if (patch.crewService) {
+    vals.push(JSON.stringify(patch.crewService));
+    sets.push(`crew_service = $${vals.length}::jsonb`);
+  } else if (patch.count != null) {
+    // 减员默认从队尾移除，且确认补员时不会复用已退役舰船的记录。
+    sets.push(`crew_service = case when crew_service is null then null else
+      (select coalesce(jsonb_agg(value order by ordinality),'[]'::jsonb) from jsonb_array_elements(crew_service) with ordinality where ordinality <= $2::int) end`);
   }
   if (patch.fleetId != null) {
     vals.push(patch.fleetId);

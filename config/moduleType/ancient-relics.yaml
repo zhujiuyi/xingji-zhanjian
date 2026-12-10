@@ -1,0 +1,67 @@
+# 舰体、推进、电子和指挥遗物的逆向产物。《成长、探索与 PvE 设计》3.7。
+- key: hull_reinforcer_m_anc
+  family: hullReinforcer
+  size: M
+  slotType: passive
+  grade: anc
+  targetPrice: 3000000
+  cpu: 24
+  power: 6
+  modifiers:
+    - { attr: structureHp, op: add, value: 950 }
+  requiredSkills:
+    - { skill: hull_reinforcement, level: 5 }
+  icon: 结构加固_中型
+
+- key: afterburner_m_anc
+  family: afterburner
+  size: M
+  slotType: active
+  grade: anc
+  targetPrice: 3000000
+  cpu: 32
+  power: 78
+  cycleTime: 10
+  energyCost: 50
+  modifiers:
+    - { attr: maxSpeed, op: pct, value: 165 }
+  limitGroup: propulsion
+  requiredSkills:
+    - { skill: propulsion_operation, level: 5 }
+  icon: 推进加力器_中型
+
+- key: sensor_booster_anc
+  family: sensorBooster
+  size: U
+  slotType: active
+  grade: anc
+  targetPrice: 3000000
+  cpu: 32
+  power: 1
+  cycleTime: 10
+  energyCost: 9
+  modifiers:
+    - { attr: lockRange, op: pct, value: 34 }
+    - { attr: lockTimeBase, op: pct, value: -27 }
+  requiredSkills:
+    - { skill: electronics, level: 5 }
+  icon: 传感器增幅器
+
+- key: command_link_mobility_anc
+  family: commandLink
+  size: U
+  slotType: active
+  grade: anc
+  targetPrice: 3000000
+  cpu: 52
+  power: 14
+  cycleTime: 10
+  energyCost: 22
+  requiredSkills:
+    - { skill: fleet_coordination, level: 5 }
+  requiresRole: [command, capital]
+  mechanics: [commandLink]
+  params:
+    maxSpeed: 11
+    alignTime: -14
+  icon: 指挥链路_机动协同

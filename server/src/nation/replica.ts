@@ -1,6 +1,7 @@
 import { FACTIONS, type FactionKey, type ShipClassKey, type ShipType } from '@xj/shared/config/types';
 import { moduleSizeAllowed } from '@xj/shared/formulas/fitting';
 import { strengthOf } from '@xj/shared/formulas/military';
+import { researchDataFunding } from '@xj/shared/formulas/nation';
 import { replicaModuleKey, type ReplicaBlueprintView, type ReplicaFinishedItemView } from '@xj/shared/nation/fusion';
 import { playerFactionIdOf } from '@xj/shared/nation/types';
 import type { Fail } from '@xj/shared/protocol/errors';
@@ -75,8 +76,8 @@ export class ReplicaService {
   }
 
   /** 立项 */
-  async start(charId: number, shipType: string): Promise<Fail | ReplicaProjectView> {
-    return this.n.op(charId, async (q, _fx, now) => {
+  async start(charId: number, shipType: string, useContributionPool = false): Promise<Fail | ReplicaProjectView> {
+    const result = await this.n.op(charId, async (q, _fx, now) => {
       const c = await this.requireTech(q, charId);
       const ship = this.game.pack.ships[shipType];
       const cost = ship ? REPLICA_COST[ship.class] : undefined;
@@ -84,9 +85,14 @@ export class ReplicaService {
       const blueprint = this.blueprintOf(shipType);
       if (!blueprint) return bail('INVALID_INPUT', { reason: 'noBlueprint' });
       if (await RR.openProjectFor(q, c.faction.id, shipType) || await RR.ownsReplicaOriginal(q, c.key, blueprint)) bail('ALREADY_TAKEN', { reason: 'projectExists' });
-      const id = await RR.insertProject(q, { factionId: c.faction.id, shipType, source: ship.faction!, dataNeed: cost!.data, instrNeed: cost!.instruments, by: charId, at: now });
-      return this.view((await RR.projectById(q, id))!);
+      const funding = useContributionPool ? researchDataFunding(this.n.cfg.publicProjects, cost!.data) : null;
+      const id = await RR.insertProject(q, { factionId: c.faction.id, shipType, source: ship.faction!, dataNeed: funding?.remaining ?? cost!.data, instrNeed: cost!.instruments, by: charId, at: now });
+      if (funding) await this.n.spendProjectPool(q, c, funding.points, { type: 'replica', id });
+      return { project: this.view((await RR.projectById(q, id))!), factionId: c.faction.id };
     });
+    if ('code' in result) return result;
+    if (useContributionPool) this.n.push(result.factionId, ['pool']);
+    return result.project;
   }
 
   /** 从势力仓库投入研究数据和精密仪器；投满时发仿制型原件 */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { dist } from '@xj/shared/math/vec3';
 import { VOLLEY_DAMAGE } from '../src/space/combat';
-import { makeSystem, origin, pack, run } from './helpers';
+import { makeSystem, offset, origin, pack, run } from './helpers';
 
 const squad = (sys: ReturnType<typeof makeSystem>, owner: number, count: number, commanderLevel: number | null = null) =>
   sys.ai.createSquadron(sys, { name: '测试', owner, side: 'player', fitting: 'fit_spear_std', count, pos: origin(), commanderLevel });
@@ -50,5 +51,35 @@ describe('M3 舰队战术技能与阵型', () => {
     const a = squad(sys, 11, 2);
     expect(sys.ai.setFormation(11, [a.id], 'wedge')).toBeNull();
     expect(sys.ai.info().find((s) => s.id === a.id)!.formation).toBe('wedge');
+  });
+});
+
+describe('相位中队接敌', () => {
+  const pair = (fitting: string) => {
+    const sys = makeSystem();
+    const a = sys.ai.createSquadron(sys, { name: '澄心', owner: 1, side: 'player', fitting: 'fit_chengxin_std', count: 1, pos: origin() });
+    const b = sys.ai.createSquadron(sys, { name: '对手', owner: 2, side: 'rival', fitting, count: 1, pos: offset(24_000) });
+    return { sys, phase: sys.ship(a.shipIds[0])!, enemy: sys.ship(b.shipIds[0])! };
+  };
+
+  it('blinks into close orbit against a slow-tracking cannon', () => {
+    const { sys, phase, enemy } = pair('fit_zhenyue_std');
+    run(sys, 2);
+    expect(dist(phase.pos, enemy.pos)).toBeLessThan(5_000);
+    expect(phase.cmd.kind).toBe('orbit');
+  });
+
+  it('drops incoming missiles before impact while closing on the launcher', () => {
+    const { sys, phase, enemy } = pair('fit_na_03_std');
+    let arrival: number | undefined;
+    for (let step = 0; step < 20 && arrival == null; step++) {
+      sys.step(1);
+      arrival = sys.combat.missiles.find((salvo) => salvo.src === enemy.id && salvo.dst === phase.id)?.arriveAt;
+    }
+    expect(arrival).toBeDefined();
+    while (sys.time + 1 < arrival! && sys.combat.missiles.some((salvo) => salvo.src === enemy.id && salvo.dst === phase.id)) sys.step(1);
+    expect(sys.time).toBeLessThan(arrival!);
+    expect(sys.combat.missiles.some((salvo) => salvo.src === enemy.id && salvo.dst === phase.id)).toBe(false);
+    expect(dist(phase.pos, enemy.pos)).toBeLessThan(12_000);
   });
 });

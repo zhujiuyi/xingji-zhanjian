@@ -1,5 +1,6 @@
 import type { ConfigPack } from '../config/types';
 import { advanceBattleAircraft,battleAircraftDps } from './aircraft';
+import { CREW_OFFENSE, crewGradeOf, trainedCrew } from './crew';
 import { MAX_DEPLOYMENTS_PER_ENGAGEMENT } from '../combatSystems/types';
 import { commandEffect, strongestLinks } from './commandLinks';
 import { REMOTE_REPAIR_FRACTION_PER_SECOND, turretHitChance } from './combat';
@@ -62,6 +63,7 @@ export function combatPower(ehp: number, dps: number): number {
 }
 
 export interface LayerHp {
+  crewService?:number;
   aircraft?:import('../combatSystems/types').BattleAircraftState;
   s: number;
   a: number;
@@ -262,9 +264,10 @@ function tacticalPower(side: BSide): { total: number; ewar: number; detection: b
   return { total, ewar, detection };
 }
 
-function roundDamagePerSecond(q: BSquad, target: BSquad, round: number, links?: Record<string,number>, enemyLinks?: Record<string,number>): number {
+function roundDamagePerSecond(q: BSquad, target: BSquad, round: number,
+  force: { count: number; crewStrength: number; fighter: number; uav: number },
+  links?: Record<string,number>, enemyLinks?: Record<string,number>): number {
   const tactics = q.tactics;
-  const count = combatants(q);
   // 实时舰载单位和部署炮台只攻击舰船，部署件也以舰船实体参战。
   const staticStructure = target.col === 'structure' && !target.deployment;
   if (q.deployment && staticStructure) return 0;
@@ -274,7 +277,7 @@ function roundDamagePerSecond(q: BSquad, target: BSquad, round: number, links?: 
     const distance = target.tactics.approachRange;
     const hit = turretHitChance({ distance, optimal: gun.optimal, falloff: 0, tracking: gun.tracking,
       weaponSig: gun.weaponSig, targetSig: target.tactics.signature, angularVelocity: target.tactics.maxSpeed * 0.5 / distance });
-    return count * q.dps * hit;
+    return force.count * q.dps * hit;
   }
   const opponent = target.tactics;
   // 双方选择不同交战距离时，接敌和重新接敌会占用本轮的一部分时间（6.1、6.4）。
@@ -283,16 +286,11 @@ function roundDamagePerSecond(q: BSquad, target: BSquad, round: number, links?: 
     / Math.max(1, tactics.maxSpeed * linkFactor(links,'maxSpeed') + opponent.maxSpeed * linkFactor(enemyLinks,'maxSpeed')) / 2 : 0;
   const window = ROUND_S / (ROUND_S + repositionS);
   const setupDps = tactics?.siege && round * ROUND_S <= tactics.siege.setupS ? tactics.siege.dps : 0;
-  const direct = count * Math.max(0, q.dps - setupDps) * hitCoef(q.family, target.col) * window * (tactics?.anchor && round > 1 ? 1.15 : 1);
+  const direct = force.crewStrength * Math.max(0, q.dps - setupDps) * hitCoef(q.family, target.col) * window * (tactics?.anchor && round > 1 ? 1.15 : 1);
   if (!tactics || staticStructure) return direct;
-  const air=q.ships.reduce((sum,ship)=>{
-    if(ship.evacuated)return sum;
-    const wing=ship.aircraft?battleAircraftDps(ship.aircraft):{fighter:tactics.fighterDps,uav:tactics.uavDps};
-    return sum+wing.fighter*hitCoef('fighter',target.col)+wing.uav*hitCoef('missileS',target.col);
-  },0);
   return direct
     + (q.hatched ?? 0) * tactics.hatchDps * hitCoef('subcraft', target.col)
-    + air;
+    + force.fighter * hitCoef('fighter',target.col) + force.uav * hitCoef('missileS',target.col);
 }
 
 interface WreckAttribution {
@@ -464,6 +462,24 @@ export function resolveRound(st: BState, rand: () => number): boolean {
       const f = forceOf(me, q);
       if (f.withdrawing != null) continue;
       const tactics = q.tactics;
+      const force = {count:0,crewStrength:0,fighter:0,uav:0};
+      let eliteShips = 0;
+      for (const ship of q.ships) {
+        if (ship.evacuated) continue;
+        force.count++;
+        if (ship.crewService != null) {
+          ship.crewService = trainedCrew(ship.crewService, ROUND_S);
+          const grade = crewGradeOf(ship.crewService);
+          force.crewStrength += CREW_OFFENSE[grade];
+          if (grade === 'elite') eliteShips++;
+        } else {
+          force.crewStrength++;
+          if (q.eliteCrew) eliteShips++;
+        }
+        const air = ship.aircraft && battleAircraftDps(ship.aircraft);
+        force.fighter += air ? air.fighter : tactics?.fighterDps ?? 0;
+        force.uav += air ? air.uav : tactics?.uavDps ?? 0;
+      }
       const route = tactics?.route;
       const first = st.round === 1 && route !== 'zhixie' ? 0.5 : 1;
       const ambush = tactics?.canAmbush && st.round <= 2 && !opposing.detection ? 1.3 : 1;
@@ -484,9 +500,9 @@ export function resolveRound(st: BState, rand: () => number): boolean {
       }
       const base = f.damageK * first * ambush * ewar * (0.95 + rand() * 0.1) * ROUND_S;
       // 精英船员在低血量时短促超载，数值回合每三轮模拟一次热量允许的齐射。
-      const eliteOverload = q.eliteCrew && st.round % 3 === 0
-        && q.ships.reduce((sum, ship) => sum + (ship.evacuated ? 0 : totalHp(ship)), 0) < totalHp(q.max) * combatants(q) * 0.5
-        ? 1.15 : 1;
+      const eliteOverload = eliteShips && st.round % 3 === 0
+        && q.ships.reduce((sum, ship) => sum + (ship.evacuated ? 0 : totalHp(ship)), 0) < totalHp(q.max) * force.count * 0.5
+        ? 1 + 0.15 * eliteShips / Math.max(1, force.count) : 1;
       const superweapon = tactics?.superweapon;
       const charged = superweapon ? st.round - Math.ceil(superweapon.chargeS / ROUND_S) : -1;
       const superTarget = superweapon && (st.allowFields ?? true) && charged >= 0
@@ -498,7 +514,7 @@ export function resolveRound(st: BState, rand: () => number): boolean {
         const defense = t.tactics?.route === 'huidun' ? 0.9 : t.tactics?.route === 'xiangwei' ? 0.85 : 1;
         const mine = q.fleetId == null ? q.commandBonuses : links[si].get(q.fleetId);
         const theirs = t.fleetId == null ? t.commandBonuses : links[1-si].get(t.fleetId);
-        const ordinary = base * eliteOverload * linkFactor(mine,'weaponDamage') * roundDamagePerSecond(q, t, st.round, mine, theirs) * counter * defense * (weights[k] / wsum);
+        const ordinary = base * eliteOverload * linkFactor(mine,'weaponDamage') * roundDamagePerSecond(q, t, st.round, force, mine, theirs) * counter * defense * (weights[k] / wsum);
         const alpha = t === superTarget && superweapon ? combatants(q) * superweapon.damage : 0;
         const dmg = (ordinary + alpha) * t.resistK;
         if (dmg <= 0) return;
@@ -604,7 +620,7 @@ export function frameOf(st: BState): BState['replay'][number] {
  */
 export function buildSquad(
   pack: ConfigPack,
-  o: { id: number; fleetId: number | null; ownerId: number | null; typeKey: string; npcKey?: string; count: number; hpK?: number; pool?: { shield?: number; armor?: number; hull?: number }; bounty?: number },
+  o: { id: number; fleetId: number | null; ownerId: number | null; typeKey: string; npcKey?: string; count: number; hpK?: number; pool?: { shield?: number; armor?: number; hull?: number }; bounty?: number; crewService?: readonly number[] },
 ): BSquad | null {
   const hull = hullCombatOf(pack, o.typeKey);
   const ship = pack.ships[o.typeKey];
@@ -638,7 +654,7 @@ export function buildSquad(
     max,
     resistK: ehp > 0 ? (hull.shield + hull.armor + hull.hull) / ehp : 1,
     power: combatPower(ehp, hull.dps + craftDps + superDps),
-    ships: Array.from({ length: o.count }, () => ({ ...per })),
+    ships: Array.from({ length: o.count }, (_, i) => ({ ...per, crewService: o.crewService?.[i] })),
     startCount: o.count,
     bounty: o.bounty ?? 0,
     dealt: 0,

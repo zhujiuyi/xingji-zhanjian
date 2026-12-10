@@ -34,7 +34,8 @@ export interface FusionProjectView {
   shipClass: ShipClassKey;
   blueprint: string;
   originals: [FusionOriginalView, FusionOriginalView];
-  materials: { typeKey: string; need: number; have: number }[];
+  materials: { typeKey: string; need: number; fundedNeed: number; have: number }[];
+  poolCost: number;
   researched: boolean;
 }
 
@@ -46,6 +47,7 @@ export interface FusionListView {
 export interface FusionResearchRequest {
   hull: string;
   originalIds: [number, number];
+  useContributionPool?: boolean;
 }
 
 export interface FusionResearchResult {

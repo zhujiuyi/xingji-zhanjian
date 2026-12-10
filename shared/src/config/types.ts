@@ -133,6 +133,7 @@ export interface ShipType {
   key: string;
   class: ShipClassKey;
   slots: { weapon: number; active: number; passive: number; rig: number };
+  hardpoints?: { turret: number; missile: number };
   attributes: ShipAttributes;
   bonuses: Modifier[];
   model: string;
@@ -519,7 +520,7 @@ export type StationService = 'market' | 'fitting' | 'repair' | 'clone' | 'indust
 
 export interface StationType {
   key: string;
-  owner: 'faction' | 'wanxiang' | 'independent';
+  owner: 'faction' | 'wanxiang' | 'independent' | 'unflagged';
   model: string;
   radius: number;
   services: StationService[];
@@ -1385,6 +1386,14 @@ export interface NationConfig {
   quota: { tiers: { minRank: number; points: number }[]; pricePerWeek: NumRange & { default: number } };
   /** 借用势力舰队（9.7）：单价（点 / 兵力点 / 天，0～10，默认 3）；可借规模按同一套爵位档；最长天数 */
   loan: { pricePerDay: NumRange & { default: number }; maxDays: number };
+  /** 公共贡献库可选支出：抵扣专属研究数据，缩短直辖工程和超级船坞加装工期 */
+  publicProjects: {
+    researchDataShare: number;
+    pointsPerResearchData: number;
+    buildTimeReduction: number;
+    pointsPerDevelopmentMaterial: number;
+    superShipyardPoints: number;
+  };
   /** NPC 势力的“贡献雇佣”（工程决定 7）：10 点 / 兵力点 / 天，最低 100 点 / 天 */
   contributionHire: { perStrengthPerDay: number; minPerDay: number };
   /** 仓库兑换（9.7）：参考价 = 基准价 ÷ coinsPerPoint（7,000）；领袖标价在参考价 × ratio（1～3）之间 */

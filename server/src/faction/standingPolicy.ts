@@ -3,6 +3,7 @@ import type { Fail } from '@xj/shared/protocol/errors';
 import type { FactionKey } from '@xj/shared/config/types';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
+import { readProfile } from '../security/repo';
 import { factionOf } from './index';
 
 export function stationStandingTarget(game: GameServer, stationId: number): StandingTarget | null {
@@ -18,6 +19,11 @@ export async function stationStanding(game: GameServer, q: Queryable, charId: nu
 }
 
 export async function standingDockRestriction(game: GameServer, q: Queryable, charId: number, stationId: number): Promise<Fail | null> {
+  const station = game.map.stations[stationId];
+  if (station && game.pack.stations[station.stationType]?.owner === 'unflagged') {
+    const profile = await readProfile(q, charId);
+    return profile && profile.security_status <= 0 ? null : { code: 'NO_PERMISSION', params: { reason: 'unflaggedDock' } };
+  }
   if (await stationStanding(game, q, charId, stationId) <= game.pack.faction.factionStanding.hostileAt) {
     return { code: 'NO_PERMISSION', params: { reason: 'standingDock' } };
   }

@@ -1,4 +1,4 @@
-import type { FactionKey } from '../config/types';
+import type { CrewGrade, FactionKey } from '../config/types';
 import type { TurretRules } from '../structure/types';
 
 /**
@@ -62,9 +62,16 @@ export interface SquadronInfo {
   id: number;
   typeKey: string;
   count: number;
-  crewGrade: 'recruit' | 'regular' | 'veteran' | 'elite';
+  crewGrade: CrewGrade;
+  crewMix?: Partial<Record<CrewGrade, number>>;
   /** 中队总血量占满血的比例 0～1 */
   hp: number;
+}
+
+export interface MilitaryFleetGroup {
+  id: number;
+  name: string;
+  fleetIds: number[];
 }
 
 /** NPC 指挥官（《舰船装配与战斗设计》5.12） */
@@ -184,7 +191,7 @@ export interface BattleSideReport {
   lostValue?: number;
   /** 本方舰船实扣血量，按出手角色统计。 */
   characterDamageTaken?: Record<string, number>;
-  squadrons?: { id: number; typeKey: string; start: number; survivors: number; hp: number; damageDealt?: number; damageTaken?: number; repaired?: number }[];
+  squadrons?: { id: number; typeKey: string; start: number; survivors: number; hp: number; damageDealt?: number; damageTaken?: number; repaired?: number; crewMix?: SquadronInfo['crewMix'] }[];
 }
 
 export interface BattleReport {

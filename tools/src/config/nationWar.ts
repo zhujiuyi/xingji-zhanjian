@@ -334,6 +334,7 @@ function checkNation(k: NationConfig, ctx: NationWarContext): void {
     'recruit',
     'quota',
     'loan',
+    'publicProjects',
     'contributionHire',
     'exchange',
     'donationTreasuryShare',
@@ -381,6 +382,14 @@ function checkNation(k: NationConfig, ctx: NationWarContext): void {
   c.keys('recruit', k.recruit, ['feeRate', 'timeRatio']);
   c.ratio('recruit.feeRate', k.recruit.feeRate);
   c.ratio('recruit.timeRatio', k.recruit.timeRatio, true);
+
+  const projects = k.publicProjects;
+  c.exactKeys('publicProjects', projects, ['researchDataShare', 'pointsPerResearchData', 'buildTimeReduction', 'pointsPerDevelopmentMaterial', 'superShipyardPoints']);
+  c.num('publicProjects.researchDataShare', projects.researchDataShare, 0, 0.9, { exclusiveMin: true });
+  c.num('publicProjects.buildTimeReduction', projects.buildTimeReduction, 0, 0.9, { exclusiveMin: true });
+  c.pos('publicProjects.pointsPerResearchData', projects.pointsPerResearchData, { int: true, max: 1000 });
+  c.pos('publicProjects.pointsPerDevelopmentMaterial', projects.pointsPerDevelopmentMaterial, { int: true, max: 1000 });
+  c.pos('publicProjects.superShipyardPoints', projects.superShipyardPoints, { int: true, max: 1_000_000 });
 
   // 兵力配额与借用：爵位档按爵位、兵力点都严格递增
   c.keys('quota', k.quota, ['tiers', 'pricePerWeek']);

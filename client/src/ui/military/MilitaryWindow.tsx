@@ -7,11 +7,13 @@ import { Window } from '../Window';
 import { DelegationTab, PlansTab } from './delegationTabs';
 import { CommandersTab, FleetsTab, HireTab, TemplatesTab } from './militaryTabs';
 import { fmtCoins } from './militaryLogic';
+import { FleetGroupsTab } from './FleetGroupsTab';
 import './military.css';
 
-export type MilitaryTab = 'fleets' | 'hire' | 'commanders' | 'templates' | 'plans' | 'delegation';
+export type MilitaryTab = 'fleets' | 'hire' | 'commanders' | 'templates' | 'plans' | 'delegation' | 'groups';
 const TABS: { key: MilitaryTab; label: string }[] = [
   { key: 'fleets', label: '舰队' },
+  { key: 'groups', label: '舰队群' },
   { key: 'hire', label: '船坞雇佣' },
   { key: 'commanders', label: '指挥官' },
   { key: 'templates', label: '编制模板' },
@@ -92,6 +94,7 @@ export function MilitaryWindow() {
           {ctx && tab === 'hire' && <HireTab ctx={ctx} />}
           {ctx && tab === 'commanders' && <CommandersTab ctx={ctx} />}
           {ctx && tab === 'templates' && <TemplatesTab ctx={ctx} />}
+          {ctx && tab === 'groups' && <FleetGroupsTab ctx={ctx} />}
           {ctx && tab === 'plans' && <PlansTab ctx={ctx} />}
           {ctx && tab === 'delegation' && <DelegationTab ctx={ctx} />}
         </div>

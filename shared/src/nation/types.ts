@@ -52,6 +52,10 @@ export const NATION_POSTS = ['military', 'quartermaster', 'treasury', 'diplomacy
 export type NationPost = (typeof NATION_POSTS)[number];
 export const NATION_POST_NAME: Record<NationPost, string> = { military: '军务', quartermaster: '军需', treasury: '金库', diplomacy: '外交', tech: '科技' };
 
+export function canSpendNationPool(member: { leader: boolean; posts: readonly NationPost[] }): boolean {
+  return member.leader || member.posts.includes('treasury');
+}
+
 /** 建国时的军团职位档（保底爵位用，9.2）：副军团长、其他官员、成员、新成员 */
 export type FoundingRoleTier = 'deputy' | 'officer' | 'member' | 'newMember';
 
@@ -126,6 +130,8 @@ export interface NationView {
   // —— M6 任务 5 追加 ——
   /** 超级船坞（势力核心的附加设施，加装 7 天）：null = 没有加装 */
   superShipyard?: { state: NationSuperShipyardState; endsAt: number | null } | null;
+  /** 可以加装时的套件，由领袖从势力仓库或核心站的个人机库投入 */
+  superShipyardKit?: { itemId: number; source: 'warehouse' | 'hangar' } | null;
   /** 待对方确认的禅让（领袖发起；只有领袖和被禅让者看得到） */
   abdicate?: { toCharId: number; toName: string; expiresAt: number } | null;
   /** 核心被毁后的限制（6.6）：不能宣战、不能新分封、不能建造超级旗舰，直到在本势力星球上重建 */
@@ -220,9 +226,9 @@ export type PlayerFactionActionRequest =
   | { action: 'abdicateAccept' | 'abdicateDecline' }
   | { action: 'dissolve' }
   // —— M6 任务 5 追加：在势力核心上加装超级船坞（套件在势力仓库或领袖在核心空间站的机库里） ——
-  | { action: 'superShipyard'; itemId: number }
+  | { action: 'superShipyard'; itemId: number; useContributionPool?: boolean }
   | { action: 'replicaList' | 'fusionList' }
-  | { action: 'replicaStart'; shipType: string }
+  | { action: 'replicaStart'; shipType: string; useContributionPool?: boolean }
   | { action: 'replicaInvest'; projectId: number }
   | { action: 'replicaCheckout' | 'replicaReturn' | 'replicaRecall'; itemId: number }
   | ({ action: 'fusionResearch' } & import('./fusion').FusionResearchRequest);
@@ -304,6 +310,7 @@ export type NationChange =
   | 'treasury'
   | 'pool'
   | 'warehouse'
+  | 'development'
   | 'fiefs'
   | 'quota'
   | 'loan'

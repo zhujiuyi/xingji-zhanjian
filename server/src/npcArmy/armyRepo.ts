@@ -1,3 +1,4 @@
+import type { FactionKey } from '@xj/shared/config/types';
 import type { Queryable } from '../db/db';
 
 /**
@@ -157,6 +158,13 @@ export async function replenishOf(q: Queryable, faction?: string): Promise<Reple
   return (
     await q.query<ReplenishRow>(`select id, faction_key, region_id, target, type_key, count from npc_replenish${faction ? ' where faction_key = $1' : ''} order by id for update`, faction ? [faction] : [])
   ).map((r) => ({ ...r, id: num(r.id), region_id: num(r.region_id), count: num(r.count) }));
+}
+
+/** 私兵待补舰型进入本地物资库的产能和采购需求。 */
+export async function nobleReplenishmentIn(q: Queryable, faction: FactionKey, regionId: number): Promise<{ type_key: string; count: number }[]> {
+  return q.query(`select r.type_key,sum(r.count)::int as count from npc_replenish r
+    join fleet f on r.target=concat('fleet:',f.id) and f.noble_private_id is not null
+    where r.faction_key=$1 and r.region_id=$2 group by r.type_key`, [faction, regionId]);
 }
 
 export async function setReplenishCount(q: Queryable, id: number, count: number): Promise<void> {

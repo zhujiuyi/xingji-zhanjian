@@ -1,5 +1,6 @@
 import { FACTIONS, type FactionKey } from '@xj/shared/config/types';
-import { isPlayerFactionKey } from '@xj/shared/nation/types';
+import { isPlayerFactionKey, playerFactionIdOf } from '@xj/shared/nation/types';
+import { fundedBuildTime } from '@xj/shared/formulas/nation';
 import { devCapsOf } from '@xj/shared/formulas/territory';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
@@ -123,13 +124,18 @@ class WarehouseStock {
  * 或玩家势力直辖（钱进势力金库、物资走势力核心空间站的势力仓库；没有核心时 stationId 为 null，维持物资按缺货算）。
  */
 export type DevKeeper = { type: 'corp'; id: number } | { type: 'playerFaction'; id: number; stationId: number | null };
+export type DirectDeveloper = Extract<DevKeeper, { type: 'playerFaction' }> & { canSpendPool: boolean };
 
 /** 可替换挂接（M6 任务 6 由玩家势力模块接上；默认没有直辖星球、什么都不做） */
 export interface PlanetDevHooks {
   /** 玩家势力直辖的星球（玩家势力控制、没有封给军团）：势力、势力仓库空间站、星球与取得时刻 */
   directRule(q: Queryable): Promise<{ factionId: number; stationId: number | null; planets: { planetId: number; acquiredAt: number }[] }[]>;
   /** 角色能否开发这颗直辖星球（领袖或“军需”职务）：能则返回经营方 */
-  directDeveloper(q: Queryable, charId: number, planetId: number): Promise<Extract<DevKeeper, { type: 'playerFaction' }> | null>;
+  directDeveloper(q: Queryable, charId: number, planetId: number): Promise<DirectDeveloper | null>;
+  directPlanets(q: Queryable, charId: number): Promise<number[]>;
+  spendDevelopmentPool(q: Queryable, charId: number, factionId: number, points: number, projectId: number): Promise<void>;
+  onDirectDevelopmentStarted(factionId: number, funded: boolean): void;
+  onDevelopmentChanged(factionId: number): void;
   /** 一次税收入账之后（同一事务）：按星球的税收明细（玩家势力封地的游戏币贡赋、直辖税收抵欠款） */
   afterTax(q: Queryable, keeper: DevKeeper, byPlanet: Map<number, number>): Promise<void>;
 }
@@ -150,6 +156,10 @@ export class PlanetDevService {
   readonly hooks: PlanetDevHooks = {
     directRule: async () => [],
     directDeveloper: async () => null,
+    directPlanets: async () => [],
+    spendDevelopmentPool: async () => bail('NO_PERMISSION'),
+    onDirectDevelopmentStarted: () => undefined,
+    onDevelopmentChanged: () => undefined,
     afterTax: async () => undefined,
   };
 
@@ -292,6 +302,7 @@ export class PlanetDevService {
       if (!Number.isSafeInteger(pid) || !this.map.planets[pid]) return { code: 'INVALID_INPUT', params: { field: 'planetId' } };
       return { planets: await this.views(q, [pid], gov) };
     }
+    if (p?.scope === 'nation') return { planets: await this.views(q, await this.hooks.directPlanets(q, charId), gov) };
     const ctx = await this.fiefs.corpCtx(q, charId);
     if (!ctx) return { planets: [] };
     return { planets: await this.views(q, await this.directPlanetsOfCorp(q, ctx.corp.id), gov) };
@@ -317,7 +328,8 @@ export class PlanetDevService {
   private async lockForStart(q: Queryable, planetId: number, dir: DevDirection): Promise<{ state: R.DevStateRow; cap: number }> {
     const state = await R.devState(q, planetId, true);
     if (!state) bail('INVALID_INPUT', { field: 'planetId' });
-    if (await R.activeProject(q, planetId, true)) bail('INVALID_INPUT', { reason: 'busy' });
+    // 星球行已加锁，足以串行开工。完工事务先锁项目行，开工只读项目状态。
+    if (await R.activeProject(q, planetId)) bail('INVALID_INPUT', { reason: 'busy' });
     const cap = devCapsOf(this.map.planets[planetId].potentials, this.pd)[dir];
     if (state!.levels[dir] >= cap) bail('INVALID_INPUT', { reason: 'maxLevel', cap });
     return { state: state!, cap };
@@ -330,8 +342,11 @@ export class PlanetDevService {
       if (!Number.isSafeInteger(planetId) || !this.map.planets[planetId]) bail('INVALID_INPUT', { field: 'planetId' });
       if (!isDir(p?.direction)) bail('INVALID_INPUT', { field: 'direction' });
       const dir = p.direction as DevDirection;
+      const usePool = p.useContributionPool === true;
       // 玩家势力直辖的星球：领袖或“军需”开工（M6 任务 6）；否则按军团直接持有校验
-      let keeper: DevKeeper | null = await this.hooks.directDeveloper(q, charId, planetId);
+      const direct = await this.hooks.directDeveloper(q, charId, planetId);
+      if (usePool && !direct?.canSpendPool) bail('NO_PERMISSION', { reason: 'publicContributionPermission' });
+      let keeper: DevKeeper | null = direct;
       if (!keeper) {
         const ctx = await this.fiefs.corpCtx(q, charId);
         if (!ctx) bail('INVALID_INPUT', { reason: 'noCorp' });
@@ -344,6 +359,11 @@ export class PlanetDevService {
       // 投入：方向专用高级品 + 中级品任选（合计 = midQty）+ 游戏币
       const { state } = await this.lockForStart(q, planetId, dir);
       const target = state.levels[dir] + 1;
+      if (p.targetLevel != null && p.targetLevel !== target) bail('INVALID_INPUT', { reason: 'developmentCostChanged' });
+      if (direct) {
+        const current = await this.hooks.directDeveloper(q, charId, planetId);
+        if (!current || current.id !== direct.id || current.stationId !== direct.stationId) bail('NO_PERMISSION', { reason: 'directDevelopmentChanged' });
+      }
       const row = this.pd.levels[target - 1];
       const mids = (p.midItems ?? {}) as Record<string, number>;
       if (typeof mids !== 'object' || Array.isArray(mids)) bail('INVALID_INPUT', { field: 'midItems' });
@@ -365,7 +385,7 @@ export class PlanetDevService {
       await lockWallets(q, keeper.type === 'corp' ? [{ ownerType: 'corp', ownerId: kid, division: 1 }, { ownerType: 'corp', ownerId: kid, division: 3 }] : [{ ownerType: owner, ownerId: kid, division: 1 }]);
       const b3 = keeper.type === 'corp' ? Number(await balanceOf(q, 'corp', kid, 3)) : 0;
       const b1 = Number(await balanceOf(q, owner, kid, 1));
-      if (b3 + b1 < row.coins) bail('NOT_ENOUGH_MONEY', { need: row.coins, have: b3 + b1 });
+      if (b3 + b1 < row.coins) bail('NOT_ENOUGH_MONEY', { need: row.coins, have: b3 + b1, ...(direct ? { reason: 'nationDevelopmentTreasury' } : {}) });
 
       const stock = new WarehouseStock(items!);
       const now = this.game.now();
@@ -378,9 +398,12 @@ export class PlanetDevService {
         if (await board.requestConstruction(q, kid, planetId, dir, target, shortages, now)) after(() => void this.game.track(board.publish([`pf:${kid}`])));
         return { code: 'INVALID_INPUT', params: { reason: 'notEnough', key, need: count, have: stock.have(key) } } as const;
       }
-      const buildS = devBuildTimeS(this.pd, target, await this.governanceOf(q, charId));
+      const funding = this.game.pack.nation.publicProjects;
+      const normalBuildS = devBuildTimeS(this.pd, target, await this.governanceOf(q, charId));
+      const buildS = usePool ? fundedBuildTime(funding, normalBuildS) : normalBuildS;
       const id = await R.insertProject(q, { planetId, direction: dir, targetLevel: target, holder: { type: keeper.type as FiefHolderType, id: kid }, startedBy: charId, startedAt: now, endsAt: now + buildS * 1000 });
       const ref = { type: 'planetDev', id };
+      if (usePool) await this.hooks.spendDevelopmentPool(q, charId, kid, row.specialQty * funding.pointsPerDevelopmentMaterial, id);
       stock.takeAll(need);
       await stock.flush(this.game, q, 'PLANET_DEV', ref);
       const from3 = Math.min(b3, row.coins);
@@ -393,6 +416,7 @@ export class PlanetDevService {
       after(() => {
         this.publish([change]);
         this.game.push(charId, ['corp', 'territory']);
+        if (keeper.type === 'playerFaction') this.hooks.onDirectDevelopmentStarted(kid, usePool);
         if (board) void this.game.track(board.publish([`pf:${kid}`]));
       });
       return { planet: (await this.views(q, [planetId], await this.governanceOf(q, charId)))[0] };
@@ -480,14 +504,21 @@ export class PlanetDevService {
   /** 提交后：发 planetDevChanged，给相关军团在线成员推 TerritoryUpdate（planetDev） */
   publish(changes: PlanetDevChange[]): void {
     const byCorp = new Map<number, Set<number>>();
+    const factions = new Set<number>();
+    const control = controlOf(this.game);
     for (const c of changes) {
       for (const id of c.corpIds) {
         const s = byCorp.get(id) ?? new Set<number>();
         s.add(c.event.planetId);
         byCorp.set(id, s);
       }
+      if (c.event.reason !== 'started') {
+        const factionId = playerFactionIdOf(control.planetController(c.event.planetId));
+        if (factionId != null) factions.add(factionId);
+      }
     }
     for (const [corpId, pids] of byCorp) this.fiefs.pushCorp(corpId, ['planetDev'], { planetIds: [...pids] });
+    for (const factionId of factions) this.hooks.onDevelopmentChanged(factionId);
     for (const c of changes) void this.game.events.emit('planetDevChanged', c.event);
   }
 
@@ -510,7 +541,6 @@ export class PlanetDevService {
   private async taxOne(keeper: DevKeeper, planets: { planetId: number; acquiredAt: number }[], nowH: number, now: number): Promise<number> {
     const owner = keeper.type === 'corp' ? 'corp' : 'playerFaction';
     return this.game.db.tx(async (q) => {
-      await lockWallets(q, [{ ownerType: owner, ownerId: keeper.id, division: 1 }]);
       const acq = new Map(planets.map((x) => [x.planetId, x.acquiredAt]));
       const due = (await R.devStates(q, [...acq.keys()], true))
         .map((state) => ({ state, start: Math.max(state.tax_settled_at, ceilHour(acq.get(state.planet_id) ?? 0)) }))
@@ -539,6 +569,8 @@ export class PlanetDevService {
       }
       await R.setTaxSettledAt(q, moved, nowH);
       if (sum > 0) {
+        // 与开工保持同一顺序，先锁星球，再锁钱包。
+        await lockWallets(q, [{ ownerType: owner, ownerId: keeper.id, division: 1 }]);
         await addBalance(q, owner, keeper.id, sum, 'F07', { type: 'planetTax', id: nowH / HOUR_MS }, now, 1);
         await this.hooks.afterTax(q, keeper, byPlanet);
       }

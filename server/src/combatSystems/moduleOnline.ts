@@ -64,7 +64,9 @@ export function registerModuleOnline(game: GameServer): void {
       }
       const check = validateFitting(place.ship.shipType, slots, game.pack, { bonusLevel: place.ship.skillLevel, mods: place.ship.skillMods },
         (current) => !disabled.has(`${current.kind}:${current.index}`));
-      if (!check.ok) return { code: check.errors[0].code, params: { reason: check.errors[0].reason } };
+      // An online toggle does not change the number of physical mounts on a legacy fitting.
+      const error = check.errors.find(e => e.reason !== 'turretHardpoint' && e.reason !== 'missileHardpoint');
+      if (error) return { code: error.code, params: { reason: error.reason } };
       await q.query('update ship_fitting set online=$3 where ship_id=$1 and item_id=$2', [ship.id, mount.itemId, online]);
       return null;
     });

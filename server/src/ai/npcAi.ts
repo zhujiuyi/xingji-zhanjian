@@ -4,6 +4,8 @@ import { PLAYER_TACTICS_SKILL, tacticSlotsOf } from '@xj/shared/formulas/militar
 import { TACTIC_SKILL_ORDER, type Formation, type TacticSkill } from '@xj/shared/military/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import type { Layer } from '@xj/shared/formulas/combat';
+import { CREW_LEVEL, crewGradeOf, crewModules } from '@xj/shared/formulas/crew';
+import { slotsFromModules, validateFitting } from '@xj/shared/formulas/fitting';
 import { canSeeEntity, isShip, type ShipEntity, type Side, type StructureEntity } from '../space/entity';
 import type { AiHooks } from '../space/hooks';
 import { activate, liveModuleRange, maxRangeOf, refreshFitted } from '../space/modules';
@@ -79,6 +81,14 @@ const REPAIR_LAYER: Partial<Record<ShipEntity['modules'][number]['type']['family
 const SELF_REPAIR_LAYER = { shieldBooster: 'shield', armorRepairer: 'armor' } as const;
 const OFFENSIVE_UTILITY = new Set(['ecm', 'sensorDampener', 'trackingDisruptor', 'targetPainter', 'intrusionLink', 'resonanceGland', 'warpScrambler', 'warpDisruptor', 'webifier', 'energyNeutralizer', 'energyVampire']);
 
+/** 相位炮舰贴近追踪明显更慢的炮塔，让本舰的速度转化为更高角速度。 */
+function phaseCloseRange(ship: ShipEntity, enemy: ShipEntity): number | null {
+  const own = mainWeapon(ship), hostile = mainWeapon(enemy);
+  if (ship.shipType.route !== 'xiangwei' || own?.family !== 'turret' || hostile?.family !== 'turret'
+    || !own.tracking || !hostile.tracking || hostile.tracking >= own.tracking * 0.6) return null;
+  return Math.max(ship.radius + enemy.radius + 800, (own.optimal ?? 5_000) * 0.2);
+}
+
 function preferredTarget(s: ShipEntity, t: ShipEntity): boolean {
   switch (s.threat?.npc.tactics?.priority) {
     case 'logistics':
@@ -127,6 +137,7 @@ export class NpcAi implements AiHooks {
       bounty?: number;
       skillLevel?: number;
       crewGrade?: string;
+      crewService?: (number | undefined)[];
       order?: SquadronOrder;
       attitude?: Attitude;
       formation?: Formation;
@@ -153,12 +164,19 @@ export class NpcAi implements AiHooks {
       commanderLevel: o.commanderLevel ?? null,
       shieldPoolUntil: 0,
     };
-    const err = CREW_ERROR[o.crewGrade ?? 'regular'] ?? 0.1;
     for (let i = 0; i < o.count; i++) {
+      const service = o.crewService?.[i];
+      const grade = service == null ? o.crewGrade : crewGradeOf(service);
+      const err = CREW_ERROR[grade ?? 'regular'] ?? 0.1;
+      const skillLevel = service == null ? (o.skillLevel ?? 3) : CREW_LEVEL[crewGradeOf(service)];
+      const modules = service == null ? fit.modules : crewModules(sys.pack,fit.modules,crewGradeOf(service));
+      const ship = sys.pack.ships[fit.shipType];
+      const upgrades = service != null && modules.some((module,index)=>module!==fit.modules[index])
+        && validateFitting(ship,slotsFromModules(ship,modules,sys.pack),sys.pack,{bonusLevel:skillLevel,mods:[]}).ok;
       const a = (i / Math.max(1, o.count)) * Math.PI * 2;
       const pos = { x: o.pos.x + Math.cos(a) * 600 * (i + 1), y: o.pos.y, z: o.pos.z + Math.sin(a) * 600 * (i + 1) };
       const s = sys.spawnShip({
-        fitting: o.fitting,
+        ...(upgrades ? {shipType:fit.shipType,modules} : {fitting:o.fitting}),
         side: o.side,
         owner: o.owner,
         isPlayerShip: false,
@@ -170,8 +188,9 @@ export class NpcAi implements AiHooks {
         name: o.threat ? o.name : undefined,
         bounty: o.bounty ?? 0,
         squadronId: id,
-        skillLevel: o.skillLevel ?? 3,
+        skillLevel,
       });
+      s.crewService = service;
       sq.shipIds.push(s.id);
       configureNpcCraft(s, fit.bays);
       this.errorK.set(s.id, 1 + (sys.rng() * 2 - 1) * err);
@@ -477,7 +496,7 @@ export class NpcAi implements AiHooks {
     const ally = this.repairTarget(sys, s);
     const foe = isShip(target) ? target : undefined;
     directNpcCraft(sys, s, foe);
-    this.setUtility(sys, s, foe, ally);
+    this.setUtility(sys, s, foe, ally, sq.attitude !== 'cautious');
     if (ally) {
       const range = Math.min(threat?.npc.tactics?.attackRangeM ?? 8_000, 8_000);
       if (s.cmd.kind !== 'keepRange' || s.cmd.target !== ally.id || s.cmd.range !== range) {
@@ -523,6 +542,12 @@ export class NpcAi implements AiHooks {
     // 走位：按交战距离环绕目标（劫掠艇贴身环绕）
     const preferRange = target.kind === 'structure' || threat?.npc.behavior === 'ranged' || threat?.npc.behavior === 'electronic' || threat?.npc.behavior === 'guard';
     let range = s.npcKey === 'npc_raider' ? 1_000 * (this.errorK.get(s.id) ?? 1) : this.engageRange(s, sq);
+    const close = foe && sq.attitude !== 'cautious' ? phaseCloseRange(s, foe) : null;
+    if (close != null) range = Math.min(range, close);
+    const neutralizer = foe && s.shipType.route === 'qianwang' && (mainWeapon(foe)?.energyCost ?? 0) > 0
+      ? s.modules.find(({ type }) => type.family === 'energyNeutralizer') : undefined;
+    const drainRange = neutralizer ? liveModuleRange(sys, s, neutralizer.type) : null;
+    if (drainRange != null) range = Math.min(range, drainRange * 0.55);
     if (s.shipType.route === 'chongqun' && s.fitted.attrs.hatchBay) range = Math.max(range, 40_000);
     if (s.shipType.route === 'zhixie' && s.fitted.attrs.uavBay) {
       const weapon = mainWeapon(s);
@@ -537,7 +562,8 @@ export class NpcAi implements AiHooks {
       sys.issueMove(s.id, { kind: 'orbit', target: target.id, radius: range });
     }
     const d = dist(s.pos, target.pos);
-    this.setAfterburner(sys, s, d > range * 2.5 && s.energy > s.fitted.attrs.energyMax * 0.3);
+    const propulsionRange = drainRange == null ? range * 2.5 : Math.min(range * 2.5, drainRange * 0.92);
+    this.setAfterburner(sys, s, d > propulsionRange && s.energy > s.fitted.attrs.energyMax * 0.3);
     // 开火
     if (isLocked(sys, s, target.id)) {
       if (s.activeTarget !== target.id) sys.setActiveTarget(s.id, target.id);
@@ -577,9 +603,45 @@ export class NpcAi implements AiHooks {
     return best;
   }
 
-  private setUtility(sys: StarSystem, ship: ShipEntity, enemy?: ShipEntity, ally?: ShipEntity): void {
+  private tryPhaseBlink(sys: StarSystem, ship: ShipEntity, enemy: ShipEntity, closing: boolean): boolean {
+    const module = ship.modules.find(({ type }) => type.family === 'phaseBlink');
+    if (!module || moduleBurned(module) || moduleDisabled(ship, module.slot, sys.time)) return false;
+    const maxDistance = (module.type.params?.rangeKm ?? 0) * 1_000;
+    const gap = dist(ship.pos, enemy.pos);
+    const close = closing ? phaseCloseRange(ship, enemy) : null;
+    const againstMissiles = sys.combat.missiles.some(({ dst, arriveAt }) => dst === ship.id && arriveAt >= sys.time + 2 && arriveAt <= sys.time + 4);
+    if (close != null && gap - close >= 4_000) {
+      return phaseBlink(sys, ship, module.type, sub(enemy.pos, ship.pos), Math.min(maxDistance, gap - close), phaseAnchored(sys, ship)) === null;
+    }
+    if (againstMissiles && gap > 1_000) {
+      const direction = sub(enemy.pos, ship.pos);
+      const optimal = mainWeapon(ship)?.optimal ?? 5_000;
+      const closingGap = gap - optimal;
+      if (closing && closingGap > 4_000) {
+        return phaseBlink(sys, ship, module.type, direction, Math.min(maxDistance, closingGap), phaseAnchored(sys, ship)) === null;
+      }
+      // 已在武器射程内时横移，保留射程并让在途导弹脱锁。
+      const sideways = Math.abs(direction.y) > Math.abs(direction.x)
+        ? { x: direction.y, y: -direction.x, z: 0 } : { x: -direction.z, y: 0, z: direction.x };
+      return phaseBlink(sys, ship, module.type, sideways, Math.min(maxDistance, gap * 0.4), phaseAnchored(sys, ship)) === null;
+    }
+    if (healthRatio(ship) >= 0.65) return false;
+    const shooter = sys.ship(ship.lastDamagedBy);
+    const heavyFire = shooter?.modules.some(({ active, targetId, type }) => active && targetId === ship.id
+      && type.family === 'turret' && (type.size === 'L' || type.size === 'XL'));
+    const surrounded = sys.ships().filter((unit) => unit.side !== ship.side && !unit.warp && dist(unit.pos, ship.pos) <= 3_000).length >= 3;
+    if (surrounded || (heavyFire && close == null)) {
+      return phaseBlink(sys, ship, module.type, sub(ship.pos, (shooter ?? enemy).pos), maxDistance, phaseAnchored(sys, ship)) === null;
+    }
+    return false;
+  }
+
+  private setUtility(sys: StarSystem, ship: ShipEntity, enemy?: ShipEntity, ally?: ShipEntity, closing = false): void {
     const phase = ship.shipType.route === 'xiangwei';
+    const blinking = phase && !!enemy && this.tryPhaseBlink(sys, ship, enemy, closing);
     const incomingMissiles = phase && sys.combat.missiles.some((salvo) => salvo.dst === ship.id && salvo.arriveAt <= sys.time + 2);
+    const incomingVolley = phase && !!enemy && enemy.modules.some((weapon) => weapon.active && weapon.targetId === ship.id
+      && weapon.type.family === 'turret' && (weapon.type.cycleTime ?? 0) >= 8 && weapon.nextCycleAt <= sys.time + 1);
     if (enemy && ship.shipType.params?.innatePhaseEvadeCooldownS && (incomingMissiles || healthRatio(ship) < 0.65)) phaseEvade(sys, ship, null);
     for (const m of ship.modules) {
       if (m.type.family === 'commandLink') {
@@ -607,19 +669,8 @@ export class NpcAi implements AiHooks {
       }
       if (m.type.family === 'shieldOvercharger' || m.type.family === 'phaseEvade') {
         const ratio = m.type.family === 'phaseEvade' ? healthRatio(ship) : ship.hp.shield / Math.max(1, ship.hpMax.shield);
-        const trigger = m.type.family === 'shieldOvercharger' ? ratio < 0.5 : ratio < 0.7 || incomingMissiles;
+        const trigger = m.type.family === 'shieldOvercharger' ? ratio < 0.5 : !blinking && (incomingMissiles || ratio < 0.7 && incomingVolley);
         if (enemy && trigger && !m.active) sys.activateModule(ship.id, m.slot);
-        continue;
-      }
-      if (m.type.family === 'phaseBlink') {
-        if (enemy && !moduleBurned(m) && !moduleDisabled(ship, m.slot, sys.time) && healthRatio(ship) < 0.65) {
-          const shooter = sys.ship(ship.lastDamagedBy);
-          const heavyFire = shooter?.modules.some((module) => module.active && module.targetId === ship.id
-            && module.type.family === 'turret' && (module.type.size === 'L' || module.type.size === 'XL'));
-          const surrounded = sys.ships().filter((unit) => unit.side !== ship.side && !unit.warp && dist(unit.pos, ship.pos) <= 3_000).length >= 3;
-          if (heavyFire || surrounded) phaseBlink(sys, ship, m.type, sub(ship.pos, (shooter ?? enemy).pos),
-            (m.type.params?.rangeKm ?? 15) * 1_000, phaseAnchored(sys, ship));
-        }
         continue;
       }
       if (m.type.family === 'devourer' && !m.active && ship.hp.armor < ship.hpMax.armor * 0.6) {
@@ -679,7 +730,7 @@ export class NpcAi implements AiHooks {
       if (inRange && !posture) setSiegeStance(sys, s, true);
       if (!inRange && posture === 'deployed') setSiegeStance(sys, s, false);
     }
-    const elite = !s.isPlayerShip && (s.threat?.npc.crewGrade ?? sys.pack.npcs[s.npcKey ?? '']?.crewGrade) === 'elite';
+    const elite = !s.isPlayerShip && (s.crewService != null ? crewGradeOf(s.crewService) : s.threat?.npc.crewGrade ?? sys.pack.npcs[s.npcKey ?? '']?.crewGrade) === 'elite';
     const useOverload = elite && !!target && healthRatio(s) < 0.5;
     for (const m of s.modules) {
       const isWeapon = m.type.family === 'turret' || m.type.family === 'missile' || m.type.family === 'superweapon' || (s.threat && m.type.family === 'drone' && m.type.damage);
