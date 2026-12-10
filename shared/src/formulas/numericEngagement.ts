@@ -364,8 +364,11 @@ export function numericPhaseAnchored(enemy: BSide, pos: Vec3 | undefined, at: nu
     const force = enemy.forces.find((item) => item.fleetId === parent.fleetId && item.ownerId === parent.ownerId);
     return !force?.gone && parent.emplacements?.some((emplacement) => {
       const range = emplacement.deployment?.phaseAnchorRange ?? 0;
-      return range > 0 && (emplacement.deployReadyAt ?? 0) <= at && !!emplacement.position
-        && emplacement.ships.some((ship) => ship.h > 0 && !ship.evacuated) && dist(pos, emplacement.position) <= range;
+      return range > 0 && emplacement.ships.some((ship) => {
+        const origin = ship.position ?? emplacement.position;
+        return ship.h > 0 && !ship.evacuated && (ship.deployReadyAt ?? emplacement.deployReadyAt ?? 0) <= at
+          && !!origin && dist(pos, origin) <= range;
+      });
     });
   });
 }

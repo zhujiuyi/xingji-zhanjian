@@ -84,6 +84,11 @@ export interface LayerHp extends NumericCorrosionHull {
   velocity?: Vec3;
   rangeError?: number;
   phaseNoFireUntil?: number;
+  /** 实时部署后，宿主剩余的相位锚库存。 */
+  phaseAnchorStock?: number;
+  /** 实时架设产生的独立部署件沿用其宿主槽位和实际架设时间。 */
+  deploymentOwnerSlot?: number;
+  deployReadyAt?: number;
 }
 
 /** 结算里的一个中队。 */
@@ -242,6 +247,17 @@ export function forcePower(side: BSide, f: BForce): number {
 const forceOf = (side: BSide, q: BSquad) => side.forces.find((f) => f.fleetId === q.fleetId && f.ownerId === q.ownerId)!;
 const active = (side: BSide, q: BSquad) => combatants(q) > 0 && !forceOf(side, q).gone;
 
+export function buildEmplacement(parent: BSquad, item: NumericDeployment, slot: number, count: number, at: number): BSquad {
+  const max = { s: item.shield, a: item.armor, h: item.structure };
+  return {
+    id: parent.id * 100 - slot - 1, fleetId: parent.fleetId, ownerId: parent.ownerId, typeKey: item.typeKey,
+    col: 'structure', family: 'turretM', dps: item.dps, max, resistK: 0.75, power: combatPower(totalHp(max) / 0.75, item.dps),
+    ships: Array.from({ length: count }, (_, battleSlot) => ({ ...max, battleSlot })),
+    startCount: count, bounty: 0, dealt: 0, taken: 0, deployment: item,
+    position: parent.position, deployReadyAt: at + item.deployS,
+  };
+}
+
 function placeEmplacements(side: BSide, group: NumericCombatant[], at: number, selectAgainstTarget: boolean, opponents: readonly NumericCombatant[]): NumericCombatant[] {
   const deployed = new Map<string, number>();
   const keysOf = (parent: BSquad): string[] => [
@@ -277,14 +293,7 @@ function placeEmplacements(side: BSide, group: NumericCombatant[], at: number, s
     // 首件消耗每艘参与布防舰一件。中队后续走位不补发其它库存。
     const count = Math.min(combatants(parent), MAX_DEPLOYMENTS_PER_ENGAGEMENT - occupied);
     if (count <= 0) continue;
-    const max = { s: item.shield, a: item.armor, h: item.structure };
-    const squad: BSquad = {
-      id: parent.id * 100 - slot - 1, fleetId: parent.fleetId, ownerId: parent.ownerId, typeKey: item.typeKey,
-      col: 'structure', family: 'turretM', dps: item.dps, max, resistK: 0.75, power: combatPower(totalHp(max) / 0.75, item.dps),
-      ships: Array.from({ length: count }, (_, battleSlot) => ({ ...max, battleSlot })),
-      startCount: count, bounty: 0, dealt: 0, taken: 0, deployment: item,
-      position: parent.position, deployReadyAt: at + item.deployS,
-    };
+    const squad = buildEmplacement(parent, item, slot, count, at);
     (parent.emplacements ??= []).push(squad);
     placements.push({ squad, parent, side: unit.side, force: unit.force, count, crew: 1, elite: 0, aim: target, links: unit.links });
     for (const key of keys) deployed.set(key, (deployed.get(key) ?? 0) + count);

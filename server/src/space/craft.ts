@@ -145,25 +145,26 @@ export function expireForwardDock(sys: StarSystem, shipId: number): void {
 }
 
 export function restoreNpcDeployment(sys: StarSystem, parent: ShipEntity, typeKey: string, hp: ShipEntity['hp'] | null,
-  placement?: { position: Vec3; armingS: number }): void {
+  placement?: { position: Vec3; armingS: number }, chargeStock = true): void {
   const bag = npcBays.get(parent);
-  if (bag) bag.set(typeKey, Math.max(0, (bag.get(typeKey) ?? 0) - 1));
+  if (chargeStock && bag) bag.set(typeKey, Math.max(0, (bag.get(typeKey) ?? 0) - 1));
   if (!hp) return;
   const spec = equipmentSpec(sys, parent, typeKey);
   if (spec?.kind !== 'deployable') return;
-  const unit = materialize(sys, parent, spec, 1, placement?.position ?? launchPosition(parent, 0));
+  const recovery = spec.phaseAnchor && bag ? npcRecovery(bag) : undefined;
+  const unit = materialize(sys, parent, spec, 1, placement?.position ?? launchPosition(parent, 0), recovery);
   unit.ship.hp = { ...hp };
   unit.armedAt = sys.time + (placement?.armingS ?? 0);
 }
 
 export function liveBattleCraft(sys: StarSystem, parentIds: readonly number[]): {
-  typeKey: string; kind: CraftKind; surviving: number; hp: ShipEntity['hp']; position: Vec3; armingS: number;
+  parentId: number; typeKey: string; kind: CraftKind; surviving: number; hp: ShipEntity['hp']; position: Vec3; armingS: number;
 }[] {
   const state = worlds.get(sys);
   if (!state?.entities.size) return [];
   const owners = new Set(parentIds);
   return [...state.entities.values()].filter((unit) => owners.has(unit.parent.id) && !unit.ship.destroyed).map((unit) => ({
-    typeKey: unit.spec.typeKey, kind: unit.spec.kind, surviving: surviving(unit), hp: { ...unit.ship.hp },
+    parentId: unit.parent.id, typeKey: unit.spec.typeKey, kind: unit.spec.kind, surviving: surviving(unit), hp: { ...unit.ship.hp },
     position: unit.ship.pos, armingS: Math.max(0, unit.armedAt - sys.time),
   }));
 }
@@ -183,6 +184,16 @@ export function craftCanAttack(parent: ShipEntity, target: ShipEntity): boolean 
 export function configureNpcCraft(pack: ConfigPack, ship: ShipEntity, bay: Record<string, number> | undefined): void {
   const supplies = new Map(Object.entries(npcAircraftBays(pack, ship.fitted.attrs.uavBay ?? 0, bay)));
   if (supplies.size || ship.fitted.attrs.hatchBay) npcBays.set(ship, supplies);
+}
+
+export function npcPhaseAnchorStock(parent: ShipEntity): number | undefined {
+  return npcBays.get(parent)?.get(PHASE_ANCHOR_KEY);
+}
+
+export function restoreNpcPhaseAnchorStock(parent: ShipEntity, count: number): void {
+  const bay = npcBays.get(parent);
+  if (bay) bay.set(PHASE_ANCHOR_KEY, count);
+  else npcBays.set(parent, new Map([[PHASE_ANCHOR_KEY, count]]));
 }
 
 /** 战斗状态分别保存每艘母舰的库存和已出动单位。 */
@@ -251,6 +262,10 @@ export function resolveAircraftTargets(sys: StarSystem) {
   }
 }
 
+function npcRecovery(bay: Map<string, number>): CraftHooks {
+  return { recover: (key, quantity) => { bay.set(key, (bay.get(key) ?? 0) + quantity); } };
+}
+
 /** 战略舰队携带标准装配的舱位货物。NPC 只在已接敌时放出战斗单位。 */
 export function directNpcCraft(sys: StarSystem, parent: ShipEntity, target: ShipEntity | undefined): void {
   const bay = npcBays.get(parent);
@@ -276,7 +291,7 @@ export function directNpcCraft(sys: StarSystem, parent: ShipEntity, target: Ship
     const type = sys.pack.modules[typeKey];
     const count = type?.family === 'fighter' ? Math.min(remaining, type.params?.squadronMax ?? 6) : 1;
     if (validateLaunch(sys, parent, typeKey, count, Math.min(5, parent.skillLevel))) continue;
-    launchCraft(sys, parent, typeKey, count, undefined, { recover: (key, quantity) => { bay.set(key, (bay.get(key) ?? 0) + quantity); } });
+    launchCraft(sys, parent, typeKey, count, undefined, npcRecovery(bay));
     bay.set(typeKey, remaining - count);
     break;
   }
