@@ -147,9 +147,10 @@ export function showError(r: Reply, type?: MsgType): void {
 
 export async function req(type: MsgType, payload?: unknown): Promise<Reply> {
   let r = await conn.request(type, payload);
-  if((type===MsgType.JumpDrive||type===MsgType.JumpBridgeCross)&&r.params?.reason==='rookieTravel'){
-    if(!confirmRookieTravel(r.params.band))return r;
-    r=await conn.request(type,{...(payload as Record<string,unknown>),confirmed:true});
+  if ((type === MsgType.JumpDrive || type === MsgType.JumpBridgeCross) && r.params?.reason === 'rookieTravel') {
+    const action = type === MsgType.JumpDrive ? '旗舰跳跃' : '通过跳跃桥';
+    if (!confirmRookieTravel(r.params.band, action)) return r;
+    r = await conn.request(type, { ...(payload as Record<string, unknown>), confirmed: true });
   }
   if ([MsgType.ModuleActivate, MsgType.CraftOrder, MsgType.RouteAbility].includes(type) && r.params?.reason === 'safetyConfirm') {
     if (!window.confirm('攻击会扣除治安值并触发罪犯标记。在高安星系，执法舰队会击毁你的舰船。确认攻击？')) return r;
@@ -236,10 +237,11 @@ export const dev = (c: DevCommandPayload) => req(MsgType.DevCommand, c);
 // —— 停靠、跳门、目的地（M1）——
 export const dock = (station: number) => req(MsgType.Dock, { station });
 export const undock = () => req(MsgType.Undock);
-function confirmRookieTravel(band: unknown): boolean {
-  return window.confirm(band === 'null'
-    ? '首次进入无主区。这里没有 NPC 执法，其他玩家可以攻击你，舰船及货物可能丢失。确认跳门？'
-    : '首次进入低安全区。离开星门与空间站后没有高安执法保护，舰船及货物可能丢失。确认跳门？');
+function confirmRookieTravel(band: unknown, action = '跳门'): boolean {
+  const warning = band === 'null'
+    ? '首次进入无主区。这里没有 NPC 执法，其他玩家可以攻击你，舰船及货物可能丢失。'
+    : '首次进入低安全区。离开星门与空间站后没有高安执法保护，舰船及货物可能丢失。';
+  return window.confirm(`${warning}确认${action}？`);
 }
 
 export const jumpGate = async (gate: number) => {
