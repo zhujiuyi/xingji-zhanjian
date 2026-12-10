@@ -78,6 +78,20 @@ describe('实时原住威胁', () => {
     expect(kill.threat?.bounties.reduce((total, b) => total + b.amount, 0)).toBe(Math.round(enemy.bounty * 1.5));
   });
 
+  it('regenerates a wounded carapace by its configured armor points per second', () => {
+    const sys = makeSystem(() => 0);
+    const player = spawnPlayer(sys, 'fit_spear_std', origin(), 1);
+    const carapace = spawnThreat(sys, 'npc_swarm_carapace', 4_000, 2);
+    if (!isShip(carapace)) throw new Error('甲背兽应是舰船');
+
+    dealDamage(sys, player, player.id, carapace, force(4_800), new Set());
+    const damagedArmor = carapace.hp.armor;
+    expect(damagedArmor).toBeLessThan(carapace.hpMax.armor - 100);
+
+    sys.threats.afterCombat(sys, 2);
+    expect(carapace.hp.armor).toBeCloseTo(damagedArmor + 100);
+  });
+
   it('uses a real repair module and a real tackle module on their assigned targets', () => {
     const sys = makeSystem(() => 0);
     const player = spawnPlayer(sys, 'fit_spear_std', origin(), 1);

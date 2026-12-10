@@ -550,6 +550,7 @@ export interface NpcTactics {
   /** 总耐久低于此比例时，尝试跃迁撤退。 */
   fleeBelow?: number;
   priority?: 'logistics' | 'miners' | 'warping' | 'small';
+  /** 每秒恢复的装甲耐久点数。 */
   armorRegenPerS?: number;
   corrosion?: { damagePerS: number; durationS: number };
   /** 固定间隔或首次降到指定总耐久比例时召出增援。 */

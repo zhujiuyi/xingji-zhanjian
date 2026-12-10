@@ -307,7 +307,7 @@ export class ThreatSim implements AiHooks {
       const tactics = state.npc.tactics;
       const regen = tactics?.armorRegenPerS ?? 0;
       if (regen > 0 && entity.hp.armor < entity.hpMax.armor) {
-        entity.hp.armor = Math.min(entity.hpMax.armor, entity.hp.armor + entity.hpMax.armor * regen * dt);
+        entity.hp.armor = Math.min(entity.hpMax.armor, entity.hp.armor + regen * dt);
         changed.add(id);
       }
       const summon = tactics?.summon;
