@@ -495,7 +495,9 @@ export class MissionService {
     return this.op(charId, async (q, fx, now) => this.completeIn(q, fx, missionId, now));
   }
 
-  async completeIn(q: Queryable, fx: Effects, missionId: number, now: number): Promise<MissionRewards | null> {
+  async completeIn(
+    q: Queryable, fx: Effects, missionId: number, now: number, completionProgress?: Record<string, unknown>,
+  ): Promise<MissionRewards | null> {
     const t = await taskById(q, missionId, true);
     if (!t || t.status !== 'active' || t.reward_paid_at != null) return null;
     const charId = t.character_id;
@@ -534,7 +536,12 @@ export class MissionService {
       await sk.grantPoints(q, charId, this.k.firstTime.trainingPoints, 'firstTemplate', ref);
       await upsertFirstFlag(q, { character_id: charId, template: base, guide_state: flag?.guide_state ?? 'done', guide_step: flag?.guide_step ?? 0, first_completed_at: now }, now);
     }
-    await updateTask(q, t.id, { status: 'completed', ended_at: now, reward_paid_at: now, step: Math.max(t.step, ((t.params.steps as string[]) ?? []).length) }, now);
+    if (completionProgress) t.progress = { ...t.progress, ...completionProgress };
+    await updateTask(q, t.id, {
+      status: 'completed', ended_at: now, reward_paid_at: now,
+      step: Math.max(t.step, ((t.params.steps as string[]) ?? []).length),
+      ...(completionProgress && { progress: t.progress }),
+    }, now);
     if (t.source !== 'tutorial') await this.onGovernanceMissionCompleted?.(q, t, t.params.political as PoliticalWork | undefined, now);
     await this.onCompletedPeriodic(q, fx, t, now);
     if (t.source === 'story') await this.story?.onTaskDone(q, fx, t, now);
@@ -568,7 +575,7 @@ export class MissionService {
     } else if (o.result === 'fail') {
       await updateTask(q, t.id, { progress: { ...t.progress, failReason: o.reason } }, now);
       await this.endFailed(q, fx, t, o.reason === 'timeout' ? 'expired' : 'failed', now);
-    } else await this.completeIn(q, fx, t.id, now);
+    } else await this.completeIn(q, fx, t.id, now, o.progress);
     return null;
   }
 

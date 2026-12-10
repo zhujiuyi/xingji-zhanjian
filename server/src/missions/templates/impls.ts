@@ -701,7 +701,7 @@ export function explorationOutcome(t: TaskRow, e: { kind: 'resolved'; signalId: 
     const got = new Set(((t.progress.scanned as number[]) ?? []).map(Number));
     if (!want.includes(e.systemId) || got.has(e.systemId)) return null;
     got.add(e.systemId);
-    if (want.every((s) => got.has(s))) return { result: 'complete' };
+    if (want.every((s) => got.has(s))) return { result: 'complete', progress: { scanned: [...got] } };
     return { result: 'progress', progress: { scanned: [...got] }, step: 1 };
   }
   return null;

@@ -43,7 +43,11 @@ export interface TemplateImpl {
   onEnd?(game: GameServer, t: TaskRow): Promise<void> | void;
 }
 
-export type TemplateOutcome = { result: 'progress'; progress: Record<string, unknown>; step?: number } | { result: 'complete' } | { result: 'fail'; reason: string } | { result: 'none'; code?: string };
+export type TemplateOutcome =
+  | { result: 'progress'; progress: Record<string, unknown>; step?: number }
+  | { result: 'complete'; progress?: Record<string, unknown> }
+  | { result: 'fail'; reason: string }
+  | { result: 'none'; code?: string };
 
 /** 默认实现：地点 = 代理人所在星系，步骤按 progress.step 勾选（任务 12 之前所有模板都用它） */
 export const DEFAULT_TEMPLATE: TemplateImpl = {

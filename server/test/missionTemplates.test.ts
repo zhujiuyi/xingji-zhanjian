@@ -231,7 +231,10 @@ describe('M4 任务模板', () => {
     expect(systems.length).toBeGreaterThanOrEqual(2);
     for (const sys of systems) await game.events.emit('scanPerformed', { charId: p.characterId, systemId: sys, kind: 'system' });
     await wait();
-    expect(await status(v.id)).toBe('completed');
+    const settled = await taskById(db, v.id);
+    expect(settled?.status).toBe('completed');
+    expect(settled?.progress.scanned).toEqual(systems);
+    expect(missionsOf(game).view(settled!).steps.at(-1)?.progress).toEqual({ cur: systems.length, max: systems.length });
   });
 
   it('every faction storyline chapter 1 chains to the end', async () => {
