@@ -1,4 +1,5 @@
 import type { FleetStatus, FleetTactics, StrategicOrder } from '@xj/shared/military/types';
+import type { DroneStock } from '@xj/shared/combatSystems/types';
 import type { Queryable } from '../db/db';
 
 export interface FleetRow {
@@ -46,6 +47,7 @@ export interface SquadronRow {
   count: number;
   crew_grade: 'recruit' | 'regular' | 'veteran' | 'elite';
   crew_service?: number[] | null;
+  drone_stock?: (DroneStock | null)[] | null;
   hp_pool: HpPool;
   created_at: number;
   updated_at: number;
@@ -72,7 +74,12 @@ function normFleet(r: FleetRow): FleetRow {
 function normSquadron(r: SquadronRow): SquadronRow {
   r.hp_pool = json<HpPool>(r.hp_pool) ?? {};
   r.crew_service = json<number[] | null>(r.crew_service) ?? null;
+  r.drone_stock = json<(DroneStock | null)[] | null>(r.drone_stock) ?? null;
   return r;
+}
+
+export function squadronDroneRoster(squadron: SquadronRow): (DroneStock | null)[] {
+  return Array.from({ length: squadron.count }, (_, i) => squadron.drone_stock?.[i] ?? null);
 }
 
 export async function insertFleet(
@@ -165,17 +172,18 @@ export async function squadronById(q: Queryable, id: number): Promise<SquadronRo
 
 export async function insertSquadron(
   q: Queryable,
-  s: { fleetId: number; typeKey: string; count: number; crewGrade?: SquadronRow['crew_grade']; crewService?: number[]; hpPool?: HpPool; at: number },
+  s: { fleetId: number; typeKey: string; count: number; crewGrade?: SquadronRow['crew_grade']; crewService?: number[]; droneStock?: (DroneStock | null)[]; hpPool?: HpPool; at: number },
 ): Promise<SquadronRow> {
   const [r] = await q.query<SquadronRow>(
-    `insert into squadron (fleet_id, type_key, count, crew_grade, hp_pool, created_at, updated_at, crew_service)
-     values ($1, $2, $3, $4, $5::jsonb, $6, $6, $7::jsonb) returning *`,
-    [s.fleetId, s.typeKey, s.count, s.crewGrade ?? 'regular', JSON.stringify(s.hpPool ?? {}), s.at, s.crewService ? JSON.stringify(s.crewService) : null],
+    `insert into squadron (fleet_id, type_key, count, crew_grade, hp_pool, created_at, updated_at, crew_service, drone_stock)
+     values ($1, $2, $3, $4, $5::jsonb, $6, $6, $7::jsonb, $8::jsonb) returning *`,
+    [s.fleetId, s.typeKey, s.count, s.crewGrade ?? 'regular', JSON.stringify(s.hpPool ?? {}), s.at,
+      s.crewService ? JSON.stringify(s.crewService) : null, s.droneStock ? JSON.stringify(s.droneStock) : null],
   );
   return normSquadron(r);
 }
 
-export async function updateSquadron(q: Queryable, id: number, patch: { count?: number; hpPool?: HpPool; fleetId?: number; crewService?: number[] }, at: number): Promise<void> {
+export async function updateSquadron(q: Queryable, id: number, patch: { count?: number; hpPool?: HpPool; fleetId?: number; crewService?: number[]; droneStock?: (DroneStock | null)[] }, at: number): Promise<void> {
   const sets: string[] = [];
   const vals: unknown[] = [id];
   if (patch.count != null) {
@@ -193,6 +201,13 @@ export async function updateSquadron(q: Queryable, id: number, patch: { count?: 
     // 减员默认从队尾移除，且确认补员时不会复用已退役舰船的记录。
     sets.push(`crew_service = case when crew_service is null then null else
       (select coalesce(jsonb_agg(value order by ordinality),'[]'::jsonb) from jsonb_array_elements(crew_service) with ordinality where ordinality <= $2::int) end`);
+  }
+  if (patch.droneStock) {
+    vals.push(JSON.stringify(patch.droneStock));
+    sets.push(`drone_stock = $${vals.length}::jsonb`);
+  } else if (patch.count != null) {
+    sets.push(`drone_stock = case when drone_stock is null then null else
+      (select coalesce(jsonb_agg(value order by ordinality),'[]'::jsonb) from jsonb_array_elements(drone_stock) with ordinality where ordinality <= $2::int) end`);
   }
   if (patch.fleetId != null) {
     vals.push(patch.fleetId);

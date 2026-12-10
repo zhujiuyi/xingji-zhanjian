@@ -1,4 +1,5 @@
 import { buildSquad, ROUND_S, WITHDRAW_ROUNDS } from '@xj/shared/formulas/battle';
+import { hasPersistentStandardDrones, recoveredDroneStock } from '@xj/shared/formulas/aircraft';
 import { CREW_SERVICE, crewRoster, trainedCrew } from '@xj/shared/formulas/crew';
 import { standardFittingOf } from '@xj/shared/formulas/military';
 import { dist } from '@xj/shared/math/vec3';
@@ -11,6 +12,7 @@ import type { GameServer } from '../game';
 import {
   deleteFleet, deleteSquadron, fleetById, fleetsOf, squadronsOf, updateFleet, updateSquadron, type FleetRow, type SquadronRow,
 } from '../military/fleetRepo';
+import { detachBattleCraft, restoreNpcDroneStock, snapshotNpcDrones } from '../space/craft';
 import type { StarSystem } from '../space/starSystem';
 import { KeyedQueue } from '../util/keyedQueue';
 import {
@@ -52,13 +54,14 @@ export class AnomalyFleetSupport {
         || fleet.orders.length === 1 && fleet.orders[0].kind === 'follow' && fleet.orders[0].targetCharId === pilotId);
   }
 
-  /** 在可持久化所有载机库存之前，公开部署只接受无战斗舱存货的舰型。 */
+  /** 公开部署仅携带有持久库存的标准无人机。 */
   private fitting(typeKey: string): string | undefined {
     const pack = this.game.pack;
     const id = standardFittingOf(pack, typeKey);
     const ship = pack.ships[typeKey];
-    if (!id || !ship || ship.attributes.hatchBay || ship.attributes.uavBay || ship.attributes.deployBay
-      || Object.values(pack.fittings[id].bays ?? {}).some((quantity) => quantity > 0)) return undefined;
+    if (!id || !ship || ship.attributes.hatchBay || ship.attributes.uavBay || ship.attributes.deployBay) return undefined;
+    const supplies = Object.entries(pack.fittings[id].bays ?? {}).filter(([, quantity]) => quantity > 0);
+    if (supplies.length && (!hasPersistentStandardDrones(typeKey) || supplies.some(([key]) => pack.modules[key]?.family !== 'drone'))) return undefined;
     return id;
   }
 
@@ -117,7 +120,7 @@ export class AnomalyFleetSupport {
         if (!fitting) return bail('NO_PERMISSION', { reason: 'anomalyFleetCraft' });
         const rosterCrew = crewRoster(squad.crew_service, squad.count, squad.crew_grade);
         const sim = buildSquad(this.game.pack, { id: squad.id, fleetId, ownerId: pilotId, typeKey: squad.type_key,
-          count: squad.count, pool: squad.hp_pool, crewService: rosterCrew });
+          count: squad.count, pool: squad.hp_pool, crewService: rosterCrew, droneStock: squad.drone_stock });
         if (!sim) return bail('INVALID_INPUT', { reason: 'emptyFleet' });
         roster.push({ id: squad.id, fitting, grade: squad.crew_grade, max: sim.max,
           ships: sim.ships.map((ship, index) => ({ ...ship, crewService: rosterCrew[index] })) });
@@ -146,6 +149,7 @@ export class AnomalyFleetSupport {
           ship.hp = { shield: saved.s * ship.hpMax.shield / Math.max(1, state.max.s),
             armor: saved.a * ship.hpMax.armor / Math.max(1, state.max.a),
             structure: saved.h * ship.hpMax.structure / Math.max(1, state.max.h) };
+          if (saved.drones) restoreNpcDroneStock(sys, ship, saved.drones.reserve);
         });
       }
       this.live.set(fleetId, active);
@@ -166,9 +170,11 @@ export class AnomalyFleetSupport {
         const ship = sys.ship(id);
         if (!ship) return [];
         if (ship.crewService != null && ship.lastCombatAt > active.crewAt) ship.crewService = trainedCrew(ship.crewService, elapsed);
+        const drones = hasPersistentStandardDrones(ship.typeKey) ? snapshotNpcDrones(sys, ship) : undefined;
         return [{ s: state.max.s * ship.hp.shield / Math.max(1, ship.hpMax.shield),
           a: state.max.a * ship.hp.armor / Math.max(1, ship.hpMax.armor),
-          h: state.max.h * ship.hp.structure / Math.max(1, ship.hpMax.structure), crewService: ship.crewService }];
+          h: state.max.h * ship.hp.structure / Math.max(1, ship.hpMax.structure), crewService: ship.crewService,
+          ...(drones ? { drones } : {}) }];
       }),
     }));
     active.crewAt = sys.time;
@@ -189,8 +195,10 @@ export class AnomalyFleetSupport {
         hpPool.armor += ship.a;
         hpPool.hull += ship.h;
       }
+      // 同星系收回编队和系统卸载都只归还仍在控制范围内的存活无人机。
+      const droneStock = saved.ships.some((ship) => ship.drones) ? saved.ships.map((ship) => ship.drones ? recoveredDroneStock(ship.drones) : null) : undefined;
       await updateSquadron(q, saved.id, { count: saved.ships.length, hpPool,
-        crewService: saved.ships.map((ship) => ship.crewService ?? CREW_SERVICE[saved.grade]) },
+        crewService: saved.ships.map((ship) => ship.crewService ?? CREW_SERVICE[saved.grade]), droneStock },
       this.game.now());
     }
     if (count) {
@@ -217,6 +225,7 @@ export class AnomalyFleetSupport {
   }
 
   private remove(active: LiveDeployment): void {
+    detachBattleCraft(active.sys, active.squads.flatMap(({ shipIds }) => shipIds));
     for (const squad of active.squads) {
       for (const id of squad.shipIds) active.sys.removeEntity(id);
       active.sys.ai.squadrons.delete(squad.id);

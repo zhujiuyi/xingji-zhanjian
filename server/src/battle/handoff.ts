@@ -1,5 +1,6 @@
 import { alive, buildEmplacement, forcePower, frameOf, recordCharacterBattleDamage, ROUND_S, WITHDRAW_ROUNDS, type BForce, type BSide, type BSquad, type BState } from '@xj/shared/formulas/battle';
 import { scaleDamage } from '@xj/shared/formulas/combat';
+import { hasPersistentStandardDrones, recoveredDroneStock } from '@xj/shared/formulas/aircraft';
 import { hullCombatOf } from '@xj/shared/formulas/military';
 import { battleStartDistance, battleStartPosition } from '@xj/shared/formulas/numericEngagement';
 import type { NumericDeployment } from '@xj/shared/formulas/numericTactics';
@@ -12,7 +13,7 @@ import { NpcAi } from '../ai/npcAi';
 import { fleetsByIds, type FleetRow } from '../military/fleetRepo';
 import { activeStationCommand, canCommandStationSquad, stationBattleFleets } from '../military/stationCommand';
 import { applySupplyToShip } from '../military/supplyService';
-import { craftOwnerShip, detachBattleCraft, liveBattleCraft, npcDeploymentStock, restoreHatchedCraft, restoreNpcDeployment, restoreNpcDeploymentStock, snapshotBattleAircraft, restoreBattleAircraft, resolveAircraftTargets } from '../space/craft';
+import { craftOwnerShip, detachBattleCraft, liveBattleCraft, npcDeploymentStock, restoreHatchedCraft, restoreNpcDeployment, restoreNpcDeploymentStock, snapshotBattleAircraft, restoreBattleAircraft, resolveAircraftTargets, restoreNpcDroneStock, snapshotNpcDrones } from '../space/craft';
 import { restoreCorrosion, restoreCorrosionEtch, snapshotCorrosion, snapshotCorrosionEtch } from '../space/routeMechanics';
 import type { StarSystem } from '../space/starSystem';
 import type { ShipEntity } from '../space/entity';
@@ -251,6 +252,7 @@ export class Handoff {
       skillLevel: npc ? (npc.crewGrade === 'recruit' ? 2 : 3) : 3,
       crewGrade: npc?.crewGrade,
       crewService: combatants.map(h=>h.crewService),
+      rangeErrors: combatants.map((ship) => ship.rangeError),
       attitude: stance,
       formation,
       commanderLevel,
@@ -265,6 +267,7 @@ export class Handoff {
       if (!s || !h) return;
       s.battleSquadId=q.id;
       if(h.aircraft)restoreBattleAircraft(sys,s,h.aircraft);
+      if (h.drones) restoreNpcDroneStock(sys, s, recoveredDroneStock(h.drones));
       s.battleTotals = { dealt: 0, taken: 0, repaired: 0 };
       info.totals.set(id, s.battleTotals);
       s.hp = { shield: Math.min(s.hpMax.shield, h.s / f.hpK), armor: Math.min(s.hpMax.armor, h.a / f.hpK), structure: Math.min(s.hpMax.structure, h.h / f.hpK) };
@@ -348,6 +351,7 @@ export class Handoff {
         if (!ids) continue;
         const timedStock = q.tactics?.deployments?.flatMap((item, slot) => timedDeployment(item) ? [{ item, slot }] : []) ?? [];
         const trackedDeployments = new Set(q.emplacements?.map((placements) => placements.typeKey));
+        const keepDrones = q.fleetId != null && hasPersistentStandardDrones(q.typeKey);
         const keep: number[] = [];
         const hp: BSquad['ships'] = q.hasEvacuated ? q.ships.filter((ship) => ship.evacuated) : [];
         const prior = new Map(q.ships.map((ship) => [ship.battleSlot, ship]));
@@ -391,6 +395,7 @@ export class Handoff {
           if (target != null) locked.set(target, (locked.get(target) ?? 0) + 1);
           const wreckDamage = s.wreckDamage && Object.fromEntries([...s.wreckDamage].map(([id, hit]) => [id, hit.damage]));
           const aircraft=snapshotBattleAircraft(sys,s);
+          const drones = keepDrones ? snapshotNpcDrones(sys, s) : undefined;
           const etch = snapshotCorrosionEtch(s, sys.time);
           let deploymentStock: Record<string, number> | undefined;
           for (const { item } of timedStock) {
@@ -401,9 +406,10 @@ export class Handoff {
           }
           hp.push({
             ...(aircraft?{aircraft}:{}),
+            ...(drones ? { drones } : {}),
             crewService:s.crewService,
             battleSlot: info.slots.get(id),
-            rangeError: prior.get(info.slots.get(id))?.rangeError,
+            rangeError: sys.ai.pilotRangeError(id) ?? prior.get(info.slots.get(id))?.rangeError,
             ...(deploymentStock ? { deploymentStock } : {}),
             position: sub(s.pos, info.anchor),
             velocity: s.vel,

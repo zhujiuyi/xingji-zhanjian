@@ -20,7 +20,7 @@
       template: deploy
       goal: 部署一座测试信标
       location: newbieAdjacent
-      line: '“请在指定坐标部署节点。”'
+      line: '“请在任务标记的星系内停稳飞船，然后部署节点。”'
       params: { kitName: 测试信标套件 }
     - index: 3
       template: retrieve

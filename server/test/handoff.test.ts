@@ -87,6 +87,10 @@ describe('M3 结算与实时交接', () => {
     const sys=game.universe.activate(systemId);
     const attacker=battle.saved.state.sides[0].squads[0];
     const defender=battle.saved.state.sides[1].squads[0];
+    const numericRangeError = attacker.ships[0].rangeError!;
+    expect(Number.isFinite(numericRangeError)).toBe(true);
+    // 这一艘未曾生成数值走位偏差，交接时应由实时中队记录第一次实际取值。
+    delete defender.ships[0].rangeError;
     const at=battle.saved.state.round*ROUND_S;
     defender.ships[0].corrosionEtch={stacks:2,until:at+12};
     battle.saved.state.corrosion=[{
@@ -94,6 +98,10 @@ describe('M3 结算与实时交接', () => {
     }];
     await B().switchTo(battle,'realtime');
     const landed=()=>sys.ship(handoffOf(game).shipsOf(id,defenders.id)[0])!;
+    const attackingShip = () => sys.ships().find((ship) => ship.wreckSquadronId === attacker.id)!;
+    expect(sys.ai.pilotRangeError(attackingShip().id)).toBeCloseTo(numericRangeError, 10);
+    const liveRangeError = sys.ai.pilotRangeError(landed().id)!;
+    expect(Number.isFinite(liveRangeError)).toBe(true);
     expect(dist(landed().pos,add(battleAnchor(sys.layout),defender.ships[0].position!))).toBeLessThan(0.001);
     expect(snapshotCorrosionEtch(landed(),sys.time)).toEqual({stacks:2,remainingS:12});
     expect(snapshotCorrosion(sys)).toEqual(expect.arrayContaining([expect.objectContaining({targetId:landed().id,nextInS:2,amount:12,remaining:4})]));
@@ -103,8 +111,10 @@ describe('M3 结算与实时交接', () => {
     clock+=NO_PLAYER_MS+1;
     await B().tick();
     expect(battle.mode).toBe('numeric');
+    expect(defender.ships[0].rangeError).toBeCloseTo(liveRangeError, 10);
     expect(battle.saved.state.corrosion?.[0]).toMatchObject({from:attacker.id,to:defender.id,at:battle.saved.state.round*ROUND_S+2,amount:12,remaining:4});
     await B().switchTo(battle,'realtime');
+    expect(sys.ai.pilotRangeError(landed().id)).toBeCloseTo(liveRangeError, 10);
     expect(compact(read())).toEqual(compact(expected));
     await B().tick();
   });

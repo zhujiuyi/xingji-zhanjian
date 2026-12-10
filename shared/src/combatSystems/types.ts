@@ -29,6 +29,13 @@ export interface BattleAircraftState {
   flights: BattleAircraftFlight[];
 }
 
+export type DroneStock = Record<string, number>;
+export interface BattleDroneStock {
+  reserve: DroneStock;
+  /** 已出舱、仍存活且在母舰控制范围内的无人机。 */
+  airborne: DroneStock;
+}
+
 export interface CraftBayEntry {
   typeKey: string;
   kind: CraftKind;

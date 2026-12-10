@@ -161,6 +161,7 @@ export class NpcAi implements AiHooks {
       skillLevel?: number;
       crewGrade?: string;
       crewService?: (number | undefined)[];
+      rangeErrors?: (number | undefined)[];
       order?: SquadronOrder;
       battleAnchor?: Vec3;
       anomalySiteId?: number;
@@ -220,10 +221,16 @@ export class NpcAi implements AiHooks {
       s.crewService = service;
       sq.shipIds.push(s.id);
       configureNpcCraft(sys.pack, s, fit.bays);
-      this.errorK.set(s.id, 1 + (sys.rng() * 2 - 1) * err);
+      const rangeError = o.rangeErrors?.[i] ?? (sys.rng() * 2 - 1) * err;
+      this.errorK.set(s.id, 1 + rangeError);
     }
     this.squadrons.set(id, sq);
     return sq;
+  }
+
+  pilotRangeError(shipId: number): number | undefined {
+    const multiplier = this.errorK.get(shipId);
+    return multiplier == null ? undefined : multiplier - 1;
   }
 
   /** 玩家对自己的中队下令（立即生效）。 */

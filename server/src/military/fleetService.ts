@@ -39,6 +39,7 @@ import {
   insertSquadron,
   saveTemplate,
   squadronById,
+  squadronDroneRoster,
   squadronsOf,
   templatesOf,
   updateFleet,
@@ -406,6 +407,7 @@ export class FleetService {
         const moved = scalePool(sq!, p.count);
         const roster = crewRoster(sq!.crew_service, sq!.count, sq!.crew_grade);
         const movedCrew = roster.splice(roster.length - p.count);
+        const movedDrones = sq!.drone_stock ? squadronDroneRoster(sq!).slice(-p.count) : undefined;
         if (p.count === sq!.count) await deleteSquadron(q, sq!.id);
         else await updateSquadron(q, sq!.id, { count: sq!.count - p.count, hpPool: scalePool(sq!, sq!.count - p.count), crewService: roster }, now);
         const same = (await squadronsOf(q, [to.id])).find((s) => s.type_key === sq!.type_key);
@@ -413,9 +415,11 @@ export class FleetService {
           const a = poolOf(this.game, same);
           const b = moved ?? poolOf(this.game, { ...sq!, count: p.count });
           const crewService = crewRoster(same.crew_service, same.count, same.crew_grade).concat(movedCrew);
-          await updateSquadron(q, same.id, { count: same.count + p.count, hpPool: { shield: a.shield + b.shield!, armor: a.armor + b.armor!, hull: a.hull + b.hull! }, crewService }, now);
+          const droneStock = same.drone_stock || movedDrones
+            ? squadronDroneRoster(same).concat(movedDrones ?? Array<null>(p.count).fill(null)) : undefined;
+          await updateSquadron(q, same.id, { count: same.count + p.count, hpPool: { shield: a.shield + b.shield!, armor: a.armor + b.armor!, hull: a.hull + b.hull! }, crewService, droneStock }, now);
         } else {
-          await insertSquadron(q, { fleetId: to.id, typeKey: sq!.type_key, count: p.count, crewGrade: sq!.crew_grade, crewService: movedCrew, hpPool: moved, at: now });
+          await insertSquadron(q, { fleetId: to.id, typeKey: sq!.type_key, count: p.count, crewGrade: sq!.crew_grade, crewService: movedCrew, droneStock: movedDrones, hpPool: moved, at: now });
         }
         if (await recordRookieActivity(this.game, q, charId, 'fleet', to.id)) fx.push(charId, 'missions');
         touched.add(from.id).add(to.id);

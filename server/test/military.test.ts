@@ -6,6 +6,7 @@ import { openDb, type Db } from '../src/db/db';
 import { addBalance, balanceOf, walletKeyOf } from '../src/db/repos/walletRepo';
 import { GameServer } from '../src/game';
 import { DAY_MS, militaryOf } from '../src/military/index';
+import { squadronsOf, updateSquadron } from '../src/military/fleetRepo';
 import { makePlayer, map } from './gameHelpers';
 import { giveRank, M3_HIRE_RANK } from './factionHelpers';
 import { pack, seededRng } from './helpers';
@@ -108,6 +109,21 @@ describe('M3 编制与招募', () => {
     ok(await F().organize(id, { op: 'rename', fleetId: a.id, name: '甲改' }));
     expect((await F().overview(id)).fleets.map((x) => x.name)).toEqual(['甲改', '乙', '丙']);
     expect((await F().overview(id)).used.ships).toBe(8);
+  });
+
+  it('moves spent drone stocks with their hulls when splitting and joining a hired squadron', async () => {
+    const id = await player(2_000_000);
+    const fleet = ok(await F().recruit(id, { typeKey: 'junu', count: 2, name: '无人机编队' }));
+    const first = fleet.squadrons[0].id;
+    const remaining = [{ drone_light: 4 }, { drone_light: 0 }];
+    await updateSquadron(db, first, { droneStock: remaining }, clock);
+    const split = ok(await F().organize(id, { op: 'newFleet', fromSquadronId: first, count: 1, name: '无人机分队' }));
+    const detachment = split.find((entry) => entry.name === '无人机分队')!;
+    expect((await squadronsOf(db, [fleet.id]))[0].drone_stock).toEqual([remaining[0]]);
+    expect((await squadronsOf(db, [detachment.id]))[0].drone_stock).toEqual([remaining[1]]);
+    await F().recruit(id, { typeKey: 'junu', count: 1, fleetId: detachment.id }).then(ok);
+    ok(await F().organize(id, { op: 'moveShips', fromSquadronId: detachment.squadrons[0].id, toFleetId: fleet.id, count: 2 }));
+    expect((await squadronsOf(db, [fleet.id]))[0].drone_stock).toEqual([...remaining, null]);
   });
 
   it('daily rent is charged each day and unpaid fleets are dismissed', async () => {

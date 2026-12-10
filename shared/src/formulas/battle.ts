@@ -3,7 +3,7 @@ import type { Formation, Stance } from '../military/types';
 import { add, len, type Vec3 } from '../math/vec3';
 import { advanceBattleAircraft } from './aircraft';
 import { CREW_OFFENSE, crewGradeOf, trainedCrew } from './crew';
-import { MAX_DEPLOYMENTS_PER_ENGAGEMENT } from '../combatSystems/types';
+import { MAX_DEPLOYMENTS_PER_ENGAGEMENT, type BattleDroneStock, type DroneStock } from '../combatSystems/types';
 import { commandEffect, strongestLinks } from './commandLinks';
 import { BASE_RESISTS, damageTotal, effectiveHp } from './combat';
 import { deploymentPriority, phaseEvasionDamageMultiplier } from './deployables';
@@ -70,6 +70,7 @@ export function combatPower(ehp: number, dps: number): number {
 export interface LayerHp extends NumericCorrosionHull {
   crewService?:number;
   aircraft?:import('../combatSystems/types').BattleAircraftState;
+  drones?: BattleDroneStock;
   s: number;
   a: number;
   h: number;
@@ -647,7 +648,7 @@ export function frameOf(st: BState): BState['replay'][number] {
  */
 export function buildSquad(
   pack: ConfigPack,
-  o: { id: number; fleetId: number | null; ownerId: number | null; typeKey: string; npcKey?: string; count: number; hpK?: number; pool?: { shield?: number; armor?: number; hull?: number }; bounty?: number; crewService?: readonly number[] },
+  o: { id: number; fleetId: number | null; ownerId: number | null; typeKey: string; npcKey?: string; count: number; hpK?: number; pool?: { shield?: number; armor?: number; hull?: number }; bounty?: number; crewService?: readonly number[]; droneStock?: readonly (DroneStock | null)[] | null },
 ): BSquad | null {
   const hull = hullCombatOf(pack, o.typeKey);
   const ship = pack.ships[o.typeKey];
@@ -686,7 +687,10 @@ export function buildSquad(
     max,
     resistK: tankHp > 0 ? (tactics.attrs.shieldHp + tactics.attrs.armorHp + tactics.attrs.structureHp) / tankHp : 1,
     power: combatPower(ehp, dps + craftDps + superDps),
-    ships: Array.from({ length: o.count }, (_, i) => ({ ...per, crewService: o.crewService?.[i] })),
+    ships: Array.from({ length: o.count }, (_, i) => {
+      const reserve = o.droneStock?.[i];
+      return { ...per, crewService: o.crewService?.[i], ...(reserve ? { drones: { reserve, airborne: {} } } : {}) };
+    }),
     startCount: o.count,
     bounty: o.bounty ?? 0,
     dealt: 0,

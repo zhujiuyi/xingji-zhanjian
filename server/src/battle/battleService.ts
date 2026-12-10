@@ -11,6 +11,7 @@ import {
   type BState,
 } from '@xj/shared/formulas/battle';
 import { hullCombatOf, strengthOf } from '@xj/shared/formulas/military';
+import { hasPersistentStandardDrones, recoveredDroneStock } from '@xj/shared/formulas/aircraft';
 import { numericTactics } from '@xj/shared/formulas/numericTactics';
 import { battleStartDistance } from '@xj/shared/formulas/numericEngagement';
 import { M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
@@ -120,7 +121,7 @@ export class BattleService {
     for (const s of await squadronsOf(q, [f.id])) {
       if (s.count <= 0) continue;
       const crewService = crewRoster(s.crew_service,s.count,s.crew_grade);
-      const sq = this.squad({ id: s.id, fleetId: f.id, ownerId: f.owner_id, typeKey: s.type_key, count: s.count, hpK: mods.hp, pool: s.hp_pool, bounty: 0, crewService });
+      const sq = this.squad({ id: s.id, fleetId: f.id, ownerId: f.owner_id, typeKey: s.type_key, count: s.count, hpK: mods.hp, pool: s.hp_pool, bounty: 0, crewService, droneStock: s.drone_stock });
       if (sq) squads.push(sq);
     }
     const force: BForce = {
@@ -417,7 +418,8 @@ export class BattleService {
       const sum = sq.ships.reduce((acc, h) => ({ s: acc.s + h.s, a: acc.a + h.a, h: acc.h + h.h }), { s: 0, a: 0, h: 0 });
       const full = Math.abs(sum.s - sq.max.s * n) < 1 && Math.abs(sum.a - sq.max.a * n) < 1 && Math.abs(sum.h - sq.max.h * n) < 1;
       const crewService = sq.ships.some(h=>h.crewService!=null) ? sq.ships.map(h=>h.crewService??CREW_SERVICE.regular) : undefined;
-      await updateSquadron(q, sq.id, { count: n, crewService, hpPool: full ? {} : { shield: Math.round(sum.s / f.hpK), armor: Math.round(sum.a / f.hpK), hull: Math.round(sum.h / f.hpK) } }, now);
+      const droneStock = hasPersistentStandardDrones(sq.typeKey) ? sq.ships.map((ship) => ship.drones ? recoveredDroneStock(ship.drones) : null) : undefined;
+      await updateSquadron(q, sq.id, { count: n, crewService, droneStock, hpPool: full ? {} : { shield: Math.round(sum.s / f.hpK), armor: Math.round(sum.a / f.hpK), hull: Math.round(sum.h / f.hpK) } }, now);
     }
     if (left === 0) {
       if (fleet.noble_private_id != null) await updateFleet(q, fleet.id, { status: 'garrison', orders: [] }, now);

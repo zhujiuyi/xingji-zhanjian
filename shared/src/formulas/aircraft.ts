@@ -1,4 +1,4 @@
-import type { AircraftHp, BattleAircraftFlight, BattleAircraftKind, BattleAircraftState } from '../combatSystems/types';
+import type { AircraftHp, BattleAircraftFlight, BattleAircraftKind, BattleAircraftState, BattleDroneStock, DroneStock } from '../combatSystems/types';
 import type { ConfigPack } from '../config/types';
 
 export function isBattleUav(pack: ConfigPack, typeKey: string): boolean {
@@ -11,6 +11,14 @@ export function npcAircraftBays(pack: ConfigPack, uavSlots: number, configured: 
   if (uavSlots > 0 && !Object.keys(bay).some((typeKey) => isBattleUav(pack, typeKey))) bay.na_u1 = uavSlots;
   return bay;
 }
+
+export function recoveredDroneStock(stock: BattleDroneStock): DroneStock {
+  const result = { ...stock.reserve };
+  for (const [typeKey, count] of Object.entries(stock.airborne)) result[typeKey] = (result[typeKey] ?? 0) + count;
+  return result;
+}
+
+export const hasPersistentStandardDrones = (typeKey: string): boolean => typeKey === 'junu' || typeKey === 'dizhu';
 
 export interface AircraftLaunchProfile {
   typeKey: string;

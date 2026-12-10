@@ -1,5 +1,5 @@
 import { implantedModule } from '@xj/shared/formulas/implants';
-import type { BattleAircraftState } from '@xj/shared/combatSystems/types';
+import type { BattleAircraftState, BattleDroneStock, DroneStock } from '@xj/shared/combatSystems/types';
 import type { ActiveCraft, CraftCommand, CraftKind, CraftMode, CraftStatus } from '@xj/shared/combatSystems/types';
 import { MAX_DEPLOYMENTS_PER_ENGAGEMENT } from '@xj/shared/combatSystems/types';
 import { factionModuleIcon } from '@xj/shared/config/pack';
@@ -186,6 +186,27 @@ export function craftCanAttack(parent: ShipEntity, target: ShipEntity): boolean 
 export function configureNpcCraft(pack: ConfigPack, ship: ShipEntity, bay: Record<string, number> | undefined): void {
   const supplies = new Map(Object.entries(npcAircraftBays(pack, ship.fitted.attrs.uavBay ?? 0, bay)));
   if (supplies.size || ship.fitted.attrs.hatchBay) npcBays.set(ship, supplies);
+}
+
+export function snapshotNpcDrones(sys: StarSystem, parent: ShipEntity): BattleDroneStock | undefined {
+  const bay = npcBays.get(parent);
+  if (!bay) return undefined;
+  const reserve = Object.fromEntries([...bay].filter(([key]) => sys.pack.modules[key]?.family === 'drone'));
+  const airborne: DroneStock = {};
+  if (!parent.warp && !parent.transit) for (const unit of activeOf(sys, parent)) {
+    if (unit.spec.kind !== 'drone' || !sys.ship(unit.ship.id) || dist(parent.pos, unit.ship.pos) > LINK_RANGE) continue;
+    const key = unit.spec.typeKey;
+    const count = surviving(unit);
+    if (count) airborne[key] = (airborne[key] ?? 0) + count;
+  }
+  return { reserve, airborne };
+}
+
+export function restoreNpcDroneStock(sys: StarSystem, parent: ShipEntity, stock: DroneStock): void {
+  const bay = npcBays.get(parent) ?? new Map<string, number>();
+  for (const key of [...bay.keys()]) if (sys.pack.modules[key]?.family === 'drone') bay.delete(key);
+  for (const [key, count] of Object.entries(stock)) if (sys.pack.modules[key]?.family === 'drone') bay.set(key, count);
+  npcBays.set(parent, bay);
 }
 
 export function npcDeploymentStock(parent: ShipEntity, typeKey: string): number | undefined {
