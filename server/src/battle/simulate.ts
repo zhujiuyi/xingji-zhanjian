@@ -35,7 +35,7 @@ export function simulateBattles(pack: ConfigPack, a: [string, number], b: [strin
       return { label: '', forces: [force(fleetId, ownerId)], squads: [sq], waves: [] };
     };
     const st: BState = { round: 0, sides: [side(a, 1, 1), side(b, null, null)], events: [], kills: [], replay: [], damageByOwner: {}, ended: null };
-    while (st.round < 360 && !resolveRound(st, battleRoundRng(g + 1, st.round))) { /* 推进下一轮 */ }
+    while (st.round < 360 && !resolveRound(st, battleRoundRng(g + 1, st.round), g + 1)) { /* 推进下一轮 */ }
     if (st.ended?.winner === 'a') wins++;
     aliveA += alive(st.sides[0].squads[0]);
     aliveB += alive(st.sides[1].squads[0]);

@@ -2,7 +2,7 @@ import type { ConfigPack, DamageVector, NpcBehavior } from '../config/types';
 import type { Formation, Stance } from '../military/types';
 import { add, len, type Vec3 } from '../math/vec3';
 import { advanceBattleAircraft } from './aircraft';
-import { CREW_OFFENSE, crewGradeOf, trainedCrew } from './crew';
+import { CREW_OFFENSE, crewGradeOf, samplePilotRangeError, trainedCrew } from './crew';
 import { MAX_DEPLOYMENTS_PER_ENGAGEMENT, type BattleDroneStock, type DroneStock } from '../combatSystems/types';
 import { commandEffect, strongestLinks } from './commandLinks';
 import { BASE_RESISTS, damageTotal, effectiveHp } from './combat';
@@ -530,7 +530,11 @@ export function applyBattleDamage(st: BState, side: 0 | 1, from: BSquad, to: BSq
   return to.taken - before;
 }
 
-function engagementSquads(st: BState, start: number, rand: () => number): [NumericCombatant[], NumericCombatant[]] {
+export function battleCrewGrade(squad: BSquad, ship: LayerHp) {
+  return ship.crewService == null ? squad.eliteCrew ? 'elite' : 'regular' : crewGradeOf(ship.crewService);
+}
+
+function engagementSquads(st: BState, start: number, rand: () => number, battleId?: number): [NumericCombatant[], NumericCombatant[]] {
   const gap = st.startDistance ??= battleStartDistance(st);
   const units = (si: 0 | 1): NumericCombatant[] => {
     const side = st.sides[si];
@@ -552,11 +556,9 @@ function engagementSquads(st: BState, start: number, rand: () => number): [Numer
             const radius = 600 * (ship.battleSlot + 1);
             ship.position = add(squad.position!, { x: radius * Math.cos(angle), y: 0, z: radius * Math.sin(angle) });
           }
-          const grade = ship.crewService == null ? squad.eliteCrew ? 'elite' : 'regular' : crewGradeOf(ship.crewService);
-          if (squad.tactics) {
-            const error = { recruit: 0.2, regular: 0.1, veteran: 0.05, elite: 0 }[grade];
-            ship.rangeError ??= (2 * rand() - 1) * error;
-          }
+          const grade = battleCrewGrade(squad, ship);
+          if (squad.tactics) ship.rangeError ??= samplePilotRangeError(rand, grade,
+            battleId == null ? undefined : { battleId, squadId: squad.id }, ship.battleSlot);
           unit.crew += CREW_OFFENSE[grade];
           if (grade === 'elite') unit.elite++;
         }
@@ -587,7 +589,7 @@ function engagementSquads(st: BState, start: number, rand: () => number): [Numer
   return [opening(0), opening(1)];
 }
 
-export function resolveRound(st: BState, rand: () => number): boolean {
+export function resolveRound(st: BState, rand: () => number, battleId?: number): boolean {
   if (st.ended) return true;
   // 子舰实况只在同轮交接使用，数值推进使用汇总编组。
   if (st.missiles?.some((missile) => missile.observedSubcraftTarget)) {
@@ -595,7 +597,7 @@ export function resolveRound(st: BState, rand: () => number): boolean {
   }
   const start = st.round * ROUND_S;
   st.round++;
-  const groups = engagementSquads(st, start, rand);
+  const groups = engagementSquads(st, start, rand, battleId);
   const hit = applyEngagementHit(st);
   const deploy = () => {
     const ready = st.sides.map((side, i) => placeEmplacements(side, groups[i], start, true, groups[1 - i]));

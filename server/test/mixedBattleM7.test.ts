@@ -21,7 +21,7 @@ function numeric(mix: [Wing[], Wing[]], seed: number): Outcome {
     return { label: '', forces: [force], squads, waves: [] };
   };
   const state: BState = { round: 0, sides: [side(mix[0], 1), side(mix[1], 2)], events: [], kills: [], replay: [], damageByOwner: {}, ended: null };
-  while (state.round < 120 && !resolveRound(state, battleRoundRng(seed, state.round))) { /* 模拟下一轮 */ }
+  while (state.round < 120 && !resolveRound(state, battleRoundRng(seed, state.round), seed)) { /* 模拟下一轮 */ }
   const valueLost = (index: 0 | 1) => state.sides[index].squads.reduce((sum, squad) =>
     sum + (squad.startCount - squad.ships.length) * pack.ships[squad.typeKey].basePrice, 0);
   return { winner: state.ended?.winner === 'a' ? 0 : state.ended?.winner === 'b' ? 1 : -1,
@@ -33,11 +33,13 @@ function realtime(mix: [Wing[], Wing[]], seed: number): Outcome {
   const wings = mix.flat();
   const range = wings.reduce((sum, wing) => sum + (hullCombatOf(pack, wing.typeKey)?.range ?? 0), 0) / wings.length;
   const gap = Math.max(5_000, Math.min(40_000, range));
+  let squadId = 1;
   const sides = mix.map((formation, side) => formation.flatMap((wing, j) => {
     if (!wing.count) return [];
     const squad = sys.ai.createSquadron(sys, {
       name: wing.typeKey, owner: side + 1, side: side === 0 ? 'player' : 'rival',
       fitting: hullCombatOf(pack, wing.typeKey)!.fitting, count: wing.count, skillLevel: 3,
+      battlePilots: { battleId: seed, squadId: squadId++ },
       pos: offset((side * 2 - 1) * gap / 2, 0, (j - formation.length / 2) * 3_000),
     });
     return squad.shipIds.map((id) => ({ id, value: pack.ships[wing.typeKey].basePrice }));

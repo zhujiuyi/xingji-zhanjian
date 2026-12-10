@@ -1,9 +1,24 @@
 import type { CrewGrade, ConfigPack } from '../config/types';
+import { mulberry32 } from '../world/systemLayout';
 
 /** 各船员等级对应的参战秒数，精英等级由势力编制提供。 */
 export const CREW_SERVICE: Record<CrewGrade, number> = { recruit: 0, regular: 120, veteran: 900, elite: 3600 };
 export const CREW_LEVEL: Record<CrewGrade, number> = { recruit: 2, regular: 3, veteran: 4, elite: 5 };
 export const CREW_OFFENSE: Record<CrewGrade, number> = { recruit: 0.96, regular: 1, veteran: 1.06, elite: 1.12 };
+
+const CREW_RANGE_ERROR: Record<CrewGrade, number> = { recruit: 0.2, regular: 0.1, veteran: 0.05, elite: 0 };
+
+export interface BattlePilotKey { battleId: number; squadId: number }
+
+export function samplePilotRangeError(rand: () => number, grade: string, key?: BattlePilotKey, slot = 0): number {
+  // 保留新驾驶员使用的原随机流位置，让开火与其他行为继续使用各自原有的随机次序。
+  const sampled = rand();
+  const range = CREW_RANGE_ERROR[grade as CrewGrade] ?? CREW_RANGE_ERROR.regular;
+  if (!key) return (2 * sampled - 1) * range;
+  let seed = 0x811c9dc5;
+  for (const char of key.battleId + ':' + key.squadId + ':' + slot) seed = Math.imul(seed ^ char.charCodeAt(0), 0x01000193);
+  return (2 * mulberry32(seed)() - 1) * range;
+}
 
 export function crewGradeOf(seconds: number): CrewGrade {
   if (seconds >= CREW_SERVICE.elite) return 'elite';

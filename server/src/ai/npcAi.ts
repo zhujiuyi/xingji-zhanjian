@@ -3,8 +3,9 @@ import type { Attitude, SquadronInfo, SquadronOrder, TacticSkillState } from '@x
 import { PLAYER_TACTICS_SKILL, tacticSlotsOf } from '@xj/shared/formulas/military';
 import { TACTIC_SKILL_ORDER, type Formation, type TacticSkill } from '@xj/shared/military/types';
 import type { Fail } from '@xj/shared/protocol/errors';
+import type { CrewGrade } from '@xj/shared/config/types';
 import type { Layer } from '@xj/shared/formulas/combat';
-import { CREW_LEVEL, crewGradeOf, crewModules } from '@xj/shared/formulas/crew';
+import { CREW_LEVEL, crewGradeOf, crewModules, samplePilotRangeError, type BattlePilotKey } from '@xj/shared/formulas/crew';
 import { slotsFromModules, validateFitting } from '@xj/shared/formulas/fitting';
 import { AMBUSH_APPROACH_RANGE, AMBUSH_REVEAL_RANGE, ENGAGE_RADIUS } from '@xj/shared/formulas/tacticalSystems';
 import { canSeeEntity, isShip, type ShipEntity, type Side, type StructureEntity } from '../space/entity';
@@ -73,7 +74,6 @@ export const DECISION_INTERVAL = 10;
 /** 防止过量集火：已分配的 10 s 预计伤害达到剩余 EHP 的 1.3 倍后换下一个目标（6.5）。 */
 const OVERKILL = 1.3;
 /** 船员行为误差（6.2）：环绕距离误差。 */
-const CREW_ERROR: Record<string, number> = { recruit: 0.2, regular: 0.1, veteran: 0.05, elite: 0 };
 type CombatTarget = ShipEntity | StructureEntity;
 function canOrder(squad: Squadron, by: number): boolean {
   return squad.missionSiteId == null ? NpcAi.canCommand(by, squad.owner, squad.fleet) : squad.owner === by;
@@ -168,6 +168,7 @@ export class NpcAi implements AiHooks {
       crewGrade?: string;
       crewService?: (number | undefined)[];
       rangeErrors?: (number | undefined)[];
+      battlePilots?: BattlePilotKey & { slots?: (number | undefined)[]; grades?: CrewGrade[] };
       order?: SquadronOrder;
       battleAnchor?: Vec3;
       anomalySiteId?: number;
@@ -203,7 +204,6 @@ export class NpcAi implements AiHooks {
     for (let i = 0; i < o.count; i++) {
       const service = o.crewService?.[i];
       const grade = service == null ? o.crewGrade : crewGradeOf(service);
-      const err = CREW_ERROR[grade ?? 'regular'] ?? 0.1;
       const skillLevel = service == null ? (o.skillLevel ?? 3) : CREW_LEVEL[crewGradeOf(service)];
       const modules = service == null ? fit.modules : crewModules(sys.pack,fit.modules,crewGradeOf(service));
       const ship = sys.pack.ships[fit.shipType];
@@ -229,7 +229,8 @@ export class NpcAi implements AiHooks {
       s.crewService = service;
       sq.shipIds.push(s.id);
       configureNpcCraft(sys.pack, s, fit.bays);
-      const rangeError = o.rangeErrors?.[i] ?? (sys.rng() * 2 - 1) * err;
+      const rangeError = o.rangeErrors?.[i] ?? samplePilotRangeError(sys.rng, o.battlePilots?.grades?.[i] ?? grade ?? 'regular',
+        o.battlePilots, o.battlePilots?.slots?.[i] ?? i);
       this.errorK.set(s.id, 1 + rangeError);
     }
     this.squadrons.set(id, sq);

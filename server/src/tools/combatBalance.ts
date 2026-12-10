@@ -59,6 +59,7 @@ function shipValue(pack: ConfigPack, wing: Wing): number {
 function realtime(pack: ConfigPack, layout: SystemLayout, lineup: Lineup, order: readonly SideIndex[], seed: number, distance: number, limit: number, fleetBattle = false): Result {
   const sys = new StarSystem(layout, pack, mulberry32(seed));
   const battleAnchor = fleetBattle ? v3() : undefined;
+  let squadId = 1;
   const ships: [{ id: number; value: number }[], { id: number; value: number }[]] = [[], []];
   for (const [spawnSide, index] of order.entries()) {
     const side = spawnSide === 0 ? 'player' : 'rival';
@@ -66,7 +67,8 @@ function realtime(pack: ConfigPack, layout: SystemLayout, lineup: Lineup, order:
     for (const [i, wing] of lineup[index].entries()) {
       const fitting = standardFittingOf(pack, wing.typeKey)!;
       const pos = battleStartPosition(distance, spawnSide, i, lineup[index].length);
-      const squad = sys.ai.createSquadron(sys, { name: wing.typeKey, side, owner, fitting, count: wing.count, pos, skillLevel: 3, battleAnchor });
+      const squad = sys.ai.createSquadron(sys, { name: wing.typeKey, side, owner, fitting, count: wing.count, pos, skillLevel: 3, battleAnchor,
+        battlePilots: { battleId: seed, squadId: squadId++ } });
       if (wing.seat) {
         // 使用真座舰的技能、植入体和槽位，由同一套自动战术代驾。
         const existing = sys.ship(squad.shipIds[0])!;
@@ -135,7 +137,7 @@ function numeric(pack: ConfigPack, layout: SystemLayout, lineup: Lineup, order: 
     allowFields: layout.band !== 'high' };
   const trace: object[] | undefined = traceStep ? [] : undefined;
   while (state.round * ROUND_S < limit) {
-    const done = resolveRound(state, battleRoundRng(seed, state.round));
+    const done = resolveRound(state, battleRoundRng(seed, state.round), seed);
     const seconds = state.round * ROUND_S;
     if (trace && (done || seconds === ROUND_S || Math.floor(seconds / traceStep) !== Math.floor((seconds - ROUND_S) / traceStep))) {
       const a = sides[0].squads[0].position;

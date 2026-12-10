@@ -1,4 +1,4 @@
-import { alive, buildEmplacement, forcePower, frameOf, recordCharacterBattleDamage, ROUND_S, WITHDRAW_ROUNDS, type BForce, type BSide, type BSquad, type BState, type ObservedWeaponLock } from '@xj/shared/formulas/battle';
+import { alive, battleCrewGrade, buildEmplacement, forcePower, frameOf, recordCharacterBattleDamage, ROUND_S, WITHDRAW_ROUNDS, type BForce, type BSide, type BSquad, type BState, type ObservedWeaponLock } from '@xj/shared/formulas/battle';
 import { scaleDamage } from '@xj/shared/formulas/combat';
 import { DEPLOYMENT_ABANDON_S, PHASE_ANCHOR_KEY } from '@xj/shared/formulas/deployables';
 import { hasPersistentStandardDrones, recoveredDroneStock } from '@xj/shared/formulas/aircraft';
@@ -45,6 +45,7 @@ interface RtBattle {
   anchor: Vec3;
   gap: number;
   numericAt: number;
+  battleId: number;
 }
 
 const keyOf = (si: number, q: BSquad) => `${si}:${q.id}`;
@@ -133,7 +134,7 @@ export class Handoff {
     const anchor = battleAnchor(sys.layout);
     const gap = st.startDistance ??= battleStartDistance(st);
     const info: RtBattle = { ships: new Map(), slots: new Map(), damageSources: new Map(), totals: new Map(), beaconId: null,
-      lastPlayerAt: this.game.now(), lastRoundAt: this.game.now(), lastCrewAt:sys.time, anchor, gap, numericAt: st.round * ROUND_S };
+      lastPlayerAt: this.game.now(), lastRoundAt: this.game.now(), lastCrewAt:sys.time, anchor, gap, numericAt: st.round * ROUND_S, battleId: b.id };
     this.rt.set(b.id, info);
     info.beaconId = sys.addBeacon(`交战：${b.saved.state.sides[0].label} 对 ${b.saved.state.sides[1].label}`, 'battle', anchor, 0).id;
     const fleets = new Map(
@@ -362,6 +363,8 @@ export class Handoff {
       crewGrade: npc?.crewGrade,
       crewService: combatants.map(h=>h.crewService),
       rangeErrors: combatants.map((ship) => ship.rangeError),
+      battlePilots: { battleId: info.battleId, squadId: q.id, slots: combatants.map((ship) => ship.battleSlot),
+        grades: combatants.map((ship) => battleCrewGrade(q, ship)) },
       attitude: stance,
       formation,
       commanderLevel,
@@ -375,6 +378,7 @@ export class Handoff {
       const h = combatants[i];
       if (!s || !h) return;
       s.battleSquadId=q.id;
+      h.rangeError ??= sys.ai.pilotRangeError(id);
       if (h.aircraft) restoreBattleAircraft(sys, s, h.aircraft, info.anchor);
       if (h.drones) restoreNpcDroneStock(sys, s, recoveredDroneStock(h.drones));
       s.battleTotals = { dealt: 0, taken: 0, repaired: 0 };

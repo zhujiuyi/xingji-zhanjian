@@ -363,7 +363,7 @@ export class BattleService {
       b.saved.state.allowFields = controlOf(this.game).securityInfo(b.systemId, now).band !== 'high';
       for (let i = 0; i < MAX_CATCHUP_ROUNDS && b.saved.nextRoundAt <= now && !ended; i++) {
         await this.hooks.beforeRound?.(b);
-        ended = resolveRound(b.saved.state, battleRoundRng(b.id, b.saved.state.round));
+        ended = resolveRound(b.saved.state, battleRoundRng(b.id, b.saved.state.round), b.id);
         await this.hooks.afterRound?.(b);
         b.saved.nextRoundAt += ROUND_MS;
         await this.releaseWithdrawn(b);
