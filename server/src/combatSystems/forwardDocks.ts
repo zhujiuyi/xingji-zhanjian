@@ -1,4 +1,5 @@
 import type { ConfigPack, StationType } from '@xj/shared/config/types';
+import type { SupplyCoverageView } from '@xj/shared/military/types';
 import type { StationDef } from '@xj/shared/world/starMap';
 import { add, dist } from '@xj/shared/math/vec3';
 import { ledger, locKey } from '../db/repos/itemRepo';
@@ -91,6 +92,14 @@ export class ForwardDocks {
       }
     }
     return false;
+  }
+
+  supplySites(charId: number, rangeM: number): SupplyCoverageView['sources'] {
+    return [...this.live.values()].flatMap((dock) => {
+      if (!dock.craft.forwardDockOnline || dock.craft.owner !== charId) return [];
+      const station = this.game.map.stations[dock.stationId];
+      return station ? [{ kind: 'forwardDock' as const, stationId: dock.stationId, systemId: station.systemId, name: station.name, rangeM }] : [];
+    });
   }
 
   private open(sys: StarSystem, craft: ShipEntity, parent: ShipEntity, stationId: number): void {

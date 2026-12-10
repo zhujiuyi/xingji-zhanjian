@@ -14,6 +14,7 @@ import { addWaypoint, setDestination, toggleAvoid } from './routeActions';
 import { SystemInfoPanel } from './SystemInfoPanel';
 import { RoutePanel } from './RoutePanel';
 import { LayerPanel, MapLegend } from './LayerPanel';
+import { SupplyLayer } from './SupplyLayer';
 import { handlePendingClick, StrategicCommandBar, StrategicCtxItems, StrategicFleetList, StrategicWarnings } from './StrategicPanel';
 import { issueSiege } from './strategicState';
 import { useStrategic } from './strategicState';
@@ -292,6 +293,7 @@ function MapShell({ mode }: { mode: MapMode }) {
         ) : (
           <>
             <StrategicWarnings />
+            <SupplyLayer />
               <StrategicFleetList />
             <SystemInfoPanel />
             <TerritoryPanel />

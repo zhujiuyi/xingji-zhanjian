@@ -1,4 +1,5 @@
 import type { JumpBeaconRef, JumpBeaconView, JumpQueryResult, JumpStructureSettingsRequest } from '@xj/shared/capital/types';
+import { checkRookieTravel,rememberRookieTravel } from '../missions/rookieTravel';
 import {
   bridgeFuel, DEUTERIUM, JUMP_ARRIVAL_RADIUS_M, JUMP_BEACON_MS, jumpCooldown, jumpDriveSpec, jumpFuel, jumpRange, supercapital, systemDistance,
 } from '@xj/shared/capital/travel';
@@ -172,6 +173,7 @@ export class JumpService {
   }
 
   private async publishMove(charId: number, pilot: Pilot, row: ShipRow): Promise<void> {
+    rememberRookieTravel(this.game,charId,row.system_id);
     const energy = pilot.ship.energy;
     this.game.autopilot.onManualMove(charId);
     this.game.universe.removeShip(row.id);
@@ -216,7 +218,7 @@ export class JumpService {
     });
   }
 
-  async drive(charId: number, ref: JumpBeaconRef): Promise<Fail | { systemId: number; used: number; cooldownUntil: number }> {
+  async drive(charId: number, ref: JumpBeaconRef,confirmed=false): Promise<Fail | { systemId: number; used: number; cooldownUntil: number }> {
     if (!ref || !positiveId(ref.id) || !['ship', 'tower', 'scout'].includes(ref.kind)) return { code: 'INVALID_INPUT' };
     const pilot = this.pilot(charId);
     if (!pilot) return { code: 'MUST_BE_IN_SPACE' };
@@ -241,6 +243,8 @@ export class JumpService {
         const required = jumpRange(drive, level);
         if (ly > required) return bail('OUT_OF_RANGE', { distance: ly, required });
         const discount = await this.hullDiscount(q, charId, pilot.ship);
+        const risk=await checkRookieTravel(this.game,charId,target.systemId,confirmed,q);
+        if(risk)return bail(risk.code,risk.params);
         const used = jumpFuel(drive, ly, level, discount);
         const cooldownUntil = now + jumpCooldown(ly);
         await this.cargo(q, charId, row.id, used, { type: 'jumpDrive', id: row.id }, null);
@@ -262,7 +266,7 @@ export class JumpService {
     return Math.min(1, Math.max(0, -bonus.value * level / 100));
   }
 
-  async acrossBridge(charId: number, structureId: number): Promise<Fail | { systemId: number; used: number; toll: number }> {
+  async acrossBridge(charId: number, structureId: number,confirmed=false): Promise<Fail | { systemId: number; used: number; toll: number }> {
     if (!positiveId(structureId)) return { code: 'INVALID_INPUT' };
     const pilot = this.pilot(charId);
     if (!pilot) return { code: 'MUST_BE_IN_SPACE' };
@@ -283,6 +287,8 @@ export class JumpService {
         if (!origin || !landing) return bail('ILLEGAL_TARGET');
         const d = dist(pilot.ship.pos, origin.pos) - origin.radius;
         if (d > TRANSIT_RANGE) return bail('OUT_OF_RANGE', { distance: Math.round(d), required: TRANSIT_RANGE });
+        const risk=await checkRookieTravel(this.game,charId,link.to.system_id,confirmed,q);
+        if(risk)return bail(risk.code,risk.params);
         const used = bridgeFuel(pilot.ship.shipType);
         if (!(await R.burnBridgeFuel(q, structureId, used))) return bail('INVALID_INPUT', { reason: 'jumpFuel', need: used, have: link.view.from.fuel });
         const toll = link.settings?.toll ?? 0;

@@ -255,6 +255,8 @@ describe('M6 建国与玩家势力组织', () => {
     expect(v.posts.map((p) => p.post)).toEqual(['treasury']);
     // 名称与爵位名称
     ok(await N().org.action(leader, { action: 'rename', name: '自由星盟' }));
+    ok(await N().org.action(leader,{action:'accent',color:'#32aab1'}));
+    expect(N().service.byId(A.id)?.settings.accent).toBe('#32aab1');
     expect(await N().org.action(leader, { action: 'rankNames', names: ['一'] })).toMatchObject({ code: 'INVALID_INPUT' });
     ok(await N().org.action(leader, { action: 'rankNames', names: ['平民', '公民', '骑士', '男爵', '子爵', '伯爵', '侯爵', '星主'] }));
     v = ok(await N().service.view(leader)) as NationView;

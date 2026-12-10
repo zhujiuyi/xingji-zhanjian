@@ -1,4 +1,5 @@
 import type { GameServer } from './game';
+import type { PlayerSession } from './net/session';
 import type { HarvestEvent } from './space/starSystem';
 import { register as registerAudit } from './audit/index';
 import { register as registerContract } from './contract/index';
@@ -232,7 +233,9 @@ export interface M6Events {
   economyHourly: { hourAt: number };
 }
 
-export type GameEvents = M2Events & M3Events & M4Events & M5Events & M6Events;
+export type GameEvents = M2Events & M3Events & M4Events & M5Events & M6Events & {
+  chatLocationChanged: { session: PlayerSession; from: number; to: number };
+};
 
 /** M7 玩家对环境内容的查询模块。 */
 export function registerPveContent(game: GameServer): void {

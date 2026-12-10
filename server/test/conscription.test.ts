@@ -1,7 +1,12 @@
+import { encodeFleetOwner } from '@xj/shared/military/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { battlesOf } from '../src/battle/index';
 import { openDb, type Db } from '../src/db/db';
 import { addBalance, balanceOf } from '../src/db/repos/walletRepo';
 import { GameServer } from '../src/game';
+import { fleetById, insertFleet, insertSquadron } from '../src/military/fleetRepo';
+import { insertNpcFleet } from '../src/npcArmy/armyRepo';
+import { dealDamage } from '../src/space/combat';
 import { territoryOf } from '../src/territory/index';
 import { warOf } from '../src/war/index';
 import { map } from './gameHelpers';
@@ -106,4 +111,109 @@ describe('M6 征召（任务 19）', () => {
     const [st] = await db.query<{ value: number }>(`select value from standing where character_id = $1 and target_type = 'faction' and target_key = 'xuanqiong'`, [b.leader]);
     expect(Number(st?.value ?? 0)).toBeLessThan(pack.faction.factionStanding.originInitial);
   });
+
+  it.each([['punitive', 'numeric'], ['recover', 'realtime']] as const)(
+    'pays %s conscription by actual %s damage when both attendance and battle are complete', async (reason, mode) => {
+      const issuer = 'xuanqiong';
+      const opponent = reason === 'punitive' ? 'pf:901' : 'yaoguang';
+      const rally = Object.values(map.systems).find((s) => s.faction === issuer && map.regions[s.regionId].zone === 'fief')!;
+      const battlefield = Object.values(map.systems).find((s) => s.faction === 'yaoguang' && map.regions[s.regionId].zone === 'fief')!;
+      const planetId = battlefield.capitalPlanetId;
+      const targetSince = clock - HOUR;
+      const volunteers = [await baronCorp(game), await baronCorp(game)];
+      for (const { corpId } of volunteers) await grantFief(game, corpId, { kind: 'planet' });
+      const owner = encodeFleetOwner({ type: 'npcFaction', faction: issuer }).ownerId;
+      const enemy = opponent === 'yaoguang' ? encodeFleetOwner({ type: 'npcFaction', faction: opponent })
+        : encodeFleetOwner({ type: 'playerFaction', id: 901 });
+      const { friendlyId, foeId, volunteerIds } = await db.tx(async (q) => {
+        const battleFleet = { systemId: battlefield.id, stationId: null, at: clock };
+        const friendlyId = await insertNpcFleet(q, { ...battleFleet, ownerId: owner, name: '出征舰队' });
+        await insertSquadron(q, { fleetId: friendlyId, typeKey: 'shuttle_spear', count: 1, at: clock });
+        const foeId=await insertNpcFleet(q,{...battleFleet,ownerId:enemy.ownerId,name:'守军'});
+        await q.query(`update fleet set owner_type=$2 where id=$1`,[foeId,enemy.ownerType]);
+        await insertSquadron(q,{fleetId:foeId,typeKey:'long_ji',count:1,at:clock});
+        const volunteerIds: number[] = [];
+        for (const { leader } of volunteers) {
+          const p = await insertFleet(q, { ...battleFleet, ownerId: leader, name: '参战', rentPaidUntil: clock + 7 * 24 * HOUR });
+          await insertSquadron(q, { fleetId: p.id, typeKey: 'long_ji', count: 3, at: clock });
+          const muster = await insertFleet(q, { ...battleFleet, ownerId: leader, systemId: rally.id, name: '集结', rentPaidUntil: clock + 7 * 24 * HOUR });
+          await insertSquadron(q, { fleetId: muster.id, typeKey: 'long_ji', count: 3, at: clock });
+          volunteerIds.push(p.id);
+        }
+        return {friendlyId,foeId,volunteerIds};
+      });
+      const issue = {
+        issuer, reason, musterSystemId: rally.id, fullWar: true,
+        battle: { key: `test-${reason}`, opponent, targetSystemId: battlefield.id, targetPlanetId: planetId, targetSince, fleetIds: [friendlyId] },
+      } as const;
+      const issued = await C().issue(issue);
+      const orders:import('@xj/shared/war/types').ConscriptionOrderView[] = [];
+      for (const { leader } of volunteers) {
+        const order = (await C().query(leader, false)).orders.find(({ id }) => issued.includes(id))!;
+        expect(await C().respond(leader, { orderId: order.id, action: 'attend' })).toMatchObject({ status: 'mustering' });
+        orders.push(order);
+      }
+      expect(await C().issue(issue)).toEqual([]);
+      const attend = async () => {
+        clock = Math.max(clock, orders[0].musterAt);
+        await C().scan(clock);
+        clock += pack.war.conscription.stayS * 1000;
+        expect((await C().scan(clock)).attended).toEqual(expect.arrayContaining(orders.map((o) => o.id)));
+      };
+      if (mode === 'realtime') await attend();
+      const battles = battlesOf(game);
+      const attackers = await Promise.all([friendlyId, ...volunteerIds].map(async (id) => (await fleetById(db, id))!));
+      const marker = reason === 'recover' ? { siege: 'defense', planetId, attacker: issuer, defender: opponent, defenderSince: targetSince } : undefined;
+      const battleId = (await battles.openBattle(battlefield.id, attackers, [(await fleetById(db, foeId))!], { label: '守方', squads: [], marker }))!;
+      const live = battles.live.get(battleId)!;
+      let measured: number[] | undefined;
+      if (mode === 'realtime') {
+        const sys = game.universe.activate(battlefield.id);
+        await battles.switchTo(live, 'realtime');
+        const defender = sys.ships().find((s) => s.wreckFleetId === foeId)!;
+        const sources = volunteerIds.map((id) => sys.ships().find((s) => s.wreckFleetId === id)!);
+        const first = dealDamage(sys, sources[0], sources[0].id, defender, { kin: 10, therm: 0, exp: 0, cor: 0 }, new Set());
+        await battles.tick();
+        const second = dealDamage(sys, sources[1], sources[1].id, defender, { kin: 100_000, therm: 0, exp: 0, cor: 0 }, new Set());
+        measured = [first, second];
+        await battles.tick();
+      } else {
+        for (let round = 0; battles.live.has(battleId) && round < 60; round++) {
+          clock += 10_000;
+          await battles.tick();
+        }
+      }
+      expect(battles.live.has(battleId)).toBe(false);
+      const [summary] = await battles.reportList(volunteers[0].leader);
+      const report = (await battles.report(volunteers[0].leader, summary.id))!;
+      // 战役以数值状态建立，随后切入实时交战会在同一份战报中记录两种模式。
+      expect(report).toMatchObject({battleId,mode:mode==='realtime'?'mixed':'numeric'});
+      const damage = report.sides[1].characterDamageTaken!;
+      expect(volunteers.every(({ leader }) => damage[leader] > 0)).toBe(true);
+      if (measured) expect(volunteers.map(({ leader }) => damage[leader])).toEqual(measured);
+      const [op] = await db.query(`select battle_id,character_damage from conscription_operation where operation_key=$1`, [issue.battle.key]);
+      expect(op).toEqual({ battle_id: battleId, character_damage: damage });
+
+      const rewards = () => db.query(`select character_id,points from conscription_merit_reward where order_id=any($1::bigint[]) order by character_id`,
+        [orders.map((o) => o.id)]);
+      if (mode === 'numeric') {
+        expect(await rewards()).toEqual([]);
+        await attend();
+      }
+      const total = Object.values(damage).reduce((sum, points) => sum + points, 0);
+      const rule = pack.war.contribution;
+      const expected = volunteers.map(({ leader }) => ({
+        character_id: leader, points: Math.round((rule.conscription.max - rule.conscription.min) * damage[leader] / total),
+      }));
+      expect(await rewards()).toEqual(expected);
+      await game.events.emit('battleEnded', { battleId, systemId: battlefield.id, reportId: report.id, winner: report.winner });
+      await C().scan(clock);
+      expect(await rewards()).toEqual(expected);
+      for (const [index, order] of orders.entries()) {
+        const [{ amount }] = await db.query<{ amount: number }>(`select sum(amount)::integer as amount from wallet_ledger
+          where ref_id=$1 and ref_type in ('conscription','conscriptionMerit') and code='F08'`, [order.id]);
+        expect(amount).toBe((rule.conscription.min + expected[index].points) * rule.coinsPerPoint);
+      }
+    },
+  );
 });

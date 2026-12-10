@@ -34,6 +34,14 @@ const volleyMultiplier = (ship: ShipEntity, at: number): number => (ship.buffs?.
 
 export interface CombatContext {
   missiles: PendingMissile[];
+  pendingDeaths?: Map<number, PendingShipDeath>;
+}
+
+interface PendingShipDeath {
+  ship: ShipEntity;
+  killer: ShipEntity | null;
+  cause?: InsuredShipLossCause;
+  missileOwnerId?: number;
 }
 
 /** 模块生效顺序：电子战 → 防御 → 武器 → 维修（2.1 第 ⑤ 步）。M0 只有推进和武器。 */
@@ -55,6 +63,17 @@ export function angularVelocity(a: ShipEntity, b: ShipEntity): number {
 
 /** 推进战斗一步：回充、模块周期、导弹到达、伤害、击毁（2.1 第 ⑤⑥⑦ 步）。 */
 export function combatStep(sys: StarSystem, dt: number): void {
+  const deaths = new Map<number, PendingShipDeath>();
+  sys.combat.pendingDeaths = deaths;
+  try {
+    advanceCombat(sys, dt);
+  } finally {
+    delete sys.combat.pendingDeaths;
+    for (const { ship, killer, cause, missileOwnerId } of deaths.values()) destroyShip(sys, ship, killer, cause, missileOwnerId);
+  }
+}
+
+function advanceCombat(sys: StarSystem, dt: number): void {
   const damaged = new Set<number>();
 
   for (const ship of sys.ships()) {
@@ -348,7 +367,8 @@ export function dealDamage(
   missileOwnerId?: number | null,
   lossCause?: InsuredShipLossCause,
 ): number {
-  if (dst.securityOfficer || craftRecovering(sys, dst.id) || (dst.protection?.kind === 'ejection' && dst.protection.until > sys.time)) return 0;
+  if (sys.combat.pendingDeaths?.has(dst.id) || dst.securityOfficer || craftRecovering(sys, dst.id)
+    || (dst.protection?.kind === 'ejection' && dst.protection.until > sys.time)) return 0;
   const guard = prismAndOvercharge(sys, dst, dmg, phaseAnchored(sys, dst));
   const r = applyDamage(dst.hp, guard.resists, guard.damage);
   if (dst.damageFloor != null) {
@@ -365,6 +385,11 @@ export function dealDamage(
       r.destroyed = false;
     }
   }
+  const attacker = src?.owner ?? missileOwnerId;
+  if (dst.battleTotals && attacker != null && attacker > 0 && r.dealt > 0) {
+    const damage = (dst.battleTotals.characterDamage ??= {});
+    damage[attacker] = (damage[attacker] ?? 0) + r.dealt;
+  }
   r.dealt += guard.overShieldDamage;
   if (src?.battleTotals) src.battleTotals.dealt += r.dealt;
   if (dst.battleTotals) dst.battleTotals.taken += r.dealt;
@@ -375,14 +400,19 @@ export function dealDamage(
   dst.lastDamagedBy = srcId;
   recordDamage(dst, src, r.dealt, sys.time);
   if (r.dealt > 0 && !dst.isPlayerShip) {
-    noteFactionCombat(sys, src?.owner ?? missileOwnerId, dst.npcFaction ?? npcFleetFaction(dst.owner), r.destroyed ? 1 : 0);
+    noteFactionCombat(sys, attacker, dst.npcFaction ?? npcFleetFaction(dst.owner), r.destroyed ? 1 : 0);
   }
-  noteWreckDamage(dst, src?.owner ?? missileOwnerId, r.dealt, sys.time, DAMAGE_WINDOW_S);
+  noteWreckDamage(dst, attacker, r.dealt, sys.time, DAMAGE_WINDOW_S);
   sys.threats.noteDamage(sys, dst, srcId, r.dealt, missileOwnerId);
   // 玩家之间的攻击记录（M5：建筑炮台“攻击过本军团成员”）
   if (src?.owner != null && dst.owner != null && src.owner !== dst.owner && r.dealt > 0) sys.structures.noteAggression(src.owner, dst.owner, sys.time);
   damaged.add(dst.id);
-  if (r.destroyed) destroyShip(sys, dst, src, lossCause, missileOwnerId ?? undefined);
+  if (r.destroyed) {
+    // 本步到期的武器先完成，击毁最后结算，互射同秒命中不由舰船生成次序决定。
+    const deaths = sys.combat.pendingDeaths;
+    if (deaths) deaths.set(dst.id, { ship: dst, killer: src, cause: lossCause, missileOwnerId: missileOwnerId ?? undefined });
+    else destroyShip(sys, dst, src, lossCause, missileOwnerId ?? undefined);
+  }
   return r.dealt;
 }
 

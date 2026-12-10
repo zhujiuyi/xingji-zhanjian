@@ -1,19 +1,28 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { MsgType } from '@xj/shared/protocol/messages';
-import { CHAT_LIMIT, CHAT_STANDINGS, type ChatChannel, type ChatMessageView, type ChatSendResult, type ChatStanding, type ChatView } from '@xj/shared/social/chat';
+import { CHAT_LIMIT, CHAT_STANDINGS, SYSTEM_LOCAL, isLocalChat, type ChatChannel, type ChatMessageView, type ChatRoom, type ChatSendResult, type ChatStanding, type ChatView } from '@xj/shared/social/chat';
 import { appendReference, droppedReference, MESSAGE_REFERENCE_TYPE } from '@xj/shared/social/references';
 import { RELATION_COLORS } from '@xj/shared/settings/interface';
 import { conn, req } from '../../game/actions';
 import { toggleWindowKey, useUi } from '../../state/store';
-import { useDesktop } from '../../state/desktop';
-import { Window } from '../Window';
+import { activeTab, defaultFrame, focusFrame, frameOf, useDesktop, viewport } from '../../state/desktop';
+import { docking, Window } from '../Window';
 import { CharacterPicker, ReportControl, communicationDate } from './controls';
-import { useCommunications } from './state';
+import { chatTabKey, useCommunications, type ChatTab } from './state';
 import { GroupRegistry } from './GroupRegistry';
 import { MessageText, ReferenceInsert } from './MessageReferences';
+import { CombatLog, SystemLog } from './ChatLogs';
 import './communications.css';
 
-const LOCAL: ChatChannel = { kind: 'local' };
+const LOCAL: ChatTab = { type: 'room', channel: SYSTEM_LOCAL, name: '本地' };
+const LOG_TABS: readonly ChatTab[] = [
+  { type: 'log', log: 'notices', name: '系统通知' },
+  { type: 'log', log: 'combat', name: '战斗记录' },
+];
+const MAIN_ID = 'chat-m7';
+const paneId = (tab: ChatTab) => `comms-pane-${chatTabKey(tab).replaceAll(':', '-')}`;
+const roomTab = (channel: ChatChannel, name: string): ChatTab => ({ type: 'room', channel, name });
+
 const STANDING: Record<ChatStanding, { label: string; shape: string }> = {
   attacking: { label: '正在攻击', shape: '▲' },
   illegal: { label: '可反击', shape: '▲' },
@@ -27,12 +36,84 @@ const STANDING: Record<ChatStanding, { label: string; shape: string }> = {
 };
 
 export function ChatWindow() {
+  const open = useUi((s) => s.windows.chat);
+  const detached = useCommunications((s) => s.detached);
+  const [selected, setSelected] = useState(LOCAL);
+  const choose = useCallback((tab: ChatTab) => {
+    const split = useCommunications.getState().detached.find((pane) => chatTabKey(pane.tab) === chatTabKey(tab));
+    if (split) {
+      const id = paneId(tab);
+      useDesktop.setState((s) => ({ tray: s.tray.filter((key) => key !== id) }));
+      focusFrame(id);
+      return;
+    }
+    setSelected(tab);
+    if (!useUi.getState().windows.chat) toggleWindowKey('chat');
+  }, []);
+  const detach = (tab: ChatTab, clientX: number, clientY: number) => {
+    const id = paneId(tab);
+    const scale = useDesktop.getState().prefs.scale;
+    const x = clientX / scale, y = clientY / scale;
+    const { w, h } = viewport();
+    const rect = { x: x - 28, y: y - 15, w: 420, h: 300 };
+    useDesktop.setState((s) => ({ frames: { ...s.frames, [id]: { ...defaultFrame(id, rect), dock: docking(x, y, w, h) } } }));
+    useCommunications.setState((s) => ({ detached: [...s.detached, { tab, rect }] }));
+  };
+  const rejoin = (tab: ChatTab) => {
+    useCommunications.setState((s) => ({ detached: s.detached.filter((pane) => chatTabKey(pane.tab) !== chatTabKey(tab)) }));
+    choose(tab);
+    focusFrame(MAIN_ID);
+  };
+  return <>
+    {open && <Window id={MAIN_ID} title="聊天" def={{ x: 84, y: 240, w: 640, h: 408 }} extra={<button aria-label="关闭聊天" onClick={() => toggleWindowKey('chat')}>×</button>}>
+      <ChatPanel windowId={MAIN_ID} tab={selected} choose={choose} detach={detach} />
+    </Window>}
+    {detached.map(({ tab, rect }) => <Window key={paneId(tab)} id={paneId(tab)} title={tab.name} def={rect}
+      extra={<><UnreadPane tab={tab} /><button title="移回聊天" aria-label={`将${tab.name}移回聊天`} onClick={() => rejoin(tab)}>×</button></>}>
+      <ChatPanel windowId={paneId(tab)} tab={tab} choose={choose} />
+    </Window>)}
+  </>;
+}
+
+function UnreadPane({ tab }: { tab: ChatTab }) {
+  const key = useCommunications((s) => {
+    if (tab.type === 'log') return chatTabKey(tab);
+    return Object.values(s.live).find(({ room }) => chatTabKey(roomTab(room.channel, room.name)) === chatTabKey(tab))?.room.key ?? '';
+  });
+  const unread = useCommunications((s) => {
+    const incoming = tab.type === 'room' ? s.live[key]?.incomingId
+      : tab.log === 'notices' ? s.noticeRevision : s.combat.at(-1)?.id;
+    return (incoming ?? 0) > (s.seen[key] ?? 0);
+  });
+  if (!unread) return null;
+  const privateTab = tab.type === 'room' && tab.channel.kind === 'private';
+  return <b className={privateTab ? 'comms-unread comms-flash' : 'comms-unread'}>{privateTab ? '新私聊' : '新消息'}</b>;
+}
+
+function ChatPanel({ windowId, tab, choose, detach }: {
+  windowId: string;
+  tab: ChatTab;
+  choose: (tab: ChatTab) => void;
+  detach?: (tab: ChatTab, x: number, y: number) => void;
+}) {
   const me = useUi((s) => s.characterId);
   const location = useUi((s) => s.location);
   const live = useCommunications((s) => s.live);
+  const seen = useCommunications((s) => s.seen);
+  const splits = useCommunications((s) => s.detached);
+  const noticeRevision = useCommunications((s) => s.noticeRevision);
+  const combatRevision = useCommunications((s) => s.combat.at(-1)?.id ?? 0);
+  const rosterRevision = useCommunications((s) => s.rosterRevision);
   const colors = useDesktop((s) => s.prefs.colors);
-  const [channel, setChannel] = useState<ChatChannel>(LOCAL);
-  const [view, setView] = useState<ChatView | null>(null);
+  const readable = useDesktop((s) => !s.tray.includes(windowId) && !frameOf(windowId)?.collapsed && activeTab(windowId) === windowId);
+  const tabKey = chatTabKey(tab);
+  const hiddenTab = !!detach && splits.some((pane) => chatTabKey(pane.tab) === tabKey);
+  const channel = !hiddenTab && tab.type === 'room' ? tab.channel : SYSTEM_LOCAL;
+  const scope = `${chatTabKey(roomTab(channel, ''))}|${location?.systemId}|${location?.stationId}`;
+  const needsChannel = !!detach || tab.type === 'room';
+  const [loaded, setLoaded] = useState<{ scope: string; view: ChatView } | null>(null);
+  const [rooms, setRooms] = useState<ChatRoom[]>([]);
+  const [unavailable, setUnavailable] = useState(false);
   const [older, setOlder] = useState<ChatMessageView[]>([]);
   const [historyDone, setHistoryDone] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -46,57 +127,85 @@ export function ChatWindow() {
   const scroll = useRef<HTMLDivElement>(null);
   const followChat = useRef(true);
   const generation = useRef(0);
+  const reload = useRef<(() => void) | null>(null);
+  const tabBar = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  const view = loaded?.scope === scope ? loaded.view : null;
   const roomKey = view?.room.key;
   const incoming = roomKey && view?.joined ? live[roomKey]?.messages ?? [] : [];
-  const messages = [...new Map([...older, ...(view?.messages ?? []), ...incoming].map((m) => [m.id, m])).values()].sort((a, b) => a.id - b.id);
+  const messages = view ? [...new Map([...older, ...view.messages, ...incoming].map((m) => [m.id, m])).values()].sort((a, b) => a.id - b.id) : [];
   const latestId = messages.at(-1)?.id;
+  const readKey = tab.type === 'log' ? tabKey : roomKey;
+  const readId = tab.type === 'log' ? (tab.log === 'notices' ? noticeRevision : combatRevision)
+    : roomKey && view?.joined ? live[roomKey]?.incomingId ?? 0 : 0;
 
   useEffect(() => {
+    if (!needsChannel) return;
     const request = ++generation.current;
     let pending = false;
-    setView(null);
+    let queued = false;
+    setLoaded(null);
     setOlder([]);
     setHistoryDone(false);
+    setUnavailable(false);
     followChat.current = true;
     const load = async () => {
-      if (pending) return;
+      if (pending) { queued = true; return; }
       pending = true;
       const res = await conn.request(MsgType.ChatQuery, { channel });
       pending = false;
       if (request !== generation.current) return;
-      if (res.ok) setView(res.payload as ChatView);
-      else if (channel.kind !== 'local' && res.code === 'NO_PERMISSION') setChannel(LOCAL);
+      if (res.ok) {
+        const view = res.payload as ChatView;
+        setLoaded({ scope, view });
+        setUnavailable(false);
+        if (detach) setRooms(view.channels);
+      } else if (res.code === 'NO_PERMISSION') {
+        setLoaded(null);
+        setUnavailable(true);
+      }
+      if (queued) { queued = false; void load(); }
     };
+    reload.current = () => void load();
     void load();
     const timer = window.setInterval(load, 5000);
-    return () => { generation.current++; window.clearInterval(timer); };
-  }, [channel, location?.systemId, location?.stationId, refresh]);
+    return () => { generation.current++; reload.current = null; window.clearInterval(timer); };
+  }, [scope, needsChannel, refresh]);
+
+  useEffect(() => {
+    if (channel.kind === SYSTEM_LOCAL.kind) reload.current?.();
+  }, [rosterRevision]);
+
+  useEffect(() => {
+    if (readable && !hiddenTab && readKey) useCommunications.getState().markSeen(readKey, readId);
+  }, [readable, hiddenTab, readKey, readId]);
+
+  useEffect(() => {
+    setText('');
+    setSentAsMail(false);
+  }, [tabKey]);
 
   useEffect(() => {
     const focus = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
       if (e.target instanceof HTMLElement && e.target.closest('input, textarea, button, select, a, [contenteditable]')) return;
-      if (!input.current || input.current.disabled) return;
+      if (e.defaultPrevented || !input.current || input.current.disabled || useDesktop.getState().layers.at(-1) !== windowId) return;
       e.preventDefault();
       input.current.focus();
     };
     window.addEventListener('keydown', focus);
     return () => window.removeEventListener('keydown', focus);
-  }, []);
+  }, [windowId]);
 
   useEffect(() => {
     if (scroll.current && followChat.current) scroll.current.scrollTop = scroll.current.scrollHeight;
   }, [roomKey, latestId]);
 
-  const select = (next: ChatChannel) => {
-    setChannel(next);
-    setText('');
-    setSentAsMail(false);
-  };
   const openPrivate = async (peerId: number) => {
     const next = { kind: 'private', peerId } as const;
-    if (!(await req(MsgType.ChatJoin, { channel: next })).ok) return;
-    select(next);
+    const result = await req(MsgType.ChatJoin, { channel: next });
+    if (!result.ok) return;
+    choose(roomTab(next, (result.payload as ChatView).room.name));
     setSearching(false);
   };
   const toggleMembership = async () => {
@@ -104,7 +213,7 @@ export function ChatWindow() {
     if (!(await req(view.joined ? MsgType.ChatLeave : MsgType.ChatJoin, { channel })).ok) return;
     if (view.joined) {
       useCommunications.getState().forget(view.room.key);
-      if (channel.kind === 'private') select(LOCAL);
+      if (channel.kind === 'private' && detach) choose(LOCAL);
     }
     setRefresh((n) => n + 1);
   };
@@ -139,11 +248,35 @@ export function ChatWindow() {
     input.current?.focus();
   };
 
-  const channels = new Map((view?.channels ?? []).map((room) => [room.key, room]));
   const insert = (token: string) => setText((current) => appendReference(current, token, CHAT_LIMIT));
-  for (const entry of Object.values(live)) if (entry.room.channel.kind === 'private') channels.set(entry.room.key, entry.room);
+  const channels = new Map<string, { choice: ChatTab; incoming: number; key: string }>();
+  const localKey = `${SYSTEM_LOCAL.kind}:${location?.systemId}`;
+  channels.set(SYSTEM_LOCAL.kind, { choice: LOCAL, incoming: live[localKey]?.incomingId ?? 0, key: localKey });
+  for (const room of rooms) {
+    const choice = roomTab(room.channel, room.name);
+    channels.set(chatTabKey(choice), { choice, incoming: live[room.key]?.incomingId ?? 0, key: room.key });
+  }
+  for (const entry of Object.values(live)) if (entry.room.channel.kind === 'private') {
+    const choice = roomTab(entry.room.channel, entry.room.name);
+    channels.set(chatTabKey(choice), { choice, incoming: entry.incomingId, key: entry.room.key });
+  }
+  for (const choice of LOG_TABS) {
+    const key = chatTabKey(choice);
+    channels.set(key, { choice, key, incoming: key === 'log:notices' ? noticeRevision : combatRevision });
+  }
+  const tabs = [...channels.values()].filter(({ choice }) => !splits.some(({ tab }) => chatTabKey(tab) === chatTabKey(choice)));
+  const finishDrag = (event: PointerEvent<HTMLButtonElement>, choice: ChatTab) => {
+    const start = drag.current;
+    drag.current = null;
+    if (!start || !detach || Math.hypot(event.clientX - start.x, event.clientY - start.y) < 8) return;
+    const under = document.elementFromPoint(event.clientX, event.clientY);
+    if (!under || tabBar.current?.contains(under)) return;
+    detach(choice, event.clientX, event.clientY);
+    const next = tabs.find((option) => chatTabKey(option.choice) !== chatTabKey(choice));
+    if (tabKey === chatTabKey(choice) && next) choose(next.choice);
+  };
   const members = view?.members ?? [];
-  const roster = sortRoster && channel.kind === 'local'
+  const roster = sortRoster && isLocalChat(channel.kind)
     ? [...members].sort((a, b) => CHAT_STANDINGS.indexOf(a.standing ?? 'neutral') - CHAT_STANDINGS.indexOf(b.standing ?? 'neutral') || a.name.localeCompare(b.name, 'zh-CN'))
     : members;
   const byId = new Map(members.map((m) => [m.charId, m]));
@@ -155,22 +288,54 @@ export function ChatWindow() {
     </button>;
   };
   return (
-    <Window id="chat-m7" title="聊天" def={{ x: 84, y: 240, w: 640, h: 408 }} extra={<button aria-label="关闭聊天" onClick={() => toggleWindowKey('chat')}>×</button>}>
-      <div className="comms comms-chat">
-        <div className="comms-row comms-wrap" aria-label="聊天频道">
-          {[...channels.values()].map((room) => <button key={room.key} className={room.key === roomKey ? 'active' : ''} onClick={() => select(room.channel)}>{room.name}</button>)}
+    <div className="comms comms-chat">
+      {detach && <div className="comms-row comms-wrap comms-tabs" ref={tabBar} role="tablist" aria-label="聊天频道">
+        {tabs.map(({ choice, incoming, key }, index) => {
+          const active = tabKey === chatTabKey(choice);
+          const unread = !active && incoming > (seen[key] ?? 0);
+          const flashing = unread && choice.type === 'room' && choice.channel.kind === 'private';
+          return <button key={chatTabKey(choice)} type="button" role="tab" aria-selected={active}
+            aria-label={unread ? `${choice.name}，有新消息` : choice.name}
+            className={`${active ? 'active' : ''}${unread ? ' comms-unread' : ''}`}
+            title="把页签拖出此栏可拆为单独窗口"
+            onPointerDown={(event) => {
+              if (event.button !== 0) return;
+              drag.current = { x: event.clientX, y: event.clientY };
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerUp={(event) => finishDrag(event, choice)}
+            onPointerCancel={() => { drag.current = null; }}
+            onClick={() => {
+              if (!useCommunications.getState().detached.some(({ tab }) => chatTabKey(tab) === chatTabKey(choice))) choose(choice);
+            }}
+            onKeyDown={(e) => {
+              const next = e.key === 'ArrowRight' ? (index + 1) % tabs.length : e.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : -1;
+              if (next < 0) return;
+              e.preventDefault();
+              tabBar.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+              choose(tabs[next].choice);
+            }}
+          ><span key={flashing ? incoming : 'label'} className={flashing ? 'comms-flash' : undefined}>{choice.name}</span></button>;
+        })}
+      </div>}
+      {(detach || (!hiddenTab && tab.type === 'room' && view)) && <div className="comms-row comms-wrap">
+        {detach && <>
           <button onClick={() => setSearching((open) => !open)} aria-expanded={searching}>发起私聊</button>
           <button onClick={() => { if (groupsOpen) setRefresh((n) => n + 1); setGroupsOpen(!groupsOpen); }} aria-expanded={groupsOpen}>自建频道</button>
-          {view && <button className="comms-end" onClick={() => void toggleMembership()}>{view.joined ? '退出频道' : '加入频道'}</button>}
-        </div>
-        {searching && <CharacterPicker buttonText="私聊" onPick={(p) => void openPrivate(p.charId)} />}
-        {groupsOpen && <GroupRegistry kind="chat" pick={(group) => { select({ kind: 'custom', groupId: group.id }); setGroupsOpen(false); }} />}
+        </>}
+        {!hiddenTab && tab.type === 'room' && view && <button className="comms-end" onClick={() => void toggleMembership()}>{view.joined ? '退出频道' : '加入频道'}</button>}
+      </div>}
+      {searching && <CharacterPicker buttonText="私聊" onPick={(p) => void openPrivate(p.charId)} />}
+      {groupsOpen && <GroupRegistry kind="chat" pick={(group) => { choose(roomTab({ kind: 'custom', groupId: group.id }, group.name)); setGroupsOpen(false); }} />}
+      {hiddenTab ? <span className="comms-dim">页签已拆为单独窗口</span>
+        : tab.type === 'log' ? (tab.log === 'combat' ? <CombatLog /> : <SystemLog />) : <>
         <div className="comms-chat-body">
           <div ref={scroll} className="comms-scroll comms-log" aria-label="聊天消息" onScroll={(e) => {
             const p = e.currentTarget;
             followChat.current = p.scrollHeight - p.scrollTop - p.clientHeight < 48;
           }}>
             {view?.hasMore && !historyDone && <button onClick={() => void loadOlder()}>更早的消息</button>}
+            {unavailable && <span className="comms-dim">该频道当前不可用</span>}
             {view && !view.joined && <span className="comms-dim">加入频道后可聊天</span>}
             {view?.joined && !messages.length && <span className="comms-dim">暂无消息</span>}
             {messages.map((m) => (
@@ -188,8 +353,8 @@ export function ChatWindow() {
             ))}
           </div>
           <aside className="comms-roster comms-scroll">
-            <b>{channel.kind === 'local' && location?.rift ? '发言者' : '成员'} {view?.members.length ?? 0}</b>
-            {channel.kind === 'local' && <button type="button" aria-pressed={sortRoster} onClick={() => setSortRoster(!sortRoster)}>按关系排序</button>}
+            <b>{isLocalChat(channel.kind) && location?.rift ? '发言者' : '成员'} {view?.members.length ?? 0}</b>
+            {isLocalChat(channel.kind) && <button type="button" aria-pressed={sortRoster} onClick={() => setSortRoster(!sortRoster)}>按关系排序</button>}
             {roster.map((p) => <div key={p.charId}>{p.charId === me ? <span>{p.name}</span> : identity(p.charId, p.name)}</div>)}
             {view?.npcs?.map((npc) => <div key={npc.charId}>{npc.name} <span className="comms-dim">NPC</span></div>)}
           </aside>
@@ -208,7 +373,7 @@ export function ChatWindow() {
             }} />
           <button type="submit" disabled={!view?.joined || view.room.muted || !text.trim() || sending}>发送</button>
         </form>
-      </div>
-    </Window>
+      </>}
+    </div>
   );
 }

@@ -34,7 +34,7 @@ interface Drag {
 }
 const edges: Resize[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 
-function docking(x: number, y: number, w: number, h: number): DockEdge | null {
+export function docking(x: number, y: number, w: number, h: number): DockEdge | null {
   if (y >= h - 22) return 'bottom';
   if (x <= 72) return 'left';
   if (x >= w - 22) return 'right';

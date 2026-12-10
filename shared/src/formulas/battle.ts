@@ -1,4 +1,5 @@
 import type { ConfigPack } from '../config/types';
+import { advanceBattleAircraft,battleAircraftDps } from './aircraft';
 import { MAX_DEPLOYMENTS_PER_ENGAGEMENT } from '../combatSystems/types';
 import { commandEffect, strongestLinks } from './commandLinks';
 import { REMOTE_REPAIR_FRACTION_PER_SECOND, turretHitChance } from './combat';
@@ -61,6 +62,7 @@ export function combatPower(ehp: number, dps: number): number {
 }
 
 export interface LayerHp {
+  aircraft?:import('../combatSystems/types').BattleAircraftState;
   s: number;
   a: number;
   h: number;
@@ -175,12 +177,20 @@ export interface BState {
   replay: { t: number; squads: { side: 'a' | 'b'; typeKey: string; x: number; y: number; hp: number; count: number }[] }[];
   /** 对 NPC 造成的伤害（按所有者，分赏金用） */
   damageByOwner: Record<string, number>;
+  /** 战场每一方实际承受的伤害，按出手的玩家角色累计。 */
+  characterDamageTaken?: [Record<string, number>, Record<string, number>];
   /** 高安星系禁用区域抑制场，远程和短程抑制器仍按装备折算。 */
   allowFields?: boolean;
   ended: null | { winner: 'a' | 'b' | 'draw' };
 }
 
 const totalHp = (h: LayerHp) => h.s + h.a + h.h;
+
+export function recordCharacterBattleDamage(st: BState, targetSide: 0 | 1, ownerId: number | null | undefined, amount: number): void {
+  if (ownerId == null || ownerId <= 0 || !Number.isFinite(amount) || amount <= 0) return;
+  const damage = (st.characterDamageTaken ??= [{}, {}])[targetSide];
+  damage[ownerId] = (damage[ownerId] ?? 0) + amount;
+}
 
 /** 中队当前存活数 */
 export const alive = (q: BSquad) => q.ships.length;
@@ -275,14 +285,20 @@ function roundDamagePerSecond(q: BSquad, target: BSquad, round: number, links?: 
   const setupDps = tactics?.siege && round * ROUND_S <= tactics.siege.setupS ? tactics.siege.dps : 0;
   const direct = count * Math.max(0, q.dps - setupDps) * hitCoef(q.family, target.col) * window * (tactics?.anchor && round > 1 ? 1.15 : 1);
   if (!tactics || staticStructure) return direct;
+  const air=q.ships.reduce((sum,ship)=>{
+    if(ship.evacuated)return sum;
+    const wing=ship.aircraft?battleAircraftDps(ship.aircraft):{fighter:tactics.fighterDps,uav:tactics.uavDps};
+    return sum+wing.fighter*hitCoef('fighter',target.col)+wing.uav*hitCoef('missileS',target.col);
+  },0);
   return direct
     + (q.hatched ?? 0) * tactics.hatchDps * hitCoef('subcraft', target.col)
-    + count * (tactics.fighterDps * hitCoef('fighter', target.col) + tactics.uavDps * hitCoef('missileS', target.col));
+    + air;
 }
 
 interface WreckAttribution {
   ownerId: number | null;
   onKill(owner: number | null): void;
+  onDamage?(amount: number): void;
 }
 
 function wreckOwner(damage: Record<string, number>): number | null {
@@ -301,6 +317,7 @@ export function applyToSquad(q: BSquad, dmg: number, attribution?: WreckAttribut
     const s = q.ships[0];
     if (s.evacuated) break;
     const before = left;
+    const hpBefore = totalHp(s);
     for (const k of ['s', 'a', 'h'] as const) {
       const layer = k === 's' ? 'shield' : k === 'a' ? 'armor' : null;
       const factor = links && layer ? linkFactor(links,layer+'Hp') / (1 - (links[layer+'ResistAll'] ?? 0) / 100) : 1;
@@ -313,6 +330,7 @@ export function applyToSquad(q: BSquad, dmg: number, attribution?: WreckAttribut
       const hits = (s.wreckDamage ??= {});
       const key = String(attribution.ownerId ?? 0);
       hits[key] = (hits[key] ?? 0) + before - left;
+      attribution.onDamage?.(hpBefore - totalHp(s));
     }
     if (s.h <= 1e-6) {
       q.ships.shift();
@@ -418,6 +436,10 @@ function repairRound(side: BSide): void {
 export function resolveRound(st: BState, rand: () => number): boolean {
   if (st.ended) return true;
   st.round++;
+  for(const side of st.sides)for(const q of side.squads){
+    if(!q.tactics?.aircraft)continue;
+    for(const carrier of q.ships)if(!carrier.evacuated)carrier.aircraft=advanceBattleAircraft(carrier.aircraft,q.tactics.aircraft,ROUND_S);
+  }
   for (const side of st.sides) placeEmplacements(side, st.round);
   const powers = st.sides.map(tacticalPower);
   const groups = st.sides.map(combatSquads);
@@ -501,6 +523,7 @@ export function resolveRound(st: BState, rand: () => number): boolean {
       const defenseLinks = siegeArmor ? { ...command, armorResistAll: (command?.armorResistAll ?? 0) + siegeArmor } : command;
       const killed = applyToSquad(t, dmg, {
         ownerId: hit.from.ownerId,
+        onDamage: (amount) => recordCharacterBattleDamage(st, sideIdx, hit.from.ownerId, amount),
         onKill: (ownerId) => st.kills.push({
           round: st.round, side: sideIdx as 0 | 1, typeKey: t.typeKey, squadId: t.id, byOwner: hit.from.ownerId, bounty: t.bounty,
           wreck: { ownerId, fleetId: t.fleetId, victimOwnerId: t.ownerId, ...(t.npcKey ? { npcKey: t.npcKey } : {}) },

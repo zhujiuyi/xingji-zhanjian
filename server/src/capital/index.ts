@@ -46,8 +46,8 @@ export function registerCapital(game: GameServer): JumpService {
 
   game.registerHandler(MsgType.JumpQuery, async s => ({ err: null, payload: await svc.query(s.characterId) }), { readOnly: true });
   game.registerHandler(MsgType.JumpBeaconDeploy, async (s, p) => jumpReply(await svc.deployBeacon(s.characterId, p.slot as number | undefined)));
-  game.registerHandler(MsgType.JumpDrive, async (s, p) => jumpReply(await svc.drive(s.characterId, p.beacon as JumpBeaconRef)));
-  game.registerHandler(MsgType.JumpBridgeCross, async (s, p) => jumpReply(await svc.acrossBridge(s.characterId, p.structureId as number)));
+  game.registerHandler(MsgType.JumpDrive, async (s, p) => jumpReply(await svc.drive(s.characterId, p.beacon as JumpBeaconRef,p.confirmed===true)));
+  game.registerHandler(MsgType.JumpBridgeCross, async (s, p) => jumpReply(await svc.acrossBridge(s.characterId, p.structureId as number,p.confirmed===true)));
   game.registerHandler(MsgType.JumpStructureSettings, async (s, p) => jumpReply(await svc.manage(s.characterId, p as unknown as JumpStructureSettingsRequest)));
   game.registerHandler(MsgType.JumpBridgePair, async (s, p) => jumpReply(await svc.pair(s.characterId, p.from as number, p.to == null ? null : p.to as number)));
   game.registerHandler(MsgType.JumpBridgeFuel, async (s, p) => jumpReply(await svc.fuel(s.characterId, p.structureId as number, p.amount as number)));

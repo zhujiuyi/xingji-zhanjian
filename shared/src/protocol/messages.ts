@@ -311,6 +311,7 @@ export enum MsgType {
   ChatQuery = 703,
   ChatReport = 704,
   ChatMessage = 705,
+  ChatRosterChanged = 706,
   MailSend = 710,
   MailMark = 711,
   MailQuery = 712,

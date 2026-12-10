@@ -5,7 +5,7 @@ import type { StarSystem } from './starSystem';
 const budgets = new WeakMap<ShipEntity | StructureEntity, { second: number; applied: Partial<Record<Layer, number>> }>();
 
 export function remoteRepair(sys: StarSystem, source: ShipEntity, target: ShipEntity | StructureEntity, layer: Layer, amount: number): number {
-  if (amount <= 0 || target.destroyed) return 0;
+  if (amount <= 0 || target.destroyed || sys.combat.pendingDeaths?.has(target.id)) return 0;
   if (target.kind === 'structure' && !sys.siege.canRepairDevice(target, source)) return 0;
   const second = Math.floor(sys.time);
   let budget = budgets.get(target);

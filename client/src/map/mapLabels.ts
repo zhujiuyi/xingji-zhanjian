@@ -11,6 +11,7 @@ import type { InteriorObj, MapScene } from './mapScene';
 import { holderText, HOLDER_COLORS, lordLine, lordTagText, planetCountsText, planetTag, systemLord, territoryFactionOf, type SystemLord } from './territoryMap';
 import { FACTION_NAMES, RANK_NAMES, useTerritoryMap } from './territoryState';
 import { useJumpMap } from './capital/state';
+import { SUPPLY_COVER_COLORS, useSupplyCoverage } from './supplyCoverage';
 
 export type MapHover = { kind: 'system'; id: number } | { kind: 'interior'; obj: InteriorObj } | null;
 
@@ -120,6 +121,32 @@ export class MapLabels {
     const idx = (id: number) => s.sysIndex.get(id) ?? -1;
     const on = (i: number) => i >= 0 && s.sv[i] === 1 && s.sx[i] > -40 && s.sx[i] < w + 40 && s.sy[i] > -40 && s.sy[i] < h + 40;
     const now = performance.now();
+
+    const supply = useSupplyCoverage.getState();
+    if (mode === 'strategic' && supply.show && supply.viewer === ui.characterId && supply.status === 'ready') {
+      ctx.save();
+      ctx.lineWidth = 1.6;
+      for (const [id, coverage] of supply.systems) {
+        const i = idx(id);
+        if (id === ms.interiorId || !on(i)) continue;
+        const x = s.sx[i];
+        const y = s.sy[i];
+        const base = Math.max(7, s.nodePx * 2.2);
+        const local = coverage.sources.some((source) => source.kind !== 'supplyFleet');
+        const fleet = coverage.sources.some((source) => source.kind === 'supplyFleet');
+        const ring = (radius: number, color: string, dash: number[]) => {
+          ctx.strokeStyle = color;
+          ctx.setLineDash(dash);
+          ctx.beginPath();
+          ctx.arc(x, y, radius, 0, Math.PI * 2);
+          ctx.stroke();
+        };
+        if (coverage.territory) ring(base, SUPPLY_COVER_COLORS.territory, []);
+        if (local) ring(base + 3, SUPPLY_COVER_COLORS.local, [3, 2]);
+        if (fleet) ring(base + 6, SUPPLY_COVER_COLORS.fleet, [1, 2]);
+      }
+      ctx.restore();
+    }
 
     const jumps = useJumpMap.getState();
     if (ms.level !== 'system') {

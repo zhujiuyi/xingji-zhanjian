@@ -97,6 +97,9 @@ describe('M6 补给、士气、指挥官命运与船坞招募', () => {
     const S = M().supply;
     const home = f.systemId;
     expect(controlOf(game).systemController(home)).toBe('xuanqiong');
+    const coverage=await S.coverage(c);
+    expect(coverage.territories).toContain(home);
+    expect(coverage.territories).not.toContain(foreignSystem('xuanqiong'));
     // 第一次结算只记时刻
     await S.settle(clock);
     expect((await supplyFleetById(db, f.id))!.supply_at).toBe(clock);
@@ -126,6 +129,9 @@ describe('M6 补给、士气、指挥官命运与船坞招募', () => {
     expect(view.band).toBe('full');
     // 舰队里有补给舰（运输舰铁驮）：不算远征，每小时恢复 20%
     await db.tx((q) => insertSquadron(q, { fleetId: f.id, typeKey: 'tieduo', count: 1, at: clock }));
+    const coverageAtFleet=await S.coverage(c);
+    expect(coverageAtFleet.sources).toEqual(expect.arrayContaining([expect.objectContaining({kind:'supplyFleet',fleetId:f.id,systemId:enemy})]));
+    expect(coverageAtFleet.territories).not.toContain(enemy);
     await setFleet(f.id, { status: 'marching' });
     clock += 30 * 60_000;
     await S.settle(clock);

@@ -6,6 +6,7 @@ import { openDb, type Db } from '../src/db/db';
 import { addBalance } from '../src/db/repos/walletRepo';
 import { GameServer } from '../src/game';
 import { battlesOf, handoffOf, NO_PLAYER_MS } from '../src/battle/index';
+import { saveBattle } from '../src/battle/battleRepo';
 import { militaryOf } from '../src/military/index';
 import { skillsOf } from '../src/skills/index';
 import { socialOf } from '../src/social/index';
@@ -13,6 +14,9 @@ import { strategicOf } from '../src/strategic/index';
 import { makePlayer, map, TestClient, tickN } from './gameHelpers';
 import { giveRank, M3_HIRE_RANK } from './factionHelpers';
 import { pack, seededRng } from './helpers';
+import { insertFleet,insertSquadron } from '../src/military/fleetRepo';
+import { snapshotBattleAircraft } from '../src/space/craft';
+import { hullCombatOf } from '@xj/shared/formulas/military';
 
 let clock = Date.UTC(2026, 11, 13, 12, 0, 0);
 let game: GameServer;
@@ -52,6 +56,41 @@ function strengthOf(battleId: number) {
 }
 
 describe('M3 结算与实时交接', () => {
+  it('keeps fighter and UAV reserves, hull damage and active flights on a numeric/realtime round trip',async()=>{
+    const a=await makePlayer(game,'机库试航甲'),b=await makePlayer(game,'机库试航乙');
+    const systemId=Object.values(map.systems).find(s=>s.faction==='yaoguang')!.id;
+    const uavCarrier=Object.values(pack.ships).find(h=>!h.npcOnly&&h.attributes.uavBay&&hullCombatOf(pack,h.key))!;
+    const setup=async(id:number,ships:string[])=>db.tx(async q=>{
+      const fleet=await insertFleet(q,{ownerId:id,name:'航空舰队',systemId,stationId:null,at:clock,rentPaidUntil:clock+86_400_000});
+      for(const typeKey of ships)await insertSquadron(q,{fleetId:fleet.id,typeKey,count:1,at:clock});
+      return fleet;
+    });
+    const attackers=await setup(a.characterId,['xingying',uavCarrier.key]);
+    const defenders=await setup(b.characterId,['xingying']);
+    const id=(await B().openBattle(systemId,[attackers],[defenders],{label:'守方',squads:[]}))!;
+    const previous=B().live.get(id)!;
+    for(const side of previous.saved.state.sides)for(const q of side.squads)if(q.tactics)delete q.tactics.aircraft;
+    await saveBattle(db,id,previous.mode,previous.saved);
+    await B().boot();
+    const battle=B().live.get(id)!;
+    clock+=10_000;
+    await B().tick();
+    const samples=battle.saved.state.sides[0].squads.map(q=>q.ships[0].aircraft!);
+    expect(samples.flatMap(s=>s.flights.map(f=>f.kind))).toEqual(expect.arrayContaining(['fighter','uav']));
+    for(const sample of samples)sample.flights[0].hp.structure*=0.8;
+    const expected=structuredClone(samples);
+    const sys=game.universe.activate(systemId);
+    await B().switchTo(battle,'realtime');
+    const read=()=>battle.saved.state.sides[0].squads.map(q=>snapshotBattleAircraft(sys,sys.ships().find(s=>s.wreckSquadronId===q.id)!)!);
+    const compact=(samples:typeof expected)=>samples.map(s=>({reserve:s.reserve,flights:s.flights.map(f=>({kind:f.kind,quantity:f.quantity,hp:f.hp,order:f.order,cooldown:f.cooldownS}))}));
+    expect(compact(read())).toEqual(compact(expected));
+    clock+=NO_PLAYER_MS+1;
+    await B().tick();
+    expect(battle.mode).toBe('numeric');
+    await B().switchTo(battle,'realtime');
+    expect(compact(read())).toEqual(compact(expected));
+    await B().tick();
+  });
   it('handoff keeps remaining strength', async () => {
     const p = await makePlayer(game, '交接甲');
     await giveRank(game, p.characterId, M3_HIRE_RANK);

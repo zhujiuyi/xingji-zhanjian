@@ -2,8 +2,10 @@ import type { ConfigPack, ModuleType, RouteKey, ShipType } from '../config/types
 import { damageTotal, effectiveHp } from './combat';
 import { computeShipAttributes, fittedDamage } from './fitting';
 import { isOffensiveEwar } from './tacticalSystems';
+import type { AircraftLoadout } from './aircraft';
 
 export interface NumericTactics {
+  aircraft?:AircraftLoadout;
   route?: RouteKey;
   ewar: boolean;
   detection: boolean;
@@ -54,16 +56,24 @@ export function numericTactics(pack: ConfigPack, ship: ShipType, fitting: string
   const bay = Object.entries(fit.bays ?? {}).flatMap(([key, quantity]) => pack.modules[key] && quantity > 0 ? [{ type: pack.modules[key], quantity }] : []);
   let fighterDps = 0;
   let fighterSlots = ship.attributes.hangarSlots ?? 0;
+  const aircraft:AircraftLoadout={limits:{fighter:fighterSlots,uav:ship.attributes.uavBay??0},profiles:[]};
   for (const { type, quantity } of bay) {
-    if (type.family !== 'fighter' || fighterSlots === 0) continue;
+    if (type.family !== 'fighter' || !aircraft.limits.fighter) continue;
     const min = type.params?.squadronMin ?? 3;
     const max = type.params?.squadronMax ?? 6;
+    const hp=bonus('fighterHp'),params=type.params??{};
+    aircraft.profiles.push({typeKey:type.key,kind:'fighter',stock:quantity,minimum:min,maximum:max,
+      unitHp:{shield:(params.shield??0)*hp,armor:(params.armor??0)*hp,structure:(params.structure??params.hp??1)*hp},
+      cycleS:type.cycleTime??params.cycleS??5,unitDps:dps(type)*bonus('fighterDamage')});
     const groups = Math.min(fighterSlots, Math.floor(quantity / min));
     fighterSlots -= groups;
     fighterDps += Math.min(quantity, groups * max) * dps(type) * bonus('fighterDamage');
   }
   const uavFit = Object.values(pack.fittings).find((candidate) => candidate.shipType === 'na_u1');
   const uavDps = !ship.attributes.uavBay || !uavFit ? 0 : ship.attributes.uavBay * uavFit.modules.reduce((sum, key) => sum + dps(pack.modules[key]), 0);
+  const uav=pack.ships.na_u1;
+  if(aircraft.limits.uav&&uav&&uavFit)aircraft.profiles.push({typeKey:uav.key,kind:'uav',stock:aircraft.limits.uav,minimum:1,maximum:1,
+    unitHp:{shield:uav.attributes.shieldHp,armor:uav.attributes.armorHp,structure:uav.attributes.structureHp},cycleS:3,unitDps:uavDps/aircraft.limits.uav});
   // 中队在接敌前停车展开首件，然后进入正常走位。额外部署需要再次停车。
   let deploymentSlots = Math.min(1, params.deployMax ?? 0);
   const deployments: NumericDeployment[] = [];
@@ -111,6 +121,7 @@ export function numericTactics(pack: ConfigPack, ship: ShipType, fitting: string
     hatchLimit: ship.attributes.hatchBay ?? 0,
     hatchPerS: (ship.attributes.hatchBay ?? 0) > 0 ? 1 / Math.max(1, (params.hatchIntervalS ?? 10) * bonus('hatchInterval')) : 0,
     hatchDps: 12 * bonus('subcraftDamage'), fighterDps, uavDps, deployments,
+    ...(aircraft.profiles.length?{aircraft}:{}),
     approachRange, maxSpeed: ship.attributes.maxSpeed, signature: ship.attributes.signature,
     activeEffectiveHp: tank ? effectiveHp({ shield: tank.attrs.shieldHp, armor: tank.attrs.armorHp, structure: tank.attrs.structureHp }, tank.resists) : undefined,
     remoteRepairPerS,

@@ -150,6 +150,7 @@ export function register(game: GameServer): void {
   // 不带 fleetId 的 SupplySettings、不带 commanderId 的 CaptiveAction、不带 typeKey 的 ShipyardRecruit 作查询用
   game.registerHandler(MsgType.SupplySettings, async (s, p) => {
     const x = p as unknown as Partial<SupplySettingsRequest>;
+    if (x?.fleetId == null && p.coverage === true) return reply(await supply.coverage(s.characterId));
     if (x?.fleetId == null) return reply({ fleets: await supply.views(s.characterId) });
     return reply(await supply.setDepot(s.characterId, x as SupplySettingsRequest));
   });

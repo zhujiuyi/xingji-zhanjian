@@ -33,6 +33,19 @@ describe('targeting', () => {
 });
 
 describe('modules and damage', () => {
+  it('processes both lethal shots when weapon cycles arrive in the same simulation step', () => {
+    const sys = makeSystem(alwaysHit);
+    const attacker = sys.spawnShip({ shipType: 'shuttle_spear', modules: ['rapid_gun_s'], pos: origin(), side: 'player', owner: null, isPlayerShip: false });
+    const defender = sys.spawnShip({ shipType: 'shuttle_spear', modules: ['rapid_gun_s'], pos: offset(1_000), side: 'rival', owner: null, isPlayerShip: false });
+    expect(sys.lock(attacker.id, defender.id)).toBeNull();
+    expect(sys.lock(defender.id, attacker.id)).toBeNull();
+    run(sys, 5);
+    attacker.hp = { shield: 0, armor: 0, structure: 1 };
+    defender.hp = { ...attacker.hp };
+    expect(sys.activateModule(attacker.id, attacker.modules[0].slot, defender.id)).toBeNull();
+    expect(sys.activateModule(defender.id, defender.modules[0].slot, attacker.id)).toBeNull();
+    expect(sys.step(1).kills.map((kill) => kill.shipId).sort()).toEqual([attacker.id, defender.id].sort());
+  });
   it('fires within the extra range granted by a fitted range rig', () => {
     const sys = makeSystem(alwaysHit);
     const me = sys.spawnShip({

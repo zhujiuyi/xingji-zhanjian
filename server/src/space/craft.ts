@@ -1,4 +1,5 @@
 import { implantedModule } from '@xj/shared/formulas/implants';
+import type { BattleAircraftState } from '@xj/shared/combatSystems/types';
 import type { ActiveCraft, CraftCommand, CraftKind, CraftMode, CraftStatus } from '@xj/shared/combatSystems/types';
 import { MAX_DEPLOYMENTS_PER_ENGAGEMENT } from '@xj/shared/combatSystems/types';
 import { factionModuleIcon } from '@xj/shared/config/pack';
@@ -49,6 +50,7 @@ interface CraftSpec {
 }
 
 interface Craft {
+  pendingSquadTarget?:number;
   ship: ShipEntity;
   parent: ShipEntity;
   spec: CraftSpec;
@@ -175,6 +177,72 @@ export function configureNpcCraft(ship: ShipEntity, bay: Record<string, number> 
   const supplies = new Map(Object.entries(bay ?? {}));
   if (ship.fitted.attrs.uavBay) supplies.set('na_u1', ship.fitted.attrs.uavBay);
   if (supplies.size || ship.fitted.attrs.hatchBay) npcBays.set(ship, supplies);
+}
+
+/** 战斗状态分别保存每艘母舰的库存和已出动单位。 */
+export function snapshotBattleAircraft(sys: StarSystem, parent: ShipEntity): BattleAircraftState | undefined {
+  const bay = npcBays.get(parent);
+  if (!bay) return undefined;
+  const reserve = Object.fromEntries([...bay].filter(([key]) => key === 'na_u1' || sys.pack.modules[key]?.family === 'fighter'));
+  const flights: BattleAircraftState['flights'] = [];
+  for (const unit of activeOf(sys, parent)) {
+    const spec = unit.spec;
+    if (spec.kind !== 'fighter' && spec.kind !== 'uav') continue;
+    const target = unit.targetId == null ? undefined : sys.ship(unit.targetId);
+    const damage = spec.damage ? Object.values(spec.damage).reduce((sum, v) => sum + v, 0) : 0;
+    const recallS =
+      unit.ordered === 'returning' ? Math.max(0, (dist(unit.ship.pos, parent.pos) - parent.radius - 500) / Math.max(1, spec.speed)) : 0;
+    flights.push({
+      kind: spec.kind,
+      typeKey: spec.typeKey,
+      quantity: unit.quantity,
+      hp: { ...unit.ship.hp },
+      unitHp: { shield: spec.shield, armor: spec.armor, structure: spec.structure },
+      mode: unit.mode,
+      order: unit.ordered,
+      cycleS: spec.cycle,
+      cooldownS: Math.max(0, unit.nextCycleAt - sys.time),
+      recallS,
+      unitDps: (damage / Math.max(0.01, spec.cycle)) * (spec.kind === 'fighter' ? shipBonusMultiplier(parent, 'fighterDamage') : 1),
+      ...(target?.battleSquadId == null ? {} : { targetSquadId: target.battleSquadId }),
+    });
+  }
+  return Object.keys(reserve).length || flights.length ? { reserve, flights } : undefined;
+}
+
+export function restoreBattleAircraft(sys: StarSystem, parent: ShipEntity, saved: BattleAircraftState) {
+  const bay = npcBays.get(parent) ?? new Map<string, number>();
+  npcBays.set(parent, bay);
+  for (const key of [...bay.keys()]) if (key === 'na_u1' || sys.pack.modules[key]?.family === 'fighter') bay.delete(key);
+  for (const [key, value] of Object.entries(saved.reserve)) bay.set(key, value);
+  for (const f of saved.flights) {
+    const spec = equipmentSpec(sys, parent, f.typeKey);
+    if (!spec || spec.kind !== f.kind || f.quantity < 1) continue;
+    const pos = launchPosition(parent, 0);
+    if (f.order === 'returning') {
+      pos.y = parent.pos.y;
+      pos.z = parent.pos.z + parent.radius + 500 + f.recallS * Math.max(1,spec.speed);
+    }
+    else if (f.mode === 'unlinked') pos.z += LINK_RANGE;
+    const unit = materialize(sys, parent, spec, f.quantity, pos, {
+      recover: (key, count) => {
+        bay.set(key, (bay.get(key) ?? 0) + count);
+      },
+    });
+    unit.ship.hp = { ...f.hp };
+    unit.mode = f.mode;
+    unit.ordered = f.order;
+    unit.nextCycleAt = sys.time + Math.max(0, f.cooldownS);
+    unit.pendingSquadTarget = f.targetSquadId;
+  }
+}
+
+export function resolveAircraftTargets(sys: StarSystem) {
+  for (const unit of worlds.get(sys)?.entities.values() ?? []) {
+    if (unit.pendingSquadTarget == null) continue;
+    unit.targetId = sys.ships().find((s) => s.battleSquadId === unit.pendingSquadTarget && craftCanAttack(unit.parent, s))?.id ?? null;
+    delete unit.pendingSquadTarget;
+  }
 }
 
 /** 战略舰队携带标准装配的舱位货物。NPC 只在已接敌时放出战斗单位。 */

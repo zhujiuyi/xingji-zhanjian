@@ -12,8 +12,8 @@ import {
   type SupplyMods,
 } from '@xj/shared/formulas/military';
 import { playerStationIdOf, structureIdOfStation } from '@xj/shared/formulas/structure';
-import { decodeFleetOwner, type FleetSupplyView, type Morale, type SupplySettingsRequest } from '@xj/shared/military/types';
-import { playerFactionIdOf, playerFactionKey } from '@xj/shared/nation/types';
+import { decodeFleetOwner, type FleetSupplyView, type Morale, type SupplyCoverageView, type SupplySettingsRequest } from '@xj/shared/military/types';
+import { playerFactionIdOf, playerFactionKey, type PolityKey } from '@xj/shared/nation/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import type { NotifyEventType } from '@xj/shared/notify/types';
 import { AssetError, bail } from '../asset/assetService';
@@ -156,6 +156,10 @@ export class SupplyService {
     return (polity != null && s.corp_faction === polity) || (corpId != null && s.owner_corp_id === corpId);
   }
 
+  private hasSupplyShip(squads: readonly Pick<SquadronRow, 'type_key' | 'count'>[]): boolean {
+    return squads.some((s) => s.count > 0 && this.cfg.supplyShipTypes.includes(s.type_key));
+  }
+
   /** 是否在远征（工程决定 10）：不在己方控制的星系、舰队里没有补给舰、不在己方带船坞的玩家空间站 50 km 内（停靠或驻守在站上） */
   expeditionOf(f: Pick<SupplyFleetRow, 'system_id' | 'station_id'> & { id?: number }, polity: string | null, corpId: number | null, squads: Pick<SquadronRow, 'type_key' | 'count'>[]): boolean {
     let own = false;
@@ -165,7 +169,7 @@ export class SupplyService {
       own = false;
     }
     if (own) return false;
-    if (squads.some((s) => s.count > 0 && this.cfg.supplyShipTypes.includes(s.type_key))) return false;
+    if (this.hasSupplyShip(squads)) return false;
     if (f.station_id != null && this.ownShipyard(f.station_id, polity, corpId)) return false;
     if (f.id != null && forwardDocksOf(this.game)?.suppliesFleet(f.id, f.system_id, this.cfg.shipyardRangeM)) return false;
     return true;
@@ -446,10 +450,39 @@ export class SupplyService {
   async views(charId: number): Promise<FleetSupplyView[]> {
     const q = this.game.db;
     const out: FleetSupplyView[] = [];
-    const role = await factionRoleOf(this.game, q, charId);
-    const list = [...(await fleetsOfOwner(q, 'character', charId)), ...(role ? await fleetsOfOwner(q, 'playerFaction', -role.factionId) : [])];
-    for (const f of list) out.push(await this.viewOf(q, f));
+    for (const f of await this.visibleFleets(charId)) out.push(await this.viewOf(q, f));
     return out;
+  }
+
+  private async visibleFleets(charId: number): Promise<SupplyFleetRow[]> {
+    const q = this.game.db;
+    const role = await factionRoleOf(this.game, q, charId);
+    return [...await fleetsOfOwner(q, 'character', charId), ...(role ? await fleetsOfOwner(q, 'playerFaction', -role.factionId) : [])];
+  }
+
+  /** 战略地图区分整星系覆盖、需停驻的船坞及随单舰队移动的补给舰。 */
+  async coverage(charId: number): Promise<SupplyCoverageView> {
+    const q = this.game.db;
+    const context = (await polityOfChars(q, [charId])).get(charId);
+    if (!context) return { territories: [], sources: [] };
+    const { polity, corpId } = context;
+    const territories = polity ? controlOf(this.game).systemsOf(polity as PolityKey) : [];
+    const sources = forwardDocksOf(this.game)?.supplySites(charId, this.cfg.shipyardRangeM) ?? [];
+    const structures = structuresOf(this.game);
+    for (const row of structures.cache.values()) {
+      const stationId = playerStationIdOf(row.id);
+      if (!this.ownShipyard(stationId, polity, corpId)) continue;
+      const station = structures.stationInfo(stationId);
+      if (station) sources.push({ kind: 'shipyard', stationId, systemId: station.systemId, name: station.name });
+    }
+    const fleets = await this.visibleFleets(charId);
+    const squads = await squadronsOf(q, fleets.map((f) => f.id));
+    for (const fleet of fleets) {
+      if (this.hasSupplyShip(squads.filter((s) => s.fleet_id === fleet.id))) {
+        sources.push({ kind: 'supplyFleet', fleetId: fleet.id, systemId: fleet.system_id, name: fleet.name });
+      }
+    }
+    return { territories, sources };
   }
 
   /** SupplySettings（522）：设置玩家势力舰队的补给仓库（势力核心或本势力军团的玩家空间站；null = 默认势力核心） */

@@ -8,7 +8,7 @@ import type { Queryable } from '../db/db';
 import { addBalance } from '../db/repos/walletRepo';
 import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
-import { settleConscriptionMerit } from './conscriptionMerit';
+import { openConscriptionOperation, recordConscriptionBattles, settleConscriptionMerit, type ConscriptionBattleScope } from './conscriptionMerit';
 import { fiefsOfHolder } from '../territory/repo';
 import { bumpOverdue } from '../territory/tributeRepo';
 import * as R from './conscriptionRepo';
@@ -45,12 +45,18 @@ export class ConscriptionService {
    * NPC 势力发征召令：给持有该势力封地的玩家军团（regionIds 给了就只发给在这些星域有封地的）。返回发出的征召令编号。
    * 全面战争时不受 14 天冷却限制、不能缴免役金。
    */
-  async issue(p: { issuer: FactionKey; reason: Exclude<ConscriptionReason, 'nationLevy'>; musterSystemId: number; fullWar: boolean; regionIds?: number[] }): Promise<number[]> {
+  async issue(p: { issuer: FactionKey; reason: Exclude<ConscriptionReason, 'nationLevy'>; musterSystemId: number; fullWar: boolean; regionIds?: number[]; battle?: ConscriptionBattleScope }): Promise<number[]> {
     const now = this.game.now();
     const musterAt = now + this.cfg.noticeS * 1000;
     const ids: number[] = [];
     const notices: { corpId: number; id: number }[] = [];
     await this.game.db.tx(async (q) => {
+      let operationId: number | undefined;
+      if (p.battle && p.reason !== 'borderCampaign') {
+        const opened = await openConscriptionOperation(q, p.issuer, p.reason, p.battle, now);
+        if (opened == null) return;
+        operationId = opened;
+      }
       const corps = new Set<number>();
       for (const r of await R.corpFiefsOfFaction(q, p.issuer)) {
         if (p.regionIds && !p.regionIds.includes(this.regionOfFief(r.kind, r.target_id))) continue;
@@ -63,7 +69,7 @@ export class ConscriptionService {
         }
         const s = await this.scaleOf(q, corpId, p.issuer);
         if (!s.minStrength) continue;
-        const id = await R.insertOrder(q, { issuer: p.issuer, reason: p.reason, corpId, musterSystemId: p.musterSystemId, musterAt, minStrength: s.minStrength, exemptionFee: p.fullWar ? null : s.exemptionFee, at: now });
+        const id = await R.insertOrder(q, { issuer: p.issuer, reason: p.reason, corpId, musterSystemId: p.musterSystemId, musterAt, minStrength: s.minStrength, exemptionFee: p.fullWar ? null : s.exemptionFee, at: now, operationId });
         ids.push(id);
         notices.push({ corpId, id });
       }
@@ -153,6 +159,12 @@ export class ConscriptionService {
     return s;
   }
 
+  async onBattleEnded(systemId: number): Promise<void> {
+    await this.game.db.tx(async (q) => {
+      if (await recordConscriptionBattles(this.game, q, systemId)) await settleConscriptionMerit(this.game, q, this.game.now());
+    });
+  }
+
   /** 扫描（每分钟）：到场判定、留场判定、不响应处罚 */
   async scan(now: number = this.game.now()): Promise<{ attended: number[]; noShow: number[] }> {
     const attended: number[] = [];
@@ -197,6 +209,7 @@ export class ConscriptionService {
           }
         }
       }
+      await recordConscriptionBattles(this.game, q);
       await settleConscriptionMerit(this.game, q, now);
     });
     return { attended, noShow };

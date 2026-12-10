@@ -72,24 +72,22 @@ export class SecurityRuntime {
 
   moveRestriction(sys: StarSystem, ship: ShipEntity, cmd: MoveCmd, target?: Entity): Fail | null {
     if (!ship.isPlayerShip || sys.rift || sys.raid) return null;
-    if (cmd.kind === 'jump' && ship.owner != null && target?.kind === 'celestial' && target.gateDest) {
-      const risk = rookieTravelBlock(this.game, ship.owner, target.gateDest.systemId);
-      if (risk) return risk;
-    }
+    const risk=cmd.kind==='jump'&&ship.owner!=null&&target?.kind==='celestial'&&target.gateDest
+      ?rookieTravelBlock(this.game,ship.owner,target.gateDest.systemId):null;
     if (cmd.kind === 'dock' && ship.owner != null && target?.kind === 'celestial' && target.staticId != null) {
       const owner = stationStandingTarget(this.game, target.staticId);
       if (owner && factionOf(this.game).service.isHostileStanding(ship.owner, owner)) return { code: 'NO_PERMISSION', params: { reason: 'standingDock' } };
     }
     const marks = this.marks(ship.owner);
-    if (!marks) return null;
+    if (!marks) return risk;
     if (cmd.kind === 'jump' && target?.kind === 'celestial' && target.gateDest
       && this.game.map.systems[target.gateDest.systemId]?.isNewbie && marks.wanted) {
       return { code: 'NO_PERMISSION', params: { reason: 'wantedNewbie' } };
     }
-    if (ship.typeKey === this.game.pack.clones.capsule.typeKey || sys.rewardBand() === 'null') return null;
+    if (ship.typeKey === this.game.pack.clones.capsule.typeKey || sys.rewardBand() === 'null') return risk;
     if (cmd.kind === 'dock' && marks.criminalUntil) return { code: 'NO_PERMISSION', params: { reason: 'criminalDock' } };
     if (cmd.kind === 'jump' && marks.criminalUntil && sys.rewardBand() === 'high') return { code: 'NO_PERMISSION', params: { reason: 'criminalGate' } };
-    return null;
+    return risk;
   }
 
   async beforeStep(now = this.game.now()): Promise<void> {

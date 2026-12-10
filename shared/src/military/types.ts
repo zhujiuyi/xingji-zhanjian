@@ -182,6 +182,8 @@ export interface BattleSideReport {
   commanderXp: { commanderId: number; xp: number }[];
   startValue?: number;
   lostValue?: number;
+  /** 本方舰船实扣血量，按出手角色统计。 */
+  characterDamageTaken?: Record<string, number>;
   squadrons?: { id: number; typeKey: string; start: number; survivors: number; hp: number; damageDealt?: number; damageTaken?: number; repaired?: number }[];
 }
 
@@ -197,6 +199,7 @@ export interface BattleReport {
   events: { at: number; text: string }[];
   modeSwitches?: { at: number; mode: BattleMode }[];
   planetId?: number;
+  siegeParties?: { attacker: string; defender: string | null; defenderSince?: number };
   captureProgress?: { start: number; end: number; state: import('../siege/types').CaptureState };
   warScores?: { warId: number; side: 'a' | 'b'; points: number }[];
   kills?: { at: number; side: 'a' | 'b'; typeKey: string; squadId: number; attackerOwnerId: number | null; wreckId?: number; loot?: { typeKey: string; quantity: number }[] }[];
@@ -497,6 +500,15 @@ export interface SupplySettingsRequest {
   fleetId: number;
   /** 补给仓库所在空间站（势力仓库 factionHangar）；null = 用势力默认 */
   depotStationId: number | null;
+}
+
+export interface SupplyCoverageView {
+  territories: number[];
+  sources: (
+    | { kind: 'shipyard'; stationId: number; systemId: number; name: string }
+    | { kind: 'forwardDock'; stationId: number; systemId: number; name: string; rangeM: number }
+    | { kind: 'supplyFleet'; fleetId: number; systemId: number; name: string }
+  )[];
 }
 /** 舰队补给状态（NPC 军队窗口、战略地图边框颜色） */
 export interface FleetSupplyView {

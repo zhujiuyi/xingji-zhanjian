@@ -90,6 +90,13 @@ export class StrategyAiService {
   ownerIdOf(f: FactionKey): number {
     return encodeFleetOwner({ type: 'npcFaction', faction: f }).ownerId;
   }
+
+  private musterNear(f: FactionKey, targetSystemId: number): number | undefined {
+    const wx = wanxiangSystems(this.map);
+    const distance = strategicDistances(this.map, targetSystemId);
+    return controlOf(this.game).systemsOf(f).filter((id) => !wx.has(id) && distance.has(id))
+      .sort((a, b) => distance.get(a)! - distance.get(b)! || a - b)[0];
+  }
   private log(q: Queryable, f: FactionKey, kind: string, text: string, data: unknown = {}) {
     return R.insertLog(q, { faction: f, round: this.round, kind, text, data, at: this.game.now() });
   }
@@ -370,6 +377,20 @@ export class StrategyAiService {
         allocations.push({ action: c.action, systemId: c.systemId, fleets: ids });
         ids.forEach((id) => used.add(id));
         done.push(c);
+        if (c.action === 'recover' && c.planetId != null) {
+          const target = controlOf(this.game).info('planet', c.planetId);
+          const muster = this.musterNear(f, c.systemId);
+          if (muster != null && target.origin === f && target.controller && target.controller !== f) {
+            await warOf(this.game).conscription.issue({
+              issuer: f, reason: 'recover', musterSystemId: muster, fullWar: st.full_war_since != null,
+              regionIds: [this.map.systems[muster].regionId, this.map.systems[c.systemId].regionId],
+              battle: {
+                key: `recover:${f}:${c.planetId}:${target.since}`, opponent: target.controller, targetSystemId: c.systemId,
+                targetPlanetId: c.planetId, targetSince: target.since, fleetIds: ids,
+              },
+            });
+          }
+        }
         if (c.action === 'expand') {
           expansionSent = true;
           await this.game.db.tx((q) => this.log(q, f, 'expand', `派舰队 #${ids[0]} 开拓 ${this.map.planets[c.planetId!].name}`,
@@ -441,12 +462,7 @@ export class StrategyAiService {
     const comp = army.composePunitive(f, Math.max(1, scale));
     const targetPlanetId = planets[Math.floor(seededRand(f, warId, n, 'target') * planets.length)];
     const target = this.map.planets[targetPlanetId];
-    const wx = wanxiangSystems(this.map);
-    const d = strategicDistances(this.map, target.systemId);
-    const muster = ctl
-      .systemsOf(f)
-      .filter((sid) => !wx.has(sid) && d.has(sid))
-      .sort((a, b) => d.get(a)! - d.get(b)! || a - b)[0];
+    const muster = this.musterNear(f, target.systemId);
     if (muster == null) return null;
     const musterMs = Math.round((12 + 12 * seededRand(f, warId, n, 'muster')) * HOUR_MS);
     const etaAt = now + musterMs;
@@ -472,11 +488,15 @@ export class StrategyAiService {
         etaAt,
       });
     });
-    await strategicOf(this.game).setOrders(owner, { fleetIds, order: { kind: 'attack', systemId: target.systemId, arriveAt: etaAt } });
+    const orderError = await strategicOf(this.game).setOrders(owner, { fleetIds, order: { kind: 'attack', systemId: target.systemId, arriveAt: etaAt } });
+    if (orderError) return null;
     this.warnings.set(warId, [...(this.warnings.get(warId) ?? []).filter((x) => x.etaAt > now), ...fleetIds.map((fleetId) => ({ fleetId, musterSystemId: muster, targetPlanetId, etaAt }))]);
     await warOf(this.game).recordPunitive(warId, 'sent');
     // 征召（4.9）：讨伐时向本势力的玩家封臣发征召令，集结在同一星系
-    await warOf(this.game).conscription.issue({ issuer: f, reason: 'punitive', musterSystemId: muster, fullWar: w.full_war });
+    await warOf(this.game).conscription.issue({
+      issuer: f, reason: 'punitive', musterSystemId: muster, fullWar: w.full_war,
+      battle: { key: `punitive:${warId}:${n}`, opponent: pf, targetSystemId: target.systemId, targetPlanetId, fleetIds },
+    });
     void this.game.events.emit('notifyEvent', {
       type: 'punitiveMustering',
       recipients: [{ kind: 'polity', key: pf }],

@@ -38,11 +38,12 @@ const norm = (r: ConscriptionRow): ConscriptionRow => ({
 
 export async function insertOrder(
   q: Queryable,
-  o: { issuer: string; reason: string; corpId: number; musterSystemId: number; musterAt: number; minStrength: number; exemptionFee: number | null; at: number },
+  o: { issuer: string; reason: string; corpId: number; musterSystemId: number; musterAt: number; minStrength: number; exemptionFee: number | null; at: number; operationId?: number },
 ): Promise<number> {
   const [r] = await q.query<{ id: number }>(
-    `insert into conscription_order (issuer, reason, corp_id, muster_system_id, muster_at, min_strength, exemption_fee, issued_at) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
-    [o.issuer, o.reason, o.corpId, o.musterSystemId, o.musterAt, o.minStrength, o.exemptionFee, o.at],
+    `insert into conscription_order (issuer, reason, corp_id, muster_system_id, muster_at, min_strength, exemption_fee, issued_at, operation_id)
+      values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+    [o.issuer, o.reason, o.corpId, o.musterSystemId, o.musterAt, o.minStrength, o.exemptionFee, o.at, o.operationId ?? null],
   );
   return num(r.id);
 }

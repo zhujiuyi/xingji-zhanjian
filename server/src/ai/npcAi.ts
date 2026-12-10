@@ -607,7 +607,8 @@ export class NpcAi implements AiHooks {
       }
       if (m.type.family === 'shieldOvercharger' || m.type.family === 'phaseEvade') {
         const ratio = m.type.family === 'phaseEvade' ? healthRatio(ship) : ship.hp.shield / Math.max(1, ship.hpMax.shield);
-        if (enemy && (ratio < 0.7 || m.type.family === 'phaseEvade' && incomingMissiles) && !m.active) sys.activateModule(ship.id, m.slot);
+        const trigger = m.type.family === 'shieldOvercharger' ? ratio < 0.5 : ratio < 0.7 || incomingMissiles;
+        if (enemy && trigger && !m.active) sys.activateModule(ship.id, m.slot);
         continue;
       }
       if (m.type.family === 'phaseBlink') {
@@ -683,7 +684,8 @@ export class NpcAi implements AiHooks {
     for (const m of s.modules) {
       const isWeapon = m.type.family === 'turret' || m.type.family === 'missile' || m.type.family === 'superweapon' || (s.threat && m.type.family === 'drone' && m.type.damage);
       if (!isWeapon) continue;
-      if (s.shipType.route === 'huidun' && m.type.key.startsWith('beam_laser') && s.energy < s.fitted.attrs.energyMax * 0.3) {
+      const beam = m.type.key.startsWith('beam_laser') || m.type.key.startsWith('lance_beam');
+      if (s.shipType.route === 'huidun' && beam && s.energy < s.fitted.attrs.energyMax * 0.3) {
         if (m.active && !m.stopping) sys.deactivateModule(s.id, m.slot);
         continue;
       }

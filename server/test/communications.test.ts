@@ -3,7 +3,7 @@ import type { FactionKey } from '@xj/shared/config/types';
 import type { BattleSideReport } from '@xj/shared/military/types';
 import type { NotificationQueryResult, OfflineSummary } from '@xj/shared/notify/types';
 import { MsgType } from '@xj/shared/protocol/messages';
-import type { ChatChannel, ChatPush, ChatSendResult, ChatView } from '@xj/shared/social/chat';
+import { SYSTEM_LOCAL, type ChatChannel, type ChatPush, type ChatSendResult, type ChatView } from '@xj/shared/social/chat';
 import type { MailArrivedPayload, MailQueryResult, MailReadResult } from '@xj/shared/social/mail';
 import { insertReport } from '../src/battle/battleRepo';
 import { deleteMember, insertCorp, insertMember } from '../src/corp/corpRepo';
@@ -118,10 +118,22 @@ describe('M7c gameplay communications', () => {
     await moveInSpace(b, home, 1_500_001);
     now += 2000;
     await ok(a.client, MsgType.ChatSend, { channel: LOCAL, text: '超出五百公里' });
-    expect((await ok<ChatView>(b.client, MsgType.ChatQuery, { channel: LOCAL })).members.map((p) => p.charId)).toEqual([b.characterId]);
+    const nearby = await ok<ChatView>(b.client, MsgType.ChatQuery, { channel: LOCAL });
+    expect(nearby.room.name).toBe('附近');
+    expect(nearby.members.map((p) => p.charId)).toEqual([b.characterId]);
     unheard(b.client, '超出五百公里');
+    const local = await ok<ChatView>(b.client, MsgType.ChatQuery, { channel: SYSTEM_LOCAL });
+    expect(local.room).toMatchObject({ name: '本地', channel: SYSTEM_LOCAL });
+    expect(local.members.map((p) => p.charId)).toEqual(expect.arrayContaining([a.characterId, b.characterId]));
+    await ok(a.client, MsgType.ChatSend, { channel: SYSTEM_LOCAL, text: '全星系本地广播' });
+    const live = await heard(b.client, '全星系本地广播');
+    expect(live.room.channel).toEqual(SYSTEM_LOCAL);
+    expect(await ok(b.client, MsgType.ChatReport, { source: 'chat', id: live.message.id, reason: '记录频道实收' })).toEqual({ reported: true });
+    expect(await ok<ChatView>(b.client, MsgType.ChatQuery, { channel: SYSTEM_LOCAL })).toMatchObject({ messages: [], hasMore: false });
+    expect(await db.query('select id from chat_message where id = $1', [live.message.id])).toEqual([]);
     await ok(a.client, MsgType.ChatSend, { channel: SYSTEM, text: '星系广播' });
     await heard(b.client, '星系广播');
+    expect((await ok<ChatView>(b.client, MsgType.ChatQuery, { channel: SYSTEM })).messages.map((m) => m.text)).toContain('星系广播');
     for (const [channel, text] of [[CORP, '军团发言'], [FACTION, '势力发言']] as const) {
       await ok(a.client, MsgType.ChatSend, { channel, text });
       await heard(b.client, text);
@@ -142,7 +154,7 @@ describe('M7c gameplay communications', () => {
     c.client.close();
   });
 
-  it('shows only nearby speakers from the current rift visit', async () => {
+  it('shows only speakers from the current rift visit in each local channel', async () => {
     const a = await player('裂隙甲');
     const b = await player('裂隙乙');
     const home = game.sessions.get(a.characterId)!.systemId;
@@ -153,13 +165,26 @@ describe('M7c gameplay communications', () => {
     await moveInSpace(a, rift, 0);
     await moveInSpace(b, rift, 1000);
     expect((await ok<ChatView>(a.client, MsgType.ChatQuery, { channel: LOCAL })).members).toEqual([]);
+    const riftView = await ok<ChatView>(a.client, MsgType.ChatQuery, { channel: SYSTEM_LOCAL });
+    expect(riftView.members).toEqual([]);
+    expect(riftView.channels.some((room) => room.channel.kind === 'system')).toBe(false);
     await denied(a.client, MsgType.ChatQuery, { channel: SYSTEM });
     await ok(a.client, MsgType.ChatSend, { channel: LOCAL, text: '深空发言' });
     await heard(b.client, '深空发言');
     expect((await ok<ChatView>(b.client, MsgType.ChatQuery, { channel: LOCAL })).members.map((p) => p.charId)).toEqual([a.characterId]);
+    expect((await ok<ChatView>(b.client, MsgType.ChatQuery, { channel: SYSTEM_LOCAL })).members).toEqual([]);
+    await moveInSpace(b, rift, 800_001);
+    let since = b.client.frames.length;
+    await ok(a.client, MsgType.ChatSend, { channel: SYSTEM_LOCAL, text: '裂隙全星系发言' });
+    await heard(b.client, '裂隙全星系发言');
+    await b.client.waitFor((f) => f.type === MsgType.ChatRosterChanged && (f.payload as { systemId: number }).systemId === rift, 5000, since);
+    expect((await ok<ChatView>(b.client, MsgType.ChatQuery, { channel: SYSTEM_LOCAL })).members.map((p) => p.charId)).toEqual([a.characterId]);
+    since = b.client.frames.length;
     await moveInSpace(a, home, 0);
+    await b.client.waitFor((f) => f.type === MsgType.ChatRosterChanged && (f.payload as { systemId: number }).systemId === rift, 5000, since);
     await moveInSpace(a, rift, 0);
     expect((await ok<ChatView>(b.client, MsgType.ChatQuery, { channel: LOCAL })).members).toEqual([]);
+    expect(await ok<ChatView>(b.client, MsgType.ChatQuery, { channel: SYSTEM_LOCAL })).toMatchObject({ messages: [], members: [] });
     await moveInSpace(a, home, 0);
     await moveInSpace(b, home, 0);
     game.universe.removeSystem(rift);

@@ -83,6 +83,7 @@ interface SiegeMarker {
   planetId: number;
   attacker: PolityKey;
   defender: PolityKey | null;
+  defenderSince?: number;
   captureStart?: number;
 }
 
@@ -1252,7 +1253,8 @@ export class SiegeService {
         for (const f of (await fleetsInSystem(this.game.db, p.systemId)).filter((x) => x.status === 'garrison')) {
           if (this.same((await this.fleetPolity(f)).polity, ctrl)) defenders.push(f);
         }
-        const marker: SiegeMarker = { siege: 'defense', planetId, attacker, defender: ctrl, captureStart: this.captures.get(planetId)?.progress ?? 0 };
+        const marker: SiegeMarker = { siege: 'defense', planetId, attacker, defender: ctrl, defenderSince: this.control.info('planet', planetId).since,
+          captureStart: this.captures.get(planetId)?.progress ?? 0 };
         const id = await battles.openBattle(p.systemId, idle, defenders, { label: '守方', squads: [...(sq ? [sq] : []), ...garrison], resistAdd: this.cfg.defenderBonus.resistAdd, marker: { ...marker } });
         if (id != null) this.markers.set(id, marker);
         this.notifyPolity('planetAttacked', [ctrl], planetId, '我方星球遭到攻击', `${this.planetName(planetId)} 遭到舰队围攻`);

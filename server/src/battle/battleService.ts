@@ -10,7 +10,9 @@ import {
   type BSquad,
   type BState,
 } from '@xj/shared/formulas/battle';
-import { strengthOf } from '@xj/shared/formulas/military';
+import { hullCombatOf, strengthOf } from '@xj/shared/formulas/military';
+import { numericTactics } from '@xj/shared/formulas/numericTactics';
+import { M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
 import type { BattleMode, BattleReport, BattleReportSummary, BattleSideReport, BattleUpdatePayload } from '@xj/shared/military/types';
 import { DEFAULT_TACTICS, NPC_FLEET_OWNER_BASE } from '@xj/shared/military/types';
 import { MsgType } from '@xj/shared/protocol/messages';
@@ -339,6 +341,7 @@ export class BattleService {
         const r = await this.hooks.syncRealtime(b);
         if (r === 'toNumeric') await this.switchTo(b, 'numeric');
         else if (r === 'ended') await this.finish(b);
+        else if (b.saved.state.characterDamageTaken) await saveBattle(this.game.db, b.id, b.mode, b.saved);
         continue;
       }
       if (this.hooks.playerPresent(b.systemId)) {
@@ -459,6 +462,9 @@ export class BattleService {
         events: st.events.map((e) => ({ at: b.startedAt + e.round * ROUND_MS, text: e.text })),
         modeSwitches: b.saved.switches,
         ...(typeof planetId === 'number' ? { planetId } : {}),
+        ...(typeof marker?.attacker === 'string' && (typeof marker.defender === 'string' || marker.defender === null)
+          ? { siegeParties: { attacker: marker.attacker, defender: marker.defender,
+            defenderSince: typeof marker.defenderSince === 'number' ? marker.defenderSince : undefined } } : {}),
         ...(capture ? { captureProgress: {
           start: typeof marker?.captureStart === 'number' ? marker.captureStart : 0,
           end: capture.progress, state: capture.state,
@@ -538,6 +544,7 @@ export class BattleService {
       commanderXp,
       startValue: all.reduce((n, squad) => n + (this.game.pack.ships[squad.typeKey]?.basePrice ?? 0) * squad.startCount, 0),
       lostValue: all.reduce((n, squad) => n + (this.game.pack.ships[squad.typeKey]?.basePrice ?? 0) * (squad.startCount - alive(squad)), 0),
+      characterDamageTaken: st.characterDamageTaken?.[si],
       squadrons: all.map((squad) => {
         const survivors = alive(squad);
         const max = squad.max.s + squad.max.a + squad.max.h;
@@ -582,6 +589,12 @@ export class BattleService {
     const now = this.game.now();
     for (const r of await unfinishedBattles(this.game.db)) {
       const saved = r.state;
+      for(const side of saved.state.sides)for(const squad of [...side.squads,...side.waves.flat()]){
+        const tactics=squad.tactics;
+        if(!tactics||tactics.aircraft||!(tactics.fighterDps||tactics.uavDps))continue;
+        const hull=hullCombatOf(this.game.pack,squad.typeKey);
+        if(hull)tactics.aircraft=numericTactics(this.game.pack,this.game.pack.ships[squad.typeKey],hull.fitting,M0_SKILL_LEVEL).aircraft;
+      }
       saved.nextRoundAt = Math.max(saved.nextRoundAt, now + ROUND_MS);
       // 停机前是实时战斗：开服时没有玩家在场，按数值结算继续
       this.live.set(r.id, { id: r.id, systemId: r.system_id, mode: 'numeric', startedAt: r.started_at, saved });

@@ -30,6 +30,7 @@ import { consumeUrlGoto } from './ui/notify/goto';
 import { WreckPanel } from './ui/WreckPanel';
 import { SecurityControls } from './ui/security/SecurityControls';
 import { LazyWindow } from './ui/LazyWindow';
+import { useCommunications } from './ui/communications/state';
 
 /** 窗口按需加载（首次打开时下载对应代码，减小首屏脚本）。 */
 const InventoryWindow = lazy(() => import('./ui/inventory/InventoryWindow').then((m) => ({ default: m.InventoryWindow })));
@@ -106,6 +107,7 @@ function Game() {
     if(phase==='game'&&!docked&&groupLocation!=null)return watchVisibleShips();
   },[phase,docked,groupLocation]);
   const windows = useUi((s) => s.windows);
+  const detachedChat = useCommunications((s) => s.detached.length > 0);
   // M6 任务 15：邮件 / 推送链接带的 ?goto= 在进入游戏后跳转一次
   useEffect(() => {
     if (phase === 'game') consumeUrlGoto();
@@ -190,7 +192,7 @@ function Game() {
           <LazyWindow show={windows.bookmarks}>
             <BookmarksWindow />
           </LazyWindow>
-          <LazyWindow show={windows.chat}>
+          <LazyWindow show={windows.chat || detachedChat}>
             <ChatWindow />
           </LazyWindow>
           <LazyWindow show={windows.mail}>

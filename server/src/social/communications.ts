@@ -20,8 +20,11 @@ export const systemMailOf=(game:GameServer)=>mailServices.get(game)!;
 export function registerCommunications(game: GameServer): void {
   const mail = new MailService(game, (id, payload) => game.sendTo(id, MsgType.MailArrived, payload));
   mailServices.set(game,mail);
-  const chat = new ChatService(game, mail, (session, payload) => session.send(MsgType.ChatMessage, payload));
+  const chat = new ChatService(game, mail,
+    (session, payload) => session.send(MsgType.ChatMessage, payload),
+    (session, systemId) => session.send(MsgType.ChatRosterChanged, { systemId }));
   chatServices.set(game, chat);
+  game.events.on('chatLocationChanged', ({ session, from, to }) => chat.locationChanged(session, from, to));
   attachNpcVoices(game, chat);
   game.registerHandler(MsgType.ChatQuery, async (s, p) => reply(await chat.query(s, p as ChatQueryRequest)), { readOnly: true });
   game.registerHandler(MsgType.ChatJoin, async (s, p) => reply(await chat.join(s, p?.channel)));

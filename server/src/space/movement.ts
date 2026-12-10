@@ -113,12 +113,13 @@ export function validateMove(sys: StarSystem, ship: ShipEntity, cmd: MoveCmd): F
           if (target.threat || ship.owner == null || !sys.structures.host?.canDock?.(target, ship.owner)) return { code: 'ILLEGAL_TARGET', params: { reason: 'dockAccess' } };
         } else if (target.kind !== 'celestial' || target.celestial !== want) return { code: 'ILLEGAL_TARGET' };
         else if (cmd.kind === 'dock' && target.dockAccess && !target.dockAccess(ship)) return { code: 'NO_PERMISSION', params: { reason: 'forwardDockAccess' } };
-        const restricted = sys.moveRestriction?.(sys, ship, cmd, target);
-        if (restricted) return restricted;
         if (cmd.kind === 'jump' && capital(ship.shipType)) return { code: 'NO_PERMISSION', params: { reason: 'capitalGate' } };
+        const restricted = sys.moveRestriction?.(sys, ship, cmd, target);
+        if(restricted && restricted.params?.reason!=='rookieTravel')return restricted;
         if (ship.combatTimerUntil > sys.time) {
           return { code: 'COMBAT_TIMER', params: { remaining: Math.ceil(ship.combatTimerUntil - sys.time) } };
         }
+        if (restricted) return restricted;
       }
       if (cmd.kind === 'warp') return validateWarp(sys, ship, target, cmd.landing);
       return null;

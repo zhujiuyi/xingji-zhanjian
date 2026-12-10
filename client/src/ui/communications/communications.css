@@ -7,6 +7,13 @@
 .comms-scroll { overflow: auto; min-height: 0; min-width: 0; }
 .comms-dim { color: var(--text2); font-size: 12px; }
 .comms-picker { display: flex; flex-direction: column; gap: 5px; }
+.comms-tabs button { cursor: grab; touch-action: none; user-select: none; }
+.comms-tabs button:active { cursor: grabbing; }
+.comms-tabs button.comms-unread, .win-title .comms-unread { color: #ffe2a1; border-color: #9f7b3d; font-weight: 700; }
+.comms-flash { animation: comms-flash 1s ease-in-out 3; }
+@keyframes comms-flash { 50% { opacity: 0.52; } }
+@media (prefers-reduced-motion: reduce) { .comms-flash { animation: none; } }
+.comms-readonly { flex: 1; border: 1px solid var(--border); }
 .comms-chat-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 24%); min-height: 0; flex: 1; border: 1px solid var(--border); }
 .comms-log, .comms-roster { padding: 8px; }
 .comms-roster { border-left: 1px solid var(--border); display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }

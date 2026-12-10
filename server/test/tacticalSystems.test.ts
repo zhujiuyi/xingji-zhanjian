@@ -24,13 +24,13 @@ function battle(a: string, b: string, n: number): BState {
 describe('M7c tactical systems', () => {
   it('shares distributed target locks within a fleet and drops the copy when the source leaves range', () => {
     const sys = makeSystem();
-    const type = Object.values(pack.ships).find((ship) => ship.class === 'frigate' && ship.mechanics?.includes('distributedSensing'))!;
+    const type = Object.values(pack.ships).find((ship) => ship.class === 'cruiser' && ship.mechanics?.includes('distributedSensing'))!;
     const origin = { ...sys.layout.spawn };
     const source = sys.spawnShip({ shipType: type.key, modules: [], pos: origin, side: 'player', owner: 1, squadronId: 1, isPlayerShip: false });
     const ally = sys.spawnShip({ shipType: type.key, modules: [], pos: { ...origin, x: origin.x + 500 }, side: 'player', owner: 1, squadronId: 1, isPlayerShip: false });
     const foe = sys.spawnShip({ shipType: 'shuttle_spear', modules: [], pos: { ...origin, x: origin.x + 1_000 }, side: 'rival', owner: null, isPlayerShip: false });
     expect(sys.lock(source.id, foe.id)).toBeNull();
-    for (let i = 0; i < 10; i++) sys.step(1);
+    for (let i = 0; i < 20; i++) sys.step(1);
     expect(ally.locks.some((entry) => entry.targetId === foe.id && entry.doneAt <= sys.time)).toBe(true);
     source.pos.x += 110_000;
     sys.step(1);

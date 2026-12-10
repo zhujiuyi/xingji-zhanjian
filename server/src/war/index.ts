@@ -245,6 +245,7 @@ export function register(game: GameServer): void {
   const delivery = new TaskBoardDelivery(game, taskBoard);
   game.registerHandler(MsgType.TaskBoardDeliver, async (ss, p) => reply(await delivery.deliver(ss.characterId, (p ?? {}) as TaskBoardDeliverRequest)));
   game.events.on('battleEnded', (e) => void taskBoard.onBattleEnded(e));
+  game.events.on('battleEnded', ({ systemId }) => conscription.onBattleEnded(systemId));
   game.events.on('scanPerformed', (e) => taskBoard.scoutFromScan(e));
   game.events.on('controlChanged', (e) => taskBoard.recovered(e));
   game.scheduler.every('taskBoardGenerate', TASK_BOARD_SCAN_MS, async (at) => {

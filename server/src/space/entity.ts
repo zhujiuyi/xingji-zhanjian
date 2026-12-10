@@ -130,6 +130,7 @@ export interface PendingMissile {
 }
 
 export interface ShipEntity extends BaseEntity {
+  battleSquadId?:number;
   selfDestructAt?:number;
   kind: 'ship';
   side: Side;
@@ -145,7 +146,14 @@ export interface ShipEntity extends BaseEntity {
   modulesFitted: ModuleType[];
   installedModules?: InstalledModule[];
   forwardDockOnline?: boolean;
-  battleTotals?: { dealt: number; taken: number; repaired: number; attackerOwnerId?: number | null; wreckId?: number };
+  battleTotals?: {
+    dealt: number;
+    taken: number;
+    repaired: number;
+    attackerOwnerId?: number | null;
+    wreckId?: number;
+    characterDamage?: Record<string, number>;
+  };
   fitted: FittedShip;
   /** 基础质量（未装配），用于 τ 的质量比 */
   baseMass: number;

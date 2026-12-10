@@ -109,7 +109,8 @@ describe('旗舰航行', () => {
     const theirs = await successful(stranger.client, MsgType.JumpQuery) as JumpQueryResult;
     expect(theirs.beacons.some(b => b.ref.kind === 'ship' && b.ref.id === scout.ship.id)).toBe(false);
     const used = jumpFuel(jumpDriveSpec(pack.ships.louchuan, pack.modules.jump_drive_xl)!, ly, 3);
-    const crossed = await successful(carrier.client, MsgType.JumpDrive, { beacon: beacon.ref });
+    await failure(carrier.client,MsgType.JumpDrive,{beacon:beacon.ref},'NO_PERMISSION','rookieTravel');
+    const crossed = await successful(carrier.client, MsgType.JumpDrive, { beacon: beacon.ref,confirmed:true });
     expect(crossed).toEqual({ systemId: dest.id, used, cooldownUntil: now + jumpCooldown(ly) });
     expect(carrier.client.frames.filter(f => f.type === MsgType.SystemEnter).at(-1)?.payload).toMatchObject({ systemId: dest.id, shipId: carrier.ship.id });
     const live = game.universe.locate(carrier.ship.id)!;
@@ -167,7 +168,8 @@ describe('旗舰航行', () => {
     const bridge = live.sys.get(structureEntityIdOf(left))!;
     live.ship.pos = add(bridge.pos, { x: 1200, y: 0, z: 0 });
     const used = bridgeFuel(pack.ships.tieduo);
-    const crossed = await successful(builder.client, MsgType.JumpBridgeCross, { structureId: left });
+    await failure(builder.client,MsgType.JumpBridgeCross,{structureId:left},'NO_PERMISSION','rookieTravel');
+    const crossed = await successful(builder.client, MsgType.JumpBridgeCross, { structureId: left,confirmed:true });
     expect(crossed).toEqual({ systemId: dest.id, used, toll });
     expect(await balanceOf(db, 'character', builder.characterId)).toBe(before - toll);
     expect(await balanceOf(db, 'corp', corp.id)).toBe(toll);

@@ -48,7 +48,7 @@ import { registerSecurity } from './security/index';
 import { clearResponse } from './security/repo';
 import type { SecurityRuntime } from './security/runtime';
 import { canSeeEntity, type InstalledModule, type ShipEntity } from './space/entity';
-import { DEFAULT_KEEP_RANGE, DEFAULT_ORBIT, motionForViewer, movementMaxSpeed } from './space/movement';
+import { DEFAULT_KEEP_RANGE, DEFAULT_ORBIT, motionForViewer, movementMaxSpeed, validateMove } from './space/movement';
 import { cloaked } from './space/cloak';
 import { warpInterdicted } from './space/interdiction';
 import { braceBlocksTravel, overchargeHp } from './space/routeMechanics';
@@ -367,6 +367,7 @@ export class GameServer {
         old.send(MsgType.Notify, { level: 'urgent', text: '账号在别处登录，本页面已断开' });
         old.closed = true;
         old.ws.close(4000, 'replaced');
+        void this.events.emit('chatLocationChanged', { session: old, from: old.systemId, to: 0 });
       }
       const session = new PlayerSession(c.id, c.name, ws, this.opts.latencyMs ?? 0);
       this.sessions.set(c.id, session);
@@ -377,7 +378,10 @@ export class GameServer {
         session.closed = true;
         if (this.sessions.get(c.id) === session) {
           this.sessions.delete(c.id);
-          if (!this.stopped) void this.track(this.onDisconnect(session));
+          if (!this.stopped) {
+            void this.events.emit('chatLocationChanged', { session, from: session.systemId, to: 0 });
+            void this.track(this.onDisconnect(session));
+          }
         }
       });
     } catch (error) {
@@ -519,13 +523,16 @@ export class GameServer {
   }
 
   enterDocked(s: PlayerSession, stationId: number): void {
+    const from = s.systemId;
     s.dockedStationId = stationId;
     s.systemId = this.map.stations[stationId].systemId;
     s.known.clear();
     s.send(MsgType.SystemEnter, this.systemEnterPayload(s.systemId, stationId, s));
+    if (from !== s.systemId) void this.events.emit('chatLocationChanged', { session: s, from, to: s.systemId });
   }
 
   enterSpace(s: PlayerSession, systemId: number, ship: ShipEntity): void {
+    const from = s.systemId;
     s.dockedStationId = null;
     s.systemId = systemId;
     s.shipId = ship.id;
@@ -539,6 +546,7 @@ export class GameServer {
     s.send(MsgType.SystemEnter, p);
     s.send(MsgType.ShipState, this.shipState(sys, ship, s));
     s.send(MsgType.SquadronState, { squadrons: sys.ai.info(s.characterId), skills: sys.ai.skillState(sys, s.characterId), time: sys.time });
+    if (from !== systemId) void this.events.emit('chatLocationChanged', { session: s, from, to: systemId });
   }
 
   /** 克隆基地没有自有舰体时补发「启程」，已有逃生舱时保留当前座舰。 */
@@ -626,12 +634,16 @@ export class GameServer {
       case MsgType.Stop:
         return move({ kind: 'stop' });
       case MsgType.JumpGate: {
-        const gate = sys?.get(num('gate'));
+        const command={kind:'jump' as const,gate:num('gate')};
+        if(!sys||!ship)return move(command);
+        const block=validateMove(sys,ship,command);
+        if(block&&block.params?.reason!=='rookieTravel')return ok(block);
+        const gate = sys.get(command.gate);
         if (gate?.kind === 'celestial' && gate.gateDest) {
           const risk = await checkRookieTravel(this, charId, gate.gateDest.systemId, p.confirmed === true);
           if (risk) return ok(risk);
         }
-        return move({ kind: 'jump', gate: num('gate') });
+        return move(command);
       }
       case MsgType.Dock: {
         const station = sys?.get(num('station'));

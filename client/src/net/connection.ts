@@ -22,7 +22,7 @@ export class Connection {
   private readonly pending = new Map<number, (r: Reply) => void>();
   private readonly handlers = new Map<MsgType, Handler[]>();
   private ping: number | null = null;
-  onClose: ((reason: string) => void) | null = null;
+  onClose: ((reason: string, code:number) => void) | null = null;
 
   on(type: MsgType, h: Handler): void {
     const list = this.handlers.get(type) ?? [];
@@ -49,10 +49,11 @@ export class Connection {
       ws.onopen = () => resolve();
       ws.onerror = () => reject(new Error('连接服务器失败'));
     });
-    ws.onmessage = (ev) => this.onFrame(new Uint8Array(ev.data as ArrayBuffer));
+    ws.onmessage = (ev) => {if(this.ws===ws)this.onFrame(new Uint8Array(ev.data as ArrayBuffer));};
     ws.onclose = (ev) => {
       if (this.ws !== ws) return; // 旧连接（已被新连接取代）的关闭不算断线
       if (this.ping) clearInterval(this.ping);
+      for(const [seq,resolve] of this.pending){this.pending.delete(seq);resolve({ok:false,code:'INTERNAL',params:{reason:'disconnected'}});}
       this.onClose?.(
         ev.code === 4000
           ? '账号在别处登录，本页面已断开'
@@ -63,7 +64,7 @@ export class Connection {
               : ev.code === 4003
                 ? '账号已封禁或停用'
                 : ev.code === 4004 ? '心跳超时，请重新连接' : ev.code === 4005 ? '指令持续过于频繁，请重新连接'
-                : ev.code===4006?'账号资料已更新，请重新登录':'与服务器的连接已断开',
+                : ev.code===4006?'账号资料已更新，请重新登录':'与服务器的连接已断开',ev.code,
       );
     };
     const reply = await this.request(MsgType.Hello, { protocol: PROTOCOL_VERSION, configVersion: loadConfigPack().version });

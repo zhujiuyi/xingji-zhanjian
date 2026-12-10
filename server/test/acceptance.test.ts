@@ -5,6 +5,8 @@ import { lifengLayout } from '@xj/shared/world/systemLayout';
 const LIFENG = lifengLayout();
 import { STEP_BUDGET_MS } from '../src/game';
 import { isLocked } from '../src/space/targeting';
+import { validateMove } from '../src/space/movement';
+import { healthRatio } from '../src/space/threats';
 import { makeSystem, offset, pack, seededRng, spawnPlayer } from './helpers';
 
 describe('M0 验收', () => {
@@ -69,6 +71,7 @@ describe('M0 验收', () => {
     sys.issueMove(me.id, { kind: 'approach', target: [...sys.entities.values()].find((e) => e.kind === 'beacon')!.id });
     let cleared = 0;
     let heldEscape = false;
+    const destination=[...sys.entities.values()].find(e=>e.kind==='celestial'&&dist(e.pos,anomaly)>150_000)!;
     for (let i = 0; i < 900 && !cleared; i++) {
       // 玩家锁敌并阻止撤退，再和僚舰集火。
       const enemies = sys.ships().filter((s) => s.side === 'unflagged').sort((a, b) => dist(a.pos, me.pos) - dist(b.pos, me.pos));
@@ -86,7 +89,14 @@ describe('M0 验收', () => {
         if (me.cmd.kind !== 'orbit' || me.cmd.target !== me.activeTarget) sys.issueMove(me.id, { kind: 'orbit', target: me.activeTarget, radius: 5_000 });
       }
       const r = sys.step(1);
-      heldEscape ||= enemies.some((enemy) => enemy.cmd.kind === 'warp' && (enemy.scrambled?.until ?? 0) > sys.time);
+      // 被扰断的撤退舰会先反击扰断源，移动槽中未必已经出现跃迁指令。核验实际航行限制。
+      heldEscape ||= enemies.some(enemy=>{
+        const squad=enemy.squadronId!=null?sys.ai.squadrons.get(enemy.squadronId):undefined;
+        const retreat=enemy.cmd.kind==='warp'||squad?.order.kind==='retreat'||healthRatio(enemy)<(enemy.threat?.npc.tactics?.fleeBelow??0)
+          ||((squad?.attitude==='cautious'||enemy.npcKey==='npc_raider')&&enemy.hp.structure<enemy.hpMax.structure*0.3);
+        return !enemy.destroyed&&retreat&&disruptors.some(m=>m.active&&m.targetId===enemy.id)
+          &&validateMove(sys,enemy,{kind:'warp',target:destination.id,landing:0})?.code==='WARP_SCRAMBLED';
+      });
       const c = r.combat.find((e) => e.kind === 'siteCleared');
       if (c && c.kind === 'siteCleared') cleared = c.bountyTotal;
       expect(sys.ship(me.id)).toBeDefined(); // 座舰不应被击毁

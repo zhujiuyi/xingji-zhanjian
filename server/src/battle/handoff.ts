@@ -1,4 +1,4 @@
-import { alive, forcePower, frameOf, ROUND_S, WITHDRAW_ROUNDS, type BForce, type BSide, type BSquad } from '@xj/shared/formulas/battle';
+import { alive, forcePower, frameOf, recordCharacterBattleDamage, ROUND_S, WITHDRAW_ROUNDS, type BForce, type BSide, type BSquad } from '@xj/shared/formulas/battle';
 import { hullCombatOf } from '@xj/shared/formulas/military';
 import { DEFAULT_TACTICS } from '@xj/shared/military/types';
 import { add, type Vec3 } from '@xj/shared/math/vec3';
@@ -6,7 +6,7 @@ import type { SystemLayout } from '@xj/shared/world/systemLayout';
 import type { GameServer } from '../game';
 import { fleetsByIds, type FleetRow } from '../military/fleetRepo';
 import { applySupplyToShip } from '../military/supplyService';
-import { detachBattleCraft, liveBattleCraft, restoreHatchedCraft, restoreNpcDeployment } from '../space/craft';
+import { detachBattleCraft, liveBattleCraft, restoreHatchedCraft, restoreNpcDeployment, snapshotBattleAircraft, restoreBattleAircraft, resolveAircraftTargets } from '../space/craft';
 import type { StarSystem } from '../space/starSystem';
 import type { ShipEntity } from '../space/entity';
 import type { BattleService, LiveBattle } from './battleService';
@@ -131,6 +131,7 @@ export class Handoff {
   }
 
   private restoreTargetLocks(sys: StarSystem, info: RtBattle, sides: [BSide, BSide]): void {
+    resolveAircraftTargets(sys);
     sides.forEach((side, si) => {
       for (const q of side.squads) {
         if (q.lastTargetId == null || this.forceOf(side, q).withdrawing != null) continue;
@@ -201,6 +202,8 @@ export class Handoff {
       const s = sys.ship(id);
       const h = combatants[i];
       if (!s || !h) return;
+      s.battleSquadId=q.id;
+      if(h.aircraft)restoreBattleAircraft(sys,s,h.aircraft);
       s.battleTotals = { dealt: 0, taken: 0, repaired: 0 };
       info.totals.set(id, s.battleTotals);
       s.hp = { shield: Math.min(s.hpMax.shield, h.s / f.hpK), armor: Math.min(s.hpMax.armor, h.a / f.hpK), structure: Math.min(s.hpMax.structure, h.h / f.hpK) };
@@ -267,6 +270,12 @@ export class Handoff {
             q.taken += totals.taken;
             q.repaired = (q.repaired ?? 0) + totals.repaired;
             totals.dealt = totals.taken = totals.repaired = 0;
+            if (totals.characterDamage) {
+              for (const [id, amount] of Object.entries(totals.characterDamage)) {
+                recordCharacterBattleDamage(st, si as 0 | 1, Number(id), amount);
+              }
+              totals.characterDamage = undefined;
+            }
           }
           if (!s) {
             const byOwner = totals?.attackerOwnerId ?? foeOwner;
@@ -278,7 +287,9 @@ export class Handoff {
           }
           keep.push(id);
           const wreckDamage = s.wreckDamage && Object.fromEntries([...s.wreckDamage].map(([id, hit]) => [id, hit.damage]));
+          const aircraft=snapshotBattleAircraft(sys,s);
           hp.push({
+            ...(aircraft?{aircraft}:{}),
             s: q.max.s * s.hp.shield / Math.max(1, s.hpMax.shield),
             a: q.max.a * s.hp.armor / Math.max(1, s.hpMax.armor),
             h: q.max.h * s.hp.structure / Math.max(1, s.hpMax.structure),

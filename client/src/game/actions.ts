@@ -138,6 +138,10 @@ export function showError(r: Reply, type?: MsgType): void {
 
 export async function req(type: MsgType, payload?: unknown): Promise<Reply> {
   let r = await conn.request(type, payload);
+  if((type===MsgType.JumpDrive||type===MsgType.JumpBridgeCross)&&r.params?.reason==='rookieTravel'){
+    if(!confirmRookieTravel(r.params.band))return r;
+    r=await conn.request(type,{...(payload as Record<string,unknown>),confirmed:true});
+  }
   if ([MsgType.ModuleActivate, MsgType.CraftOrder, MsgType.RouteAbility].includes(type) && r.params?.reason === 'safetyConfirm') {
     if (!window.confirm('攻击会扣除治安值并触发罪犯标记。在高安星系，执法舰队会击毁你的舰船。确认攻击？')) return r;
     r = await conn.request(type, { ...(payload as Record<string, unknown>), target: r.params.target, confirmed: true });
@@ -408,7 +412,27 @@ export async function startGame(): Promise<void> {
       if (typeof u?.unread === 'number') useUi.getState().set({ notifyUnread: u.unread });
       bumpM6('notify');
     });
-    conn.onClose = (reason) => useUi.getState().set({ phase: 'disconnected', disconnectReason: reason });
+    let reconnecting=false,generation=0;
+    conn.onClose = (reason,code) => {
+      useUi.getState().set({phase:'disconnected',disconnectReason:reason});
+      if(![1006,1011,4004].includes(code)){generation++;return;}
+      if(reconnecting)return;
+      const attempt=generation,deadline=Date.now()+30_000;
+      reconnecting=true;
+      void(async()=>{
+        try{
+          for(const delay of [1000,2000,4000,8000,8000]){
+            await new Promise(resolve=>window.setTimeout(resolve,delay));
+            if(attempt!==generation||Date.now()>=deadline||useUi.getState().phase!=='disconnected')return;
+            try{await conn.connect();}catch{continue;}
+            if(attempt!==generation)return;
+            useUi.getState().set({phase:'game',disconnectReason:''});
+            void refreshSkills();void loadKeybinds();void refreshBookmarks();
+            return;
+          }
+        }finally{reconnecting=false;}
+      })();
+    };
   }
   await conn.connect();
   useUi.getState().set({ phase: 'game' });
