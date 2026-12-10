@@ -2,6 +2,9 @@ import type { AircraftHp, BattleAircraftFlight, BattleAircraftKind, BattleAircra
 import type { ConfigPack } from '../config/types';
 
 export const SUBCRAFT_GROUP_SIZE = 5;
+export const CRAFT_STEERING_TAU = 0.8;
+export const SUBCRAFT_MOTION = { radius: 10, maxSpeed: 600, tau: CRAFT_STEERING_TAU };
+export const SUBCRAFT_UNIT_HP = { shield: 0, armor: 150, structure: 100 };
 
 export function isBattleUav(pack: ConfigPack, typeKey: string): boolean {
   const ship = pack.ships[typeKey];

@@ -3,7 +3,7 @@ import type { BattleAircraftFlight } from '../combatSystems/types';
 import { add, cross, dist, len, norm, scale, sub, v3, type Vec3 } from '../math/vec3';
 import type { MoveCmd } from '../protocol/messages';
 import { integrate } from '../sim/steering';
-import { aircraftSurvivors, SUBCRAFT_GROUP_SIZE } from './aircraft';
+import { aircraftSurvivors, SUBCRAFT_GROUP_SIZE, SUBCRAFT_MOTION, SUBCRAFT_UNIT_HP } from './aircraft';
 import type { BForce, BSide, BSquad, BState, LayerHp } from './battle';
 import { applyDamage, BASE_RESISTS, damageTotal, lockTime, missileDamageFactor, REMOTE_REPAIR_FRACTION_PER_SECOND, scaleDamage, turretHitChance } from './combat';
 import type { PointDefenseSpec } from './deployables';
@@ -81,7 +81,7 @@ export interface NumericEngagement extends PhaseTimers {
   nextHatchAt?: number;
   resonanceUntil?: number;
   resonanceK?: number;
-  subcraft?: CraftGroup & { velocity?: Vec3 };
+  subcraft?: CraftGroup & { velocity?: Vec3; returningToParent?: true };
   fighters?: Record<string, CraftGroup>;
   uavs?: Record<string, CraftGroup & { due: number[] }>;
   remotePending?: { slot: number; target: number; amount: number; layer: 'a' | 'h'; at: number }[];
@@ -827,18 +827,46 @@ function updateOpeningAmbush(st: BState, groups: [NumericCombatant[], NumericCom
   return false;
 }
 
+function observedSubcraftStart(q: BSquad, at: number): NumericEngagement['subcraft'] {
+  const observed = q.ships[0]?.observedSubcraft;
+  if (observed?.at !== at - 1 || !q.hatched) return undefined;
+  let count = 0, cooldown = 0, center = v3(), speed = v3();
+  for (const group of observed.state.groups) {
+    const living = aircraftSurvivors(group.quantity, group.hp, SUBCRAFT_UNIT_HP);
+    if (!living) continue;
+    if (group.order !== 'attacking') return undefined;
+    count += living;
+    center = add(center, scale(group.position, living));
+    speed = add(speed, scale(group.velocity, living));
+    cooldown = Math.max(cooldown, group.cooldownS);
+  }
+  if (count !== q.hatched) return undefined;
+  return { position: scale(center, 1 / count), velocity: scale(speed, 1 / count), ready: observed.at + cooldown };
+}
+
 function fireCraft(st: BState, unit: NumericCombatant, at: number, rand: () => number, shots: Shot[]): void {
   const q = unit.squad;
   const t = q.tactics;
+  if (!t || !canAct(unit)) return;
   const target = unit.aim;
-  if (!t || !target || staticStructure(target) || !canAct(unit)) return;
   const rt = squadState(unit);
+  const subcraftLinked = (rt.linkUntil ?? 0) <= at && (rt.jamUntil ?? 0) <= at;
+  if (q.startCount === 1 && unit.count === 1 && q.hatched) {
+    const craft = rt.subcraft ??= observedSubcraftStart(q, at);
+    if (craft && !subcraftLinked) {
+      const motion = integrate({ pos: craft.position, vel: craft.velocity ?? v3(), speedFrac: 1, ...SUBCRAFT_MOTION },
+        { kind: 'keepRange', target: q.id, range: 0 },
+        { pos: position(unit), vel: velocity(unit), radius: t.radius }, 1, 4);
+      craft.position = motion.pos;
+      craft.velocity = motion.vel;
+      craft.returningToParent = true;
+    }
+  }
+  if (!target || staticStructure(target)) return;
   advanceSubcraftHatch(unit, at);
   if ((rt.linkUntil ?? 0) > at || deadOrLeaving(target)) return;
   const launch = () => ({ position: position(unit), ready: at });
   const gap = targetGap(unit, target);
-  // 母舰受 ECM 压制时，已孵化的子舰暂停攻击。
-  const subcraftLinked = (rt.jamUntil ?? 0) <= at;
   if (q.hatched && subcraftLinked && gap <= 60_000) {
     const craft: NonNullable<NumericEngagement['subcraft']> = rt.subcraft ??= launch();
     const targetRuntime = target.squad.engagement;
@@ -846,25 +874,28 @@ function fireCraft(st: BState, unit: NumericCombatant, at: number, rand: () => n
     const anchored = targetSpeed === 0 && (targetRuntime?.braceReady != null || targetRuntime?.siegeReady != null);
     let distance: number;
     let angularVelocity: number;
-    if (anchored) {
-      // 固定舰体的交战坐标可作真实绕行参考，与实时载机使用相同的细分步进。
+    const recoveringDistance = craft.returningToParent === true;
+    if (anchored || recoveringDistance) {
+      // 围绕固定目标或结束返航时，沿用已有航迹和实时载机的细分步进。
       const targetPosition = position(target);
-      const motion = integrate({ pos: craft.position, vel: craft.velocity ?? v3(), radius: 10, maxSpeed: 600, speedFrac: 1, tau: 0.8 },
+      const targetVelocity = anchored ? v3() : velocity(target);
+      const motion = integrate({ pos: craft.position, vel: craft.velocity ?? v3(), speedFrac: 1, ...SUBCRAFT_MOTION },
         { kind: 'orbit', target: target.squad.id, radius: 800 },
-        { pos: targetPosition, vel: v3(), radius: target.squad.tactics?.radius ?? 0 }, 1, 4);
+        { pos: targetPosition, vel: targetVelocity, radius: target.squad.tactics?.radius ?? 0 }, 1, 4);
       craft.position = motion.pos;
       craft.velocity = motion.vel;
       const los = sub(targetPosition, motion.pos);
       distance = len(los);
-      angularVelocity = distance <= 1 ? 0 : len(cross(motion.vel, norm(los))) / distance;
+      angularVelocity = distance <= 1 ? 0 : len(cross(sub(motion.vel, targetVelocity), norm(los))) / distance;
+      if (distance <= 1_000 && recoveringDistance) delete craft.returningToParent;
     } else {
       if (craft.velocity) delete craft.velocity;
-      distance = fly(craft, target, 600, 800);
+      distance = fly(craft, target, SUBCRAFT_MOTION.maxSpeed, 800);
       angularVelocity = targetSpeed / 800;
     }
     if (distance <= 1_000 && craft.ready <= at) {
       craft.ready = at + 2;
-      const hit = turretHitChance({ distance: anchored ? distance : 800, optimal: 1_000, falloff: 0, tracking: 0.6, weaponSig: 20,
+      const hit = turretHitChance({ distance: anchored || recoveringDistance ? distance : 800, optimal: 1_000, falloff: 0, tracking: 0.6, weaponSig: 20,
         targetSig: signal(target, at), angularVelocity });
       const factor = (rt.resonanceUntil ?? 0) > at ? rt.resonanceK ?? 1 : 1;
       const count = Math.min(q.hatched, unit.count * t.hatchLimit);
