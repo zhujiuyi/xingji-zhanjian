@@ -169,7 +169,7 @@ async function consume(game: GameServer, charId: number, place: Place, typeKey: 
  * 一次发射或孵化的对账钩子。per = 每只存活载机对应的物品件数（发射为 1；孵化为可回收的半份生物质），
  * full = 每只未孵化子舰对应的件数（孵化时 = 每只消耗的生物质）。
  */
-function craftHooks(game: GameServer, charId: number, shipId: number, typeKey: string, per: number, full: number): CraftHooks {
+function craftHooks(game: GameServer, charId: number, shipId: number, typeKey: string, hold: CraftHold, per: number, full: number): CraftHooks {
   const run = (fn: (q: Queryable) => Promise<void>) => void game.track(game.assets.queue.run(charId, () => game.db.tx(fn)));
   const launched: Dest = { type: LAUNCHED, id: shipId };
   return {
@@ -178,8 +178,9 @@ function craftHooks(game: GameServer, charId: number, shipId: number, typeKey: s
         await game.db.tx(async (q) => {
           const row = await shipById(q, shipId, true);
           if (!row || row.owner_character_id !== charId) throw new AssetError({ code: 'INVALID_INPUT' });
-          await game.assets.ensureCargoSpace(q, row, game.assets.unitVolume(typeKey) * quantity * per);
-          await moveStock(game, q, charId, launched, typeKey, quantity * per, { type: 'cargo', id: shipId }, 'craftRecover');
+          const recovered = quantity * per;
+          await game.assets.ensureRoom(q, row, { kind: hold, shipId }, typeKey, recovered);
+          await moveStock(game, q, charId, launched, typeKey, recovered, { type: hold, id: shipId }, 'craftRecover');
           await destroyLaunched(game, q, charId, shipId, typeKey, lost * per);
         });
       } catch (error) {
@@ -235,8 +236,8 @@ async function applyCraft(game: GameServer, charId: number, command: CraftComman
         return err;
       }
       const recover = command.kind === 'hatch'
-        ? craftHooks(game, charId, ship.id, typeKey, Math.floor(perUnit / 2), perUnit)
-        : craftHooks(game, charId, ship.id, typeKey, 1, 1);
+        ? craftHooks(game, charId, ship.id, typeKey, paid, Math.floor(perUnit / 2), perUnit)
+        : craftHooks(game, charId, ship.id, typeKey, paid, 1, 1);
       if (command.kind === 'launch') launchCraft(sys, ship, typeKey, command.quantity, command.position, recover);
       else hatchCraft(sys, ship, command.quantity, recover);
       game.push(charId, ['inventory']);

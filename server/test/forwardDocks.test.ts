@@ -7,7 +7,7 @@ import { addBalance } from '../src/db/repos/walletRepo';
 import { makePlayer, startGame, stopGame, TestClient, tickN, tickUntil } from './gameHelpers';
 import { pack } from './helpers';
 
-it('deploys a fueled forward dock and supports a grouped pilot until evacuation', async () => {
+it('recovers a forward dock into its deployment hold and supports a grouped pilot until evacuation', async () => {
   const g = await startGame({ tickMs: 0 });
   const clients: TestClient[] = [];
   try {
@@ -23,7 +23,7 @@ it('deploys a fueled forward dock and supports a grouped pilot until evacuation'
     });
     const kitId = await g.game.assets.grant(engineer.characterId, 'deploy_forward_dock', 1, old.station_id!, 'GM');
     expect(await g.game.assets.move(engineer.characterId, kitId, 1, { kind: 'deployHold', shipId: carrier.id })).toBeNull();
-    await createItem(g.db, { typeKey: 'fuel_rod', quantity: 1, ownerId: engineer.characterId, locationType: 'cargo', locationId: carrier.id }, 'CREATE');
+    await createItem(g.db, { typeKey: 'fuel_rod', quantity: 2, ownerId: engineer.characterId, locationType: 'cargo', locationId: carrier.id }, 'CREATE');
     await addBalance(g.db, 'character', visitor.characterId, 500_000, 'F10');
     const host = await TestClient.connect(g.port, engineer.email, engineer.password);
     clients.push(host);
@@ -38,9 +38,24 @@ it('deploys a fueled forward dock and supports a grouped pilot until evacuation'
     const { sys, ship } = g.game.universe.locate(carrier.id)!;
     const other = g.game.universe.locate(cruiser.id)!.ship;
     ship.vel = other.vel = { x: 0, y: 0, z: 0 };
-    expect((await host.request(MsgType.CraftOrder, { kind: 'launch', typeKey: 'deploy_forward_dock', quantity: 1, position: ship.pos })).type).toBe(MsgType.Ok);
-    await tickUntil(g.game, () => [...sys.entities.values()].some((entity) => entity.typeKey === FORWARD_DOCK_TYPE), 310);
-    const dock = [...sys.entities.values()].find((entity) => entity.typeKey === FORWARD_DOCK_TYPE)!;
+    const findDock = () => [...sys.entities.values()].find((entity) => entity.typeKey === FORWARD_DOCK_TYPE);
+    const launch = async () => {
+      expect((await host.request(MsgType.CraftOrder, { kind: 'launch', typeKey: 'deploy_forward_dock', quantity: 1, position: ship.pos })).type).toBe(MsgType.Ok);
+      await tickUntil(g.game, () => findDock() != null, 310);
+      return findDock()!;
+    };
+    await launch();
+    expect((await host.request(MsgType.CraftOrder, { kind: 'recall' })).type).toBe(MsgType.Ok);
+    await tickUntil(g.game, () => !findDock(), 25);
+    await tickN(g.game, 22);
+    expect(await g.db.query(
+      "select quantity from item where type_key='deploy_forward_dock' and location_type='deployHold' and location_id=$1", [carrier.id],
+    )).toEqual([{ quantity: 1 }]);
+    expect(await g.db.query(
+      "select quantity from item where type_key='fuel_rod' and location_type='cargo' and location_id=$1", [carrier.id],
+    )).toEqual([{ quantity: 1 }]);
+
+    const dock = await launch();
     expect(await g.db.query("select id from item where type_key='fuel_rod' and location_type='cargo' and location_id=$1", [carrier.id])).toHaveLength(0);
     other.pos = { ...dock.pos };
     other.hp.armor = Math.floor(other.hpMax.armor / 2);
