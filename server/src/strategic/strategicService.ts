@@ -458,7 +458,7 @@ export class StrategicService {
       let batchEncounter = false;
       for (const systemId of arrivals) {
         const arrival = { fleetId: f0.id, systemId, fromSystemId };
-        if (f0.punitive_wave != null && order?.kind === 'attack' && order.systemId === systemId) {
+        if (f0.punitive_wave != null && (order?.kind === 'attack' || order?.kind === 'siege') && order.systemId === systemId) {
           const key = `${f0.owner_id}:${f0.punitive_wave}:${systemId}:${order.arriveAt}`;
           const batch = punitiveArrivals.get(key) ?? [];
           batch.push(arrival);
@@ -478,8 +478,10 @@ export class StrategicService {
       const fleetIds = batch.map((arrival) => arrival.fleetId);
       let battleHandled = false;
       for (const id of fleetIds) {
-        battleHandled = await this.emitEncounterIfHere(id, fleetIds.filter((other) => other !== id));
-        if (battleHandled) break;
+        const result = await this.emitEncounterIfHere(id, fleetIds.filter((other) => other !== id));
+        if (result == null) continue;
+        battleHandled = result;
+        break;
       }
       for (const arrival of batch) await this.game.events.emit('fleetArrived', battleHandled ? { ...arrival, battleHandled } : arrival);
     }
@@ -515,9 +517,9 @@ export class StrategicService {
   }
 
   /** 舰队在进攻目标所在星系、且没在行军时，发 encounter（战斗模块决定打谁、实时还是数值结算）。 */
-  private async emitEncounterIfHere(fleetId: number, fellowAttackers?: number[]): Promise<boolean> {
+  private async emitEncounterIfHere(fleetId: number, fellowAttackers?: number[]): Promise<boolean | undefined> {
     const f = await fleetById(this.game.db, fleetId);
-    if (!f || f.status === 'marching' || f.status === 'combat') return false;
+    if (!f || f.status === 'marching' || f.status === 'combat') return;
     // 进攻指令在到达时已出队（意图记在 attackTarget / attackedSystem）：本星系里有它要打的、或在打它的舰队，或它就是来进攻这个星系的
     const others = (await fleetsInSystem(this.game.db, f.system_id)).filter((x) => x.id !== f.id && x.owner_id !== f.owner_id && x.status !== 'marching');
     const targets = others.filter((x) => this.isHostile(f, x) || this.isHostile(x, f)).map((x) => x.id);

@@ -483,7 +483,7 @@ export class StrategyAiService {
       };
       for (let k = 0; k < comp.main; k++) await make('main', fleetIds.length + 1);
       for (let k = 0; k < comp.standard; k++) await make('standard', fleetIds.length + 1);
-      await strategicOf(this.game).setOrdersIn(q, fleetEffects, now, owner, { fleetIds, order: { kind: 'attack', systemId: target.systemId, arriveAt: etaAt } });
+      await strategicOf(this.game).setOrdersIn(q, fleetEffects, now, owner, { fleetIds, order: { kind: 'siege', planetId: targetPlanetId, arriveAt: etaAt } });
       const nextAt = nextPunitiveAt({ startsAt: w.starts_at, lastAt: now, fullWar: w.full_war }, seededRand(f, warId, n, 'cadence'));
       await war.recordPunitiveSentIn(q, fx, w, now, nextAt);
       await this.log(q, f, 'punitive', `讨伐 ${pf}：规模 ${scale}（7 天平均实力 ${Math.round(avg)}），主力 ${comp.main} 支、标准 ${comp.standard} 支，目标星球 #${targetPlanetId}`, {
@@ -530,12 +530,13 @@ export class StrategyAiService {
     const scanned = new Set<number>();
     let fallback: { targetPlanetId: number; muster: number; allowCapital: boolean } | null = null;
     for (const targetPlanetId of planets) {
+      if (!warOf(this.game).canAttackPlanet(f, targetPlanetId, now).ok) continue;
       const systemId = this.map.planets[targetPlanetId].systemId;
       if (scanned.has(systemId)) continue;
       scanned.add(systemId);
       const muster = this.musterNear(f, systemId);
       if (muster == null) continue;
-      const order: StrategicOrder = { kind: 'attack', systemId };
+      const order: StrategicOrder = { kind: 'siege', systemId, planetId: targetPlanetId };
       if (!withCapital || !march || (await march.route(q, fleet, muster, systemId, order, now, main)).kind !== 'blocked') {
         return { targetPlanetId, muster, allowCapital: true };
       }

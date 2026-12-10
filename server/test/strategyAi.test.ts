@@ -133,7 +133,8 @@ describe('M6 战略 AI（任务 18）', () => {
     expect(wave!.composition.power).toBeGreaterThanOrEqual(wave!.scale);
     const fleets = (await fleetsOf(db, AI().ownerIdOf('xuanqiong'))).filter((fleet) => wave!.fleetIds.includes(fleet.id));
     expect(fleets).toHaveLength(wave!.fleetIds.length);
-    expect(fleets.every((fleet) => fleet.orders[0]?.kind === 'attack' && fleet.orders[0]?.arriveAt === wave!.etaAt)).toBe(true);
+    expect(fleets.every((fleet) => fleet.orders[0]?.kind === 'siege'
+      && fleet.orders[0]?.planetId === wave!.targetPlanetId && fleet.orders[0]?.arriveAt === wave!.etaAt)).toBe(true);
     const [retained] = await db.query<{ punitive_sent: number }>(`select punitive_sent from war where id = $1`, [id]);
     expect(retained.punitive_sent).toBe(1);
 

@@ -1177,7 +1177,7 @@ export class SiegeService {
       else if (!carrier) {
         const system = this.game.map.systems[f.system_id];
         device = !!system && (await npcEconomyOf(this.game).takeFromDepot(q, fp.polity, system.regionId, this.cfg.device.item, 1)) === 1;
-        if (!device) bail('INVALID_INPUT', { reason: 'missingCaptureDevice' });
+        if (!device && f.punitive_wave == null) bail('INVALID_INPUT', { reason: 'missingCaptureDevice' });
       }
     } else if (f.station_id != null) {
       const pf = playerFactionIdOf(fp.polity);
