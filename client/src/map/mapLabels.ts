@@ -116,7 +116,7 @@ export class MapLabels {
     const map = s.map;
     const ms = useMapUi.getState();
     const ui = useUi.getState();
-    const mode: MapViewMode = ui.windows.map ?? 'nav';
+    const mode: MapViewMode = ui.windows.map === 'strategic' ? 'strategic' : 'nav';
     const kinds = labelKinds(ms.level, mode);
     const idx = (id: number) => s.sysIndex.get(id) ?? -1;
     const on = (i: number) => i >= 0 && s.sv[i] === 1 && s.sx[i] > -40 && s.sx[i] < w + 40 && s.sy[i] > -40 && s.sy[i] < h + 40;

@@ -30,7 +30,7 @@ export interface RouteStateUi {
   preference?: 'shortest' | 'safest' | 'avoidLowsec';
 }
 
-export type MapMode = 'nav' | 'strategic';
+export type MapMode = 'nav' | 'strategic' | 'probes';
 
 /** Q/W/E/A/S/D 待命中的指令（《操作与界面设计》1.1）。 */
 export type PendingCmd = 'approach' | 'orbit' | 'keepRange' | 'align' | 'warp' | 'dock' | null;

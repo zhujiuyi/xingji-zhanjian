@@ -370,7 +370,7 @@ export class MapScene {
   /** 安全区 / 归属 / 资产颜色改变时重写外圈和色块颜色。 */
   private updateColors(): void {
     const ms = useMapUi.getState();
-    const mode = useUi.getState().windows.map ?? 'nav';
+    const mode = useUi.getState().windows.map === 'strategic' ? 'strategic' : 'nav';
     const terr = useTerritoryMap.getState();
     // 战略地图和“封地领主”数据层：外圈按封地持有方着色（M5 任务 18）
     const byHolder = mode === 'strategic' || ms.layer === 'territory';
@@ -573,11 +573,18 @@ export class MapScene {
  * 地图运行时：MapView 挂上标签画布和容器，GameView 的渲染循环每帧调用 render（M1 工程决定 21：
  * 和太空场景共用一个渲染器；全屏时只画地图，缩回时用 scissor 视口叠画在太空场景上）。
  */
+interface MapRenderView {
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+  frame(dt: number, w: number, h: number): void;
+}
+
 class MapRuntime {
   scene: MapScene | null = null;
   readonly labels = new MapLabels();
   private canvas: HTMLCanvasElement | null = null;
   private container: HTMLElement | null = null;
+  private probeView: MapRenderView | null = null;
   /** 地图第一次画出来之后要执行的动作（例如打开时定位到当前位置） */
   onReady: ((s: MapScene) => void) | null = null;
 
@@ -586,9 +593,15 @@ class MapRuntime {
     this.container = container;
   }
 
+  attachProbeView(view: MapRenderView, container: HTMLElement): void {
+    this.probeView = view;
+    this.container = container;
+  }
+
   detach(): void {
     this.canvas = null;
     this.container = null;
+    this.probeView = null;
   }
 
   ensure(): MapScene {
@@ -598,21 +611,22 @@ class MapRuntime {
 
   /** 地图视口是否铺满整个画布。 */
   isFullscreen(): boolean {
-    return !!this.container && useMapUi.getState().fullscreen;
+    return !!this.container && (this.probeView != null || useMapUi.getState().fullscreen);
   }
 
   render(renderer: THREE.WebGPURenderer, gl: HTMLCanvasElement, dt: number): void {
-    if (!this.canvas || !this.container) return;
-    const s = this.ensure();
+    if (!this.container) return;
+    const navigation = this.probeView ? null : this.ensure();
+    const s = this.probeView ?? navigation!;
     const cr = this.container.getBoundingClientRect();
     const gr = gl.getBoundingClientRect();
     const rect: MapRect = { x: cr.left - gr.left, y: cr.top - gr.top, w: cr.width, h: cr.height };
     if (rect.w < 2 || rect.h < 2) return;
     s.frame(dt, rect.w, rect.h);
-    if (this.onReady) {
+    if (navigation && this.onReady) {
       const f = this.onReady;
       this.onReady = null;
-      f(s);
+      f(navigation);
     }
     const full = rect.x <= 0.5 && rect.y <= 0.5 && rect.w >= gr.width - 1 && rect.h >= gr.height - 1;
     if (full) renderer.render(s.scene, s.camera);
@@ -628,7 +642,7 @@ class MapRuntime {
       renderer.setScissor(0, 0, gr.width, gr.height);
       renderer.autoClear = true;
     }
-    this.labels.draw(this.canvas, s, rect.w, rect.h);
+    if (this.canvas && navigation) this.labels.draw(this.canvas, navigation, rect.w, rect.h);
   }
 }
 

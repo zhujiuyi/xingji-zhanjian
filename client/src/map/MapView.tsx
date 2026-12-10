@@ -21,6 +21,7 @@ import { useStrategic } from './strategicState';
 import { TerritoryPanel } from './TerritoryPanel';
 import { ensurePlanetInfos, refreshTerritoryMap, setTerritoryFocus } from './territoryState';
 import { JumpPanel } from './capital/JumpPanel';
+import { ProbePlacementView } from './ProbePlacementView';
 import './map.css';
 
 const map = loadStarMap();
@@ -37,6 +38,7 @@ const setMode = (m: MapMode | null) => {
 export function MapView() {
   const mode = useUi((s) => s.windows.map);
   if (!mode) return null;
+  if (mode === 'probes') return <ProbePlacementView close={() => setMode(null)} />;
   return <MapShell mode={mode} />;
 }
 

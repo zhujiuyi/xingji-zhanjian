@@ -8,7 +8,7 @@ import * as act from '../../game/actions';
 import { toggleWindowKey, useUi } from '../../state/store';
 import { world } from '../../state/world';
 import { Window } from '../Window';
-import { directionalPayload, moveProbesTo, refreshSignals, scaleProbesTo, signalCenter, useExploration } from './explorationState';
+import { directionalPayload, moveProbes, moveProbesTo, refreshSignals, scaleProbesTo, signalCenter, useExploration } from './explorationState';
 import './exploration.css';
 import { ExplorationIntelPane } from './ExplorationIntelPane';
 import { RiftPane } from './RiftPane';
@@ -44,6 +44,7 @@ export function ExplorationWindow() {
   const systemId = useUi((s) => s.location?.systemId);
   const stationId = useUi((s) => s.location?.stationId);
   const inRift = useUi((s) => s.location?.rift === true);
+  const placingProbes = useUi((s) => s.windows.map === 'probes');
   const shipPos = world.myShipId != null ? (world.entities.get(world.myShipId)?.pred.pos ?? null) : null;
   const v = useExploration((s) => s.view && s.view.systemId === systemId ? s.view : null);
   const setV = (f: SignalsView | null | ((cur: SignalsView | null) => SignalsView | null)) =>
@@ -78,6 +79,7 @@ export function ExplorationWindow() {
     const r = await act.req(MsgType.MinigameStart, { siteId, containerId });
     if (r.ok) setGame(r.payload as MinigameState);
   };
+  if (placingProbes) return null;
   return (
     <Window id="exploration-m4" title="探索" def={{ x: 240, y: 100, w: 520, h: 600 }} extra={<button onClick={() => toggleWindowKey('exploration')}>×</button>}>
       <div className="ex">
@@ -126,7 +128,7 @@ export function ExplorationWindow() {
             回收
           </button>
         </div>
-        <ProbeControls probes={v?.probes ?? []} target={signalCenter(v?.signals.find((s) => s.id === target))} onMoved={(probes) => setV((cur) => (cur ? { ...cur, probes } : cur))} />
+        {v && <ProbeControls systemId={v.systemId} probes={v.probes} target={v.signals.find((s) => s.id === target)} />}
         <DirectionalScan shipPos={shipPos} />
         <div className="dim">流程：全向扫描 → 选中信号 → 以估计位置投放大半径探针 → 扫描 → 半径逐步缩小再投放 → 强度 100% 定位。</div>
         <table className="grid">
@@ -247,17 +249,18 @@ function Circuit({ p, disabled, onCell }: { p: CircuitPuzzle; disabled: boolean;
   );
 }
 
-/** 探针（ProbeMove 443）：列出探针；整体移到选中信号的估计位置；整体缩放到另一档半径（偏移同比例） */
-function ProbeControls({ probes, target, onMoved }: { probes: ProbeView[]; target: { x: number; y: number; z: number } | null; onMoved: (p: ProbeView[]) => void }) {
+/** 探针（ProbeMove 443）：星图布置、整组平移和整组缩放。 */
+function ProbeControls({ systemId, probes, target }: { systemId: number; probes: ProbeView[]; target: SignalView | undefined }) {
   const [scaleTo, setScaleTo] = useState<number>(probes[0]?.radiusAu ?? 8);
   if (!probes.length) return null;
   const move = async (list: { id: number; pos: { x: number; y: number; z: number }; radiusAu: number }[], text: string) => {
-    if (!list.length) return;
-    const r = await act.req(MsgType.ProbeMove, { probes: list });
-    if (r.ok) {
-      onMoved(r.payload as ProbeView[]);
-      useUi.getState().toast(text, 'info');
-    }
+    if (await moveProbes(systemId, list)) useUi.getState().toast(text, 'info');
+  };
+  const center = signalCenter(target);
+  const openMap = () => {
+    const ui = useUi.getState();
+    useExploration.setState({ probeTargetId: target?.id ?? null });
+    ui.set({ windows: { ...ui.windows, map: 'probes' } });
   };
   const left = Math.max(0, Math.min(...probes.map((p) => p.expiresAt)) - Date.now());
   return (
@@ -267,7 +270,8 @@ function ProbeControls({ probes, target, onMoved }: { probes: ProbeView[]; targe
         <span className="dim">半径 {[...new Set(probes.map((p) => p.radiusAu))].join(' / ')} AU · 剩余 {Math.ceil(left / 60_000)} 分钟</span>
       </div>
       <div className="row">
-        <button disabled={!target} title={target ? '' : '先在下面选一个有估计位置的信号'} onClick={() => void move(moveProbesTo(probes, target!), '探针已整体移到信号估计位置')}>
+        <button onClick={openMap}>在星图布置探针</button>
+        <button disabled={!center} title={center ? '' : '先在下面选一个有估计位置的信号'} onClick={() => void move(moveProbesTo(probes, center!), '探针已整体移到信号估计位置')}>
           整体移到选中信号
         </button>
         <select value={scaleTo} onChange={(e) => setScaleTo(Number(e.target.value))}>

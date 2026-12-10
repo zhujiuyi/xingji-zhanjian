@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ProbeView, ScanDirectionalPayload, SignalsView, SignalUpdatePayload, SignalView } from '@xj/shared/exploration/types';
+import type { ProbeMovePayload, ProbeView, ScanDirectionalPayload, SignalsView, SignalUpdatePayload, SignalView } from '@xj/shared/exploration/types';
 import { AU_M } from '@xj/shared/formulas/exploration';
 import type { Vec3 } from '@xj/shared/math/vec3';
 import { MsgType } from '@xj/shared/protocol/messages';
@@ -17,9 +17,10 @@ export interface ExplorationState {
   view: SignalsView | null;
   /** 正在探针扫描，结果出来的时刻 */
   scanningUntil: number | null;
+  probeTargetId: number | null;
 }
 
-export const useExploration = create<ExplorationState>(() => ({ view: null, scanningUntil: null }));
+export const useExploration = create<ExplorationState>(() => ({ view: null, scanningUntil: null, probeTargetId: null }));
 let systemEntry = 0;
 
 /** 合并一批信号（同编号替换，新的追加；按编号排序） */
@@ -71,6 +72,16 @@ export function scaleProbesTo(probes: readonly ProbeView[], radiusAu: number): {
   if (!c || !probes.length) return [];
   const k = radiusAu / (probes[0].radiusAu || radiusAu);
   return probes.map((p) => ({ id: p.id, pos: { x: c.x + (p.pos.x - c.x) * k, y: c.y + (p.pos.y - c.y) * k, z: c.z + (p.pos.z - c.z) * k }, radiusAu }));
+}
+
+/** 应用服务端确认的阵型，避开星系切换途中返回的旧结果。 */
+export async function moveProbes(systemId: number, probes: ProbeMovePayload['probes']): Promise<boolean> {
+  const entry = systemEntry;
+  if (!probes.length || useExploration.getState().view?.systemId !== systemId) return false;
+  const result = await act.req(MsgType.ProbeMove, { probes });
+  if (!result.ok || entry !== systemEntry) return false;
+  useExploration.setState(({ view }) => view?.systemId === systemId ? { view: { ...view, probes: result.payload as ProbeView[] } } : {});
+  return true;
 }
 
 /** 信号的估计位置（定位后为真实位置；points 形状取第一个点） */
