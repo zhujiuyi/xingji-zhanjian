@@ -1,7 +1,7 @@
 import type { Db } from '../db/db';
 import type { ShipRow } from '../db/rows';
 import type { GameServer } from '../game';
-import { worldEventOf } from '../worldEvent/index';
+import { skillsOf } from '../skills/index';
 
 export interface RecoveryReport {
   lingering: number;
@@ -19,7 +19,7 @@ export async function recoverOnBoot(db: Db, game: GameServer): Promise<RecoveryR
   for (const row of rows) {
     const rift = game.universe.riftLayouts.has(row.system_id);
     if (!rift && !game.universe.raidLayouts.has(row.system_id) && !game.map.systems[row.system_id]) continue;
-    if (rift && row.pilot_character_id != null) await worldEventOf(game).rifts.loadPilotSkills(row.pilot_character_id);
+    if (row.pilot_character_id != null) await skillsOf(game).service.loadFittingContext(row.pilot_character_id);
     const modules = await game.loadModules(row.id);
     const ent = game.universe.placeShip(row, modules);
     const st = game.linger.start(ent.id, game.universe.time, false);

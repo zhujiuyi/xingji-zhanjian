@@ -78,11 +78,6 @@ export class RiftService {
     }
   }
 
-  async loadPilotSkills(charId: number): Promise<void> {
-    const skills = skillsOf(this.game);
-    skills.service.levelCache.set(charId, await skills.levels(charId));
-  }
-
   private randomPos(rng: () => number, center: Vec3 = { x: 0, y: 0, z: 0 }): Vec3 {
     const angle = rng() * Math.PI * 2;
     const radius = (0.5 + rng() * 2.5) * AU_M;

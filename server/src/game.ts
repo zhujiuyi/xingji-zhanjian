@@ -522,6 +522,7 @@ export class GameServer {
     if (!ship) ship = await this.ensureFreeShip(s.characterId);
     s.wallet = await balanceOf(this.db, 'character', s.characterId);
     const c = await this.characterOf(s.characterId);
+    await skillsOf(this).service.loadFittingContext(s.characterId);
     if (s.closed || this.sessions.get(s.characterId) !== s) return;
     if (!ship || ship.station_id != null) {
       const stationId = ship?.station_id ?? c.clone_base_station_id;
@@ -529,7 +530,6 @@ export class GameServer {
       this.sendWelcome(s, seq, this.map.stations[stationId].systemId, stationId);
       this.enterDocked(s, stationId);
     } else {
-      if (this.universe.riftLayouts.has(ship.system_id)) await worldEventOf(this).rifts.loadPilotSkills(s.characterId);
       await this.loadModules(ship.id);
       if (s.closed || this.sessions.get(s.characterId) !== s) return;
       const ent = this.placeInSpace(ship);

@@ -307,9 +307,20 @@ export class SkillService {
   readonly levelCache = new Map<number, Record<string, number>>();
   readonly installedCache = new Map<number, string[]>();
 
-  private afterCommit(w: Work, push: ('skills' | 'wallet' | 'inventory')[]): void {
+  private cacheFittingContext(w: Work): void {
     this.levelCache.set(w.charId, levelsOf(w.st));
     this.installedCache.set(w.charId, w.implants.map((implant) => implant.type_key));
+  }
+
+  /** 恢复座舰时读取实时装配上下文，和角色上线结算独立。 */
+  async loadFittingContext(charId: number): Promise<void> {
+    if (this.levelCache.has(charId) && this.installedCache.has(charId)) return;
+    const w = await this.peek(charId);
+    if (w && (!this.levelCache.has(charId) || !this.installedCache.has(charId))) this.cacheFittingContext(w);
+  }
+
+  private afterCommit(w: Work, push: ('skills' | 'wallet' | 'inventory')[]): void {
+    this.cacheFittingContext(w);
     for (const c of w.st.completed) void this.game.events.emit('skillTrained', { charId: w.charId, skillKey: c.skillKey, level: c.level });
     if (w.st.completed.length || push.length) this.game.sendTo(w.charId, MsgType.SkillUpdate, this.updatePayload(w));
     if (push.length) this.game.push(w.charId, push);

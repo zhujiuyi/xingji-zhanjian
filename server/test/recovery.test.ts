@@ -83,6 +83,44 @@ describe('recovery', () => {
     await stopGame(g);
   });
 
+  it('preserves the pilot fitting bonuses through a normal in-space restart', async () => {
+    const dir = tempDir();
+    let g = await startGame({ tickMs: 0, db: await openDb({ kind: 'pglite', dataDir: dir }) });
+    try {
+      const pilot = await makePlayer(g.game, '舰船技能恢复员');
+      const client = await TestClient.connect(g.port, pilot.email, pilot.password);
+      await client.waitFor((frame) => frame.type === MsgType.Welcome);
+      const packaged = await g.game.assets.grant(pilot.characterId, 'dizhu', 1, STATION, 'GM');
+      const assembled = await client.request(MsgType.ShipAssemble, { itemId: packaged });
+      expect(assembled.type).toBe(MsgType.Ok);
+      const { shipId } = assembled.payload as { shipId: number };
+      expect((await client.request(MsgType.BoardShip, { shipId })).type).toBe(MsgType.Ok);
+      expect((await client.request(MsgType.Undock)).type).toBe(MsgType.Ok);
+      await client.waitFor(isSpaceEnter);
+      const stats = () => {
+        const ship = g.game.universe.locate(shipId)!.ship;
+        return { skillLevel: ship.skillLevel, hpMax: { ...ship.hpMax }, lockRange: ship.fitted.attrs.lockRange };
+      };
+      const before = stats();
+      expect(before.skillLevel).toBeGreaterThan(0);
+      expect(before.hpMax.shield).toBeGreaterThan(11_000);
+
+      await stopGame(g);
+      g = await startGame({ tickMs: 0, db: await openDb({ kind: 'pglite', dataDir: dir }) });
+      expect(stats()).toEqual(before);
+      const reconnected = await TestClient.connect(g.port, pilot.email, pilot.password);
+      try {
+        await reconnected.waitFor((frame) => frame.type === MsgType.Welcome);
+        await reconnected.waitFor(isSpaceEnter);
+        expect(stats()).toEqual(before);
+      } finally {
+        reconnected.close();
+      }
+    } finally {
+      await stopGame(g);
+    }
+  });
+
   it('ships mid-warp, mid-jump and mid-dock restored per 1.3', async () => {
     const dir = tempDir();
     let g = await startGame({ tickMs: 0, db: await openDb({ kind: 'pglite', dataDir: dir }) });
