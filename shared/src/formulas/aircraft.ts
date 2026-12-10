@@ -1,10 +1,16 @@
 import type { AircraftHp, BattleAircraftFlight, BattleAircraftKind, BattleAircraftState, BattleDroneStock, DroneStock } from '../combatSystems/types';
 import type { ConfigPack } from '../config/types';
+import { add, v3, type Vec3 } from '../math/vec3';
 
 export const SUBCRAFT_GROUP_SIZE = 5;
 export const CRAFT_STEERING_TAU = 0.8;
 export const SUBCRAFT_MOTION = { radius: 10, maxSpeed: 600, tau: CRAFT_STEERING_TAU };
 export const SUBCRAFT_UNIT_HP = { shield: 0, armor: 150, structure: 100 };
+export const SUBCRAFT_WEAPON = { cycle: 2, reach: 1_000, tracking: 0.6, weaponSig: 20 };
+
+export function craftLaunchPosition(parent: Vec3, radius: number, offset: number): Vec3 {
+  return add(parent, v3(0, 60, radius + 100 + 40 * offset));
+}
 
 export function isBattleUav(pack: ConfigPack, typeKey: string): boolean {
   const ship = pack.ships[typeKey];

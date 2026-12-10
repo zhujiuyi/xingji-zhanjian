@@ -3,7 +3,7 @@ import { scaleDamage } from '@xj/shared/formulas/combat';
 import { DEPLOYMENT_ABANDON_S, PHASE_ANCHOR_KEY } from '@xj/shared/formulas/deployables';
 import { hasPersistentStandardDrones, recoveredDroneStock } from '@xj/shared/formulas/aircraft';
 import { hullCombatOf } from '@xj/shared/formulas/military';
-import { battleStartDistance, battleStartPosition, type NumericEngagement } from '@xj/shared/formulas/numericEngagement';
+import { battleStartDistance, battleStartPosition, numericSubcraftLocks, numericSubcraftSnapshot, type NumericEngagement } from '@xj/shared/formulas/numericEngagement';
 import type { NumericDeployment } from '@xj/shared/formulas/numericTactics';
 import { trainedCrew } from '@xj/shared/formulas/crew';
 import { DEFAULT_TACTICS } from '@xj/shared/military/types';
@@ -255,18 +255,28 @@ export class Handoff {
   private restoreTargetLocks(sys: StarSystem, info: RtBattle, sides: [BSide, BSide], at?: number): void {
     resolveAircraftTargets(sys);
     const subcraft = battleSubcraftIds(sys);
+    const carriers = new Map<string, BSquad>();
+    if (at != null) sides.forEach((side, si) => {
+      for (const q of side.squads) {
+        const defender = q.engagement?.subcraftDuel?.defenderId;
+        if (defender != null) carriers.set(`${1 - si}:${defender}`, q);
+      }
+    });
     sides.forEach((side, si) => {
       for (const q of side.squads) {
         const foes = q.lastTargetId == null ? [] : info.ships.get(`${1 - si}:${q.lastTargetId}`) ?? [];
         const warm = at == null ? undefined : new Map(q.ships.flatMap((hull) => hull.battleSlot != null && hull.warmLocks?.at === at
           ? [[hull.battleSlot, hull.warmLocks.locks] as const] : []));
         const ships = info.ships.get(keyOf(si, q)) ?? [];
-        if ((!foes.length && !warm?.size) || this.forceOf(side, q).withdrawing != null) continue;
+        const carrier = carriers.get(keyOf(si, q));
+        const simulated = carrier && at != null ? numericSubcraftLocks(carrier, q, at) : [];
+        if ((!foes.length && !warm?.size && !simulated.length) || this.forceOf(side, q).withdrawing != null) continue;
         ships.forEach((id, index) => {
           const ship = sys.ship(id);
           if (!ship || ship.locks.length) return;
           const slot = info.slots.get(id);
-          const observed = slot == null ? undefined : warm?.get(slot);
+          const warmLocks = slot == null ? undefined : warm?.get(slot);
+          const observed = warmLocks ?? (simulated.length ? simulated : undefined);
           if (observed) {
             for (const entry of observed) {
               const ids = info.ships.get(`${1 - si}:${entry.targetSquadId}`);
@@ -281,7 +291,7 @@ export class Handoff {
               if (entry.selected) sys.setActiveTarget(id, targetId);
               this.restoreWeapons(sys, ship, q, targetId, at, entry.weapons);
             }
-            return;
+            if (warmLocks || ship.activeTarget != null) return;
           }
           if (!foes.length) return;
           const ambush = at != null && q.startCount === 1 ? q.engagement?.ambush : undefined;
@@ -385,8 +395,10 @@ export class Handoff {
         s.wreckSquadronId = q.id;
       }
       if (h.wreckDamage) s.wreckDamage = new Map(Object.entries(h.wreckDamage).map(([owner, damage]) => [Number(owner), { damage, at: sys.time }]));
-      if (h.observedSubcraft?.at === info.numericAt) {
-        restoreBattleSubcraft(sys, s, h.observedSubcraft.state, info.anchor);
+      const subcraft = h.observedSubcraft?.at === info.numericAt ? h.observedSubcraft.state
+        : n === 1 ? numericSubcraftSnapshot(q, info.numericAt) : undefined;
+      if (subcraft) {
+        restoreBattleSubcraft(sys, s, subcraft, info.anchor);
       } else if (q.hatched && q.tactics?.hatchLimit) {
         const count = Math.floor(q.hatched / n) + (i < Math.floor(q.hatched) % n ? 1 : 0);
         restoreHatchedCraft(sys, s, count);
@@ -589,6 +601,7 @@ export class Handoff {
           q.lastTargetId = [...locked].sort((a, b) => b[1] - a[1])[0]?.[0];
           const due = representative.modules.map((module) => module.active && Number.isFinite(module.nextCycleAt) ? at + Math.max(0, module.nextCycleAt - sys.time) : at);
           const previousAmbush = q.startCount === 1 ? q.engagement?.ambush : undefined;
+          const subcraftDuel = q.engagement?.subcraftDuel;
           const cloak = previousAmbush ? snapshotCloak(representative, sys.time) : undefined;
           const ambush = previousAmbush && cloak && (cloak.active || cloak.revealedAgo != null) ? { target: previousAmbush.target,
             ...(cloak.active || cloak.revealedAgo == null ? {} : {
@@ -609,6 +622,7 @@ export class Handoff {
           q.engagement = { energy: energy / keep.length, due, activeUntil: due, target: q.lastTargetId, lockedAt: q.lastTargetId == null ? undefined : at,
             ...disruption,
             ...(ambush ? { ambush } : {}),
+            ...(subcraftDuel ? { subcraftDuel } : {}),
             ...(q.startCount === 1 ? hp.find((ship) => !ship.evacuated)?.observedPhase : undefined) };
           const squadron = representative.squadronId == null ? undefined : sys.ai.squadrons.get(representative.squadronId);
           if (squadron) {

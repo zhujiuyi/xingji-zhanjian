@@ -4,7 +4,7 @@ import type { ActiveCraft, CraftCommand, CraftKind, CraftMode, CraftStatus } fro
 import { MAX_DEPLOYMENTS_PER_ENGAGEMENT } from '@xj/shared/combatSystems/types';
 import { factionModuleIcon } from '@xj/shared/config/pack';
 import type { ConfigPack, DamageVector, MissileSpec, ModuleType, ShipType } from '@xj/shared/config/types';
-import { CRAFT_STEERING_TAU, isBattleUav, npcAircraftBays, SUBCRAFT_GROUP_SIZE as HATCH_GROUP, SUBCRAFT_MOTION, SUBCRAFT_UNIT_HP } from '@xj/shared/formulas/aircraft';
+import { craftLaunchPosition, CRAFT_STEERING_TAU, isBattleUav, npcAircraftBays, SUBCRAFT_GROUP_SIZE as HATCH_GROUP, SUBCRAFT_MOTION, SUBCRAFT_UNIT_HP, SUBCRAFT_WEAPON } from '@xj/shared/formulas/aircraft';
 import { BASE_RESISTS, scaleDamage, turretHitChance } from '@xj/shared/formulas/combat';
 import { computeShipAttributes } from '@xj/shared/formulas/fitting';
 import { DEPLOYMENT_ABANDON_S, deploymentPriority, PHASE_ANCHOR_KEY, pointDefenseSpec, type PointDefenseSpec } from '@xj/shared/formulas/deployables';
@@ -22,7 +22,7 @@ const LINK_RANGE = 60_000;
 const MAX_CRAFT_ENTITIES = 300;
 const SUBCRAFT: CraftSpec = {
   kind: 'subcraft', typeKey: 'subcraft', name: '虫群子舰', visual: '无人机_轻型_奥瑟里亚', sizeM: SUBCRAFT_MOTION.radius * 2, speed: SUBCRAFT_MOTION.maxSpeed,
-  ...SUBCRAFT_UNIT_HP, band: 0, cycle: 2, reach: 1_000, tracking: 0.6, weaponSig: 20,
+  ...SUBCRAFT_UNIT_HP, ...SUBCRAFT_WEAPON, band: 0,
   damage: { kin: 0, therm: 0, exp: 0, cor: 24 }, deployS: 0,
 };
 
@@ -403,7 +403,7 @@ function equipmentSpec(sys: StarSystem, parent: ShipEntity, typeKey: string): Cr
 }
 
 function launchPosition(parent: ShipEntity, offset: number): Vec3 {
-  return add(parent.pos, { x: 0, y: 60, z: parent.radius + 100 + 40 * offset });
+  return craftLaunchPosition(parent.pos, parent.radius, offset);
 }
 
 function materialize(sys: StarSystem, parent: ShipEntity, spec: CraftSpec, quantity: number, position: Vec3, recover?: CraftHooks): Craft {

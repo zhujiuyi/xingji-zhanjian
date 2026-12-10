@@ -468,6 +468,12 @@ node --import tsx tools/rehearsals/fleetJourney.mjs
 
 另在新 PostgreSQL 通过正式 GM HTTP 接口创建试航联赛，登记两名角色、排期、到时记 2 比 1 并结赛。重启后重读名单、比分、结赛时间与审计记录。两次实跑位于本机 `data/m8-runtime/arena-92df1e6/`。[竞技回归](../../server/test/appearanceArena.test.ts) · [GM 回归](../../server/test/gmWeb.test.ts)
 
+## 交易托管与断线重登
+
+两套真实 Chrome 会话在 `6e66dd7` 的新 PostgreSQL 走定向货运和市场交易。发布、接单、交付、挂单、即买以及各次重登均使用正式网页，装卸和航行使用正常 WebSocket 协议。承运人接单及交付后各断线一次，12,000 币押金只扣一次，交付时合计到账 16,200 币，训练 350 点。原灰铁 12 单位经过真实密封箱进入发单人玄京·二机库，箱已销毁且托管归零。
+
+买方实买 18 根燃料棒，实付 4,223 币。卖方支付 89 币交易税和 100 币挂单费。双方均完成重登，原批实物归买方赤台·一机库，订单成交一笔、余额分别为 347,834／249,977 币。经济审计零告警。对账和五张网页证据位于本机 `data/m8-runtime/assistance/6e66dd7-transaction-reconnect/transaction-reconnect-proof.json`。
+
 ## 四服务持续运行
 
 从已就绪的本机四服务入口开始观测。脚本默认每分钟采样一次，持续 24 小时，保存就绪状态、模拟步时长、失败步数、内存和在线人数。短演练可以指定后两个参数缩短时长和采样间隔，单位为秒。

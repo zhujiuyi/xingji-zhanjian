@@ -1,16 +1,16 @@
 import type { DamageType, DamageVector, ModuleType } from '../config/types';
-import type { BattleAircraftFlight } from '../combatSystems/types';
+import type { BattleAircraftFlight, BattleSubcraftState } from '../combatSystems/types';
 import { add, cross, dist, len, norm, scale, sub, v3, type Vec3 } from '../math/vec3';
 import type { MoveCmd } from '../protocol/messages';
 import { integrate } from '../sim/steering';
-import { aircraftSurvivors, SUBCRAFT_GROUP_SIZE, SUBCRAFT_MOTION, SUBCRAFT_UNIT_HP } from './aircraft';
-import type { BForce, BSide, BSquad, BState, LayerHp } from './battle';
+import { aircraftSurvivors, craftLaunchPosition, SUBCRAFT_GROUP_SIZE, SUBCRAFT_MOTION, SUBCRAFT_UNIT_HP, SUBCRAFT_WEAPON } from './aircraft';
+import type { BForce, BSide, BSquad, BState, LayerHp, ObservedWeaponLock } from './battle';
 import { applyDamage, BASE_RESISTS, damageTotal, lockTime, missileDamageFactor, REMOTE_REPAIR_FRACTION_PER_SECOND, scaleDamage, turretHitChance } from './combat';
 import type { PointDefenseSpec } from './deployables';
 import { closingDistance } from './motion';
 import { tickNumericCorrosion } from './numericCorrosion';
 import type { NumericModule } from './numericTactics';
-import { AMBUSH_APPROACH_RANGE, AMBUSH_REVEAL_RANGE, ENGAGE_RADIUS, ewarEffectScale } from './tacticalSystems';
+import { AMBUSH_APPROACH_RANGE, AMBUSH_REVEAL_RANGE, ENGAGE_RADIUS, ewarEffectScale, isOffensiveEwar } from './tacticalSystems';
 
 interface MissileLauncher {
   slot?: number;
@@ -83,6 +83,7 @@ export interface NumericEngagement extends PhaseTimers {
   resonanceUntil?: number;
   resonanceK?: number;
   subcraft?: CraftGroup & { velocity?: Vec3; returningToParent?: true };
+  subcraftDuel?: SubcraftDuelProgress;
   fighters?: Record<string, CraftGroup>;
   uavs?: Record<string, CraftGroup & { due: number[] }>;
   remotePending?: { slot: number; target: number; amount: number; layer: 'a' | 'h'; at: number }[];
@@ -221,12 +222,12 @@ function useModule(state: NumericEngagement, module: NumericModule, slot: number
   return true;
 }
 
-function movement(unit: NumericCombatant, at: number): { ship?: LayerHp; pos: Vec3; vel: Vec3 }[] {
+function movement(unit: NumericCombatant, at: number, aim = unit.aim): { ship?: LayerHp; pos: Vec3; vel: Vec3 }[] {
   const q = unit.squad;
   const t = q.tactics;
   if (!t || q.deployment || !unit.count) return [];
   const rt = squadState(unit);
-  const enemy = unit.aim && !deadOrLeaving(unit.aim) ? unit.aim : undefined;
+  const enemy = aim && !deadOrLeaving(aim) ? aim : undefined;
   const course = enemy && intent(unit, enemy, at);
   const gap = enemy ? targetGap(unit, enemy) : 0;
   const brace = t.modules.find((module) => module.family === 'anchorBrace');
@@ -284,7 +285,8 @@ function movement(unit: NumericCombatant, at: number): { ship?: LayerHp; pos: Ve
       maxSpeed: speed, speedFrac: 1, tau,
     }, order, foe ? { pos: target?.position ?? position(foe), vel: target?.velocity ?? velocity(foe), radius: foe.squad.tactics?.radius ?? 0 } : null, 1, 1) };
   };
-  if (unit.support || unit.force.withdrawing != null || !unit.assignments?.length) return ships.map((ship) => movementFor(ship));
+  // 单舰已经选定子舰编组时，沿该编组的实际位置和速度移动。
+  if (aim !== unit.aim || unit.support || unit.force.withdrawing != null || !unit.assignments?.length) return ships.map((ship) => movementFor(ship));
   const moves = unit.assignments.flatMap(({ target, ship, launchers }) => launchers.flatMap((launcher) =>
     launcher.h > 1e-6 && !launcher.evacuated ? [movementFor(launcher, ship.h > 1e-6 ? ship : undefined, target)] : []));
   return moves.length === ships.length ? moves : ships.map((ship) => movementFor(ship));
@@ -670,7 +672,7 @@ export type NumericHit = (source: NumericCombatant, target: NumericCombatant, da
 type Shot = { source: NumericCombatant; target: NumericCombatant; damage: DamageVector; ship?: LayerHp; corrosion?: boolean };
 
 function shotDamage(unit: NumericCombatant, module: NumericModule, assignment: NonNullable<NumericCombatant['assignments']>[number],
-  at: number, rand: () => number): { damage: DamageVector; count: number; gap: number; missileLaunchers?: MissileLauncher[] } | undefined {
+  at: number, rand: () => number, targetSignature?: number): { damage: DamageVector; count: number; gap: number; missileLaunchers?: MissileLauncher[] } | undefined {
   const rangeK = tracks(unit, at) * linkFactor(unit.links, 'weaponRange');
   const brace = braceOf(unit, module, at);
   const reach = rangeK * (brace ? 1 + (brace.kinRange ?? 30) / 100 : 1);
@@ -691,7 +693,7 @@ function shotDamage(unit: NumericCombatant, module: NumericModule, assignment: N
       const relative = sub(ship.velocity ?? velocity(target), launcher.velocity ?? velocity(unit));
       const chance = turretHitChance({
         distance: gap, optimal: (module.optimal ?? 0) * reach, falloff: (module.falloff ?? 0) * reach,
-        tracking: module.tracking ?? 0, weaponSig: module.weaponSig ?? 1, targetSig: signal(target, at),
+        tracking: module.tracking ?? 0, weaponSig: module.weaponSig ?? 1, targetSig: targetSignature ?? signal(target, at),
         angularVelocity: gap <= 1 ? 0 : len(cross(relative, scale(los, 1 / gap))) / gap,
       });
       if (unit.squad.ownerId == null && target.squad.ownerId == null) hits += chance;
@@ -854,6 +856,284 @@ function updateOpeningAmbush(st: BState, groups: [NumericCombatant[], NumericCom
   }
   if (foe.squad.engagement?.nextHatchAt != null) advanceSubcraftHatch(foe, at);
   return false;
+}
+
+interface SubcraftContact {
+  slot: number;
+  quantity: number;
+  hp: LayerHp;
+  position: Vec3;
+  velocity: Vec3;
+  bornAt: number;
+  shotAt: number;
+  lockStartedAt?: number;
+  lockedAt?: number;
+}
+
+interface SubcraftDuelProgress {
+  defenderId: number;
+  groups: SubcraftContact[];
+  nextSlot: number;
+  hatchRemaining: number;
+  hatchAt: number;
+  assigned?: number;
+}
+
+interface SubcraftDuel { carrier: NumericCombatant; defender: NumericCombatant; progress: SubcraftDuelProgress }
+
+function reachOf(unit: NumericCombatant, module: NumericModule, at: number): number {
+  return module.range * tracks(unit, at) * linkFactor(unit.links, 'weaponRange');
+}
+
+function mainHullInGunRange(defender: NumericCombatant, carrier: NumericCombatant, at: number): boolean {
+  const t = defender.squad.tactics!;
+  const gap = targetGap(defender, carrier);
+  return gap <= t.attrs.lockRange && t.modules.some((module) => module.family === 'turret' && gap <= reachOf(defender, module, at));
+}
+
+function subcraftDuel(st: BState, groups: [NumericCombatant[], NumericCombatant[]], at: number): SubcraftDuel | undefined {
+  if (groups[0].length !== 1 || groups[1].length !== 1 || !independentWeaponLock(groups[0][0], groups[1][0])) return undefined;
+  const pair = [groups[0][0], groups[1][0]];
+  const carrier = pair.find(({ squad }) => squad.tactics?.hatchLimit);
+  const defender = pair.find((unit) => unit !== carrier);
+  if (!carrier || !defender) return undefined;
+  const existing = carrier.squad.engagement?.subcraftDuel;
+  if (existing) {
+    if (existing.defenderId !== defender.squad.id) return undefined;
+    const observed = carrier.squad.ships[0]?.observedSubcraft;
+    if (observed?.at !== at - 1) return { carrier, defender, progress: existing };
+    const progress = resumeObservedSubcraft(carrier, defender, at);
+    if (!progress) return undefined;
+    squadState(carrier).subcraftDuel = progress;
+    return { carrier, defender, progress };
+  }
+  if (at !== 1 || carrier.squad.engagement || defender.squad.engagement || carrier.squad.hatched
+    || carrier.squad.ships[0]?.observedSubcraft || st.sides.some((side) => side.waves.length)) return undefined;
+  const own = carrier.squad.tactics!;
+  const enemy = defender.squad.tactics;
+  if (own.fighters.length || own.uavs.length || own.deployments.length || !enemy || enemy.hatchLimit || enemy.deployments.length
+    || enemy.fighters.length || enemy.uavs.length || enemy.mainWeapon?.family !== 'turret'
+    || !enemy.modules.some((module) => module.family === 'turret' && module.damage)
+    || enemy.modules.some((module) => isOffensiveEwar(module.family)
+      || ['missile', 'superweapon', 'anchorBrace', 'phaseBlink', 'phaseEvade', 'webifier', 'warpScrambler', 'warpDisruptor'].includes(module.family)
+      || module.params?.siegeOnly || module.mechanics?.includes('corrosion'))) return undefined;
+  if (mainHullInGunRange(defender, carrier, at)) return undefined;
+  const progress = squadState(carrier).subcraftDuel = { defenderId: defender.squad.id, groups: [], nextSlot: 0, hatchRemaining: 0, hatchAt: 0 };
+  return { carrier, defender, progress };
+}
+
+export function numericSubcraftSnapshot(q: BSquad, at: number): BattleSubcraftState | undefined {
+  const rt = q.engagement;
+  const progress = rt?.subcraftDuel;
+  if (!progress || q.startCount !== 1) return undefined;
+  const groups = progress.groups.filter(contactSurvivors).map((group): BattleSubcraftState['groups'][number] => {
+    const newborn = group.bornAt === at;
+    const linked = (rt.linkUntil ?? 0) <= at && !numericJammed(rt, at) && !!q.position && dist(group.position, q.position) <= 60_000;
+    return { quantity: group.quantity, hp: { shield: group.hp.s, armor: group.hp.a, structure: group.hp.h },
+      position: group.position, velocity: group.velocity, mode: newborn ? 'following' : linked ? 'attacking' : 'unlinked',
+      order: newborn ? 'following' : 'attacking', cooldownS: Math.max(0, group.shotAt - at),
+      targetSquadId: newborn ? undefined : progress.defenderId };
+  });
+  return { groups, ...(progress.hatchRemaining ? { hatching: { remaining: progress.hatchRemaining, nextInS: Math.max(0, progress.hatchAt - at) } } : {}) };
+}
+
+export function numericSubcraftLocks(carrier: BSquad, defender: BSquad, at: number): ObservedWeaponLock[] {
+  const progress = carrier.engagement?.subcraftDuel;
+  const targetSlot = carrier.ships[0]?.battleSlot;
+  if (progress?.defenderId !== defender.id || targetSlot == null) return [];
+  return progress.groups.filter(contactSurvivors).flatMap((group, targetSubcraftSlot) => {
+    if (group.lockStartedAt == null || group.lockedAt == null) return [];
+    const acquired = group.lockedAt <= at;
+    const weapons = acquired ? defender.engagement?.weaponTargets?.flatMap((target, slot) =>
+      target === 'subcraft:' + group.slot ? [{ slot, once: false }] : []) ?? [] : [];
+    return [{ targetSquadId: carrier.id, targetSlot, targetSubcraftSlot, startedOffsetS: group.lockStartedAt - at,
+      readyOffsetS: group.lockedAt - at, selected: acquired && progress.assigned === group.slot, weapons }];
+  });
+}
+
+function resumeObservedSubcraft(carrier: NumericCombatant, defender: NumericCombatant, at: number): SubcraftDuelProgress | undefined {
+  const hull = carrier.squad.ships[0];
+  const observed = hull?.observedSubcraft;
+  if (observed?.at !== at - 1 || observed.state.groups.some((group) => group.order === 'returning')) return undefined;
+  const { state } = observed;
+  const groups = state.groups.map((group, slot): SubcraftContact => ({ slot, quantity: group.quantity,
+    hp: { s: group.hp.shield, a: group.hp.armor, h: group.hp.structure }, position: group.position, velocity: group.velocity,
+    bornAt: group.order === 'following' ? observed.at : observed.at - 1, shotAt: observed.at + group.cooldownS }));
+  const warm = defender.squad.ships[0]?.warmLocks;
+  const contactLocks = warm?.at === observed.at ? warm.locks.filter((lock) =>
+    lock.targetSquadId === carrier.squad.id && lock.targetSlot === hull.battleSlot) : [];
+  const rt = squadState(defender);
+  const weaponTargets = rt.weaponTargets ??= [];
+  const chosen = contactLocks.find((lock) => lock.selected) ?? (contactLocks.length === 1 ? contactLocks[0] : undefined);
+  for (const lock of contactLocks) {
+    const group = lock.targetSubcraftSlot == null ? undefined : groups[lock.targetSubcraftSlot];
+    if (group) {
+      group.lockStartedAt = observed.at + lock.startedOffsetS;
+      group.lockedAt = observed.at + lock.readyOffsetS;
+    }
+    for (const weapon of lock.weapons) weaponTargets[weapon.slot] = group ? 'subcraft:' + group.slot : carrier.squad.id + ':' + lock.targetSlot;
+  }
+  return { defenderId: defender.squad.id, groups, nextSlot: groups.length, assigned: chosen?.targetSubcraftSlot,
+    hatchRemaining: state.hatching?.remaining ?? 0, hatchAt: observed.at + (state.hatching?.nextInS ?? 0) };
+}
+
+function consolidateSubcraft(unit: NumericCombatant, progress: SubcraftDuelProgress, at: number): void {
+  const rt = squadState(unit);
+  const observed = unit.squad.ships[0]?.observedSubcraft;
+  if (observed?.at === at - 1) {
+    rt.subcraft = observedSubcraftStart(unit.squad, at);
+    rt.nextHatchAt = observed.state.hatching && observed.at + observed.state.hatching.nextInS;
+    delete rt.subcraftDuel;
+    return;
+  }
+  let count = 0, center = v3(), speed = v3(), ready = at;
+  for (const group of progress.groups) {
+    const living = contactSurvivors(group);
+    if (!living) continue;
+    count += living;
+    center = add(center, scale(group.position, living));
+    speed = add(speed, scale(group.velocity, living));
+    ready = Math.max(ready, group.shotAt);
+  }
+  if (count) rt.subcraft = { position: scale(center, 1 / count), velocity: scale(speed, 1 / count), ready };
+  unit.squad.hatched = count;
+  if (progress.hatchRemaining) rt.nextHatchAt = progress.hatchAt;
+  delete rt.subcraftDuel;
+}
+
+const contactSurvivors = (group: SubcraftContact) => aircraftSurvivors(group.quantity,
+  { shield: group.hp.s, armor: group.hp.a, structure: group.hp.h }, SUBCRAFT_UNIT_HP);
+
+function steerContacts(duel: SubcraftDuel, at: number, retarget: boolean): SubcraftContact | undefined {
+  const { carrier, defender, progress } = duel;
+  const enemy = defender.squad.tactics!;
+  const gun = enemy.mainWeapon!;
+  const limit = Math.min(reachOf(defender, gun, at), enemy.attrs.lockRange);
+  let assigned = progress.groups.find((group) => group.slot === progress.assigned && contactSurvivors(group));
+  if (retarget || progress.assigned != null && !assigned) {
+    assigned = undefined;
+    if (!mainHullInGunRange(defender, carrier, at)) {
+      let best = 0;
+      for (const group of progress.groups) {
+        if (!contactSurvivors(group)) continue;
+        const los = sub(group.position, position(defender));
+        const gap = len(los);
+        if (gap > limit) continue;
+        const angular = gap <= 1 ? 0 : len(cross(sub(group.velocity, velocity(defender)), scale(los, 1 / gap))) / gap;
+        const hit = turretHitChance({ distance: Math.min(gap, gun.optimal ?? 0), optimal: gun.optimal ?? 0,
+          falloff: gun.falloff ?? 0, tracking: gun.tracking ?? 0, weaponSig: gun.weaponSig ?? 1,
+          targetSig: SUBCRAFT_MOTION.radius * 2, angularVelocity: angular });
+        const remaining = sumHp(group.hp) / (group.quantity * (SUBCRAFT_UNIT_HP.armor + SUBCRAFT_UNIT_HP.structure));
+        const range = gun.range * 0.6;
+        const proximity = gap <= range ? 1 : gap <= 1.5 * range ? 0.5 : 0.1;
+        const score = (2 - remaining) * proximity * Math.max(0.05, hit);
+        if (score > best) { assigned = group; best = score; }
+      }
+    }
+    progress.assigned = assigned?.slot;
+  }
+  for (const group of progress.groups) {
+    if (!contactSurvivors(group)) continue;
+    if (dist(position(defender), group.position) > enemy.attrs.lockRange || numericJammed(squadState(defender), at - 1)) {
+      delete group.lockStartedAt;
+      delete group.lockedAt;
+    } else if (group === assigned && group.lockedAt == null) {
+      group.lockStartedAt = at - 1;
+      group.lockedAt = group.lockStartedAt + lockTime(enemy.attrs.lockTimeBase, SUBCRAFT_MOTION.radius * 2);
+    }
+  }
+  return assigned;
+}
+
+function contactTarget(unit: NumericCombatant, group: SubcraftContact): NumericCombatant {
+  return { ...unit, squad: { ...unit.squad, col: 'drone', tactics: undefined, position: group.position, velocity: group.velocity } };
+}
+
+function moveSubcraft(duel: SubcraftDuel, at: number): void {
+  const { carrier, defender, progress } = duel;
+  const rt = squadState(carrier);
+  for (const group of progress.groups) {
+    if (!contactSurvivors(group) || at <= group.bornAt + 1) continue;
+    const linked = canAct(carrier) && !deadOrLeaving(defender) && !concealed(defender)
+      && (rt.linkUntil ?? 0) < at && !numericJammed(rt, at - 1) && dist(group.position, position(carrier)) <= 60_000;
+    const target = linked ? defender : carrier;
+    const course: MoveCmd = linked ? { kind: 'orbit', target: target.squad.id, radius: SUBCRAFT_WEAPON.reach * 0.8 }
+      : { kind: 'keepRange', target: target.squad.id, range: 0 };
+    const motion = integrate({ pos: group.position, vel: group.velocity, speedFrac: 1, ...SUBCRAFT_MOTION }, course,
+      { pos: position(target), vel: velocity(target), radius: target.squad.tactics!.radius }, 1, 4);
+    group.position = motion.pos;
+    group.velocity = motion.vel;
+  }
+}
+
+function fireAtSubcraft(duel: SubcraftDuel, group: SubcraftContact, at: number, rand: () => number): boolean {
+  const { defender, carrier } = duel;
+  const enemy = defender.squad.tactics!;
+  const rt = squadState(defender);
+  const hull = defender.squad.ships[0];
+  if (!hull || !canAct(defender) || (group.lockedAt ?? Infinity) > at - 1 || numericJammed(rt, at)
+    || (rt.noFireUntil ?? 0) > at || (rt.evadeUntil ?? 0) > at
+    || mainHullInGunRange(defender, carrier, at) || dist(position(defender), group.position) > enemy.attrs.lockRange) return false;
+  const activeTargets = rt.weaponTargets ??= [];
+  const targetKey = 'subcraft:' + group.slot;
+  const contact = { ...group.hp, position: group.position, velocity: group.velocity };
+  for (const [slot, module] of enemy.modules.entries()) {
+    if (group.hp.h <= 0) break;
+    if (module.family !== 'turret' || (rt.due[slot] ?? 0) > at || rt.energy < module.cost || (rt.disableUntil ?? 0) > at) continue;
+    if (enemy.route === 'huidun' && /^(beam_laser|lance_beam)/.test(module.key) && rt.energy < cap(defender) * 0.3) continue;
+    if (activeTargets[slot] != null && activeTargets[slot] !== targetKey) { activeTargets[slot] = null; continue; }
+    const shot = shotDamage(defender, module, { target: carrier, ship: contact, launchers: [hull] }, at, rand, SUBCRAFT_MOTION.radius * 2);
+    if (!shot || !useModule(rt, module, slot, at)) continue;
+    activeTargets[slot] = targetKey;
+    if (damageTotal(shot.damage) <= 0) continue;
+    const result = applyDamage({ shield: group.hp.s, armor: group.hp.a, structure: group.hp.h }, BASE_RESISTS, shot.damage);
+    group.hp = { s: result.hp.shield, a: result.hp.armor, h: result.hp.structure };
+    defender.squad.dealt += result.dealt;
+  }
+  return true;
+}
+
+function advanceSubcraftDuel(duel: SubcraftDuel, at: number, rand: () => number, shots: Shot[]): void {
+  const { carrier, defender, progress } = duel;
+  const q = carrier.squad;
+  const t = q.tactics!;
+  const rt = squadState(carrier);
+  progress.groups = progress.groups.filter((group) => contactSurvivors(group));
+  let count = progress.groups.reduce((sum, group) => sum + contactSurvivors(group), 0);
+  if (!progress.hatchRemaining && count < t.hatchLimit && canAct(carrier) && canAct(defender) && (carrier.force.supplyRepairMult ?? 1) >= 0.8) {
+    progress.hatchRemaining = t.hatchLimit - count;
+    progress.hatchAt = at - 1 + 1 / t.hatchPerS;
+  }
+  if (progress.hatchRemaining && progress.hatchAt <= at) {
+    let group = progress.groups.find((item) => item.quantity < SUBCRAFT_GROUP_SIZE);
+    if (!group) {
+      group = { slot: progress.nextSlot++, quantity: 0, hp: { s: 0, a: 0, h: 0 },
+        position: craftLaunchPosition(position(carrier), t.radius, 0), velocity: v3(), bornAt: at, shotAt: at };
+      progress.groups.push(group);
+    }
+    group.quantity++;
+    group.hp.a += SUBCRAFT_UNIT_HP.armor;
+    group.hp.h += SUBCRAFT_UNIT_HP.structure;
+    count++;
+    progress.hatchRemaining--;
+    progress.hatchAt = at + 1 / t.hatchPerS;
+  }
+  q.hatched = count;
+  if (!canAct(carrier) || deadOrLeaving(defender) || concealed(defender) || (rt.linkUntil ?? 0) > at || numericJammed(rt, at)) return;
+  for (const group of progress.groups) {
+    if (at < group.shotAt || at <= group.bornAt || dist(group.position, position(carrier)) > 60_000) continue;
+    const los = sub(position(defender), group.position);
+    const gap = len(los);
+    if (gap > SUBCRAFT_WEAPON.reach) continue;
+    group.shotAt = at + SUBCRAFT_WEAPON.cycle;
+    const angular = gap <= 1 ? 0 : len(cross(sub(velocity(defender), group.velocity), scale(los, 1 / gap))) / gap;
+    const chance = turretHitChance({ distance: gap, optimal: SUBCRAFT_WEAPON.reach, falloff: 0, tracking: SUBCRAFT_WEAPON.tracking,
+      weaponSig: SUBCRAFT_WEAPON.weaponSig, targetSig: signal(defender, at), angularVelocity: angular });
+    const applied = q.ownerId == null && defender.squad.ownerId == null ? chance : rand() < chance ? 0.9 + rand() * 0.2 : 0;
+    const resonance = (rt.resonanceUntil ?? 0) > at ? rt.resonanceK ?? 1 : 1;
+    if (applied > 0) shots.push({ source: carrier, target: defender,
+      damage: { ...ZERO_DAMAGE, cor: SUBCRAFT_WEAPON.cycle * t.hatchDps * contactSurvivors(group) * resonance * applied } });
+  }
 }
 
 function observedSubcraftStart(q: BSquad, at: number): NumericEngagement['subcraft'] {
@@ -1165,7 +1445,10 @@ export function advanceEngagement(st: BState, groups: [NumericCombatant[], Numer
   rand: () => number, hit: NumericHit, retarget: boolean, deployOpening?: () => NumericCombatant[]): void {
   const units = [...groups[0], ...groups[1]];
   const revealed = updateOpeningAmbush(st, groups, at);
+  const duel = subcraftDuel(st, groups, at);
   for (const unit of units) {
+    const progress = unit.squad.engagement?.subcraftDuel;
+    if (progress && duel?.carrier !== unit) consolidateSubcraft(unit, progress, at);
     const q = unit.squad;
     if (q.deployment && q.ships.some((ship) => (ship.deploymentExpiresAt ?? Infinity) <= at)) {
       const remaining = q.ships.filter((ship) => (ship.deploymentExpiresAt ?? Infinity) > at);
@@ -1195,7 +1478,9 @@ export function advanceEngagement(st: BState, groups: [NumericCombatant[], Numer
   }
   if (retarget && deployOpening) units.push(...deployOpening());
   for (const unit of units) phaseManeuver(st, unit, at);
-  const next = units.map((unit) => movement(unit, at));
+  const contact = duel && steerContacts(duel, at, retarget);
+  const next = units.map((unit) => movement(unit, at, contact && unit === duel?.defender ? contactTarget(duel.carrier, contact) : unit.aim));
+  if (duel) moveSubcraft(duel, at);
   for (const [i, moves] of next.entries()) {
     if (!moves.length) continue;
     let pos = v3(), vel = v3();
@@ -1213,7 +1498,10 @@ export function advanceEngagement(st: BState, groups: [NumericCombatant[], Numer
   for (const unit of units) electronic(unit, at, rand);
   for (const unit of units) defense(unit, at);
   const shots: Shot[] = [];
-  for (const unit of units) fireWeapons(st, unit, at, rand, shots);
+  for (const unit of units) {
+    if (duel?.defender === unit && contact && fireAtSubcraft(duel, contact, at, rand)) continue;
+    fireWeapons(st, unit, at, rand, shots);
+  }
   for (const shot of shots) hit(shot.source, shot.target, shot.damage, at, shot.ship, shot.corrosion);
   for (const group of groups) repair(group, at);
   shots.length = 0;
@@ -1243,6 +1531,9 @@ export function advanceEngagement(st: BState, groups: [NumericCombatant[], Numer
   });
   pointDefense(st, groups, units, at, hit);
   shots.length = 0;
-  for (const unit of units) fireCraft(st, unit, at, rand, shots);
+  for (const unit of units) {
+    if (duel?.carrier === unit) advanceSubcraftDuel(duel, at, rand, shots);
+    else fireCraft(st, unit, at, rand, shots);
+  }
   for (const shot of shots) hit(shot.source, shot.target, shot.damage, at, shot.ship);
 }

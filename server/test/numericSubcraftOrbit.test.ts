@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { battleRoundRng } from '../src/battle/simulate';
 import { pack } from './helpers';
 
-function engagement(target: string) {
+function engagement(target: string, distance = 30_000) {
   const swarm = buildSquad(pack, { id: 1, typeKey: 'qianliya', fleetId: 1, ownerId: 1, count: 1 })!;
   const defender = buildSquad(pack, { id: 2, typeKey: target, fleetId: 2, ownerId: 2, count: 1 })!;
   const force = (id: number): BForce => ({
@@ -12,7 +12,7 @@ function engagement(target: string) {
     retreatAt: 1, priority: 'large', startPower: 1, withdrawing: null, gone: false,
   });
   const state: BState = {
-    round: 0, startDistance: 30_000, sides: [
+    round: 0, startDistance: distance, sides: [
       { label: '', forces: [force(1)], squads: [swarm], waves: [] },
       { label: '', forces: [force(2)], squads: [defender], waves: [] },
     ],
@@ -31,7 +31,7 @@ it('uses the subcraft orbit only against a hull immobilized by its active brace'
   expect(dist(orbit.position, fixed.defender.position!)).toBeGreaterThan(800);
   expect(dist(orbit.position, fixed.defender.position!)).toBeLessThan(1_000);
 
-  const mobile = engagement('zhaobi');
+  const mobile = engagement('zhaobi', 10_000);
   expect(mobile.defender.engagement!.braceReady).toBeUndefined();
   expect(mobile.swarm.engagement!.subcraft).toBeDefined();
   expect(mobile.swarm.engagement!.subcraft!.velocity).toBeUndefined();
