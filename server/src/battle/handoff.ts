@@ -3,7 +3,7 @@ import { scaleDamage } from '@xj/shared/formulas/combat';
 import { DEPLOYMENT_ABANDON_S, PHASE_ANCHOR_KEY } from '@xj/shared/formulas/deployables';
 import { hasPersistentStandardDrones, recoveredDroneStock } from '@xj/shared/formulas/aircraft';
 import { hullCombatOf } from '@xj/shared/formulas/military';
-import { battleStartDistance, battleStartPosition } from '@xj/shared/formulas/numericEngagement';
+import { battleStartDistance, battleStartPosition, type NumericEngagement } from '@xj/shared/formulas/numericEngagement';
 import type { NumericDeployment } from '@xj/shared/formulas/numericTactics';
 import { trainedCrew } from '@xj/shared/formulas/crew';
 import { DEFAULT_TACTICS } from '@xj/shared/military/types';
@@ -15,7 +15,8 @@ import { fleetsByIds, type FleetRow } from '../military/fleetRepo';
 import { activeStationCommand, canCommandStationSquad, stationBattleFleets } from '../military/stationCommand';
 import { applySupplyToShip } from '../military/supplyService';
 import { battleSubcraftIds, craftOwnerShip, detachBattleCraft, liveBattleCraft, npcDeploymentStock, restoreBattleSubcraft, restoreHatchedCraft, restoreNpcDeployment, restoreNpcDeploymentStock, snapshotBattleAircraft, snapshotBattleSubcraft, restoreBattleAircraft, resolveAircraftTargets, restoreNpcDroneStock, snapshotNpcDrones } from '../space/craft';
-import { restoreCorrosion, restoreCorrosionEtch, restorePhaseTimers, snapshotCorrosion, snapshotCorrosionEtch, snapshotPhaseTimers } from '../space/routeMechanics';
+import { craftLinkBreakRemaining, restoreCorrosion, restoreCorrosionEtch, restoreCraftLinkBreak, restorePhaseTimers, snapshotCorrosion, snapshotCorrosionEtch, snapshotPhaseTimers } from '../space/routeMechanics';
+import { restoreActiveJams, snapshotActiveJams } from '../space/ewar';
 import { restoreCoherentCloak, snapshotCloak } from '../space/cloak';
 import type { StarSystem } from '../space/starSystem';
 import type { ShipEntity } from '../space/entity';
@@ -169,6 +170,38 @@ export class Handoff {
         revealedAgo: revealed == null ? undefined : Math.max(0, info.numericAt - revealed),
         lockIn: Math.max(0, lockAt - info.numericAt), blockedIn: Math.max(0, (ambush.blockedUntil ?? 0) - info.numericAt) });
     }
+    let ghost = -1;
+    const damageSource = (side: 0 | 1, squad: BSquad, slot?: number): number => {
+      const ids = info.ships.get(keyOf(side, squad)) ?? [];
+      const id = (slot == null ? ids[0] : ids.find((id) => info.slots.get(id) === slot)) ?? ghost--;
+      info.damageSources.set(id, { squad, side });
+      if (id < 0 && slot != null) info.slots.set(id, slot);
+      return id;
+    };
+    for (const si of [0, 1] as const) for (const q of st.sides[si].squads) {
+      const rt = q.engagement;
+      if (q.startCount !== 1 || !q.tactics?.hatchLimit || !rt) continue;
+      const [id] = info.ships.get(keyOf(si, q)) ?? [];
+      const carrier = sys.ship(id);
+      if (!carrier) continue;
+      restoreCraftLinkBreak(carrier, sys.time, (rt.linkUntil ?? 0) - info.numericAt);
+      const foeSide = si === 0 ? 1 : 0;
+      const foes = st.sides[foeSide].squads;
+      const jams = rt.observedJams?.slice() ?? [];
+      const jamUntil = rt.jamUntil ?? 0;
+      if (jamUntil > info.numericAt) {
+        const source = foes.find((squad) => squad.id === rt.jamSourceId);
+        // 数值侧的锁定干扰按中队计算，只有一个原始舰体时可恢复具体施术者。
+        jams.push({ until: jamUntil, ...(source?.startCount === 1
+          ? { source: { squadId: source.id, slot: source.ships[0]?.battleSlot ?? 0 } } : {}) });
+      }
+      restoreActiveJams(carrier, sys.time, jams.flatMap(({ source, until }) => {
+        if (until <= info.numericAt) return [];
+        const foe = source && foes.find((squad) => squad.id === source.squadId);
+        const sourceId = source && foe ? damageSource(foeSide, foe, source.slot) : ghost--;
+        return [{ sourceId, remainingS: until - info.numericAt }];
+      }));
+    }
     this.restoreTargetLocks(sys, info, st.sides, info.numericAt);
     // 已有锁定先恢复，相位规避只阻止后续发起的新锁。
     for (const si of [0, 1] as const) for (const q of st.sides[si].squads) {
@@ -189,14 +222,6 @@ export class Handoff {
         });
       }
     }
-    let ghost = -1;
-    const damageSource = (side: 0 | 1, squad: BSquad, slot?: number): number => {
-      const ids = info.ships.get(keyOf(side, squad)) ?? [];
-      const id = (slot == null ? ids[0] : ids.find((id) => info.slots.get(id) === slot)) ?? ghost--;
-      info.damageSources.set(id, { squad, side });
-      if (id < 0 && slot != null) info.slots.set(id, slot);
-      return id;
-    };
     const subcraft = battleSubcraftIds(sys);
     for (const missile of st.missiles ?? []) {
       const source = st.sides[missile.side].squads.find((squad) => squad.id === missile.from);
@@ -569,7 +594,20 @@ export class Handoff {
             ...(cloak.active || cloak.revealedAgo == null ? {} : {
               revealedAt: at - cloak.revealedAgo, lockAt: at + cloak.lockIn, blockedUntil: at + cloak.blockedIn,
             }) } : undefined;
+          const disruption: Pick<NumericEngagement, 'linkUntil' | 'observedJams'> = {};
+          if (q.startCount === 1 && q.tactics?.hatchLimit) {
+            const remaining = craftLinkBreakRemaining(representative, sys.time);
+            if (remaining > 0) disruption.linkUntil = at + remaining;
+            const jams = snapshotActiveJams(representative, sys.time).map(({ sourceId, remainingS }) => {
+              const source = info.damageSources.get(sourceId);
+              const slot = info.slots.get(sourceId);
+              return { until: at + remainingS, ...(source && source.side !== si && slot != null
+                ? { source: { squadId: source.squad.id, slot } } : {}) };
+            });
+            if (jams.length) disruption.observedJams = jams;
+          }
           q.engagement = { energy: energy / keep.length, due, activeUntil: due, target: q.lastTargetId, lockedAt: q.lastTargetId == null ? undefined : at,
+            ...disruption,
             ...(ambush ? { ambush } : {}),
             ...(q.startCount === 1 ? hp.find((ship) => !ship.evacuated)?.observedPhase : undefined) };
           const squadron = representative.squadronId == null ? undefined : sys.ai.squadrons.get(representative.squadronId);

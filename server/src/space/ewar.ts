@@ -82,6 +82,22 @@ export function jammed(ship: ShipEntity, at: number): boolean {
   return false;
 }
 
+interface ActiveJam { sourceId: number; remainingS: number }
+
+export function snapshotActiveJams(ship: ShipEntity, at: number): ActiveJam[] {
+  const effects: ActiveJam[] = [];
+  for (const [sourceId, until] of active.get(ship)?.jammedBy ?? []) {
+    if (until > at) effects.push({ sourceId, remainingS: until - at });
+  }
+  return effects;
+}
+
+export function restoreActiveJams(ship: ShipEntity, at: number, effects: readonly ActiveJam[]): void {
+  for (const { sourceId, remainingS } of effects) {
+    if (remainingS > 0) effectState(ship).jammedBy.set(sourceId, at + remainingS);
+  }
+}
+
 export function shortScrambled(ship: ShipEntity, at: number): boolean {
   for (const source of active.get(ship)?.scrambledBy.values() ?? []) if (source.short && source.until > at) return true;
   return false;

@@ -70,6 +70,7 @@ export interface NumericEngagement extends PhaseTimers {
   paintK?: number;
   jamUntil?: number;
   jamSourceId?: number;
+  observedJams?: { source?: { squadId: number; slot: number }; until: number }[];
   linkUntil?: number;
   energyLockUntil?: number;
   disableUntil?: number;
@@ -310,8 +311,32 @@ function targetScore(shooter: NumericCombatant, target: NumericCombatant): numbe
   return priority * focus * proximity * Math.max(0.05, hit) * linked * (q.deployment ? 0.25 : 1);
 }
 
+function numericJammed(rt: NumericEngagement, at: number): boolean {
+  return (rt.jamUntil ?? 0) > at || !!rt.observedJams?.some((jam) => jam.until > at);
+}
+
+function canLockWhileJammed(unit: NumericCombatant, target: NumericCombatant, at: number, targetSlot?: number): boolean {
+  const rt = squadState(unit);
+  const jammed = (rt.jamUntil ?? 0) > at;
+  if (jammed && rt.jamSourceId === target.squad.id) return true;
+  if (!rt.observedJams?.length) return !jammed;
+  const slot = targetSlot ?? unit.assignments?.find((assignment) => assignment.target === target)?.ship.battleSlot
+    ?? (target.count === 1 ? target.squad.ships.find((hull) => !hull.evacuated)?.battleSlot : undefined);
+  let blocked = jammed;
+  for (const { source, until } of rt.observedJams) {
+    if (until <= at) continue;
+    if (source && source.squadId === target.squad.id && source.slot === slot) return true;
+    blocked = true;
+  }
+  return !blocked;
+}
+
 function setTarget(unit: NumericCombatant, targets: NumericCombatant[], at: number): void {
   const rt = squadState(unit);
+  if (rt.observedJams) {
+    rt.observedJams = rt.observedJams.filter((jam) => jam.until > at);
+    if (!rt.observedJams.length) delete rt.observedJams;
+  }
   const ranked = targets.filter((other) => !deadOrLeaving(other) && !concealed(other)).map((other) => ({ other, score: targetScore(unit, other) }))
     .sort((a, b) => b.score - a.score);
   let target = ranked[0]?.other;
@@ -360,7 +385,7 @@ function setTarget(unit: NumericCombatant, targets: NumericCombatant[], at: numb
   }
   if (target && rt.lockedAt == null && (!independentWeaponLock(unit, target) || (rt.evadeUntil ?? 0) <= at)
     && targetGap(unit, target) <= (unit.squad.tactics?.attrs.lockRange ?? Infinity)
-    && ((rt.jamUntil ?? 0) <= at || rt.jamSourceId === target.squad.id)) {
+    && canLockWhileJammed(unit, target, at)) {
     rt.lockedAt = lockCompletion(unit, target, at);
   }
 }
@@ -385,7 +410,7 @@ function updateLock(unit: NumericCombatant, at: number): boolean {
   const rt = squadState(unit);
   const inRange = targetGap(unit, target) <= (unit.squad.tactics?.attrs.lockRange ?? Infinity);
   const independent = independentWeaponLock(unit, target);
-  if (!inRange || ((rt.jamUntil ?? 0) > at && rt.jamSourceId !== target.squad.id)
+  if (!inRange || !canLockWhileJammed(unit, target, at)
     || !independent && (target.squad.engagement?.evadeUntil ?? 0) > at) {
     rt.lockedAt = undefined;
     return false;
@@ -588,6 +613,10 @@ function electronic(unit: NumericCombatant, at: number, rand: () => number): voi
       hostile.weaponLocks = {};
       hostile.jamUntil = at + duration;
       hostile.jamSourceId = unit.squad.id;
+      if (hostile.observedJams && q.startCount === 1) {
+        const sourceSlot = q.ships.find((hull) => !hull.evacuated)?.battleSlot;
+        hostile.observedJams = hostile.observedJams.filter(({ source }) => source?.squadId !== q.id || source.slot !== sourceSlot);
+      }
     } else if (family === 'warpScrambler') hostile.phaseAnchoredUntil = at + duration;
     else if (family === 'resonanceGland') {
       rt.resonanceUntil = at + (p.durationS ?? 30);
@@ -708,7 +737,7 @@ function fireWeapons(st: BState, unit: NumericCombatant, at: number, rand: () =>
     const locks = rt.weaponLocks ??= {};
     if (deadOrLeaving(foe) || ship.h <= 1e-6 || ship.evacuated || targetGap(unit, foe) > t.attrs.lockRange
       || !independentWeaponLock(unit, foe) && (foe.squad.engagement?.evadeUntil ?? 0) > at
-      || (rt.jamUntil ?? 0) > at && rt.jamSourceId !== foe.squad.id) {
+      || !canLockWhileJammed(unit, foe, at, ship.battleSlot)) {
       delete locks[key];
       return false;
     }
@@ -850,7 +879,7 @@ function fireCraft(st: BState, unit: NumericCombatant, at: number, rand: () => n
   if (!t || !canAct(unit)) return;
   const target = unit.aim;
   const rt = squadState(unit);
-  const subcraftLinked = (rt.linkUntil ?? 0) <= at && (rt.jamUntil ?? 0) <= at;
+  const subcraftLinked = (rt.linkUntil ?? 0) <= at && !numericJammed(rt, at);
   if (q.startCount === 1 && unit.count === 1 && q.hatched) {
     const craft = rt.subcraft ??= observedSubcraftStart(q, at);
     if (craft && !subcraftLinked) {

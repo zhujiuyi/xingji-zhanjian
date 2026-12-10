@@ -47,7 +47,11 @@ function routeState(ship: ShipEntity): RouteState {
   return created;
 }
 
-export const craftLinkBroken = (ship: ShipEntity, at: number): boolean => (routes.get(ship)?.brokenLinkUntil ?? 0) > at;
+export const craftLinkBreakRemaining = (ship: ShipEntity, at: number): number => Math.max(0, (routes.get(ship)?.brokenLinkUntil ?? 0) - at);
+export const craftLinkBroken = (ship: ShipEntity, at: number): boolean => craftLinkBreakRemaining(ship, at) > 0;
+export function restoreCraftLinkBreak(ship: ShipEntity, at: number, remainingS: number): void {
+  if (remainingS > 0) routeState(ship).brokenLinkUntil = at + remainingS;
+}
 export const energyLocked = (ship: ShipEntity, at: number): boolean => (routes.get(ship)?.energyLockUntil ?? 0) > at;
 export const moduleDisabled = (ship: ShipEntity, slot: number, at: number): boolean => (routes.get(ship)?.inactiveUntil.get(slot) ?? 0) > at;
 export const braced = (ship: ShipEntity, at: number): boolean => (routes.get(ship)?.brace?.readyAt ?? Infinity) <= at;
