@@ -40,6 +40,35 @@ export function postCloakLockMultiplier(ship: ShipEntity, at: number): number {
   return revealed != null && at < revealed + (params?.decloakWindowS ?? 0) ? 1 + (params?.decloakLockTimePct ?? 0) / 100 : 1;
 }
 
+export interface CloakCheckpoint {
+  active: boolean;
+  revealedAgo?: number;
+  lockIn: number;
+  blockedIn: number;
+}
+
+export function snapshotCloak(ship: ShipEntity, at: number): CloakCheckpoint | undefined {
+  const state = concealment.get(ship);
+  if (!state) return undefined;
+  return { active: state.module != null, revealedAgo: Number.isFinite(state.revealedAt) ? at - state.revealedAt : undefined,
+    lockIn: Math.max(0, state.lockAt - at), blockedIn: Math.max(0, state.blockedUntil - at) };
+}
+
+export function restoreCoherentCloak(sys: StarSystem, ship: ShipEntity, checkpoint: CloakCheckpoint): void {
+  const module = ship.modules.find((entry) => entry.type.family === 'coherentCloak');
+  if (!module) return;
+  if (checkpoint.active) {
+    ship.protection = null;
+    module.active = true;
+    module.stopping = false;
+    module.cycleStart = sys.time;
+    module.nextCycleAt = Infinity;
+  }
+  concealment.set(ship, { module: checkpoint.active ? module : null,
+    revealedAt: checkpoint.revealedAgo == null ? -Infinity : sys.time - checkpoint.revealedAgo,
+    lockAt: sys.time + checkpoint.lockIn, blockedUntil: sys.time + checkpoint.blockedIn });
+}
+
 function nearObject(sys: StarSystem, ship: ShipEntity, radius: number): boolean {
   for (const entity of sys.entities.values()) {
     if (entity.id === ship.id || (entity.privateTo != null && entity.privateTo !== (ship.owner ?? ship.privateTo))) continue;

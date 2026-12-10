@@ -16,6 +16,7 @@ import { activeStationCommand, canCommandStationSquad, stationBattleFleets } fro
 import { applySupplyToShip } from '../military/supplyService';
 import { battleSubcraftIds, craftOwnerShip, detachBattleCraft, liveBattleCraft, npcDeploymentStock, restoreBattleSubcraft, restoreHatchedCraft, restoreNpcDeployment, restoreNpcDeploymentStock, snapshotBattleAircraft, snapshotBattleSubcraft, restoreBattleAircraft, resolveAircraftTargets, restoreNpcDroneStock, snapshotNpcDrones } from '../space/craft';
 import { restoreCorrosion, restoreCorrosionEtch, restorePhaseTimers, snapshotCorrosion, snapshotCorrosionEtch, snapshotPhaseTimers } from '../space/routeMechanics';
+import { restoreCoherentCloak, snapshotCloak } from '../space/cloak';
 import type { StarSystem } from '../space/starSystem';
 import type { ShipEntity } from '../space/entity';
 import type { BattleService, LiveBattle } from './battleService';
@@ -155,6 +156,19 @@ export class Handoff {
       });
     });
     for (const si of [0, 1] as const) for (const q of st.sides[si].squads) this.restoreOrphanDeployments(sys, info, q, si, pvp);
+    for (const si of [0, 1] as const) for (const q of st.sides[si].squads) {
+      const ambush = q.engagement?.ambush;
+      if (q.startCount !== 1 || !ambush) continue;
+      const [id] = info.ships.get(keyOf(si, q)) ?? [];
+      const ship = sys.ship(id);
+      if (!ship) continue;
+      const cloak = ship.modules.find((module) => module.type.family === 'coherentCloak');
+      const revealed = ambush.revealedAt;
+      const lockAt = ambush.lockAt ?? (revealed == null ? 0 : revealed + (cloak?.type.params?.revealLockDelayS ?? 5));
+      restoreCoherentCloak(sys, ship, { active: revealed == null,
+        revealedAgo: revealed == null ? undefined : Math.max(0, info.numericAt - revealed),
+        lockIn: Math.max(0, lockAt - info.numericAt), blockedIn: Math.max(0, (ambush.blockedUntil ?? 0) - info.numericAt) });
+    }
     this.restoreTargetLocks(sys, info, st.sides, info.numericAt);
     // 已有锁定先恢复，相位规避只阻止后续发起的新锁。
     for (const si of [0, 1] as const) for (const q of st.sides[si].squads) {
@@ -245,10 +259,17 @@ export class Handoff {
             return;
           }
           if (!foes.length) return;
+          const ambush = at != null && q.startCount === 1 ? q.engagement?.ambush : undefined;
+          const readyAt = ambush ? q.engagement?.lockedAt : undefined;
+          if (ambush && readyAt == null) return;
           const target = sys.ship(foes[index % foes.length]);
           if (!target || sys.lock(ship.id, target.id)) return;
           const lock = ship.locks.find((entry) => entry.targetId === target.id);
           if (!lock) return;
+          if (at != null && readyAt != null && readyAt > at) {
+            lock.doneAt = sys.time + readyAt - at;
+            return;
+          }
           lock.doneAt = sys.time;
           ship.activeTarget = target.id;
           this.restoreWeapons(sys, ship, q, target.id, at);
@@ -542,7 +563,14 @@ export class Handoff {
           q.velocity = scale(vel, 1 / keep.length);
           q.lastTargetId = [...locked].sort((a, b) => b[1] - a[1])[0]?.[0];
           const due = representative.modules.map((module) => module.active && Number.isFinite(module.nextCycleAt) ? at + Math.max(0, module.nextCycleAt - sys.time) : at);
+          const previousAmbush = q.startCount === 1 ? q.engagement?.ambush : undefined;
+          const cloak = previousAmbush ? snapshotCloak(representative, sys.time) : undefined;
+          const ambush = previousAmbush && cloak && (cloak.active || cloak.revealedAgo != null) ? { target: previousAmbush.target,
+            ...(cloak.active || cloak.revealedAgo == null ? {} : {
+              revealedAt: at - cloak.revealedAgo, lockAt: at + cloak.lockIn, blockedUntil: at + cloak.blockedIn,
+            }) } : undefined;
           q.engagement = { energy: energy / keep.length, due, activeUntil: due, target: q.lastTargetId, lockedAt: q.lastTargetId == null ? undefined : at,
+            ...(ambush ? { ambush } : {}),
             ...(q.startCount === 1 ? hp.find((ship) => !ship.evacuated)?.observedPhase : undefined) };
           const squadron = representative.squadronId == null ? undefined : sys.ai.squadrons.get(representative.squadronId);
           if (squadron) {

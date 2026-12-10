@@ -67,3 +67,17 @@ it('keeps a previously acquired hostile lock during a legal engagement', () => {
   while (state.round < 4 && state.firstDamageAt == null) round();
   expect(state.firstDamageAt).toBeDefined();
 });
+
+it('releases the opening ambush when a normal reinforcement joins its encounter', () => {
+  const { state, ns, round } = opening(60_000);
+  round();
+  expect(ns.engagement?.ambush?.revealedAt).toBeUndefined();
+  expect(ns.engagement?.ambush).toBeDefined();
+
+  const reinforcement = buildSquad(pack, { id: 3, fleetId: 2, ownerId: 2, typeKey: 'long_ji', count: 1 })!;
+  state.sides[1].squads.push(reinforcement);
+  round();
+  expect(ns.engagement?.ambush?.revealedAt).toBe(ROUND_S + 1);
+  expect(ns.engagement?.lockedAt).toBeGreaterThan(ROUND_S + 1);
+  expect(ns.engagement?.lockedAt).toBeLessThanOrEqual(state.round * ROUND_S);
+});

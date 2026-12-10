@@ -51,7 +51,7 @@ export interface PhaseTimers {
 /** 数值中队的战场进度，时间为开战以来的模拟秒。 */
 export interface NumericEngagement extends PhaseTimers {
   energy: number;
-  ambush?: { target: number; revealedAt?: number };
+  ambush?: { target: number; revealedAt?: number; lockAt?: number; blockedUntil?: number };
   due: number[];
   activeUntil: number[];
   target?: number;
@@ -368,11 +368,12 @@ function setTarget(unit: NumericCombatant, targets: NumericCombatant[], at: numb
 function lockCompletion(unit: NumericCombatant, target: NumericCombatant, at: number): number | undefined {
   if (concealed(unit) || concealed(target)) return undefined;
   const t = unit.squad.tactics;
-  const revealedAt = unit.squad.engagement?.ambush?.revealedAt;
+  const ambush = unit.squad.engagement?.ambush;
+  const revealedAt = ambush?.revealedAt;
   let multiplier = 1;
   if (revealedAt != null) {
     const cloak = t?.modules.find((module) => module.family === 'coherentCloak');
-    if (at < revealedAt + (cloak?.params?.revealLockDelayS ?? 5)) return undefined;
+    if (at < (ambush?.lockAt ?? revealedAt + (cloak?.params?.revealLockDelayS ?? 5))) return undefined;
     if (at < revealedAt + (t?.params.decloakWindowS ?? 0)) multiplier += (t?.params.decloakLockTimePct ?? 0) / 100;
   }
   return at + Math.ceil(lockTime(t?.attrs.lockTimeBase ?? 1, signal(target, at)) * multiplier);
@@ -782,9 +783,16 @@ function advanceSubcraftHatch(unit: NumericCombatant, at: number): void {
 }
 
 function updateOpeningAmbush(st: BState, groups: [NumericCombatant[], NumericCombatant[]], at: number): boolean {
-  if (groups[0].length !== 1 || groups[1].length !== 1) return false;
+  if (groups[0].length !== 1 || groups[1].length !== 1 || !independentWeaponLock(groups[0][0], groups[1][0])) {
+    let revealed = false;
+    for (const group of groups) for (const unit of group) {
+      if (!concealed(unit)) continue;
+      squadState(unit).ambush!.revealedAt = at;
+      revealed = true;
+    }
+    return revealed;
+  }
   const ships = [groups[0][0], groups[1][0]];
-  if (!independentWeaponLock(ships[0], ships[1])) return false;
   if (at === 1 && st.sides.every((side) => !side.waves.length)) {
     // 单舰的冷开局可分辨两艘舰的用锁、视野和孵化顺序。
     const candidates = ships.filter((unit) => unit.squad.tactics?.canAmbush);
