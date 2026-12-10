@@ -10,7 +10,7 @@ import { createItem } from '../src/db/repos/itemRepo';
 import { addBalance } from '../src/db/repos/walletRepo';
 import { GameServer } from '../src/game';
 import { missionsOf } from '../src/missions/index';
-import type { TaskRow } from '../src/missions/repo';
+import { taskById, type TaskRow } from '../src/missions/repo';
 import { deployKit } from '../src/missions/templates/impls';
 import { dealDamage } from '../src/space/combat';
 import { giveRank } from './factionHelpers';
@@ -241,9 +241,26 @@ describe('M4 任务模板', () => {
       const v0 = ok(await game.db.tx(async (q) => M().story!.view(q, p.characterId)));
       expect(v0.chapters.find((c) => c.chapter === 1)?.status).toBe('available');
       const first = ok(await M().runOp(p.characterId, async (q, fx, now) => M().story!.start(q, fx, p.characterId, 1, now)));
-      const total = pack.storylines[`${f}_1`].tasks.length;
+      const tasks = pack.storylines[`${f}_1`].tasks;
+      const total = tasks.length;
       let id = first.id;
       for (let i = 0; i < total; i++) {
+        const authored = tasks[i];
+        if (authored.template === 'supply' && typeof authored.params?.cargoName === 'string') {
+          const task = (await taskById(db, id))!;
+          expect(task.params).toMatchObject({ cargo: 'mission_story_record', cargoName: authored.params.cargoName, quantity: 1 });
+          expect(task.params.origin).toBe(task.location?.originStationId);
+          const [itemId] = task.params.storyCargoIds as number[];
+          expect(await db.query('select owner_id, type_key, quantity, bound, location_id from item where id=$1', [itemId])).toEqual([{
+            owner_id: p.characterId, type_key: 'mission_story_record', quantity: 1, bound: true, location_id: task.params.origin,
+          }]);
+          if (f === 'nomos') {
+            const cloneStation = (await game.characterOf(p.characterId)).clone_base_station_id;
+            const homeSystem = map.stations[cloneStation].systemId;
+            expect(map.stations[task.location!.stationId!].systemId).toBe(homeSystem);
+            expect(map.stations[Number(task.params.origin)].systemId).not.toBe(homeSystem);
+          }
+        }
         ok(await M().complete(p.characterId, id));
         const [next] = await db.query<{ id: number }>(`select id from task_instance where character_id = $1 and source = 'story' and status = 'active'`, [p.characterId]);
         if (i < total - 1) id = next.id;

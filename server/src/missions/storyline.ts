@@ -150,7 +150,9 @@ export class Storyline {
     const targetPlace = task.template === 'escort' && typeof params.destination === 'string' ? params.destination : task.location;
     const rival = typeof params.rival === 'string' ? params.rival as FactionKey : undefined;
     const agentStation = storyLocation(map, faction, def.agentLocation ?? 'newbie', 0, true, rival)?.stationId ?? await cloneStationOf(q, charId);
-    let location = chapter >= 2 || firstChapterEncounters.has(task.template)
+    const transport = task.template === 'supply' || task.template === 'express';
+    const authoredTransport = transport && typeof params.from === 'string' && typeof params.cargoName === 'string';
+    let location = chapter >= 2 || authoredTransport || firstChapterEncounters.has(task.template)
       ? storyLocation(map, faction, targetPlace, index + Math.max(0, variant), stationTemplates.has(task.template) || params.handover === true, rival) : undefined;
     if (previous && (task.continueAt || params.fromPreviousSignal === true)) {
       const last = await this.lastLocation(q, charId, previous);
@@ -162,7 +164,7 @@ export class Storyline {
     if (chapter >= 2 && task.template === 'survey' && location) {
       params.systemIds = storySurveySystems(map, faction, location.systemId, Number(params.systems), rival, Array.isArray(params.route) ? params.route as string[] : undefined);
     }
-    if (chapter >= 2 && location && (task.template === 'escort' || task.template === 'supply' || task.template === 'express')) {
+    if (location && (authoredTransport || chapter >= 2 && (task.template === 'escort' || transport))) {
       const originPlace = String(params.from ?? (task.template === 'escort' ? task.location : def.agentLocation ?? 'newbie'));
       const origin = storyLocation(map, faction, originPlace, index, true, rival) ?? storyLocation(map, faction, originPlace, index, false, rival);
       location = { ...location, originSystemId: origin?.systemId, originStationId: origin?.stationId };

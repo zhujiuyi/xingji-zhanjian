@@ -154,7 +154,8 @@ function transportTemplate(cargo: string, quantity: (tier: MissionTier) => numbe
     create(ctx) {
       const base = DEFAULT_TEMPLATE.create(ctx) as { target: string };
       const story = ctx.storyParams;
-      if (story?.advancedStory === true && ctx.storyLocation?.stationId != null) {
+      if (story && (story.advancedStory === true || (typeof story.from === 'string' && typeof story.cargoName === 'string'))
+        && ctx.storyLocation?.stationId != null) {
         const ids = (story.cargoItemIds as number[] | undefined) ?? [];
         const qty = ids.length || Number(story.carryCount ?? 1);
         const cargoName = String(story.cargoName);
