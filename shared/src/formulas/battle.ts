@@ -80,6 +80,7 @@ export interface LayerHp extends NumericCorrosionHull {
   /** Live lock state is authoritative only before another numeric round runs. */
   warmLocks?: { at: number; locks: ObservedWeaponLock[] };
   observedPhase?: import('./numericEngagement').PhaseTimers;
+  observedSubcraft?: { at: number; state: import('../combatSystems/types').BattleSubcraftState };
   crewService?:number;
   aircraft?:import('../combatSystems/types').BattleAircraftState;
   drones?: BattleDroneStock;

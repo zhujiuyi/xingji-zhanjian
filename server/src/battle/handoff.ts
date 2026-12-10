@@ -14,7 +14,7 @@ import { NpcAi } from '../ai/npcAi';
 import { fleetsByIds, type FleetRow } from '../military/fleetRepo';
 import { activeStationCommand, canCommandStationSquad, stationBattleFleets } from '../military/stationCommand';
 import { applySupplyToShip } from '../military/supplyService';
-import { craftOwnerShip, detachBattleCraft, liveBattleCraft, npcDeploymentStock, restoreHatchedCraft, restoreNpcDeployment, restoreNpcDeploymentStock, snapshotBattleAircraft, restoreBattleAircraft, resolveAircraftTargets, restoreNpcDroneStock, snapshotNpcDrones } from '../space/craft';
+import { craftOwnerShip, detachBattleCraft, liveBattleCraft, npcDeploymentStock, restoreBattleSubcraft, restoreHatchedCraft, restoreNpcDeployment, restoreNpcDeploymentStock, snapshotBattleAircraft, snapshotBattleSubcraft, restoreBattleAircraft, resolveAircraftTargets, restoreNpcDroneStock, snapshotNpcDrones } from '../space/craft';
 import { restoreCorrosion, restoreCorrosionEtch, restorePhaseTimers, snapshotCorrosion, snapshotCorrosionEtch, snapshotPhaseTimers } from '../space/routeMechanics';
 import type { StarSystem } from '../space/starSystem';
 import type { ShipEntity } from '../space/entity';
@@ -333,7 +333,9 @@ export class Handoff {
         s.wreckSquadronId = q.id;
       }
       if (h.wreckDamage) s.wreckDamage = new Map(Object.entries(h.wreckDamage).map(([owner, damage]) => [Number(owner), { damage, at: sys.time }]));
-      if (q.hatched && q.tactics?.hatchLimit) {
+      if (h.observedSubcraft?.at === info.numericAt) {
+        restoreBattleSubcraft(sys, s, h.observedSubcraft.state, info.anchor);
+      } else if (q.hatched && q.tactics?.hatchLimit) {
         const count = Math.floor(q.hatched / n) + (i < Math.floor(q.hatched) % n ? 1 : 0);
         restoreHatchedCraft(sys, s, count);
       }
@@ -476,6 +478,7 @@ export class Handoff {
           if (target != null) locked.set(target, (locked.get(target) ?? 0) + 1);
           const wreckDamage = s.wreckDamage && Object.fromEntries([...s.wreckDamage].map(([id, hit]) => [id, hit.damage]));
           const aircraft = snapshotBattleAircraft(sys, s, info.anchor);
+          const subcraft = snapshotBattleSubcraft(sys, s, info.anchor);
           const locks = s.locks.flatMap((lock): ObservedWeaponLock[] => {
             const target = membership.get(lock.targetId);
             const targetSlot = info.slots.get(lock.targetId);
@@ -503,6 +506,7 @@ export class Handoff {
           }
           hp.push({
             ...(aircraft?{aircraft}:{}),
+            ...(subcraft ? { observedSubcraft: { at, state: subcraft } } : {}),
             ...(drones ? { drones } : {}),
             crewService:s.crewService,
             warmLocks: { at, locks },

@@ -1,5 +1,5 @@
 import { implantedModule } from '@xj/shared/formulas/implants';
-import type { BattleAircraftState, BattleDroneStock, DroneStock } from '@xj/shared/combatSystems/types';
+import type { BattleAircraftState, BattleDroneStock, BattleSubcraftState, DroneStock } from '@xj/shared/combatSystems/types';
 import type { ActiveCraft, CraftCommand, CraftKind, CraftMode, CraftStatus } from '@xj/shared/combatSystems/types';
 import { MAX_DEPLOYMENTS_PER_ENGAGEMENT } from '@xj/shared/combatSystems/types';
 import { factionModuleIcon } from '@xj/shared/config/pack';
@@ -108,8 +108,9 @@ export const craftRecovering = (sys: StarSystem, id: number): boolean => worlds.
 
 export function detachBattleCraft(sys: StarSystem, parentIds: readonly number[], onlyTimedDeployments = false): void {
   const state = worlds.get(sys);
-  if (!state?.entities.size) return;
+  if (!state) return;
   const owners = new Set(parentIds);
+  if (!onlyTimedDeployments) for (const parent of state.hatching.keys()) if (owners.has(parent.id)) state.hatching.delete(parent);
   for (const [id, craft] of state.entities) if (owners.has(craft.parent.id)
     && (!onlyTimedDeployments || craft.spec.phaseAnchor || craft.spec.pointDefense)) {
     sys.removeEntity(id);
@@ -501,6 +502,34 @@ export function restoreHatchedCraft(sys: StarSystem, parent: ShipEntity, count: 
     materialize(sys, parent, SUBCRAFT, group, launchPosition(parent, fleet.entities.size % HATCH_GROUP));
     remaining -= group;
   }
+}
+
+export function snapshotBattleSubcraft(sys: StarSystem, parent: ShipEntity, origin: Vec3): BattleSubcraftState | undefined {
+  if (!parent.fitted.attrs.hatchBay) return undefined;
+  const hatch = worlds.get(sys)?.hatching.get(parent);
+  return {
+    groups: activeOf(sys, parent).filter((unit) => unit.spec.kind === 'subcraft').map((unit) => ({
+      quantity: unit.quantity, hp: { ...unit.ship.hp }, position: sub(unit.ship.pos, origin), velocity: { ...unit.ship.vel },
+      mode: unit.mode, order: unit.ordered, cooldownS: Math.max(0, unit.nextCycleAt - sys.time),
+      targetSquadId: sys.ship(unit.targetId)?.battleSquadId,
+    })),
+    ...(hatch ? { hatching: { remaining: hatch.remaining, nextInS: Math.max(0, hatch.at - sys.time) } } : {}),
+  };
+}
+
+export function restoreBattleSubcraft(sys: StarSystem, parent: ShipEntity, state: BattleSubcraftState, origin: Vec3): void {
+  const fleet = world(sys);
+  for (const group of state.groups) {
+    if (fleet.entities.size >= MAX_CRAFT_ENTITIES) break;
+    const unit = materialize(sys, parent, SUBCRAFT, group.quantity, add(origin, group.position));
+    unit.ship.hp = { ...group.hp };
+    unit.ship.vel = { ...group.velocity };
+    unit.mode = group.mode;
+    unit.ordered = group.order;
+    unit.nextCycleAt = sys.time + group.cooldownS;
+    unit.pendingSquadTarget = group.targetSquadId;
+  }
+  if (state.hatching) fleet.hatching.set(parent, { remaining: state.hatching.remaining, at: sys.time + state.hatching.nextInS });
 }
 
 const hatchInterval = (parent: ShipEntity): number => Math.max(1, (parent.shipType.params?.hatchIntervalS ?? 10) * shipBonusMultiplier(parent, 'hatchInterval'));

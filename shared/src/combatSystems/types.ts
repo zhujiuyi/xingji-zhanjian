@@ -27,6 +27,14 @@ export interface BattleAircraftFlight {
   pointDefenseSignature?: number;
 }
 
+export interface BattleSubcraftState {
+  groups: (Pick<BattleAircraftFlight, 'quantity' | 'hp' | 'mode' | 'order' | 'cooldownS' | 'targetSquadId'> & {
+    position: Vec3;
+    velocity: Vec3;
+  })[];
+  hatching?: { remaining: number; nextInS: number };
+}
+
 /** 每艘母舰独立保存舱内余量与已出动单位。空数组也有意义。 */
 export interface BattleAircraftState {
   reserve: Record<string, number>;
