@@ -31,6 +31,7 @@ export interface FleetRow {
   /** 已划给贵族的 NPC 勢力舰队，继续计入原所属势力。 */
   noble_private_id?: number | null;
   noble_depot_region_id?: number | null;
+  punitive_wave?: number | null;
 }
 
 /** 中队剩余血量（数值结算、交接用；空对象 = 满血）。值为整个中队的合计。 */

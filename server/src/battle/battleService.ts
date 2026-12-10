@@ -189,22 +189,27 @@ export class BattleService {
    * encounter：同一星系出现敌对舰队（7.1）。已有战斗时加入（和谁敌对就站到对面）；
    * 没有时开新战斗：发起方一边；对面是它要打的舰队，以及这些舰队的所有者在本星系驻守的舰队；没有对手时打本星系的异常空间（PvE）。
    */
-  async onEncounter(e: { systemId: number; fleetIds: number[] }): Promise<number | null> {
-    const fleets = await fleetsByIds(this.game.db, e.fleetIds);
+  async onEncounter(e: { systemId: number; fleetIds: number[]; fellowAttackers?: number[] }): Promise<number | null> {
+    const orderedIds = [...e.fleetIds, ...(e.fellowAttackers ?? [])];
+    const fleets = await fleetsByIds(this.game.db, orderedIds);
     // 保持 encounter 里的顺序：第一个是发起方
-    const usable = fleets.filter((f) => f.system_id === e.systemId && f.status !== 'marching').sort((x, y) => e.fleetIds.indexOf(x.id) - e.fleetIds.indexOf(y.id));
-    if (!usable.length) return null;
+    const [init, ...usable] = fleets.filter((f) => f.system_id === e.systemId && f.status !== 'marching')
+      .sort((x, y) => orderedIds.indexOf(x.id) - orderedIds.indexOf(y.id));
+    if (!init) return null;
+    const fellowIds = new Set(e.fellowAttackers);
+    const fellowAttackers = usable.filter((f) => fellowIds.has(f.id) && f.owner_id === init.owner_id);
+    const targets = usable.filter((f) => !fellowIds.has(f.id));
     const existing = this.battleIn(e.systemId);
     if (existing) {
-      await this.join(existing, usable);
+      await this.join(existing, [init, ...targets, ...fellowAttackers]);
       return existing.id;
     }
-    const [init, ...targets] = usable;
     if (init.status === 'combat') return null;
     const now = this.game.now();
     return this.game.db.tx(async (q) => {
       const a = this.emptySide('进攻方');
       await this.addFleet(q, a, init);
+      for (const fellow of fellowAttackers) await this.addFleet(q, a, fellow);
       let b: BSide;
       let siteSystemId: number | null = null;
       if (targets.length) {

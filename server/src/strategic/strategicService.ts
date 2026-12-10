@@ -18,6 +18,7 @@ import type { Queryable } from '../db/db';
 import { factionOf } from '../faction/index';
 import { npcFleetFaction } from '../faction/standingCombat';
 import type { GameServer } from '../game';
+import type { M3Events } from '../services';
 import { loadLastSeen, saveLastSeen } from './intelRepo';
 import { recordRookieActivity } from '../missions/rookieRoutes';
 import {
@@ -432,6 +433,7 @@ export class StrategicService {
   private async advanceRound(): Promise<number> {
     const now = this.game.now();
     let hops = 0;
+    const punitiveArrivals = new Map<string, M3Events['fleetArrived'][]>();
     await this.hooks.capital?.advanceDue(now);
     if (this.polity.enabled) await this.polity.refresh(await allFleets(this.game.db));
     for (const f0 of await fleetsArriving(this.game.db, now)) {
@@ -452,14 +454,34 @@ export class StrategicService {
       });
       if (typeof r === 'number') hops += r;
       let fromSystemId = f0.system_id;
+      const order = f0.orders[0];
+      let batchEncounter = false;
       for (const systemId of arrivals) {
-        await this.game.events.emit('fleetArrived', { fleetId: f0.id, systemId, fromSystemId });
+        const arrival = { fleetId: f0.id, systemId, fromSystemId };
+        if (f0.punitive_wave != null && order?.kind === 'attack' && order.systemId === systemId) {
+          const key = `${f0.owner_id}:${f0.punitive_wave}:${systemId}:${order.arriveAt}`;
+          const batch = punitiveArrivals.get(key) ?? [];
+          batch.push(arrival);
+          punitiveArrivals.set(key, batch);
+          batchEncounter = true;
+        } else {
+          await this.game.events.emit('fleetArrived', arrival);
+        }
         fromSystemId = systemId;
       }
       if (arrivals.length) {
         await this.game.events.emit('fleetChanged', { ownerId: f0.owner_id, fleetId: f0.id });
-        await this.emitEncounterIfHere(f0.id);
+        if (!batchEncounter) await this.emitEncounterIfHere(f0.id);
       }
+    }
+    for (const batch of punitiveArrivals.values()) {
+      const fleetIds = batch.map((arrival) => arrival.fleetId);
+      let battleHandled = false;
+      for (const id of fleetIds) {
+        battleHandled = await this.emitEncounterIfHere(id, fleetIds.filter((other) => other !== id));
+        if (battleHandled) break;
+      }
+      for (const arrival of batch) await this.game.events.emit('fleetArrived', battleHandled ? { ...arrival, battleHandled } : arrival);
     }
     // 常驻指令：跟随对象换了星系、巡逻到点后继续
     for (const f0 of await fleetsWithStandingOrders(this.game.db)) {
@@ -489,15 +511,17 @@ export class StrategicService {
   }
 
   /** 舰队在进攻目标所在星系、且没在行军时，发 encounter（战斗模块决定打谁、实时还是数值结算）。 */
-  private async emitEncounterIfHere(fleetId: number): Promise<void> {
+  private async emitEncounterIfHere(fleetId: number, fellowAttackers?: number[]): Promise<boolean> {
     const f = await fleetById(this.game.db, fleetId);
-    if (!f || f.status === 'marching' || f.status === 'combat') return;
+    if (!f || f.status === 'marching' || f.status === 'combat') return false;
     // 进攻指令在到达时已出队（意图记在 attackTarget / attackedSystem）：本星系里有它要打的、或在打它的舰队，或它就是来进攻这个星系的
     const others = (await fleetsInSystem(this.game.db, f.system_id)).filter((x) => x.id !== f.id && x.owner_id !== f.owner_id && x.status !== 'marching');
     const targets = others.filter((x) => this.isHostile(f, x) || this.isHostile(x, f)).map((x) => x.id);
     if (targets.length || this.attackedSystem.get(f.id) === f.system_id) {
-      await this.game.events.emit('encounter', { systemId: f.system_id, fleetIds: [f.id, ...targets] });
+      await this.game.events.emit('encounter', { systemId: f.system_id, fleetIds: [f.id, ...targets], fellowAttackers });
+      return true;
     }
+    return false;
   }
 
   /** 进攻指令的目标（舰队编号 → 星系），出队时记下，供到达时判断要不要开战。 */

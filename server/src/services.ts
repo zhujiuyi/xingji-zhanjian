@@ -89,8 +89,8 @@ export interface M2Events {
  */
 export interface M3Events {
   fleetChanged: { ownerId: number; fleetId: number };
-  fleetArrived: { fleetId: number; systemId: number; fromSystemId: number };
-  encounter: { systemId: number; fleetIds: number[] };
+  fleetArrived: { fleetId: number; systemId: number; fromSystemId: number; battleHandled?: true };
+  encounter: { systemId: number; fleetIds: number[]; fellowAttackers?: number[] };
   battleEnded: { battleId: number; systemId: number; reportId: number; winner: 'a' | 'b' | 'draw' };
   /** 开战或有舰队加入战斗（fleetIds = 这次进入战斗的玩家舰队），防御预案据此调兵增援 */
   battleStarted: { battleId: number; systemId: number; fleetIds: number[] };

@@ -60,6 +60,7 @@ export function register(game: GameServer): void {
   });
   // 舰队到达有战斗的星系：所有者在战斗里就加入那一方（例如防御预案调来的增援）
   game.events.on('fleetArrived', async (e) => {
+    if (e.battleHandled) return;
     const b = svc.battleIn(e.systemId);
     if (!b) return;
     const [f] = await fleetsByIds(game.db, [e.fleetId]);
