@@ -38,8 +38,16 @@ interface CraftGroup {
   ready: number;
 }
 
+export interface PhaseTimers {
+  blinkAt?: number;
+  evadeAt?: number;
+  evadeUntil?: number;
+  evadeK?: number;
+  noFireUntil?: number;
+}
+
 /** 数值中队的战场进度，时间为开战以来的模拟秒。 */
-export interface NumericEngagement {
+export interface NumericEngagement extends PhaseTimers {
   energy: number;
   due: number[];
   activeUntil: number[];
@@ -50,11 +58,6 @@ export interface NumericEngagement {
   braceReady?: number;
   braceUnsets?: number;
   siegeReady?: number;
-  blinkAt?: number;
-  evadeAt?: number;
-  evadeUntil?: number;
-  evadeK?: number;
-  noFireUntil?: number;
   phaseAnchoredUntil?: number;
   trackingUntil?: number;
   rangeK?: number;

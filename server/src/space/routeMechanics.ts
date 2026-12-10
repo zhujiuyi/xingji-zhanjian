@@ -180,6 +180,34 @@ export function routeModuleReadyAt(ship: ShipEntity, family: 'shieldOvercharger'
   return routes.get(ship)?.cooldowns.get(family) ?? 0;
 }
 
+export function snapshotPhaseTimers(ship: ShipEntity, realtimeAt: number, numericAt: number): import('@xj/shared/formulas/numericEngagement').PhaseTimers | undefined {
+  const state = routes.get(ship);
+  if (!state) return undefined;
+  const blink = state.cooldowns.get('phaseBlink') ?? 0;
+  const evade = state.cooldowns.get('phaseEvade') ?? 0;
+  const active = state.evasion;
+  if (Math.max(blink, evade, state.noFireUntil, active?.until ?? 0) <= realtimeAt) return undefined;
+  const shift = numericAt - realtimeAt;
+  return {
+    ...(blink > realtimeAt ? { blinkAt: blink + shift } : {}),
+    ...(evade > realtimeAt ? { evadeAt: evade + shift } : {}),
+    ...(active && active.until > realtimeAt ? { evadeUntil: active.until + shift, evadeK: active.multiplier } : {}),
+    ...(state.noFireUntil > realtimeAt ? { noFireUntil: state.noFireUntil + shift } : {}),
+  };
+}
+
+export function restorePhaseTimers(ship: ShipEntity, realtimeAt: number, numericAt: number,
+  timers: import('@xj/shared/formulas/numericEngagement').PhaseTimers): void {
+  const { blinkAt = 0, evadeAt = 0, evadeUntil = 0, evadeK, noFireUntil = 0 } = timers;
+  if (Math.max(blinkAt, evadeAt, evadeUntil, noFireUntil) <= numericAt) return;
+  const state = routeState(ship);
+  const shift = realtimeAt - numericAt;
+  if (blinkAt > numericAt) state.cooldowns.set('phaseBlink', blinkAt + shift);
+  if (evadeAt > numericAt) state.cooldowns.set('phaseEvade', evadeAt + shift);
+  if (evadeUntil > numericAt && evadeK != null) state.evasion = { until: evadeUntil + shift, multiplier: evadeK };
+  if (noFireUntil > numericAt) state.noFireUntil = noFireUntil + shift;
+}
+
 export function prismAndOvercharge(sys: StarSystem, ship: ShipEntity, incoming: DamageVector, anchored: boolean): {
   damage: DamageVector; resists: Resists; overShieldDamage: number; hitShield: boolean;
 } {

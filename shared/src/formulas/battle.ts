@@ -79,6 +79,7 @@ export interface ObservedWeaponLock {
 export interface LayerHp extends NumericCorrosionHull {
   /** Live lock state is authoritative only before another numeric round runs. */
   warmLocks?: { at: number; locks: ObservedWeaponLock[] };
+  observedPhase?: import('./numericEngagement').PhaseTimers;
   crewService?:number;
   aircraft?:import('../combatSystems/types').BattleAircraftState;
   drones?: BattleDroneStock;
@@ -417,7 +418,7 @@ const applyEngagementHit = (st: BState, round = st.round): NumericHit => (source
   const brace = braced ? tactics?.modules.find((module) => module.family === 'anchorBrace')?.params?.armorResist ?? 10 : 0;
   const sieged = (runtime?.siegeReady ?? Infinity) <= at;
   const siegeArmor = sieged ? tactics?.siege?.armorResist ?? 0 : 0;
-  const evasion = (runtime?.evadeUntil ?? 0) > at ? runtime?.evadeK ?? 1 : 1;
+  const groupEvasion = (runtime?.evadeUntil ?? 0) > at ? runtime?.evadeK ?? 1 : 1;
   const withdrawalK = target.force.withdrawing == null ? 1 : 0.5;
   let appliedK: number | undefined;
   let fraction = 1;
@@ -432,6 +433,8 @@ const applyEngagementHit = (st: BState, round = st.round): NumericHit => (source
     }
     if (index < 0) break;
     const ship = q.ships[index];
+    const observedPhase = ship.observedPhase;
+    const evasion = (observedPhase?.evadeUntil ?? 0) > at ? Math.min(groupEvasion, observedPhase?.evadeK ?? 1) : groupEvasion;
     const anchored = evasion < 1 && numericPhaseAnchored(st.sides[1 - target.side], ship.position ?? q.position, at);
     const damageK = withdrawalK * phaseEvasionDamageMultiplier(evasion, anchored);
     if (damageK <= 0) break;

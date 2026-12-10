@@ -15,7 +15,7 @@ import { fleetsByIds, type FleetRow } from '../military/fleetRepo';
 import { activeStationCommand, canCommandStationSquad, stationBattleFleets } from '../military/stationCommand';
 import { applySupplyToShip } from '../military/supplyService';
 import { craftOwnerShip, detachBattleCraft, liveBattleCraft, npcDeploymentStock, restoreHatchedCraft, restoreNpcDeployment, restoreNpcDeploymentStock, snapshotBattleAircraft, restoreBattleAircraft, resolveAircraftTargets, restoreNpcDroneStock, snapshotNpcDrones } from '../space/craft';
-import { restoreCorrosion, restoreCorrosionEtch, snapshotCorrosion, snapshotCorrosionEtch } from '../space/routeMechanics';
+import { restoreCorrosion, restoreCorrosionEtch, restorePhaseTimers, snapshotCorrosion, snapshotCorrosionEtch, snapshotPhaseTimers } from '../space/routeMechanics';
 import type { StarSystem } from '../space/starSystem';
 import type { ShipEntity } from '../space/entity';
 import type { BattleService, LiveBattle } from './battleService';
@@ -156,6 +156,25 @@ export class Handoff {
     });
     for (const si of [0, 1] as const) for (const q of st.sides[si].squads) this.restoreOrphanDeployments(sys, info, q, si, pvp);
     this.restoreTargetLocks(sys, info, st.sides, info.numericAt);
+    // 已有锁定先恢复，相位规避只阻止后续发起的新锁。
+    for (const si of [0, 1] as const) for (const q of st.sides[si].squads) {
+      if (q.tactics?.route !== 'xiangwei' && !q.ships.some((hull) => hull.observedPhase)) continue;
+      const hulls = new Map(q.ships.map((hull) => [hull.battleSlot, hull]));
+      for (const id of info.ships.get(keyOf(si, q)) ?? []) {
+        const ship = sys.ship(id);
+        const hull = hulls.get(info.slots.get(id));
+        if (!ship || !hull) continue;
+        const observed = hull.observedPhase;
+        const timers = q.engagement;
+        const evasion = (observed?.evadeUntil ?? 0) > (timers?.evadeUntil ?? 0) ? observed : timers;
+        restorePhaseTimers(ship, sys.time, info.numericAt, {
+          blinkAt: Math.max(observed?.blinkAt ?? 0, timers?.blinkAt ?? 0),
+          evadeAt: Math.max(observed?.evadeAt ?? 0, timers?.evadeAt ?? 0),
+          evadeUntil: evasion?.evadeUntil, evadeK: evasion?.evadeK,
+          noFireUntil: Math.max(observed?.noFireUntil ?? 0, timers?.noFireUntil ?? 0, hull.phaseNoFireUntil ?? 0),
+        });
+      }
+    }
     let ghost = -1;
     const damageSource = (side: 0 | 1, squad: BSquad, slot?: number): number => {
       const ids = info.ships.get(keyOf(side, squad)) ?? [];
@@ -474,6 +493,7 @@ export class Handoff {
           });
           const drones = keepDrones ? snapshotNpcDrones(sys, s) : undefined;
           const etch = snapshotCorrosionEtch(s, sys.time);
+          const phase = snapshotPhaseTimers(s, sys.time, at);
           let deploymentStock: Record<string, number> | undefined;
           for (const { item } of timedStock) {
             const remaining = npcDeploymentStock(s, item.typeKey);
@@ -486,6 +506,7 @@ export class Handoff {
             ...(drones ? { drones } : {}),
             crewService:s.crewService,
             warmLocks: { at, locks },
+            ...(phase ? { observedPhase: phase, phaseNoFireUntil: Math.max(phase.noFireUntil ?? 0, phase.evadeUntil ?? 0) } : {}),
             battleSlot: info.slots.get(id),
             rangeError: sys.ai.pilotRangeError(id) ?? prior.get(info.slots.get(id))?.rangeError,
             ...(deploymentStock ? { deploymentStock } : {}),
@@ -506,7 +527,8 @@ export class Handoff {
           q.velocity = scale(vel, 1 / keep.length);
           q.lastTargetId = [...locked].sort((a, b) => b[1] - a[1])[0]?.[0];
           const due = representative.modules.map((module) => module.active && Number.isFinite(module.nextCycleAt) ? at + Math.max(0, module.nextCycleAt - sys.time) : at);
-          q.engagement = { energy: energy / keep.length, due, activeUntil: due, target: q.lastTargetId, lockedAt: q.lastTargetId == null ? undefined : at };
+          q.engagement = { energy: energy / keep.length, due, activeUntil: due, target: q.lastTargetId, lockedAt: q.lastTargetId == null ? undefined : at,
+            ...(q.startCount === 1 ? hp.find((ship) => !ship.evacuated)?.observedPhase : undefined) };
           const squadron = representative.squadronId == null ? undefined : sys.ai.squadrons.get(representative.squadronId);
           if (squadron) {
             const force = this.forceOf(side, q);
