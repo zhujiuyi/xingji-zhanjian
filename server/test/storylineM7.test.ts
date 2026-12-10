@@ -326,6 +326,34 @@ describe('M7 剧情任务链', () => {
     }
   });
 
+  it('puts the frontline commander by the border gate after the ammunition delivery', async () => {
+    const player = await makePlayer(game, '国境门验收', 'xuanqiong');
+    const charId = player.characterId;
+    await giveRank(game, charId, 5);
+    const client = await TestClient.connect(port, player.email, player.password);
+    try {
+      await client.waitFor((frame) => frame.type === MsgType.Welcome);
+      const accepted = await client.request(MsgType.MissionAccept, { storyChapter: 5 });
+      expect(accepted.type).toBe(MsgType.Ok);
+      const shipment = accepted.payload as MissionView;
+      const stationId = shipment.location!.stationId!;
+      const borderSystem = map.stations[stationId].systemId;
+      await relocate(charId, borderSystem, undefined, stationId);
+      await db.tx((q) => createItem(q, {
+        ownerId: charId, typeKey: 'standard_ammo_box', quantity: 12, locationType: 'hangar', locationId: stationId,
+      }, 'CREATE', clock));
+      expect((await client.request(MsgType.MissionDeliver, { missionId: shipment.id })).type).toBe(MsgType.Ok);
+
+      const pursue = (await liveTask(charId))!;
+      expect(pursue.params).toMatchObject({ baseTemplate: 'eliminate', npc: 'npc_story_yaoguang_command' });
+      const gate = map.systems[borderSystem].gateIds.map((id) => map.gates[id])
+        .find((entry) => map.systems[entry.destSystemId].faction === 'yaoguang')!;
+      expect(location(pursue)).toMatchObject({ systemId: borderSystem, pos: { ...gate.pos, x: gate.pos.x + 300_000 } });
+    } finally {
+      client.close();
+    }
+  });
+
   it('starts the tablet delivery where its already loaded ship really is', async () => {
     const player = await makePlayer(game, '拓片运输员', 'yaoguang');
     const charId = player.characterId;

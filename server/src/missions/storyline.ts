@@ -10,7 +10,7 @@ import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
 import type { MissionService } from './missionService';
 import { cloneStationOf, taskById, type TaskRow } from './repo';
-import { storyLocation, storySurveySystems } from './storyLocations';
+import { storyBorderGate, storyLocation, storySurveySystems } from './storyLocations';
 import { nearbySystems } from './templates/impls';
 
 interface ProgressRow {
@@ -164,7 +164,9 @@ export class Storyline {
         const stations = map.systems[last.systemId]?.stationIds;
         if (stations?.length) location = { systemId: last.systemId, stationId: stations[index % stations.length] };
       } else if (last && !stationTemplates.has(task.template)) {
-        location = last;
+        location = !last.pos && targetPlace === 'borderGate'
+          ? storyBorderGate(map, faction, last.systemId, rival) ?? last
+          : last;
       }
     }
     if (!task.continueAt && params.revealOnly === true && chapter === 1 && typeof previous?.location?.systemId === 'number') {

@@ -11,6 +11,15 @@ function factionGate(map: StarMap, faction: FactionKey, rival?: FactionKey): Gat
   return gates.sort((a, b) => a.id - b.id);
 }
 
+function gateStoryLocation(gate: GateDef): MissionLocation {
+  return { systemId: gate.systemId, pos: { ...gate.pos, x: gate.pos.x + 300_000 } };
+}
+
+export function storyBorderGate(map: StarMap, faction: FactionKey, systemId: number, rival?: FactionKey): MissionLocation | undefined {
+  const gate = factionGate(map, faction, rival).find((entry) => entry.systemId === systemId);
+  return gate ? gateStoryLocation(gate) : undefined;
+}
+
 export function storyLocation(map: StarMap, faction: FactionKey, place: string, index: number, stationRequired = false, rival?: FactionKey): MissionLocation | undefined {
   const home = Object.values(map.systems).find((system) => system.faction === faction && system.isNewbie);
   if (!home) return undefined;
@@ -48,7 +57,7 @@ export function storyLocation(map: StarMap, faction: FactionKey, place: string, 
   }
   if (place === 'borderGate' || place === 'borderOutpost') {
     const gate = border.find((g) => g.systemId === systemId);
-    if (gate) return { systemId, pos: { ...gate.pos, x: gate.pos.x + 300_000 } };
+    if (gate) return gateStoryLocation(gate);
   }
   return { systemId };
 }

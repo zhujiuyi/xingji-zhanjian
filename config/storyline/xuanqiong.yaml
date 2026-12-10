@@ -301,6 +301,7 @@
       params:
         enemy: unflagged
         npc: npc_story_yaoguang_command
+        rival: yaoguang
         targetName: 曜光前线指挥舰
         targetKind: ship
         escorts:
