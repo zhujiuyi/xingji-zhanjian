@@ -1,4 +1,5 @@
 import type { DamageType, DamageVector, ModuleType } from '../config/types';
+import type { BattleAircraftFlight } from '../combatSystems/types';
 import { add, cross, dist, len, norm, scale, sub, v3, type Vec3 } from '../math/vec3';
 import type { MoveCmd } from '../protocol/messages';
 import { integrate } from '../sim/steering';
@@ -737,6 +738,7 @@ function fireCraft(st: BState, unit: NumericCombatant, at: number, shots: Shot[]
   if (!t.fighters.length && !t.uavs.length) return;
   const fighters = new Map<string, number>();
   const uavs = new Map<string, number>();
+  let positionedUavs: Map<string, { flight: BattleAircraftFlight; position: Vec3; quantity: number }[]> | undefined;
   for (const ship of q.ships) {
     if (ship.evacuated) continue;
     for (const flight of ship.aircraft?.flights ?? []) {
@@ -744,6 +746,12 @@ function fireCraft(st: BState, unit: NumericCombatant, at: number, shots: Shot[]
       const counts = flight.kind === 'fighter' ? fighters : uavs;
       const quantity = aircraftSurvivors(flight.quantity, flight.hp, flight.unitHp);
       counts.set(flight.typeKey, (counts.get(flight.typeKey) ?? 0) + quantity);
+      if (flight.kind === 'uav' && flight.position && quantity > 0) {
+        positionedUavs ??= new Map();
+        const known = positionedUavs.get(flight.typeKey) ?? [];
+        known.push({ flight, position: flight.position, quantity });
+        positionedUavs.set(flight.typeKey, known);
+      }
     }
   }
   if (fighters.size && gap <= 250_000) for (const profile of t.fighters) {
@@ -764,9 +772,24 @@ function fireCraft(st: BState, unit: NumericCombatant, at: number, shots: Shot[]
     const count = uavs.get(profile.typeKey) ?? 0;
     if (!count) continue;
     const wings = rt.uavs ??= {};
-    const craft = wings[profile.typeKey] ??= { ...launch(), due: [] };
+    const positioned = positionedUavs?.get(profile.typeKey);
+    const observed = positioned?.reduce((sum, member) => sum + member.quantity, 0) === count ? positioned : undefined;
+    const craft = wings[profile.typeKey] ??= {
+      position: observed ? scale(observed.reduce((sum, member) => add(sum, scale(member.position, member.quantity)), v3()), 1 / count) : position(unit),
+      ready: at,
+      due: [],
+    };
+    const previous = craft.position;
     const reach = Math.max(0, ...profile.weapons.map((module) => module.range)) * 0.6;
     const craftGap = fly(craft, target, profile.speed, Math.max(1_000, reach));
+    // 整组均有实测坐标时沿用各机的相对站位。有新出动且无坐标的成员时恢复原有汇总推进。
+    if (observed) {
+      const displacement = sub(craft.position, previous);
+      for (const member of observed) {
+        member.flight.position = add(member.position, displacement);
+        member.flight.targetSquadId = target.squad.id;
+      }
+    } else if (positioned) for (const member of positioned) delete member.flight.position;
     for (const [slot, module] of profile.weapons.entries()) {
       if (!module.damage || !module.missile || craftGap > module.range || (craft.due[slot] ?? 0) > at) continue;
       craft.due[slot] = at + module.cycleS;

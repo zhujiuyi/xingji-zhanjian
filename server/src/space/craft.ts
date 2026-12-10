@@ -220,7 +220,7 @@ export function restoreNpcDeploymentStock(parent: ShipEntity, stock: Record<stri
 }
 
 /** 战斗状态分别保存每艘母舰的库存和已出动单位。 */
-export function snapshotBattleAircraft(sys: StarSystem, parent: ShipEntity): BattleAircraftState | undefined {
+export function snapshotBattleAircraft(sys: StarSystem, parent: ShipEntity, battleOrigin?: Vec3): BattleAircraftState | undefined {
   const bay = npcBays.get(parent);
   if (!bay) return undefined;
   const reserve = Object.fromEntries([...bay].filter(([key]) => isBattleUav(sys.pack, key) || sys.pack.modules[key]?.family === 'fighter'));
@@ -245,12 +245,14 @@ export function snapshotBattleAircraft(sys: StarSystem, parent: ShipEntity): Bat
       recallS,
       unitDps: (damage / Math.max(0.01, spec.cycle)) * (spec.kind === 'fighter' ? shipBonusMultiplier(parent, 'fighterDamage') : 1),
       ...(target?.battleSquadId == null ? {} : { targetSquadId: target.battleSquadId }),
+      ...(battleOrigin && spec.kind === 'uav' && unit.mode === 'attacking'
+        ? { position: sub(unit.ship.pos, battleOrigin) } : {}),
     });
   }
   return Object.keys(reserve).length || flights.length ? { reserve, flights } : undefined;
 }
 
-export function restoreBattleAircraft(sys: StarSystem, parent: ShipEntity, saved: BattleAircraftState) {
+export function restoreBattleAircraft(sys: StarSystem, parent: ShipEntity, saved: BattleAircraftState, battleOrigin?: Vec3) {
   const bay = npcBays.get(parent) ?? new Map<string, number>();
   npcBays.set(parent, bay);
   for (const key of [...bay.keys()]) if (isBattleUav(sys.pack, key) || sys.pack.modules[key]?.family === 'fighter') bay.delete(key);
@@ -258,12 +260,13 @@ export function restoreBattleAircraft(sys: StarSystem, parent: ShipEntity, saved
   for (const f of saved.flights) {
     const spec = equipmentSpec(sys, parent, f.typeKey);
     if (!spec || spec.kind !== f.kind || f.quantity < 1) continue;
-    const pos = launchPosition(parent, 0);
-    if (f.order === 'returning') {
+    const observed = battleOrigin && f.position ? add(battleOrigin, f.position) : undefined;
+    const pos = observed ?? launchPosition(parent, 0);
+    if (!observed && f.order === 'returning') {
       pos.y = parent.pos.y;
       pos.z = parent.pos.z + parent.radius + 500 + f.recallS * Math.max(1,spec.speed);
     }
-    else if (f.mode === 'unlinked') pos.z += LINK_RANGE;
+    else if (!observed && f.mode === 'unlinked') pos.z += LINK_RANGE;
     const unit = materialize(sys, parent, spec, f.quantity, pos, {
       recover: (key, count) => {
         bay.set(key, (bay.get(key) ?? 0) + count);

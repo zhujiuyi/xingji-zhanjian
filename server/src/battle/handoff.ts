@@ -266,7 +266,7 @@ export class Handoff {
       const h = combatants[i];
       if (!s || !h) return;
       s.battleSquadId=q.id;
-      if(h.aircraft)restoreBattleAircraft(sys,s,h.aircraft);
+      if (h.aircraft) restoreBattleAircraft(sys, s, h.aircraft, info.anchor);
       if (h.drones) restoreNpcDroneStock(sys, s, recoveredDroneStock(h.drones));
       s.battleTotals = { dealt: 0, taken: 0, repaired: 0 };
       info.totals.set(id, s.battleTotals);
@@ -394,7 +394,7 @@ export class Handoff {
           const target = s.activeTarget == null ? undefined : membership.get(s.activeTarget)?.squad.id;
           if (target != null) locked.set(target, (locked.get(target) ?? 0) + 1);
           const wreckDamage = s.wreckDamage && Object.fromEntries([...s.wreckDamage].map(([id, hit]) => [id, hit.damage]));
-          const aircraft=snapshotBattleAircraft(sys,s);
+          const aircraft = snapshotBattleAircraft(sys, s, info.anchor);
           const drones = keepDrones ? snapshotNpcDrones(sys, s) : undefined;
           const etch = snapshotCorrosionEtch(s, sys.time);
           let deploymentStock: Record<string, number> | undefined;

@@ -21,6 +21,8 @@ export interface BattleAircraftFlight {
   recallS: number;
   unitDps: number;
   targetSquadId?: number;
+  /** 已观测的无人舰战场相对坐标。 */
+  position?: Vec3;
 }
 
 /** 每艘母舰独立保存舱内余量与已出动单位。空数组也有意义。 */
