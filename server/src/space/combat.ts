@@ -1,4 +1,4 @@
-import type { DamageVector } from '@xj/shared/config/types';
+import type { DamageVector, MissileSpec } from '@xj/shared/config/types';
 import {
   applyDamage,
   missileDamageFactor,
@@ -14,7 +14,7 @@ import type { ModuleRuntime, PendingMissile, ShipEntity, StructureEntity } from 
 import { commandDamageMultiplier, isRemoteRepair, isStructureWeapon, liveModuleRange, liveModuleType, moduleAt, maxRangeOf, needsTarget, refreshFitted, TARGETED_UTILITY } from './modules';
 import { cloaked, detectCloaked } from './cloak';
 import { craftCanAttack, craftOwnerShip, craftRecovering, isTacticalCraft, phaseAnchored, stepCraft } from './craft';
-import { applyElectronicCycle, combatSignature, shortScrambled } from './ewar';
+import { applyElectronicCycle, combatSignature, shipBonusMultiplier, shortScrambled } from './ewar';
 import { emitField } from './interdiction';
 import { energyLocked, moduleDisabled, noteRouteHit, prismAndOvercharge, routeBlocksWeapon, routeEnergyCost, startCorrosion, stepCorrosion } from './routeMechanics';
 import type { ModuleType } from '@xj/shared/config/types';
@@ -27,6 +27,7 @@ import { advanceWreckModule, isWreckModule } from '../wreck/sim';
 import { coolRacks, finishOverloadedCycle, moduleBurned, overloadMultiplier } from './heat';
 import { remoteRepair } from './repairs';
 import { dischargeSuperweapon, hullWeaponDamage, siegeDeployed, siegeEwarScale, superweaponTarget } from './siegeWeapons';
+import { ewarEffectScale } from '@xj/shared/formulas/tacticalSystems';
 
 /** 超载的武器伤害加成（《舰船装配与战斗设计》5.8），齐射用 */
 export const VOLLEY_DAMAGE = 1.15;
@@ -47,6 +48,7 @@ interface PendingShipDeath {
 /** 模块生效顺序：电子战 → 防御 → 武器 → 维修（2.1 第 ⑤ 步）。M0 只有推进和武器。 */
 const ORDER: Record<string, number> = {
   ecm: 0, sensorDampener: 0, trackingDisruptor: 0, targetPainter: 0, warpScrambler: 0, warpDisruptor: 0, webifier: 0,
+  energyNeutralizer: 0, energyVampire: 0,
   afterburner: 1, shieldExtender: 1, armorPlate: 1, adaptiveHardener: 1, damageControl: 1,
   turret: 2, missile: 2,
 };
@@ -59,6 +61,13 @@ export function angularVelocity(a: ShipEntity, b: ShipEntity): number {
   const rel = sub(b.vel, a.vel);
   const perp = len(cross(rel, norm(los)));
   return perp / d;
+}
+
+function launchMissiles(sys: StarSystem, source: ShipEntity, target: ShipEntity | StructureEntity,
+  spec: MissileSpec, damage: DamageVector, count = 1): void {
+  const arriveAt = sys.time + Math.max(1, Math.ceil(dist(source.pos, target.pos) / spec.speed));
+  sys.combat.missiles.push({ src: source.id, ownerId: source.owner, dst: target.id, arriveAt, count, spec, damage });
+  sys.events.push({ kind: 'missileVolley', src: source.id, dst: target.id, count, arriveAt });
 }
 
 /** 推进战斗一步：回充、模块周期、导弹到达、伤害、击毁（2.1 第 ⑤⑥⑦ 步）。 */
@@ -107,7 +116,9 @@ function advanceCombat(sys: StarSystem, dt: number): void {
       still.push(p);
       continue;
     }
-    const src = sys.ship(p.src);
+    const parent = craftOwnerShip(sys, p.src);
+    const controller = parent && parent.owner === p.ownerId ? sys.ship(parent.id) : undefined;
+    const src = controller ?? sys.ship(p.src);
     // 打建筑的导弹（M5）：建筑静止，只按信号半径算伤害系数
     const st = structureTarget(sys, p.dst);
     if (st) {
@@ -129,7 +140,11 @@ function advanceCombat(sys: StarSystem, dt: number): void {
     dealDamage(sys, sys.ship(source.id) ?? null, source.id, target, { kin: 0, therm: 0, exp: 0, cor: amount }, damaged, source.owner);
   });
 
-  stepCraft(sys, (source, target, damage) => {
+  stepCraft(sys, (source, target, damage, salvo) => {
+    if (salvo) {
+      launchMissiles(sys, source, target, salvo.spec, damage, salvo.count);
+      return;
+    }
     const parent = craftOwnerShip(sys, source.id);
     const credited = parent && sys.ship(parent.id) ? parent : source;
     const dealt = dealDamage(sys, credited, source.id, target, damage, damaged);
@@ -246,11 +261,7 @@ function runCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, damaged: 
     }
     sys.events.push({ kind: 'fire', src: ship.id, dst: target.id, weapon: t.key, hit, dmg: Math.round(dealt) });
   } else if (t.family === 'missile') {
-    const spec = t.missile!;
-    const d = dist(ship.pos, target.pos);
-    const arriveAt = sys.time + Math.max(1, Math.ceil(d / spec.speed));
-    sys.combat.missiles.push({ src: ship.id, ownerId: ship.owner, dst: target.id, arriveAt, count: 1, spec, damage: scaleDamage(fittedDamage(ship.fitted, t, t.damage!), mult) });
-    sys.events.push({ kind: 'missileVolley', src: ship.id, dst: target.id, count: 1, arriveAt });
+    launchMissiles(sys, ship, target, t.missile!, scaleDamage(fittedDamage(ship.fitted, t, t.damage!), mult));
   }
 }
 
@@ -318,10 +329,7 @@ function structureCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, st:
     const dealt = k > 0 ? dealStructureDamage(sys, ship, ship.id, st, scaleDamage(fittedDamage(ship.fitted, t, vector), mult * k), damaged) : 0;
     sys.events.push({ kind: 'fire', src: ship.id, dst: st.id, weapon: t.key, hit, dmg: Math.round(dealt) });
   } else if (t.family === 'missile') {
-    const spec = t.missile!;
-    const arriveAt = sys.time + Math.max(1, Math.ceil(dist(ship.pos, st.pos) / spec.speed));
-    sys.combat.missiles.push({ src: ship.id, ownerId: ship.owner, dst: st.id, arriveAt, count: 1, spec, damage: scaleDamage(fittedDamage(ship.fitted, t, t.damage!), mult) });
-    sys.events.push({ kind: 'missileVolley', src: ship.id, dst: st.id, count: 1, arriveAt });
+    launchMissiles(sys, ship, st, t.missile!, scaleDamage(fittedDamage(ship.fitted, t, t.damage!), mult));
   } else if (t.damage) {
     dealStructureDamage(sys, ship, ship.id, st, fittedDamage(ship.fitted, t, t.damage), damaged);
   }
@@ -504,12 +512,15 @@ function applyUtility(sys: StarSystem, ship: ShipEntity, module: ModuleRuntime, 
     case 'remoteEnergy':
       target.energy = cap(target.energy + (p.energy ?? 0) * k, target.fitted.attrs.energyMax);
       return true;
-    case 'energyNeutralizer':
-      target.energy = Math.max(0, target.energy - (p.drain ?? 0) * k * electronic * siegeEwarScale(target, sys.time));
+    case 'energyNeutralizer': {
+      const strength = shipBonusMultiplier(ship, 'ewarStrength') * ewarEffectScale(target.shipType.class, t.family);
+      target.energy = Math.max(0, target.energy - (p.drain ?? 0) * k * electronic * strength * siegeEwarScale(target, sys.time));
       return true;
+    }
     case 'energyVampire': {
       if (target.energy / Math.max(1, target.fitted.attrs.energyMax) <= ship.energy / Math.max(1, ship.fitted.attrs.energyMax)) return true;
-      const take = Math.min(target.energy, (p.drain ?? 0) * k * electronic * siegeEwarScale(target, sys.time));
+      const strength = shipBonusMultiplier(ship, 'ewarStrength') * ewarEffectScale(target.shipType.class, t.family);
+      const take = Math.min(target.energy, (p.transfer ?? 0) * k * electronic * strength * siegeEwarScale(target, sys.time));
       target.energy -= take;
       ship.energy = cap(ship.energy + take, ship.fitted.attrs.energyMax);
       return true;

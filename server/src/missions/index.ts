@@ -86,6 +86,8 @@ export function register(game: GameServer): void {
     return reply(await s.runOp(ss.characterId, (q, fx, now) => story.branch(q, fx, ss.characterId, b?.faction, Number(b?.chapter), String(b?.choice), now, b?.taskIndex)));
   });
   game.registerHandler(MsgType.MissionAccept, async (ss, p) => {
+    const exercise = (p as { learningExercise?: unknown })?.learningExercise;
+    if (exercise != null) return reply(await s.startExercise(ss.characterId, exercise));
     // 开始故事线的一章：{ storyChapter }
     const ch = (p as { storyChapter?: number })?.storyChapter;
     if (ch != null) return reply(await s.runOp(ss.characterId, async (q, fx, now) => s.view(await story.start(q, fx, ss.characterId, Number(ch), now))));

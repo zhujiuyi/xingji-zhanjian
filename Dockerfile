@@ -17,11 +17,10 @@ COPY --from=build /app/server ./server
 COPY --from=build /app/tools ./tools
 COPY --from=build /app/config ./config
 COPY --from=build /app/tsconfig.base.json ./
-COPY deploy/start-game.sh /app/deploy/start-game.sh
 USER node
 EXPOSE 3001
-CMD ["sh","/app/deploy/start-game.sh"]
+CMD ["node","--import","tsx","server/src/main.ts"]
 
 FROM nginx:stable-alpine AS web
-COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY deploy/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/client/dist /usr/share/nginx/html

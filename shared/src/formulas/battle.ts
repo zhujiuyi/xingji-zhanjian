@@ -286,10 +286,29 @@ function roundDamagePerSecond(q: BSquad, target: BSquad, round: number,
     / Math.max(1, tactics.maxSpeed * linkFactor(links,'maxSpeed') + opponent.maxSpeed * linkFactor(enemyLinks,'maxSpeed')) / 2 : 0;
   const window = ROUND_S / (ROUND_S + repositionS);
   const setupDps = tactics?.siege && round * ROUND_S <= tactics.siege.setupS ? tactics.siege.dps : 0;
-  const direct = force.crewStrength * Math.max(0, q.dps - setupDps) * hitCoef(q.family, target.col) * window * (tactics?.anchor && round > 1 ? 1.15 : 1);
+  // 每次瞬移会清掉在途导弹。按飞行时间占瞬移周期的比例折算损失。
+  const inFlight = tactics?.missileSpeed ? tactics.approachRange / tactics.missileSpeed : 0;
+  const afterBlink = opponent?.phaseBlinkIntervalS ? Math.max(0, 1 - inFlight / opponent.phaseBlinkIntervalS) : 1;
+  // 数值血量已按平均抗性折算。棱镜仍有盾时补上腐蚀抗性的差值，从第二轮起按持续命中估计。
+  const prism = round > 1 && (tactics?.corrosiveShare || q.hatched) && opponent?.prismCorrosionReduction
+    && target.ships.find((ship) => !ship.evacuated)?.s
+    ? opponent.prismCorrosionReduction : 0;
+  let energyWindow = 1;
+  if (tactics?.weaponEnergy && opponent?.neutralizers) {
+    const encounterRange = Math.min(tactics.approachRange, opponent.approachRange);
+    const drain = opponent.neutralizers.reduce((total, module) => total + (encounterRange <= module.range ? module.drainPerS : 0), 0);
+    if (drain > 0) {
+      // 把初始能量池分摊到交战时长，能量瓦解只影响需要供能的舰体武器。
+      const { capacity, regeneration, draw, poweredShare } = tactics.weaponEnergy;
+      const available = capacity / (round * ROUND_S) + regeneration - drain * (q.col === 'capital' ? 0.5 : 1);
+      energyWindow -= poweredShare * (1 - Math.max(0, Math.min(1, available / draw)));
+    }
+  }
+  const direct = force.crewStrength * Math.max(0, q.dps - setupDps) * hitCoef(q.family, target.col) * window * afterBlink
+    * (tactics?.anchor && round > 1 ? 1.15 : 1) * (1 - prism * (tactics?.corrosiveShare ?? 0)) * energyWindow;
   if (!tactics || staticStructure) return direct;
   return direct
-    + (q.hatched ?? 0) * tactics.hatchDps * hitCoef('subcraft', target.col)
+    + (q.hatched ?? 0) * tactics.hatchDps * hitCoef('subcraft', target.col) * (1 - prism)
     + force.fighter * hitCoef('fighter',target.col) + force.uav * hitCoef('missileS',target.col);
 }
 

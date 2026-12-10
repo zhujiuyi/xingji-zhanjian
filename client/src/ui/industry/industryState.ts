@@ -15,7 +15,7 @@ import { useUi, type NotifyCard } from '../../state/store';
 /**
  * 工业窗口的纯逻辑（M2 任务 12；《经济与产业设计》3.1、4.2、4.6、4.7）。
  * 时间、材料、设施费、精炼产出一律调 `shared/src/formulas/industry.ts`，不在客户端另写公式；
- * 经济类技能按 M0_SKILL_LEVEL = 3 级（M2 工程决定 1）。服务器回应为准，这里只做预览和界面判断。
+ * 生产耗时使用角色的制造学等级。服务器回应为准，这里只做预览和界面判断。
  */
 
 type Pack = Pick<ConfigPack, 'items' | 'ships' | 'modules' | 'economy' | 'recipes' | 'names' | 'stations'>;
@@ -82,8 +82,8 @@ export function materialRows(
 }
 
 /** 作业耗时（秒）：直接用共享公式 `jobTimeS`，制造学按 3 级。 */
-export function jobEtaS(pack: Pick<ConfigPack, 'economy'>, recipe: Pick<RecipeDef, 'timeS'>, runs: number, te: number): number {
-  return jobTimeS(recipe, runs, te, M0_SKILL_LEVEL, pack.economy);
+export function jobEtaS(pack: Pick<ConfigPack, 'economy'>, recipe: Pick<RecipeDef, 'timeS'>, runs: number, te: number, manufacturingLevel: number): number {
+  return jobTimeS(recipe, runs, te, manufacturingLevel, pack.economy);
 }
 
 // —— 玩家空间站（M5 任务 12、16）——
@@ -241,7 +241,7 @@ export interface JobPreview {
   missingKinds: number;
   /** 产出数量 = 批数 × 每批产量 */
   outputQty: number;
-  timeS: number;
+  timeS: number | null;
   fee: number;
   /** 玩家空间站：设施费构成与估算说明（NPC 空间站为 null） */
   stationNote: string | null;
@@ -259,6 +259,7 @@ export function jobPreview(
   runs: number,
   stock: Record<string, number> | null,
   wallet: number,
+  manufacturingLevel: number | null,
   ps: PlayerStationIndustry | null = null,
   implantTimeFactor = 1,
 ): JobPreview | null {
@@ -269,14 +270,13 @@ export function jobPreview(
   const r = Math.max(1, Math.min(maxRuns, Math.floor(runs)));
   const { rows, missingKinds } = materialRows(pack, recipe, r, opt.bp.me, stock, station ? station.materialReduction : null);
   const basePrice = pack.items[opt.bp.product]?.basePrice ?? 0;
-  const baseTime = jobEtaS(pack, recipe, r, opt.bp.te);
   let fee = facilityFee(basePrice, r, pack.economy);
-  let timeS = baseTime;
+  let timeS = manufacturingLevel == null ? null : jobEtaS(pack, recipe, r, opt.bp.te, manufacturingLevel);
   let stationNote: string | null = null;
   if (station) {
     const f = playerStationFee(basePrice, r, station);
     fee = f.total;
-    timeS = playerStationTimeS(baseTime, station);
+    if (timeS != null) timeS = playerStationTimeS(timeS, station);
     const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
     stationNote =
       `玩家空间站工程中心：材料 −${pct(station.materialReduction)}、时间 −${pct(station.timeReduction)}` +
@@ -288,7 +288,10 @@ export function jobPreview(
   if (!blocked && recipe.facility === 'shipyard' && !(station && station.shipyard !== false)) blocked = '需要在有船坞的玩家空间站开工';
   if (!blocked && missingKinds > 0) blocked = `缺 ${missingKinds} 种材料`;
   if (!blocked && fee > wallet) blocked = '余额不足';
-  return { recipe, maxRuns, runs: r, rows, missingKinds, outputQty: r * recipe.outputQuantity, timeS:Math.max(1,Math.ceil(timeS*implantTimeFactor)), fee, stationNote, blocked };
+  return {
+    recipe, maxRuns, runs: r, rows, missingKinds, outputQty: r * recipe.outputQuantity, fee, stationNote, blocked,
+    timeS: timeS == null ? null : Math.max(1, Math.ceil(timeS * implantTimeFactor)),
+  };
 }
 
 // —— 任务队列 ——

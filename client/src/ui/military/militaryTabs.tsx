@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { loadConfigPack } from '@xj/shared/config/pack';
+import { contributionHirePerDay } from '@xj/shared/formulas/nation';
 import type { FleetInfo, FleetTactics } from '@xj/shared/military/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
@@ -95,7 +97,7 @@ function FleetDetail({ ctx, f }: { ctx: MilitaryCtx; f: FleetInfo }) {
           改名
         </button>
         <span className="dim">
-          {STATUS_NAME[f.status]} · {whereText(f)} · 日租 {fmtCoins(f.dailyRent)} 币
+          {STATUS_NAME[f.status]} · {whereText(f)} · 日租 {fmtCoins(f.dailyRent)} {f.rentCurrency === 'contribution' ? '点贡献' : '币'}
         </span>
       </div>
       <div className="row dim">当前指令：{ordersText(f)}（在战略地图上选中舰队右键下令）</div>
@@ -254,12 +256,21 @@ export function HireTab({ ctx }: { ctx: MilitaryCtx }) {
   const [count, setCount] = useState(1);
   const here = fleetsHere(ctx.data, ctx.stationId);
   const [target, setTarget] = useState<number | ''>('');
+  const [payWith, setPayWith] = useState<'coins' | 'contribution'>('coins');
   const [voucher, setVoucher] = useState(false);
   const hangar = useContainer(ctx.stationId == null ? null : { kind: 'hangar', stationId: ctx.stationId });
-  const hasVoucher = target === '' && hangar?.view?.items.some((item) => item.typeKey === 'rookie_hire_week');
+  const targetFleet = here.find((fleet) => fleet.id === target);
+  const currency = targetFleet?.rentCurrency ?? (ctx.data.canHireWithContribution ? payWith : 'coins');
+  const hasVoucher = target === '' && currency === 'coins' && hangar?.view?.items.some((item) => item.typeKey === 'rookie_hire_week');
   const useVoucher = !!hasVoucher && voucher;
   const offer = ctx.offers.find((o) => o.typeKey === typeKey);
   const pv = hirePreview(ctx.data, offer, count);
+  const strengthBefore = targetFleet?.squadrons.reduce((sum, squadron) => sum
+    + (ctx.offers.find(({ typeKey }) => typeKey === squadron.typeKey)?.strength ?? 0) * squadron.count, 0) ?? 0;
+  const contributionConfig = loadConfigPack().nation;
+  const contributionIncrease = contributionHirePerDay(contributionConfig, strengthBefore + count * (offer?.strength ?? 0))
+    - contributionHirePerDay(contributionConfig, strengthBefore);
+  const firstDayCost = useVoucher ? 0 : currency === 'contribution' ? contributionIncrease : pv.cost;
   if (!hasShipyard(ctx.stationId)) {
     return <div className="mil-msg">雇佣要停靠在有船坞的 NPC 空间站（有“工业”服务的空间站；万象星域禁止军队，不能雇佣）。</div>;
   }
@@ -272,7 +283,7 @@ export function HireTab({ ctx }: { ctx: MilitaryCtx }) {
             <th />
             <th>型号</th>
             <th>兵力点</th>
-            <th>日租</th>
+            <th>游戏币日租</th>
           </tr>
         </thead>
         <tbody>
@@ -304,8 +315,15 @@ export function HireTab({ ctx }: { ctx: MilitaryCtx }) {
             ))}
           </select>
         </label>
+        {target === '' && ctx.data.canHireWithContribution && <label>
+          支付方式
+          <select value={payWith} onChange={(event) => setPayWith(event.target.value === 'contribution' ? 'contribution' : 'coins')}>
+            <option value="coins">游戏币</option>
+            <option value="contribution">可用贡献</option>
+          </select>
+        </label>}
         <span>
-          首日租金 <b className="mono">{fmtCoins(useVoucher ? 0 : pv.cost)}</b> 币 · 雇佣后 舰船 {pv.ships} / {ctx.data.limits.ships}、兵力点 {pv.strength} / {ctx.data.limits.strength}
+          首日租金 <b className="mono">{fmtCoins(firstDayCost)}</b> {currency === 'contribution' ? '点贡献' : '币'} · 雇佣后 舰船 {pv.ships} / {ctx.data.limits.ships}、兵力点 {pv.strength} / {ctx.data.limits.strength}
         </span>
         {hasVoucher && <label><input type="checkbox" checked={voucher} onChange={(event) => setVoucher(event.target.checked)} /> 使用一周免费雇佣券</label>}
       </div>
@@ -315,7 +333,7 @@ export function HireTab({ ctx }: { ctx: MilitaryCtx }) {
           className="primary"
           disabled={!!pv.blocked || !offer}
           onClick={async () => {
-            const r = await act.req(MsgType.FleetRecruit, { typeKey, count, fleetId: target === '' ? null : target, useRookieVoucher: useVoucher });
+            const r = await act.req(MsgType.FleetRecruit, { typeKey, count, fleetId: target === '' ? null : target, payWith: currency, useRookieVoucher: useVoucher });
             if (r.ok) {
               useUi.getState().toast(`已雇佣 ${shipName(typeKey)} × ${count}`, 'info');
               ctx.selectFleet((r.payload as FleetInfo).id);

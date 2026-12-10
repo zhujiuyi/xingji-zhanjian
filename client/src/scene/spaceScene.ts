@@ -61,6 +61,7 @@ export class SpaceScene {
     await this.renderer.init();
     const b = (this.renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend;
     this.backend = b?.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
+    this.canvas.dataset.renderer = this.backend;
     this.world.onEntity((kind, e) => (kind === 'spawn' ? this.add(e) : this.remove(e.snap.id)));
     for (const e of this.world.entities.values()) this.add(e);
   }

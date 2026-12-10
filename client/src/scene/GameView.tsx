@@ -9,7 +9,7 @@ import { useUi } from '../state/store';
 import { world } from '../state/world';
 import { boxSelect, pickMarker, sameTypeOnScreen, toggle } from '../command/selection';
 import { resolveClick } from '../input/clickAction';
-import { installKeybinds, markPendingUsed, trackId } from '../input/keybinds';
+import { frameCommandView, installKeybinds, markPendingUsed, trackId } from '../input/keybinds';
 import { installAsteroidUpdates } from './asteroids';
 import { CameraController, warpArrivedAtBelt } from './cameraController';
 import { Overlay } from './overlay';
@@ -23,6 +23,18 @@ export const view: { scene: SpaceScene | null; camera: CameraController; overlay
   camera: new CameraController(),
   overlay: null,
 };
+
+export function focusSquadrons(ids: number[]): void {
+  const center = world.commandCenter();
+  if (!center) return;
+  const ships = useUi.getState().squadrons.filter((s) => ids.includes(s.id))
+    .flatMap((s) => s.shipIds)
+    .map((id) => world.entities.get(id))
+    .filter((e) => e != null);
+  if (!ships.length) return;
+  const sum = ships.reduce((pos, ship) => add(pos, renderPos(ship.pred)), { x: 0, y: 0, z: 0 });
+  view.camera.cmdPan = sub(scale(sum, 1 / ships.length), center);
+}
 
 /** 3D 画面 + 2D 标记层 + 鼠标操作。 */
 export function GameView() {
@@ -51,6 +63,7 @@ export function GameView() {
     let fpsAt = last;
     let tickAt = last;
     let lastCenter: Vec3 = { x: 0, y: 0, z: 0 };
+    let lastStationAnchor: Vec3 | null = null;
     let shipLenSet = -1;
     // 跃迁到小行星带后镜头转向带中心（M2 观察）
     let wasWarping = false;
@@ -64,20 +77,8 @@ export function GameView() {
       scene.resize(gl.clientWidth, gl.clientHeight);
     };
 
-    const focusSquadrons = (ids: number[]) => {
-      const ships = useUi
-        .getState()
-        .squadrons.filter((s) => ids.includes(s.id))
-        .flatMap((s) => s.shipIds)
-        .map((id) => world.entities.get(id))
-        .filter((e) => !!e);
-      const me = world.me();
-      if (!ships.length || !me) return;
-      let c = { x: 0, y: 0, z: 0 };
-      for (const e of ships) c = add(c, renderPos(e!.pred));
-      camera.cmdPan = sub(scale(c, 1 / ships.length), renderPos(me.pred));
-    };
     const unbind = installKeybinds(camera, focusSquadrons);
+    const inHangar = () => world.dockedStationId != null && useUi.getState().view !== 'command';
 
     const frame = () => {
       if (!alive) return;
@@ -85,6 +86,8 @@ export function GameView() {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       world.frame(dt);
+      const ui = useUi.getState();
+      camera.targetBlend = ui.view === 'command' ? 1 : 0;
       camera.update(dt);
       if (world.skybox && world.skybox !== skyName) {
         skyName = world.skybox;
@@ -112,7 +115,14 @@ export function GameView() {
         const t = world.entities.get(trackId);
         camera.trackWorld = t ? renderPos(t.pred) : null;
       }
-      const ui = useUi.getState();
+      const stationAnchor = world.stationCommandAnchor;
+      if (stationAnchor) {
+        lastCenter = stationAnchor;
+        if (lastStationAnchor !== stationAnchor && world.entities.size) {
+          frameCommandView(camera, stationAnchor);
+          lastStationAnchor = stationAnchor;
+        }
+      } else lastStationAnchor = null;
       // 地图（M1 工程决定 21）：全屏时只画地图场景；缩回时先画太空 / 机库，再用 scissor 视口叠画地图
       const mapOpen = ui.windows.map != null;
       if (mapOpen && mapRuntime.isFullscreen()) {
@@ -123,7 +133,7 @@ export function GameView() {
         return;
       }
       // 停靠时显示空间站机库。
-      if (world.dockedStationId != null) {
+      if (inHangar()) {
         hangar.render(scene.renderer, gl.clientWidth, gl.clientHeight);
         overlay.clear();
         if (mapOpen) mapRuntime.render(scene.renderer, gl, dt);
@@ -190,7 +200,7 @@ export function GameView() {
       const dy = p.y - drag.y;
       if (!drag.moved && Math.hypot(dx, dy) < 4) return;
       drag.moved = true;
-      if (world.dockedStationId != null) {
+      if (inHangar()) {
         if (drag.button === 0) hangar.rotate(e.movementX, e.movementY);
         return;
       }
@@ -207,7 +217,10 @@ export function GameView() {
       const d = drag;
       drag = null;
       ov.releasePointerCapture(e.pointerId);
-      if (!d || world.dockedStationId != null) return;
+      if (!d || inHangar()) {
+        box = null;
+        return;
+      }
       const p = local(e);
       const ui = useUi.getState();
       if (ui.view === 'command') {
@@ -270,6 +283,10 @@ export function GameView() {
           void act.commandOrder(sel, kind === 'attack' ? { kind: 'attack', targetId: hit } : { kind: 'follow', shipId: hit });
           return;
         }
+        if (ent?.snap.kind === 'structure' && ent.snap.standing === 'hostile') {
+          void act.commandOrder(sel, { kind: 'attack', targetId: hit });
+          return;
+        }
       }
       if (m?.own) {
         const sq = ui.squadrons.find((s) => s.id === m.id);
@@ -277,12 +294,12 @@ export function GameView() {
         if (leader != null) void act.commandOrder(sel, { kind: 'follow', shipId: leader });
         return;
       }
-      // 空地：射线与舰船所在水平面的交点
-      const me = world.me();
-      if (!me || !view.scene) return;
+      // 空地：射线与当前战术镜头中心所在水平面的交点
+      const center = world.commandCenter();
+      if (!center || !view.scene) return;
       const dir = view.scene.rayDir(x, y, ov.clientWidth, ov.clientHeight);
       const cam = view.scene.camWorld;
-      const planeY = renderPos(me.pred).y;
+      const planeY = center.y + camera.cmdPan.y;
       if (Math.abs(dir.y) < 1e-4) return;
       const t = (planeY - cam.y) / dir.y;
       if (t <= 0) return;
@@ -291,7 +308,7 @@ export function GameView() {
     };
 
     const onDbl = (e: MouseEvent) => {
-      if (world.dockedStationId != null) return;
+      if (inHangar()) return;
       const p = local(e);
       const ui = useUi.getState();
       if (ui.view === 'command') {
@@ -312,7 +329,7 @@ export function GameView() {
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      if (world.dockedStationId != null) hangar.zoom(e.deltaY);
+      if (inHangar()) hangar.zoom(e.deltaY);
       else camera.zoom(e.deltaY);
     };
     const onCtx = (e: MouseEvent) => e.preventDefault();

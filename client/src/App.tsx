@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, type CSSProperties } from 'react';
-import { add, scale, sub } from '@xj/shared/math/vec3';
 import { startGame, conn } from './game/actions';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { startInterfaceSettings } from './game/interfaceSettings';
@@ -9,10 +8,8 @@ import { useDesktop } from './state/desktop';
 import { WindowAccessories } from './ui/Window';
 import { clearGroup, refreshGroup, usePlayerGroup } from './game/playerGroups';
 import * as api from './net/api';
-import { renderPos } from './net/prediction';
 import { useUi } from './state/store';
-import { world } from './state/world';
-import { GameView, view } from './scene/GameView';
+import { focusSquadrons, GameView } from './scene/GameView';
 import { loadManifest } from './scene/assets';
 import { ContextMenu, FleetQuickBar, LockedTargets, Notifications, Overview, PendingIndicator, SelectedItem, ShipHud, Toasts } from './ui/captainUi';
 import { BattleBar, CommandPanel, SquadList } from './ui/commandUi';
@@ -58,20 +55,6 @@ const StructureWindow = lazy(() => import('./ui/structure/StructureWindow').then
 const NotificationCenter = lazy(() => import('./ui/notify/NotificationCenter').then((m) => ({ default: m.NotificationCenter })));
 const KeybindsWindow = lazy(() => import('./ui/settings/KeybindsWindow').then((m) => ({ default: m.KeybindsWindow })));
 const KeyTest = lazy(() => import('./dev/KeyTest').then((m) => ({ default: m.KeyTest })));
-
-function focusSquadrons(ids: number[]) {
-  const ships = useUi
-    .getState()
-    .squadrons.filter((s) => ids.includes(s.id))
-    .flatMap((s) => s.shipIds)
-    .map((id) => world.entities.get(id))
-    .filter((e) => !!e);
-  const me = world.me();
-  if (!ships.length || !me) return;
-  let c = { x: 0, y: 0, z: 0 };
-  for (const e of ships) c = add(c, renderPos(e!.pred));
-  view.camera.cmdPan = sub(scale(c, 1 / ships.length), renderPos(me.pred));
-}
 
 function Game() {
   const interfaceScale = useDesktop((s) => s.prefs.scale);
@@ -123,7 +106,7 @@ function Game() {
           {phase==='game'&&<FlightHints key={charId}/>}
           <SideMenu />
           <SystemInfoBar />
-          {windows.map ? null : docked ? (
+          {windows.map ? null : docked && viewMode === 'captain' ? (
             <StationView />
           ) : viewMode === 'captain' ? (
             <>

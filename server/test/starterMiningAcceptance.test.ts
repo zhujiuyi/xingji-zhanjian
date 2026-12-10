@@ -12,6 +12,7 @@ import { openDb } from '../src/db/db';
 import { balanceOf } from '../src/db/repos/walletRepo';
 import { GameServer } from '../src/game';
 import { miningOf } from '../src/mining/index';
+import { savePeriodic } from '../src/missions/repo';
 import { makePlayer, map, TestClient } from './gameHelpers';
 import { pack, seededRng } from './helpers';
 
@@ -66,8 +67,7 @@ it('starter mining acceptance: undock, mine, return and sell at an actual NPC bi
     };
     const tutorial = (event: string) => request<{ advanced: boolean }>(MsgType.TutorialEvent, { event });
 
-    // 前置准备：按教程界面的完成按钮推进；只实际执行服务器会检查的离站、停靠和已装备校验。
-    // 使用教程发的掘蚁和采矿器，储备训练点学工业舰驾驶 I。这些前置不计入一趟采矿用时。
+    // 前置准备：首战由 learning.test.ts 验证，从首战后的进度开始测真实采矿。
     await tutorial('wake');
     const prepFrom = client.frames.length;
     await request(MsgType.Undock);
@@ -75,10 +75,13 @@ it('starter mining acceptance: undock, mine, return and sell at an actual NPC bi
     const prepStation = await stationEntity(prepFrom);
     await request(MsgType.Dock, { station: prepStation.target.id });
     await until('教程停靠', dockedHere, 300);
-    for (const event of ['dock', 'fit', 'range', 'firstFight', 'insurance', 'wingmen', 'mine']) {
+    for (const event of ['dock', 'fit', 'range']) {
       expect(await tutorial(event)).toEqual({ advanced: true });
     }
-    expect((await request<MissionsView>(MsgType.MissionsQuery)).tutorial?.step).toBe(13);
+    await db.tx((q) => savePeriodic(q, { character_id: id, kind: 'tutorial', data: { done: false, step: 10 }, count: 9,
+      period_start: 0, claimed_at: null }, clock));
+    for (const event of ['insurance', 'wingmen']) expect(await tutorial(event)).toEqual({ advanced: true });
+    expect((await request<MissionsView>(MsgType.MissionsQuery)).tutorial?.step).toBe(12);
     await request(MsgType.SkillQueueEdit, { entries: [{ skillKey: 'industrial_piloting', targetLevel: 1 }] });
     const training = (await request<SkillsView>(MsgType.SkillsQuery)).queue[0];
     expect(training?.skillKey).toBe('industrial_piloting');
@@ -134,6 +137,7 @@ it('starter mining acceptance: undock, mine, return and sell at an actual NPC bi
     expect(oreStack.typeKey).toBe(ore);
     // 每台采矿器以工业舰驾驶 I 的舰体加成和采矿学 II 的加成分别计算，60 个循环合计 2,494 单位。
     expect(oreStack.quantity).toBe(4_988);
+    expect(await tutorial('mine')).toEqual({ advanced: true });
     await request(MsgType.ItemMove, { itemId: oreStack.id, to: hangar });
     await advance();
     const ready = (await inventory(hangar)).items.find((item) => item.typeKey === ore)!;

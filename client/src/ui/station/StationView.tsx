@@ -27,6 +27,7 @@ const OWNER: Record<string, string> = { xuanqiong: '玄穹帝国', yaoguang: '�
 export function StationView() {
   const stationId = useUi((s) => s.location?.stationId ?? null);
   const forwardDock = useUi((s) => s.location?.forwardDockName);
+  const commandAvailable = useUi((s) => s.location?.stationCommandAvailable);
   const shipId = useUi((s) => s.shipId);
   const ver = useUi((s) => s.dataVersion.ships);
   const player = usePlayerStation(stationId);
@@ -113,6 +114,7 @@ export function StationView() {
             {b.label}
           </button>
         ))}
+        {commandAvailable && <button onClick={() => void act.setStationCommand(true)}>实时指挥</button>}
         <button onClick={() => setPanel((open) => open === 'appearance' ? null : 'appearance')}>外观</button>
         <button onClick={() => setPanel((open) => open === 'arena' ? null : 'arena')}>模拟战场</button>
       </div>

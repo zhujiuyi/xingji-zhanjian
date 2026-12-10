@@ -4,21 +4,25 @@
   model: 玄穹空间站
   radius: 3000
   services: [market, fitting, repair, clone, industry, insurance]
+  realtimeCommand: true
 - key: station_yaoguang
   owner: faction
   model: 曜光空间站
   radius: 2500
   services: [market, fitting, repair, clone, industry, insurance]
+  realtimeCommand: true
 - key: station_nomos
   owner: faction
   model: 诺摩斯空间站
   radius: 2500
   services: [market, fitting, repair, clone, industry, insurance]
+  realtimeCommand: true
 - key: station_oseria
   owner: faction
   model: 奥瑟里亚空间站
   radius: 2500
   services: [market, fitting, repair, clone, industry, insurance]
+  realtimeCommand: true
 - key: station_wanxiang_hub
   owner: wanxiang
   model: 万象港中枢站

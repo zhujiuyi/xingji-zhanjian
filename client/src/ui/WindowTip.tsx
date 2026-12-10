@@ -40,9 +40,8 @@ export function WindowTip({ id, visible }: { id: string; visible: boolean }) {
     setShow(true);
   }, [character, id, tip, visible]);
   if (!tip || !visible || !show) return null;
-  return <aside role="status" style={{ position: 'absolute', zIndex: 2, right: 12, top: 38, width: 'min(310px, calc(100% - 24px))',
-    padding: '10px 12px', background: 'var(--panel, #171f2a)', border: '1px solid var(--accent)', boxShadow: '0 4px 16px #0008' }}>
-    <div>{tip}</div>
-    <button style={{ marginTop: 6 }} onClick={() => setShow(false)}>知道了</button>
+  return <aside role="status" className="win-tip">
+    <span>{tip}</span>
+    <button type="button" onClick={() => setShow(false)}>知道了</button>
   </aside>;
 }

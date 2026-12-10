@@ -1,0 +1,10 @@
+# 私人战斗练习的劫掠艇，逐艘迎战，可用启程的出厂装配击毁。
+- key: npc_story_training_raider
+  group: unflagged
+  kind: ship
+  visual: 劫掠艇
+  fitting: fit_training_raider
+  crewGrade: recruit
+  behavior: guard
+  bounty: 600
+  tactics: { attackRangeM: 3200 }

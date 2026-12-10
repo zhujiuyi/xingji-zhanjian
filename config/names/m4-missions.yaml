@@ -1,5 +1,8 @@
 # 任务物品中文名（M4 任务 12）
 mission_supply_crate: 势力补给货箱
+mission_training_crate: 训练货箱
+npc_story_training_raider: 无旗者劫掠艇
+fit_training_raider: 无旗者练习装配
 mission_express_parcel: 加急件
 mission_listening_kit: 监听站套件
 mission_beacon_kit: 信标塔套件

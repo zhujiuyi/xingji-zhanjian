@@ -2,16 +2,16 @@ import { BoardTab } from './BoardTab';
 import { useEffect, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { AGENT_DEPT_NAME } from '@xj/shared/faction/types';
+import { TUTORIAL_EXERCISES, type LearningExercise } from '@xj/shared/missions/learning';
 import { MISSION_TEMPLATE_NAME, type AgentsView, type MissionRewards, type MissionView, type StorylineView } from '@xj/shared/missions/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import * as act from '../../game/actions';
 import { setDestination } from '../../map/routeActions';
-import { toggleWindowKey, useUi } from '../../state/store';
+import { openWindowIntent, takeWindowIntent, toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
 import { leftText, refreshMissions, useMissions } from './missionsState';
-import { LearningPanel } from './LearningPanel';
-import './missions.css';
+import { ExerciseButton, LearningPanel } from './LearningPanel';
 
 const pack = loadConfigPack();
 const map = loadStarMap();
@@ -27,8 +27,17 @@ type Tab = 'active' | 'agents' | 'periodic' | 'story' | 'tutorial' | 'board' | '
 /** 任务窗口（M4 任务 16；Alt + Q，820×560）：进行中、代理人、每日 / 每周、故事线、教程。 */
 export function MissionsWindow() {
   const [tab, setTab] = useState<Tab>('active');
+  const [selectedMission, selectMission] = useState<number | null>(null);
+  const intent = useUi((s) => s.windowIntent.missions);
   const ver = useUi((s) => s.dataVersion.missions);
   useEffect(() => void refreshMissions(), [ver]);
+  useEffect(() => {
+    if (!intent) return;
+    const next = takeWindowIntent('missions');
+    if (!next) return;
+    if (next.missionId != null) selectMission(next.missionId);
+    setTab(next.tab);
+  }, [intent]);
   const tabs: [Tab, string][] = [
     ['active', '进行中'],
     ['agents', '代理人'],
@@ -49,7 +58,7 @@ export function MissionsWindow() {
           ))}
         </div>
         <div className="ms-body">
-          {tab === 'active' && <ActiveTab />}
+          {tab === 'active' && <ActiveTab selected={selectedMission} onSelect={selectMission} />}
           {tab === 'agents' && <AgentsTab />}
           {tab === 'periodic' && <PeriodicTab />}
           {tab === 'story' && <StoryTab />}
@@ -62,18 +71,17 @@ export function MissionsWindow() {
   );
 }
 
-function ActiveTab() {
+function ActiveTab({ selected, onSelect }: { selected: number | null; onSelect: (id: number) => void }) {
   const v = useMissions((s) => s.view);
-  const [sel, setSel] = useState<number | null>(null);
   useUi((s) => s.tick);
   const list = v?.missions ?? [];
-  const m = list.find((x) => x.id === sel) ?? list[0];
+  const m = list.find((x) => x.id === selected) ?? list[0];
   if (!list.length) return <div className="ms-msg">没有进行中的任务。到空间站找代理人接任务，或在“每日 / 每周”里接每日委托。</div>;
   return (
     <div className="ms-split">
       <div className="ms-list">
         {list.map((x) => (
-          <div key={x.id} className={`ms-row${m?.id === x.id ? ' sel' : ''}`} onClick={() => setSel(x.id)}>
+          <div key={x.id} className={`ms-row${m?.id === x.id ? ' sel' : ''}`} onClick={() => onSelect(x.id)}>
             <div>{x.title}</div>
             <div className="dim">
               {TIER[x.tier]} · {MISSION_TEMPLATE_NAME[x.baseTemplate ?? x.template]} · 剩余 {leftText(x.expiresAt, Date.now())}
@@ -118,8 +126,8 @@ function MissionDetail({ m }: { m: MissionView }) {
         地点：{sysName(m.location?.systemId)}
         {m.location?.stationId != null && ` · ${stName(m.location.stationId)}`}
       </div>
-      <div className="row">剩余时间：{leftText(m.expiresAt, Date.now())}</div>
-      <div className="row">奖励：{rewardText(m.rewards)}</div>
+        {m.expiresAt != null && <div className="row">剩余时间：{leftText(m.expiresAt, Date.now())}</div>}
+        {rewardText(m.rewards) && <div className="row">奖励：{rewardText(m.rewards)}</div>}
       {m.deposit > 0 && <div className="row warn">押金 {m.deposit.toLocaleString()} 币（失败扣除）</div>}
       <div className="row">
         {m.location?.systemId != null && (
@@ -320,8 +328,12 @@ function StoryTab() {
 function TutorialTab() {
   const t = useMissions((s) => s.view?.tutorial);
   if (!t) return <div className="ms-msg">没有教程。</div>;
-  if (t.done) return <div className="ms-msg">新手教程已毕业。</div>;
+  if (t.done) return <div className="ms-pad">
+    <p>新手教程已毕业。</p>
+    <button type="button" onClick={() => openWindowIntent('missions', { tab: 'learning' })}>查看入门路线</button>
+  </div>;
   const step = pack.tutorial?.[t.step - 1];
+  const exercise = (Object.keys(TUTORIAL_EXERCISES) as LearningExercise[]).find((key) => TUTORIAL_EXERCISES[key] === step?.key);
   return (
     <div className="ms-pad">
       <h4>
@@ -330,7 +342,8 @@ function TutorialTab() {
       <div>{t.text}</div>
       {step && <div className="dim">学到：{step.learn} · 奖励贡献 {step.contribution}、训练点 {step.trainingPoints.toLocaleString()}</div>}
       <div className="row">
-        <button
+        {step?.key === 'wingmen' && <button type="button" onClick={() => openWindowIntent('military', { tab: 'hire' })}>打开船坞雇佣</button>}
+        {exercise ? <ExerciseButton exercise={exercise} /> : <button
           className="primary"
           onClick={async () => {
             const r = await act.req(MsgType.TutorialEvent, { event: step?.key });
@@ -339,7 +352,7 @@ function TutorialTab() {
           }}
         >
           我做完了
-        </button>
+        </button>}
       </div>
     </div>
   );

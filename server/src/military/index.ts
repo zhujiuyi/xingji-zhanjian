@@ -32,6 +32,7 @@ import { FleetService } from './fleetService';
 import { ShipyardService } from './shipyardService';
 import { RealtimeCommand } from './realtimeCommand';
 import { SupplyService } from './supplyService';
+import { activeStationCommand, toggleStationCommand } from './stationCommand';
 
 export { CommanderService, statsOf } from './commanderService';
 export { DefenseService } from './defenseService';
@@ -99,8 +100,12 @@ export function register(game: GameServer): void {
     realtimeCommand.commanded(by, squadron);
     if (squadron.owner == null || squadron.owner === by) return;
     const grantor = squadron.fleet ? delegation.fleetGrant(by, squadron.fleet, 'realtime')?.grantor_id : squadron.owner;
-    if (grantor != null) void delegation.record(by, grantor, squadron.fleet?.id ?? null, action).catch((error) => game.log(String(error)));
+    const session = game.sessions.get(by);
+    const station = session && activeStationCommand(game, session);
+    const detail = station ? { stationId: station.stationId, systemId: session.systemId } : undefined;
+    if (grantor != null) void delegation.record(by, grantor, squadron.fleet?.id ?? null, station ? `驻站 · ${action}` : action, detail).catch((error) => game.log(String(error)));
   };
+  game.registerHandler(MsgType.StationCommand, async (s, p) => reply(await toggleStationCommand(game, s, p.active)));
   game.events.on('fleetChanged', async ({ fleetId }) => {
     const affected = [...game.universe.systems.values()].flatMap((sys) => [...sys.ai.squadrons.values()].filter((s) => s.fleet?.id === fleetId));
     if (!affected.length) return;

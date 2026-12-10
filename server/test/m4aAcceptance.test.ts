@@ -4,10 +4,12 @@ import type { AgentsView, MissionsView, StorylineView } from '@xj/shared/mission
 import type { Fail } from '@xj/shared/protocol/errors';
 import type { SkillsView } from '@xj/shared/skills/types';
 import { openDb, type Db } from '../src/db/db';
+import { pilotedShip, updateShip } from '../src/db/repos/shipRepo';
 import { addBalance } from '../src/db/repos/walletRepo';
 import { factionOf } from '../src/faction/index';
 import { GameServer } from '../src/game';
 import { missionsOf } from '../src/missions/index';
+import { taskById } from '../src/missions/repo';
 import { TUTORIAL_LATER_KEYS } from '../src/missions/tutorial';
 import { skillsOf } from '../src/skills/index';
 import { makePlayer, map } from './gameHelpers';
@@ -46,6 +48,23 @@ describe('M4a 验收', () => {
       if (TUTORIAL_LATER_KEYS.includes(s.key)) continue;
       if (s.key === 'undock') await db.query(`update ship set space_state = 'active', station_id = null where pilot_character_id = $1`, [id]);
       if (s.key === 'dock') await db.query(`update ship set space_state = 'docked', station_id = $2 where pilot_character_id = $1`, [id, (await game.characterOf(id)).clone_base_station_id]);
+      if (s.key === 'firstFight') {
+        // 真实战斗由 learning.test.ts 验收，这里复用战斗任务的结算入口推进教程。
+        const exercise = ok(await M.startExercise(id, 'firstFight'));
+        expect(ok(await M.complete(id, exercise.id))).not.toBeNull();
+        continue;
+      }
+      if (s.key === 'courier') {
+        const exercise = ok(await M.startExercise(id, 'courierLesson'));
+        const ship = (await pilotedShip(db, id))!;
+        const task = (await taskById(db, exercise.id))!;
+        const station = exercise.location!.stationId!;
+        ok(await game.assets.move(id, Number(task.params.exerciseCargoId), null, { kind: 'cargo', shipId: ship.id }));
+        await updateShip(db, ship.id, { station_id: station, system_id: map.stations[station].systemId });
+        ok(await M.deliver(id, exercise.id));
+        await updateShip(db, ship.id, { station_id: ship.station_id, system_id: ship.system_id });
+        continue;
+      }
       // 第 14 步要求开工制造过 1 批标准弹药箱（用第 13 步发的蓝图拷贝）
       if (s.key === 'manufacture')
         await db.query(

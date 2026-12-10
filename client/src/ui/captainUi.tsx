@@ -243,6 +243,8 @@ export function SelectedItem() {
                 </option>
               ))}
             </select>
+            {e.snap.kind === 'celestial' && e.snap.celestial === 'station' && <button onClick={() => void act.dock(e.snap.id)}>停靠 {bindingLabel('flight.dock')}</button>}
+            {e.snap.kind === 'structure' && e.snap.structure && isDockableStructure(e.snap.structure.typeKey) && <button onClick={() => void dockAtStructure(e.snap.id)}>停靠 {bindingLabel('flight.dock')}</button>}
             {(e.snap.kind === 'ship' || e.snap.kind === 'asteroid' || e.snap.kind === 'structure' || e.snap.kind === 'wreck') && <button onClick={() => void act.lock(e.snap.id)}>锁定 R</button>}
             {isBookmarkSource(e.snap.kind) && <button onClick={() => void act.saveBookmark(e.snap.id)}>保存书签</button>}
             <button onClick={()=>setInspect(true)}>查看信息</button>

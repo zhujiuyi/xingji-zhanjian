@@ -1,5 +1,6 @@
 import type { FactionKey } from '@xj/shared/config/types';
 import type { AgentDept } from '@xj/shared/faction/types';
+import { LEARNING_EXERCISES, TUTORIAL_EXERCISES, type LearningExercise } from '@xj/shared/missions/learning';
 import {
   MISSION_CATEGORY_OF,
   type AgentView,
@@ -20,14 +21,16 @@ import { MsgType } from '@xj/shared/protocol/messages';
 import { AssetError, bail, whereIs } from '../asset/assetService';
 import { Effects } from '../contract/common';
 import type { Queryable } from '../db/db';
-import { createItem } from '../db/repos/itemRepo';
+import { createItem, lockItems } from '../db/repos/itemRepo';
 import { addBalance, balanceOf } from '../db/repos/walletRepo';
 import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
 import type { PoliticalWork } from '../governance/politics';
 import { skillsOf } from '../skills/index';
 import { controlOf } from '../territory/control';
+import { isLearningExercise, planExercise } from './exercises';
 import { mentoredMissionMultiplier } from './learning';
+import { atRookieStep, recordRookieActivity } from './rookieRoutes';
 import {
   agentById,
   agentPlayer,
@@ -52,7 +55,7 @@ import {
   type PeriodicRow,
   type TaskRow,
 } from './repo';
-import { implOf, type TemplateOutcome } from './templates/index';
+import { implOf, type TemplateCreated, type TemplateOutcome } from './templates/index';
 
 const DAY_MS = 86_400_000;
 /** 失败、放弃、拒绝（超出免罚次数）扣的部门声望（《NPC 与任务清单》4.1） */
@@ -258,6 +261,7 @@ export class MissionService {
       faction?: FactionKey;
       story?: { key: string; index: number; params?: Record<string, unknown>; location?: MissionLocation };
       political?: { title: string; work: PoliticalWork };
+      exercise?: { key: LearningExercise; task: TemplateCreated; steps: string[] };
       status?: 'offered' | 'active';
     },
   ): Promise<TaskRow> {
@@ -268,18 +272,20 @@ export class MissionService {
     const tier = firstTime ? (Math.min(o.tier, def.tiers[0]) as MissionTier) : o.tier;
     const systemId = this.game.map.stations[o.stationId].systemId;
     const impl = implOf(o.template);
-    const made = await impl.create({ game: this.game, q, charId: o.charId, template: o.template, tier, stationId: o.stationId, systemId, rng: o.rng, storyParams: o.story?.params, storyLocation: o.story?.location });
+    const made = o.exercise?.task ?? await impl.create({ game: this.game, q, charId: o.charId, template: o.template, tier, stationId: o.stationId, systemId, rng: o.rng, storyParams: o.story?.params, storyLocation: o.story?.location });
     // 故事线脚本里的波次、目标名覆盖模板默认值
     if (o.story?.params?.waves != null) made.params.waves = o.story.params.waves;
     if (typeof o.story?.params?.targetName === 'string') made.target = o.story.params.targetName;
     if (o.story?.params?.stayS != null) made.params.stayS = o.story.params.stayS;
     const faction = o.faction ?? ((o.agent?.faction_key as FactionKey) || ((await factionOf(this.game).loyaltyOf(o.charId, q)) as FactionKey));
     const dept = (o.agent?.dept as AgentDept) ?? null;
-    const rewards = await this.rewardsFor(q, o.charId, o.template, tier, faction, dept, o.story ? (made.location?.systemId ?? systemId) : systemId);
+    const rewards: MissionRewards = o.exercise
+      ? { coins: o.template === 'supply' ? this.k.rewards[0].coins : 0, contribution: 0, trainingPoints: 0, items: [], deptStanding: 0, factionStanding: 0 }
+      : await this.rewardsFor(q, o.charId, o.template, tier, faction, dept, o.story ? (made.location?.systemId ?? systemId) : systemId);
     const vars = this.textVars(made.target, made.params, made.location, o.agent?.name ?? '');
     const baseTitle = fill(pick(def.titles, o.rng), vars);
-    const title = o.political ? `${o.political.title} · ${baseTitle}` : baseTitle;
-    const steps = def.steps.map((s) => fill(s, vars));
+    const title = o.exercise ? LEARNING_EXERCISES[o.exercise.key].name : o.political ? `${o.political.title} · ${baseTitle}` : baseTitle;
+    const steps = o.exercise?.steps ?? def.steps.map((s) => fill(s, vars));
     return insertTask(q, {
       character_id: o.charId,
       template: o.story ? 'story' : o.template,
@@ -289,7 +295,8 @@ export class MissionService {
       faction_key: faction,
       dept,
       status: o.status ?? 'offered',
-      params: { ...made.params, baseTemplate: o.template, title, steps, target: made.target, ...(o.political ? { political: o.political.work } : {}) },
+      params: { ...made.params, baseTemplate: o.template, title, steps, target: made.target,
+        ...(o.exercise ? { learningExercise: o.exercise.key } : {}), ...(o.political ? { political: o.political.work } : {}) },
       step: 0,
       progress: {},
       location: (made.location as Record<string, unknown> | null) ?? null,
@@ -387,6 +394,26 @@ export class MissionService {
     });
   }
 
+  async startExercise(charId: number, key: unknown): Promise<Fail | MissionView> {
+    if (!isLearningExercise(key)) return { code: 'INVALID_INPUT' };
+    return this.op(charId, async (q, fx, now) => {
+      const existing = (await tasksOf(q, charId, ['active'])).find((task) => task.params.learningExercise === key);
+      if (existing) return this.view(existing);
+      const step = TUTORIAL_EXERCISES[key];
+      const eligible = key === 'firstFight' || key === 'courierLesson'
+        ? step != null && await this.tutorial?.atStep(q, charId, step, now)
+        : await atRookieStep(this.game, q, charId, key);
+      if (!eligible) return bail('NO_PERMISSION', { reason: 'learningStep' });
+      const plan = await planExercise(this.game, q, charId, key);
+      const task = await this.createTask(q, {
+        charId, template: LEARNING_EXERCISES[key].template, tier: 1, source: 'tutorial', agent: null,
+        stationId: plan.stationId, rng: rngOf(charId), now, exercise: { key, task: plan.task, steps: plan.steps },
+      });
+      await this.activateIn(q, fx, task, now, false);
+      return this.view(task);
+    });
+  }
+
   /** 进入进行中：时限（故事线没有）、模板的接任务动作（发货箱、套件）、第一次的指引卡 */
   async activateIn(q: Queryable, fx: Effects, t: TaskRow, now: number, withTimeLimit: boolean): Promise<void> {
     const patch = { status: 'active', accepted_at: now, expires_at: withTimeLimit ? now + this.timeLimitS(t) * 1000 : null };
@@ -428,6 +455,13 @@ export class MissionService {
   private async endFailed(q: Queryable, fx: Effects, t: TaskRow, status: 'failed' | 'abandoned' | 'expired', now: number): Promise<void> {
     await updateTask(q, t.id, { status, ended_at: now }, now);
     if (t.source === 'story') await this.story?.closeSignals(q, fx, t);
+    if (typeof t.params.exerciseCargoId === 'number') {
+      const [item] = await lockItems(q, [t.params.exerciseCargoId]);
+      if (item?.owner_type === 'character' && item.owner_id === t.character_id) {
+        await this.game.assets.takeFrom(q, item, 1, 'MISSION_CARGO', null, { type: 'mission', id: t.id });
+        fx.push(t.character_id, 'inventory');
+      }
+    }
     if (!t.first_time) {
       if (t.deposit > 0) {
         const have = await balanceOf(q, 'character', t.character_id);
@@ -467,6 +501,13 @@ export class MissionService {
     const charId = t.character_id;
     if (t.source === 'story') await this.story?.assertBranchChosen(q, t);
     const r = { ...(t.rewards as unknown as MissionRewards) };
+    const exercise = t.params.learningExercise;
+    if (isLearningExercise(exercise)) {
+      const advanced = exercise === 'firstFight' || exercise === 'courierLesson'
+        ? await this.tutorial?.onEvent(q, fx, charId, TUTORIAL_EXERCISES[exercise]!, now, true)
+        : await recordRookieActivity(this.game, q, charId, exercise, `exercise:${t.id}`);
+      if (!advanced) r.coins = 0;
+    }
     // 限时完成另 +10%（5.3）：用时不超过时限一半（M4 工程决定 8）
     if (t.accepted_at != null && t.expires_at != null && now - t.accepted_at <= (t.expires_at - t.accepted_at) / 2) r.coins = Math.round(r.coins * (1 + this.k.onTimeBonus));
     const ref = { type: 'mission', id: t.id };
@@ -476,7 +517,7 @@ export class MissionService {
     }
     const f = factionOf(this.game);
     if (r.contribution > 0) await f.grantContribution(q, charId, r.contribution, 'mission', ref);
-    if (isNpcFactionKey(t.faction_key) || t.faction_key === 'wanxiang') {
+    if (!exercise && (isNpcFactionKey(t.faction_key) || t.faction_key === 'wanxiang')) {
       r.factionStanding = this.game.pack.faction.factionStanding.gainByTier[t.tier - 1] ?? 0;
       if (r.factionStanding > 0) await f.addFactionStanding(q, charId, t.faction_key, r.factionStanding);
     }
@@ -533,18 +574,11 @@ export class MissionService {
 
   /** 在空间站点“交付”（运输、采集交付、交付制造品；模板实现判定） */
   async deliver(charId: number, missionId: number): Promise<Fail | null> {
-    const t = await taskById(this.game.db, missionId);
-    if (!t || t.character_id !== charId || t.status !== 'active') return { code: 'INVALID_INPUT', params: { field: 'missionId' } };
-    const impl = implOf((t.params.baseTemplate as string) ?? t.template);
-    if (!impl.onDeliver) return { code: 'INVALID_INPUT', params: { reason: 'noDeliver' } };
-    let out: TemplateOutcome = { result: 'none' };
-    const r = await this.op(charId, async (q) => {
-      const row = await taskById(q, missionId, true);
-      out = await impl.onDeliver!(this.game, q, row!);
-      return null;
+    return this.runTemplate(charId, missionId, async (q, task) => {
+      const impl = implOf((task.params.baseTemplate as string) ?? task.template);
+      if (!impl.onDeliver) return bail('INVALID_INPUT', { reason: 'noDeliver' });
+      return impl.onDeliver(this.game, q, task);
     });
-    if (r && 'code' in r) return r;
-    return this.applyOutcome(charId, missionId, out);
   }
 
   async track(charId: number, missionId: number, tracked: boolean): Promise<Fail | null> {
@@ -695,6 +729,7 @@ export class MissionService {
       agentId: t.agent_id,
       agentName: agent ?? null,
       storyLine: t.params.line as string | undefined,
+      learningExercise: isLearningExercise(t.params.learningExercise) ? t.params.learningExercise : undefined,
       canDeliver: t.params.storyHandover ? t.progress.storyRecordId != null : undefined,
       dept: (t.dept as AgentDept) ?? null,
       status: t.status as MissionView['status'],

@@ -243,7 +243,8 @@ export class StrategicService {
         fx.push(f.owner_id, 'military');
         fx.after(() => void this.game.events.emit('fleetChanged', { ownerId: f.owner_id, fleetId: f.id }));
         if (order.kind === 'attack') fx.after(() => void this.emitEncounterIfHere(f.id));
-        if (order.kind === 'patrol' && charId > 0) await recordRookieActivity(this.game, q, charId, 'patrol', f.id);
+        if (order.kind === 'patrol' && charId > 0
+          && await recordRookieActivity(this.game, q, charId, 'patrol', f.id)) fx.push(charId, 'missions', 'inventory');
       }
       return null;
     });

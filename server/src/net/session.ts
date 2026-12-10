@@ -23,6 +23,8 @@ export class PlayerSession {
   private currentSystemId = 0;
   private visit = 0;
   dockedStationId: number | null = null;
+  stationCommandAvailable = false;
+  stationCommand: { stationId: number; awaitingBattleId?: number; anchorSent: boolean; observed: Map<number, boolean> } | null = null;
   shipId: number | null = null;
   wallet = 0;
 

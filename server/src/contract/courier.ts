@@ -69,7 +69,7 @@ export async function completeCourier(ctx: Ctx, c: ContractRow, carrierId: numbe
   const paid = await payOutContractWallet(ctx, c, carrierId);
   await updateContract(ctx.q, c.id, { status: 'completed', finished_at: ctx.now });
   const points = courierTrainingPoints(ctx, c);
-  if (await recordRookieActivity(ctx.game, ctx.q, carrierId, 'courier', c.id)) ctx.fx.push(carrierId, 'missions');
+  if (await recordRookieActivity(ctx.game, ctx.q, carrierId, 'courier', `contract:${c.id}`)) ctx.fx.push(carrierId, 'missions', 'inventory');
   if (await skillsOf(ctx.game).grantPoints(ctx.q, carrierId, points, 'courier', { type: 'contract', id: c.id }) > 0) {
     ctx.fx.push(carrierId, 'skills');
   }

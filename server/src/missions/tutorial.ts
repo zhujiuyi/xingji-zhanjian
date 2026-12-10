@@ -1,4 +1,5 @@
 import type { TutorialStepDef } from '@xj/shared/config/types';
+import { TUTORIAL_EXERCISES } from '@xj/shared/missions/learning';
 import type { TutorialView } from '@xj/shared/missions/types';
 import { whereIs } from '../asset/assetService';
 import type { Effects } from '../contract/common';
@@ -43,7 +44,8 @@ export class Tutorial {
   }
 
   /** 角色完成了某个教程动作：是当前步就发奖励并前进；接下来是探索类步骤时一并自动完成 */
-  async onEvent(q: Queryable, fx: Effects, charId: number, key: string, now: number): Promise<boolean> {
+  async onEvent(q: Queryable, fx: Effects, charId: number, key: string, now: number, exerciseCompleted = false): Promise<boolean> {
+    if (!exerciseCompleted && Object.values(TUTORIAL_EXERCISES).includes(key)) return false;
     const r = await this.row(q, charId, now);
     if (r.data.done) return false;
     let step = Number(r.data.step ?? 1);
@@ -59,6 +61,11 @@ export class Tutorial {
     await savePeriodic(q, r, now);
     if (r.data.done) fx.note(charId, 'important', '新手教程毕业');
     return true;
+  }
+
+  async atStep(q: Queryable, charId: number, key: string, now: number): Promise<boolean> {
+    const row = await this.row(q, charId, now);
+    return !row.data.done && this.steps[Number(row.data.step ?? 1) - 1]?.key === key;
   }
 
   /** 服务器能核对的完成条件 */

@@ -2,3 +2,6 @@
 - key: fit_qicheng
   shipType: qicheng
   modules: [rapid_gun_s, rapid_gun_s, afterburner_s, shield_extender_s, armor_plate_s]
+- key: fit_training_raider
+  shipType: raider_boat
+  modules: [rapid_gun_s]

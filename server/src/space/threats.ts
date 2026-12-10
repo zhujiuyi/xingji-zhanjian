@@ -1,6 +1,6 @@
 import type { CrewGrade, DamageVector, ModuleType, NpcType, SiteWaveEntry } from '@xj/shared/config/types';
 import { applyDamage, lockTime, scaleDamage, turretHitChance } from '@xj/shared/formulas/combat';
-import { computeShipAttributes, fittedDamage, withFittedRange, type FittedShip } from '@xj/shared/formulas/fitting';
+import { computeShipAttributes, fittedDamage, withFittedWeapon, type FittedShip } from '@xj/shared/formulas/fitting';
 import { splitThreatBounty, threatRewardMultiplier } from '@xj/shared/formulas/threat';
 import { cross, dist, len, norm, sub, type Vec3 } from '@xj/shared/math/vec3';
 import { dealDamage } from './combat';
@@ -140,7 +140,7 @@ export class ThreatSim implements AiHooks {
     threat.fixed = {
       fitting,
       guns: modules.filter((m) => m.family === 'turret' && m.damage).map((module) => ({
-        module: withFittedRange(module, fitting.weaponRangeMult), targetId: null, lockEndsAt: 0, nextShotAt: 0,
+        module: withFittedWeapon(module, fitting), targetId: null, lockEndsAt: 0, nextShotAt: 0,
       })),
     };
     const entity: StructureEntity = {

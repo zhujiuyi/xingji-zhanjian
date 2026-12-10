@@ -22,7 +22,7 @@ import { assertNotFrozen } from '../economy/frozen';
 import { factionOf } from '../faction/index';
 import { standingBrokerDiscount, stationStanding } from '../faction/standingPolicy';
 import type { GameServer } from '../game';
-import { recordRookieActivity } from '../missions/rookieRoutes';
+import { atRookieStep, recordRookieActivity } from '../missions/rookieRoutes';
 import type { MerchantStock } from '../npcEconomy/merchantStock';
 import { grantMeasuredTraining } from '../skills/activity';
 import { skillsOf } from '../skills/index';
@@ -65,6 +65,7 @@ interface After {
   regionId: number;
   touched: Set<number>;
   trained: Set<number>;
+  rookieProgress: Set<number>;
   /** 操作时间（事务里用的 now） */
   at: number;
 }
@@ -103,7 +104,7 @@ export class MarketService {
   /** 在区域队列里开事务执行；AssetError 转成 Fail（事务回滚）；提交之后处理事件和推送。 */
   private run<T>(regionId: number, fn: (q: Queryable, now: number, after: After) => Promise<T>, typeKey = ''): Promise<T | Fail> {
     return this.queue.run(regionId, async () => {
-      const after: After = { fills: [], typeKey, regionId, touched: new Set(), trained: new Set(), at: this.game.now() };
+      const after: After = { fills: [], typeKey, regionId, touched: new Set(), trained: new Set(), rookieProgress: new Set(), at: this.game.now() };
       let r: T;
       try {
         // 事务整笔重试（工程决定 32）时清掉上一次尝试收集的成交
@@ -111,16 +112,19 @@ export class MarketService {
           after.fills = [];
           after.touched.clear();
           after.trained.clear();
+          after.rookieProgress.clear();
           const result = await fn(q, after.at, after);
           const sales = after.fills.filter((f) => f.sellerId != null && f.sellerId !== f.buyerId).sort((a, b) => a.sellerId! - b.sellerId!);
           for (const fill of sales) {
             const seller = fill.sellerId!;
             if (await grantMeasuredTraining(this.game, q, seller, 'trade', fill.amount, { type: 'trade', id: fill.tradeId }) > 0) after.trained.add(seller);
             const system = this.game.map.stations[fill.stationId]?.systemId;
-            const prior = await q.query<{ station_id: number }>(`select distinct station_id from market_trade where buyer_id=$1 and type_key=$2 and id<$3 and price<$4`,
-              [seller, after.typeKey, fill.tradeId, fill.price]);
-            if (system != null && prior.some((trade) => this.game.map.stations[trade.station_id]?.systemId !== system)) {
-              await recordRookieActivity(this.game, q, seller, 'resale', fill.tradeId);
+            if (system == null || !await atRookieStep(this.game, q, seller, 'resale')) continue;
+            const prior = await q.query<{ station_id: number }>(`select distinct station_id from market_trade where buyer_id=$1 and type_key=$2 and id<$3 and buyer_id is distinct from seller_id`,
+              [seller, after.typeKey, fill.tradeId]);
+            if (prior.some((trade) => this.game.map.stations[trade.station_id]?.systemId !== system)
+              && await recordRookieActivity(this.game, q, seller, 'resale', fill.tradeId)) {
+              after.rookieProgress.add(seller);
             }
           }
           return result;
@@ -207,8 +211,7 @@ export class MarketService {
 
   async feeRates(charId: number, stationId: number): Promise<MarketFeeRates> {
     const q = this.game.db, now = this.game.now();
-    const skills = skillsOf(this.game);
-    const [taxLevel, brokerLevel] = await Promise.all(['taxation','brokerage'].map(key=>skills.levelOf(charId,key,q)));
+    const { taxation: taxLevel = 0, brokerage: brokerLevel = 0 } = await skillsOf(this.game).service.levels(charId, q);
     // rateOf 按百万分之一计算。用同一结算入口取各项费率，展示与实际交易逐笔采用相同舍入。
     const unit = 1_000_000;
     const fees = await this.sellerFees(q,stationId,unit,rateOf(unit,salesTaxRate(taxLevel,this.k)),now,async()=>taxLevel);
@@ -265,9 +268,8 @@ export class MarketService {
       async (q, now, after) => {
         await assertNotFrozen(q, charId);
         // M4 任务 8：订单上限、挂单费按角色真实技能等级
-        const sk = skillsOf(this.game);
-        const [lvTrade, lvWholesale, lvTycoon, lvBroker] = await Promise.all(['trade', 'wholesale', 'tycoon', 'brokerage'].map((key) => sk.levelOf(charId, key, q)));
-        const limit = orderLimitOf({ trade: lvTrade, wholesale: lvWholesale, tycoon: lvTycoon }, this.k);
+        const { trade = 0, wholesale = 0, tycoon = 0, brokerage: lvBroker = 0 } = await skillsOf(this.game).service.levels(charId, q);
+        const limit = orderLimitOf({ trade, wholesale, tycoon }, this.k);
         if ((await countOpenOrders(q, charId)) >= limit) bail('INVALID_INPUT', { reason: 'orderLimit', limit });
         let item: ItemRow | null = null;
         if (!isBuy) {
@@ -310,8 +312,9 @@ export class MarketService {
           // 剩余部分挂在簿上：挂单费按剩余总额（立即成交的部分不收），买单托管 = coinsOf(限价, 剩余)
           const rest = coinsOf(p.price, inc.left);
           broker = await this.chargeOrderFee(q, charId, o, rest, now, lvBroker);
-          if ((await this.currentSystem(q, charId)) !== map.stations[p.stationId].systemId) {
-            await recordRookieActivity(this.game, q, charId, 'remoteOrder', o.id);
+          if ((await this.currentSystem(q, charId)) !== map.stations[p.stationId].systemId
+            && await recordRookieActivity(this.game, q, charId, 'remoteOrder', o.id)) {
+            after.rookieProgress.add(charId);
           }
           if (isBuy) {
             if (!(await moveMoney(q, { ownerType: 'character', ownerId: charId }, { ownerType: 'order', ownerId: o.id }, rest, { type: 'order', id: o.id }, now)))
@@ -552,6 +555,7 @@ export class MarketService {
       if (f.sellerId != null) this.note(f.sellerId, `卖出 ${desc}`, a.at);
     }
     for (const c of a.touched) this.game.push(c, a.trained.has(c) ? ['orders', 'wallet', 'inventory', 'skills'] : ['orders', 'wallet', 'inventory']);
+    for (const c of a.rookieProgress) this.game.push(c, ['missions', 'inventory']);
     await Promise.all(emits);
   }
 

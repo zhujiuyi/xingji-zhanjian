@@ -7,6 +7,7 @@
 import type { Vec3 } from '../math/vec3';
 import type { FactionKey } from '../config/types';
 import type { AgentDept } from '../faction/types';
+import type { LearningExercise } from './learning';
 
 /** 14 种任务模板（《NPC 与任务清单》4.3 的 #1～#14） */
 export type MissionTemplateKey =
@@ -138,6 +139,7 @@ export interface MissionView {
   agentName: string | null;
   /** 剧情原文中的开场对白。 */
   storyLine?: string;
+  learningExercise?: LearningExercise;
   canDeliver?: boolean;
   dept: AgentDept | null;
   status: MissionStatus;
@@ -259,9 +261,11 @@ export interface AgentsView {
   agents: AgentView[];
 }
 /** MissionAccept / MissionDecline：对代理人给出的任务（或每日委托、故事线的下一个任务）接受或拒绝 */
-export interface MissionAcceptPayload {
-  missionId: number;
-}
+export type MissionAcceptPayload =
+  | { missionId: number }
+  | { dailyIndex: number }
+  | { storyChapter: number }
+  | { learningExercise: LearningExercise };
 export interface MissionDeclinePayload {
   missionId: number;
 }

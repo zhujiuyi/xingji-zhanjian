@@ -23,6 +23,16 @@ export async function rookieEligible(game: GameServer, q: Queryable, charId: num
   return (await factionOf(game).rankOf(charId, q)) >= rank && (await periodic(q, charId, 'tutorial'))?.data.done === true;
 }
 
+export async function atRookieStep(game: GameServer, q: Queryable, charId: number, activity: RookieActivity): Promise<boolean> {
+  const record = progress.get(activity);
+  if (!record || !await rookieEligible(game, q, charId, ROOKIE_ROUTES[record.route].minRank)) return false;
+  const [row] = await q.query<{ step: number; completed_at: number | null }>(
+    `select step, completed_at from rookie_route where character_id=$1 and route_key=$2 for update`,
+    [charId, record.route],
+  );
+  return (row?.step ?? 0) === record.index && row?.completed_at == null;
+}
+
 /** 根据已确认的业务结果推进路线，结业物品与路线进度共同提交。 */
 export async function recordRookieActivity(game: GameServer, q: Queryable, charId: number, activity: RookieActivity, eventKey: number | string): Promise<boolean> {
   const record = progress.get(activity);

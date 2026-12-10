@@ -212,12 +212,25 @@ async function advance(charId: number, client: TestClient, t: TaskRow, task: Sto
   } else {
     expect(loc.stationId).toBeDefined();
     const station = loc.stationId!;
-    await relocate(charId, loc.systemId, undefined, station);
     if (task.template === 'supply' || task.template === 'express') {
-      await db.query("update item set location_type='hangar',location_id=$3 where owner_id=$1 and id=any($2::bigint[])", [charId, t.params.storyCargoIds, station]);
+      const cargo = await db.query<{ id: number; location_type: string; location_id: number }>(
+        'select id,location_type,location_id from item where owner_id=$1 and id=any($2::bigint[])',
+        [charId, t.params.storyCargoIds],
+      );
+      expect(cargo).toHaveLength((t.params.storyCargoIds as number[]).length);
+      const seat = (await pilotedShip(db, charId))!;
+      for (const record of cargo) {
+        if (record.location_type === 'cargo' && record.location_id === seat.id) continue;
+        expect(record.location_type).toBe('hangar');
+        await relocate(charId, map.stations[record.location_id].systemId, undefined, record.location_id);
+        expect(await game.assets.move(charId, record.id, null, { kind: 'cargo', shipId: seat.id })).toBeNull();
+        expect(await db.query('select location_type,location_id from item where id=$1', [record.id]))
+          .toEqual([{ location_type: 'cargo', location_id: seat.id }]);
+      }
     } else {
       await db.tx((q) => createItem(q, { ownerId: charId, typeKey: String(t.params.item), quantity: Number(t.params.quantity), locationType: 'hangar', locationId: station }, 'GM'));
     }
+    await relocate(charId, loc.systemId, undefined, station);
     expect((await client.request(MsgType.MissionDeliver, { missionId: t.id })).type).toBe(MsgType.Ok);
   }
   await waitFor(async () => (await taskById(db, t.id))?.status === 'completed', 'Task did not complete: ' + t.params.title);

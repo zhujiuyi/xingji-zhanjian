@@ -253,8 +253,8 @@ export function Window(props: { id: string; title: ReactNode; def: Rect; childre
           ))}
         </div>
       )}
-      {!frame.collapsed && <div className="win-body">{props.children}</div>}
       <WindowTip id={id} visible={!frame.collapsed} />
+      {!frame.collapsed && <div className="win-body">{props.children}</div>}
       {!frame.locked &&
         !frame.collapsed &&
         edges.map((edge) => (

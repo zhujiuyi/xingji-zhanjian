@@ -519,7 +519,7 @@ export class TaskBoardService {
     const entry = await R.activeBorderCampaign(q, polity, rival, systemId, now);
     if (!entry) return null;
     for (const [charId, score] of scores) {
-      if (score > 0 && await R.loyaltyOf(q, charId) === polity) await recordRookieActivity(this.game, q, charId, 'border', entry.id);
+      if (score > 0 && await R.loyaltyOf(q, charId) === polity) await recordRookieActivity(this.game, q, charId, 'border', `campaign:${entry.id}`);
     }
     const settled = await this.finishObjective(q, { ...entry, reward_contribution: 0 }, scores, now, false);
     await settleConscriptionMerit(this.game, q, now, entry.id);

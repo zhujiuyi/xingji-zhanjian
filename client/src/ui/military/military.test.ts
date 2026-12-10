@@ -24,6 +24,7 @@ const fleet = (o: Partial<FleetInfo> = {}): FleetInfo => ({
   autoReplenish: false,
   ownerOnly: false,
   dailyRent: 180_000,
+  rentCurrency: 'coins',
   ...o,
 });
 const overview = (ships: number, strength: number): MilitaryOverview => ({
@@ -33,6 +34,8 @@ const overview = (ships: number, strength: number): MilitaryOverview => ({
   limits: { ships: 60, strength: 200 },
   used: { ships, strength },
   dailyCost: 0,
+  dailyContribution: 0,
+  canHireWithContribution: true,
   pool: [],
 });
 

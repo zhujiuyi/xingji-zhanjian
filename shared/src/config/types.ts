@@ -524,6 +524,8 @@ export interface StationType {
   model: string;
   radius: number;
   services: StationService[];
+  /** 停靠期间使用本站的本地实时指挥终端。 */
+  realtimeCommand?: boolean;
 }
 
 export interface Fitting {

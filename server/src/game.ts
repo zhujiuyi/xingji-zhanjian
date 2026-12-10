@@ -81,10 +81,14 @@ import { siegeStance, siegeTravelBlocked } from './space/siegeWeapons';
 import { Universe } from './universe/universe';
 import { controlOf } from './territory/control';
 import { militaryOf } from './military/index';
+import { resetStationCommand, runStationCommand, stationOffersCommand, syncStationCommand, validateStationOrder } from './military/stationCommand';
 import { reservedNames, spawnLocator, stationLocator } from './world/worldInfo';
 import { recordGatePassage } from './world/gatePassages';
+import { initWorld } from './world/initWorld';
+import { verifyWorldSeed } from './world/verifyWorldSeed';
 import { registerEconomy, registerFactionContent, registerFleetCommand, registerPveContent, registerTerritoryContent, registerWarContent, type GameEvents } from './services';
 import { EventBus } from './util/eventBus';
+import { KeyedQueue } from './util/keyedQueue';
 import { Scheduler } from './util/scheduler';
 
 /** 同步范围半径 500 km（《宇宙结构与社交设计》2.4）。 */
@@ -100,6 +104,7 @@ function moduleDisplayRange(sys:StarSystem,ship:ShipEntity,type:ModuleType){
 export { STEP_BUDGET_MS } from './universe/universe';
 /** 抵达、离站保护 30 s（《操作与界面设计》1.4、1.5）。 */
 export const PROTECTION_S = 30;
+export const DISCONNECT_GRACE_MS = 30_000;
 /** 快照间隔（步）。 */
 export const SNAPSHOT_EVERY = 60;
 /** 免费「启程」补发间隔：平时 24 h；创建后 14 天内 1 h（《成长、探索与 PvE 设计》6.4）。 */
@@ -109,6 +114,7 @@ export const NEWBIE_PERIOD = 14 * 24 * 3600_000;
 
 export interface GameOptions {
   port: number;
+  host?: string;
   pack: ConfigPack;
   map: StarMap;
   db: Db;
@@ -118,6 +124,9 @@ export interface GameOptions {
   rng?: () => number;
   log?: (msg: string) => void;
   secureCookie?: boolean;
+  trustProxy?: boolean;
+  /** 正式入口从星图准备世界，开服任务和种子校验全部通过后才接受连接。 */
+  prepareWorld?: boolean;
   /** 经济时钟（UTC 毫秒），测试注入以快进；默认 Date.now（M2） */
   now?: () => number;
 }
@@ -144,11 +153,19 @@ export class GameServer {
   readonly assets: AssetService;
   readonly fitting: FittingService;
   readonly linger = new LingerManager();
+  private readonly reconnecting = new Map<number, { shipId: number; timer: ReturnType<typeof setTimeout> }>();
+  private readonly flightTransitions = new KeyedQueue();
   readonly snapshotter: Snapshotter;
   readonly autopilot: Autopilot;
   /** 按角色编号 */
   readonly sessions = new Map<number, PlayerSession>();
   readonly stepTimes: number[] = [];
+  private readonly fullStepTimes: number[] = [];
+  private lastStepAt: number | null = null;
+  private failedSteps = 0;
+  private bootComplete = false;
+  private seedReport: Awaited<ReturnType<typeof verifyWorldSeed>> | null = null;
+  private databaseProbe: Promise<boolean> | null = null;
   private http: Server | null = null;
   private wss: WebSocketServer | null = null;
   private timer: NodeJS.Timeout | null = null;
@@ -221,7 +238,7 @@ export class GameServer {
     this.handlers.set(type, { fn, readOnly: !!opts.readOnly });
   }
 
-  /** 登记开服任务（例如 NPC 首次挂单、停机期间到期的合同结算）。出错只写日志。 */
+  /** 登记开服任务（例如 NPC 首次挂单、停机期间到期的合同结算）。 */
   onBoot(name: string, fn: (info: BootInfo) => Promise<void>): void {
     this.bootHooks.push({ name, fn });
   }
@@ -268,7 +285,8 @@ export class GameServer {
   }
 
   async start(): Promise<number> {
-    await runMigrations(this.db);
+    if (this.opts.prepareWorld) await initWorld(this.db, this.map);
+    else await runMigrations(this.db);
     await this.maintenance.restore();
     await worldEventOf(this).rifts.load();
     await raidOf(this).load();
@@ -282,15 +300,26 @@ export class GameServer {
       try {
         await h.fn({ lastAliveAt: this.lastAliveAt, now: bootAt });
       } catch (e) {
+        if (this.opts.prepareWorld) throw new Error(`开服任务 ${h.name} 失败`, { cause: e });
         this.log(`开服任务 ${h.name} 出错：${(e as Error).stack}`);
+      }
+    }
+    if (this.opts.prepareWorld) {
+      this.seedReport = await verifyWorldSeed(this.db, this.map, this.pack, bootAt);
+      this.log(`世界种子已校验：${JSON.stringify(this.seedReport)}`);
+      if (this.opts.tickMs !== 0) {
+        await this.tick();
+        if (this.lastStepAt === null) throw new Error('首次模拟步没有完成');
       }
     }
     await this.writeAlive();
     if (!this.scheduler.names().includes('aliveHeartbeat')) this.scheduler.every('aliveHeartbeat', ALIVE_EVERY_MS, () => this.writeAlive());
+    this.bootComplete = true;
     this.http = createServer(
       makeApiHandler({
         db: this.db, auth: this.auth, characters: this.characters, status: () => this.status(),
-        secureCookie: this.opts.secureCookie, gm: makeGmRouter(this, !!this.opts.secureCookie),
+        secureCookie: this.opts.secureCookie, trustProxy: this.opts.trustProxy,
+        gm: makeGmRouter(this, !!this.opts.secureCookie, this.opts.trustProxy),
         publicData: publicDataRouter(this),
       }),
     );
@@ -305,8 +334,15 @@ export class GameServer {
       }
       this.wss!.handleUpgrade(req, socket, head, (ws) => void this.track(this.onConnect(accountId, ws)));
     });
-    await new Promise<void>((r) => this.http!.listen(this.opts.port, r));
-    const addr = this.http.address();
+    const server = this.http;
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen({ port: this.opts.port, host: this.opts.host }, () => {
+        server.off('error', reject);
+        resolve();
+      });
+    });
+    const addr = server.address();
     const port = typeof addr === 'object' && addr ? addr.port : this.opts.port;
     // tickMs = 0：不开计时器，由调用方逐步调用 tick()（测试用）
     if (this.opts.tickMs !== 0) {
@@ -323,6 +359,8 @@ export class GameServer {
     if (this.schedTimer) clearInterval(this.schedTimer);
     this.schedTimer = null;
     this.stopped = true;
+    for (const pending of this.reconnecting.values()) clearTimeout(pending.timer);
+    this.reconnecting.clear();
     while (this.ticking) await new Promise((r) => setTimeout(r, 10));
     for (const s of [...this.sessions.values()]) s.ws.close(1001, 'shutdown');
     this.wss?.close();
@@ -331,15 +369,43 @@ export class GameServer {
     await new Promise<void>((r) => (this.http ? this.http.close(() => r()) : r()));
   }
 
-  status() {
-    const recent = this.stepTimes.slice(-60);
+  private checkDatabase(): Promise<boolean> {
+    this.databaseProbe ??= new Promise<boolean>((resolve) => {
+      const timeout = setTimeout(resolve, 2000, false);
+      void this.db.query('select 1').then(() => resolve(true), () => resolve(false)).finally(() => {
+        clearTimeout(timeout);
+        this.databaseProbe = null;
+      });
+    });
+    return this.databaseProbe;
+  }
+
+  async status() {
+    const database = await this.checkDatabase();
+    const lastStep = this.lastStepAt;
+    const maxStepAge = Math.max(10_000, (this.opts.tickMs ?? 1000) * 3);
+    const checks = {
+      world: this.bootComplete,
+      database,
+      simulation: this.opts.tickMs === 0 || (lastStep !== null && Date.now() - lastStep < maxStepAge),
+    };
+    const recent = this.fullStepTimes.slice(-60);
+    const core = this.stepTimes.slice(-60);
+    const avg = (values: readonly number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
     return {
+      ready: !this.stopped && Object.values(checks).every(Boolean),
+      checks,
+      world: this.seedReport,
       online: this.sessions.size,
       systems: this.universe.systems.size,
       ships: [...this.universe.systems.values()].reduce((n, s) => n + s.ships().length, 0),
       time: this.universe.time,
-      stepMsAvg: recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : 0,
-      stepMsMax: recent.length ? Math.max(...recent) : 0,
+      stepMsAvg: avg(recent),
+      stepMsMax: Math.max(0, ...recent),
+      coreStepMsAvg: avg(core),
+      coreStepMsMax: Math.max(0, ...core),
+      lastStepAt: lastStep,
+      failedSteps: this.failedSteps,
       memoryMb: Math.round(process.memoryUsage().rss / 1e6),
     };
   }
@@ -374,13 +440,13 @@ export class GameServer {
       ws.on('message', (data: Buffer) => {
         if (!this.stopped && !session.closed) void this.track(this.onMessage(session, data));
       });
-      ws.on('close', () => {
+      ws.on('close', (code) => {
         session.closed = true;
         if (this.sessions.get(c.id) === session) {
           this.sessions.delete(c.id);
           if (!this.stopped) {
             void this.events.emit('chatLocationChanged', { session, from: session.systemId, to: 0 });
-            void this.track(this.onDisconnect(session));
+            this.onDisconnect(session, code);
           }
         }
       });
@@ -415,7 +481,7 @@ export class GameServer {
       }
       s.helloDone = true;
       try {
-        await this.join(s, seq);
+        await this.flightTransitions.run(s.characterId, () => this.join(s, seq));
       } catch (e) {
         const traceId=randomUUID();
         this.log(`上线出错 [${traceId}] ${(e as Error).stack}`);
@@ -450,6 +516,7 @@ export class GameServer {
     if (!ship) ship = await this.ensureFreeShip(s.characterId);
     s.wallet = await balanceOf(this.db, 'character', s.characterId);
     const c = await this.characterOf(s.characterId);
+    if (s.closed || this.sessions.get(s.characterId) !== s) return;
     if (!ship || ship.station_id != null) {
       const stationId = ship?.station_id ?? c.clone_base_station_id;
       s.shipId = ship?.id ?? null;
@@ -458,11 +525,13 @@ export class GameServer {
     } else {
       if (this.universe.riftLayouts.has(ship.system_id)) await worldEventOf(this).rifts.loadPilotSkills(s.characterId);
       await this.loadModules(ship.id);
+      if (s.closed || this.sessions.get(s.characterId) !== s) return;
       const ent = this.placeInSpace(ship);
       s.shipId = ship.id;
       this.sendWelcome(s, seq, ship.system_id, null);
       this.enterSpace(s, ship.system_id, ent);
     }
+    this.cancelReconnectGrace(s.characterId);
     await this.autopilot.onLogin(s.characterId);
     await refreshRookieTravel(this);
     // M4：上线完成，各模块据此懒初始化（起步技能、效忠、教程链）并推送追踪器
@@ -512,6 +581,7 @@ export class GameServer {
       security: instance ? 0 : controlOf(this).securityOf(systemId),
       band: instance ? 'null' : controlOf(this).securityInfo(systemId).band,
       dockedStationId,
+      ...(dockedStationId != null ? { stationCommandAvailable: s.stationCommandAvailable } : {}),
       ...(dockedStationId != null && this.map.stations[dockedStationId]?.stationType === FORWARD_DOCK_TYPE
         ? { forwardDockName: this.map.stations[dockedStationId].name } : {}),
       shipId: s.shipId,
@@ -526,6 +596,8 @@ export class GameServer {
     const from = s.systemId;
     s.dockedStationId = stationId;
     s.systemId = this.map.stations[stationId].systemId;
+    resetStationCommand(s);
+    s.stationCommandAvailable = stationOffersCommand(this, s);
     s.known.clear();
     s.send(MsgType.SystemEnter, this.systemEnterPayload(s.systemId, stationId, s));
     if (from !== s.systemId) void this.events.emit('chatLocationChanged', { session: s, from, to: s.systemId });
@@ -534,6 +606,8 @@ export class GameServer {
   enterSpace(s: PlayerSession, systemId: number, ship: ShipEntity): void {
     const from = s.systemId;
     s.dockedStationId = null;
+    resetStationCommand(s);
+    s.stationCommandAvailable = false;
     s.systemId = systemId;
     s.shipId = ship.id;
     s.known.clear();
@@ -583,13 +657,39 @@ export class GameServer {
   }
 
   /** 下线：停靠中立即离线；太空中开始下线停留（《操作与界面设计》1.8）。 */
-  private async onDisconnect(s: PlayerSession): Promise<void> {
+  private cancelReconnectGrace(characterId: number): void {
+    const pending = this.reconnecting.get(characterId);
+    if (pending) clearTimeout(pending.timer);
+    this.reconnecting.delete(characterId);
+  }
+
+  private onDisconnect(s: PlayerSession, code: number): void {
     if (s.dockedStationId != null || s.shipId == null) return;
-    const f = this.universe.locate(s.shipId);
+    const shipId = s.shipId;
+    if (code !== 1006 && code !== 1011 && code !== 4004) {
+      this.cancelReconnectGrace(s.characterId);
+      void this.track(this.flightTransitions.run(s.characterId, () => this.beginLinger(s.characterId, shipId)));
+      return;
+    }
+    if (this.reconnecting.has(s.characterId)) return;
+    // 链路短断时舰船继续留在原模拟中，交战、移动与受伤照常进行。
+    const timer = setTimeout(() => {
+      this.reconnecting.delete(s.characterId);
+      if (!this.stopped) void this.track(this.flightTransitions.run(s.characterId, () => this.beginLinger(s.characterId, shipId)));
+    }, DISCONNECT_GRACE_MS);
+    timer.unref();
+    this.reconnecting.set(s.characterId, { shipId, timer });
+  }
+
+  private async beginLinger(characterId: number, shipId: number): Promise<void> {
+    if (this.sessions.get(characterId)?.shipId === shipId) return;
+    const f = this.universe.locate(shipId);
     if (!f) return;
     const combatRecent = f.ship.lastCombatAt > f.sys.time - 15 * 60;
     const st = this.linger.start(f.ship.id, this.universe.time, combatRecent);
-    await updateShip(this.db, f.ship.id, { space_state: 'lingering', linger_until: Date.now() + (st.until - this.universe.time) * 1000 });
+    await this.db.query(`update ship set space_state='lingering',linger_until=$3,updated_at=$4
+      where id=$1 and pilot_character_id=$2 and station_id is null`,
+      [shipId, characterId, Date.now() + (st.until - this.universe.time) * 1000, Date.now()]);
   }
 
   // —— 指令 ——
@@ -707,21 +807,27 @@ export class GameServer {
       case MsgType.CommandOrder: {
         const c = p as unknown as CommandOrderPayload;
         if (!Array.isArray(c.squadronIds) || !c.order) return ok({ code: 'INVALID_INPUT' });
-        return ok(inSpace() ?? sys!.ai.order(sys!, charId, c.squadronIds, c.order));
+        return ok(sys ? sys.ai.order(sys, charId, c.squadronIds, c.order) : runStationCommand(this, s, c.squadronIds, (local, scope) =>
+          validateStationOrder(scope, c.squadronIds, c.order) ?? local.ai.order(local, charId, c.squadronIds, c.order)));
       }
       case MsgType.SquadronStance: {
         const c = p as unknown as SquadronStancePayload;
-        return ok(inSpace() ?? sys!.ai.setAttitude(charId, c.squadronIds, c.attitude));
+        if (sys) return ok(sys.ai.setAttitude(charId, c.squadronIds, c.attitude));
+        if (!['aggressive', 'balanced', 'cautious'].includes(c.attitude)) return ok({ code: 'INVALID_INPUT' });
+        return ok(runStationCommand(this, s, c.squadronIds, (local) => local.ai.setAttitude(charId, c.squadronIds, c.attitude)));
       }
       case MsgType.TacticSkillUse: {
         const c = p as unknown as TacticSkillUsePayload;
         if (!Array.isArray(c.squadronIds)) return ok({ code: 'INVALID_INPUT' });
-        return ok(inSpace() ?? sys!.ai.useSkill(sys!, charId, c.squadronIds, c.skill));
+        return ok(sys ? sys.ai.useSkill(sys, charId, c.squadronIds, c.skill) : runStationCommand(this, s, c.squadronIds, (local, scope) =>
+          local.ai.useSkill(local, charId, c.squadronIds, c.skill, scope.squadIds)));
       }
       case MsgType.SquadronFormation: {
         const c = p as unknown as SquadronFormationPayload;
         if (!Array.isArray(c.squadronIds)) return ok({ code: 'INVALID_INPUT' });
-        return ok(inSpace() ?? sys!.ai.setFormation(charId, c.squadronIds, c.formation));
+        if (sys) return ok(sys.ai.setFormation(charId, c.squadronIds, c.formation));
+        if (!['line', 'wedge', 'sphere', 'spread'].includes(c.formation)) return ok({ code: 'INVALID_INPUT' });
+        return ok(runStationCommand(this, s, c.squadronIds, (local) => local.ai.setFormation(charId, c.squadronIds, c.formation)));
       }
       // 资产
       case MsgType.InventoryQuery: {
@@ -848,6 +954,8 @@ export class GameServer {
   async tick(): Promise<void> {
     if (this.ticking) return; // 上一步的异步处理还没完成
     this.ticking = true;
+    const startedAt = performance.now();
+    let failed = false;
     try {
       const nowWall=Date.now();
       for(const session of this.sessions.values()){
@@ -861,19 +969,34 @@ export class GameServer {
       if (this.stepTimes.length > 600) this.stepTimes.splice(0, 300);
       // 每个星系单独兜底：一个星系结算出错不影响其他星系这一步的结算
       for (const [systemId, step] of r.perSystem) {
-        await this.afterStep(systemId, step).catch((e) => this.log(`星系 ${systemId} 步结算出错：${(e as Error).stack}`));
+        await this.afterStep(systemId, step).catch((e) => {
+          failed = true;
+          this.log(`星系 ${systemId} 步结算出错：${(e as Error).stack}`);
+        });
       }
       await raidOf(this).maintain();
       for (const shipId of this.linger.tick(this.universe.time, (id) => this.universe.locate(id), this.universe.rng)) {
         await this.retireLingering(shipId);
       }
-      for (const s of this.sessions.values()) if (s.helloDone && s.dockedStationId == null) this.syncSession(s, r.perSystem.get(s.systemId));
+      const retainedSystems = new Set<number>();
+      for (const s of this.sessions.values()) {
+        if (!s.helloDone) continue;
+        const systemId = s.systemId;
+        const step = r.perSystem.get(systemId);
+        if (s.dockedStationId == null) this.syncSession(s, step);
+        else if (await syncStationCommand(this, s, step)) retainedSystems.add(systemId);
+      }
       this.ticks++;
       if (this.ticks % SNAPSHOT_EVERY === 0) await this.snapshotter.snapshot(this.universe.systems.values());
-      await this.universe.unloadIdle();
+      await this.universe.unloadIdle(retainedSystems);
     } catch (e) {
+      failed = true;
       this.log(`模拟步出错：${(e as Error).stack}`);
     } finally {
+      this.fullStepTimes.push(performance.now() - startedAt);
+      if (this.fullStepTimes.length > 60) this.fullStepTimes.shift();
+      if (failed) this.failedSteps++;
+      else this.lastStepAt = Date.now();
       this.ticking = false;
     }
   }
@@ -959,11 +1082,18 @@ export class GameServer {
    * M2：事务提交后发 shipDestroyed（悬赏支付、运输委托货箱检查）。
    */
   private async onShipExplode(systemId: number, shipId: number, attackers: { charId: number; damage: number }[], kill?: KillRecord): Promise<void> {
+    const previous = await shipById(this.db, shipId);
+    if (!previous) return;
+    if (previous.pilot_character_id != null) {
+      await this.flightTransitions.run(previous.pilot_character_id, () => this.settleShipLoss(systemId, previous, attackers, kill));
+    } else await this.settleShipLoss(systemId, previous, attackers, kill);
+  }
+
+  private async settleShipLoss(systemId: number, oldShip: ShipRow, attackers: { charId: number; damage: number }[], kill?: KillRecord): Promise<void> {
+    const shipId = oldShip.id;
     const at = this.now();
     const band = this.map.systems[systemId] ? controlOf(this).securityInfo(systemId, at).band : 'null';
     const capsuleType = this.pack.clones.capsule.typeKey;
-    const oldShip = await shipById(this.db, shipId);
-    if (!oldShip) return;
     const settle = async (q: Queryable, row: ShipRow | null) => {
       if (!row) return null;
       const items = await q.query<ItemRow>(
@@ -1019,12 +1149,14 @@ export class GameServer {
     }
     if (trained > 0 && kill?.finisherOwner != null) this.push(kill.finisherOwner, ['skills']);
     void this.events.emit('shipDestroyed', { shipId, ownerId: row.owner_character_id, typeKey: row.type_key, fitted, systemId, attackers });
+    this.universe.removeShip(shipId);
     this.linger.cancel(shipId);
     this.moduleCache.delete(shipId);
     const charId = row.pilot_character_id;
     if (charId == null) return;
+    if (this.reconnecting.get(charId)?.shipId === shipId) this.cancelReconnectGrace(charId);
     await this.autopilot.onShipLost(charId);
-    const s = this.sessions.get(charId);
+    const s = this.sessionByShip(shipId);
     if (ejection) {
       const capsule = this.universe.placeShip(ejection.ship, []);
       capsule.protection = { kind: 'ejection', until: this.universe.time + ejection.invulnerabilityS };
@@ -1054,7 +1186,13 @@ export class GameServer {
 
   /** 过境：开始停靠时写库为已停靠；停靠完成移出模拟；跳门换星系（《操作与界面设计》1.4、1.5）。 */
   async handleTransit(systemId: number, t: TransitEvent): Promise<void> {
-    const s = this.sessionByShip(t.shipId);
+    const pilot = this.universe.locate(t.shipId)?.ship.owner;
+    if (pilot != null && pilot > 0) {
+      await this.flightTransitions.run(pilot, () => this.applyTransit(systemId, t));
+    } else await this.applyTransit(systemId, t);
+  }
+
+  private async applyTransit(systemId: number, t: TransitEvent): Promise<void> {
     if ('stationStaticId' in t && !this.map.stations[t.stationStaticId]) {
       const ship = this.universe.locate(t.shipId)?.ship;
       if (ship) {
@@ -1086,6 +1224,7 @@ export class GameServer {
       return;
     }
     if (t.kind === 'dock') {
+      const s = this.sessionByShip(t.shipId);
       this.universe.removeShip(t.shipId);
       this.linger.cancel(t.shipId);
       if (s) {
@@ -1123,8 +1262,10 @@ export class GameServer {
     ent.hp = hp;
     ent.energy = energy;
     ent.protection = { kind: 'arrival', until: this.universe.time + PROTECTION_S };
+    const s = this.sessionByShip(t.shipId);
     if (s) this.enterSpace(s, t.destSystemId, ent);
-    else if (wasLingering || !this.sessions.has(row.pilot_character_id ?? -1)) this.linger.start(t.shipId, this.universe.time, false);
+    else if (this.reconnecting.get(row.pilot_character_id ?? -1)?.shipId !== t.shipId
+      && (wasLingering || !this.sessions.has(row.pilot_character_id ?? -1))) this.linger.start(t.shipId, this.universe.time, false);
     await this.autopilot.onArrive(t.shipId, t.destSystemId);
     const destination = this.universe.systems.get(t.destSystemId);
     if (destination) await worldEventOf(this).interdictions.afterJump(destination, ent, gate.pos);
@@ -1132,13 +1273,17 @@ export class GameServer {
 
   /** 下线停留结束：写库 gone 后移出模拟。 */
   private async retireLingering(shipId: number): Promise<void> {
-    const f = this.universe.locate(shipId);
-    if (!f) return;
-    await this.db.tx(async (q) => {
-      await saveShipState(q, f.sys.layout.systemId, f.ship);
-      await q.query(`update ship set space_state = 'gone', linger_until = null, updated_at = $2 where id = $1`, [shipId, Date.now()]);
+    const pilot = this.universe.locate(shipId)?.ship.owner;
+    if (pilot == null) return;
+    await this.flightTransitions.run(pilot, async () => {
+      const f = this.universe.locate(shipId);
+      if (!f || this.sessions.get(pilot)?.shipId === shipId) return;
+      await this.db.tx(async (q) => {
+        await saveShipState(q, f.sys.layout.systemId, f.ship);
+        await q.query(`update ship set space_state = 'gone', linger_until = null, updated_at = $2 where id = $1`, [shipId, Date.now()]);
+      });
+      this.universe.removeShip(shipId);
     });
-    this.universe.removeShip(shipId);
   }
 
   // —— 同步 ——

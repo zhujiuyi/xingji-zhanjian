@@ -27,6 +27,9 @@ const manifest: Manifest = { models: {}, textures: {}, icons: {}, missing: [] };
 
 function copy(from: string, toRel: string): boolean {
   if (!existsSync(from)) return false;
+  if (statSync(from).size < 1024 && readFileSync(from, 'utf8').startsWith('version https://git-lfs.github.com/spec/v1')) {
+    throw new Error(`素材仍是 Git LFS 指针，先运行 git lfs pull：${from}`);
+  }
   const to = join(out, toRel);
   mkdirSync(dirname(to), { recursive: true });
   copyFileSync(from, to);

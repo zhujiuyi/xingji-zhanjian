@@ -10,6 +10,7 @@ import {
   type MotionUpdatePayload,
   type NotifyPayload,
   type ShipStatePayload,
+  type StationCommandStatePayload,
   type SquadronInfo,
   type SquadronOrder,
   type SystemEnterPayload,
@@ -135,6 +136,9 @@ export function showError(r: Reply, type?: MsgType): void {
   if (p.reason === 'groupNameTaken') text = '该名称已使用';
   if (p.reason === 'delegationBudget') text = '超出本项托管的补员预算';
   if (p.reason === 'delegationScope') text = '目标不在此项托管范围内';
+  if (p.reason === 'stationCommandFacility') text = '本站未提供实时指挥终端';
+  if (p.reason === 'stationCommandFleet') text = '本星系没有可实时指挥的舰队';
+  if (p.reason === 'stationCommandClosed') text = '请先打开驻站实时指挥';
   if (p.reason === 'corpLeaderActive') text = '仅副军团长可在军团长连续缺席满规定天数后接任';
   if (type === MsgType.RiftTraverse && r.code === 'OUT_OF_RANGE') text = `请接近通道至 ${fmtDistance(p.required)} 以内`;
   if (type === MsgType.RiftTraverse && r.code === 'COMBAT_TIMER') text = '跃迁或交战计时期间无法穿越裂隙通道';
@@ -224,6 +228,7 @@ export const repairModuleHeat = (slot: number) => req(MsgType.ModuleHeatRepair, 
 export const quickOrder = (kind: 'focusMyTarget' | 'followMe' | 'retreat') => req(MsgType.FleetQuickOrder, { kind });
 export const commandOrder = (squadronIds: number[], order: SquadronOrder) => req(MsgType.CommandOrder, { squadronIds, order });
 export const setStance = (squadronIds: number[], attitude: Attitude) => req(MsgType.SquadronStance, { squadronIds, attitude });
+export const setStationCommand = (active: boolean) => req(MsgType.StationCommand, { active });
 export const useTacticSkill = (squadronIds: number[], skill: TacticSkillState['skill']) => req(MsgType.TacticSkillUse, { squadronIds, skill });
 export const setFormation = (squadronIds: number[], formation: NonNullable<SquadronInfo['formation']>) => req(MsgType.SquadronFormation, { squadronIds, formation });
 export const dev = (c: DevCommandPayload) => req(MsgType.DevCommand, c);
@@ -316,6 +321,7 @@ export async function startGame(): Promise<void> {
           systemId: e.systemId, systemName: e.systemName, regionName: e.regionName,
           band: e.band, security: e.security, stationId: station, rift: e.rift, raid: e.raid,
           forwardDockName: e.forwardDockName,
+          stationCommandAvailable: e.stationCommandAvailable,
         },
         shipId: e.shipId,
         wallet: e.wallet,
@@ -324,7 +330,10 @@ export async function startGame(): Promise<void> {
         pending: null,
         contextMenu: null,
         shipState: station != null ? null : useUi.getState().shipState,
-        view: station != null ? 'captain' : useUi.getState().view,
+        view: station != null || prev?.stationId != null ? 'captain' : useUi.getState().view,
+        squadrons: [],
+        tacticSkills: [],
+        cmdSelection: [],
       });
       // 跳门抵达：屏幕中上方横幅 3 s（星系名、安全区、主权，《操作与界面设计》1.4）
       if (station == null && prev && prev.systemId !== e.systemId) {
@@ -334,6 +343,19 @@ export async function startGame(): Promise<void> {
           if (Date.now() - (useUi.getState().banner?.at ?? 0) >= 2_900) useUi.getState().set({ banner: null });
         }, 3_000);
       }
+    });
+    conn.on(MsgType.StationCommandState, (p) => {
+      const state = p as StationCommandStatePayload;
+      const ui = useUi.getState();
+      if (ui.location?.stationId !== state.stationId) return;
+      const location = { ...ui.location, stationCommandAvailable: state.available };
+      const view = state.active ? 'command' : 'captain';
+      world.stationCommandAnchor = state.anchor ?? null;
+      if (!state.active && ui.view === 'command') world.clearEntities();
+      if (view === ui.view) ui.set({ location });
+      else ui.set({ location, view, tactical: state.active, squadrons: [], tacticSkills: [], cmdSelection: [], selectedId: null, contextMenu: null, pending: null });
+      if (state.reason === 'noFleet') ui.toast('本星系已无可实时指挥的舰队，已退出驻站指挥', 'info');
+      if (state.reason === 'facilityUnavailable') ui.toast('指挥终端已关闭，已退出驻站指挥', 'info');
     });
     conn.on(MsgType.EntitySpawn, (p) => {
       for (const s of (p as { entities: EntitySnapshot[] }).entities) world.spawn(s);
@@ -365,7 +387,9 @@ export async function startGame(): Promise<void> {
     });
     conn.on(MsgType.SquadronState, (p) => {
       const s = p as SquadronStatePayload;
-      useUi.getState().set({ squadrons: s.squadrons, tacticSkills: s.skills ?? [], skillTime: s.time ?? 0 });
+      const ui = useUi.getState();
+      const cmdSelection = ui.cmdSelection.filter((id) => s.squadrons.some((squad) => squad.id === id && squad.canCommand));
+      ui.set({ squadrons: s.squadrons, tacticSkills: s.skills ?? [], skillTime: s.time ?? 0, cmdSelection });
     });
     conn.on(MsgType.ServerNotice,p=>{
       const notice=p as {kind:string;startAt:number;endAt:number};

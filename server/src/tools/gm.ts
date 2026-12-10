@@ -30,7 +30,7 @@ import { m6GmUsage, runM6Gm } from './gmM6';
 
 /**
  * GM 命令行（M1：网页后台以后做）。用法：npm run gm -- <命令> [参数]
- *   init-world                    迁移 + 写开服状态 + 创建 GM（GM_EMAIL / GM_INITIAL_PASSWORD）+ 打印 5 个邀请码
+ *   init-world                    迁移 + 写星图初始状态，可选创建 GM（GM_EMAIL / GM_INITIAL_PASSWORD）
  *   create-gm <邮箱>              初始密码读环境变量 GM_INITIAL_PASSWORD
  *   invite [数量]                 生成邀请码
  *   activate <邮箱>               激活账号
@@ -99,9 +99,8 @@ async function main(): Promise<void> {
   try {
     switch (cmd) {
       case 'init-world': {
-        const r = await initWorld(db, map, { gmEmail: process.env.GM_EMAIL, gmPassword: process.env.GM_INITIAL_PASSWORD, invites: args.includes('--no-invites') ? 0 : undefined });
+        const r = await initWorld(db, map, { gmEmail: process.env.GM_EMAIL, gmPassword: process.env.GM_INITIAL_PASSWORD });
         console.log(`开服状态：新写入星系 ${r.systems}、星域 ${r.regions}；${r.gmCreated ? '已创建 GM 账号' : 'GM 未新建（已存在或未设置 GM_EMAIL）'}`);
-        if (r.invites.length) console.log(`邀请码（30 天有效）：\n  ${r.invites.join('\n  ')}`);
         break;
       }
       case 'create-gm': {

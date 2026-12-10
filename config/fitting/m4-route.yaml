@@ -877,9 +877,9 @@
     - resonance_gland_m
     - adaptive_hardener
     - armor_plate_m
-    - hull_reinforcer_m
+    - resist_coating_kin
     - armor_plate_m
-    - hull_reinforcer_m
+    - missile_guidance
   rigs:
     - rig_armor_armor_layering_m
     - rig_armor_armor_layering_m
@@ -1027,7 +1027,7 @@
     - missile_standard
     - missile_standard
     - afterburner_m
-    - shield_booster_m
+    - tracking_disruptor
     - coherent_cloak_m
     - ecm_m
     - energy_neutralizer_m

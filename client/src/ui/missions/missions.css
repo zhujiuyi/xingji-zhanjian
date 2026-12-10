@@ -17,7 +17,8 @@
 .ms h4 { margin: 10px 0 4px; font-size: 13px; color: var(--text2); font-weight: normal; }
 .ms-agent { padding: 6px 0; border-bottom: 1px solid var(--border); }
 .ms-offer { margin: 4px 0 4px 8px; }
-.ms-tracker { position: fixed; right: 12px; top: 220px; width: 260px; display: flex; flex-direction: column; gap: 6px; z-index: 5; font-size: 12px; pointer-events: auto; }
+.ms-tracker { position: fixed; right: 12px; top: 220px; width: 260px; display: flex; flex-direction: column; gap: 6px; z-index: 2; font-size: 12px; pointer-events: auto; }
+.ui-root:has(.station-services) .ms-tracker { right: 120px; }
 .ms-track-item, .ms-guide { background: rgba(14, 17, 22, 0.85); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; cursor: pointer; }
 .ms-track-title { color: var(--text1); }
 .ms-guide .cur { color: var(--ok); }

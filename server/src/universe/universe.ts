@@ -156,9 +156,13 @@ export class Universe {
   }
 
   /** 卸载连续 60 s 没有玩家舰船的星系：先写快照再移除。 */
-  async unloadIdle(): Promise<number[]> {
+  async unloadIdle(retainedSystems: ReadonlySet<number> = new Set()): Promise<number[]> {
     const out: number[] = [];
     for (const [id, sys] of [...this.systems]) {
+      if (retainedSystems.has(id)) {
+        this.lastOccupied.set(id, this.time);
+        continue;
+      }
       const occupied = sys.ships().some((s) => s.owner != null && s.isPlayerShip);
       if (occupied) continue;
       if (this.time - (this.lastOccupied.get(id) ?? this.time) < UNLOAD_AFTER) continue;

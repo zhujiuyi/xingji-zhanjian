@@ -2,16 +2,25 @@
 set -eu
 umask 077
 directory=${BACKUP_DIR:-/backups}/daily
-mkdir -p "$directory"
 partial=
 trap 'if [ -n "$partial" ]; then rm -f -- "$partial"; fi' EXIT
 trap 'exit 0' INT TERM
 
+# 每个 UTC 05:00 开始一个维护日；重启后补最近一次到期备份。
+maintenance_day() { date -u -d '5 hours ago' +%Y%m%d; }
+valid_archive() { [ -s "$1" ] && pg_restore --list "$1" >/dev/null; }
+
+if [ "${1:-}" = "--check" ]; then
+    day=$(maintenance_day)
+    valid_archive "$directory/xj-$day.dump" || { echo "PostgreSQL daily backup unavailable: $day" >&2; exit 1; }
+    exit 0
+fi
+
+mkdir -p "$directory"
 backup() {
-    # 每个 UTC 05:00 开始一个维护日；重启后补最近一次到期备份。
-    day=$(date -u -d '5 hours ago' +%Y%m%d) || return 1
+    day=$(maintenance_day) || return 1
     archive="$directory/xj-$day.dump"
-    if [ -s "$archive" ] && pg_restore --list "$archive" >/dev/null; then return 0; fi
+    if valid_archive "$archive"; then return 0; fi
     partial=$(mktemp "$directory/.xj-$day.XXXXXX") || return 1
     if ! pg_dump --format=custom --file="$partial" || ! pg_restore --list "$partial" >/dev/null; then
         rm -f -- "$partial"
@@ -47,7 +56,7 @@ manual_backup() {
 if [ "${1:-}" = "--manual-once" ]; then manual_backup; exit $?; fi
 completed_day=
 while :; do
-    today=$(date -u -d '5 hours ago' +%Y%m%d)
+    today=$(maintenance_day)
     if [ "$completed_day" != "$today" ]; then
         if backup; then completed_day=$today; else echo 'PostgreSQL daily backup failed' >&2; fi
     fi

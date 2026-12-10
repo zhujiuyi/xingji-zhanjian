@@ -313,6 +313,7 @@ describe('M5 经济挂接', () => {
       // 登录时停在玩家空间站里；离站
       const w = (await cl.waitFor((f) => f.type === MsgType.Welcome)).payload as { dockedStationId: number | null };
       expect(w.dockedStationId).toBe(st.stationId);
+      expect((await cl.waitFor((f) => f.type === MsgType.SystemEnter)).payload).toMatchObject({ dockedStationId: st.stationId, stationCommandAvailable: true });
       const enterSpace = cl.waitNext((f) => f.type === MsgType.SystemEnter && (f.payload as SystemEnterPayload).dockedStationId == null);
       expect((await cl.request(MsgType.Undock)).type).toBe(MsgType.Ok);
       await enterSpace;

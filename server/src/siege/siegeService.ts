@@ -1345,7 +1345,7 @@ export class SiegeService {
     };
     // 星球攻防战保持数值结算（舰队 AI 在实时里不打行星设施；玩家座舰可以同时在实时里打护盾，伤害共用同一份防御状态）
     const prevPresent = battles.hooks.playerPresent;
-    battles.hooks.playerPresent = (systemId) => prevPresent(systemId) && !this.isSiegeBattle(systemId);
+    battles.hooks.playerPresent = (systemId, battle) => !this.isSiegeBattle(systemId) && prevPresent(systemId, battle);
   }
 
   // ———————————————— 查询、推送、通知 ————————————————

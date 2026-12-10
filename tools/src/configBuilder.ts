@@ -131,6 +131,8 @@ interface RawItemRow {
   refine?: ItemType['refine'];
   /** 图标文件名，缺省 = 中文名 */
   icon?: string;
+  /** 私有任务货物需要在货舱与机库之间保持同一编号。 */
+  stackable?: boolean;
   /** 能否上市场和合同（任务货箱、部署套件为 false，M4 任务 12） */
   tradable?: boolean;
 }
@@ -466,6 +468,7 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     if (!['ore', 'mineral', 'material', 'planetary'].includes(r.category)) throw new ConfigError(file, r.key, `itemType 只能是 ore / mineral / material / planetary，不能是 ${r.category}`);
     if (!isPosNum(r.volume)) throw new ConfigError(file, r.key, '体积必须是正数');
     if (!isPosNum(r.basePrice)) throw new ConfigError(file, r.key, '基准价必须是正数');
+    if (r.stackable !== undefined && typeof r.stackable !== 'boolean') throw new ConfigError(file, r.key, 'stackable 必须是布尔值');
     if (r.category === 'ore' && !r.refine) throw new ConfigError(file, r.key, '矿石必须有精炼表 refine');
     if (r.category !== 'ore' && r.refine && (r.category !== 'material' || r.refine.fixedRatio !== true)) {
       throw new ConfigError(file, r.key, '精炼只接受矿石或规定固定转换比例的材料');
@@ -475,7 +478,7 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
       category: r.category,
       volume: r.volume,
       basePrice: r.basePrice,
-      stackable: true,
+      stackable: r.stackable ?? true,
       icon: r.icon ?? names[r.key] ?? r.key,
       ...(r.refine ? { refine: r.refine } : {}),
       npcTrade: 'none',

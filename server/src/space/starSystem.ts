@@ -1,5 +1,5 @@
 import type { ConfigPack, Modifier } from '@xj/shared/config/types';
-import { computeShipAttributes, M0_SKILL_LEVEL, withFittedRange } from '@xj/shared/formulas/fitting';
+import { computeShipAttributes, M0_SKILL_LEVEL, withFittedWeapon } from '@xj/shared/formulas/fitting';
 import { mountedReplicaEquipment, replicaHullSpec } from '@xj/shared/formulas/fusion';
 import { implantedModule } from '@xj/shared/formulas/implants';
 import { motionTau } from '@xj/shared/formulas/motion';
@@ -380,7 +380,7 @@ export class StarSystem {
         .map((entry, i) => ({ ...entry, i }))
         .filter(({ type }) => type.slotType !== 'passive' && type.slotType !== 'rig')
         .map(({ type, i, rackIndex, mount }) => ({
-          type: withFittedRange(type, fitted.weaponRangeMult),
+          type: withFittedWeapon(type, fitted),
           slot: i,
           rackIndex,
           mount,

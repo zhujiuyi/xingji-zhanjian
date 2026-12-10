@@ -177,6 +177,12 @@ function transportTemplate(cargo: string, quantity: (tier: MissionTier) => numbe
     steps: (t, texts) => texts.map((text, i) => ({ text, done: i < t.step })),
     async onAccept(game, q, t) {
       const now = game.now();
+      if (t.params.cargo === 'mission_training_crate') {
+        const item = await createItem(q, { typeKey: t.params.cargo, quantity: 1, ownerId: t.character_id,
+          locationType: 'hangar', locationId: Number(t.params.origin), bound: true }, 'MISSION_CARGO', now);
+        game.push(t.character_id, ['inventory']);
+        return { params: { ...t.params, exerciseCargoId: item.id } };
+      }
       if (t.params.cargo === 'mission_story_record') {
         const given = (t.params.storyCargoIds as number[]) ?? [];
         const held = given.length > 0 ? await q.query<{ id: number }>(
@@ -195,7 +201,8 @@ function transportTemplate(cargo: string, quantity: (tier: MissionTier) => numbe
       game.push(t.character_id, ['inventory']);
     },
     async onDeliver(game, q, t) {
-      if (t.params.cargo === 'mission_story_record') return deliverStoryCargo(game, q, t);
+      if (typeof t.params.exerciseCargoId === 'number') return deliverTaskCargo(game, q, t, [t.params.exerciseCargoId]);
+      if (t.params.cargo === 'mission_story_record') return deliverTaskCargo(game, q, t, (t.params.storyCargoIds as number[]) ?? []);
       return consumeAt(game, q, t, t.params.cargo as string, t.params.quantity as number);
     },
   };
@@ -203,10 +210,9 @@ function transportTemplate(cargo: string, quantity: (tier: MissionTier) => numbe
 TEMPLATE_IMPLS.supply = transportTemplate('mission_supply_crate', (tier) => tier * 2);
 TEMPLATE_IMPLS.express = transportTemplate('mission_express_parcel', () => 1);
 
-async function deliverStoryCargo(game: GameServer, q: Queryable, t: TaskRow): Promise<TemplateOutcome> {
+async function deliverTaskCargo(game: GameServer, q: Queryable, t: TaskRow, ids: number[]): Promise<TemplateOutcome> {
   const pos = await whereIs(q, t.character_id);
   if (pos.docked == null || pos.docked !== t.location?.stationId) return { result: 'none', code: 'NOT_DOCKED' };
-  const ids = (t.params.storyCargoIds as number[]) ?? [];
   if (ids.length === 0) return { result: 'none', code: 'INVALID_INPUT' };
   const items = await q.query<ItemRow>(
     "select * from item where owner_id = $1 and id = any($2::bigint[]) and ((location_type = 'hangar' and location_id = $3) or (location_type = 'cargo' and location_id = $4)) order by id for update",
@@ -434,7 +440,7 @@ export class MissionWatch {
       const cargo = t.params.storyCargoIds as number[] | undefined;
       const recordId = t.params.storyHandover ? t.progress.storyRecordId : undefined;
       const kitId = t.params.storyKitId;
-      const tracked = [...(cargo ?? []), recordId, kitId].filter((id): id is number => typeof id === 'number' && id > 0);
+      const tracked = [...(cargo ?? []), t.params.exerciseCargoId, recordId, kitId].filter((id): id is number => typeof id === 'number' && id > 0);
       if (tracked.length > 0) {
         const held = await this.game.db.query('select id from item where owner_id = $1 and id = any($2::bigint[])', [t.character_id, tracked]);
         if (held.length !== tracked.length) {
@@ -544,7 +550,8 @@ export class MissionWatch {
     const base = (params.baseTemplate ?? t.template) as CombatMissionTemplate;
     const tier = t.tier as MissionTier;
     const plan = chooseMissionEnemies(this.game, sys.layout.systemId, tier, base, params, () => (t.id % 97) / 97);
-    const waves = missionEnemyWaves(this.game, tier, Number(params.waves), plan);
+    const waves = (params.exerciseWaves as import('@xj/shared/config/types').SiteWaveEntry[][] | undefined)
+      ?? missionEnemyWaves(this.game, tier, Number(params.waves), plan);
     const withTarget = !!t.params.withTarget;
     const r = sys.sites.spawnMissionSite(sys, pos, {
       name: `任务地点：${(t.params.target as string) ?? ''}`,
@@ -618,7 +625,7 @@ TEMPLATE_IMPLS.retrieve = {
     return { params: { ...t.params, signalId: id } };
   },
   onDeliver: (game, q, t) => t.params.storyHandover && t.progress.storyRecordId
-    ? deliverStoryCargo(game, q, { ...t, params: { ...t.params, storyCargoIds: [t.progress.storyRecordId] } })
+    ? deliverTaskCargo(game, q, t, [Number(t.progress.storyRecordId)])
     : Promise.resolve({ result: 'none', code: 'INVALID_INPUT' }),
 };
 

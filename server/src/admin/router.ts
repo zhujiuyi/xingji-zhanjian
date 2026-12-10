@@ -22,7 +22,7 @@ function checkPost(req: IncomingMessage): void {
   if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return invalid('请求使用 JSON');
 }
 
-export function makeGmRouter(game: GameServer, secureCookie: boolean): GmRoute {
+export function makeGmRouter(game: GameServer, secureCookie: boolean, trustProxy?: boolean): GmRoute {
   const service = new GmService(game);
   const cookie = (token: string, age: number) => `${GM_COOKIE}=${token}; Path=/api/gm; HttpOnly; SameSite=Strict; Max-Age=${age}${secureCookie ? '; Secure' : ''}`;
 
@@ -37,7 +37,7 @@ export function makeGmRouter(game: GameServer, secureCookie: boolean): GmRoute {
         const body = await readJson(req);
         const email = text(body.email, 200, '邮箱');
         if (typeof body.password !== 'string' || !body.password || body.password.length > 1024) return invalid('密码');
-        const { actor, token } = await service.login(email, body.password, clientIp(req));
+        const { actor, token } = await service.login(email, body.password, clientIp(req, trustProxy));
         return json(res, 200, actor, { 'set-cookie': cookie(token, GM_SESSION_SECONDS) });
       }
       const token = parseCookie(req.headers.cookie)[GM_COOKIE];

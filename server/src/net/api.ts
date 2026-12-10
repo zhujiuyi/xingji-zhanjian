@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { isIP } from 'node:net';
 import type { FactionKey } from '@xj/shared/config/types';
 import type { GmRoute } from '../admin/router';
 import type { AuthService } from '../auth/authService';
@@ -37,19 +38,23 @@ export function json(res: ServerResponse, status: number, body: unknown, headers
   res.end(JSON.stringify(body));
 }
 
-/** 客户端地址：反向代理后取 X-Forwarded-For 第一段（玩家登录与 GM 后台登录限流共用） */
-export const clientIp = (req: IncomingMessage): string =>
-  (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0].trim() || req.socket.remoteAddress || '?';
+/** 受信代理把客户端地址归一为单个 IP。直接连接使用 TCP 对端地址。 */
+export function clientIp(req: IncomingMessage, trustProxy = false): string {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (trustProxy && typeof forwarded === 'string' && isIP(forwarded.trim())) return forwarded.trim();
+  return req.socket.remoteAddress || '?';
+}
 
 export interface ApiDeps {
   db: Db;
   auth: AuthService;
   characters: CharacterService;
-  status: () => unknown;
+  status: () => Promise<{ ready: boolean }>;
   gm?: GmRoute;
   publicData?: (req:IncomingMessage,res:ServerResponse,url:URL)=>Promise<void>;
   /** HTTPS 部署时给 Cookie 加 Secure */
   secureCookie?: boolean;
+  trustProxy?: boolean;
 }
 
 /**
@@ -64,10 +69,13 @@ export function makeApiHandler(d: ApiDeps) {
     try {
       const url = new URL(req.url ?? '/', 'http://x');
       const path = url.pathname;
+      if (req.method === 'GET' && path === '/status') {
+        const status = await d.status();
+        return json(res, status.ready ? 200 : 503, status, { 'cache-control': 'no-store' });
+      }
       if(path.startsWith('/api/public/v1/')&&d.publicData)return await d.publicData(req,res,url);
       if (path.startsWith('/api/gm/') && d.gm) return d.gm(req, res, url);
       const token = parseCookie(req.headers.cookie)[COOKIE];
-      if (req.method === 'GET' && path === '/status') return json(res, 200, d.status());
 
       if (req.method === 'POST' && path === '/api/register') {
         const b = await readJson(req);
@@ -76,7 +84,7 @@ export function makeApiHandler(d: ApiDeps) {
       }
       if (req.method === 'POST' && path === '/api/login') {
         const b = await readJson(req);
-        const r = await d.auth.login(String(b.email ?? ''), String(b.password ?? ''), clientIp(req));
+        const r = await d.auth.login(String(b.email ?? ''), String(b.password ?? ''), clientIp(req, d.trustProxy));
         if ('code' in r) return json(res, r.code === 'RATE_LIMITED' ? 429 : 401, r);
         return json(res, 200, { ok: true }, { 'set-cookie': cookie(r.token, Math.floor(SESSION_TTL_MS / 1000)) });
       }

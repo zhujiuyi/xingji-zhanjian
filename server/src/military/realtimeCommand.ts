@@ -1,11 +1,13 @@
 import type { FleetCommandMods } from '@xj/shared/formulas/military';
 import { NpcAi, type Squadron } from '../ai/npcAi';
 import type { GameServer } from '../game';
+import type { PlayerSession } from '../net/session';
 import type { ShipEntity } from '../space/entity';
 import { refreshFitted } from '../space/modules';
 import type { StarSystem } from '../space/starSystem';
 import type { CommanderService } from './commanderService';
 import type { FleetRow } from './fleetRepo';
+import { activeStationCommand, canCommandStationSquad } from './stationCommand';
 
 interface CommanderState {
   fleet: FleetRow;
@@ -15,7 +17,7 @@ interface CommanderState {
 }
 
 export class RealtimeCommand {
-  private readonly leaders = new Map<number, { characterId: number; system: StarSystem }>();
+  private readonly leaders = new Map<number, { characterId: number; system: StarSystem; station: PlayerSession['stationCommand'] }>();
   private readonly modifiers = new Map<number, CommanderState>();
 
   constructor(private readonly game: GameServer, private readonly commanders: CommanderService) {}
@@ -23,10 +25,19 @@ export class RealtimeCommand {
   commanded(characterId: number, squad: Squadron): void {
     const fleet = squad.fleet;
     const session = this.game.sessions.get(characterId);
-    if (!fleet || !session?.helloDone || session.dockedStationId != null || session.shipId == null) return;
+    if (!fleet || !session?.helloDone) return;
+    const station = activeStationCommand(this.game, session);
+    if (station) {
+      const system = this.game.universe.systems.get(session.systemId);
+      if (system?.ai.squadrons.get(squad.id) === squad && canCommandStationSquad(system, characterId, squad)) {
+        this.leaders.set(fleet.id, { characterId, system, station });
+      }
+      return;
+    }
+    if (session.dockedStationId != null || session.shipId == null) return;
     const place = this.game.universe.locate(session.shipId);
     if (place?.ship.owner === characterId && place.sys.ai.squadrons.get(squad.id) === squad && NpcAi.canCommand(characterId, squad.owner, fleet)) {
-      this.leaders.set(fleet.id, { characterId, system: place.sys });
+      this.leaders.set(fleet.id, { characterId, system: place.sys, station: null });
     }
   }
 
@@ -34,8 +45,10 @@ export class RealtimeCommand {
     const leader = this.leaders.get(fleet.id);
     if (!leader || leader.system !== system) return null;
     const session = this.game.sessions.get(leader.characterId);
-    if (session?.helloDone && session.systemId === system.layout.systemId && session.dockedStationId == null && session.shipId != null
-      && system.ship(session.shipId)?.owner === leader.characterId && NpcAi.canCommand(leader.characterId, fleet.owner_id, fleet)) return leader.characterId;
+    if (session?.helloDone && session.systemId === system.layout.systemId && NpcAi.canCommand(leader.characterId, fleet.owner_id, fleet)) {
+      if (leader.station && activeStationCommand(this.game, session) === leader.station) return leader.characterId;
+      if (!leader.station && session.dockedStationId == null && session.shipId != null && system.ship(session.shipId)?.owner === leader.characterId) return leader.characterId;
+    }
     this.leaders.delete(fleet.id);
     return null;
   }

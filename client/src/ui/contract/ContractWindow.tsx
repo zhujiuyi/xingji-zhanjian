@@ -35,6 +35,10 @@ export function ContractWindow() {
   useEffect(() => {
     if (!intent) return;
     const it = takeWindowIntent('contracts');
+    if (it?.tab) {
+      setDetail(null);
+      setTab(it.tab);
+    }
     if (it?.createWithItemIds) {
       setWizard((w) => ({ key: w.key + 1, itemIds: it.createWithItemIds ?? [] }));
       setDetail(null);

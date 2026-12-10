@@ -1,9 +1,11 @@
-# 一级异常空间：沿用原有 6 艘护卫和 4 艘驱逐，拆成三波，名义赏金 8,400。
+# 一级异常空间：6 艘护卫和 4 艘驱逐，先用一艘劫掠艇接战，再逐波提高压力。名义赏金 8,400。
 - key: anomaly_unflagged_t1
   group: unflagged
   tier: 1
   eliteNpc: npc_blade_tooth
   waves:
-    - [{ npc: npc_raider, count: 3 }, { npc: npc_waylayer, count: 1 }]
-    - [{ npc: npc_raider, count: 1 }, { npc: npc_waylayer, count: 1 }, { npc: npc_blade_tooth, count: 1 }]
+    - [{ npc: npc_story_training_raider, count: 1 }]
+    - [{ npc: npc_story_training_raider, count: 2 }]
+    - [{ npc: npc_raider, count: 1 }, { npc: npc_waylayer, count: 1 }]
+    - [{ npc: npc_waylayer, count: 1 }, { npc: npc_blade_tooth, count: 1 }]
     - [{ npc: npc_blade_tooth, count: 3 }]

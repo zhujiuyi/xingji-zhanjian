@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dist } from '@xj/shared/math/vec3';
 import { MsgType, type SystemEnterPayload } from '@xj/shared/protocol/messages';
 import type { Db } from '../src/db/db';
@@ -67,6 +67,27 @@ describe('transit', () => {
     expect(d).toBeLessThanOrEqual(15_000 + 1);
     expect(f.ship.protection?.kind).toBe('arrival');
     expect((await shipById(g!.db, shipId))?.system_id).toBe(gate.destSystemId);
+  });
+
+  it('completes a gate jump while disconnected and resumes in the destination', async () => {
+    const { c, p, loc, shipId } = await inSpace('跳门重连');
+    const game = g!.game;
+    const gateEnt = [...loc().sys.entities.values()].find((e) => e.kind === 'celestial' && e.celestial === 'stargate')!;
+    const gate = map.gates[lifeng.gateIds[0]];
+    expect((await c.request(MsgType.JumpGate, { gate: gateEnt.id })).type).toBe(MsgType.Ok);
+    await tickUntil(game, () => loc().ship.state === 'jumping');
+    game.sessions.get(p.characterId)!.ws.terminate();
+    await vi.waitFor(() => expect(game.sessions.has(p.characterId)).toBe(false));
+    await tickUntil(game, () => loc().sys.layout.systemId === gate.destSystemId);
+    expect(game.linger.has(shipId)).toBe(false);
+
+    const resumed = await TestClient.connect(g!.port, p.email, p.password);
+    try {
+      const enter = (await resumed.waitFor(isSpaceEnter)).payload as SystemEnterPayload;
+      expect(enter.systemId).toBe(gate.destSystemId);
+      expect(enter.shipId).toBe(shipId);
+      expect((await shipById(g!.db, shipId))?.system_id).toBe(gate.destSystemId);
+    } finally { resumed.close(); }
   });
 
   it('arrival protection hides ship until it acts', async () => {

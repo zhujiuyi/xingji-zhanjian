@@ -3,7 +3,7 @@ import type { BattleAircraftState } from '@xj/shared/combatSystems/types';
 import type { ActiveCraft, CraftCommand, CraftKind, CraftMode, CraftStatus } from '@xj/shared/combatSystems/types';
 import { MAX_DEPLOYMENTS_PER_ENGAGEMENT } from '@xj/shared/combatSystems/types';
 import { factionModuleIcon } from '@xj/shared/config/pack';
-import type { DamageVector, ModuleType, ShipType } from '@xj/shared/config/types';
+import type { DamageVector, MissileSpec, ModuleType, ShipType } from '@xj/shared/config/types';
 import { scaleDamage, turretHitChance } from '@xj/shared/formulas/combat';
 import { computeShipAttributes } from '@xj/shared/formulas/fitting';
 import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
@@ -41,6 +41,7 @@ interface CraftSpec {
   tracking: number;
   weaponSig: number;
   damage?: DamageVector;
+  missiles?: { spec: MissileSpec; damage: DamageVector; count: number }[];
   repair?: number;
   jam?: number;
   deployS: number;
@@ -299,14 +300,20 @@ function equipmentSpec(sys: StarSystem, parent: ShipEntity, typeKey: string): Cr
       const fitting = Object.values(sys.pack.fittings).find((fit) => fit.shipType === typeKey);
       const weapons = (fitting?.modules ?? []).map((key) => sys.pack.modules[key]).filter((item) => item?.damage);
       const range = Math.max(1_000, ...weapons.map((item) => item.optimal ?? (item.missile ? item.missile.speed * item.missile.flightTime * 0.6 : 0)));
-      const damage = weapons.reduce((sum, item) => {
-        const d = scaleDamage(item.damage!, 3 / (item.cycleTime ?? 1));
+      const cycle = weapons.length ? Math.min(...weapons.map((item) => item.cycleTime ?? 1)) : 3;
+      const guns = weapons.filter((item) => !item.missile);
+      const damage = guns.length ? guns.reduce((sum, item) => {
+        const d = scaleDamage(item.damage!, cycle / (item.cycleTime ?? 1));
         return { kin: sum.kin + d.kin, therm: sum.therm + d.therm, exp: sum.exp + d.exp, cor: sum.cor + d.cor };
-      }, { kin: 0, therm: 0, exp: 0, cor: 0 });
+      }, { kin: 0, therm: 0, exp: 0, cor: 0 }) : undefined;
+      const missiles = [...new Set(weapons)].flatMap((item) => item.missile ? [{
+        spec: item.missile, damage: scaleDamage(item.damage!, cycle / (item.cycleTime ?? 1)),
+        count: weapons.filter((weapon) => weapon === item).length,
+      }] : []);
       const a = uav.attributes;
       return { kind: 'uav', typeKey, name: sys.pack.names[typeKey] ?? typeKey, visual: uav.model, sizeM: a.signature, speed: a.maxSpeed,
-        shield: a.shieldHp, armor: a.armorHp, structure: a.structureHp, band: 0, cycle: 3, reach: range,
-        tracking: weapons[0]?.tracking ?? 0.14, weaponSig: weapons[0]?.weaponSig ?? 40, damage, deployS: 0 };
+        shield: a.shieldHp, armor: a.armorHp, structure: a.structureHp, band: 0, cycle, reach: range,
+        tracking: guns[0]?.tracking ?? 0.14, weaponSig: guns[0]?.weaponSig ?? 40, damage, missiles, deployS: 0 };
     }
     return null;
   }
@@ -342,7 +349,8 @@ function materialize(sys: StarSystem, parent: ShipEntity, spec: CraftSpec, quant
     key: spec.typeKey, class: 'frigate', slots: { weapon: 0, active: 0, passive: 0, rig: 0 }, bonuses: [],
     attributes: { ...ship.shipType.attributes, shieldHp: spec.shield * quantity, armorHp: spec.armor * quantity,
       structureHp: spec.structure * quantity, maxSpeed: spec.speed, signature: spec.sizeM, alignTime: 1,
-      mass: 1, agility: 1, energyMax: 1, energyRegen: 0, maxLocks: 1, lockRange: spec.reach },
+      mass: 1, agility: 1, energyMax: 1, energyRegen: 0, maxLocks: 1, lockRange: spec.reach,
+      hatchBay: 0, uavBay: 0, deployBay: 0, droneBandwidth: 0, hangarSlots: 0 },
     model: spec.visual, lengthM: spec.sizeM, basePrice: 0,
   };
   ship.typeKey = spec.typeKey;
@@ -511,7 +519,7 @@ function discard(sys: StarSystem, fleet: CraftWorld, unit: Craft): void {
   unit.recover?.lost?.(unit.spec.typeKey, unit.quantity);
 }
 
-type CraftHit = (source: ShipEntity, target: ShipEntity, damage: DamageVector) => void;
+type CraftHit = (source: ShipEntity, target: ShipEntity, damage: DamageVector, salvo?: { spec: MissileSpec; count: number }) => void;
 type AllowCraftAttack = (parent: ShipEntity, target: ShipEntity) => boolean;
 
 function fire(sys: StarSystem, unit: Craft, target: ShipEntity, hit: CraftHit): void {
@@ -520,6 +528,9 @@ function fire(sys: StarSystem, unit: Craft, target: ShipEntity, hit: CraftHit): 
   if (d > spec.reach || sys.time < unit.nextCycleAt) return;
   unit.nextCycleAt = sys.time + spec.cycle;
   if (spec.jam) applyJam(sys, unit.ship, target, spec.jam, 20);
+  for (const salvo of spec.missiles ?? []) {
+    if (d <= salvo.spec.speed * salvo.spec.flightTime) hit(unit.ship, target, salvo.damage, salvo);
+  }
   if (!spec.damage) return;
   const los = sub(target.pos, unit.ship.pos);
   const angular = d <= 1 ? 0 : len(cross(sub(target.vel, unit.ship.vel), norm(los))) / d;
@@ -629,8 +640,9 @@ export function stepCraft(sys: StarSystem, hit: CraftHit, allow: AllowCraftAttac
         if (sys.time >= unit.recoverAt) recoverCraft(sys, fleet, unit);
       } else {
         unit.recoverAt = undefined;
-        unit.mode = 'deployed';
-        if (sys.time >= unit.armedAt) deployCycle(sys, unit, hit, allow);
+        const linked = !parent || !craftLinkBroken(parent, sys.time);
+        unit.mode = linked ? 'deployed' : 'unlinked';
+        if (linked && sys.time >= unit.armedAt) deployCycle(sys, unit, hit, allow);
       }
       continue;
     }

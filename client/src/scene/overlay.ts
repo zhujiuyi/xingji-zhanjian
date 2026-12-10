@@ -73,7 +73,7 @@ export class Overlay {
     this.squadMarkers = [];
 
     const me = world.me();
-    const myPos = me ? renderPos(me.pred) : null;
+    const myPos = world.commandCenter();
     if ((o.tactical||o.command) && myPos) this.drawTactical(ctx, scene, myPos, w, h,world,o);
 
     const lockMap = new Map(o.locks.map((l) => [l.targetId, l.progress]));

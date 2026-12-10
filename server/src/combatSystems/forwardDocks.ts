@@ -30,7 +30,7 @@ export const forwardDocksOf = (game: GameServer): ForwardDocks => registries.get
 
 function defineStationType(pack: ConfigPack): void {
   if (Object.hasOwn(pack.stations, FORWARD_DOCK_TYPE)) return;
-  const type: StationType = { key: FORWARD_DOCK_TYPE, owner: 'independent', model: '前线船坞', radius: RADIUS, services: ['fitting', 'repair'] };
+  const type: StationType = { key: FORWARD_DOCK_TYPE, owner: 'independent', model: '前线船坞', radius: RADIUS, services: ['fitting', 'repair'], realtimeCommand: true };
   Object.defineProperty(pack.stations, FORWARD_DOCK_TYPE, { value: type, configurable: true });
 }
 

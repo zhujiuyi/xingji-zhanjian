@@ -1,4 +1,4 @@
-import { ROOKIE_ROUTES, type LearningAction, type LearningView, type MentorLink, type RookieRoute } from '@xj/shared/missions/learning';
+import { MENTOR_RULES, ROOKIE_ROUTES, type LearningAction, type LearningView, type MentorLink, type RookieRoute } from '@xj/shared/missions/learning';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { AssetError, bail } from '../asset/assetService';
 import type { Queryable } from '../db/db';
@@ -6,13 +6,11 @@ import { addBalance, balanceOf } from '../db/repos/walletRepo';
 import { factionOf } from '../faction/index';
 import type { GameServer } from '../game';
 import { skillsOf } from '../skills/index';
+import { OPENED_AT_KEY } from '../skills/skillService';
 import { periodic } from './repo';
 import { recordRookieActivity, routesOf } from './rookieRoutes';
 
 const DAY_MS = 86_400_000;
-const MIN_MENTOR_DAYS = 60;
-const MIN_MENTOR_RANK = 3;
-const MAX_PUPILS = 3;
 const MENTOR_LEVELS = ['citizen', 'esquire', 'baron'] as const;
 const MENTOR_SHIPS = ['cruiser', 'battleship'] as const;
 type Milestone = (typeof MENTOR_LEVELS)[number] | (typeof MENTOR_SHIPS)[number];
@@ -37,7 +35,7 @@ export class LearningService {
 
   async view(charId: number): Promise<LearningView> {
     const q = this.game.db;
-    const { age, background } = await this.character(q, charId);
+    const { age, background, createdAt } = await this.character(q, charId);
     const rank = await factionOf(this.game).rankOf(charId, q);
     const levels = await skillsOf(this.game).levels(charId);
     const tutorial = await periodic(q, charId, 'tutorial');
@@ -49,17 +47,19 @@ export class LearningService {
       from mentor_relation r join character c on c.id=case when r.student_id=$1 then r.mentor_id else r.student_id end
       where r.student_id=$1 or r.mentor_id=$1 order by r.invited_at`, [charId]);
     const [achievements] = await q.query<{ total: number }>(`select count(*)::int as total from mentor_milestone where mentor_id=$1`, [charId]);
+    const [opened] = await q.query<{ value: number }>(`select value from server_state where key=$1`, [OPENED_AT_KEY]);
     const mentors: MentorLink[] = rows.map((row) => ({ trainee: row.mentor_id === charId,
       characterId: row.mentor_id === charId ? row.student_id : row.mentor_id, name: row.name, accepted: row.accepted_at != null, milestones: row.milestones }));
     return { rank, recommended, afterTutorial: tutorial?.data.done === true, progress: await routesOf(q, charId), mentors,
-      canMentor: age >= MIN_MENTOR_DAYS && rank >= MIN_MENTOR_RANK, canLearn: age < this.game.pack.security.rookieDays,
-      mentorMilestones: achievements.total };
+      canMentor: age >= MENTOR_RULES.minDays && rank >= MENTOR_RULES.minRank, canLearn: age < this.game.pack.security.rookieDays,
+      mentorMilestones: achievements.total, mentorEligibleFrom: createdAt + MENTOR_RULES.minDays * DAY_MS,
+      borderAvailableFrom: opened ? Number(opened.value) + (this.game.pack.strategyAi.borderCampaign.firstCampaignDay - 1) * DAY_MS : null };
   }
 
-  private async character(q: Queryable, charId: number): Promise<{ age: number; background: string }> {
+  private async character(q: Queryable, charId: number): Promise<{ age: number; background: string; createdAt: number }> {
     const [row] = await q.query<{ created_at: number; background: string }>(`select created_at,background from character where id=$1`, [charId]);
     if (!row) return bail('NO_PERMISSION');
-    return { age: (this.game.now() - row.created_at) / DAY_MS, background: row.background };
+    return { age: (this.game.now() - row.created_at) / DAY_MS, background: row.background, createdAt: row.created_at };
   }
 
   async act(charId: number, action: LearningAction): Promise<Fail | LearningView> {
@@ -68,7 +68,7 @@ export class LearningService {
         if (action?.kind === 'bounty') {
           if (!Number.isSafeInteger(action.targetId) || action.targetId <= 0 || action.targetId === charId
             || await balanceOf(q, 'bounty', action.targetId) <= 0) return bail('INVALID_INPUT', { reason: 'rookieBounty' });
-          if (!await recordRookieActivity(this.game, q, charId, 'bounty', action.targetId)) return bail('INVALID_INPUT', { reason: 'rookieBountyStep' });
+          if (!await recordRookieActivity(this.game, q, charId, 'bounty', `player:${action.targetId}`)) return bail('INVALID_INPUT', { reason: 'rookieBountyStep' });
           return [charId];
         }
 
@@ -77,12 +77,12 @@ export class LearningService {
           const [target] = await q.query<{ id: number }>(`select id from character where name=$1`, [name]);
           if (!target || target.id === charId) return bail('INVALID_INPUT', { reason: 'mentorTarget' });
           await q.query(`select id from character where id=any($1::bigint[]) order by id for update`, [[charId, target.id]]);
-          if ((await this.character(q, charId)).age < MIN_MENTOR_DAYS || await factionOf(this.game).rankOf(charId, q) < MIN_MENTOR_RANK) {
+          if ((await this.character(q, charId)).age < MENTOR_RULES.minDays || await factionOf(this.game).rankOf(charId, q) < MENTOR_RULES.minRank) {
             return bail('NO_PERMISSION', { reason: 'mentorRank' });
           }
           if ((await this.character(q, target.id)).age >= this.game.pack.security.rookieDays) return bail('NO_PERMISSION', { reason: 'mentorAge' });
           const [pupils] = await q.query<{ total: number }>(`select count(*)::int as total from mentor_relation where mentor_id=$1`, [charId]);
-          if (pupils.total >= MAX_PUPILS) return bail('INVALID_INPUT', { reason: 'mentorLimit' });
+          if (pupils.total >= MENTOR_RULES.maxPupils) return bail('INVALID_INPUT', { reason: 'mentorLimit' });
           const [added] = await q.query(`insert into mentor_relation (mentor_id,student_id,invited_at) values ($1,$2,$3) on conflict do nothing returning student_id`,
             [charId, target.id, this.game.now()]);
           if (!added) return bail('ALREADY_TAKEN', { reason: 'mentorExisting' });

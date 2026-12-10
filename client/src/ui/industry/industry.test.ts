@@ -61,13 +61,13 @@ describe('industry window', () => {
 
     // 开工按钮：缺料时灰色并显示缺的种类数；材料齐全、余额够时可开工
     const opt = { bp: bp(), disabled: null };
-    expect(jobPreview(pack, opt, 2, stock, 1e9)?.blocked).toBe('缺 2 种材料');
+    expect(jobPreview(pack, opt, 2, stock, 1e9, 3)?.blocked).toBe('缺 2 种材料');
     const full = Object.fromEntries(keys.map((k) => [k, need[k]]));
-    const ok = jobPreview(pack, opt, 2, full, 1e9)!;
+    const ok = jobPreview(pack, opt, 2, full, 1e9, 3)!;
     expect(ok.blocked).toBeNull();
     expect(ok.fee).toBe(facilityFee(pack.items.mining_ant.basePrice, 2, pack.economy));
     expect(ok.outputQty).toBe(2 * pack.recipes.mining_ant.outputQuantity);
-    expect(jobPreview(pack, opt, 2, full, ok.fee - 1)?.blocked).toBe('余额不足');
+    expect(jobPreview(pack, opt, 2, full, ok.fee - 1, 3)?.blocked).toBe('余额不足');
 
     // 远程（机库读不到）时不判缺料，交给服务器核对
     const remote = materialRows(pack, recipe, 2, 0, null);
@@ -79,30 +79,33 @@ describe('industry window', () => {
     expect(me10.map((r) => r.need)).toEqual(Object.values(jobMaterials(recipe, 3, 10)));
   });
 
-  it('job eta uses shared jobTimeS', () => {
+  it('job eta uses the character manufacturing level and shared jobTimeS', () => {
     for (const product of ['shuttle_spear', 'long_ji', 'miner_std']) {
       const recipe = pack.recipes[product];
-      for (const [runs, te] of [
-        [1, 0],
-        [3, 0],
-        [7, 4],
+      for (const [runs, te, level] of [
+        [1, 0, 0],
+        [3, 0, 1],
+        [7, 4, 5],
       ]) {
-        expect(jobEtaS(pack, recipe, runs, te)).toBe(jobTimeS(recipe, runs, te, M0_SKILL_LEVEL, pack.economy));
+        expect(jobEtaS(pack, recipe, runs, te, level)).toBe(jobTimeS(recipe, runs, te, level, pack.economy));
       }
     }
     // 长戟 18,000 s × 0.88 = 15,840 s = 4:24:00
-    expect(jobEtaS(pack, pack.recipes.long_ji, 1, 0)).toBe(15_840);
+    expect(jobEtaS(pack, pack.recipes.long_ji, 1, 0, 3)).toBe(15_840);
     expect(fmtDuration(15_840)).toBe('4:24:00');
     expect(fmtDuration(65)).toBe('1:05');
     expect(fmtDuration(90_061)).toBe('1天 01:01:01');
-    const p = jobPreview(pack, { bp: bp({ product: 'long_ji', te: 2 }), disabled: null }, 2, null, 1e9)!;
+    const p = jobPreview(pack, { bp: bp({ product: 'long_ji', te: 2 }), disabled: null }, 2, null, 1e9, 3)!;
     expect(p.timeS).toBe(jobTimeS(pack.recipes.long_ji, 2, 2, M0_SKILL_LEVEL, pack.economy));
+    const frigate = { bp: bp({ product: 'shuttle_spear' }), disabled: null };
+    expect(jobPreview(pack, frigate, 1, null, 1e9, 1)?.timeS).toBe(3_456);
+    expect(jobPreview(pack, frigate, 1, null, 1e9, null)?.timeS).toBeNull();
 
     // 批数输入：正整数；超过上限改为上限并提示
     expect(clampRuns('5', 10)).toEqual({ runs: 5, hint: null });
     expect(clampRuns('50', 10)).toEqual({ runs: 10, hint: '批数最多 10，已改为 10' });
     expect(clampRuns('0', 10).runs).toBe(1);
-    expect(jobPreview(pack, { bp: bp({ product: 'long_ji' }), disabled: null }, 99, null, 1e9)?.runs).toBe(10);
+    expect(jobPreview(pack, { bp: bp({ product: 'long_ji' }), disabled: null }, 99, null, 1e9, 3)?.runs).toBe(10);
 
     // 任务队列：剩余时间、进度、到期后“交付中”、排序
     const job = (id: number, status: JobView['status'], startedAt: number, endsAt: number): JobView => ({

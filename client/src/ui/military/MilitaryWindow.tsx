@@ -39,6 +39,7 @@ export interface MilitaryCtx {
  */
 export function MilitaryWindow() {
   const ver = useUi((s) => s.dataVersion.military);
+  const factionVersion = useUi((s) => s.dataVersion.faction);
   const stationId = useUi((s) => s.location?.stationId ?? null);
   const [tab, setTab] = useState<MilitaryTab>('fleets');
   const [data, setData] = useState<MilitaryOverview | null>(null);
@@ -53,7 +54,7 @@ export function MilitaryWindow() {
       if (my === seq.current && r.ok) setData(r.payload as MilitaryOverview);
     });
   };
-  useEffect(reload, [ver, stationId]);
+  useEffect(reload, [ver, factionVersion, stationId]);
   useEffect(() => {
     if (intent) setTab(takeWindowIntent('military')?.tab ?? 'fleets');
   }, [intent]);
@@ -84,7 +85,9 @@ export function MilitaryWindow() {
               <span>
                 兵力点 {data.used.strength} / {data.limits.strength}
               </span>
-              <span title="舰船日租（兵力点 × 2 万币）+ 指挥官日薪">每日开销 {fmtCoins(data.dailyCost)} 币</span>
+              <span title="舰船日租和指挥官日薪">每日开销 {fmtCoins(data.dailyCost)} 币
+                {data.dailyContribution > 0 && ` + ${data.dailyContribution.toLocaleString()} 点贡献`}
+              </span>
             </div>
           )}
         </div>

@@ -87,6 +87,16 @@ export async function upsertSnapshot(q: Queryable, s: { polity: string; day: num
   );
 }
 
+/** 国境的战役冷却由双方共享，以最近一次真实发起为准。 */
+export async function lastBorderCampaign(q: Queryable, a: string, b: string): Promise<LogRow | null> {
+  const [row] = await q.query<LogRow>(
+    `select * from ai_log where kind='campaign' and (
+      (faction_key=$1 and data->>'rival'=$2) or (faction_key=$2 and data->>'rival'=$1)
+    ) order by at desc, id desc limit 1`, [a,b],
+  );
+  return row ? normL(row) : null;
+}
+
 /** 某时刻以后结束的战斗的参战情况（战报：各方所有者、开战时第一帧的中队构成；8.4 成员参战座舰战力用） */
 export async function battleParticipationSince(q: Queryable, since: number): Promise<{ ownerIds: number[]; squads: { typeKey: string; count: number }[] }[][]> {
   const rows = await q.query<{ sides: unknown; first: unknown }>(

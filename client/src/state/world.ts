@@ -1,4 +1,5 @@
 import type { LayerHp } from '@xj/shared/formulas/combat';
+import type { Vec3 } from '@xj/shared/math/vec3';
 import type {
   CombatEvent,
   EntityMotion,
@@ -11,6 +12,7 @@ import {
   applyServerMotion,
   createPredicted,
   decayOffset,
+  renderPos,
   ServerClock,
   type Predicted,
 } from '../net/prediction';
@@ -61,18 +63,29 @@ export class World {
     return this.clock.now(this.localSec());
   }
 
-  /** 停靠中的空间站（停靠时没有太空实体） */
+  /** 停靠点和驻站战术镜头原点。 */
   dockedStationId: number | null = null;
+  stationCommandAnchor: Vec3 | null = null;
 
   enterSystem(p: SystemEnterPayload): void {
-    for (const e of [...this.entities.values()]) this.remove(e.snap.id);
+    this.clearEntities();
     this.systemName = p.systemName;
     this.skybox = p.skybox;
     this.dockedStationId = p.dockedStationId;
+    this.stationCommandAnchor = null;
     this.myShipId = p.shipId;
     this.hoveredModuleSlot=null;
     this.clock.observe(p.time, this.localSec());
     for (const s of p.entities) this.spawn(s);
+  }
+
+  clearEntities(): void {
+    for (const id of this.entities.keys()) this.remove(id);
+  }
+
+  commandCenter(): Vec3 | null {
+    const me = this.me();
+    return me ? renderPos(me.pred) : this.stationCommandAnchor;
   }
 
   spawn(s: EntitySnapshot): void {

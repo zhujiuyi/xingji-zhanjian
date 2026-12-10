@@ -5,7 +5,9 @@ import { DEFAULT_TACTICS } from '@xj/shared/military/types';
 import { add, type Vec3 } from '@xj/shared/math/vec3';
 import type { SystemLayout } from '@xj/shared/world/systemLayout';
 import type { GameServer } from '../game';
+import { NpcAi } from '../ai/npcAi';
 import { fleetsByIds, type FleetRow } from '../military/fleetRepo';
+import { activeStationCommand, canCommandStationSquad, stationBattleFleets } from '../military/stationCommand';
 import { applySupplyToShip } from '../military/supplyService';
 import { detachBattleCraft, liveBattleCraft, restoreHatchedCraft, restoreNpcDeployment, snapshotBattleAircraft, restoreBattleAircraft, resolveAircraftTargets } from '../space/craft';
 import type { StarSystem } from '../space/starSystem';
@@ -61,7 +63,7 @@ export class Handoff {
   ) {}
 
   install(): void {
-    this.battles.hooks.playerPresent = (systemId) => this.playerPresent(systemId);
+    this.battles.hooks.playerPresent = (systemId, battle) => this.playerPresent(systemId) || this.stationPlayerPresent(battle);
     this.battles.hooks.toRealtime = (b) => this.toRealtime(b);
     this.battles.hooks.syncRealtime = (b) => this.sync(b);
     this.battles.hooks.joinRealtime = (b, fleetIds) => this.joinRealtime(b, fleetIds);
@@ -87,6 +89,22 @@ export class Handoff {
   playerPresent(systemId: number): boolean {
     for (const s of this.game.sessions.values()) if (s.systemId === systemId && s.dockedStationId == null && s.shipId != null) return true;
     return false;
+  }
+
+  private async stationPlayerPresent(b: LiveBattle): Promise<boolean> {
+    const viewers = [...this.game.sessions.values()].filter((s) => s.systemId === b.systemId && activeStationCommand(this.game, s));
+    if (!viewers.length) return false;
+    if (b.mode === 'numeric') {
+      const fleets = await stationBattleFleets(this.game, b);
+      return viewers.some((s) => s.systemId === b.systemId && activeStationCommand(this.game, s)
+        && fleets.some((fleet) => NpcAi.canCommand(s.characterId, fleet.owner_id, fleet)));
+    }
+    const sys = this.sys(b.systemId);
+    const info = this.rt.get(b.id);
+    if (!sys || !info) return false;
+    const squads = new Set([...info.ships.values()].flat().map((id) => sys.ship(id)?.squadronId));
+    return [...sys.ai.squadrons.values()].some((sq) => squads.has(sq.id)
+      && viewers.some((s) => canCommandStationSquad(sys, s.characterId, sq)));
   }
 
   private sys(systemId: number): StarSystem | undefined {
@@ -364,7 +382,7 @@ export class Handoff {
       return 'ended';
     }
     // 4. 没有玩家满 60 s：收回
-    if (this.playerPresent(b.systemId)) info.lastPlayerAt = now;
+    if (this.playerPresent(b.systemId) || await this.stationPlayerPresent(b)) info.lastPlayerAt = now;
     else if (now - info.lastPlayerAt >= NO_PLAYER_MS) {
       this.despawnAll(sys, b.id);
       return 'toNumeric';

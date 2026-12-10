@@ -65,12 +65,13 @@ describe('M4 content config', () => {
     expect(pack.storylines.xuanqiong_1.tasks.map((t) => t.template)).toEqual(['clear', 'supply', 'escort', 'eliminate', 'defend']);
   });
 
-  it('tutorial chain graduates to citizen and gives the bound mining ship at step 12', () => {
+  it('tutorial chain graduates to citizen and supplies the bound mining ship before the mining lesson', () => {
     const tut = pack.tutorial!;
     expect(tut).toHaveLength(22);
     expect(tut.reduce((s, x) => s + x.contribution, 0)).toBe(pack.faction.rankThresholds[1]);
     expect(tut.reduce((s, x) => s + x.trainingPoints, 0)).toBe(30000);
-    expect(tut[11].items).toEqual([
+    expect(tut[11].key).toBe('mine');
+    expect(tut[10].items).toEqual([
       { typeKey: 'mining_ant', quantity: 1, bound: true },
       { typeKey: 'miner_std', quantity: 2 },
     ]);

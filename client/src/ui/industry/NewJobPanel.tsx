@@ -77,6 +77,8 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
   const loc = useUi((s) => s.location);
   const wallet = useUi((s) => s.wallet);
   const implants = useUi((s) => s.implantKeys);
+  // 已读取的技能表只存已掌握的等级。未学制造学时用 0 级，尚未读取时保留占位。
+  const manufacturing = useUi((s) => s.skillLevels.manufacturing ?? (Object.keys(s.skillLevels).length ? 0 : null));
   const systemId = loc?.systemId ?? null;
   const dockedStationId = loc?.stationId ?? null;
   const [pickedId, setPickedId] = useState<number | null>(null);
@@ -103,7 +105,7 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
   const runs = clampRuns(runsText === '' ? 1 : runsText, max).runs;
   const ps = opt ? (playerStations.find((x) => x.stationId === opt.bp.stationId) ?? null) : null;
   const timeFactor = 1 + implantTotal(implantEffects(pack.items,implants),'industry.time') / 100;
-  const preview = opt ? jobPreview(pack, opt, runs, stock, wallet, ps, timeFactor) : null;
+  const preview = opt ? jobPreview(pack, opt, runs, stock, wallet, manufacturing, ps, timeFactor) : null;
 
   // 换了蓝图、批数上限变小时把批数收回上限内
   useEffect(() => {
@@ -215,7 +217,7 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
           {preview.stationNote && <div className="ind-note">{preview.stationNote}</div>}
           <div className="ind-sum">
             <span>耗时</span>
-            <span className="mono">{fmtDuration(preview.timeS)}</span>
+            <span className="mono">{preview.timeS == null ? '—' : fmtDuration(preview.timeS)}</span>
             <span>设施费</span>
             <span className={`mono${preview.fee > wallet ? ' bad' : ''}`}>{preview.fee.toLocaleString()} 币</span>
           </div>

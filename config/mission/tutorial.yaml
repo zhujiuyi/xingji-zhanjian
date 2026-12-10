@@ -1,6 +1,6 @@
 # 新手教程链 22 步（TutorialStepDef；《成长、探索与 PvE 设计》6.2，M4 拍板 5）。
 # 顺序：飞行 → 战斗 → 采矿 → 交易 → 探索。教程训练点不计周上限；贡献合计 1,000 = 公民门槛，毕业升公民。
-# M2 拍板 3 的“新角色送绑定掘蚁 + 2 个采矿器”改为第 12 步奖励。
+# 掘蚁和采矿器在进入「矿脉」时发放，学员可以先领取和装备。
 # 第 18 步罗盘（绑定）、第 20 步通用研究数据 20 点、第 21 步残损遗物已接上（任务 4 物品）。
 # 第 14 步制造：第 13 步奖励一份绑定的标准弹药箱蓝图拷贝（runs = 拷贝次数 1）和一批用量的推进剂、合金构件（灰铁 300 来自精炼）；
 # 第 14 步服务器核对开工过 params.runs 次该产品的制造（教程 key manufacture）。
@@ -19,7 +19,7 @@
   trainingPoints: 1000
   items: [{ typeKey: rapid_gun_s, quantity: 2 }]
 - { step: 8, key: range, title: 靶场, text: '锁定并击毁 3 个靶机', learn: '锁定、开火、模块循环', contribution: 30, trainingPoints: 1000, params: { targets: 3 } }
-- { step: 9, key: firstFight, title: 初阵, text: '清除一个教程用一级异常空间（3 艘无旗者护卫舰）', learn: '实战、赏金', contribution: 40, trainingPoints: 1000, params: { site: anomaly_unflagged_t1, ships: 3 } }
+- { step: 9, key: firstFight, title: 初阵, text: '领取战斗练习，离站后跃迁到任务地点，依次击毁三艘劫掠艇。启程的出厂装配即可出战。', learn: '实战、赏金', contribution: 40, trainingPoints: 1000, params: { ships: 3 } }
 - step: 10
   key: insurance
   title: 风险与保险
@@ -28,16 +28,22 @@
   contribution: 40
   trainingPoints: 1000
   items: [{ typeKey: axe_halberd, quantity: 1 }]
-- { step: 11, key: wingmen, title: 僚舰, text: '带 2 艘 NPC 僚舰清一个异常空间，切换指挥视角下令集火', learn: 指挥视角, contribution: 60, trainingPoints: 1000, params: { wingmen: 2 } }
+- step: 11
+  key: wingmen
+  title: 僚舰
+  text: '到有工业服务的空间站，在船坞用可用贡献雇佣两艘梭镖。打开战略地图，选中舰队并下达跟随指令。带队进入异常空间，锁定敌舰后用 G 下令集火。'
+  learn: 指挥视角
+  contribution: 60
+  trainingPoints: 1000
+  items: [{ typeKey: mining_ant, quantity: 1, bound: true }, { typeKey: miner_std, quantity: 2 }]
+  params: { wingmen: 2 }
 - step: 12
   key: mine
   title: 矿脉
-  text: '领取采矿舰，采集 1,000 立方米矿石'
+  text: '在克隆基地机库组装掘蚁，装上发放的采矿器，到小行星带采集 1,000 立方米矿石。缺工业舰驾驶或采矿学时，可从技能队列用储备训练点学习。'
   learn: '采矿、货舱'
   contribution: 50
   trainingPoints: 1500
-  # 绑定掘蚁（打包）+ 2 个采矿器（原 M2 出生赠送）
-  items: [{ typeKey: mining_ant, quantity: 1, bound: true }, { typeKey: miner_std, quantity: 2 }]
   params: { oreM3: 1000 }
 - step: 13
   key: refine
@@ -51,8 +57,8 @@
 - { step: 14, key: manufacture, title: 制造, text: '用教程发的蓝图拷贝开工制造 1 批标准弹药箱', learn: '蓝图、生产线', contribution: 60, trainingPoints: 1500, params: { product: standard_ammo_box, runs: 1 } }
 - { step: 15, key: sell, title: 出售, text: '在市场卖掉多余矿物', learn: '卖单、价格历史', contribution: 50, trainingPoints: 1500 }
 - { step: 16, key: buyOrder, title: 挂单, text: '挂一个买单（NPC 商人会成交）', learn: '买单、挂单费', contribution: 50, trainingPoints: 1500 }
-- { step: 17, key: courier, title: 运输, text: '承接一个运输合同，送到相邻星系', learn: '合同、押金、物流', contribution: 80, trainingPoints: 1500 }
-- { step: 18, key: scan, title: 星痕, text: '领取探索护卫舰，用舰载扫描器找到信号', learn: '全向扫描、定向扫描', contribution: 50, trainingPoints: 2000, items: [{ typeKey: luopan, quantity: 1, bound: true }] }
+- { step: 17, key: courier, title: 运输, text: '在高安空间站领取补给运输，把站内机库的训练货箱装入座舰，到达指定空间站后交付。', learn: '货舱、航线、货物交付', contribution: 80, trainingPoints: 1500 }
+- { step: 18, key: scan, title: 星痕, text: '用舰载扫描器做一次全向扫描。完成后到克隆基地机库领取探索护卫舰罗盘。', learn: '全向扫描、定向扫描', contribution: 50, trainingPoints: 2000, items: [{ typeKey: luopan, quantity: 1, bound: true }] }
 - { step: 19, key: probe, title: 定位, text: '用探针定位一个教程数据站点', learn: '探针、半径、频段', contribution: 60, trainingPoints: 2000 }
 - { step: 20, key: decode, title: 解码, text: '完成频谱解码', learn: 数据站点小游戏, contribution: 70, trainingPoints: 2000, items: [{ typeKey: research_data, quantity: 20 }] }
 - { step: 21, key: restore, title: 复原, text: '定位并完成一个遗迹站点', learn: 遗迹站点小游戏, contribution: 80, trainingPoints: 2000, items: [{ typeKey: relic_damaged, quantity: 1 }] }

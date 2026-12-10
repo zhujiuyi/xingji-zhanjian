@@ -113,7 +113,8 @@ export interface FleetInfo {
   morale: 'normal' | 'low' | 'broken';
   autoReplenish: boolean;
   ownerOnly: boolean;
-  /** 每日租金合计（游戏币） */
+  rentCurrency: 'coins' | 'contribution';
+  /** 每日租金合计，按 rentCurrency 使用游戏币或可用贡献 */
   dailyRent: number;
 }
 
@@ -132,8 +133,10 @@ export interface MilitaryOverview {
   /** 规模上限（M3 拍板 1：60 艘、兵力点 200） */
   limits: { ships: number; strength: number };
   used: { ships: number; strength: number };
-  /** 所有舰船日租 + 指挥官日薪 */
+  /** 舰船游戏币日租 + 指挥官日薪 */
   dailyCost: number;
+  dailyContribution: number;
+  canHireWithContribution: boolean;
   /** 停靠空间站的待招募指挥官（不在有船坞的空间站时为空） */
   pool: CommanderInfo[];
 }

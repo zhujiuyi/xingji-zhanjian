@@ -74,6 +74,27 @@ describe('universe', () => {
     expect(row.pos_z).toBeCloseTo(to.z, 0);
   });
 
+  it('resumes the same in-flight ship after a transient connection loss', async () => {
+    const { c, p, shipId, loc } = await inSpace('断线试航');
+    await c.request(MsgType.MoveDirection, { dir: { x: 0, y: 0, z: 1 } });
+    await tickN(g!.game, 2);
+    const ship = loc()!.ship;
+    const position = { ...ship.pos };
+    g!.game.sessions.get(p.characterId)!.ws.terminate();
+    await vi.waitFor(() => expect(g!.game.sessions.has(p.characterId)).toBe(false));
+    await tickN(g!.game, 8);
+    expect(g!.game.linger.has(shipId)).toBe(false);
+    expect((await shipById(g!.db, shipId))?.space_state).toBe('active');
+    expect(dist(ship.pos, position)).toBeGreaterThan(0);
+    const resumed = await TestClient.connect(g!.port, p.email, p.password);
+    try {
+      const enter = (await resumed.waitFor(isSpaceEnter)).payload as SystemEnterPayload;
+      expect(enter.entities.find(entity => entity.standing === 'self')?.id).toBe(shipId);
+      expect(loc()!.ship).toBe(ship);
+      expect(ship.cmd.kind).toBe('direction');
+    } finally { resumed.close(); }
+  });
+
   it('disconnected ship lingers then warps then disappears', async () => {
     const { c, shipId, loc } = await inSpace('宇宙丁');
     c.close();

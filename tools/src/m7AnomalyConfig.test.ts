@@ -18,13 +18,14 @@ describe('M7 公开异常空间配置', () => {
     expect(promoteAnomalyTemplate(pack, pack.sites.anomaly_swarm_t5, 1)).toBe(pack.sites.anomaly_swarm_t5);
   });
 
-  it('splits the old training site into three waves and keeps its original crews and bounty', () => {
+  it('opens the tier-one anomaly with light raiders and preserves its ship count and bounty', () => {
     const training = pack.sites.anomaly_unflagged_t1;
     expect(training.group).toBe('unflagged');
-    expect(training.waves.map((wave) => wave.reduce((sum, entry) => sum + entry.count, 0))).toEqual([4, 3, 3]);
+    expect(training.waves.map((wave) => wave.reduce((sum, entry) => sum + entry.count, 0))).toEqual([1, 2, 2, 2, 3]);
     const counts = new Map<string, number>();
     for (const { npc, count } of training.waves.flat()) counts.set(npc, (counts.get(npc) ?? 0) + count);
-    expect(Object.fromEntries(counts)).toEqual({ npc_raider: 4, npc_waylayer: 2, npc_blade_tooth: 4 });
+    expect(Object.fromEntries(counts)).toEqual({ npc_story_training_raider: 3, npc_raider: 1, npc_waylayer: 2, npc_blade_tooth: 4 });
+    expect(training.waves.slice(0, 2).flat().every((entry) => entry.npc === 'npc_story_training_raider')).toBe(true);
     expect(training.eliteNpc).toBe('npc_blade_tooth');
     expect(anomalyNominalBounty(pack, training)).toBe(8400);
   });
@@ -41,7 +42,7 @@ describe('M7 公开异常空间配置', () => {
     for (const group of groups) {
       for (const tier of group === 'unflagged' ? tiers : tiers.slice(1)) {
         const site = pack.sites[`anomaly_${group}_t${tier}`];
-        expect(site.waves).toHaveLength(tier <= 2 ? 3 : tier <= 4 ? 4 : 5);
+        expect(site.waves).toHaveLength(tier === 2 ? 3 : tier === 3 || tier === 4 ? 4 : 5);
         expect(site.waves.at(-1)?.some((entry) => entry.npc === site.eliteNpc)).toBe(true);
         expect(anomalyNominalBounty(pack, site)).toBe(anomalyRewards(pack.anomaly, tier).nominalBounty);
       }

@@ -651,7 +651,14 @@ export class ExplorationService {
         [site.signal_id, now],
       );
       await this.scheduleSiteRemoval(q, site, now);
-      return { site, winner, loot, clueId };
+      const rookieProgress: number[] = [];
+      if (site.tier >= 2) {
+        const contributors = [...new Set(eligible.map(({ charId }) => charId))].sort((a, b) => a - b);
+        for (const charId of contributors) {
+          if (await recordRookieActivity(this.game, q, charId, 'site', site.id)) rookieProgress.push(charId);
+        }
+      }
+      return { site, winner, loot, clueId, rookieProgress };
     });
   }
 
@@ -661,7 +668,8 @@ export class ExplorationService {
         const result = await this.settleBossDefeat(siteId, defeat, this.game.now());
         this.pendingBossDefeats.delete(siteId);
         if (!result) continue;
-        const { site, winner, loot, clueId } = result;
+        const { site, winner, loot, clueId, rookieProgress } = result;
+        for (const charId of rookieProgress) this.game.push(charId, ['missions', 'inventory']);
         if (winner && clueId != null) {
           this.game.notify(winner.charId, 'important', '发现通向相邻星系的追踪线索，可在探索窗口查看坐标。');
           this.game.push(winner.charId, ['exploration', 'pve']);

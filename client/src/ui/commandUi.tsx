@@ -23,20 +23,17 @@ export function skillLabel(s: TacticSkillState, now: number): { text: string; us
   return { text: '可用', usable: true };
 }
 
-/** 一方的舰数（按中队数据）和血量（只算同步范围内的舰船；远处的舰船没有血量数据，known = false） */
-function sideHp(owner: (s: { owner: number | null; side: string }) => boolean) {
+/** 兵力包含可用的舰数及已同步的血量。 */
+function sideHp(ids: Iterable<number>) {
   let hp = 0;
   let ships = 0;
   let known = false;
-  for (const sq of useUi.getState().squadrons) {
-    if (!owner(sq)) continue;
-    ships += sq.shipIds.length;
-    for (const id of sq.shipIds) {
-      const e = world.entities.get(id);
-      if (!e?.hp) continue;
-      known = true;
-      hp += e.hp.shield + e.hp.armor + e.hp.structure;
-    }
+  for (const id of ids) {
+    ships++;
+    const e = world.entities.get(id);
+    if (!e?.hp) continue;
+    known = true;
+    hp += e.hp.shield + e.hp.armor + e.hp.structure;
   }
   return { hp, ships, known };
 }
@@ -44,19 +41,35 @@ function sideHp(owner: (s: { owner: number | null; side: string }) => boolean) {
 /** 顶部战况条：双方兵力对比（按总血量）、舰数。 */
 export function BattleBar() {
   useUi((s) => s.tick);
+  const docked = useUi((s) => s.location?.stationId != null);
+  const squads = useUi((s) => s.squadrons);
   // 我方 = 自己中队所在的阵营（舰队战里防守方是 rival），默认 player
   const my = useUi.getState();
-  const mySide = my.squadrons.find((s) => s.owner != null && s.owner === my.characterId)?.side ?? 'player';
-  const mine = sideHp((s) => s.side === mySide);
-  const foe = sideHp((s) => s.side !== mySide);
+  const mySide = squads.find((s) => s.owner === my.characterId || s.canCommand)?.side ?? 'player';
+  const mine = sideHp(squads.filter((s) => docked ? s.canCommand : s.side === mySide).flatMap((s) => s.shipIds));
+  const foes = docked
+    ? [...world.entities.values()].filter((e) => e.snap.kind === 'ship' && e.snap.standing === 'hostile').map((e) => e.snap.id)
+    : squads.filter((s) => s.side !== mySide).flatMap((s) => s.shipIds);
+  const foe = sideHp(foes);
   const total = Math.max(1, mine.hp + foe.hp);
+  const returnToStrategy = async () => {
+    if (!(await act.setStationCommand(false)).ok) return;
+    const ui = useUi.getState();
+    ui.set({ windows: { ...ui.windows, map: 'strategic' } });
+  };
   return (
     <div className="battlebar">
-      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span style={{ color: 'var(--ok)' }}>
           我方 {mine.ships} 艘{mine.known && foe.known ? ` · ${Math.round((100 * mine.hp) / total)}%` : ''}
         </span>
-        <span style={{ color: 'var(--text2)' }}>指挥视角 · Tab 返回</span>
+        {docked ? (
+          <span>
+            <span style={{ color: 'var(--text2)', marginRight: 8 }}>{squads.length ? '驻站指挥' : '正在接入战场'}</span>
+            <button onClick={() => void act.setStationCommand(false)}>返回机库</button>
+            <button onClick={() => void returnToStrategy()}>返回战略地图</button>
+          </span>
+        ) : <span style={{ color: 'var(--text2)' }}>指挥视角 · Tab 返回</span>}
         <span style={{ color: 'var(--danger)' }}>
           敌方 {foe.ships} 艘{mine.known && foe.known ? ` · ${Math.round((100 * foe.hp) / total)}%` : ''}
         </span>
@@ -141,6 +154,7 @@ export function SquadList({ onFocus }: { onFocus: (ids: number[]) => void }) {
 
 /** 底部指挥面板：交战态度、撤退。 */
 export function CommandPanel() {
+  const docked = useUi((s) => s.location?.stationId != null);
   const sel = useUi((s) => s.cmdSelection);
   const squads = useUi((s) => s.squadrons);
   const current = squads.find((s) => s.id === sel[0])?.attitude;
@@ -158,12 +172,12 @@ export function CommandPanel() {
       <button disabled={!sel.length} onClick={() => void act.commandOrder(sel, { kind: 'retreat' })}>
         撤退
       </button>
-      <button
+      {!docked && <button
         disabled={!sel.length || world.myShipId == null}
         onClick={() => world.myShipId != null && void act.commandOrder(sel, { kind: 'follow', shipId: world.myShipId })}
       >
         跟随我
-      </button>
+      </button>}
       <span style={{ color: 'var(--text3)' }}>阵型</span>
       {(Object.keys(FORMATION) as NonNullable<SquadronInfo['formation']>[]).map((f) => (
         <button key={f} className={formation === f ? 'active' : ''} disabled={!sel.length} onClick={() => void act.setFormation(sel, f)}>

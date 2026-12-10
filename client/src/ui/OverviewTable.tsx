@@ -163,6 +163,7 @@ export function OverviewTable({ rows, filter, onClick, onDoubleClick, onMenu }: 
         {shown.slice(0, 300).map((entry) => (
           <tr
             key={entry.key}
+            data-entity-id={entry.row.kind === 'bookmark' ? undefined : entry.row.id}
             className={(entry.row.kind === 'bookmark' ? bookmark : selected) === entry.row.id ? 'sel' : ''}
             onClick={(e) => onClick(entry.row, e)}
             onDoubleClick={() => onDoubleClick(entry.row)}

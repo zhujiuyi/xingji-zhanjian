@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { dist } from '@xj/shared/math/vec3';
+import { cloaked } from '../src/space/cloak';
 import { VOLLEY_DAMAGE } from '../src/space/combat';
+import { phaseBlink } from '../src/space/routeMechanics';
 import { makeSystem, offset, origin, pack, run } from './helpers';
 
 const squad = (sys: ReturnType<typeof makeSystem>, owner: number, count: number, commanderLevel: number | null = null) =>
@@ -82,4 +84,50 @@ describe('相位中队接敌', () => {
     expect(sys.combat.missiles.some((salvo) => salvo.src === enemy.id && salvo.dst === phase.id)).toBe(false);
     expect(dist(phase.pos, enemy.pos)).toBeLessThan(12_000);
   });
+
+  it('cancels the actual missile volleys launched by a controller and its UAVs', () => {
+    const sys = makeSystem();
+    const phase = sys.spawnShip({ fitting: 'fit_chengxin_std', owner: 1, side: 'player', isPlayerShip: false, pos: origin() });
+    const squad = sys.ai.createSquadron(sys, { name: '智械', owner: 2, side: 'rival', fitting: 'fit_na_03_std', count: 1, pos: offset(9_000) });
+    const controller = sys.ship(squad.shipIds[0])!;
+    const launcher = controller.modules.find(({ type }) => type.family === 'missile')!;
+    expect(launcher.type.missile!.flightTime).toBeCloseTo(pack.modules.missile_standard.missile!.flightTime * 1.3);
+    expect(launcher.type.missile!.explosionVelocity).toBeCloseTo(pack.modules.missile_standard.missile!.explosionVelocity * 1.225);
+    const airborne = () => sys.combat.missiles.filter((salvo) => salvo.dst === phase.id && salvo.arriveAt > sys.time + 1);
+    for (let i = 0; i < 35 && !airborne().some(({ src }) => sys.ship(src)?.typeKey === 'na_u1'); i++) sys.step(1);
+    const volleys = airborne();
+    expect(volleys.some(({ src, count }) => sys.ship(src)?.typeKey === 'na_u1' && count === 3)).toBe(true);
+    const module = phase.modules.find(({ type }) => type.family === 'phaseBlink')!;
+    expect(phaseBlink(sys, phase, module.type, { x: -1, y: 0, z: 0 }, 3_000, false)).toBeNull();
+    run(sys, 1);
+    expect(volleys.some((salvo) => sys.combat.missiles.includes(salvo))).toBe(false);
+  });
+});
+
+it('transfers the configured vampire energy from a higher-capacitor target', () => {
+  const sys = makeSystem();
+  const source = sys.spawnShip({ shipType: 'ns_03', modules: ['energy_vampire_m'], owner: 1, side: 'player', isPlayerShip: false, pos: origin() });
+  const target = sys.spawnShip({ shipType: 'zhaobi', modules: [], owner: 2, side: 'rival', isPlayerShip: false, pos: offset(8_000) });
+  expect(sys.lock(source.id, target.id)).toBeNull();
+  run(sys, 10);
+  source.energy = 100;
+  const transfer = pack.modules.energy_vampire_m.params!.transfer! * 1.3;
+  expect(sys.activateModule(source.id, source.modules[0].slot, target.id)).toBeNull();
+  run(sys, 1);
+  expect(source.energy).toBeCloseTo(100 + source.fitted.attrs.energyRegen + transfer);
+  expect(target.energy).toBeCloseTo(target.fitted.attrs.energyMax - transfer);
+});
+
+it('stops an unassigned controller while its opponent closes under cloak', () => {
+  const sys = makeSystem();
+  const control = sys.ai.createSquadron(sys, { name: '智械', owner: 1, side: 'player', fitting: 'fit_na_03_std', count: 1, pos: origin() });
+  const stealth = sys.ai.createSquadron(sys, { name: '潜网', owner: 2, side: 'rival', fitting: 'fit_ns_03_std', count: 1, pos: offset(60_000) });
+  const controller = sys.ship(control.shipIds[0])!;
+  const attacker = sys.ship(stealth.shipIds[0])!;
+  run(sys, 2);
+  expect(cloaked(attacker)).toBe(true);
+  expect(controller.cmd.kind).toBe('stop');
+  run(sys, 205);
+  expect(cloaked(attacker)).toBe(false);
+  expect(controller.activeTarget).toBe(attacker.id);
 });

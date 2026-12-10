@@ -41,6 +41,7 @@ export enum MsgType {
   TacticSkillUse = 143,
   /** 中队阵型（M3，《舰队指挥与战略层设计》5.2） */
   SquadronFormation = 144,
+  StationCommand = 145,
   // 资产（M1）
   InventoryQuery = 300,
   AssetsQuery = 301,
@@ -409,6 +410,7 @@ export enum MsgType {
   RouteState = 209,
   /** 小行星储量变化（M2，负载 AsteroidUpdatePayload） */
   AsteroidUpdate = 210,
+  StationCommandState = 211,
   /** 战略地图上的舰队与交战（M3，负载 StrategicUpdatePayload） */
   StrategicUpdate = 220,
   /** 战斗进行中的双方兵力（M3，负载 BattleUpdatePayload） */
@@ -660,12 +662,21 @@ export interface SystemEnterPayload {
   /** 停靠中的空间站（停靠时 entities 为空） */
   dockedStationId: number | null;
   forwardDockName?: string;
+  stationCommandAvailable?: boolean;
   /** 当前座舰（没有为 null） */
   shipId: number | null;
   wallet: number;
   skybox: string;
   time: number;
   entities: EntitySnapshot[];
+}
+export interface StationCommandStatePayload {
+  stationId: number;
+  available: boolean;
+  active: boolean;
+  /** 已部署的第一个可指挥中队提供初始镜头位置。 */
+  anchor?: Vec3;
+  reason?: 'noFleet' | 'facilityUnavailable';
 }
 export interface MotionUpdatePayload {
   time: number;

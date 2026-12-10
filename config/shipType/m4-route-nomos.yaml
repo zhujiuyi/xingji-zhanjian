@@ -163,6 +163,10 @@
       op: pct
       value: 5
       perLevel: true
+    - attr: missileDamage
+      op: pct
+      value: 10
+      perLevel: true
   model: NS-03
   lengthM: 263
   targetPrice: 1200000
@@ -586,6 +590,10 @@
     - attr: missileDamage
       op: pct
       value: 5
+      perLevel: true
+    - attr: missileExplosionVelocity
+      op: pct
+      value: 7.5
       perLevel: true
   model: NA-03
   lengthM: 263

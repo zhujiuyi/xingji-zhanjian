@@ -57,6 +57,8 @@ export interface FittedShip {
   droneDamageMult: number;
   weaponTrackingMult: Record<ModuleSize, number>;
   weaponRangeMult: number;
+  missileFlightTimeMult: number;
+  missileExplosionVelocityMult: number;
   resists: Resists;
 }
 
@@ -135,14 +137,18 @@ export function fittedDamage(fitting: FittedShip, module: Pick<ModuleType, 'fami
   return { kin: damage.kin * byType.kin * k, therm: damage.therm * byType.therm * k, exp: damage.exp * byType.exp * k, cor: damage.cor * byType.cor * k };
 }
 
-/** 射程改装件改变炮塔最佳和衰减距离，或延长导弹可飞行的时间。 */
-export function withFittedRange(module: ModuleType, multiplier: number): ModuleType {
-  if (multiplier === 1) return module;
-  if (module.family === 'turret') {
-    return { ...module, optimal: (module.optimal ?? 0) * multiplier, falloff: (module.falloff ?? 0) * multiplier };
+/** 应用装配的炮塔射程、导弹飞行时间和爆炸速度。 */
+export function withFittedWeapon(module: ModuleType, fitting: FittedShip): ModuleType {
+  const range = fitting.weaponRangeMult;
+  if (module.family === 'turret' && range !== 1) {
+    return { ...module, optimal: (module.optimal ?? 0) * range, falloff: (module.falloff ?? 0) * range };
   }
   if (module.family === 'missile' && module.missile) {
-    return { ...module, missile: { ...module.missile, flightTime: module.missile.flightTime * multiplier } };
+    const flight = range * fitting.missileFlightTimeMult;
+    const velocity = fitting.missileExplosionVelocityMult;
+    if (flight === 1 && velocity === 1) return module;
+    return { ...module, missile: { ...module.missile, flightTime: module.missile.flightTime * flight,
+      explosionVelocity: module.missile.explosionVelocity * velocity } };
   }
   return module;
 }
@@ -172,6 +178,8 @@ export function computeShipAttributes(
   let missileDamageMult = 1;
   let droneDamageMult = 1;
   let weaponRangeMult = 1;
+  let missileFlightTimeMult = 1;
+  let missileExplosionVelocityMult = 1;
 
   const free: Modifier[] = [];
   for (const b of ship.bonuses) free.push(b.perLevel ? { ...b, value: b.value * skillLevel } : b);
@@ -215,6 +223,10 @@ export function computeShipAttributes(
       droneDamageMult *= k;
     } else if (attr === 'weaponRange') {
       weaponRangeMult *= k;
+    } else if (attr === 'missileFlightTime') {
+      missileFlightTimeMult *= k;
+    } else if (attr === 'missileExplosionVelocity') {
+      missileExplosionVelocityMult *= k;
     } else if (attr in keyed) {
       keyed[attr] *= k;
     }
@@ -232,7 +244,8 @@ export function computeShipAttributes(
     }
   }
   for (const [attr, pcts] of groups) apply(attr, stackedMultiplier(pcts));
-  return { attrs, weaponDamageMult, damageTypeMult, missileDamageMult, droneDamageMult, weaponTrackingMult, weaponRangeMult, resists: fittedResists(free, penal, equipment) };
+  return { attrs, weaponDamageMult, damageTypeMult, missileDamageMult, droneDamageMult, weaponTrackingMult, weaponRangeMult,
+    missileFlightTimeMult, missileExplosionVelocityMult, resists: fittedResists(free, penal, equipment) };
 }
 
 // —— 装配校验与装配统计（M1 任务 7；服务端裁决和客户端装配模拟共用）——

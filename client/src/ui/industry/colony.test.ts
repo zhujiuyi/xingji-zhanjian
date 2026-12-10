@@ -280,7 +280,7 @@ describe('player station industry preview', () => {
     const [opt] = blueprintOptions(pack, map, [bp()], { systemId: SYS.id, dockedStationId: STATION }, [ps]);
     expect(opt).toMatchObject({ here: true, jumps: 0, disabled: null, stationName: '工厂站' });
     const recipe = pack.recipes.mining_ant;
-    const pv = jobPreview(pack, opt, 2, null, 1e12, ps)!;
+    const pv = jobPreview(pack, opt, 2, null, 1e12, M0_SKILL_LEVEL, ps)!;
     expect(Object.fromEntries(pv.rows.map((r) => [r.key, r.need]))).toEqual(engineeredMaterials(recipe, 2, 5, k.engineeringLarge.materialReduction));
     const base = jobTimeS(recipe, 2, 0, M0_SKILL_LEVEL, pack.economy);
     expect(pv.timeS).toBe(Math.max(1, Math.ceil(base * (1 - k.engineeringLarge.timeReduction) * (1 - ps.planetBonus) - 1e-6)));
@@ -293,7 +293,7 @@ describe('player station industry preview', () => {
     // 别的军团的空间站：查不到建筑，按中型工程中心、业主费 0 估算
     const est = playerStationIndustry(pack, STATION, null, SYS.id);
     expect(est).toMatchObject({ estimated: true, ownerFee: null, engineering: null, timeReduction: k.engineering.timeReduction, planetBonus: 0 });
-    const pv2 = jobPreview(pack, opt, 2, null, 1e12, est)!;
+    const pv2 = jobPreview(pack, opt, 2, null, 1e12, M0_SKILL_LEVEL, est)!;
     expect(pv2.fee).toBe(Math.round(value * k.systemFee));
 
     // 工程中心没有运行（低功率）

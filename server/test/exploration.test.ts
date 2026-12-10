@@ -3,6 +3,7 @@ import type { MinigameState, ScanDirectionalResult, SignalsView, SignalUpdatePay
 import type { PipeShape } from '@xj/shared/exploration/types';
 import { AU_M, rotateSteps } from '@xj/shared/formulas/exploration';
 import { dist } from '@xj/shared/math/vec3';
+import type { LearningView } from '@xj/shared/missions/learning';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { openDb, type Db } from '../src/db/db';
@@ -14,6 +15,8 @@ import type { ExplorationIntel } from '@xj/shared/exploration/types';
 import { WEAVER_RECORD } from '@xj/shared/exploration/archive';
 import { pickExplorationSite } from '../src/exploration/nativeThreats';
 import { GameServer } from '../src/game';
+import { factionOf } from '../src/faction/index';
+import { savePeriodic } from '../src/missions/repo';
 import { dealDamage, destroyShip } from '../src/space/combat';
 import type { StructureEntity } from '../src/space/entity';
 import { awardThreatLoot } from '../src/threat/rewards';
@@ -179,13 +182,16 @@ describe('M4 探索', () => {
   it('clearing the guards spawns the boss and credits a limited-run copy to the attacking NPC crew owner once', async () => {
     const x = await explorer('探索首领');
     const table = pack.explorationSites;
-    const key = 'combat_t1';
+    const key = 'combat_t2';
     const template = table[key];
     const npc = template.boss!.npc;
     const typeKey = 'afterburner_s_imp_bpo';
     expect(template.boss!.clueChance).toBe(0.2);
     table[key] = { ...template, boss: { ...template.boss!, clueChance: 1, loot: [{ typeKey, weight: 1, quantity: { min: 1, max: 1 }, runs: 2 }] } };
     try {
+      await factionOf(game).service.gmGrant(x.id, 1_000);
+      await db.tx((q) => savePeriodic(q, { character_id: x.id, kind: 'tutorial', data: { done: true, step: 23 }, count: 22,
+        period_start: 0, claimed_at: null }, clock));
       const systemId = x.sys.layout.systemId;
       const pos = { ...x.ship.pos, x: x.ship.pos.x + 5 * AU_M };
       const signalId = await plantSignal(systemId, key, pos);
@@ -224,14 +230,16 @@ describe('M4 探索', () => {
         [x.id, x.ship.id, typeKey],
       );
       expect(await copies()).toEqual([{ is_original: false, runs_left: 2 }]);
+      const learning = (await x.c.request(MsgType.LearningQuery)).payload as LearningView;
+      expect(learning.progress).toContainEqual({ route: 'exploration', step: 1, stepCount: 0, completed: false });
       const intel = (await x.c.request(MsgType.ExplorationIntelQuery)).payload as ExplorationIntel;
       const first = intel.clues[0];
-      expect(first).toMatchObject({ depth: 1, tier: 2, sourceSystemId: systemId });
+      expect(first).toMatchObject({ depth: 1, tier: 3, sourceSystemId: systemId });
       expect(systemGraph(map).get(systemId)).toContain(first.systemId);
       const second = await db.tx((q) => E().advanceCombatClue(q, x.id, first.signalId, clock, () => 0));
       const third = await db.tx((q) => E().advanceCombatClue(q, x.id, second!, clock, () => 0));
       expect(await db.tx((q) => E().advanceCombatClue(q, x.id, third!, clock, () => 0))).toBeNull();
-      expect((await E().intel(x.id)).clues.map((r) => [r.depth,r.tier])).toEqual([[1,2],[2,3],[3,4]]);
+      expect((await E().intel(x.id)).clues.map((r) => [r.depth,r.tier])).toEqual([[1,3],[2,4],[3,5]]);
       expect((await db.query(`select status from site_state where id = $1`, [persisted.id]))[0]).toMatchObject({ status: 'completed' });
       const refreshed = ok<SignalsView>(await E().signalsView(x.id));
       expect(refreshed.signals.some((signal) => signal.id === signalId)).toBe(false);

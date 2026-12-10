@@ -27,15 +27,18 @@ const COUNTERS: Record<RouteKey, readonly RouteKey[]> = {
   xiangwei: ['tiebi', 'zhixie'],
   huoti: ['xiangwei', 'qianwang'],
   chongqun: ['tiebi', 'huidun'],
-  qianwang: ['yinglei', 'chongqun'],
-  zhixie: ['huidun', 'qianwang'],
+  qianwang: ['huidun', 'yinglei', 'chongqun'],
+  zhixie: ['yinglei', 'qianwang'],
 };
+
+export function routeHasAdvantage(attacker: RouteKey | undefined, target: RouteKey | undefined): boolean {
+  return attacker != null && target != null && COUNTERS[attacker].includes(target);
+}
 
 /** 4.3 和 7.3：数值回合的路线克制折算。 */
 export function routeCounterMultiplier(attacker: RouteKey | undefined, target: RouteKey | undefined): number {
-  if (!attacker || !target) return 1;
-  if (COUNTERS[attacker].includes(target)) return 1.1;
-  return COUNTERS[target].includes(attacker) ? 0.91 : 1;
+  if (routeHasAdvantage(attacker, target)) return 1.1;
+  return routeHasAdvantage(target, attacker) ? 0.91 : 1;
 }
 
 /** 4.2.7：入侵基准时长及舰体抗入侵修正。 */

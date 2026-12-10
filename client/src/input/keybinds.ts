@@ -26,6 +26,11 @@ export function moduleRows(): { weapon: number[]; active: number[] } {
 /** 进入或退出指挥视角（Tab）。前提：自己身在该星系、不在跃迁中（5.3）。 */
 export function toggleCommandView(camera: CameraController): void {
   const ui = useUi.getState();
+  if (ui.location?.stationId != null) {
+    if (ui.location.stationCommandAvailable) void act.setStationCommand(ui.view !== 'command');
+    else ui.toast('本站未提供实时指挥终端', 'info');
+    return;
+  }
   if (ui.view === 'captain') {
     const me = world.me();
     if (!me || me.pred.motion.state === 'warping') {
@@ -33,21 +38,24 @@ export function toggleCommandView(camera: CameraController): void {
       return;
     }
     camera.targetBlend = 1;
-    camera.cmdPan = { x: 0, y: 0, z: 0 };
-    // 高度按战场范围自动选择：100 km 内最远舰船距离的 2.2 倍，在 8～200 km 之间
-    const c = renderPos(me.pred);
-    let far = 0;
-    for (const e of world.entities.values()) {
-      if (e.snap.kind !== 'ship') continue;
-      const d = Math.hypot(e.pred.pos.x - c.x, e.pred.pos.z - c.z);
-      if (d < 100_000) far = Math.max(far, d);
-    }
-    camera.cmdHeight = Math.max(8_000, Math.min(200_000, far * 2.2));
+    frameCommandView(camera, renderPos(me.pred));
     ui.set({ view: 'command', tactical: true });
   } else {
     camera.targetBlend = 0;
     ui.set({ view: 'captain', tactical: false, cmdSelection: [] });
   }
+}
+
+export function frameCommandView(camera: CameraController, center: ReturnType<typeof renderPos>): void {
+  camera.cmdPan = { x: 0, y: 0, z: 0 };
+  // 高度按战场范围自动选择：100 km 内最远舰船距离的 2.2 倍，在 8～200 km 之间
+  let far = 0;
+  for (const e of world.entities.values()) {
+    if (e.snap.kind !== 'ship') continue;
+    const d = Math.hypot(e.pred.pos.x - center.x, e.pred.pos.z - center.z);
+    if (d < 100_000) far = Math.max(far, d);
+  }
+  camera.cmdHeight = Math.max(8_000, Math.min(200_000, far * 2.2));
 }
 
 let pendingUsed = false;
@@ -146,7 +154,7 @@ export function installKeybinds(camera: CameraController, focusSquadrons: (ids: 
     }
     switch (id) {
       case 'global.commandView':
-        toggleCommandView(cam);
+        if (!e.repeat) toggleCommandView(cam);
         break;
       case 'global.hideUi':
         ui.set({ hideUi: !ui.hideUi });

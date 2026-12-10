@@ -514,16 +514,18 @@ export class StrategyAiService {
   // ———————————————— 边境战役 ————————————————
 
   private async campaignDue(q: Queryable, f: FactionKey, rival: FactionKey, now: number): Promise<boolean> {
-    const last = (await R.logsOf(q, f, { kind: 'campaign', limit: 20 })).find((l) => l.data.rival === rival);
+    const last = await R.lastBorderCampaign(q, f, rival);
     const bc = this.cfg.borderCampaign;
+    const [a,b] = [f,rival].sort();
+    const isRival = this.cfg.rivalry.rivals.some(([one,two]) => (one === a && two === b) || (one === b && two === a));
+    const baseDays = bc.intervalDays.min + (bc.intervalDays.max - bc.intervalDays.min) * seededRand(a, b, last?.round ?? 0);
     if (!last) {
       const [opened] = await q.query<{ value: number }>(`select value from server_state where key='server_opened_at'`);
-      return opened != null && now - Number(opened.value) >= (bc.firstCampaignDay - 1) * DAY_MS;
+      const openingDays = bc.firstCampaignDay - 1;
+      const waitDays = isRival ? openingDays : openingDays + baseDays / this.cfg.rivalry.otherMult;
+      return opened != null && now - Number(opened.value) >= waitDays * DAY_MS;
     }
-    const isRival = this.cfg.rivalry.rivals.some(([a, b]) => (a === f && b === rival) || (a === rival && b === f));
-    const opposite = (await R.logsOf(q, rival, { kind: 'campaign', limit: 20 })).find((line) => line.data.rival === f);
-    const quietSince = Math.max(last.at, opposite?.at ?? 0) + this.cfg.rivalry.calmDays * DAY_MS;
-    const baseDays = bc.intervalDays.min + (bc.intervalDays.max - bc.intervalDays.min) * seededRand(f, rival, last.round);
+    const quietSince = last.at + this.cfg.rivalry.calmDays * DAY_MS;
     if (isRival && now >= quietSince) return now >= quietSince + baseDays / this.cfg.rivalry.otherMult * DAY_MS;
     const mult = isRival ? this.cfg.rivalry.rivalMult : this.cfg.rivalry.otherMult;
     return now - last.at >= baseDays / mult * DAY_MS;

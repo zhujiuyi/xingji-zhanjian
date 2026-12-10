@@ -4,6 +4,9 @@ import { Effects } from '../src/contract/common';
 import { openDb, type Db } from '../src/db/db';
 import { addBalance, balanceOf, lockWallets } from '../src/db/repos/walletRepo';
 import { GameServer } from '../src/game';
+import { marketOf } from '../src/market/index';
+import { marketRegionOf } from '../src/market/regions';
+import { spawnLocator } from '../src/world/worldInfo';
 import { makePlayer, map } from './gameHelpers';
 import { pack, seededRng } from './helpers';
 
@@ -44,6 +47,37 @@ describe.skipIf(!url)('M6 PostgreSQL 并发（任务 24）', () => {
     await Promise.all(Array.from({ length: 50 }, (_, i) => (i % 2 ? transfer(a.characterId, b.characterId) : transfer(b.characterId, a.characterId))));
     expect((await balanceOf(db, 'character', a.characterId)) + (await balanceOf(db, 'character', b.characterId))).toBe(2_000_000);
   }, 60_000);
+
+  it('settles two simultaneous purchases against a real player order', async () => {
+    const seller = (await makePlayer(game, '并发卖家')).characterId;
+    const buyerA = (await makePlayer(game, '并发买家甲')).characterId;
+    const buyerB = (await makePlayer(game, '并发买家乙')).characterId;
+    await db.tx(async (q) => {
+      for (const id of [seller, buyerA, buyerB]) await addBalance(q, 'character', id, 50_000, 'F10');
+    });
+    const market = marketOf(game).market;
+    const typeKey = 'standard_ammo_box';
+    const stationId = spawnLocator(map)('xuanqiong').stationId;
+    const itemId = await game.assets.grant(seller, typeKey, 2, stationId, 'GM');
+    const [book] = await db.query<{ buy: number; sell: number }>(`select max(price) filter (where is_buy) as buy,
+      min(price) filter (where not is_buy) as sell from market_order where region_id=$1 and type_key=$2 and state='open'`,
+    [marketRegionOf(map, stationId), typeKey]);
+    const price = Math.floor((book.buy + book.sell) / 2);
+    expect(price).toBeGreaterThan(book.buy);
+    expect(price).toBeLessThan(book.sell);
+    const order = await market.place(seller, { typeKey, stationId, itemId, price, quantity: 2, durationDays: 1, isBuy: false });
+    expect(order).toMatchObject({ filled: 0, restingOrderId: expect.any(Number) });
+    const request = { typeKey, isBuy: true, limitPrice: price, quantity: 1 };
+    const fills = await Promise.all([market.instant(buyerA, request), market.instant(buyerB, request)]);
+    expect(fills).toEqual([expect.objectContaining({ filled: 1 }), expect.objectContaining({ filled: 1 })]);
+    const tradeRows = await db.query('select buyer_id,qty,price from market_trade where seller_id=$1 order by buyer_id', [seller]);
+    expect(tradeRows).toEqual([buyerA, buyerB].map((buyer_id) => ({ buyer_id, qty: 1, price })));
+    const items = await db.query(`select owner_id,sum(quantity)::int as qty from item where owner_type='character'
+      and owner_id=any($1::bigint[]) and location_type='hangar' and location_id=$2 and type_key=$3 group by owner_id order by owner_id`,
+      [[buyerA, buyerB], stationId, typeKey]);
+    expect(items).toEqual([buyerA, buyerB].map((owner_id) => ({ owner_id, qty: 1 })));
+    expect((await auditOf(game).audit.run(Date.now())).alerts).toEqual([]);
+  });
 
   it('retried tx collects effects once', async () => {
     // 工程决定 32：第一次尝试收集了通知后遇到序列化失败（40001）整笔重试，提交后只发一次

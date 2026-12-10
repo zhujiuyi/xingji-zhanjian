@@ -1,6 +1,6 @@
 import type { ConfigPack } from '../config/types';
 import { damageTotal, effectiveHp } from './combat';
-import { computeShipAttributes, fittedDamage, M0_SKILL_LEVEL, withFittedRange } from './fitting';
+import { computeShipAttributes, fittedDamage, M0_SKILL_LEVEL, withFittedWeapon } from './fitting';
 import { mountedReplicaEquipment } from './fusion';
 import type { Morale, SupplyBand } from '../military/types';
 
@@ -91,7 +91,7 @@ export function hullCombatOf(pack: ConfigPack, typeKey: string): HullCombat | nu
       const p = mod.params ?? {};
       const cyc = mod.cycleTime || p.cycleS || 1;
       if (mod.damage) {
-        const weapon = withFittedRange(mod, fitted.weaponRangeMult);
+        const weapon = withFittedWeapon(mod, fitted);
         range = Math.max(range, weapon.missile ? weapon.missile.speed * weapon.missile.flightTime : (weapon.optimal ?? 0) + (weapon.falloff ?? 0));
         const damagePerS = damageTotal(fittedDamage(fitted, mod, mod.damage)) / cyc;
         if (mod.cycleTime || mod.family === 'drone') dps += damagePerS;

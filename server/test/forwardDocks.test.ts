@@ -47,7 +47,7 @@ it('deploys a fueled forward dock and supports a grouped pilot until evacuation'
     expect((await guest.request(MsgType.Dock, { station: dock.id })).type).toBe(MsgType.Ok);
     await tickUntil(g.game, () => g.game.sessions.get(visitor.characterId)?.dockedStationId === dock.id, 12);
     const parked = await guest.waitFor((frame) => frame.type === MsgType.SystemEnter && (frame.payload as SystemEnterPayload).forwardDockName != null);
-    expect((parked.payload as SystemEnterPayload).dockedStationId).toBe(dock.id);
+    expect(parked.payload).toMatchObject({ dockedStationId: dock.id, stationCommandAvailable: true });
     expect((await guest.request(MsgType.RepairShip, { shipId: cruiser.id })).type).toBe(MsgType.Ok);
     const moduleId = await g.game.assets.grant(visitor.characterId, 'rapid_gun_s', 1, dock.id, 'GM');
     const slot = { kind: 'weapon', index: 0 };

@@ -3,9 +3,10 @@ import { MISSION_TEMPLATE_NAME } from '@xj/shared/missions/types';
 import { ROOKIE_ROUTES } from '@xj/shared/missions/learning';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
-import { toggleWindowKey, useUi } from '../../state/store';
+import { openWindowIntent, useUi } from '../../state/store';
 import { leftText, refreshMissions, useMissions } from './missionsState';
 import { useLearning } from './LearningPanel';
+import './missions.css';
 
 /**
  * 任务追踪器和指引卡（M4 任务 16；《NPC 与任务清单》4.1、4.2）：屏幕右侧显示追踪中的任务（当前步骤、剩余时间）、
@@ -38,21 +39,21 @@ export function MissionTracker() {
   const gAct = (action: 'next' | 'skip') => void act.req(MsgType.GuideAction, { template: guide!.template, action }).then(() => refreshMissions());
   return (
     <div className="ms-tracker">
-      {!!recommended.length && <button className="ms-track-item" onClick={() => toggleWindowKey('missions')}>
+      {!!recommended.length && <button className="ms-track-item" onClick={() => openWindowIntent('missions', { tab: 'learning' })}>
         入门路线推荐 · {recommended.map((key) => ROOKIE_ROUTES[key].name).join('、')}
       </button>}
       {tut && (
-        <div className="ms-track-item" onClick={() => toggleWindowKey('missions')}>
+        <button type="button" className="ms-track-item" onClick={() => openWindowIntent('missions', { tab: 'tutorial' })}>
           <div className="ms-track-title">
             教程 {tut.step}/{tut.total}：{tut.title}
           </div>
           <div className="dim">{tut.text}</div>
-        </div>
+        </button>
       )}
       {tracked.map((m) => {
         const cur = m.steps[Math.min(m.step, m.steps.length - 1)];
         return (
-          <div key={m.id} className="ms-track-item" onClick={() => toggleWindowKey('missions')}>
+          <div key={m.id} className="ms-track-item" onClick={() => openWindowIntent('missions', { tab: 'active', missionId: m.id })}>
             <div className="ms-track-title">
               {m.title} <span className="dim">{leftText(m.expiresAt, Date.now())}</span>
             </div>

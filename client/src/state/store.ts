@@ -15,6 +15,7 @@ export interface LocationState {
   /** 停靠中的空间站（太空中为 null） */
   stationId: number | null;
   forwardDockName?: string;
+  stationCommandAvailable?: boolean;
   rift?: boolean;
   raid?: boolean;
 }
@@ -93,14 +94,16 @@ export type WindowsState = Record<WindowKey, boolean> & { map: MapMode | null };
 
 /** 打开窗口时带的意图（物品右键“在市场出售”“精炼”等），窗口读取后自行清除。 */
 export interface WindowIntent {
-  military?: { tab: 'delegation' };
+  military?: { tab: 'delegation' | 'hire' | 'fleets' };
   pve?: { tab: 'threat' | 'anomaly' | 'worldEvent' | 'raid' };
   mail?: { id?: number };
   battleReports?: { reportId: number };
   /** regionId：打开时切到这个星域（null/缺省 = 当前星域） */
   market?: { typeKey?: string; sellItemId?: number; regionId?: number | null };
-  industry?: { tab: 'manufacture' | 'refine' | 'colony'; itemIds?: number[]; /** 殖民地页签：选中这颗星球（M5） */ planetId?: number };
-  contracts?: { createWithItemIds?: number[] };
+  industry?: { tab: 'manufacture' | 'refine' | 'colony' | 'research' | 'invention' | 'relic'; itemIds?: number[]; /** 殖民地页签：选中这颗星球（M5） */ planetId?: number };
+  contracts?: { createWithItemIds?: number[]; tab?: 'available' | 'bounty' };
+  missions?: { tab: 'active' | 'tutorial' | 'learning' | 'board'; missionId?: number };
+  exploration?: Record<string, never>;
   /** 领地窗口（M5）：切到某个页签；planetId = 星球右键“查看领地”选中的星球 */
   territory?: { tab?: 'fiefs' | 'planetDev' | 'auction' | 'tribute' | 'conscription'; planetId?: number; lotId?: number };
   /** 建筑管理窗口（M5）：要管理的建筑 */

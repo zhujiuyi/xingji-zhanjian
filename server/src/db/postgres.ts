@@ -21,6 +21,8 @@ export async function openPostgres(url: string): Promise<Db> {
     return pg.types.getTypeParser(oid, format as 'text');
   };
   const pool = new pg.Pool({ connectionString: url, types: { getTypeParser: typeParser as typeof pg.types.getTypeParser } });
+  // 数据库重启会断开空闲连接。连接池会移除断开的连接，后续查询重连并由健康检查报告可用性。
+  pool.on('error', (error) => console.error(`PostgreSQL 空闲连接断开：${error.message}`));
   const wrap = (c: pg.Pool | pg.PoolClient): Queryable => ({
     async query<T>(sql: string, params?: unknown[]) {
       const r = await c.query(sql, params);

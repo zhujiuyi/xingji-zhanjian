@@ -6,6 +6,13 @@
   basePrice: 1000
   icon: 殖民补给箱
   tradable: false
+- key: mission_training_crate
+  category: material
+  volume: 20
+  basePrice: 1
+  icon: 密封货箱
+  stackable: false
+  tradable: false
 # 急件的小件货物
 - key: mission_express_parcel
   category: material

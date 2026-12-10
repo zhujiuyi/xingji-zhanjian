@@ -104,7 +104,8 @@ export class PlayerStationRegistry {
     const stations = this.game.pack.stations as Record<string, StationType>;
     if (!Object.prototype.hasOwnProperty.call(stations, typeKey)) {
       const services: StationService[] = online ? ['fitting', ...new Set(s.functions.map((f) => SERVICE_OF[f]).filter((x): x is StationService => !!x))] : [];
-      defineHidden(stations, typeKey, { key: typeKey, owner: 'independent', model: s.typeKey, radius: STATION_RADIUS[s.size], services });
+      defineHidden(stations, typeKey, { key: typeKey, owner: 'independent', model: s.typeKey, radius: STATION_RADIUS[s.size], services,
+        realtimeCommand: online && s.functions.includes('shipyard') });
     }
     const planet = this.game.map.planets[s.planetId];
     const out = planet ? sub(s.pos, planet.pos) : { x: 1, y: 0, z: 0 };

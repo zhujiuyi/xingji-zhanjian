@@ -47,8 +47,8 @@ export interface LiveBattle {
 
 /** 其他模块挂进来的扩展点（任务 7 设置）。 */
 export interface BattleHooks {
-  /** 星系里有没有在太空中的玩家（有就切到实时模拟，任务 7） */
-  playerPresent(systemId: number): boolean;
+  /** 玩家在本地太空中，或从同星系指挥终端接管参战舰队。 */
+  playerPresent(systemId: number, battle: LiveBattle): boolean | Promise<boolean>;
   /** 战斗切到实时：把双方落地成实时中队（任务 7） */
   toRealtime(b: LiveBattle): Promise<void>;
   /** 实时战斗推进一次：同步存活和血量，返回是否该切回数值结算（任务 7） */
@@ -234,7 +234,7 @@ export class BattleService {
         const b0 = this.live.get(id)!;
         await this.notifyChanged(b0);
         await this.game.events.emit('battleStarted', { battleId: id, systemId: b0.systemId, fleetIds: this.fleetIdsOf(b0) });
-        if (this.hooks.playerPresent(b0.systemId)) await this.switchTo(b0, 'realtime');
+        if (await this.hooks.playerPresent(b0.systemId, b0)) await this.switchTo(b0, 'realtime');
       }
       return id;
     });
@@ -286,7 +286,7 @@ export class BattleService {
     const b0 = this.live.get(id)!;
     await this.notifyChanged(b0);
     await this.game.events.emit('battleStarted', { battleId: id, systemId, fleetIds: this.fleetIdsOf(b0) });
-    if (this.hooks.playerPresent(systemId)) await this.switchTo(b0, 'realtime');
+    if (await this.hooks.playerPresent(systemId, b0)) await this.switchTo(b0, 'realtime');
     return id;
   }
 
@@ -348,7 +348,7 @@ export class BattleService {
         else if (b.saved.state.round !== previousRound || b.saved.state.characterDamageTaken) await saveBattle(this.game.db, b.id, b.mode, b.saved);
         continue;
       }
-      if (this.hooks.playerPresent(b.systemId)) {
+      if (await this.hooks.playerPresent(b.systemId, b)) {
         await this.switchTo(b, 'realtime');
         continue;
       }

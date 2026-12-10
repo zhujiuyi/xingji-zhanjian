@@ -31,7 +31,7 @@ describe('buildConfigPack', () => {
     expect(Object.keys(pack.ships)).toEqual(
       expect.arrayContaining(['shuttle_spear', 'axe_halberd', 'long_ji', 'raider_boat', 'waylayer', 'blade_tooth']),
     );
-    expect(pack.sites.anomaly_unflagged_t1.waves).toHaveLength(3);
+    expect(pack.sites.anomaly_unflagged_t1).toMatchObject({ tier: 1, group: 'unflagged' });
     expect(pack.names.long_ji).toBe('长戟');
   });
 

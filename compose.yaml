@@ -9,7 +9,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "xj", "-d", "xj"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "xj", "-d", "xj"]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -20,6 +20,7 @@ services:
       DATABASE_URL: postgresql://xj@db:5432/xj
       PGPASSWORD: ${XJ_DB_PASSWORD:?set XJ_DB_PASSWORD}
       SECURE_COOKIE: ${SECURE_COOKIE:-0}
+      TRUST_PROXY: "1"
     depends_on:
       db: { condition: service_healthy }
     healthcheck:
@@ -31,10 +32,18 @@ services:
     stop_grace_period: 45s
   web:
     build: { context: ., target: web }
+    environment:
+      XJ_TRUSTED_PROXY: ${XJ_TRUSTED_PROXY:-127.0.0.1}
+      NGINX_ENVSUBST_FILTER: '^XJ_TRUSTED_PROXY$'
     depends_on:
       game: { condition: service_healthy }
     ports:
       - "${XJ_HTTP_BIND:-127.0.0.1}:${XJ_HTTP_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/status"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
     restart: unless-stopped
   backup:
     image: postgres:16-bookworm
@@ -45,10 +54,18 @@ services:
       PGUSER: xj
       PGDATABASE: xj
       PGPASSWORD: ${XJ_DB_PASSWORD:?set XJ_DB_PASSWORD}
+      PGCONNECT_TIMEOUT: "5"
     entrypoint: ["sh", "/usr/local/bin/xj-backup"]
     volumes:
       - ./deploy/pg-backup.sh:/usr/local/bin/xj-backup:ro
-      - ./backups:/backups
+      - "${XJ_BACKUP_DIR:-pgbackups}:/backups"
+    healthcheck:
+      test: ["CMD", "sh", "/usr/local/bin/xj-backup", "--check"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 1m
     restart: unless-stopped
 volumes:
   pgdata:
+  pgbackups:

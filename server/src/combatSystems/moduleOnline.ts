@@ -1,4 +1,4 @@
-import { emptySlots, SLOT_KINDS, validateFitting, withFittedRange, type SlotRef } from '@xj/shared/formulas/fitting';
+import { emptySlots, SLOT_KINDS, validateFitting, withFittedWeapon, type SlotRef } from '@xj/shared/formulas/fitting';
 import { mountedReplicaEquipment } from '@xj/shared/formulas/fusion';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { fittingOf, shipById } from '../db/repos/shipRepo';
@@ -26,7 +26,7 @@ function applyOnline(sys: StarSystem, ship: ShipEntity, mount: InstalledModule, 
   refreshFitted(ship);
   for (const entry of ship.modules) {
     const type = sys.pack.modules[entry.type.key];
-    if (type) entry.type = withFittedRange(mountedReplicaEquipment(sys.pack.fusion, ship.shipType.key, type), ship.fitted.weaponRangeMult);
+    if (type) entry.type = withFittedWeapon(mountedReplicaEquipment(sys.pack.fusion, ship.shipType.key, type), ship.fitted);
   }
   const attrs = ship.fitted.attrs;
   const nextMax = { shield: attrs.shieldHp, armor: attrs.armorHp, structure: attrs.structureHp };

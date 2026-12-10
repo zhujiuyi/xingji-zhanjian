@@ -1,5 +1,5 @@
 import type { ConfigPack, ModuleType, RouteKey, ShipType } from '../config/types';
-import { damageTotal, effectiveHp } from './combat';
+import { BASE_RESISTS, damageTotal, effectiveHp } from './combat';
 import { computeShipAttributes, fittedDamage } from './fitting';
 import { isOffensiveEwar } from './tacticalSystems';
 import type { AircraftLoadout } from './aircraft';
@@ -24,6 +24,12 @@ export interface NumericTactics {
   approachRange: number;
   maxSpeed: number;
   signature: number;
+  missileSpeed?: number;
+  phaseBlinkIntervalS?: number;
+  corrosiveShare?: number;
+  prismCorrosionReduction?: number;
+  weaponEnergy?: { capacity: number; regeneration: number; draw: number; poweredShare: number };
+  neutralizers?: { range: number; drainPerS: number }[];
   activeEffectiveHp?: number;
   remoteRepairPerS?: { s: number; a: number; h: number };
   remoteRepairPulsesPerS?: { s: number; a: number; h: number };
@@ -89,13 +95,34 @@ export function numericTactics(pack: ConfigPack, ship: ShipType, fitting: string
   }
   const regen = ship.route === 'huoti' ? bonus('regenRate') : 0;
   const weapon = modules.find((type) => type.family === 'turret' || type.family === 'missile');
-  // 炮击窗口按舰体武器射程估计。开远距的母舰和控制舰由各自舰载单位另行贡献输出。
+  // 混编中队按基准武器估计交战窗口。开远距的母舰和控制舰由各自舰载单位另行贡献输出。
   const approachRange = Math.max(1_000, weapon?.optimal ?? (weapon?.missile ? weapon.missile.speed * weapon.missile.flightTime * 0.6 : 5_000));
+  const blink = modules.find((type) => type.family === 'phaseBlink');
   const activeDefense = modules.filter((module) => module.family === 'adaptiveHardener' || module.family === 'damageControl');
   const tank = activeDefense.length ? computeShipAttributes(ship, modules, skillLevel, activeDefense) : null;
   const siegeModules = modules.filter((module) => module.params?.siegeOnly && module.damage && module.cycleTime);
   const fitted = siegeModules.length ? tank ?? computeShipAttributes(ship, modules, skillLevel) : null;
   const siegeDps = fitted ? siegeModules.reduce((sum, module) => sum + damageTotal(fittedDamage(fitted, module, module.damage!)) / module.cycleTime!, 0) : 0;
+  const shield = BASE_RESISTS.shield;
+  const averageShieldResist = (shield.kin + shield.therm + shield.exp + shield.cor) / 4;
+  let directDps = 0;
+  let corrosive = 0;
+  let weaponDraw = 0;
+  let poweredDps = 0;
+  const energyWeaponCost = bonus('energyWeaponCost');
+  for (const module of modules) {
+    if (!module.damage) continue;
+    const cycle = module.cycleTime ?? 1;
+    directDps += dps(module);
+    corrosive += module.damage.cor / cycle;
+    if (!module.energyCost || module.family !== 'turret' && module.family !== 'missile') continue;
+    const multiplier = module.family === 'turret' && module.damage.therm ? energyWeaponCost : 1;
+    weaponDraw += module.energyCost * multiplier / cycle;
+    poweredDps += dps(module);
+  }
+  const neutralizers = modules.flatMap((module) => module.family !== 'energyNeutralizer' || !module.params?.range ? [] : [{
+    range: module.params.range, drainPerS: (module.params.drain ?? 0) * bonus('ewarStrength') / (module.cycleTime ?? 12),
+  }]);
   const superweapon = modules.find((module) => module.family === 'superweapon');
   const remoteRepairPerS = { s: 0, a: 0, h: 0 };
   const remoteRepairPulsesPerS = { s: 0, a: 0, h: 0 };
@@ -123,6 +150,14 @@ export function numericTactics(pack: ConfigPack, ship: ShipType, fitting: string
     hatchDps: 12 * bonus('subcraftDamage'), fighterDps, uavDps, deployments,
     ...(aircraft.profiles.length?{aircraft}:{}),
     approachRange, maxSpeed: ship.attributes.maxSpeed, signature: ship.attributes.signature,
+    missileSpeed: weapon?.missile?.speed,
+    phaseBlinkIntervalS: blink ? (blink.params?.cooldownS ?? 60) * bonus('phaseCooldown') : undefined,
+    corrosiveShare: corrosive > 0 ? corrosive / directDps : undefined,
+    prismCorrosionReduction: ship.route === 'huidun'
+      ? (Math.min(0.9, shield.cor + (params.prismMaxPct ?? 20) / 100) - averageShieldResist) / (1 - averageShieldResist) : undefined,
+    weaponEnergy: weaponDraw && directDps
+      ? { capacity: ship.attributes.energyMax, regeneration: ship.attributes.energyRegen, draw: weaponDraw, poweredShare: poweredDps / directDps } : undefined,
+    ...(neutralizers.length ? { neutralizers } : {}),
     activeEffectiveHp: tank ? effectiveHp({ shield: tank.attrs.shieldHp, armor: tank.attrs.armorHp, structure: tank.attrs.structureHp }, tank.resists) : undefined,
     remoteRepairPerS,
     remoteRepairPulsesPerS,
