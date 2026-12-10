@@ -335,6 +335,11 @@ export enum MsgType {
   ProfileQuery = 749,
   ProfileSettings = 750,
   LeaderboardQuery = 751,
+  // 设置（760～769）：键位按账号保存（《操作与界面设计》第 9 章，input/keybinds）
+  /** 请求体为空；回应 KeybindsView */
+  KeybindsQuery = 760,
+  /** 请求 { overrides: KeybindOverrides }（整组替换，只含与默认不同的项）；回应 KeybindsView */
+  SaveKeybinds = 761,
   // 开发
   DevCommand = 190,
   // 服务器 → 客户端

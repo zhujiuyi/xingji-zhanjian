@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'react';
+import { KEYBIND_ACTIONS } from '@xj/shared/input/keybinds';
 import { EXTRA_ALT_WINDOWS, SIDE_MENU_WINDOWS } from '../state/store';
 
-/** 需要实测的组合键（《操作与界面设计》第 9 章用到的、可能被浏览器占用的）。 */
-const COMBOS = [...new Set([
-  'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F10', 'F11', 'F12',
-  'Shift+F1', 'Shift+F5', 'Tab', 'Shift+Tab', 'Alt+1', 'Alt+2', 'Alt+9',
+/**
+ * 需要实测的组合键（《操作与界面设计》第 9 章用到的、可能被浏览器占用的）。
+ * 窗口快捷键取自窗口热键表的默认键位（资产 Alt+Y 等）；模块键取自键位表（第 7 槽默认 F9、Shift+F9）。
+ */
+export const COMBOS = [...new Set([
+  'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12',
+  'Shift+F1', 'Shift+F5', 'Shift+F9', 'Tab', 'Shift+Tab', 'Alt+1', 'Alt+2', 'Alt+9',
   'Ctrl+1', 'Ctrl+W', 'Ctrl+T', 'Ctrl+N', 'Ctrl+R', 'Ctrl+S', 'Ctrl+F', 'Ctrl+D',
   'Ctrl+F5', 'Ctrl+Shift+U', 'Ctrl+Tab', 'Ctrl+Shift+Tab', 'Alt+D', 'Alt+E', 'Alt+F',
   'Alt+Tab', 'Alt+Space', 'Alt+Left', 'Alt+F4', 'Super', 'Escape', 'Home', 'Backspace',
   ...SIDE_MENU_WINDOWS.map(w => w.hotkey),
   ...EXTRA_ALT_WINDOWS.map(w => w.hotkey),
-  'Alt+M', 'Alt+B',
+  ...KEYBIND_ACTIONS.filter((a) => a.id.startsWith('module.') || a.id === 'window.map' || a.id === 'window.strategic').map((a) => a.def),
+  'Alt+A',
 ].filter((combo): combo is string => combo !== null))];
 
 function comboOf(e: KeyboardEvent): string {

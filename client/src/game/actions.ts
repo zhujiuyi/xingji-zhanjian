@@ -21,6 +21,8 @@ import type { Vec3 } from '@xj/shared/math/vec3';
 import { Connection, type Reply } from '../net/connection';
 import { useJumpMap } from '../map/capital/state';
 import { useUi, type RouteStateUi } from '../state/store';
+import { useKeybinds } from '../input/bindings';
+import type { KeybindOverrides, KeybindsView } from '@xj/shared/input/keybinds';
 import { world } from '../state/world';
 import { HOLD_LABELS, labelForHold } from '../ui/inventory/holdLabels';
 import { miningErrorText } from '../ui/mining';
@@ -313,6 +315,23 @@ export async function startGame(): Promise<void> {
   await conn.connect();
   useUi.getState().set({ phase: 'game' });
   void refreshSkills();
+  void loadKeybinds();
+}
+
+/** 读取账号保存的键位（KeybindsQuery 760），读到后立即生效。 */
+export async function loadKeybinds(): Promise<void> {
+  const r = await conn.request(MsgType.KeybindsQuery);
+  if (r.ok) useKeybinds.getState().setOverrides((r.payload as KeybindsView).overrides ?? {});
+}
+
+/** 保存键位（SaveKeybinds 761，整组替换）。先在本地生效，保存失败时提示并恢复为服务器上的键位。 */
+export async function saveKeybinds(overrides: KeybindOverrides): Promise<boolean> {
+  const before = useKeybinds.getState().overrides;
+  useKeybinds.getState().setOverrides(overrides);
+  const r = await req(MsgType.SaveKeybinds, { overrides });
+  if (r.ok) useKeybinds.getState().setOverrides((r.payload as KeybindsView).overrides);
+  else useKeybinds.getState().setOverrides(before);
+  return r.ok;
 }
 
 /** 刷新本人技能等级（M4 任务 15：合同上限、装配预览等按真实等级显示） */

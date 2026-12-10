@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { actionForEvent, bindingLabel } from '../input/bindings';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { AssetLocationSummary } from '@xj/shared/asset/types';
@@ -103,26 +104,27 @@ function MapShell({ mode }: { mode: MapMode }) {
     };
   }, [inv, ships]);
 
-  // 键盘（9.4）：Esc 关闭、Backspace 返回、空格回当前位置、Ctrl+F 搜索
+  // 键盘（9.4）：关闭 / 取消（Esc）、返回上一层（Backspace）、回当前位置（空格）、搜索（Ctrl+F）；键位按设置 → 键位
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
-      if (e.ctrlKey && e.code === 'KeyF') {
+      const id = actionForEvent(e, ['map']);
+      if (id === 'map.search') {
         e.preventDefault();
         searchRef.current?.focus();
         searchRef.current?.select();
         return;
       }
-      if (typing) return;
-      if (e.code === 'Escape') {
+      if (typing || !id) return;
+      if (id === 'map.close') {
         if (useMapUi.getState().ctx) useMapUi.getState().set({ ctx: null });
         else if (useStrategic.getState().pending) useStrategic.getState().set({ pending: null, patrol: [] });
         else setMode(null);
-      } else if (e.code === 'Backspace') {
+      } else if (id === 'map.up') {
         e.preventDefault();
         goUp();
-      } else if (e.code === 'Space') {
+      } else if (id === 'map.focusCurrent') {
         e.preventDefault();
         focusCurrent();
       }
@@ -400,10 +402,10 @@ function TopRight({ mode }: { mode: MapMode }) {
         {fps} FPS
       </span>
       <div className="map-seg">
-        <button className={mode === 'nav' ? 'active' : ''} onClick={() => setMode('nav')} title="Alt+M">
+        <button className={mode === 'nav' ? 'active' : ''} onClick={() => setMode('nav')} title={bindingLabel('window.map')}>
           星图
         </button>
-        <button className={mode === 'strategic' ? 'active' : ''} onClick={() => setMode('strategic')} title="Alt+B">
+        <button className={mode === 'strategic' ? 'active' : ''} onClick={() => setMode('strategic')} title={bindingLabel('window.strategic')}>
           战略地图
         </button>
       </div>

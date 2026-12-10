@@ -46,6 +46,7 @@ const MailWindow = lazy(() => import('./ui/communications/MailWindow').then((m) 
 const TerritoryWindow = lazy(() => import('./ui/territory/TerritoryWindow').then((m) => ({ default: m.TerritoryWindow })));
 const StructureWindow = lazy(() => import('./ui/structure/StructureWindow').then((m) => ({ default: m.StructureWindow })));
 const NotificationCenter = lazy(() => import('./ui/notify/NotificationCenter').then((m) => ({ default: m.NotificationCenter })));
+const KeybindsWindow = lazy(() => import('./ui/settings/KeybindsWindow').then((m) => ({ default: m.KeybindsWindow })));
 const KeyTest = lazy(() => import('./dev/KeyTest').then((m) => ({ default: m.KeyTest })));
 
 function focusSquadrons(ids: number[]) {
@@ -162,6 +163,9 @@ function Game() {
           </LazyWindow>
           <LazyWindow show={windows.notifications}>
             <NotificationCenter />
+          </LazyWindow>
+          <LazyWindow show={windows.settings}>
+            <KeybindsWindow />
           </LazyWindow>
           <MapView />
           <PendingIndicator />

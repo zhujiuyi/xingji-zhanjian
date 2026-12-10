@@ -18,13 +18,3 @@ export function resolveClick(mods: { pending: PendingCmd; ctrl: boolean; shift: 
   if (mods.ctrl) return { kind: 'lock', id: hitId };
   return { kind: 'select', id: hitId };
 }
-
-/** 按键 → 待命指令。 */
-export const PENDING_KEYS: Record<string, NonNullable<PendingCmd>> = {
-  KeyQ: 'approach',
-  KeyW: 'orbit',
-  KeyE: 'keepRange',
-  KeyA: 'align',
-  KeyS: 'warp',
-  KeyD: 'dock',
-};

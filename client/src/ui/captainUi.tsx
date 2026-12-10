@@ -5,7 +5,8 @@ import { dist, len } from '@xj/shared/math/vec3';
 import type { LayerHp } from '@xj/shared/formulas/combat';
 import { renderPos } from '../net/prediction';
 import * as act from '../game/actions';
-import { moduleRows } from '../input/keybinds';
+import { moduleKeyLabel, moduleRows } from '../input/keybinds';
+import { bindingLabel, bindingOf, eventInitOf } from '../input/bindings';
 import { openWindowIntent, useUi } from '../state/store';
 import { world } from '../state/world';
 import { iconUrl } from '../scene/assets';
@@ -370,10 +371,10 @@ export function ShipHud() {
           );
         })}
         <div className="rack">
-          {rows.weapon.map((s, i) => modBtn(s, `F${i + 1}`))}
+          {rows.weapon.map((s, i) => modBtn(s, moduleKeyLabel('weapon', i + 1)))}
         </div>
         <div className="rack" style={{ marginTop: 14 }}>
-          {rows.active.map((s, i) => modBtn(s, `⇧F${i + 1}`))}
+          {rows.active.map((s, i) => modBtn(s, moduleKeyLabel('active', i + 1)))}
         </div>
         <div
           className="speed-bar"
@@ -476,8 +477,8 @@ export function FleetQuickBar() {
         </div>
       ))}
       <div className="row">
-        <button onClick={() => void act.quickOrder('focusMyTarget')}>集火 G</button>
-        <button onClick={() => void act.quickOrder('followMe')}>跟随我 ⇧G</button>
+        <button onClick={() => void act.quickOrder('focusMyTarget')}>集火 {bindingLabel('fleet.focusMyTarget')}</button>
+        <button onClick={() => void act.quickOrder('followMe')}>跟随我 {bindingLabel('fleet.followMe')}</button>
         {confirm ? (
           <button
             style={{ borderColor: 'var(--danger)' }}
@@ -548,15 +549,15 @@ export function ContextMenu() {
           {e.snap.kind === 'wreck' && item('打开货物', () => openWreckPanel(e.snap.id))}
           {e.snap.wreck?.salvageable && item('打捞', () => void activateWreckTools(e.snap.id, 'salvager'))}
           {e.snap.kind === 'wreck' && item('牵引', () => void activateWreckTools(e.snap.id, 'tractorBeam'))}
-          {item('接近', () => void act.approach(e.snap.id), 'Q')}
+          {item('接近', () => void act.approach(e.snap.id), bindingLabel('flight.approach'))}
           {ORBIT_PRESETS.filter((v) => v >= 1000 && v <= 30_000).map((v) => item(`环绕 ${km(v)}`, () => void act.orbit(e.snap.id, v)))}
-          {item('保持距离 10 km', () => void act.keepRange(e.snap.id, 10_000), 'E')}
-          {item('对准', () => void act.align(e.snap.id), 'A')}
-          {WARP_PRESETS.slice(0, 4).map((v) => item(`跃迁至 ${v === 0 ? '0 km' : km(v)}`, () => void act.warpTo(e.snap.id, v), v === 0 ? 'S' : ''))}
+          {item('保持距离 10 km', () => void act.keepRange(e.snap.id, 10_000), bindingLabel('flight.keepRange'))}
+          {item('对准', () => void act.align(e.snap.id), bindingLabel('flight.align'))}
+          {WARP_PRESETS.slice(0, 4).map((v) => item(`跃迁至 ${v === 0 ? '0 km' : km(v)}`, () => void act.warpTo(e.snap.id, v), v === 0 ? bindingLabel('flight.warp') : ''))}
           {(e.snap.kind === 'ship' || e.snap.kind === 'structure' || e.snap.kind === 'wreck') && item('锁定', () => void act.lock(e.snap.id), 'Ctrl+左键')}
           {(e.snap.kind === 'ship' || e.snap.kind === 'structure' || e.snap.kind === 'wreck') && item('解锁', () => void act.unlock(e.snap.id))}
-          {e.snap.celestial === 'station' && item('停靠', () => void act.dock(e.snap.id), 'D')}
-          {e.snap.celestial === 'stargate' && item('跳跃', () => void act.jumpGate(e.snap.id), 'D')}
+          {e.snap.celestial === 'station' && item('停靠', () => void act.dock(e.snap.id), bindingLabel('flight.dock'))}
+          {e.snap.celestial === 'stargate' && item('跳跃', () => void act.jumpGate(e.snap.id), bindingLabel('flight.dock'))}
           {e.snap.celestial === 'station' && e.snap.staticId != null && item('设为目的地', () => void act.setDestination(e.snap.staticId!))}
           {e.snap.celestial === 'stargate' && e.snap.gateDest && item(`设为目的地（${e.snap.gateDest.name}）`, () => void act.setDestination(e.snap.gateDest!.systemId))}
           {item('选中', () => useUi.getState().set({ selectedId: e.snap.id }))}
@@ -564,7 +565,7 @@ export function ContextMenu() {
       ) : (
         <>
           <div className="title">太空</div>
-          {item('停船', () => void act.stop(), 'X')}
+          {item('停船', () => void act.stop(), bindingLabel('flight.stop'))}
           {[...world.entities.values()]
             .filter((x) => x.snap.celestial === 'station')
             .map((x) => item(`停靠 ▸ ${x.snap.name}`, () => void act.dock(x.snap.id)))}
@@ -572,8 +573,8 @@ export function ContextMenu() {
             .filter((x) => x.snap.kind === 'structure' && x.snap.structure && isDockableStructure(x.snap.structure.typeKey))
             .map((x) => item(`停靠 ▸ ${x.snap.name}`, () => void dockAtStructure(x.snap.id)))}
           {useUi.getState().route.destination != null &&
-            item(useUi.getState().route.autopilot ? '自动驾驶 关' : '自动驾驶 开', () => void act.toggleAutopilot(!useUi.getState().route.autopilot), 'P')}
-          {item('进入指挥视角', () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab' })), 'Tab')}
+            item(useUi.getState().route.autopilot ? '自动驾驶 关' : '自动驾驶 开', () => void act.toggleAutopilot(!useUi.getState().route.autopilot), bindingLabel('flight.autopilot'))}
+          {item('进入指挥视角', enterCommandView, bindingLabel('global.commandView'))}
         </>
       )}
     </div>
@@ -676,4 +677,9 @@ export function PendingIndicator() {
   if (!p) return null;
   const T: Record<string, string> = { approach: '接近', orbit: '环绕', keepRange: '保持距离', align: '对准', warp: '跃迁', dock: '停靠/跳跃' };
   return <div className="pending">{T[p]}：点击对象</div>;
+}
+
+/** 右键菜单“进入指挥视角”：模拟按下当前绑定的视角切换键（未绑定时用 Tab）。 */
+function enterCommandView(): void {
+  window.dispatchEvent(new KeyboardEvent('keydown', eventInitOf(bindingOf('global.commandView')) ?? { code: 'Tab' }));
 }

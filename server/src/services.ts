@@ -47,6 +47,7 @@ import { register as registerAppearance } from './appearance/index';
 import { register as registerArena } from './arena/index';
 import { register as registerProfile } from './profile/index';
 import { register as registerAlliance } from './alliance/index';
+import { register as registerSettings } from './settings/index';
 import type { FoundingKind, NationChange, PolityKey } from '@xj/shared/nation/types';
 import type { DiplomacyState, WarEndKind, WarPartyKey, WarScoreReason } from '@xj/shared/war/types';
 import type { CaptureState, ControlChangeReason, ControlLevel } from '@xj/shared/siege/types';
@@ -243,6 +244,8 @@ export function registerPveContent(game: GameServer): void {
   registerArena(game);
   registerProfile(game);
   registerAlliance(game);
+  // 设置：键位按账号保存（KeybindsQuery 760、SaveKeybinds 761）
+  registerSettings(game);
 }
 
 /**

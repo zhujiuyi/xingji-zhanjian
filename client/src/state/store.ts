@@ -3,6 +3,7 @@ import type { ShipStatePayload, SquadronInfo, TacticSkillState } from '@xj/share
 import type { DataKind, ItemView } from '@xj/shared/asset/types';
 import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
 import type { SecurityBand } from '@xj/shared/world/starMap';
+import { comboFromEvent, effectiveKeybinds, keybindAction, parseCombo } from '@xj/shared/input/keybinds';
 
 export interface LocationState {
   systemId: number;
@@ -78,7 +79,9 @@ export type WindowKey =
   | 'mail'
   | 'territory'
   | 'structure'
-  | 'notifications';
+  | 'notifications'
+  /** 设置 → 键位（侧边主菜单最下方“设置”打开，《操作与界面设计》第 9 章） */
+  | 'settings';
 export type WindowsState = Record<WindowKey, boolean> & { map: MapMode | null };
 
 /** 打开窗口时带的意图（物品右键“在市场出售”“精炼”等），窗口读取后自行清除。 */
@@ -104,36 +107,34 @@ export interface WindowIntent {
 export type FactionTab = 'rank' | 'shop' | 'donate' | 'standing' | 'loyalty' | 'nation' | 'diplomacy' | 'war';
 
 /**
- * 侧边主菜单的窗口项（《操作与界面设计》3.8，顺序同该表）。M2 加 市场 Alt+R、工业 Alt+J、合同 Alt+K（钱包从顶部游戏币打开）；
- * M3 加 NPC 军队 Alt+U、战报 Alt+W；M4 加 技能 Alt+S、势力 Alt+L、军团 Alt+O、任务 Alt+Q、探索 Alt+X、通讯录 Alt+N；M5 加 领地 Alt+T。
+ * 侧边主菜单的窗口项（《操作与界面设计》3.8，顺序同该表）。M2 加 市场、工业、合同（钱包从顶部游戏币打开）；
+ * M3 加 NPC 军队、战报；M4 加 技能、势力、军团、任务、探索、通讯录；M5 加 领地。
+ * 快捷键在键位表里（shared/src/input/keybinds.ts，动作编号 window.<key>）：hotkey / code 是默认键位，当前键位用 input/bindings 的 bindingOf 查。
+ * 2026-12-09：资产默认 Alt+A → Alt+Y（Alt+A 常被微信、QQ 截图占用，见 9.6）。
  */
-export const SIDE_MENU_WINDOWS: { key: WindowKey; label: string; hotkey: string | null; code: string | null }[] = [
-  { key: 'inventory', label: '仓库', hotkey: 'Alt+H', code: 'KeyH' },
-  { key: 'assets', label: '资产', hotkey: 'Alt+A', code: 'KeyA' },
-  { key: 'fitting', label: '装配', hotkey: 'Alt+G', code: 'KeyG' },
-  { key: 'market', label: '市场', hotkey: 'Alt+R', code: 'KeyR' },
-  { key: 'industry', label: '工业', hotkey: 'Alt+J', code: 'KeyJ' },
-  { key: 'skills', label: '技能', hotkey: 'Alt+S', code: 'KeyS' },
-  { key: 'faction', label: '势力', hotkey: 'Alt+L', code: 'KeyL' },
-  { key: 'territory', label: '领地', hotkey: 'Alt+T', code: 'KeyT' },
-  { key: 'corp', label: '军团', hotkey: 'Alt+O', code: 'KeyO' },
-  { key: 'military', label: 'NPC 军队', hotkey: 'Alt+U', code: 'KeyU' },
-  { key: 'missions', label: '任务', hotkey: 'Alt+Q', code: 'KeyQ' },
-  { key: 'exploration', label: '探索', hotkey: 'Alt+X', code: 'KeyX' },
-  { key: 'pve', label: 'PvE 活动', hotkey: 'Alt+P', code: 'KeyP' },
-  { key: 'contracts', label: '合同', hotkey: 'Alt+K', code: 'KeyK' },
-  { key: 'contacts', label: '通讯录', hotkey: 'Alt+N', code: 'KeyN' },
-  { key: 'chat', label: '聊天', hotkey: 'Alt+C', code: 'KeyC' },
-  { key: 'mail', label: '邮件', hotkey: 'Alt+I', code: 'KeyI' },
-  { key: 'battleReports', label: '战报', hotkey: 'Alt+W', code: 'KeyW' },
-];
+export const SIDE_MENU_WINDOWS: { key: WindowKey; label: string; action: string; hotkey: string | null; code: string | null }[] = (
+  ['inventory', 'assets', 'fitting', 'market', 'industry', 'skills', 'faction', 'territory', 'corp', 'military', 'missions', 'exploration', 'pve', 'contracts', 'contacts', 'chat', 'mail', 'battleReports'] as WindowKey[]
+).map(windowEntry);
 
 /** 不在侧边菜单里、但有 Alt 快捷键的窗口（M6：通知中心 Alt+V，入口是右下角铃铛）。 */
-export const EXTRA_ALT_WINDOWS: { key: WindowKey; label: string; hotkey: string; code: string }[] = [{ key: 'notifications', label: '通知中心', hotkey: 'Alt+V', code: 'KeyV' }];
+export const EXTRA_ALT_WINDOWS: { key: WindowKey; label: string; action: string; hotkey: string | null; code: string | null }[] = [windowEntry('notifications')];
 
-/** Alt + 按键 → 窗口（侧边主菜单快捷键 + EXTRA_ALT_WINDOWS）。 */
-export function windowForAltKey(code: string): WindowKey | null {
-  return SIDE_MENU_WINDOWS.find((w) => w.code === code)?.key ?? EXTRA_ALT_WINDOWS.find((w) => w.code === code)?.key ?? null;
+function windowEntry(key: WindowKey) {
+  const a = keybindAction(`window.${key}`)!;
+  const p = a.def ? parseCombo(a.def) : null;
+  return { key, label: a.label, action: a.id, hotkey: a.def, code: p ? (/^[A-Z]$/.test(p.key) ? `Key${p.key}` : /^[0-9]$/.test(p.key) ? `Digit${p.key}` : p.key) : null };
+}
+
+/** 组合键 → 窗口（键位表里的 window.<key> 动作；星图、战略地图不是 WindowKey，返回 null）。bindings 缺省为默认键位。 */
+export function windowForCombo(combo: string, bindings: Record<string, string | null> = effectiveKeybinds()): WindowKey | null {
+  const all = [...SIDE_MENU_WINDOWS, ...EXTRA_ALT_WINDOWS];
+  return all.find((w) => bindings[w.action] === combo)?.key ?? null;
+}
+
+/** Alt + 按键 → 窗口（兼容旧接口：code 是 KeyboardEvent.code）。 */
+export function windowForAltKey(code: string, bindings?: Record<string, string | null>): WindowKey | null {
+  const c = comboFromEvent({ code, altKey: true, ctrlKey: false, shiftKey: false });
+  return c ? windowForCombo(c, bindings) : null;
 }
 
 /** 开关一个窗口（纯函数）。 */
@@ -305,6 +306,7 @@ export const useUi = create<UiState>((set, get) => ({
     territory: false,
     structure: false,
     notifications: false,
+    settings: false,
     map: null,
   },
   windowIntent: {},
@@ -349,6 +351,22 @@ export const useUi = create<UiState>((set, get) => ({
 }));
 
 /** 开关窗口（侧边主菜单、Alt 快捷键）。 */
+/**
+ * 窗口打开先后（Esc 关最上层窗口用，《操作与界面设计》9.1）。按 windows 状态变化维护：新打开的放到末尾，关闭的移除。
+ */
+let windowOrder: WindowKey[] = [];
+useUi.subscribe((s, prev) => {
+  if (s.windows === prev.windows) return;
+  const open = (k: string) => k !== 'map' && s.windows[k as WindowKey] === true;
+  windowOrder = windowOrder.filter(open);
+  for (const k of Object.keys(s.windows)) if (open(k) && !windowOrder.includes(k as WindowKey)) windowOrder.push(k as WindowKey);
+});
+
+/** 最后打开、仍开着的窗口（没有返回 null）。 */
+export function topOpenWindow(): WindowKey | null {
+  return windowOrder.at(-1) ?? null;
+}
+
 export function toggleWindowKey(key: WindowKey): void {
   const s = useUi.getState();
   s.set({ windows: toggleWindow(s.windows, key) });

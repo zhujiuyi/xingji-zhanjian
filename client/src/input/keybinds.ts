@@ -1,12 +1,14 @@
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { renderPos } from '../net/prediction';
 import * as act from '../game/actions';
-import { toggleWindowKey, useUi, windowForAltKey } from '../state/store';
+import { toggleWindowKey, topOpenWindow, useUi, type PendingCmd, type WindowKey } from '../state/store';
+import { holdActionReleased, moduleActionSlot, resolveKeyAction } from './bindings';
 import { world } from '../state/world';
 import { applyGroupKey, groupKey } from '../command/selection';
 import type { CameraController } from '../scene/cameraController';
-import { PENDING_KEYS } from './clickAction';
 import { craftShortcut, openTacticalSystems } from '../ui/TacticalSystemsPanel';
+
+export { moduleKeyLabel } from './bindings';
 
 const pack = loadConfigPack();
 
@@ -63,45 +65,31 @@ function isTyping(e: KeyboardEvent): boolean {
   return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
 }
 
-/** 全局快捷键（《操作与界面设计》第 9 章的 M0 部分）。返回卸载函数。 */
+/** 待命指令（按住 Q/W/E/A/S/D）对应的键位动作。 */
+const PENDING_ACTIONS: Record<string, NonNullable<PendingCmd>> = {
+  'flight.approach': 'approach',
+  'flight.orbit': 'orbit',
+  'flight.keepRange': 'keepRange',
+  'flight.align': 'align',
+  'flight.warp': 'warp',
+  'flight.dock': 'dock',
+};
+
+/** 全局快捷键（《操作与界面设计》第 9 章）：可改键的动作一律按键位表（设置 → 键位）分发。返回卸载函数。 */
 export function installKeybinds(camera: CameraController, focusSquadrons: (ids: number[]) => void): () => void {
+  let holding: string | null = null;
   const down = (e: KeyboardEvent) => {
     if (isTyping(e)) return;
     const ui = useUi.getState();
     const code = e.code;
-    if (ui.windows.map && !e.altKey) return; // 地图打开时快捷键交给地图
-    // F1～F8：模块
-    const fm = /^F([1-8])$/.exec(code);
-    if (fm) {
-      e.preventDefault();
-      const rows = moduleRows();
-      const row = e.shiftKey ? rows.active : rows.weapon;
-      const slot = row[Number(fm[1]) - 1];
-      if (slot != null) {
-        const module = ui.shipState?.modules.find((entry) => entry.slot === slot);
-        if (module && pack.modules[module.key]?.family === 'phaseBlink') openTacticalSystems();
-        else act.toggleModule(slot);
-      }
-      return;
-    }
     if (code === 'F10') {
       e.preventDefault();
       ui.set({ devOpen: !ui.devOpen });
       return;
     }
-    if (code === 'Tab') {
-      e.preventDefault();
-      toggleCommandView(camera);
-      return;
-    }
-    if (e.ctrlKey && e.shiftKey && code === 'KeyU') {
-      e.preventDefault();
-      ui.set({ hideUi: !ui.hideUi });
-      return;
-    }
-    // 指挥视角的编组键
+    // 指挥视角的编组键（固定键：数字 / Alt + 数字 / Shift + 数字）
     const dm = /^Digit([0-9])$/.exec(code);
-    if (dm && ui.view === 'command') {
+    if (dm && ui.view === 'command' && !ui.windows.map && !e.ctrlKey) {
       e.preventDefault();
       const digit = Number(dm[1]);
       const action = groupKey(digit, { alt: e.altKey, shift: e.shiftKey }, lastDigit, Date.now());
@@ -112,84 +100,122 @@ export function installKeybinds(camera: CameraController, focusSquadrons: (ids: 
       if (action.kind === 'select' && action.focus) focusSquadrons(r.selection);
       return;
     }
-    // 侧边主菜单快捷键（《操作与界面设计》3.8）
-    if (e.altKey && !e.ctrlKey) {
-      const w = ui.windows;
-      const win = windowForAltKey(code);
-      if (win) {
-        e.preventDefault();
-        toggleWindowKey(win);
-        return;
-      }
-      const map: Record<string, () => void> = {
-        KeyM: () => ui.set({ windows: { ...w, map: w.map === 'nav' ? null : 'nav' } }),
-        KeyB: () => ui.set({ windows: { ...w, map: w.map === 'strategic' ? null : 'strategic' } }),
-      };
-      if (map[code]) {
-        e.preventDefault();
-        map[code]();
-        return;
-      }
-    }
-    if (e.ctrlKey || e.altKey || e.metaKey) return;
-    if (ui.windows.map) return; // 地图打开时，飞行快捷键交给地图
-    if (PENDING_KEYS[code] && !e.repeat) {
-      pendingUsed = false;
-      ui.set({ pending: PENDING_KEYS[code] });
+    const id = resolveKeyAction(e, { mapOpen: !!ui.windows.map, view: ui.view });
+    if (!id) return;
+    e.preventDefault();
+    runAction(id, e, camera);
+  };
+  const runAction = (id: string, e: KeyboardEvent, cam: CameraController) => {
+    const ui = useUi.getState();
+    const w = ui.windows;
+    const sel = ui.selectedId;
+    if (id.startsWith('window.')) {
+      const key = id.slice(7);
+      if (key === 'map' || key === 'strategic') {
+        const m = key === 'map' ? 'nav' : 'strategic';
+        ui.set({ windows: { ...w, map: w.map === m ? null : m } });
+      } else toggleWindowKey(key as WindowKey);
       return;
     }
-    const sel = ui.selectedId;
-    switch (code) {
-      case 'KeyX':
+    const slot = moduleActionSlot(id);
+    if (slot) {
+      const rows = moduleRows();
+      const s = rows[slot.row][slot.index];
+      if (s != null) {
+        const module = ui.shipState?.modules.find((entry) => entry.slot === s);
+        if (module && pack.modules[module.key]?.family === 'phaseBlink') openTacticalSystems();
+        else act.toggleModule(s);
+      }
+      return;
+    }
+    if (PENDING_ACTIONS[id]) {
+      if (e.repeat) return;
+      pendingUsed = false;
+      holding = id;
+      ui.set({ pending: PENDING_ACTIONS[id] });
+      return;
+    }
+    switch (id) {
+      case 'global.commandView':
+        toggleCommandView(cam);
+        break;
+      case 'global.hideUi':
+        ui.set({ hideUi: !ui.hideUi });
+        break;
+      case 'flight.stop':
         void act.stop();
         break;
-      case 'Equal':
-        void act.setSpeed(e.shiftKey ? 1 : Math.min(1, (ui.shipState?.speedFrac ?? 1) + 0.1));
+      case 'flight.speedUp':
+        void act.setSpeed(Math.min(1, (ui.shipState?.speedFrac ?? 1) + 0.1));
         break;
-      case 'Minus':
+      case 'flight.speedDown':
         void act.setSpeed(Math.max(0, (ui.shipState?.speedFrac ?? 1) - 0.1));
         break;
-      case 'KeyR':
-        if (e.shiftKey) void craftShortcut('recall');
-        else if (sel != null) void act.lock(sel);
+      case 'flight.speedFull':
+        void act.setSpeed(1);
         break;
-      case 'KeyF':
-        void craftShortcut(e.shiftKey ? 'follow' : 'attack');
-        break;
-      case 'KeyL':
-        if (e.shiftKey) void craftShortcut('launch');
-        break;
-      case 'KeyG':
-        void act.quickOrder(e.shiftKey ? 'followMe' : 'focusMyTarget');
-        break;
-      case 'KeyT':
-        if (ui.view === 'captain') ui.set({ tactical: !ui.tactical });
-        break;
-      case 'Home':
-        camera.reset();
-        camera.trackWorld = null;
-        break;
-      case 'KeyC': {
-        if (camera.trackWorld) camera.trackWorld = null;
-        else if (sel != null && world.entities.get(sel)) camera.trackWorld = renderPos(world.entities.get(sel)!.pred);
-        trackId = camera.trackWorld ? sel : null;
-        break;
-      }
-      case 'KeyP':
+      case 'flight.autopilot':
         if (ui.route.destination != null) void act.toggleAutopilot(!ui.route.autopilot);
         else ui.toast('先在星图里设定目的地', 'info');
         break;
-      case 'Escape':
-        ui.set({ contextMenu: null, pending: null, cmdSelection: [] });
+      case 'target.lock':
+        if (sel != null) void act.lock(sel);
+        break;
+      case 'drone.attack':
+        void craftShortcut('attack');
+        break;
+      case 'drone.follow':
+        void craftShortcut('follow');
+        break;
+      case 'drone.recall':
+        void craftShortcut('recall');
+        break;
+      case 'drone.launch':
+        void craftShortcut('launch');
+        break;
+      case 'fleet.focusMyTarget':
+        void act.quickOrder('focusMyTarget');
+        break;
+      case 'fleet.followMe':
+        void act.quickOrder('followMe');
+        break;
+      case 'view.tactical':
+        if (ui.view === 'captain') ui.set({ tactical: !ui.tactical });
+        break;
+      case 'camera.reset':
+        cam.reset();
+        cam.trackWorld = null;
+        break;
+      case 'camera.track': {
+        if (cam.trackWorld) cam.trackWorld = null;
+        else if (sel != null && world.entities.get(sel)) cam.trackWorld = renderPos(world.entities.get(sel)!.pred);
+        trackId = cam.trackWorld ? sel : null;
+        break;
+      }
+      case 'captain.cancel': {
+        // 9.1：先关右键菜单 / 取消待命 / 清空选择；都没有时关最上层窗口；窗口也都关了就打开设置（系统菜单）
+        if (ui.contextMenu || ui.pending || ui.cmdSelection.length) {
+          ui.set({ contextMenu: null, pending: null, cmdSelection: [] });
+          break;
+        }
+        toggleWindowKey(topOpenWindow() ?? 'settings');
+        break;
+      }
+      case 'command.recenter':
+        cam.cmdPan = { x: 0, y: 0, z: 0 };
         break;
     }
   };
   const up = (e: KeyboardEvent) => {
     const ui = useUi.getState();
-    if (PENDING_KEYS[e.code] && ui.pending === PENDING_KEYS[e.code]) {
-      // 松开按键时没点任何对象 → 作用于当前选中项
-      if (!pendingUsed && ui.selectedId != null) act.runPending(ui.pending, ui.selectedId);
-      ui.set({ pending: null });
+    if (holding && holdActionReleased(e.code, holding)) {
+      const cmd = PENDING_ACTIONS[holding];
+      holding = null;
+      if (ui.pending === cmd) {
+        // 松开按键时没点任何对象 → 作用于当前选中项
+        if (!pendingUsed && ui.selectedId != null) act.runPending(ui.pending, ui.selectedId);
+        ui.set({ pending: null });
+      }
     }
   };
   window.addEventListener('keydown', down);
