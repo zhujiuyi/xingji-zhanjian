@@ -253,7 +253,9 @@ function movement(unit: NumericCombatant, at: number, aim = unit.aim): { ship?: 
     }
   }
   const ships = q.ships.filter((ship) => !ship.evacuated);
-  if (rt.braceReady != null || rt.siegeReady != null) return ships.map((ship) => ({ ship, pos: ship.position ?? position(unit), vel: v3() }));
+  // at 是本步结束时刻；充能中整步保持现有坐标。
+  const charging = t.modules.some((module, slot) => module.family === 'superweapon' && (rt.activeUntil[slot] ?? 0) > at - 1);
+  if (rt.braceReady != null || rt.siegeReady != null || charging) return ships.map((ship) => ({ ship, pos: ship.position ?? position(unit), vel: v3() }));
   const ambush = concealed(unit);
   const propSlot = ambush ? -1 : t.modules.findIndex((module) => module.family === 'afterburner');
   if (propSlot >= 0 && (course?.boost || unit.force.withdrawing != null) && rt.energy > t.attrs.energyMax * 0.3) useModule(rt, t.modules[propSlot], propSlot, at);
@@ -384,6 +386,14 @@ function setTarget(unit: NumericCombatant, targets: NumericCombatant[], at: numb
     const lockKey = `${foe.squad.id}:${ship.battleSlot}`;
     const started = previous?.[lockKey];
     if (started != null) rt.weaponLocks[lockKey] = started;
+  }
+  if (unit.squad.tactics?.shipClass === 'titan') {
+    for (const [slot, module] of unit.squad.tactics.modules.entries()) {
+      const key = rt.weaponTargets?.[slot];
+      if (module.family === 'superweapon' && key && (rt.activeUntil[slot] ?? 0) >= at && previous?.[key] != null) {
+        rt.weaponLocks[key] = previous[key];
+      }
+    }
   }
   if (target && rt.lockedAt == null && (!independentWeaponLock(unit, target) || (rt.evadeUntil ?? 0) <= at)
     && targetGap(unit, target) <= (unit.squad.tactics?.attrs.lockRange ?? Infinity)
@@ -715,6 +725,33 @@ function pushMissile(st: BState, unit: NumericCombatant, target: NumericCombatan
     damage, ...missile, targetSlot, count, ...(launchers ? { launchers } : {}) });
 }
 
+function canTargetSuperweapon(st: BState, target: NumericCombatant): boolean {
+  return (st.allowFields ?? true) && (['capital', 'super', 'structure'] as const).some((cls) => target.squad.col === cls);
+}
+
+function finishChargedWeapons(st: BState, unit: NumericCombatant, enemies: NumericCombatant[], at: number, shots: Shot[]): void {
+  const t = unit.squad.tactics;
+  const rt = unit.squad.engagement;
+  if (t?.shipClass !== 'titan' || !rt?.weaponTargets) return;
+  for (const [slot, module] of t.modules.entries()) {
+    if (module.family !== 'superweapon' || !(rt.activeUntil[slot] > 0) || rt.activeUntil[slot] > at) continue;
+    const key = rt.weaponTargets[slot];
+    rt.weaponTargets[slot] = null;
+    rt.activeUntil[slot] = 0;
+    rt.due[slot] = at + 1;
+    if (!key || !canAct(unit) || (rt.noFireUntil ?? 0) > at || (rt.evadeUntil ?? 0) > at) continue;
+    const [targetId, battleSlot] = key.split(':').map(Number);
+    const target = enemies.find((foe) => foe.squad.id === targetId);
+    const ship = target?.squad.ships.find((h) => h.battleSlot === battleSlot && !h.evacuated && h.h > 1e-6);
+    if (!target || !ship || deadOrLeaving(target) || concealed(target) || !canTargetSuperweapon(st, target)
+      || (rt.weaponLocks?.[key] ?? Infinity) > at || !canLockWhileJammed(unit, target, at, battleSlot)
+      || targetGap(unit, target) > t.attrs.lockRange) continue;
+    const p = module.params ?? {};
+    shots.push({ source: unit, target, ship, damage: { ...ZERO_DAMAGE, [t.weaponDamageType ?? 'kin']: (p.alpha ?? 800_000) * unit.count } });
+    rt.due[slot] = at + (p.cooldownS ?? 900);
+  }
+}
+
 function fireWeapons(st: BState, unit: NumericCombatant, at: number, rand: () => number, shots: Shot[]): void {
   const q = unit.squad;
   const t = q.tactics;
@@ -751,12 +788,11 @@ function fireWeapons(st: BState, unit: NumericCombatant, at: number, rand: () =>
   const targetKey = leading ? `${leading.target.squad.id}:${leading.ship.battleSlot}` : null;
   for (const [slot, module] of t.modules.entries()) {
     if ((rt.due[slot] ?? 0) > at) continue;
-    if (module.family === 'superweapon' && (st.allowFields ?? true) && (['capital', 'super', 'structure'] as const).some((cls) => target.squad.col === cls)) {
-      const p = module.params ?? {};
-      if ((rt.activeUntil[slot] ?? 0) === at) {
-        shots.push({ source: unit, target, damage: { ...ZERO_DAMAGE, kin: (p.alpha ?? 800_000) * unit.count } });
-        rt.due[slot] = at + (p.cooldownS ?? 900);
-      } else if (useModule(rt, module, slot, at)) rt.due[slot] = rt.activeUntil[slot] = at + (p.chargeS ?? 30);
+    if (module.family === 'superweapon') {
+      if (t.shipClass === 'titan' && leading && targetKey && canTargetSuperweapon(st, leading.target) && useModule(rt, module, slot, at)) {
+        activeTargets[slot] = targetKey;
+        rt.due[slot] = rt.activeUntil[slot] = at + (module.params?.chargeS ?? 30);
+      }
       continue;
     }
     if (!module.damage || (module.family !== 'turret' && module.family !== 'missile' && module.family !== 'drone')) continue;
@@ -1499,6 +1535,7 @@ export function advanceEngagement(st: BState, groups: [NumericCombatant[], Numer
   for (const unit of units) defense(unit, at);
   const shots: Shot[] = [];
   for (const unit of units) {
+    if (unit.squad.tactics?.shipClass === 'titan') finishChargedWeapons(st, unit, groups[1 - unit.side], at, shots);
     if (duel?.defender === unit && contact && fireAtSubcraft(duel, contact, at, rand)) continue;
     fireWeapons(st, unit, at, rand, shots);
   }

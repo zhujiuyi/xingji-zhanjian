@@ -16,6 +16,7 @@ import { activeStationCommand, canCommandStationSquad, stationBattleFleets } fro
 import { applySupplyToShip } from '../military/supplyService';
 import { battleSubcraftIds, craftOwnerShip, detachBattleCraft, liveBattleCraft, npcDeploymentStock, restoreBattleSubcraft, restoreHatchedCraft, restoreNpcDeployment, restoreNpcDeploymentStock, snapshotBattleAircraft, snapshotBattleSubcraft, restoreBattleAircraft, resolveAircraftTargets, restoreNpcDroneStock, snapshotNpcDrones } from '../space/craft';
 import { craftLinkBreakRemaining, restoreCorrosion, restoreCorrosionEtch, restoreCraftLinkBreak, restorePhaseTimers, snapshotCorrosion, snapshotCorrosionEtch, snapshotPhaseTimers } from '../space/routeMechanics';
+import { chargeSuperweapon, superweaponTarget } from '../space/siegeWeapons';
 import { restoreActiveJams, snapshotActiveJams } from '../space/ewar';
 import { restoreCoherentCloak, snapshotCloak } from '../space/cloak';
 import type { StarSystem } from '../space/starSystem';
@@ -204,6 +205,7 @@ export class Handoff {
       }));
     }
     this.restoreTargetLocks(sys, info, st.sides, info.numericAt);
+    this.restoreChargedWeapons(sys, info, st.sides);
     // 已有锁定先恢复，相位规避只阻止后续发起的新锁。
     for (const si of [0, 1] as const) for (const q of st.sides[si].squads) {
       if (q.tactics?.route !== 'xiangwei' && !q.ships.some((hull) => hull.observedPhase)) continue;
@@ -251,6 +253,40 @@ export class Handoff {
         targetId, nextInS: Math.max(1, effect.at - info.numericAt), remaining: effect.remaining, amount: effect.amount,
       }];
     }));
+  }
+
+  private restoreChargedWeapons(sys: StarSystem, info: RtBattle, sides: [BSide, BSide]): void {
+    sides.forEach((side, si) => {
+      for (const q of side.squads) {
+        const rt = q.engagement;
+        if (q.tactics?.shipClass !== 'titan' || !rt) continue;
+        for (const id of info.ships.get(keyOf(si, q)) ?? []) {
+          const ship = sys.ship(id);
+          if (!ship) continue;
+          for (const [slot, module] of ship.modules.entries()) {
+            if (module.type.family !== 'superweapon') continue;
+            const remainingCharge = (rt.activeUntil[slot] ?? 0) - info.numericAt;
+            if (remainingCharge <= 0) {
+              const remainingCooldown = (rt.due[slot] ?? 0) - info.numericAt;
+              if (remainingCooldown > 0) module.superReadyAt = sys.time + remainingCooldown;
+              continue;
+            }
+            const key = rt.weaponTargets?.[slot];
+            if (!key || (rt.weaponLocks?.[key] ?? Infinity) > info.numericAt) continue;
+            const [targetSquadId, targetSlot] = key.split(':').map(Number);
+            const targetId = info.ships.get(`${1 - si}:${targetSquadId}`)?.find((id) => info.slots.get(id) === targetSlot);
+            const target = targetId == null ? undefined : sys.ship(targetId);
+            if (!target || !superweaponTarget(sys, target)) continue;
+            if (!ship.locks.some((lock) => lock.targetId === target.id) && sys.lock(ship.id, target.id)) continue;
+            const lock = ship.locks.find((entry) => entry.targetId === target.id);
+            if (!lock) continue;
+            lock.doneAt = sys.time;
+            chargeSuperweapon(sys, ship, module, target.id);
+            module.nextCycleAt = sys.time + remainingCharge;
+          }
+        }
+      }
+    });
   }
 
   private restoreTargetLocks(sys: StarSystem, info: RtBattle, sides: [BSide, BSide], at?: number): void {
@@ -623,7 +659,25 @@ export class Handoff {
             });
             if (jams.length) disruption.observedJams = jams;
           }
-          q.engagement = { energy: energy / keep.length, due, activeUntil: due, target: q.lastTargetId, lockedAt: q.lastTargetId == null ? undefined : at,
+          const activeUntil = due.slice();
+          const weaponTargets: NonNullable<NumericEngagement['weaponTargets']> = [];
+          const weaponLocks: NonNullable<NumericEngagement['weaponLocks']> = {};
+          if (representative.shipType.class === 'titan') for (const [slot, module] of representative.modules.entries()) {
+            if (module.type.family !== 'superweapon') continue;
+            activeUntil[slot] = 0;
+            const targetId = module.targetId;
+            const source = targetId == null ? undefined : info.damageSources.get(targetId);
+            const targetSlot = targetId == null ? undefined : info.slots.get(targetId);
+            const lock = representative.locks.find((lock) => lock.targetId === targetId && lock.doneAt <= sys.time);
+            if (module.active && source && source.side !== si && targetSlot != null && lock) {
+              const key = `${source.squad.id}:${targetSlot}`;
+              activeUntil[slot] = due[slot];
+              weaponTargets[slot] = key;
+              weaponLocks[key] = at + lock.doneAt - sys.time;
+            } else due[slot] = at + Math.max(0, (module.superReadyAt ?? 0) - sys.time);
+          }
+          q.engagement = { energy: energy / keep.length, due, activeUntil, target: q.lastTargetId, lockedAt: q.lastTargetId == null ? undefined : at,
+            ...(weaponTargets.length ? { weaponTargets, weaponLocks } : {}),
             ...disruption,
             ...(ambush ? { ambush } : {}),
             ...(subcraftDuel ? { subcraftDuel } : {}),

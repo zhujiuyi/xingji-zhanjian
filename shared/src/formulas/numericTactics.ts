@@ -34,6 +34,7 @@ export interface NumericTactics {
   tau: number;
   propulsion?: { speed: number; signature: number; tau: number };
   shipClass: ShipType['class'];
+  weaponDamageType?: ShipType['weaponDamageType'];
   params: Record<string, number>;
   ewarStrength: number;
   phaseCooldown: number;
@@ -204,6 +205,7 @@ export function numericTactics(pack: ConfigPack, ship: ShipType, fitting: string
     armorPerS: regen * (params.regenArmorPctPerS ?? 0.4) / 100,
     structurePerS: regen * (params.regenHullPctPerS ?? 0.2) / 100,
     hatchLimit: ship.attributes.hatchBay ?? 0,
+    weaponDamageType: ship.weaponDamageType,
     hatchPerS: (ship.attributes.hatchBay ?? 0) > 0 ? 1 / Math.max(1, (params.hatchIntervalS ?? 10) * bonus('hatchInterval')) : 0,
     hatchDps: 12 * bonus('subcraftDamage'), fighterDps, uavDps, deployments,
     ...(aircraft.profiles.length?{aircraft}:{}),
