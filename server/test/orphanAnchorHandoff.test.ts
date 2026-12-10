@@ -11,8 +11,8 @@ import { craftOwnerShip, liveBattleCraft } from '../src/space/craft';
 import { makePlayer, map } from './gameHelpers';
 import { pack, seededRng } from './helpers';
 
-it('keeps an armed deployment in the battle when its original parent is destroyed', async () => {
-  const fit = { ...pack.fittings.fit_jianbi_std, bays: { [PHASE_ANCHOR_KEY]: 1 } };
+it.each([PHASE_ANCHOR_KEY, 'deploy_point_defense'])('keeps armed %s in the battle after its parent is destroyed', async (typeKey) => {
+  const fit = { ...pack.fittings.fit_jianbi_std, bays: { [typeKey]: 1 } };
   const fixture = { ...pack, fittings: { ...pack.fittings, [fit.key]: fit } };
   let clock = Date.UTC(2026, 11, 13, 12);
   const db = await openDb({ kind: 'pglite', dataDir: null });
@@ -36,57 +36,70 @@ it('keeps an armed deployment in the battle when its original parent is destroye
     for (const side of battle.saved.state.sides) for (const force of side.forces) force.retreatAt = 1;
     const host = battle.saved.state.sides[0].squads.find((q) => q.typeKey === 'jianbi')!;
     const sys = game.universe.activate(systemId);
-    const active = () => sys.ships().find((ship) => ship.typeKey === PHASE_ANCHOR_KEY && ship.owner === attack.characterId);
+    const active = () => sys.ships().filter((ship) => ship.typeKey === typeKey && ship.owner === attack.characterId);
 
     await battles.switchTo(battle, 'realtime');
     const parents = handoffOf(game).shipsOf(id, a.id);
     const parent = parents.map((id) => sys.ship(id)!).find((ship) => ship.typeKey === 'jianbi')!;
     const enemy = sys.ship(handoffOf(game).shipsOf(id, b.id)[0])!;
     for (let i = 0; i < 60; i++) {
-      if (liveBattleCraft(sys, [parent.id]).some((unit) => unit.typeKey === PHASE_ANCHOR_KEY && unit.armingS === 0)) break;
+      if (liveBattleCraft(sys, [parent.id]).some((unit) => unit.typeKey === typeKey && unit.armingS === 0)) break;
       sys.step(1);
     }
-    const anchor = active()!;
-    expect(anchor).toBeDefined();
+    const [deployment] = active();
+    expect(active()).toHaveLength(1);
     expect(liveBattleCraft(sys, [parent.id])[0].armingS).toBe(0);
     expect(parents.some((id) => id !== parent.id && sys.ship(id))).toBe(true);
     expect(sys.ship(enemy.id)).toBeDefined();
-    const position = { ...anchor.pos };
-    const hp = { ...anchor.hp };
+    const position = { ...deployment.pos };
+    const hp = { ...deployment.hp };
 
     dealDamage(sys, enemy, enemy.id, parent, { kin: 1_000_000, therm: 0, exp: 0, cor: 0 }, new Set());
     sys.step(1);
     expect(sys.ship(parent.id)).toBeUndefined();
-    expect(active()?.id).toBe(anchor.id);
+    expect(active().map((ship) => ship.id)).toEqual([deployment.id]);
+
+    clock += 1_000;
+    await battles.tick();
+    expect(battle.mode).toBe('realtime');
 
     clock += NO_PLAYER_MS + 1;
     await battles.tick();
     expect(battle.mode).toBe('numeric');
     expect(host.ships).toHaveLength(0);
-    expect(host.emplacements?.[0].ships).toHaveLength(1);
-    expect(active()).toBeUndefined();
-    const [saved] = host.emplacements![0].ships;
+    const emplacement = host.emplacements?.find((unit) => unit.typeKey === typeKey);
+    expect(emplacement?.ships).toHaveLength(1);
+    expect(active()).toHaveLength(0);
+    const [saved] = emplacement!.ships;
     const expiresAt = saved.deploymentExpiresAt!;
     const remaining = expiresAt - battle.saved.state.round * ROUND_S;
     expect(remaining).toBeCloseTo(7_200);
-    expect(numericPhaseAnchored(battle.saved.state.sides[0], saved.position, expiresAt - 1)).toBe(true);
-    expect(numericPhaseAnchored(battle.saved.state.sides[0], saved.position, expiresAt)).toBe(false);
+    if (typeKey === PHASE_ANCHOR_KEY) {
+      expect(numericPhaseAnchored(battle.saved.state.sides[0], saved.position, expiresAt - 1)).toBe(true);
+      expect(numericPhaseAnchored(battle.saved.state.sides[0], saved.position, expiresAt)).toBe(false);
+    }
 
     clock += ROUND_S * 1_000;
     await battles.tick();
+    const cycle = saved.pointDefenseAt == null ? undefined : saved.pointDefenseAt - battle.saved.state.round * ROUND_S;
+    if (typeKey === 'deploy_point_defense') expect(cycle).toBeGreaterThanOrEqual(1);
     await battles.switchTo(battle, 'realtime');
-    expect(active()?.pos).toEqual(position);
-    expect(active()?.hp).toEqual(hp);
-    const author = craftOwnerShip(sys, active()!.id)!;
+    expect(active()).toHaveLength(1);
+    expect(active()[0].pos).toEqual(position);
+    expect(active()[0].hp).toEqual(hp);
+    const author = craftOwnerShip(sys, active()[0].id)!;
     expect(sys.ship(author.id)).toBeUndefined();
-    expect(liveBattleCraft(sys, [author.id])[0].abandonInS).toBeCloseTo(remaining - ROUND_S);
+    const [restored] = liveBattleCraft(sys, [author.id]);
+    expect(restored.abandonInS).toBeCloseTo(remaining - ROUND_S);
+    expect(restored.cycleInS).toBe(cycle);
 
     clock += NO_PLAYER_MS + 1;
     await battles.tick();
-    expect(active()).toBeUndefined();
+    expect(active()).toHaveLength(0);
     await battles.switchTo(battle, 'realtime');
-    expect(active()?.pos).toEqual(position);
-    expect(active()?.hp).toEqual(hp);
+    expect(active()).toHaveLength(1);
+    expect(active()[0].pos).toEqual(position);
+    expect(active()[0].hp).toEqual(hp);
   } finally {
     await game.shutdown();
     await db.close();

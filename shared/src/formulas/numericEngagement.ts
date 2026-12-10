@@ -955,9 +955,10 @@ function pointDefense(st: BState, groups: [NumericCombatant[], NumericCombatant[
   for (const unit of units) {
     const q = unit.squad;
     const spec = q.deployment?.interception;
-    if (!spec || deadOrLeaving(unit) || (unit.parent?.engagement?.linkUntil ?? 0) > at) continue;
+    if (!spec) continue;
     for (const tower of q.ships) {
       const origin = tower.position ?? q.position;
+      if (tower.deploymentExpiresAt == null && (deadOrLeaving(unit) || (unit.parent?.engagement?.linkUntil ?? 0) > at)) continue;
       if (!origin || tower.evacuated || tower.h <= 0 || (tower.deployReadyAt ?? q.deployReadyAt ?? 0) > at
         || (tower.pointDefenseAt ?? 0) > at) continue;
       tower.pointDefenseAt = at + spec.cycleS;
@@ -991,8 +992,13 @@ export function advanceEngagement(st: BState, groups: [NumericCombatant[], Numer
   rand: () => number, hit: NumericHit, retarget: boolean, deployOpening?: () => NumericCombatant[]): void {
   const units = [...groups[0], ...groups[1]];
   for (const unit of units) {
-    if (deadOrLeaving(unit)) continue;
     const q = unit.squad;
+    if (q.deployment && q.ships.some((ship) => (ship.deploymentExpiresAt ?? Infinity) <= at)) {
+      const remaining = q.ships.filter((ship) => (ship.deploymentExpiresAt ?? Infinity) > at);
+      unit.count = Math.max(0, unit.count - (q.ships.length - remaining.length));
+      q.ships = remaining;
+    }
+    if (deadOrLeaving(unit)) continue;
     const rt = squadState(unit);
     const t = q.tactics;
     if (t) {

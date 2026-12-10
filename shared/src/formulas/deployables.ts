@@ -1,6 +1,7 @@
 import type { ModuleType, RouteKey } from '../config/types';
 
 export const PHASE_ANCHOR_KEY = 'deploy_phase_anchor';
+export const DEPLOYMENT_ABANDON_S = 7_200;
 
 export interface PointDefenseSpec {
   radius: number;

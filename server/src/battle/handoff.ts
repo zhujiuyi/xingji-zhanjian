@@ -1,6 +1,6 @@
 import { alive, buildEmplacement, forcePower, frameOf, recordCharacterBattleDamage, ROUND_S, WITHDRAW_ROUNDS, type BForce, type BSide, type BSquad, type BState, type ObservedWeaponLock } from '@xj/shared/formulas/battle';
 import { scaleDamage } from '@xj/shared/formulas/combat';
-import { PHASE_ANCHOR_KEY } from '@xj/shared/formulas/deployables';
+import { DEPLOYMENT_ABANDON_S, PHASE_ANCHOR_KEY } from '@xj/shared/formulas/deployables';
 import { hasPersistentStandardDrones, recoveredDroneStock } from '@xj/shared/formulas/aircraft';
 import { hullCombatOf } from '@xj/shared/formulas/military';
 import { battleStartDistance, battleStartPosition } from '@xj/shared/formulas/numericEngagement';
@@ -154,7 +154,7 @@ export class Handoff {
         this.spawn(sys, info, si, side, q, k, pvp, f?.tactics.stance ?? DEFAULT_TACTICS.stance, f?.tactics.formation, f?.commander_id != null ? (levels.get(f.commander_id) ?? null) : null, f);
       });
     });
-    for (const si of [0, 1] as const) for (const q of st.sides[si].squads) this.restoreOrphanAnchors(sys, info, q, si, pvp);
+    for (const si of [0, 1] as const) for (const q of st.sides[si].squads) this.restoreOrphanDeployments(sys, info, q, si, pvp);
     this.restoreTargetLocks(sys, info, st.sides, info.numericAt);
     let ghost = -1;
     const damageSource = (side: 0 | 1, squad: BSquad, slot?: number): number => {
@@ -344,8 +344,8 @@ export class Handoff {
     info.ships.set(keyOf(si, q), ids);
   }
 
-  private restoreOrphanAnchors(sys: StarSystem, info: RtBattle, squad: BSquad, side: 0 | 1, pvp: boolean): void {
-    const placements = squad.emplacements?.filter((unit) => unit.typeKey === PHASE_ANCHOR_KEY) ?? [];
+  private restoreOrphanDeployments(sys: StarSystem, info: RtBattle, squad: BSquad, side: 0 | 1, pvp: boolean): void {
+    const placements = squad.emplacements?.filter((unit) => timedDeployment(unit.deployment)) ?? [];
     if (!placements.length) return;
     const fitting = fittingOf(this.game, squad);
     if (!fitting) return;
@@ -362,6 +362,7 @@ export class Handoff {
       info.damageSources.set(author.id, { squad, side });
       restoreNpcDeployment(sys, author, group.typeKey, { shield: unit.s, armor: unit.a, structure: unit.h }, {
         position: add(info.anchor, position), armingS: Math.max(0, (unit.deployReadyAt ?? group.deployReadyAt ?? 0) - info.numericAt),
+        cycleInS: unit.pointDefenseAt == null ? undefined : Math.max(0, unit.pointDefenseAt - info.numericAt),
         abandonInS: unit.deploymentExpiresAt - info.numericAt,
       }, false);
     }
@@ -517,7 +518,8 @@ export class Handoff {
         if (q.tactics?.hatchLimit || q.emplacements?.length || timedStock.length) {
           const craft = liveBattleCraft(sys, ids);
           const departed = (parentsBySquad.get(q) ?? []).filter((id) => !ids.includes(id));
-          if (departed.length) craft.push(...liveBattleCraft(sys, departed).filter((unit) => unit.typeKey === PHASE_ANCHOR_KEY));
+          if (departed.length) craft.push(...liveBattleCraft(sys, departed)
+            .filter((unit) => unit.typeKey === PHASE_ANCHOR_KEY || unit.cycleInS != null));
           if (q.tactics?.hatchLimit) q.hatched = craft.reduce((sum, unit) => sum + (unit.kind === 'subcraft' ? unit.surviving : 0), 0);
           // 实时开场的部署件也要入账。已消耗的库存继续阻止数值开场重复发放。
           for (const { item, slot } of timedStock) {
@@ -535,8 +537,8 @@ export class Handoff {
               ...(timed ? { battleSlot, deploymentOwnerSlot: info.slots.get(unit.parentId), position: sub(unit.position, info.anchor),
                 deployReadyAt: at + unit.armingS,
                 ...(unit.cycleInS != null ? { pointDefenseAt: at + unit.cycleInS } : {}),
-                ...(unit.typeKey === PHASE_ANCHOR_KEY && !sys.ship(unit.parentId)
-                  ? { deploymentExpiresAt: at + (unit.abandonInS ?? 7_200) } : {}) } : {}),
+                ...(!sys.ship(unit.parentId)
+                  ? { deploymentExpiresAt: at + (unit.abandonInS ?? DEPLOYMENT_ABANDON_S) } : {}) } : {}),
             }));
             if (timed && placements.ships.length) {
               placements.position = placements.ships[0].position;
@@ -597,7 +599,7 @@ export class Handoff {
     // 4. 没有玩家满 60 s：收回
     if (this.playerPresent(b.systemId) || await this.stationPlayerPresent(b)) info.lastPlayerAt = now;
     else if (now - info.lastPlayerAt >= NO_PLAYER_MS) {
-      detachBattleCraft(sys, [...info.slots.keys()].filter((id) => !sys.ship(id)), PHASE_ANCHOR_KEY);
+      detachBattleCraft(sys, [...info.slots.keys()].filter((id) => !sys.ship(id)), true);
       this.despawnAll(sys, b.id);
       return 'toNumeric';
     }

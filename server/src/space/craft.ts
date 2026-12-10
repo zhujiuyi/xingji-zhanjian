@@ -7,7 +7,7 @@ import type { ConfigPack, DamageVector, MissileSpec, ModuleType, ShipType } from
 import { isBattleUav, npcAircraftBays, SUBCRAFT_GROUP_SIZE as HATCH_GROUP } from '@xj/shared/formulas/aircraft';
 import { BASE_RESISTS, scaleDamage, turretHitChance } from '@xj/shared/formulas/combat';
 import { computeShipAttributes } from '@xj/shared/formulas/fitting';
-import { deploymentPriority, PHASE_ANCHOR_KEY, pointDefenseSpec, type PointDefenseSpec } from '@xj/shared/formulas/deployables';
+import { DEPLOYMENT_ABANDON_S, deploymentPriority, PHASE_ANCHOR_KEY, pointDefenseSpec, type PointDefenseSpec } from '@xj/shared/formulas/deployables';
 import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
 import { add, cross, dist, len, norm, sub, type Vec3 } from '@xj/shared/math/vec3';
 import type { Fail } from '@xj/shared/protocol/errors';
@@ -106,11 +106,12 @@ export const isTacticalCraft = (sys: StarSystem, id: number): boolean => worlds.
 export const craftOwnerShip = (sys: StarSystem, id: number): ShipEntity | undefined => worlds.get(sys)?.entities.get(id)?.parent;
 export const craftRecovering = (sys: StarSystem, id: number): boolean => worlds.get(sys)?.entities.get(id)?.recoveryPending === true;
 
-export function detachBattleCraft(sys: StarSystem, parentIds: readonly number[], typeKey?: string): void {
+export function detachBattleCraft(sys: StarSystem, parentIds: readonly number[], onlyTimedDeployments = false): void {
   const state = worlds.get(sys);
   if (!state?.entities.size) return;
   const owners = new Set(parentIds);
-  for (const [id, craft] of state.entities) if (owners.has(craft.parent.id) && (typeKey == null || craft.spec.typeKey === typeKey)) {
+  for (const [id, craft] of state.entities) if (owners.has(craft.parent.id)
+    && (!onlyTimedDeployments || craft.spec.phaseAnchor || craft.spec.pointDefense)) {
     sys.removeEntity(id);
     state.entities.delete(id);
   }
@@ -685,7 +686,7 @@ export function stepCraft(sys: StarSystem, hit: CraftHit, allow: AllowCraftAttac
     }
     const parent = sys.ship(unit.parent.id);
     if (unit.spec.kind === 'deployable') {
-      if (!parent) unit.abandonAt ??= sys.time + 7_200;
+      if (!parent) unit.abandonAt ??= sys.time + DEPLOYMENT_ABANDON_S;
       else unit.abandonAt = null;
       if ((unit.abandonAt ?? Infinity) <= sys.time) { discard(sys, fleet, unit); continue; }
       if (unit.ordered === 'returning' && parent && !parent.warp && !parent.transit && dist(parent.pos, unit.ship.pos) <= 5_000) {
