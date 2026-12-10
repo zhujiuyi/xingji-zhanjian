@@ -557,7 +557,7 @@ export class NpcAi implements AiHooks {
         sys.issueMove(s.id, { kind: 'keepRange', target: ally.id, range });
       }
       if (target && !s.locks.some((lock) => lock.targetId === target.id) && s.locks.length < maxLocksOf(s)) sys.lock(s.id, target.id);
-      this.setWeapons(sys, s, target && isLocked(sys, s, target.id) ? target : null);
+      this.setWeapons(sys, s, target && isLocked(sys, s, target.id) ? target : null, target);
       return;
     }
 
@@ -651,7 +651,7 @@ export class NpcAi implements AiHooks {
     // 开火
     const locked = isLocked(sys, s, target.id);
     if (locked && s.activeTarget !== target.id) sys.setActiveTarget(s.id, target.id);
-    this.setWeapons(sys, s, locked ? target : null);
+    this.setWeapons(sys, s, locked ? target : null, target);
   }
 
   private repairTarget(sys: StarSystem, ship: ShipEntity): ShipEntity | undefined {
@@ -824,13 +824,20 @@ export class NpcAi implements AiHooks {
     this.setWeapons(sys, s, t && t.side !== s.side && belongsToSite(sq, t) && canEngageShip(s, t) && isLocked(sys, s, t.id) ? t : null);
   }
 
-  private setWeapons(sys: StarSystem, s: ShipEntity, target: CombatTarget | null | undefined): void {
+  private setWeapons(sys: StarSystem, s: ShipEntity, target: CombatTarget | null | undefined, assigned?: CombatTarget): void {
     if (s.shipType.class === 'dreadnought') {
       const gun = s.modules.find((module) => module.type.params?.siegeOnly);
       const inRange = !!target && !!gun && dist(s.pos, target.pos) - (target.kind === 'structure' ? target.radius : 0) <= maxRangeOf(gun.type);
       const posture = siegeStance(s, sys.time)?.mode;
       if (inRange && !posture) setSiegeStance(sys, s, true);
-      if (!inRange && posture === 'deployed') setSiegeStance(sys, s, false);
+      if (!inRange && posture === 'deployed') {
+        // 换锁中的目标仍在炮程内时继续架炮，武器按原锁定和周期规则开火。
+        const pendingInRange = !target && gun && assigned
+          && s.locks.some((lock) => lock.targetId === assigned.id && lock.doneAt > sys.time)
+          && dist(s.pos, assigned.pos) - (assigned.kind === 'structure' ? assigned.radius : 0)
+            <= Math.min(liveModuleRange(sys, s, gun.type), combatLockRange(s, sys.time));
+        if (!pendingInRange) setSiegeStance(sys, s, false);
+      }
     }
     const elite = !s.isPlayerShip && (s.crewService != null ? crewGradeOf(s.crewService) : s.threat?.npc.crewGrade ?? sys.pack.npcs[s.npcKey ?? '']?.crewGrade) === 'elite';
     const useOverload = elite && !!target && healthRatio(s) < 0.5;

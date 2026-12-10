@@ -40,3 +40,28 @@ it('charges a titan superweapon for thirty seconds, discharges, and begins its c
   expect(gunner.modules[0].superReadyAt).toBe(sys.time + 900);
   expect(movementMaxSpeed(gunner, sys.time)).toBeGreaterThan(0);
 });
+
+it('keeps an NPC siege posture during the next gun target lock', () => {
+  const sys = makeSystem(() => 0);
+  const squadron = sys.ai.createSquadron(sys, { name: 'Siege', fitting: 'fit_suoermo_std', side: 'player', owner: 1, count: 1, pos: origin() });
+  const dreadnought = sys.ship(squadron.shipIds[0])!;
+  const first = sys.spawnShip({ shipType: 'zhenyue', modules: [], side: 'rival', owner: null, isPlayerShip: false, pos: offset(26_000) });
+  for (let i = 0; i < 100 && sys.ship(first.id); i++) sys.step(1);
+  expect(sys.ship(first.id)).toBeUndefined();
+  expect(siegeDeployed(dreadnought, sys.time)).toBe(true);
+  const next = sys.spawnShip({ shipType: 'zhenyue', modules: [], side: 'rival', owner: null, isPlayerShip: false, pos: offset(41_000) });
+
+  const nextLock = () => dreadnought.locks.find((lock) => lock.targetId === next.id);
+  for (let i = 0; i < 20 && !nextLock(); i++) sys.step(1);
+  const completesAt = nextLock()?.doneAt;
+  expect(completesAt).toBeGreaterThan(sys.time);
+  expect(siegeDeployed(dreadnought, sys.time)).toBe(true);
+
+  let resumedAt: number | undefined;
+  for (let i = 0; i < 40 && resumedAt == null; i++) {
+    const step = sys.step(1);
+    if (step.combat.some((event) => event.kind === 'fire' && event.src === dreadnought.id && event.dst === next.id)) resumedAt = sys.time;
+  }
+  expect(resumedAt).toBeGreaterThanOrEqual(completesAt!);
+  expect(siegeDeployed(dreadnought, sys.time)).toBe(true);
+});
