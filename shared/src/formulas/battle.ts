@@ -1,15 +1,16 @@
 import type { ConfigPack, DamageVector, NpcBehavior } from '../config/types';
 import type { Formation, Stance } from '../military/types';
-import { add, type Vec3 } from '../math/vec3';
+import { add, len, type Vec3 } from '../math/vec3';
 import { advanceBattleAircraft } from './aircraft';
 import { CREW_OFFENSE, crewGradeOf, trainedCrew } from './crew';
 import { MAX_DEPLOYMENTS_PER_ENGAGEMENT } from '../combatSystems/types';
 import { commandEffect, strongestLinks } from './commandLinks';
 import { BASE_RESISTS, damageTotal, effectiveHp } from './combat';
+import { deploymentPriority, phaseEvasionDamageMultiplier } from './deployables';
 import { M0_SKILL_LEVEL } from './fitting';
 import { hullCombatOf, REPAIR_HORIZON_S } from './military';
 import { resistanceAfterArmorEtch, startNumericCorrosion, type NumericCorrosionHull, type NumericCorrosionState } from './numericCorrosion';
-import { advanceEngagement, battleStartDistance, battleStartPosition, DAMAGE_TYPES, HP_LAYERS, linkFactor,
+import { advanceEngagement, battleStartDistance, battleStartPosition, DAMAGE_TYPES, HP_LAYERS, linkFactor, numericPhaseAnchored,
   type NumericCombatant, type NumericEngagement, type NumericHit, type NumericMissile } from './numericEngagement';
 import { numericTactics, type NumericDeployment, type NumericTactics } from './numericTactics';
 
@@ -82,6 +83,7 @@ export interface LayerHp extends NumericCorrosionHull {
   position?: Vec3;
   velocity?: Vec3;
   rangeError?: number;
+  phaseNoFireUntil?: number;
 }
 
 /** 结算里的一个中队。 */
@@ -240,7 +242,7 @@ export function forcePower(side: BSide, f: BForce): number {
 const forceOf = (side: BSide, q: BSquad) => side.forces.find((f) => f.fleetId === q.fleetId && f.ownerId === q.ownerId)!;
 const active = (side: BSide, q: BSquad) => combatants(q) > 0 && !forceOf(side, q).gone;
 
-function placeEmplacements(side: BSide, at: number): void {
+function placeEmplacements(side: BSide, group: NumericCombatant[], at: number, selectAgainstTarget: boolean, opponents: readonly NumericCombatant[]): NumericCombatant[] {
   const deployed = new Map<string, number>();
   const keysOf = (parent: BSquad): string[] => [
     ...(parent.fleetId != null ? [`fleet:${parent.fleetId}`] : []),
@@ -251,24 +253,43 @@ function placeEmplacements(side: BSide, at: number): void {
     const count = parent.emplacements.reduce((n, squad) => n + combatants(squad), 0);
     for (const key of keysOf(parent)) deployed.set(key, (deployed.get(key) ?? 0) + count);
   }
-  for (const parent of side.squads) {
-    const deployments = parent.tactics?.deployments;
-    if (!deployments?.length || !active(side, parent) || forceOf(side, parent).withdrawing != null) continue;
-    for (const [i, item] of deployments.entries()) {
-      if (parent.emplacements?.some((unit) => unit.typeKey === item.typeKey)) continue;
-      const keys = keysOf(parent);
-      const occupied = Math.max(0, ...keys.map((key) => deployed.get(key) ?? 0));
-      const count = Math.min(combatants(parent) * item.count, MAX_DEPLOYMENTS_PER_ENGAGEMENT - occupied);
-      if (count <= 0) continue;
-      const max = { s: item.shield, a: item.armor, h: item.structure };
-      const squad: BSquad = { id: parent.id * 100 - i - 1, fleetId: parent.fleetId, ownerId: parent.ownerId, typeKey: item.typeKey,
-        col: 'structure', family: 'turretM', dps: item.dps, max, resistK: 0.75, power: combatPower(totalHp(max) / 0.75, item.dps),
-        ships: Array.from({ length: count }, () => ({ ...max })), startCount: count, bounty: 0, dealt: 0, taken: 0, deployment: item,
-        position: parent.position, deployReadyAt: at + item.deployS };
-      (parent.emplacements ??= []).push(squad);
-      for (const key of keys) deployed.set(key, (deployed.get(key) ?? 0) + count);
-    }
+  const placements: NumericCombatant[] = [];
+  for (const unit of group) {
+    const parent = unit.squad;
+    const stock = parent.tactics?.deployments;
+    const target = unit.aim;
+    if (!stock?.length || parent.emplacements?.length || !active(side, parent) || unit.force.withdrawing != null
+      || (parent.velocity && len(parent.velocity) >= 20)) continue;
+    const preferredSlot = (enemy: NumericCombatant): number => {
+      const threat = { route: enemy.squad.tactics?.route, hatchLimit: enemy.squad.tactics?.hatchLimit ?? 0 };
+      const priority = (item: NumericDeployment) => deploymentPriority(item.typeKey, !!item.pointDefense, threat);
+      let slot = 0;
+      for (let i = 1; i < stock.length; i++) if (priority(stock[i]) > priority(stock[slot])) slot = i;
+      return slot;
+    };
+    const needsTarget = stock.length > 1 && opponents.some((enemy) =>
+      enemy.count > 0 && !enemy.force.gone && preferredSlot(enemy) !== 0);
+    if (selectAgainstTarget !== needsTarget || needsTarget && (!target?.count || target.force.gone)) continue;
+    const slot = needsTarget ? preferredSlot(target!) : 0;
+    const item = stock[slot];
+    const keys = keysOf(parent);
+    const occupied = Math.max(0, ...keys.map((key) => deployed.get(key) ?? 0));
+    // 首件消耗每艘参与布防舰一件。中队后续走位不补发其它库存。
+    const count = Math.min(combatants(parent), MAX_DEPLOYMENTS_PER_ENGAGEMENT - occupied);
+    if (count <= 0) continue;
+    const max = { s: item.shield, a: item.armor, h: item.structure };
+    const squad: BSquad = {
+      id: parent.id * 100 - slot - 1, fleetId: parent.fleetId, ownerId: parent.ownerId, typeKey: item.typeKey,
+      col: 'structure', family: 'turretM', dps: item.dps, max, resistK: 0.75, power: combatPower(totalHp(max) / 0.75, item.dps),
+      ships: Array.from({ length: count }, (_, battleSlot) => ({ ...max, battleSlot })),
+      startCount: count, bounty: 0, dealt: 0, taken: 0, deployment: item,
+      position: parent.position, deployReadyAt: at + item.deployS,
+    };
+    (parent.emplacements ??= []).push(squad);
+    placements.push({ squad, parent, side: unit.side, force: unit.force, count, crew: 1, elite: 0, aim: target, links: unit.links });
+    for (const key of keys) deployed.set(key, (deployed.get(key) ?? 0) + count);
   }
+  return placements;
 }
 
 interface WreckAttribution {
@@ -368,9 +389,10 @@ const applyEngagementHit = (st: BState, round = st.round): NumericHit => (source
   const brace = braced ? tactics?.modules.find((module) => module.family === 'anchorBrace')?.params?.armorResist ?? 10 : 0;
   const sieged = (runtime?.siegeReady ?? Infinity) <= at;
   const siegeArmor = sieged ? tactics?.siege?.armorResist ?? 0 : 0;
-  const phaseReduction = (runtime?.evadeUntil ?? 0) > at ? 1 - (runtime?.evadeK ?? 1) : 0;
-  const damageK = (1 - phaseReduction * ((runtime?.phaseAnchoredUntil ?? 0) > at ? 0.5 : 1)) * (target.force.withdrawing == null ? 1 : 0.5);
-  let fraction = damageK;
+  const evasion = (runtime?.evadeUntil ?? 0) > at ? runtime?.evadeK ?? 1 : 1;
+  const withdrawalK = target.force.withdrawing == null ? 1 : 0.5;
+  let appliedK: number | undefined;
+  let fraction = 1;
   let dealt = 0;
   while (fraction > 1e-8 && target.count > 0) {
     let index = targetShip ? q.ships.indexOf(targetShip) : -1;
@@ -382,6 +404,13 @@ const applyEngagementHit = (st: BState, round = st.round): NumericHit => (source
     }
     if (index < 0) break;
     const ship = q.ships[index];
+    const anchored = evasion < 1 && numericPhaseAnchored(st.sides[1 - target.side], ship.position ?? q.position, at);
+    const damageK = withdrawalK * phaseEvasionDamageMultiplier(evasion, anchored);
+    if (damageK <= 0) break;
+    if (appliedK !== damageK) {
+      fraction = appliedK == null ? fraction * damageK : fraction / appliedK * damageK;
+      appliedK = damageK;
+    }
     const packet = corrosion && ship.battleSlot != null
       ? startNumericCorrosion(st, ship, {
         from: source.squad.id, to: q.id, side: source.side, sourceOwnerId: source.squad.ownerId, targetSlot: ship.battleSlot,
@@ -473,7 +502,6 @@ function engagementSquads(st: BState, start: number, rand: () => number): [Numer
     const side = st.sides[si];
     const links = fleetLinks(side);
     side.squads.forEach((squad, index) => { squad.position ??= battleStartPosition(gap, si, index, side.squads.length); });
-    placeEmplacements(side, start);
     return side.squads.flatMap((q) => {
       const force = forceOf(side, q);
       const collect = (squad: BSquad, parent?: BSquad): NumericCombatant => {
@@ -511,7 +539,18 @@ function engagementSquads(st: BState, start: number, rand: () => number): [Numer
       return [collect(q), ...(q.emplacements ?? []).map((squad) => collect(squad, q))];
     });
   };
-  return [units(0), units(1)];
+  const groups = [units(0), units(1)] as const;
+  const opening = (si: 0 | 1): NumericCombatant[] => {
+    const group = groups[si];
+    if (!groups[1 - si].some((unit) => unit.count > 0)) return group;
+    // 备货优先级无需辨别敌方时，沿用中队的开场部署顺序。
+    const placed = new Map(placeEmplacements(st.sides[si], group, start, false, groups[1 - si]).map((unit) => [unit.parent, unit]));
+    return group.flatMap((unit) => {
+      const deployment = placed.get(unit.squad);
+      return deployment ? [unit, deployment] : [unit];
+    });
+  };
+  return [opening(0), opening(1)];
 }
 
 export function resolveRound(st: BState, rand: () => number): boolean {
@@ -520,9 +559,15 @@ export function resolveRound(st: BState, rand: () => number): boolean {
   st.round++;
   const groups = engagementSquads(st, start, rand);
   const hit = applyEngagementHit(st);
+  const deploy = () => {
+    const ready = st.sides.map((side, i) => placeEmplacements(side, groups[i], start, true, groups[1 - i]));
+    groups[0].push(...ready[0]);
+    groups[1].push(...ready[1]);
+    return ready.flat();
+  };
   let at = start;
   for (; at < start + ROUND_S; at++) {
-    advanceEngagement(st, groups, at + 1, rand, hit, at === start);
+    advanceEngagement(st, groups, at + 1, rand, hit, at === start, deploy);
     if (groups.some((group) => !group.some((unit) => unit.count > 0 && !unit.squad.deployment))) break;
   }
   // 撤离期推进、撤退判定（6.7：已损失战力 ≥ 撤退条件）

@@ -266,8 +266,8 @@ export function jobPreview(
   const recipe = pack.recipes[opt.bp.product];
   if (!recipe) return null;
   const station = ps && ps.stationId === opt.bp.stationId ? ps : null;
-  const maxRuns = maxRunsOf(pack, opt.bp.product);
-  const r = Math.max(1, Math.min(maxRuns, Math.floor(runs)));
+  const maxRuns = maxRunsOf(pack, opt.bp.product, opt.bp.isOriginal ? null : opt.bp.runsLeft ?? 0);
+  const r = Math.min(maxRuns, Math.max(1, Math.floor(runs)));
   const { rows, missingKinds } = materialRows(pack, recipe, r, opt.bp.me, stock, station ? station.materialReduction : null);
   const basePrice = pack.items[opt.bp.product]?.basePrice ?? 0;
   let fee = facilityFee(basePrice, r, pack.economy);
@@ -285,6 +285,7 @@ export function jobPreview(
       (station.estimated ? '。非本军团的空间站，按中型工程中心估算，星球加成未计入' : '');
   }
   let blocked: string | null = opt.disabled;
+  if (!blocked && maxRuns === 0) blocked = '没有可用制造批数';
   if (!blocked && recipe.facility === 'shipyard' && !(station && station.shipyard !== false)) blocked = '需要在有船坞的玩家空间站开工';
   if (!blocked && missingKinds > 0) blocked = `缺 ${missingKinds} 种材料`;
   if (!blocked && fee > wallet) blocked = '余额不足';

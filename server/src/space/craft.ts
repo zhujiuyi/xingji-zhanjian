@@ -7,6 +7,7 @@ import type { ConfigPack, DamageVector, MissileSpec, ModuleType, ShipType } from
 import { isBattleUav, npcAircraftBays } from '@xj/shared/formulas/aircraft';
 import { scaleDamage, turretHitChance } from '@xj/shared/formulas/combat';
 import { computeShipAttributes } from '@xj/shared/formulas/fitting';
+import { deploymentPriority, PHASE_ANCHOR_KEY } from '@xj/shared/formulas/deployables';
 import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
 import { add, cross, dist, len, norm, sub, type Vec3 } from '@xj/shared/math/vec3';
 import type { Fail } from '@xj/shared/protocol/errors';
@@ -155,12 +156,15 @@ export function restoreNpcDeployment(sys: StarSystem, parent: ShipEntity, typeKe
   unit.armedAt = sys.time + (placement?.armingS ?? 0);
 }
 
-export function liveBattleCraft(sys: StarSystem, parentIds: readonly number[]): { typeKey: string; kind: CraftKind; surviving: number; hp: ShipEntity['hp'] }[] {
+export function liveBattleCraft(sys: StarSystem, parentIds: readonly number[]): {
+  typeKey: string; kind: CraftKind; surviving: number; hp: ShipEntity['hp']; position: Vec3; armingS: number;
+}[] {
   const state = worlds.get(sys);
   if (!state?.entities.size) return [];
   const owners = new Set(parentIds);
   return [...state.entities.values()].filter((unit) => owners.has(unit.parent.id) && !unit.ship.destroyed).map((unit) => ({
     typeKey: unit.spec.typeKey, kind: unit.spec.kind, surviving: surviving(unit), hp: { ...unit.ship.hp },
+    position: unit.ship.pos, armingS: Math.max(0, unit.armedAt - sys.time),
   }));
 }
 
@@ -263,8 +267,8 @@ export function directNpcCraft(sys: StarSystem, parent: ShipEntity, target: Ship
   }
   const supplies = [...bay];
   if (parent.shipType.route === 'yinglei') {
-    const priority = (key: string) => target.shipType.route === 'xiangwei' && key === 'deploy_phase_anchor'
-      || !!target.fitted.attrs.hatchBay && !!sys.pack.modules[key]?.params?.missilesPerCycle ? 1 : 0;
+    const threat = { route: target.shipType.route, hatchLimit: target.fitted.attrs.hatchBay ?? 0 };
+    const priority = (key: string) => deploymentPriority(key, !!sys.pack.modules[key]?.params?.missilesPerCycle, threat);
     supplies.sort((a, b) => priority(b[0]) - priority(a[0]));
   }
   for (const [typeKey, remaining] of supplies) {
@@ -334,7 +338,7 @@ function equipmentSpec(sys: StarSystem, parent: ShipEntity, typeKey: string): Cr
     damage, repair: p.repair ?? p.armorRepair, jam: p.jamStrength,
     deployS: (p.deployS ?? 0) * shipBonusMultiplier(parent, 'deployTime'),
     ...(p.missilesPerCycle ? { pointDefense: { limit: p.missilesPerCycle, damage: p.aoeDamage ?? 0, maxSignature: p.maxSignature ?? 60 } } : {}),
-    ...(type.key === 'deploy_phase_anchor' ? { phaseAnchor: true } : {}),
+    ...(type.key === PHASE_ANCHOR_KEY ? { phaseAnchor: true } : {}),
     ...(p.regenPctPerMin ? { forwardRegen: p.regenPctPerMin } : {}),
   };
 }

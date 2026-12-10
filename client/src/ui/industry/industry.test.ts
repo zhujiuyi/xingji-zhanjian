@@ -41,6 +41,12 @@ const item = (id: number, typeKey: string, quantity: number, location: ItemView[
 const bp = (p: Partial<BlueprintView> = {}): BlueprintView => ({ itemId: 1, product: 'mining_ant', isOriginal: true, me: 0, te: 0, stationId: STATION, locked: false, ...p });
 
 describe('industry window', () => {
+  it('uses the two remaining blueprint-copy runs as the manufacturing limit', () => {
+    const copy = bp({ product: 'command_link_mobility_anc', isOriginal: false, runsLeft: 2 });
+    const preview = jobPreview(pack, { bp: copy, disabled: null }, 2, null, 1e9, 4);
+    expect(preview).toMatchObject({ maxRuns: 2, runs: 2, outputQty: 2, blocked: null });
+  });
+
   it('material list marks missing inputs', () => {
     const recipe = pack.recipes.mining_ant;
     const need = jobMaterials(recipe, 2, 0);

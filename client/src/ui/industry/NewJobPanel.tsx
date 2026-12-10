@@ -7,7 +7,6 @@ import type { IndustryListView, JobView } from '@xj/shared/econ/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import { conn } from '../../game/actions';
-import { maxRunsOf } from '@xj/shared/formulas/industry';
 import { useUi } from '../../state/store';
 import { implantEffects, implantTotal } from '@xj/shared/formulas/implants';
 import { useContainer } from '../inventory/ItemActions';
@@ -101,11 +100,10 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
   const hangar = useContainer(hangarLoc);
   const stock = opt?.bp.corporate?.stock ?? (hangarLoc && hangar?.view ? stockOf(hangar.view.items) : null);
 
-  const max = opt ? maxRunsOf(pack, opt.bp.product) : 0;
-  const runs = clampRuns(runsText === '' ? 1 : runsText, max).runs;
   const ps = opt ? (playerStations.find((x) => x.stationId === opt.bp.stationId) ?? null) : null;
   const timeFactor = 1 + implantTotal(implantEffects(pack.items,implants),'industry.time') / 100;
-  const preview = opt ? jobPreview(pack, opt, runs, stock, wallet, manufacturing, ps, timeFactor) : null;
+  const preview = opt ? jobPreview(pack, opt, Number(runsText || '1'), stock, wallet, manufacturing, ps, timeFactor) : null;
+  const max = preview?.maxRuns ?? 0;
 
   // 换了蓝图、批数上限变小时把批数收回上限内
   useEffect(() => {
@@ -184,7 +182,8 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
             </div>
             <label className="ind-runs">
               批数
-              <input value={runsText} inputMode="numeric" onChange={(e) => onRuns(e.target.value)} onBlur={() => runsText === '' && setRunsText('1')} />
+              <input value={max > 0 ? runsText : ''} disabled={max === 0} inputMode="numeric"
+                onChange={(e) => onRuns(e.target.value)} onBlur={() => runsText === '' && setRunsText('1')} />
               <span className="sub">/ {preview.maxRuns}</span>
             </label>
           </div>

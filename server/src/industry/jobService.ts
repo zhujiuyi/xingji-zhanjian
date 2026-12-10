@@ -162,8 +162,7 @@ export class JobService {
           if (have < req.level) bail('SKILL_REQUIRED', { skill: req.skill, level: req.level, have });
         }
       }
-      const cap = maxRunsOf(this.pack, product!);
-      const capCopy = bpRow.is_original ? cap : Math.min(cap, bpRow.runs_left ?? 0);
+      const capCopy = maxRunsOf(this.pack, product!, bpRow.is_original ? null : bpRow.runs_left ?? 0);
       if (!sci && (!Number.isInteger(p.runs) || p.runs < 1 || p.runs > capCopy)) bail('INVALID_INPUT', { field: 'runs', max: capCopy });
 
       const lines = sci ? researchLines(this.pack, levels) : manufacturingLines(lvMfg, this.pack.economy);

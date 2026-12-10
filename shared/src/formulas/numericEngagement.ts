@@ -3,7 +3,7 @@ import { add, cross, dist, len, norm, scale, sub, v3, type Vec3 } from '../math/
 import type { MoveCmd } from '../protocol/messages';
 import { integrate } from '../sim/steering';
 import { aircraftSurvivors } from './aircraft';
-import type { BForce, BSquad, BState, LayerHp } from './battle';
+import type { BForce, BSide, BSquad, BState, LayerHp } from './battle';
 import { damageTotal, lockTime, missileDamageFactor, REMOTE_REPAIR_FRACTION_PER_SECOND, scaleDamage, turretHitChance } from './combat';
 import { closingDistance } from './motion';
 import { tickNumericCorrosion } from './numericCorrosion';
@@ -357,6 +357,19 @@ function readyShots(st: BState, unit: NumericCombatant, at: number): boolean {
     && missile.at >= at && missile.at <= at + 4) ?? false;
 }
 
+/** 锚定场从完成架设起覆盖炮台周围的配置半径。 */
+export function numericPhaseAnchored(enemy: BSide, pos: Vec3 | undefined, at: number): boolean {
+  if (!pos) return false;
+  return enemy.squads.some((parent) => {
+    const force = enemy.forces.find((item) => item.fleetId === parent.fleetId && item.ownerId === parent.ownerId);
+    return !force?.gone && parent.emplacements?.some((emplacement) => {
+      const range = emplacement.deployment?.phaseAnchorRange ?? 0;
+      return range > 0 && (emplacement.deployReadyAt ?? 0) <= at && !!emplacement.position
+        && emplacement.ships.some((ship) => ship.h > 0 && !ship.evacuated) && dist(pos, emplacement.position) <= range;
+    });
+  });
+}
+
 function phaseManeuver(st: BState, unit: NumericCombatant, at: number): void {
   const q = unit.squad;
   const t = q.tactics;
@@ -377,17 +390,41 @@ function phaseManeuver(st: BState, unit: NumericCombatant, at: number): void {
     const excess = gap - (close.phaseClose ?? close.optimal);
     const move = excess >= 4_000 ? scale(direction, Math.min(blinkRange, excess))
       : scale({ x: -direction.z, y: 0, z: direction.x }, Math.min(blinkRange, gap * 0.4));
-    q.position = add(position(unit), move);
-    q.velocity = v3();
-    for (const ship of q.ships) if (ship.position) {
-      ship.position = add(ship.position, move);
-      ship.velocity = v3();
+    const origin = position(unit);
+    const previousVelocity = velocity(unit);
+    const ships = q.ships.filter((ship) => !ship.evacuated);
+    const free = ships.filter((ship) => !numericPhaseAnchored(st.sides[1 - unit.side], ship.position ?? origin, at));
+    if (free.length) {
+      const slots = new Set(free.map((ship) => ship.battleSlot));
+      const noFireS = blink.params?.noFireS ?? 2;
+      if (free.length === ships.length) {
+        q.position = add(origin, move);
+        q.velocity = v3();
+        for (const ship of free) if (ship.position) {
+          ship.position = add(ship.position, move);
+          ship.velocity = v3();
+        }
+        rt.noFireUntil = at + noFireS;
+      } else {
+        let center = v3(), motion = v3();
+        for (const ship of ships) {
+          if (free.includes(ship)) {
+            ship.position = add(ship.position ?? origin, move);
+            ship.velocity = v3();
+            ship.phaseNoFireUntil = at + noFireS;
+          }
+          center = add(center, ship.position ?? origin);
+          motion = add(motion, ship.velocity ?? previousVelocity);
+        }
+        q.position = scale(center, 1 / ships.length);
+        q.velocity = scale(motion, 1 / ships.length);
+      }
+      rt.energy -= cost * free.length / ships.length;
+      rt.blinkAt = at + (blink.params?.cooldownS ?? 60) * t.phaseCooldown;
+      st.missiles = st.missiles?.filter((missile) => missile.side === unit.side || missile.to !== q.id
+        || (missile.targetSlot == null ? free.length < ships.length : !slots.has(missile.targetSlot)));
+      return;
     }
-    rt.energy -= cost;
-    rt.blinkAt = at + (blink.params?.cooldownS ?? 60) * t.phaseCooldown;
-    rt.noFireUntil = at + (blink.params?.noFireS ?? 2);
-    st.missiles = st.missiles?.filter((missile) => missile.side === unit.side || missile.to !== q.id);
-    return;
   }
   const evade = t.modules.find((module) => module.family === 'phaseEvade');
   const innate = t.params.innatePhaseEvadeCooldownS;
@@ -541,7 +578,7 @@ function shotDamage(unit: NumericCombatant, module: NumericModule, assignment: N
   const targetPosition = ship.position ?? position(target);
   let hits = 0, count = 0, distance = 0;
   for (const launcher of launchers) {
-    if (launcher.evacuated || launcher.h <= 1e-6) continue;
+    if (launcher.evacuated || launcher.h <= 1e-6 || (launcher.phaseNoFireUntil ?? 0) > at) continue;
     const los = sub(targetPosition, launcher.position ?? position(unit));
     const gap = len(los);
     if (gap > module.range * reach) continue;
@@ -789,7 +826,7 @@ function repair(units: NumericCombatant[], at: number): void {
 
 /** 以 1 个模拟秒为步长，按电子战、齐射、受击、维修的次序推进同一轮。 */
 export function advanceEngagement(st: BState, groups: [NumericCombatant[], NumericCombatant[]], at: number,
-  rand: () => number, hit: NumericHit, retarget: boolean): void {
+  rand: () => number, hit: NumericHit, retarget: boolean, deployOpening?: () => NumericCombatant[]): void {
   const units = [...groups[0], ...groups[1]];
   for (const unit of units) {
     if (deadOrLeaving(unit)) continue;
@@ -814,6 +851,7 @@ export function advanceEngagement(st: BState, groups: [NumericCombatant[], Numer
       unit.support = utility && repairTarget(unit, groups[unit.side], utility, repairLayer(utility)!);
     }
   }
+  if (retarget && deployOpening) units.push(...deployOpening());
   for (const unit of units) phaseManeuver(st, unit, at);
   const next = units.map((unit) => movement(unit, at));
   for (const [i, moves] of next.entries()) {

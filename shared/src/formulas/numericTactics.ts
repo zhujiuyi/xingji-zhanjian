@@ -3,6 +3,7 @@ import { damageTotal, effectiveHp, scaleDamage, type Resists } from './combat';
 import { computeShipAttributes, dominantWeapon, fittedDamage, withFittedWeapon } from './fitting';
 import { mountedReplicaEquipment } from './fusion';
 import { motionTau } from './motion';
+import { PHASE_ANCHOR_KEY } from './deployables';
 import { isOffensiveEwar } from './tacticalSystems';
 import { isBattleUav, npcAircraftBays, type AircraftLoadout } from './aircraft';
 
@@ -88,6 +89,8 @@ export interface NumericDeployment {
   optimal: number;
   tracking: number;
   weaponSig: number;
+  pointDefense?: boolean;
+  phaseAnchorRange?: number;
 }
 
 const dps = (type: Pick<ModuleType, 'damage' | 'cycleTime'>): number => type.damage ? damageTotal(type.damage) / (type.cycleTime ?? 1) : 0;
@@ -164,18 +167,19 @@ export function numericTactics(pack: ConfigPack, ship: ShipType, fitting: string
     aircraft.profiles.push({ typeKey, kind: 'uav', stock, minimum: 1, maximum: 1,
       unitHp: { shield: shieldHp, armor: armorHp, structure: structureHp }, cycleS, unitDps });
   }
-  // 中队在接敌前停车展开首件，然后进入正常走位。额外部署需要再次停车。
-  let deploymentSlots = Math.min(1, params.deployMax ?? 0);
+  // 备货先完整入场；首件在中队发现实际对手时才选择。
   const deployments: NumericDeployment[] = [];
-  for (const { type, quantity } of bay) {
-    if (ship.route !== 'yinglei' || type.family !== 'deployable' || !deploymentSlots) continue;
+  if (ship.route === 'yinglei' && (params.deployMax ?? 0) > 0) for (const { type, quantity } of bay) {
+    if (type.family !== 'deployable' || type.key === 'deploy_forward_dock' && !ship.roles?.includes('dock')) continue;
     const p = type.params ?? {};
-    const count = Math.min(deploymentSlots, quantity);
-    deploymentSlots -= count;
     const hp = bonus('deployHp');
-    deployments.push({ typeKey: type.key, count, shield: (p.shield ?? 0) * hp, armor: (p.armor ?? 0) * hp, structure: (p.structure ?? 1) * hp,
-      dps: p.dps ?? 0, deployS: (p.deployS ?? 0) * bonus('deployTime'), optimal: p.optimal ?? p.range ?? 0,
-      tracking: p.tracking ?? 0, weaponSig: p.weaponSig ?? 40 });
+    const range = p.optimal ?? p.range ?? 1_500;
+    deployments.push({ typeKey: type.key, count: quantity, shield: (p.shield ?? 0) * hp, armor: (p.armor ?? 0) * hp, structure: (p.structure ?? 1) * hp,
+      dps: p.dps ?? 0, deployS: (p.deployS ?? 0) * bonus('deployTime'), optimal: range,
+      tracking: p.tracking ?? 0, weaponSig: p.weaponSig ?? 40,
+      ...(p.missilesPerCycle ? { pointDefense: true } : {}),
+      ...(type.key === PHASE_ANCHOR_KEY ? { phaseAnchorRange: range } : {}),
+    });
   }
   const regen = ship.route === 'huoti' ? bonus('regenRate') : 0;
   const defenseSlots = modules.flatMap((module, slot) => module.family === 'adaptiveHardener' || module.family === 'damageControl' ? [slot] : []);

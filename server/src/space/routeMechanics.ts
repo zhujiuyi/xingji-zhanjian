@@ -1,6 +1,7 @@
 import type { DamageType, DamageVector, ModuleType } from '@xj/shared/config/types';
 import type { IntrusionEffect } from '@xj/shared/combatSystems/types';
 import { damageTotal, scaleDamage, type Resists } from '@xj/shared/formulas/combat';
+import { phaseEvasionDamageMultiplier } from '@xj/shared/formulas/deployables';
 import { ewarEffectScale, intrusionDuration } from '@xj/shared/formulas/tacticalSystems';
 import { add, dist, len, norm, scale, v3, type Vec3 } from '@xj/shared/math/vec3';
 import type { Fail } from '@xj/shared/protocol/errors';
@@ -203,8 +204,8 @@ export function prismAndOvercharge(sys: StarSystem, ship: ShipEntity, incoming: 
     }
   }
   const evade = state?.evasion;
-  const reduction = evade && evade.until > sys.time ? 1 - evade.multiplier : 0;
-  let damage = reduction ? scaleDamage(incoming, 1 - reduction * (anchored ? 0.5 : 1)) : incoming;
+  const damageK = evade && evade.until > sys.time ? phaseEvasionDamageMultiplier(evade.multiplier, anchored) : 1;
+  let damage = damageK === 1 ? incoming : scaleDamage(incoming, damageK);
   let overShieldDamage = 0;
   const hitShield = ship.hp.shield > 0 || (state?.overShield ?? 0) > 0;
   if (state && state.overShield > 0) {

@@ -412,8 +412,14 @@ export class Handoff {
         if (q.tactics?.hatchLimit || q.emplacements?.length) {
           const craft = liveBattleCraft(sys, ids);
           if (q.tactics?.hatchLimit) q.hatched = craft.reduce((sum, unit) => sum + (unit.kind === 'subcraft' ? unit.surviving : 0), 0);
-          for (const placements of q.emplacements ?? []) placements.ships = craft.filter((unit) => unit.typeKey === placements.typeKey)
-            .map((unit) => ({ s: unit.hp.shield, a: unit.hp.armor, h: unit.hp.structure }));
+          for (const placements of q.emplacements ?? []) {
+            const deployed = craft.filter((unit) => unit.typeKey === placements.typeKey);
+            placements.ships = deployed.map((unit) => ({ s: unit.hp.shield, a: unit.hp.armor, h: unit.hp.structure }));
+            if (placements.deployment?.phaseAnchorRange && deployed.length) {
+              placements.position = sub(deployed[0].position, info.anchor);
+              placements.deployReadyAt = at + deployed[0].armingS;
+            }
+          }
         }
         info.ships.set(keyOf(si, q), keep);
       }
