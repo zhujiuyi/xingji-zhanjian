@@ -70,6 +70,7 @@
       goal: 护送学者前往科研站
       location: borderFief
       line: “他们坚持要亲自去。”
+      continueAt: true
       params:
         targetName: 前往科研站的学者
         from: core

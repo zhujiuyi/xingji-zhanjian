@@ -160,7 +160,12 @@ export class Storyline {
       ? storyLocation(map, faction, targetPlace, index + Math.max(0, variant), stationTemplates.has(task.template) || params.handover === true, rival) : undefined;
     if (previous && (task.continueAt || params.fromPreviousSignal === true)) {
       const last = await this.lastLocation(q, charId, previous);
-      if (last && !stationTemplates.has(task.template)) location = last;
+      if (last && escort && task.continueAt) {
+        const stations = map.systems[last.systemId]?.stationIds;
+        if (stations?.length) location = { systemId: last.systemId, stationId: stations[index % stations.length] };
+      } else if (last && !stationTemplates.has(task.template)) {
+        location = last;
+      }
     }
     if (!task.continueAt && params.revealOnly === true && chapter === 1 && typeof previous?.location?.systemId === 'number') {
       location = { systemId: previous.location.systemId };

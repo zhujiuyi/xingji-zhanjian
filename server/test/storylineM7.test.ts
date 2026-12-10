@@ -282,6 +282,30 @@ describe('M7 剧情任务链', () => {
       client.close();
     }
   }, 120_000);
+  it('escorts researchers to the system located by the preceding chapter scan', async () => {
+    const player = await makePlayer(game, '科研站护送员', 'yaoguang');
+    const charId = player.characterId;
+    await giveRank(game, charId, 2);
+    const client = await TestClient.connect(port, player.email, player.password);
+    try {
+      await client.waitFor((frame) => frame.type === MsgType.Welcome);
+      expect((await client.request(MsgType.MissionAccept, { storyChapter: 2 })).type).toBe(MsgType.Ok);
+      const detect = (await liveTask(charId))!;
+      expect(detect.params.baseTemplate).toBe('detect');
+      await advance(charId, client, detect, pack.storylines.yaoguang_2.tasks[0]);
+
+      const escort = (await liveTask(charId))!;
+      expect(escort.params).toMatchObject({ baseTemplate: 'escort', storyEscort: true, convoy: 2, ambushes: 1 });
+      const destination = location(escort);
+      expect(destination.systemId).toBe(location(detect).systemId);
+      expect(map.stations[destination.stationId!].systemId).toBe(destination.systemId);
+      expect(map.stations[destination.originStationId!].systemId).toBe(destination.originSystemId);
+      expect(destination.originSystemId).not.toBe(destination.systemId);
+    } finally {
+      client.close();
+    }
+  });
+
   it('escort agents give a real convoy that can complete with surviving transports', async () => {
     const player = await makePlayer(game, '代理人护航员');
     const charId = player.characterId;
