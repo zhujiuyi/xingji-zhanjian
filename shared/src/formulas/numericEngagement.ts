@@ -483,18 +483,13 @@ function phaseManeuver(st: BState, unit: NumericCombatant, at: number): void {
       const noFireS = blink.params?.noFireS ?? 2;
       if (free.length === ships.length) {
         q.position = add(origin, move);
-        q.velocity = v3();
-        for (const ship of free) if (ship.position) {
-          ship.position = add(ship.position, move);
-          ship.velocity = v3();
-        }
+        for (const ship of free) if (ship.position) ship.position = add(ship.position, move);
         rt.noFireUntil = at + noFireS;
       } else {
         let center = v3(), motion = v3();
         for (const ship of ships) {
           if (free.includes(ship)) {
             ship.position = add(ship.position ?? origin, move);
-            ship.velocity = v3();
             ship.phaseNoFireUntil = at + noFireS;
           }
           center = add(center, ship.position ?? origin);
