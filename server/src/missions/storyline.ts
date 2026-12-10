@@ -11,6 +11,7 @@ import type { GameServer } from '../game';
 import type { MissionService } from './missionService';
 import { cloneStationOf, taskById, type TaskRow } from './repo';
 import { storyLocation, storySurveySystems } from './storyLocations';
+import { nearbySystems } from './templates/impls';
 
 interface ProgressRow {
   chapter: number;
@@ -164,7 +165,14 @@ export class Storyline {
     if (!task.continueAt && params.revealOnly === true && chapter === 1 && typeof previous?.location?.systemId === 'number') {
       location = { systemId: previous.location.systemId };
     }
-    if (chapter >= 2 && task.template === 'survey' && location) {
+    if (chapter === 1 && task.template === 'survey' && params.area === 'newbieAdjacent' && typeof params.systems === 'number') {
+      const count = params.systems;
+      const homeSystem = map.stations[agentStation].systemId;
+      params.systemIds = nearbySystems(map, homeSystem, count, true)
+        .filter((entry) => entry.hops > 0 && map.systems[entry.id].faction === faction)
+        .slice(0, count)
+        .map((entry) => entry.id);
+    } else if (chapter >= 2 && task.template === 'survey' && location) {
       params.systemIds = storySurveySystems(map, faction, location.systemId, Number(params.systems), rival, Array.isArray(params.route) ? params.route as string[] : undefined);
     }
     if (location && (authoredTransport || authoredEscort || chapter >= 2 && (escort || transport))) {

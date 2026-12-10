@@ -755,8 +755,9 @@ function fireCraft(st: BState, unit: NumericCombatant, at: number, rand: () => n
       const factor = (rt.resonanceUntil ?? 0) > at ? rt.resonanceK ?? 1 : 1;
       const count = Math.min(q.hatched, unit.count * t.hatchLimit);
       let effectiveCount = count * hit;
-      // 单艘母舰对固定的单舰目标可沿用实时口径，按子舰编组掷骰。
-      if (anchored && unit.count === 1 && target.count === 1 && (q.ownerId != null || target.squad.ownerId != null)) {
+      // 原编制各只有一舰时，才能按实时口径判定该母舰的子舰编组。
+      const countedFromOneHull = unit.count === 1 && q.startCount === 1 && target.count === 1 && target.squad.startCount === 1;
+      if (anchored && countedFromOneHull && (q.ownerId != null || target.squad.ownerId != null)) {
         effectiveCount = 0;
         for (let start = 0; start < count; start += SUBCRAFT_GROUP_SIZE) {
           if (rand() < hit) effectiveCount += Math.min(count - start, SUBCRAFT_GROUP_SIZE) * (0.9 + rand() * 0.2);

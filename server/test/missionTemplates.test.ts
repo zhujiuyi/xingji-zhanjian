@@ -272,4 +272,21 @@ describe('M4 任务模板', () => {
       expect(v.chapters.find((c) => c.chapter === 1)).toMatchObject({ status: 'done', index: total });
     }
   });
+
+  it('曜光首章从初光附近的高安星系选齐两处扫描目标', async () => {
+    const pilot = await player('yaoguang');
+    await giveRank(game, pilot.characterId, 1);
+    const client = await TestClient.connect(port, pilot.email, pilot.password);
+    try {
+      await client.waitFor((frame) => frame.type === MsgType.Welcome);
+      const accepted = await client.request(MsgType.MissionAccept, { storyChapter: 1 });
+      expect(accepted.type).toBe(MsgType.Ok);
+      const mission = accepted.payload as MissionView;
+      expect(mission).toMatchObject({ source: 'story', baseTemplate: 'survey', status: 'active' });
+      expect(mission.location?.systemIds?.map((id) => map.systems[id].name)).toEqual(['霁湾', '昭明']);
+    } finally {
+      client.close();
+    }
+  });
+
 });
