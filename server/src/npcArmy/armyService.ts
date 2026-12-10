@@ -66,16 +66,19 @@ export class NpcArmyService {
     return this.cfg.formations[faction][fk].reduce((a, x) => a + strengthOf(this.game.pack.ships[x.typeKey]?.class ?? 'frigate') * x.count, 0);
   }
 
+  /** 一种编制的战力值，与势力实力评分使用同一标准装配。 */
+  formationPower(faction: FactionKey, fk: NpcFormationKey): number {
+    return this.cfg.formations[faction][fk].reduce((power, entry) => {
+      const hull = hullCombatOf(this.game.pack, entry.typeKey);
+      return power + (hull ? combatPower(hull.ehp, hull.dps) * entry.count : 0);
+    }, 0);
+  }
+
   /** 本势力标准舰队的平均每兵力点战力（驻军战力值用） */
   powerPerStrength(faction: FactionKey): number {
     let v = this.ppsCache.get(faction);
     if (v == null) {
-      let power = 0;
-      for (const x of this.cfg.formations[faction].standard) {
-        const h = hullCombatOf(this.game.pack, x.typeKey);
-        if (h) power += combatPower(h.ehp, h.dps) * x.count;
-      }
-      v = power / Math.max(1, this.formationStrength(faction, 'standard'));
+      v = this.formationPower(faction, 'standard') / Math.max(1, this.formationStrength(faction, 'standard'));
       this.ppsCache.set(faction, v);
     }
     return v;
@@ -99,10 +102,11 @@ export class NpcArmyService {
     return border ? 'border' : 'fief';
   }
 
-  /** 驻军目标 = 驻守上限 × 驻军比例（取整） */
-  async targetOf(q: Queryable, planetId: number): Promise<number> {
+  /** 星球驻守上限用战力值，驻军目标记兵力点。 */
+  async targetOf(q: Queryable, planetId: number, faction: FactionKey): Promise<number> {
     const cap = (await territoryOf(this.game).planetDev?.garrisonCap(q, planetId)) ?? 0;
-    return Math.floor(cap * this.cfg.garrisonRatio[this.zoneOf(planetId)]);
+    const powerPerPoint = this.powerPerStrength(faction);
+    return powerPerPoint > 0 ? Math.floor(cap * this.cfg.garrisonRatio[this.zoneOf(planetId)] / powerPerPoint) : 0;
   }
 
   /** 战力值 */
@@ -160,13 +164,13 @@ export class NpcArmyService {
     return [...byPlanet.keys()];
   }
 
-  /** 讨伐编组（8.3、8.4）：先用主力舰队、再用标准舰队凑够 strength 兵力点；返回各编制的支数 */
-  composePunitive(faction: FactionKey, strength: number): { main: number; standard: number; strength: number } {
-    const ms = this.formationStrength(faction, 'main');
-    const ss = this.formationStrength(faction, 'standard');
-    const main = Math.floor(strength / ms);
-    const standard = Math.max(main === 0 ? 1 : 0, Math.ceil(Math.max(0, strength - main * ms) / ss));
-    return { main, standard, strength: main * ms + standard * ss };
+  /** 讨伐编组（8.3、8.4）：先派主力舰队，再用标准舰队补足剩余战力。 */
+  composePunitive(faction: FactionKey, power: number): { main: number; standard: number; power: number } {
+    const mainPower = this.formationPower(faction, 'main');
+    const standardPower = this.formationPower(faction, 'standard');
+    const main = Math.floor(power / mainPower);
+    const standard = Math.max(main === 0 ? 1 : 0, Math.ceil(Math.max(0, power - main * mainPower) / standardPower));
+    return { main, standard, power: main * mainPower + standard * standardPower };
   }
 
   // ———————————————— 补员 ————————————————
@@ -228,7 +232,7 @@ export class NpcArmyService {
         for (const p of Object.values(this.map.planets)) {
           const f = ctl.planetController(p.id);
           if (!f || !(FACTIONS as readonly string[]).includes(f)) continue;
-          const target = await this.targetOf(q, p.id);
+          const target = await this.targetOf(q, p.id, f as FactionKey);
           await R.upsertGarrison(q, { planet_id: p.id, faction_key: f, strength: target, power: this.powerOf(f as FactionKey, target), crew_grade: this.cfg.garrisonCrewGrade, target }, now);
           report.garrisons++;
         }

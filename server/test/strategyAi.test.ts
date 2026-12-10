@@ -104,7 +104,7 @@ describe('M6 战略 AI（任务 18）', () => {
     expect(d.avgStrength).toBeCloseTo(2_000, 0);
     expect(d.scale).toBeGreaterThanOrEqual(punitiveScale(avg, { min: 0.8, max: 1.2 }, 0));
     expect(d.scale).toBeLessThanOrEqual(punitiveScale(avg, { min: 0.8, max: 1.2 }, 0.9999));
-    expect(d.composition.strength).toBeGreaterThanOrEqual(d.scale);
+    expect(d.composition.power).toBeGreaterThanOrEqual(d.scale);
     expect(d.fleetIds.length).toBe(d.composition.main + d.composition.standard);
     expect(d.etaAt - clock).toBeGreaterThanOrEqual(12 * 3_600_000);
     expect(d.etaAt - clock).toBeLessThanOrEqual(24 * 3_600_000);

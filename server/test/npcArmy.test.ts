@@ -33,7 +33,7 @@ describe('M6 NPC 势力军队（任务 16）', () => {
     const planets = Object.values(map.planets).filter((p) => (FACTIONS as readonly string[]).includes(controlOf(game).planetController(p.id) ?? ''));
     const [n] = await db.query<{ n: number }>(`select count(*)::int as n from planet_garrison`);
     expect(Number(n.n)).toBe(planets.length);
-    // 首都星系、核心区、封地按驻军比例 × 驻守上限
+    // 首都和核心的战力分别落在驻守上限的 80% 和 50% 以内，差额小于一个兵力点。
     const capital = planets.find((p) => map.systems[p.systemId].isCapital)!;
     const core = planets.find((p) => !map.systems[p.systemId].isCapital && map.regions[map.systems[p.systemId].regionId].zone === 'core')!;
     for (const [p, ratio] of [
@@ -42,7 +42,9 @@ describe('M6 NPC 势力军队（任务 16）', () => {
     ] as const) {
       const g = (await garrisonOf(db, p.id))!;
       const cap = await territoryOf(game).planetDev!.garrisonCap(db, p.id);
-      expect(g.target).toBe(Math.floor(cap * ratio));
+      const powerPerPoint = A().powerPerStrength(g.faction_key as never);
+      expect(g.power).toBeLessThanOrEqual(cap * ratio + 0.005);
+      expect(g.power).toBeGreaterThan(cap * ratio - powerPerPoint - 0.005);
       expect(g.strength).toBe(g.target);
       expect(g.power).toBeCloseTo(g.strength * A().powerPerStrength(g.faction_key as never), 1);
     }
@@ -108,9 +110,11 @@ describe('M6 NPC 势力军队（任务 16）', () => {
     const route = strategicRoute(map, a.id, b.id)!;
     expect(route.length).toBeGreaterThan(1);
     expect(route.some((id) => wx.has(id))).toBe(false);
-    // 讨伐编组：凑够目标兵力点
-    const c = A().composePunitive('xuanqiong', 1_000);
-    expect(c.strength).toBeGreaterThanOrEqual(1_000);
-    expect(c.main).toBe(Math.floor(1_000 / A().formationStrength('xuanqiong', 'main')));
+    // 一支主力外还需半支标准的战力，所以正好派一支主力和一支标准。
+    const mainPower = A().formationPower('xuanqiong', 'main');
+    const standardPower = A().formationPower('xuanqiong', 'standard');
+    expect(A().composePunitive('xuanqiong', mainPower + standardPower / 2)).toEqual({
+      main: 1, standard: 1, power: mainPower + standardPower,
+    });
   });
 });

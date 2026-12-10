@@ -52,7 +52,7 @@ export interface PunitiveDispatch {
   target: `pf:${number}`;
   avgStrength: number;
   scale: number;
-  composition: { main: number; standard: number; strength: number };
+  composition: { main: number; standard: number; power: number };
   fleetIds: number[];
   targetPlanetId: number;
   musterSystemId: number;
