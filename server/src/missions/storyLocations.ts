@@ -53,9 +53,35 @@ export function storyLocation(map: StarMap, faction: FactionKey, place: string, 
   return { systemId };
 }
 
+/** 沿星门按剧本指定的星域顺序取勘测点。 */
+function surveyAlongRoute(map: StarMap, from: number, count: number, route: string[]): number[] | undefined {
+  const zoneOf = (id: number) => map.regions[map.systems[id].regionId].zone;
+  if (count < route.length || zoneOf(from) !== route[0]) return undefined;
+
+  const queue = [{ systemId: from, phase: 0, path: [from] }];
+  const visited = new Set([from]);
+  for (const { systemId, phase, path } of queue) {
+    if (phase === route.length - 1 && path.length >= count) {
+      return [...path.slice(0, count - 1), systemId];
+    }
+    for (const gateId of map.systems[systemId].gateIds) {
+      const next = map.gates[gateId].destSystemId;
+      if (visited.has(next)) continue;
+      const zone = zoneOf(next);
+      if (zone !== route[phase] && zone !== route[phase + 1]) continue;
+      visited.add(next);
+      queue.push({ systemId: next, phase: zone === route[phase] ? phase : phase + 1, path: [...path, next] });
+    }
+  }
+}
+
 export function storySurveySystems(map: StarMap, faction: FactionKey, from: number, count: number, rival?: FactionKey, route?: string[]): number[] {
   const border = rival ? factionGate(map, faction, rival)[0] : undefined;
   if (border && count === 2) return [border.systemId, border.destSystemId];
+  if (route && route.length > 1) {
+    const ordered = surveyAlongRoute(map, from, count, route);
+    if (ordered) return ordered;
+  }
   const availableZones = route ?? [map.regions[map.systems[from].regionId].zone];
   const visited = new Set([from]);
   const queue = [from];

@@ -156,6 +156,7 @@
       goal: 按记录仪的坐标扫描 3 个星系
       location: deepWild
       line: “他们去了更远的地方。”
+      continueAt: true
       params:
         systems: 3
         area: nearWild

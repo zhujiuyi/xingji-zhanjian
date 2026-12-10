@@ -15,6 +15,7 @@ import { GameServer } from '../src/game';
 import { missionsOf, TEMPLATE_IMPLS } from '../src/missions/index';
 import { insertTask, taskById, tasksOf, type TaskRow } from '../src/missions/repo';
 import { spawnStoryShip } from '../src/missions/storyEscort';
+import { storyLocation, storySurveySystems } from '../src/missions/storyLocations';
 import { dealDamage, destroyShip } from '../src/space/combat';
 import { giveRank } from './factionHelpers';
 import { makePlayer, map, TestClient, tickN } from './gameHelpers';
@@ -237,6 +238,25 @@ async function advance(charId: number, client: TestClient, t: TaskRow, task: Sto
 }
 
 describe('M7 剧情任务链', () => {
+  it.each([['yaoguang', 'nearWild', 0], ['xuanqiong', 'borderFief', 1]] as const)(
+    '%s surveys along the authored star-region route',
+    (faction, place, index) => {
+      const survey = pack.storylines[faction + '_3'].tasks.find((task) => task.template === 'survey')!;
+      const route = survey.params!.route as string[];
+      const count = Number(survey.params!.systems);
+      const from = storyLocation(map, faction, place, index)!.systemId;
+      const systems = storySurveySystems(map, faction, from, count, undefined, route);
+      const zones = systems.map((id) => map.regions[map.systems[id].regionId].zone);
+
+      expect(new Set(systems).size).toBe(count);
+      expect(systems[0]).toBe(from);
+      expect([...new Set(zones)]).toEqual(route);
+      for (let i = 1; i < systems.length; i++) {
+        expect(map.systems[systems[i - 1]].gateIds.some((gateId) => map.gates[gateId].destSystemId === systems[i])).toBe(true);
+      }
+    },
+  );
+
   it.each<FactionKey>(['xuanqiong', 'yaoguang', 'oseria', 'nomos'])('%s chapters 2–5 run through the live mission outcomes and award the storyline once', async (faction) => {
     const p = await makePlayer(game, '剧情' + faction, faction);
     await giveRank(game, p.characterId, 5);
