@@ -108,6 +108,8 @@ const staticStructure = (unit: NumericCombatant): boolean => unit.squad.col === 
 const cap = (unit: NumericCombatant): number => unit.squad.tactics?.attrs.energyMax ?? 0;
 const deadOrLeaving = (unit: NumericCombatant): boolean => unit.count === 0 || unit.force.gone;
 const canAct = (unit: NumericCombatant): boolean => !deadOrLeaving(unit) && unit.force.withdrawing == null;
+const independentWeaponLock = (source: NumericCombatant, target: NumericCombatant): boolean =>
+  source.squad.startCount === 1 && target.squad.startCount === 1 && source.count === 1 && target.count === 1;
 const tracks = (unit: NumericCombatant, at: number): number => (unit.squad.engagement?.trackingUntil ?? 0) > at ? unit.squad.engagement?.rangeK ?? 1 : 1;
 const braceOf = (unit: NumericCombatant, weapon: NumericModule, at: number): Record<string, number> | undefined =>
   (unit.squad.engagement?.braceReady ?? Infinity) <= at && weapon.family === 'turret' && weapon.damage?.kin
@@ -342,7 +344,8 @@ function setTarget(unit: NumericCombatant, targets: NumericCombatant[], at: numb
     const started = previous?.[lockKey];
     if (started != null) rt.weaponLocks[lockKey] = started;
   }
-  if (target && rt.lockedAt == null && targetGap(unit, target) <= (unit.squad.tactics?.attrs.lockRange ?? Infinity)
+  if (target && rt.lockedAt == null && (!independentWeaponLock(unit, target) || (rt.evadeUntil ?? 0) <= at)
+    && targetGap(unit, target) <= (unit.squad.tactics?.attrs.lockRange ?? Infinity)
     && ((rt.jamUntil ?? 0) <= at || rt.jamSourceId === target.squad.id)) {
     rt.lockedAt = at + Math.ceil(lockTime(unit.squad.tactics?.attrs.lockTimeBase ?? 1, signal(target, at)));
   }
@@ -353,10 +356,13 @@ function updateLock(unit: NumericCombatant, at: number): boolean {
   if (!target || deadOrLeaving(target)) return false;
   const rt = squadState(unit);
   const inRange = targetGap(unit, target) <= (unit.squad.tactics?.attrs.lockRange ?? Infinity);
-  if (!inRange || ((rt.jamUntil ?? 0) > at && rt.jamSourceId !== target.squad.id) || (target.squad.engagement?.evadeUntil ?? 0) > at) {
+  const independent = independentWeaponLock(unit, target);
+  if (!inRange || ((rt.jamUntil ?? 0) > at && rt.jamSourceId !== target.squad.id)
+    || !independent && (target.squad.engagement?.evadeUntil ?? 0) > at) {
     rt.lockedAt = undefined;
     return false;
   }
+  if (rt.lockedAt == null && independent && (rt.evadeUntil ?? 0) > at) return false;
   rt.lockedAt ??= at + Math.ceil(lockTime(unit.squad.tactics?.attrs.lockTimeBase ?? 1, signal(target, at)));
   return rt.lockedAt <= at;
 }
@@ -444,8 +450,14 @@ function phaseManeuver(st: BState, unit: NumericCombatant, at: number): void {
   const hp = q.ships.find((ship) => !ship.evacuated);
   const ratio = hp ? sumHp(hp) / Math.max(1, sumHp(q.max)) : 1;
   const evadeCost = cap(unit) * (evade?.params?.capPct ?? 15) / 100;
+  // An individual turret and lock can be identified when each original squad contains one ship.
+  const hostile = enemy.squad.engagement;
+  const incomingVolley = ratio < 0.7 && independentWeaponLock(enemy, unit) && hostile && canAct(enemy)
+    && enemy.squad.tactics?.modules.some((module, slot) => module.family === 'turret' && (module.cycleTime ?? 0) >= 8
+      && (hostile.due[slot] ?? Infinity) <= at + 1 && hostile.weaponTargets?.[slot]?.startsWith(`${q.id}:`));
   if ((evade || innate != null) && rt.energy >= evadeCost && (rt.evadeAt ?? 0) <= at
-    && (incoming && (ratio < 0.5 || rt.energy > cap(unit) * 0.6 && ratio < 0.85) || innate != null && ratio < 0.65)) {
+    && (incoming && (ratio < 0.5 || rt.energy > cap(unit) * 0.6 && ratio < 0.85)
+      || evade && incomingVolley || innate != null && ratio < 0.65)) {
     rt.energy -= evadeCost;
     rt.evadeAt = at + (evade ? (evade.params?.cooldownS ?? 40) * t.phaseCooldown : innate!);
     rt.evadeUntil = at + (evade?.params?.durationS ?? 5);
@@ -648,7 +660,8 @@ function fireWeapons(st: BState, unit: NumericCombatant, at: number, rand: () =>
     const key = `${foe.squad.id}:${ship.battleSlot}`;
     const locks = rt.weaponLocks ??= {};
     if (deadOrLeaving(foe) || ship.h <= 1e-6 || ship.evacuated || targetGap(unit, foe) > t.attrs.lockRange
-      || (foe.squad.engagement?.evadeUntil ?? 0) > at || (rt.jamUntil ?? 0) > at && rt.jamSourceId !== foe.squad.id) {
+      || !independentWeaponLock(unit, foe) && (foe.squad.engagement?.evadeUntil ?? 0) > at
+      || (rt.jamUntil ?? 0) > at && rt.jamSourceId !== foe.squad.id) {
       delete locks[key];
       return false;
     }

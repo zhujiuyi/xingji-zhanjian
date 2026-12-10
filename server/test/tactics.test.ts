@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { dist } from '@xj/shared/math/vec3';
+import { buildSquad, resolveRound, type BSide, type BState } from '@xj/shared/formulas/battle';
 import { battleStartPosition } from '@xj/shared/formulas/numericEngagement';
 import { lifengLayout } from '@xj/shared/world/systemLayout';
 import { mainWeapon } from '../src/ai/targetScore';
+import { battleRoundRng } from '../src/battle/simulate';
 import { cloaked } from '../src/space/cloak';
 import { VOLLEY_DAMAGE } from '../src/space/combat';
 import { craftOwnerShip } from '../src/space/craft';
@@ -140,6 +142,35 @@ describe('相位中队接敌', () => {
     expect(sys.activateModule(phase.id, evade.slot)).toBeNull();
     expect(energy - phase.energy).toBeCloseTo(phase.fitted.attrs.energyMax * 0.15);
     expect(routeBlocksWeapon(phase, sys.time)).toBe(true);
+  });
+
+  it('evades long turret volleys without breaking an enemy lock in a numeric engagement', () => {
+    const side = (id: number, typeKey: string): BSide => ({
+      label: '', waves: [],
+      squads: [buildSquad(pack, { id, fleetId: id, ownerId: id, typeKey, count: 1 })!],
+      forces: [{ fleetId: id, ownerId: id, commanderId: null, damageK: 1, hpK: 1, resist: 0,
+        retreatAt: 1, priority: 'large', startPower: 1, withdrawing: null, gone: false }],
+    });
+    const state: BState = {
+      round: 0, startDistance: 30_000, sides: [side(1, 'zhenyue'), side(2, 'chengxin')],
+      events: [], kills: [], replay: [], damageByOwner: {}, ended: null,
+    };
+    const [gunship, phase] = state.sides.map((entry) => entry.squads[0]);
+    const cannon = gunship.tactics!.modules.findIndex((module) => module.family === 'turret');
+    for (let i = 0; i < 30 && !state.ended; i++) {
+      const previousLock = gunship.engagement?.lockedAt;
+      const previousCycle = gunship.engagement?.due[cannon] ?? 0;
+      resolveRound(state, battleRoundRng(98804, state.round));
+      if (phase.engagement?.evadeAt == null) continue;
+      expect(previousLock).toBeDefined();
+      expect(gunship.engagement?.lockedAt).toBe(previousLock);
+      expect(gunship.engagement?.weaponLocks?.['2:0']).toBe(previousLock);
+      resolveRound(state, battleRoundRng(98804, state.round));
+      expect(gunship.engagement?.due[cannon]).toBeGreaterThan(previousCycle);
+      expect(phase.engagement.evadeK).toBe(0.4);
+      break;
+    }
+    expect(phase.engagement?.evadeAt).toBeDefined();
   });
 });
 
