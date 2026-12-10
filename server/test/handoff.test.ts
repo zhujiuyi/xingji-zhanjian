@@ -19,7 +19,6 @@ import { pack, seededRng } from './helpers';
 import { insertFleet,insertSquadron } from '../src/military/fleetRepo';
 import { snapshotBattleAircraft } from '../src/space/craft';
 import { snapshotCorrosion, snapshotCorrosionEtch } from '../src/space/routeMechanics';
-import { hullCombatOf } from '@xj/shared/formulas/military';
 
 let clock = Date.UTC(2026, 11, 13, 12, 0, 0);
 let game: GameServer;
@@ -64,13 +63,12 @@ describe('M3 结算与实时交接', () => {
   it('keeps fighter and UAV reserves, hull damage and active flights on a numeric/realtime round trip',async()=>{
     const a=await makePlayer(game,'机库试航甲'),b=await makePlayer(game,'机库试航乙');
     const systemId=Object.values(map.systems).find(s=>s.faction==='yaoguang')!.id;
-    const uavCarrier=Object.values(pack.ships).find(h=>!h.npcOnly&&h.attributes.uavBay&&hullCombatOf(pack,h.key))!;
     const setup=async(id:number,ships:string[])=>db.tx(async q=>{
       const fleet=await insertFleet(q,{ownerId:id,name:'航空舰队',systemId,stationId:null,at:clock,rentPaidUntil:clock+86_400_000});
       for(const typeKey of ships)await insertSquadron(q,{fleetId:fleet.id,typeKey,count:1,at:clock});
       return fleet;
     });
-    const attackers=await setup(a.characterId,['xingying',uavCarrier.key]);
+    const attackers=await setup(a.characterId,['xingying','na_03']);
     const defenders=await setup(b.characterId,['xingying']);
     const id=(await B().openBattle(systemId,[attackers],[defenders],{label:'守方',squads:[]}))!;
     const previous=B().live.get(id)!;
@@ -81,7 +79,9 @@ describe('M3 结算与实时交接', () => {
     clock+=10_000;
     await B().tick();
     const samples=battle.saved.state.sides[0].squads.map(q=>q.ships[0].aircraft!);
-    expect(samples.flatMap(s=>s.flights.map(f=>f.kind))).toEqual(expect.arrayContaining(['fighter','uav']));
+    expect(samples[0].flights.map(f=>f.kind)).toContain('fighter');
+    expect(samples[1].flights.map(f=>f.typeKey).sort()).toEqual(['na_u1','na_u2']);
+    expect(samples[1].reserve).toEqual({na_u1:0,na_u2:0});
     for(const sample of samples)sample.flights[0].hp.structure*=0.8;
     const expected=structuredClone(samples);
     const sys=game.universe.activate(systemId);
@@ -98,7 +98,7 @@ describe('M3 结算与实时交接', () => {
     expect(snapshotCorrosionEtch(landed(),sys.time)).toEqual({stacks:2,remainingS:12});
     expect(snapshotCorrosion(sys)).toEqual(expect.arrayContaining([expect.objectContaining({targetId:landed().id,nextInS:2,amount:12,remaining:4})]));
     const read=()=>battle.saved.state.sides[0].squads.map(q=>snapshotBattleAircraft(sys,sys.ships().find(s=>s.wreckSquadronId===q.id)!)!);
-    const compact=(samples:typeof expected)=>samples.map(s=>({reserve:s.reserve,flights:s.flights.map(f=>({kind:f.kind,quantity:f.quantity,hp:f.hp,order:f.order,cooldown:f.cooldownS}))}));
+    const compact=(samples:typeof expected)=>samples.map(s=>({reserve:s.reserve,flights:s.flights.map(f=>({kind:f.kind,typeKey:f.typeKey,quantity:f.quantity,hp:f.hp,order:f.order,cooldown:f.cooldownS}))}));
     expect(compact(read())).toEqual(compact(expected));
     clock+=NO_PLAYER_MS+1;
     await B().tick();

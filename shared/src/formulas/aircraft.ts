@@ -1,4 +1,16 @@
 import type { AircraftHp, BattleAircraftFlight, BattleAircraftKind, BattleAircraftState } from '../combatSystems/types';
+import type { ConfigPack } from '../config/types';
+
+export function isBattleUav(pack: ConfigPack, typeKey: string): boolean {
+  const ship = pack.ships[typeKey];
+  return !!ship?.npcOnly && ship.route === 'zhixie';
+}
+
+export function npcAircraftBays(pack: ConfigPack, uavSlots: number, configured: Record<string, number> = {}): Record<string, number> {
+  const bay = { ...configured };
+  if (uavSlots > 0 && !Object.keys(bay).some((typeKey) => isBattleUav(pack, typeKey))) bay.na_u1 = uavSlots;
+  return bay;
+}
 
 export interface AircraftLaunchProfile {
   typeKey: string;

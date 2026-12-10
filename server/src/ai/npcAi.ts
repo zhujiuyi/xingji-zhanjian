@@ -10,8 +10,9 @@ import { canSeeEntity, isShip, type ShipEntity, type Side, type StructureEntity 
 import type { AiHooks } from '../space/hooks';
 import { activate, liveModuleRange, liveModuleType, maxRangeOf, refreshFitted } from '../space/modules';
 import { cloaked } from '../space/cloak';
-import { configureNpcCraft, craftView, directNpcCraft, phaseAnchored } from '../space/craft';
-import { braceBlocksTravel, moduleDisabled, phaseBlink, phaseEvade } from '../space/routeMechanics';
+import { configureNpcCraft, craftOwnerShip, craftView, directNpcCraft, phaseAnchored } from '../space/craft';
+import { braceBlocksTravel, braceToggleTime, moduleDisabled, phaseBlink, phaseEvade } from '../space/routeMechanics';
+import { movementMaxSpeed } from '../space/movement';
 import { setSiegeStance, siegeStance, superweaponTarget } from '../space/siegeWeapons';
 import { heatOf, moduleBurned, setOverload } from '../space/heat';
 import { warpInterdicted } from '../space/interdiction';
@@ -19,7 +20,7 @@ import type { StarSystem } from '../space/starSystem';
 import { isLocked, maxLocksOf, structureTarget } from '../space/targeting';
 import { combatLockRange, trackingDisruptionMode } from '../space/ewar';
 import { healthRatio, threatCanEngage, type ThreatState } from '../space/threats';
-import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
+import { closingDistance, WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
 import {
   expectedHit,
   mainWeapon,
@@ -212,7 +213,7 @@ export class NpcAi implements AiHooks {
       });
       s.crewService = service;
       sq.shipIds.push(s.id);
-      configureNpcCraft(s, fit.bays);
+      configureNpcCraft(sys.pack, s, fit.bays);
       this.errorK.set(s.id, 1 + (sys.rng() * 2 - 1) * err);
     }
     this.squadrons.set(id, sq);
@@ -602,14 +603,18 @@ export class NpcAi implements AiHooks {
       if (range >= firingRange) range = firingRange * 0.95;
     }
     range += target.kind === 'structure' ? target.radius : 0;
-    const d = dist(s.pos, target.pos);
+    // 控制舰可以打前出的舰载单位，保持导弹距离时以仍能探测的敌方母舰为参照。
+    const controller = controlCarrier && foe ? craftOwnerShip(sys, foe.id) : undefined;
+    const steeringTarget = controller && controller.side !== s.side && sys.ship(controller.id) === controller && canEngageShip(s, controller)
+      && dist(s.pos, controller.pos) <= ENGAGE_RADIUS ? controller : target;
+    const d = dist(s.pos, steeringTarget.pos);
     const outranges = !!foe && outrangesCloseTurret(s, foe);
     const evadeMissiles = s.shipType.route === 'xiangwei' && hostile?.family === 'missile';
     const preferRange = target.kind === 'structure' || swarmKite || controlCarrier || outranges || evadeMissiles || utilityRange != null
       || threat?.npc.behavior === 'ranged' || threat?.npc.behavior === 'electronic' || threat?.npc.behavior === 'guard';
     if (preferRange) {
-      if (s.cmd.kind !== 'keepRange' || s.cmd.target !== target.id || Math.abs(s.cmd.range - range) > 1) {
-        sys.issueMove(s.id, { kind: 'keepRange', target: target.id, range });
+      if (s.cmd.kind !== 'keepRange' || s.cmd.target !== steeringTarget.id || Math.abs(s.cmd.range - range) > 1) {
+        sys.issueMove(s.id, { kind: 'keepRange', target: steeringTarget.id, range });
       }
     } else if (s.cmd.kind !== 'orbit' || s.cmd.target !== target.id || Math.abs(s.cmd.radius - range) > 1) {
       sys.issueMove(s.id, { kind: 'orbit', target: target.id, radius: range });
@@ -726,8 +731,11 @@ export class NpcAi implements AiHooks {
       if (m.type.family === 'anchorBrace') {
         const weapon = mainWeapon(ship);
         const gap = enemy ? dist(ship.pos, enemy.pos) : Infinity;
+        // 已展开时预留收起时间；开始锚定前同时预留展开和收起时间。
+        const stationary = braceToggleTime(ship, m.type) * (m.active ? 1 : 2);
         const enemyTooClose = enemy && weapon && outrangesCloseTurret(ship, enemy)
-          && gap < (weapon.optimal ?? 0) * (m.active ? 0.65 : 0.9);
+          && gap - closingDistance(ship.pos, enemy.pos, enemy.vel, movementMaxSpeed(enemy, sys.time), enemy.tau, stationary)
+            < (weapon.optimal ?? 0) * (m.active ? 0.65 : 0.9);
         const canBrace = weapon && gap <= liveModuleRange(sys, ship, weapon) && !enemyTooClose;
         if (canBrace && !m.active) sys.activateModule(ship.id, m.slot);
         else if (!canBrace && braceBlocksTravel(ship)) sys.deactivateModule(ship.id, m.slot);

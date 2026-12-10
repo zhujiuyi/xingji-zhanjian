@@ -24,7 +24,7 @@ it('fires at a subcraft in range and spends the pulse laser cycle cost', () => {
   expect(laser.active).toBe(false);
   expect(defender.energy).toBe(defender.fitted.attrs.energyMax);
 
-  configureNpcCraft(carrier, undefined);
+  configureNpcCraft(sys.pack, carrier, undefined);
   let fired = false;
   for (let i = 0; i < 120 && !fired; i++) {
     directNpcCraft(sys, carrier, defender);

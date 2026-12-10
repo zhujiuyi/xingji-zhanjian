@@ -1,4 +1,4 @@
-import { add, scale, sub, type Vec3 } from '../math/vec3';
+import { add, dot, len, norm, scale, sub, type Vec3 } from '../math/vec3';
 
 /**
  * 运动时间常数 τ（《舰船装配与战斗设计》2.3）。
@@ -26,6 +26,14 @@ export function stepVelocity(v: Vec3, vTarget: Vec3, dt: number, tau: number): V
 export function stepDisplacement(v: Vec3, vTarget: Vec3, dt: number, tau: number): Vec3 {
   const k = 1 - Math.exp(-dt / tau);
   return add(scale(vTarget, dt), scale(sub(v, vTarget), tau * k));
+}
+
+/** 观察方静止时，按目标航向与加速曲线估计其靠近距离。目标静止时按向观察方起步估计。 */
+export function closingDistance(observer: Vec3, target: Vec3, velocity: Vec3, maxSpeed: number, tau: number, seconds: number): number {
+  const inward = norm(sub(observer, target));
+  const heading = len(velocity) > 1 ? norm(velocity) : inward;
+  const advance = stepDisplacement(velocity, scale(heading, maxSpeed), seconds, tau);
+  return Math.max(0, dot(advance, inward));
 }
 
 /** 进入跃迁的条件：速度 ≥ 75% 最大速度，且航向与目标方向夹角 ≤ 5°。 */

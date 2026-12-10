@@ -3,7 +3,8 @@ import type { BattleAircraftState } from '@xj/shared/combatSystems/types';
 import type { ActiveCraft, CraftCommand, CraftKind, CraftMode, CraftStatus } from '@xj/shared/combatSystems/types';
 import { MAX_DEPLOYMENTS_PER_ENGAGEMENT } from '@xj/shared/combatSystems/types';
 import { factionModuleIcon } from '@xj/shared/config/pack';
-import type { DamageVector, MissileSpec, ModuleType, ShipType } from '@xj/shared/config/types';
+import type { ConfigPack, DamageVector, MissileSpec, ModuleType, ShipType } from '@xj/shared/config/types';
+import { isBattleUav, npcAircraftBays } from '@xj/shared/formulas/aircraft';
 import { scaleDamage, turretHitChance } from '@xj/shared/formulas/combat';
 import { computeShipAttributes } from '@xj/shared/formulas/fitting';
 import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
@@ -175,9 +176,8 @@ export function craftCanAttack(parent: ShipEntity, target: ShipEntity): boolean 
   return target.side !== parent.side;
 }
 
-export function configureNpcCraft(ship: ShipEntity, bay: Record<string, number> | undefined): void {
-  const supplies = new Map(Object.entries(bay ?? {}));
-  if (ship.fitted.attrs.uavBay) supplies.set('na_u1', ship.fitted.attrs.uavBay);
+export function configureNpcCraft(pack: ConfigPack, ship: ShipEntity, bay: Record<string, number> | undefined): void {
+  const supplies = new Map(Object.entries(npcAircraftBays(pack, ship.fitted.attrs.uavBay ?? 0, bay)));
   if (supplies.size || ship.fitted.attrs.hatchBay) npcBays.set(ship, supplies);
 }
 
@@ -185,7 +185,7 @@ export function configureNpcCraft(ship: ShipEntity, bay: Record<string, number> 
 export function snapshotBattleAircraft(sys: StarSystem, parent: ShipEntity): BattleAircraftState | undefined {
   const bay = npcBays.get(parent);
   if (!bay) return undefined;
-  const reserve = Object.fromEntries([...bay].filter(([key]) => key === 'na_u1' || sys.pack.modules[key]?.family === 'fighter'));
+  const reserve = Object.fromEntries([...bay].filter(([key]) => isBattleUav(sys.pack, key) || sys.pack.modules[key]?.family === 'fighter'));
   const flights: BattleAircraftState['flights'] = [];
   for (const unit of activeOf(sys, parent)) {
     const spec = unit.spec;
@@ -215,7 +215,7 @@ export function snapshotBattleAircraft(sys: StarSystem, parent: ShipEntity): Bat
 export function restoreBattleAircraft(sys: StarSystem, parent: ShipEntity, saved: BattleAircraftState) {
   const bay = npcBays.get(parent) ?? new Map<string, number>();
   npcBays.set(parent, bay);
-  for (const key of [...bay.keys()]) if (key === 'na_u1' || sys.pack.modules[key]?.family === 'fighter') bay.delete(key);
+  for (const key of [...bay.keys()]) if (isBattleUav(sys.pack, key) || sys.pack.modules[key]?.family === 'fighter') bay.delete(key);
   for (const [key, value] of Object.entries(saved.reserve)) bay.set(key, value);
   for (const f of saved.flights) {
     const spec = equipmentSpec(sys, parent, f.typeKey);

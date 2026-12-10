@@ -113,11 +113,14 @@ function markModule(sys: StarSystem, module: ModuleRuntime): void {
   module.nextCycleAt = Infinity;
 }
 
+export function braceToggleTime(ship: ShipEntity, type: ModuleType): number {
+  return Math.max(1, (type.params?.deployS ?? 15) + (ship.shipType.params?.anchorToggleSPerLevel ?? 0) * ship.skillLevel);
+}
+
 export function deployBrace(sys: StarSystem, ship: ShipEntity, module: ModuleRuntime): Fail | null {
   const state = routeState(ship);
   if (state.brace || ship.transit || ship.warp || cloaked(ship)) return { code: 'INVALID_INPUT' };
-  const delay = Math.max(1, (module.type.params?.deployS ?? 15) + (ship.shipType.params?.anchorToggleSPerLevel ?? 0) * ship.skillLevel);
-  state.brace = { module, readyAt: sys.time + delay, retractAt: null };
+  state.brace = { module, readyAt: sys.time + braceToggleTime(ship, module.type), retractAt: null };
   ship.cmd = { kind: 'stop' };
   ship.vel = v3();
   ship.state = 'idle';
@@ -129,9 +132,8 @@ export function deployBrace(sys: StarSystem, ship: ShipEntity, module: ModuleRun
 export function retractBrace(sys: StarSystem, ship: ShipEntity): void {
   const brace = routes.get(ship)?.brace;
   if (!brace || brace.retractAt != null) return;
-  const delay = Math.max(1, (brace.module.type.params?.deployS ?? 15) + (ship.shipType.params?.anchorToggleSPerLevel ?? 0) * ship.skillLevel);
   brace.module.stopping = true;
-  brace.retractAt = sys.time + delay;
+  brace.retractAt = sys.time + braceToggleTime(ship, brace.module.type);
 }
 
 export function overchargeShield(sys: StarSystem, ship: ShipEntity, type: ModuleType): Fail | null {

@@ -4,7 +4,7 @@ import { computeShipAttributes, dominantWeapon, fittedDamage, withFittedWeapon }
 import { mountedReplicaEquipment } from './fusion';
 import { motionTau } from './motion';
 import { isOffensiveEwar } from './tacticalSystems';
-import type { AircraftLoadout } from './aircraft';
+import { isBattleUav, npcAircraftBays, type AircraftLoadout } from './aircraft';
 
 export interface NumericTactics {
   aircraft?:AircraftLoadout;
@@ -41,8 +41,7 @@ export interface NumericTactics {
   activeEffectiveHp?: number;
   siege?: { setupS: number; armorResist: number };
   fighters: NumericFighter[];
-  uavSpeed: number;
-  uavWeapons: NumericModule[];
+  uavs: NumericUav[];
 }
 
 export interface NumericFighter {
@@ -53,6 +52,12 @@ export interface NumericFighter {
   range: number;
   tracking: number;
   signature: number;
+}
+
+export interface NumericUav {
+  typeKey: string;
+  speed: number;
+  weapons: NumericModule[];
 }
 
 export interface NumericModule extends Pick<ModuleType,
@@ -139,13 +144,26 @@ export function numericTactics(pack: ConfigPack, ship: ShipType, fitting: string
     fighterSlots -= groups;
     fighterDps += Math.min(quantity, groups * max) * dps(type) * bonus('fighterDamage');
   }
-  const uavFit = Object.values(pack.fittings).find((candidate) => candidate.shipType === 'na_u1');
-  const uav=pack.ships.na_u1;
-  const uavModules = uavFit && uav && ship.attributes.uavBay ? uavFit.modules.map((key) => pack.modules[key]).filter(Boolean) : [];
-  const uavWeapons = uav && uavModules.length ? fittedModules(uavModules, computeShipAttributes(uav, uavModules, skillLevel)) : [];
-  const uavDps = aircraft.limits.uav * uavWeapons.reduce((sum, module) => sum + dps(module), 0);
-  if(aircraft.limits.uav&&uav&&uavFit)aircraft.profiles.push({typeKey:uav.key,kind:'uav',stock:aircraft.limits.uav,minimum:1,maximum:1,
-    unitHp:{shield:uav.attributes.shieldHp,armor:uav.attributes.armorHp,structure:uav.attributes.structureHp},cycleS:3,unitDps:uavDps/aircraft.limits.uav});
+  const uavs: NumericUav[] = [];
+  let uavDps = 0;
+  let uavSlots = aircraft.limits.uav;
+  if (uavSlots > 0) for (const [typeKey, stock] of Object.entries(npcAircraftBays(pack, uavSlots, fit.bays))) {
+    if (stock <= 0 || !isBattleUav(pack, typeKey)) continue;
+    const uavFit = Object.values(pack.fittings).find((candidate) => candidate.shipType === typeKey);
+    if (!uavFit) continue;
+    const uav = pack.ships[typeKey];
+    const { maxSpeed, shieldHp, armorHp, structureHp } = uav.attributes;
+    const modules = uavFit.modules.map((key) => pack.modules[key]).filter(Boolean);
+    const weapons = fittedModules(modules, computeShipAttributes(uav, modules, skillLevel)).filter((module) => module.damage);
+    const unitDps = weapons.reduce((sum, module) => sum + dps(module), 0);
+    const cycleS = weapons.length ? Math.min(...weapons.map((module) => module.cycleS)) : 3;
+    const deployed = Math.min(uavSlots, stock);
+    uavSlots -= deployed;
+    uavDps += deployed * unitDps;
+    uavs.push({ typeKey, speed: maxSpeed, weapons });
+    aircraft.profiles.push({ typeKey, kind: 'uav', stock, minimum: 1, maximum: 1,
+      unitHp: { shield: shieldHp, armor: armorHp, structure: structureHp }, cycleS, unitDps });
+  }
   // 中队在接敌前停车展开首件，然后进入正常走位。额外部署需要再次停车。
   let deploymentSlots = Math.min(1, params.deployMax ?? 0);
   const deployments: NumericDeployment[] = [];
@@ -195,7 +213,7 @@ export function numericTactics(pack: ConfigPack, ship: ShipType, fitting: string
       { shield: fitted.attrs.shieldHp, armor: fitted.attrs.armorHp, structure: fitted.attrs.structureHp }, defenseResists[combinations - 1],
     ) : undefined,
     siege: modules.some((module) => module.params?.siegeOnly) ? { setupS: params.siegeToggleS ?? 30, armorResist: params.siegeArmorResist ?? 0 } : undefined,
-    fighters, uavSpeed: uav?.attributes.maxSpeed ?? 0, uavWeapons,
+    fighters, uavs,
   };
   cache.set(cacheKey, tactics);
   return tactics;

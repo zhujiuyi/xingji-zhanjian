@@ -2,9 +2,10 @@ import type { DamageType, DamageVector, ModuleType } from '../config/types';
 import { add, cross, dist, len, norm, scale, sub, v3, type Vec3 } from '../math/vec3';
 import type { MoveCmd } from '../protocol/messages';
 import { integrate } from '../sim/steering';
-import { aircraftSurvivors, battleAircraftDps } from './aircraft';
+import { aircraftSurvivors } from './aircraft';
 import type { BForce, BSquad, BState, LayerHp } from './battle';
 import { damageTotal, lockTime, missileDamageFactor, REMOTE_REPAIR_FRACTION_PER_SECOND, scaleDamage, turretHitChance } from './combat';
+import { closingDistance } from './motion';
 import { tickNumericCorrosion } from './numericCorrosion';
 import type { NumericModule } from './numericTactics';
 import { ewarEffectScale } from './tacticalSystems';
@@ -65,8 +66,7 @@ export interface NumericEngagement {
   resonanceK?: number;
   subcraft?: CraftGroup;
   fighters?: Record<string, CraftGroup>;
-  uav?: CraftGroup;
-  uavDue?: number[];
+  uavs?: Record<string, CraftGroup & { due: number[] }>;
   remotePending?: { slot: number; target: number; amount: number; layer: 'a' | 'h'; at: number }[];
 }
 
@@ -208,7 +208,16 @@ function movement(unit: NumericCombatant, at: number): { ship?: LayerHp; pos: Ve
   const brace = t.modules.find((module) => module.family === 'anchorBrace');
   if (brace && course && enemy && canAct(unit)) {
     const delay = Math.max(1, (brace.params?.deployS ?? 15) + t.anchorDelayAdj);
-    const shortest = (rt.braceReady == null ? 0.9 : 0.65) * course.optimal;
+    const hostile = enemy.squad.tactics;
+    const enemyRt = enemy.squad.engagement;
+    const propulsionSlot = hostile?.modules.findIndex((module) => module.family === 'afterburner') ?? -1;
+    const booster = propulsionSlot >= 0 && (enemyRt?.activeUntil[propulsionSlot] ?? 0) > at ? hostile?.propulsion : undefined;
+    const speed = (booster?.speed ?? hostile?.attrs.maxSpeed ?? 0) * (enemy.force.speedK ?? 1) * linkFactor(enemy.links, 'maxSpeed')
+      * ((enemyRt?.webUntil ?? 0) > at ? enemyRt?.webK ?? 1 : 1);
+    const tau = (booster?.tau ?? hostile?.tau ?? 1) * (enemy.force.alignK ?? 1) * linkFactor(enemy.links, 'alignTime');
+    const stationary = delay * (rt.braceReady == null ? 2 : 1);
+    const shortest = (rt.braceReady == null ? 0.9 : 0.65) * course.optimal
+      + closingDistance(position(unit), position(enemy), velocity(enemy), speed, tau, stationary);
     const canBrace = !!t.mainWeapon && gap <= t.mainWeapon.range * tracks(unit, at)
       && (!course.outranges || gap >= shortest);
     if (canBrace && rt.braceReady == null) rt.braceReady = at + delay;
@@ -675,17 +684,16 @@ function fireCraft(st: BState, unit: NumericCombatant, at: number, shots: Shot[]
       shots.push({ source: unit, target, damage: { ...ZERO_DAMAGE, cor: 2 * t.hatchDps * Math.min(q.hatched, unit.count * t.hatchLimit) * factor * hit } });
     }
   }
-  if (!t.fighterDps && !t.uavDps) return;
+  if (!t.fighters.length && !t.uavs.length) return;
   const fighters = new Map<string, number>();
-  let uav = 0;
+  const uavs = new Map<string, number>();
   for (const ship of q.ships) {
     if (ship.evacuated) continue;
-    const air = ship.aircraft && battleAircraftDps(ship.aircraft);
-    uav += air?.uav ?? t.uavDps;
     for (const flight of ship.aircraft?.flights ?? []) {
-      if (flight.kind !== 'fighter' || flight.order !== 'attacking' || flight.mode === 'unlinked') continue;
+      if (flight.order !== 'attacking' || flight.mode === 'unlinked') continue;
+      const counts = flight.kind === 'fighter' ? fighters : uavs;
       const quantity = aircraftSurvivors(flight.quantity, flight.hp, flight.unitHp);
-      fighters.set(flight.typeKey, (fighters.get(flight.typeKey) ?? 0) + quantity);
+      counts.set(flight.typeKey, (counts.get(flight.typeKey) ?? 0) + quantity);
     }
   }
   if (fighters.size && gap <= 250_000) for (const profile of t.fighters) {
@@ -702,15 +710,16 @@ function fireCraft(st: BState, unit: NumericCombatant, at: number, shots: Shot[]
     });
     if (hit > 0) shots.push({ source: unit, target, damage: scaleDamage(profile.damage, count * hit) });
   }
-  if (uav > 0 && gap <= 60_000) {
-    const craft = rt.uav ??= launch();
-    const reach = Math.max(0, ...t.uavWeapons.map((module) => module.range)) * 0.6;
-    const craftGap = fly(craft, target, t.uavSpeed, Math.max(1_000, reach));
-    const due = rt.uavDue ??= [];
-    for (const [slot, module] of t.uavWeapons.entries()) {
-      if (!module.damage || !module.missile || craftGap > module.range || (due[slot] ?? 0) > at) continue;
-      due[slot] = at + module.cycleS;
-      const count = uav * (t.attrs.uavBay ?? 0) / t.uavDps;
+  if (uavs.size && gap <= 60_000) for (const profile of t.uavs) {
+    const count = uavs.get(profile.typeKey) ?? 0;
+    if (!count) continue;
+    const wings = rt.uavs ??= {};
+    const craft = wings[profile.typeKey] ??= { ...launch(), due: [] };
+    const reach = Math.max(0, ...profile.weapons.map((module) => module.range)) * 0.6;
+    const craftGap = fly(craft, target, profile.speed, Math.max(1_000, reach));
+    for (const [slot, module] of profile.weapons.entries()) {
+      if (!module.damage || !module.missile || craftGap > module.range || (craft.due[slot] ?? 0) > at) continue;
+      craft.due[slot] = at + module.cycleS;
       pushMissile(st, unit, target, module.missile, craftGap, scaleDamage(module.damage, count), at, undefined, count);
     }
   }

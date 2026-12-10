@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { dist } from '@xj/shared/math/vec3';
+import { battleStartPosition } from '@xj/shared/formulas/numericEngagement';
+import { lifengLayout } from '@xj/shared/world/systemLayout';
 import { mainWeapon } from '../src/ai/targetScore';
 import { cloaked } from '../src/space/cloak';
 import { VOLLEY_DAMAGE } from '../src/space/combat';
+import { craftOwnerShip } from '../src/space/craft';
 import { phaseBlink, routeBlocksWeapon } from '../src/space/routeMechanics';
 import { StarSystem } from '../src/space/starSystem';
-import { makeSystem, offset, origin, pack, run } from './helpers';
+import { makeSystem, offset, origin, pack, run, seededRng } from './helpers';
 
 const squad = (sys: ReturnType<typeof makeSystem>, owner: number, count: number, commanderLevel: number | null = null) =>
   sys.ai.createSquadron(sys, { name: '测试', owner, side: 'player', fitting: 'fit_spear_std', count, pos: origin(), commanderLevel });
@@ -58,6 +61,26 @@ describe('M3 舰队战术技能与阵型', () => {
   });
 });
 
+it('keeps missile range from a visible carrier while engaging its approaching craft', () => {
+  const sys = new StarSystem({ ...lifengLayout(), anomalies: [], celestials: [] }, pack, seededRng(95502));
+  const swarm = sys.ai.createSquadron(sys, { name: '虫群', side: 'player', owner: 1, fitting: 'fit_qianliya_std',
+    count: 1, pos: battleStartPosition(60_000, 0, 0, 1), skillLevel: 3 });
+  const control = sys.ai.createSquadron(sys, { name: '智械', side: 'rival', owner: 2, fitting: 'fit_na_03_std',
+    count: 1, pos: battleStartPosition(60_000, 1, 0, 1), skillLevel: 3 });
+  const mother = sys.ship(swarm.shipIds[0])!;
+  const controller = sys.ship(control.shipIds[0])!;
+  let trackedCraft = false;
+  for (let second = 0; second < 200; second++) {
+    sys.step(1);
+    if (controller.activeTarget == null || craftOwnerShip(sys, controller.activeTarget) !== mother) continue;
+    expect(controller.cmd).toMatchObject({ kind: 'keepRange', target: mother.id });
+    trackedCraft = true;
+  }
+  expect(trackedCraft).toBe(true);
+  expect(dist(controller.pos, mother.pos)).toBeLessThan(45_000);
+  expect(mother.hp.shield).toBeLessThan(mother.hpMax.shield);
+});
+
 describe('相位中队接敌', () => {
   const pair = (fitting: string) => {
     const sys = makeSystem();
@@ -96,9 +119,11 @@ describe('相位中队接敌', () => {
     expect(launcher.type.missile!.flightTime).toBeCloseTo(pack.modules.missile_standard.missile!.flightTime * 1.3);
     expect(launcher.type.missile!.explosionVelocity).toBeCloseTo(pack.modules.missile_standard.missile!.explosionVelocity * 1.225);
     const airborne = () => sys.combat.missiles.filter((salvo) => salvo.dst === phase.id && salvo.arriveAt > sys.time + 1);
-    for (let i = 0; i < 35 && !airborne().some(({ src }) => sys.ship(src)?.typeKey === 'na_u1'); i++) sys.step(1);
+    const uavTypes = ['na_u1', 'na_u2'];
+    const launchedBy = (typeKey: string) => airborne().some(({ src, count }) => sys.ship(src)?.typeKey === typeKey && count === 3);
+    for (let i = 0; i < 35 && !uavTypes.every(launchedBy); i++) sys.step(1);
     const volleys = airborne();
-    expect(volleys.some(({ src, count }) => sys.ship(src)?.typeKey === 'na_u1' && count === 3)).toBe(true);
+    expect(uavTypes.every(launchedBy)).toBe(true);
     const module = phase.modules.find(({ type }) => type.family === 'phaseBlink')!;
     expect(phaseBlink(sys, phase, module.type, { x: -1, y: 0, z: 0 }, 3_000, false)).toBeNull();
     run(sys, 1);

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import type { ConfigPack, RouteKey } from '@xj/shared/config/types';
+import { npcAircraftBays } from '@xj/shared/formulas/aircraft';
 import { buildSquad, combatPower, resolveRound, ROUND_S, type BForce, type BSide, type BState } from '@xj/shared/formulas/battle';
 import { fittingStats, slotsFromModules, validateFitting } from '@xj/shared/formulas/fitting';
 import { hullCombatOf, standardFittingOf } from '@xj/shared/formulas/military';
@@ -48,9 +49,7 @@ function installedValue(pack: ConfigPack, wing: Wing): number {
 function shipValue(pack: ConfigPack, wing: Wing): number {
   const ship = pack.ships[wing.typeKey];
   const fit = pack.fittings[standardFittingOf(pack, wing.typeKey)!];
-  const bays = { ...fit.bays };
-  // 实时 NPC 初始化时会按无人舰舱上限配置 NA-U1。
-  if (ship.attributes.uavBay) bays.na_u1 = ship.attributes.uavBay;
+  const bays = npcAircraftBays(pack, ship.attributes.uavBay ?? 0, fit.bays);
   if (ship.attributes.hatchBay) bays.biomass = 20 * ship.attributes.hatchBay;
   return installedValue(pack, wing) + (wing.seat ?? []).reduce((sum, key) => sum + pack.items[key].basePrice, 0)
     + Object.entries(bays).reduce((sum, [key, qty]) => sum + pack.items[key].basePrice * qty, 0);
@@ -72,7 +71,7 @@ function realtime(pack: ConfigPack, lineup: Lineup, order: readonly SideIndex[],
         const { bonusLevel, mods } = seatSkills(pack, wing.typeKey, wing.seat);
         sys.removeEntity(existing.id);
         const seat = sys.spawnShip({ id: existing.id, squadronId: squad.id, fitting, pos: existing.pos, side, owner, isPlayerShip: true, skillLevel: bonusLevel, skillMods: mods });
-        configureNpcCraft(seat, pack.fittings[fitting].bays);
+        configureNpcCraft(pack, seat, pack.fittings[fitting].bays);
       }
       const value = shipValue(pack, wing);
       ships[index].push(...squad.shipIds.map((id) => ({ id, value })));

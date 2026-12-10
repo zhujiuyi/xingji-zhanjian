@@ -3,6 +3,7 @@ import type { ItemView } from '@xj/shared/asset/types';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { structureDeployTimeS } from '@xj/shared/formulas/structure';
 import { dist } from '@xj/shared/math/vec3';
+import type { NationFoundPreview } from '@xj/shared/nation/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { StructureResult, StructureSlotsView } from '@xj/shared/structure/types';
 import { loadStarMap } from '@xj/shared/world/starMap';
@@ -20,13 +21,14 @@ const map = loadStarMap();
 /**
  * 部署建筑（M5 任务 17）：货舱里的建筑套件右键“部署”。选本星系的星球 → 设施位（StructureSlotsQuery 491，
  * 不能部署的原因中文化）→ 确认（StructureDeploy 492）→ 显示部署读条，可打开建筑管理窗口。
- * 规则（工程决定 12）：只能建在本军团持有的封地星球上、高安不能建、舰船在目标星球或卫星 50 km 内；服务器最终校验。
+ * 普通建筑按封地规则选址，势力核心沿用建国预览。服务器最终校验部署。
  */
 export function DeployDialog(props: { item: ItemView; onClose: () => void }) {
   useUi((s) => s.tick);
   const systemId = useUi((s) => s.location?.systemId ?? null);
   const skill = useUi((s) => s.skillLevels[pack.structure.deploySkill] ?? 0);
   const t = kitTypeOf(props.item.typeKey, pack);
+  const foundingCore = t?.key === pack.nation.coreStructureType;
   const [planetId, setPlanetId] = useState<number | null>(null);
   const [gateId, setGateId] = useState<number | null>(null);
   const [slots, setSlots] = useState<StructureSlotsView | null>(null);
@@ -59,11 +61,28 @@ export function DeployDialog(props: { item: ItemView; onClose: () => void }) {
     setSlots(null);
     setPick(null);
     if (planetId == null) return;
-    void act.conn.request(MsgType.StructureSlotsQuery, { planetId }).then((r) => {
-      if (r.ok) setSlots(r.payload as StructureSlotsView);
-      else act.showError(r);
-    });
-  }, [planetId]);
+    let active = true;
+    const load = async () => {
+      const r = await act.conn.request(MsgType.StructureSlotsQuery, { planetId });
+      if (!active) return;
+      if (!r.ok) {
+        act.showError(r);
+        return;
+      }
+      const view = r.payload as StructureSlotsView;
+      if (foundingCore && view.blocked === 'notOwnFief') {
+        const preview = await act.conn.request(MsgType.NationFoundPreview, { planetId });
+        if (!active) return;
+        if (preview.ok && (preview.payload as NationFoundPreview).blocks.length === 0) {
+          setSlots({ ...view, blocked: null });
+          return;
+        }
+      }
+      setSlots(view);
+    };
+    void load();
+    return () => { active = false; };
+  }, [planetId, foundingCore]);
 
   const planet = planetId != null ? map.planets[planetId] : null;
   const opts = slots && planet ? slotOptions(slots, planet, t, pack) : [];
@@ -131,7 +150,10 @@ export function DeployDialog(props: { item: ItemView; onClose: () => void }) {
         ) : (
           <>
             <div style={{ color: 'var(--text2)', fontSize: 12 }}>
-              只能建在本军团持有的封地星球上，高安星系不能建；舰船要在目标星球或卫星 {formatDistance(range)} 内。预计读条 {fmtDuration(timeS)}
+              {foundingCore
+                ? '势力核心按建国条件选址，可在势力窗口预览目标星球。'
+                : '只能建在本军团持有的封地星球上，高安星系不能建。'}
+              舰船要在目标天体 {formatDistance(range)} 内。预计读条 {fmtDuration(timeS)}
               {skill > 0 ? `（部署工程 ${skill} 级）` : ''}。
             </div>
             {gates.length > 0 && <label className="row">
