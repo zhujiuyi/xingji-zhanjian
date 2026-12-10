@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { MyCorpView } from '@xj/shared/corp/types';
-import { strengthOf } from '@xj/shared/formulas/military';
+import { combatPower } from '@xj/shared/formulas/battle';
+import { hullCombatOf, strengthOf } from '@xj/shared/formulas/military';
 import type { DefensePlan } from '@xj/shared/military/types';
 import type { MissionTemplateKey, MissionView } from '@xj/shared/missions/types';
 import type { Fail } from '@xj/shared/protocol/errors';
@@ -130,10 +131,15 @@ describe('M5 军团、军队、任务、战略层挂接', () => {
     expect(plan.planetId).toBe(c.planet.id);
     expect((await M().defense.query(c.leader)).find((p) => p.id === plan.id)?.planetId).toBe(c.planet.id);
     // 驻军战力超过驻守上限：不能保存
-    const per = strengthOf(pack.ships.shuttle_spear.class);
+    const hull = hullCombatOf(pack, 'shuttle_spear')!;
+    const per = combatPower(hull.ehp, hull.dps);
+    const count = Math.floor(cap0 / per) + 1;
+    const power = count * per;
     const cap10 = Math.floor(pack.defenseDev.rows[10].garrisonCap * coef);
-    await db.query(`update squadron set count = $2 where fleet_id = $1`, [f.id, Math.floor(cap10 / per)]);
-    expect(await save()).toMatchObject({ code: 'INVALID_INPUT', params: { reason: 'garrisonCap', cap: cap0 } });
+    expect(count * strengthOf(pack.ships.shuttle_spear.class)).toBeLessThanOrEqual(cap0);
+    expect(power).toBeLessThanOrEqual(cap10);
+    await db.query(`update squadron set count = $2 where fleet_id = $1`, [f.id, count]);
+    expect(await save()).toMatchObject({ code: 'INVALID_INPUT', params: { reason: 'garrisonCap', power, cap: cap0 } });
     // 防御开发到 10 级：上限放得下
     await db.query(`update planet_state set dev_def = 10 where planet_id = $1`, [c.planet.id]);
     expect(ok<DefensePlan>(await save()).planetId).toBe(c.planet.id);

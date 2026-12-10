@@ -1,4 +1,5 @@
-import { strengthOf } from '@xj/shared/formulas/military';
+import { combatPower } from '@xj/shared/formulas/battle';
+import { hullCombatOf } from '@xj/shared/formulas/military';
 import { wanxiangSystems } from '@xj/shared/formulas/strategic';
 import type { DefensePlan, DefensePlanSavePayload } from '@xj/shared/military/types';
 import type { Fail } from '@xj/shared/protocol/errors';
@@ -107,7 +108,7 @@ export class DefenseService {
 
   /**
    * 挂到封地星球的校验（M5 工程决定 14）：所有者所在军团是这颗星球的直接持有者、所有者有 fief.defense，
-   * 驻军总战力（兵力点）不超过驻守上限。
+   * 驻军总战力不超过驻守上限。
    */
   private async checkFiefPlanet(owner: number, planetId: number, garrison: number[]): Promise<Fail | null> {
     const fiefs = territoryOf(this.game).fiefs;
@@ -124,12 +125,15 @@ export class DefenseService {
     return this.checkGarrisonCap(planetId, garrison);
   }
 
-  /** 驻军总战力（兵力点）不超过星球的驻守上限 */
+  /** 用标准装配的驻军总战力核对星球的驻守上限。 */
   private async checkGarrisonCap(planetId: number, garrison: number[]): Promise<Fail | null> {
     const squads = await squadronsOf(this.game.db, garrison);
-    const strength = squads.reduce((n, sq) => n + strengthOf(this.game.pack.ships[sq.type_key]?.class ?? 'frigate') * sq.count, 0);
+    const power = squads.reduce((n, sq) => {
+      const hull = hullCombatOf(this.game.pack, sq.type_key);
+      return n + (hull ? combatPower(hull.ehp, hull.dps) * sq.count : 0);
+    }, 0);
     const cap = await this.garrisonCapOf(planetId);
-    if (strength > cap) return { code: 'INVALID_INPUT', params: { reason: 'garrisonCap', strength, cap } };
+    if (power > cap) return { code: 'INVALID_INPUT', params: { reason: 'garrisonCap', power, cap } };
     return null;
   }
 
