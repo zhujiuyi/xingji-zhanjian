@@ -11,7 +11,7 @@ import { battleStartPosition } from '@xj/shared/formulas/numericEngagement';
 import { shipSkillContext } from '@xj/shared/formulas/skills';
 import { routeHasAdvantage } from '@xj/shared/formulas/tacticalSystems';
 import { lifengLayout, mulberry32 } from '@xj/shared/world/systemLayout';
-import { dist, len, v3, type Vec3 } from '@xj/shared/math/vec3';
+import { dist, len, v3 } from '@xj/shared/math/vec3';
 import { battleRoundRng, scaleBattleFormation } from '../battle/simulate';
 import { configureNpcCraft, craftView } from '../space/craft';
 import { jammed } from '../space/ewar';
@@ -55,8 +55,9 @@ function shipValue(pack: ConfigPack, wing: Wing): number {
     + Object.entries(bays).reduce((sum, [key, qty]) => sum + pack.items[key].basePrice * qty, 0);
 }
 
-function realtime(pack: ConfigPack, lineup: Lineup, order: readonly SideIndex[], seed: number, distance: number, limit: number, battleAnchor?: Vec3): Result {
+function realtime(pack: ConfigPack, lineup: Lineup, order: readonly SideIndex[], seed: number, distance: number, limit: number, fleetBattle = false): Result {
   const sys = new StarSystem(TEST_LAYOUT, pack, mulberry32(seed));
+  const battleAnchor = fleetBattle ? v3() : undefined;
   const ships: [{ id: number; value: number }[], { id: number; value: number }[]] = [[], []];
   for (const [spawnSide, index] of order.entries()) {
     const side = spawnSide === 0 ? 'player' : 'rival';
@@ -72,6 +73,10 @@ function realtime(pack: ConfigPack, lineup: Lineup, order: readonly SideIndex[],
         sys.removeEntity(existing.id);
         const seat = sys.spawnShip({ id: existing.id, squadronId: squad.id, fitting, pos: existing.pos, side, owner, isPlayerShip: true, skillLevel: bonusLevel, skillMods: mods });
         configureNpcCraft(pack, seat, pack.fittings[fitting].bays);
+      }
+      if (fleetBattle) {
+        // 与正式实时战斗一致，同方的各个中队共用一个舰队编号。
+        for (const id of squad.shipIds) sys.ship(id)!.wreckFleetId = owner;
       }
       const value = shipValue(pack, wing);
       ships[index].push(...squad.shipIds.map((id) => ({ id, value })));
@@ -251,14 +256,13 @@ function measure(lineup: Lineup, options: { fleet?: boolean; seats?: boolean } =
   const wings = lineup.flat();
   const avgRange = wings.reduce((sum, wing) => sum + (hullCombatOf(pack, wing.typeKey)?.range ?? 0), 0) / wings.length;
   const fleetDistance = Math.max(5_000, Math.min(40_000, avgRange));
-  const fleetAnchor = options.fleet ? v3() : undefined;
   for (let i = 0; i < pairs; i++) {
     const seed = seedStart + i;
     const band = i % distancesKm.length;
     const distance = options.fleet ? fleetDistance : distancesKm[band] * 1_000;
     for (const order of [SIDES, [1, 0] as const]) {
       if (args.mode !== 'numeric') {
-        const row = realtime(pack, lineup, order, seed, distance, SIMULATION_LIMIT_S, fleetAnchor);
+        const row = realtime(pack, lineup, order, seed, distance, SIMULATION_LIMIT_S, options.fleet);
         live.push(row);
         liveBands[band].push(row);
       }
