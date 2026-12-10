@@ -18,9 +18,18 @@ export interface ThreatDropView {
 
 export const THREAT_LOOT_RANGE_M = 2500;
 
+/** AnomalyFleet（572）：派遣已租赁舰队到当前公开异常，或召回已部署舰队。 */
+export type AnomalyFleetRequest = { kind: 'deploy'; siteId: number; fleetId: number } | { kind: 'recall'; fleetId: number };
+
+export interface AnomalyFleetView {
+  eligible: { id: number; name: string; ships: number }[];
+  deployed: { id: number; name: string; siteId: number; recalling: boolean }[];
+}
+
 /** AnomalyQuery（570）：当前星系未清理的公共实例。停靠期间可能尚未加载信标。 */
 export interface AnomalyQueryResult {
   sites: { id: number; systemId: number; name: string; tier: number; beaconId?: number; pos?: Vec3 }[];
+  fleets?: AnomalyFleetView;
 }
 
 import type { WorldEventDetail, WorldEventPrizeView } from './worldEventView';

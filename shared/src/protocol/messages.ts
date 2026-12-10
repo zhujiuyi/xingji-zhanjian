@@ -254,6 +254,7 @@ export enum MsgType {
   // 异常空间（M7，570～579；负载见 pve/types）
   AnomalyQuery = 570,
   ExplorationIntelQuery = 571,
+  AnomalyFleet = 572,
   // 世界事件（M7，580～589；负载见 pve/types）
   WorldEventQuery = 580,
   RiftQuery = 581,

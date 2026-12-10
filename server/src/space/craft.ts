@@ -151,7 +151,7 @@ export function restoreNpcDeployment(sys: StarSystem, parent: ShipEntity, typeKe
   if (!hp) return;
   const spec = equipmentSpec(sys, parent, typeKey);
   if (spec?.kind !== 'deployable') return;
-  const recovery = spec.phaseAnchor && bag ? npcRecovery(bag) : undefined;
+  const recovery = bag && (spec.phaseAnchor || spec.pointDefense) ? npcRecovery(bag) : undefined;
   const unit = materialize(sys, parent, spec, 1, placement?.position ?? launchPosition(parent, 0), recovery);
   unit.ship.hp = { ...hp };
   unit.armedAt = sys.time + (placement?.armingS ?? 0);
@@ -188,14 +188,14 @@ export function configureNpcCraft(pack: ConfigPack, ship: ShipEntity, bay: Recor
   if (supplies.size || ship.fitted.attrs.hatchBay) npcBays.set(ship, supplies);
 }
 
-export function npcPhaseAnchorStock(parent: ShipEntity): number | undefined {
-  return npcBays.get(parent)?.get(PHASE_ANCHOR_KEY);
+export function npcDeploymentStock(parent: ShipEntity, typeKey: string): number | undefined {
+  return npcBays.get(parent)?.get(typeKey);
 }
 
-export function restoreNpcPhaseAnchorStock(parent: ShipEntity, count: number): void {
-  const bay = npcBays.get(parent);
-  if (bay) bay.set(PHASE_ANCHOR_KEY, count);
-  else npcBays.set(parent, new Map([[PHASE_ANCHOR_KEY, count]]));
+export function restoreNpcDeploymentStock(parent: ShipEntity, stock: Record<string, number>): void {
+  const bay = npcBays.get(parent) ?? new Map<string, number>();
+  for (const [typeKey, count] of Object.entries(stock)) bay.set(typeKey, count);
+  npcBays.set(parent, bay);
 }
 
 /** 战斗状态分别保存每艘母舰的库存和已出动单位。 */

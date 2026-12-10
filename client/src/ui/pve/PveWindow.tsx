@@ -1,8 +1,8 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { approach, conn, req, warpTo } from '../../game/actions';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { MsgType } from '@xj/shared/protocol/messages';
-import { THREAT_LOOT_RANGE_M } from '@xj/shared/pve/types';
+import { THREAT_LOOT_RANGE_M, type AnomalyFleetRequest } from '@xj/shared/pve/types';
 import { takeWindowIntent, toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
 import { RaidPanel } from './RaidPanel';
@@ -12,7 +12,7 @@ import './pve.css';
 
 const tabs = Object.keys(PVE_TABS) as PveTab[];
 
-export function PveRows({ tab, rows }: { tab: PveTableTab; rows: PveRow[] }) {
+export function PveRows({ tab, rows, anomalyAction }: { tab: PveTableTab; rows: PveRow[]; anomalyAction?: (row: PveRow) => ReactNode }) {
   const { columns, empty } = PVE_TABS[tab];
   if (!rows.length) return <div className="pve-status" role="status">{empty}</div>;
   return (
@@ -25,7 +25,7 @@ export function PveRows({ tab, rows }: { tab: PveTableTab; rows: PveRow[] }) {
           <Fragment key={row.key}>
             <tr>
               {row.cells.map((cell, index) => <td key={columns[index]}>{cell}</td>)}
-              {tab === 'anomaly' && <td>{row.beaconId == null ? '离站后可跃迁' : <button onClick={() => void warpTo(row.beaconId!, 0)}>跃迁至信标</button>}</td>}
+              {tab === 'anomaly' && <td>{row.beaconId == null ? '离站后可跃迁' : <button onClick={() => void warpTo(row.beaconId!, 0)}>跃迁至信标</button>}{anomalyAction?.(row)}</td>}
             </tr>
             {row.event && <tr><td className="pve-event-cell" colSpan={columns.length}><WorldEventDetails event={row.event} /></td></tr>}
           </Fragment>
@@ -38,6 +38,8 @@ export function PveRows({ tab, rows }: { tab: PveTableTab; rows: PveRow[] }) {
 function PvePanel({ tab }: { tab: PveTableTab }) {
   const [data, setData] = useState<PvePanelData | null>();
   const [requestId, setRequestId] = useState(0);
+  const [selectedFleet, setSelectedFleet] = useState<number>();
+  const [fleetBusy, setFleetBusy] = useState(false);
   const version = useUi((s) => s.dataVersion.pve);
   useEffect(() => {
     let active = true;
@@ -57,7 +59,18 @@ function PvePanel({ tab }: { tab: PveTableTab }) {
       </div>
     );
   }
-  const { rows, spoils = [], prizes = [] } = data;
+  const { rows, spoils = [], prizes = [], anomalyFleets } = data;
+  const eligible = anomalyFleets?.eligible ?? [];
+  const fleetId = eligible.find(({ id }) => id === selectedFleet)?.id ?? eligible[0]?.id;
+  const fleetCommand = async (request: AnomalyFleetRequest) => {
+    setFleetBusy(true);
+    try {
+      await req(MsgType.AnomalyFleet, request);
+      setRequestId((id) => id + 1);
+    } finally {
+      setFleetBusy(false);
+    }
+  };
   return <>
     {tab === 'threat' && <div className="pve-loot">
       <button type="button" onClick={() => setRequestId((i) => i + 1)}>刷新附近战利品</button>
@@ -74,7 +87,21 @@ function PvePanel({ tab }: { tab: PveTableTab }) {
     {tab === 'worldEvent' && <div className="pve-event-refresh">
       <button type="button" onClick={() => setRequestId((i) => i + 1)}>刷新世界事件</button>
     </div>}
-    <PveRows tab={tab} rows={rows} />
+    {tab === 'anomaly' && anomalyFleets && <div className="pve-loot">
+      {eligible.length > 0 && <label className="row">助战舰队
+        <select value={fleetId} onChange={(event) => setSelectedFleet(Number(event.target.value))} disabled={fleetBusy}>
+          {eligible.map((fleet) => <option key={fleet.id} value={fleet.id}>{fleet.name} · {fleet.ships} 艘</option>)}
+        </select>
+      </label>}
+      {anomalyFleets.deployed.map((fleet) => <div key={fleet.id} className="row">
+        <span>{fleet.name}</span>
+        <button type="button" disabled={fleetBusy || fleet.recalling}
+          onClick={() => void fleetCommand({ kind: 'recall', fleetId: fleet.id })}>{fleet.recalling ? '撤离中' : '召回'}</button>
+      </div>)}
+    </div>}
+    <PveRows tab={tab} rows={rows} anomalyAction={(row) => fleetId != null && row.beaconId != null && typeof row.key === 'number'
+      ? <button type="button" disabled={fleetBusy} title="到达异常信标 100 km 内可派遣"
+          onClick={() => void fleetCommand({ kind: 'deploy', fleetId, siteId: Number(row.key) })}>派遣助战</button> : null} />
     {tab === 'worldEvent' && <WorldEventPrizes prizes={prizes} />}
   </>;
 }

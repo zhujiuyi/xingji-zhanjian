@@ -6,7 +6,7 @@ import { battlesOf, handoffOf, NO_PLAYER_MS } from '../src/battle/index';
 import { openDb } from '../src/db/db';
 import { GameServer } from '../src/game';
 import { insertFleet, insertSquadron } from '../src/military/fleetRepo';
-import { liveBattleCraft, npcPhaseAnchorStock, phaseAnchored } from '../src/space/craft';
+import { liveBattleCraft, npcDeploymentStock, phaseAnchored } from '../src/space/craft';
 import { makePlayer, map } from './gameHelpers';
 import { pack, seededRng } from './helpers';
 
@@ -86,7 +86,7 @@ it('returns a phase anchor launched by a realtime fleet to the same owner, posit
     const sys = game.universe.activate(systemId);
     const active = () => sys.ships().filter((ship) => ship.typeKey === PHASE_ANCHOR_KEY && ship.owner === attacker.characterId);
     const parents = () => handoffOf(game).shipsOf(id, a.id);
-    const stock = () => parents().map((id) => npcPhaseAnchorStock(sys.ship(id)!));
+    const stock = () => parents().map((id) => npcDeploymentStock(sys.ship(id)!, PHASE_ANCHOR_KEY));
     await battles.switchTo(battle, 'realtime');
     expect(squad.emplacements).toBeUndefined();
     expect(active()).toHaveLength(0);

@@ -1,0 +1,288 @@
+import { buildSquad, ROUND_S, WITHDRAW_ROUNDS } from '@xj/shared/formulas/battle';
+import { CREW_SERVICE, crewRoster, trainedCrew } from '@xj/shared/formulas/crew';
+import { standardFittingOf } from '@xj/shared/formulas/military';
+import { dist } from '@xj/shared/math/vec3';
+import type { AnomalyFleetRequest, AnomalyFleetView } from '@xj/shared/pve/types';
+import type { Fail } from '@xj/shared/protocol/errors';
+import { ENGAGE_RADIUS } from '../ai/npcAi';
+import { AssetError, bail } from '../asset/assetService';
+import type { Queryable } from '../db/db';
+import type { GameServer } from '../game';
+import {
+  deleteFleet, deleteSquadron, fleetById, fleetsOf, squadronsOf, updateFleet, updateSquadron, type FleetRow, type SquadronRow,
+} from '../military/fleetRepo';
+import type { StarSystem } from '../space/starSystem';
+import { KeyedQueue } from '../util/keyedQueue';
+import {
+  anomalyFleetDeployment, anomalyFleetDeployments, deleteAnomalyFleet, lockSite, posOf, recordAnomalyFleet,
+  saveAnomalyFleet, type AnomalyFleetRow, type AnomalyFleetSquad, type AnomalyRow,
+} from './repo';
+
+interface LiveDeployment {
+  row: AnomalyFleetRow;
+  sys: StarSystem;
+  site: AnomalyRow;
+  name: string;
+  squads: { state: AnomalyFleetSquad; id: number; shipIds: number[] }[];
+  crewAt: number;
+}
+
+const safeId = (id: unknown): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0;
+const open = (site: AnomalyRow) => site.cleared_at == null && site.replaced_at == null;
+const count = (squads: SquadronRow[]) => squads.reduce((sum, squad) => sum + squad.count, 0);
+const RECALL_MS = ROUND_S * WITHDRAW_ROUNDS * 1000;
+
+export class AnomalyFleetSupport {
+  private readonly live = new Map<number, LiveDeployment>();
+  private readonly queue = new KeyedQueue();
+
+  constructor(private readonly game: GameServer) {}
+
+  private pilot(pilotId: number) {
+    const session = this.game.sessions.get(pilotId);
+    if (!session || session.shipId == null || session.dockedStationId != null) return undefined;
+    const loc = this.game.universe.locate(session.shipId);
+    return loc?.ship.owner === pilotId && !loc.ship.warp && !loc.ship.transit ? loc : undefined;
+  }
+
+  private available(fleet: FleetRow, pilotId: number, systemId: number): boolean {
+    return fleet.owner_type === 'character' && fleet.owner_id === pilotId
+      && fleet.rent_paid_until > this.game.now() && fleet.system_id === systemId && fleet.station_id == null
+      && fleet.status === 'garrison' && (fleet.orders.length === 0
+        || fleet.orders.length === 1 && fleet.orders[0].kind === 'follow' && fleet.orders[0].targetCharId === pilotId);
+  }
+
+  /** 在可持久化所有载机库存之前，公开部署只接受无战斗舱存货的舰型。 */
+  private fitting(typeKey: string): string | undefined {
+    const pack = this.game.pack;
+    const id = standardFittingOf(pack, typeKey);
+    const ship = pack.ships[typeKey];
+    if (!id || !ship || ship.attributes.hatchBay || ship.attributes.uavBay || ship.attributes.deployBay
+      || Object.values(pack.fittings[id].bays ?? {}).some((quantity) => quantity > 0)) return undefined;
+    return id;
+  }
+
+  async view(pilotId: number): Promise<AnomalyFleetView> {
+    const deployed = [...this.live.values()].filter(({ row }) => row.pilot_id === pilotId)
+      .map(({ row, name }) => ({ id: row.fleet_id, name, siteId: row.site_id, recalling: row.recall_at != null }));
+    const loc = this.pilot(pilotId);
+    if (!loc) return { eligible: [], deployed };
+    const fleets = (await fleetsOf(this.game.db, pilotId)).filter((fleet) => this.available(fleet, pilotId, loc.sys.layout.systemId));
+    const squads = await squadronsOf(this.game.db, fleets.map(({ id }) => id));
+    const eligible = fleets.flatMap((fleet) => {
+      const owned = squads.filter((squad) => squad.fleet_id === fleet.id);
+      return count(owned) > 0 && owned.every((squad) => this.fitting(squad.type_key))
+        ? [{ id: fleet.id, name: fleet.name, ships: count(owned) }] : [];
+    });
+    return { eligible, deployed };
+  }
+
+  async command(pilotId: number, request: AnomalyFleetRequest): Promise<Fail | null> {
+    if (!safeId(request?.fleetId) || (request.kind !== 'recall' && (request.kind !== 'deploy' || !safeId(request.siteId)))) {
+      return { code: 'INVALID_INPUT' };
+    }
+    try {
+      return await this.queue.run(request.fleetId, async () => {
+        if (request.kind === 'deploy') await this.deploy(pilotId, request.siteId, request.fleetId);
+        else {
+          const active = this.live.get(request.fleetId);
+          if (active?.row.pilot_id !== pilotId) return bail('NO_PERMISSION', { reason: 'anomalyFleetOwner' });
+          await this.checkpoint(active, true);
+        }
+        return null;
+      });
+    } catch (error) {
+      if (error instanceof AssetError) return error.fail;
+      throw error;
+    }
+  }
+
+  private async deploy(pilotId: number, siteId: number, fleetId: number): Promise<void> {
+    const current = this.live.get(fleetId);
+    if (current?.row.pilot_id === pilotId && current.row.site_id === siteId && current.row.recall_at == null) return;
+    const loc = this.pilot(pilotId);
+    if (!loc) return bail('MUST_BE_IN_SPACE');
+    const result = await this.game.db.tx(async (q) => {
+      const fleet = await fleetById(q, fleetId, true);
+      if (!fleet || !this.available(fleet, pilotId, loc.sys.layout.systemId)) {
+        return bail('NO_PERMISSION', { reason: 'anomalyFleetUnavailable' });
+      }
+      const site = await lockSite(q, siteId);
+      if (!site || !open(site) || site.system_id !== loc.sys.layout.systemId) return bail('ILLEGAL_TARGET');
+      const gap = dist(loc.ship.pos, posOf(site));
+      if (gap > ENGAGE_RADIUS) return bail('OUT_OF_RANGE', { distance: Math.round(gap), required: ENGAGE_RADIUS });
+      const roster: AnomalyFleetSquad[] = [];
+      for (const squad of await squadronsOf(q, [fleetId])) {
+        const fitting = this.fitting(squad.type_key);
+        if (!fitting) return bail('NO_PERMISSION', { reason: 'anomalyFleetCraft' });
+        const rosterCrew = crewRoster(squad.crew_service, squad.count, squad.crew_grade);
+        const sim = buildSquad(this.game.pack, { id: squad.id, fleetId, ownerId: pilotId, typeKey: squad.type_key,
+          count: squad.count, pool: squad.hp_pool, crewService: rosterCrew });
+        if (!sim) return bail('INVALID_INPUT', { reason: 'emptyFleet' });
+        roster.push({ id: squad.id, fitting, grade: squad.crew_grade, max: sim.max,
+          ships: sim.ships.map((ship, index) => ({ ...ship, crewService: rosterCrew[index] })) });
+      }
+      if (!roster.length) return bail('INVALID_INPUT', { reason: 'emptyFleet' });
+      // 再核对停靠和跨星系状态，避免等待行锁时在旧星系创建编队。
+      if (this.pilot(pilotId)?.ship !== loc.ship || dist(loc.ship.pos, posOf(site)) > ENGAGE_RADIUS) return bail('ILLEGAL_TARGET');
+      await updateFleet(q, fleetId, { status: 'combat' }, this.game.now());
+      const row: AnomalyFleetRow = { fleet_id: fleetId, site_id: siteId, pilot_id: pilotId, roster, recall_at: null };
+      await recordAnomalyFleet(q, row);
+      return { row, site, name: fleet.name };
+    });
+    const sys = loc.sys;
+    const active: LiveDeployment = { ...result, sys, squads: [], crewAt: sys.time };
+    try {
+      if (this.pilot(pilotId)?.ship !== loc.ship || dist(loc.ship.pos, posOf(result.site)) > ENGAGE_RADIUS) return bail('ILLEGAL_TARGET');
+      for (const [index, state] of active.row.roster.entries()) {
+        const pos = { ...loc.ship.pos, z: loc.ship.pos.z + 2_200 * index };
+        const squad = sys.ai.createSquadron(sys, { name: active.name, owner: pilotId, side: 'player', fitting: state.fitting,
+          count: state.ships.length, pos, crewGrade: state.grade, crewService: state.ships.map((ship) => ship.crewService),
+          battleAnchor: posOf(active.site), anomalySiteId: siteId });
+        active.squads.push({ state, id: squad.id, shipIds: [...squad.shipIds] });
+        squad.shipIds.forEach((id, offset) => {
+          const ship = sys.ship(id)!;
+          const saved = state.ships[offset];
+          ship.hp = { shield: saved.s * ship.hpMax.shield / Math.max(1, state.max.s),
+            armor: saved.a * ship.hpMax.armor / Math.max(1, state.max.a),
+            structure: saved.h * ship.hpMax.structure / Math.max(1, state.max.h) };
+        });
+      }
+      this.live.set(fleetId, active);
+    } catch (error) {
+      this.remove(active);
+      await this.recover(fleetId);
+      throw error;
+    }
+    this.game.push(pilotId, ['pve', 'military']);
+  }
+
+  private snapshot(active: LiveDeployment): AnomalyFleetSquad[] {
+    const { sys } = active;
+    const elapsed = Math.max(0, sys.time - active.crewAt);
+    const roster = active.squads.map(({ state, shipIds }) => ({
+      ...state,
+      ships: shipIds.flatMap((id) => {
+        const ship = sys.ship(id);
+        if (!ship) return [];
+        if (ship.crewService != null && ship.lastCombatAt > active.crewAt) ship.crewService = trainedCrew(ship.crewService, elapsed);
+        return [{ s: state.max.s * ship.hp.shield / Math.max(1, ship.hpMax.shield),
+          a: state.max.a * ship.hp.armor / Math.max(1, ship.hpMax.armor),
+          h: state.max.h * ship.hp.structure / Math.max(1, ship.hpMax.structure), crewService: ship.crewService }];
+      }),
+    }));
+    active.crewAt = sys.time;
+    return roster;
+  }
+
+  private async release(q: Queryable, row: AnomalyFleetRow, fleet: FleetRow): Promise<void> {
+    let count = 0;
+    for (const saved of row.roster) {
+      if (!saved.ships.length) {
+        await deleteSquadron(q, saved.id);
+        continue;
+      }
+      count += saved.ships.length;
+      const hpPool = { shield: 0, armor: 0, hull: 0 };
+      for (const ship of saved.ships) {
+        hpPool.shield += ship.s;
+        hpPool.armor += ship.a;
+        hpPool.hull += ship.h;
+      }
+      await updateSquadron(q, saved.id, { count: saved.ships.length, hpPool,
+        crewService: saved.ships.map((ship) => ship.crewService ?? CREW_SERVICE[saved.grade]) },
+      this.game.now());
+    }
+    if (count) {
+      const orders = fleet.orders[0]?.kind === 'retreat' ? [] : fleet.orders;
+      await updateFleet(q, fleet.id, { status: 'garrison', station_id: null, orders }, this.game.now());
+      await deleteAnomalyFleet(q, row.fleet_id);
+    } else await deleteFleet(q, fleet.id);
+  }
+
+  private async recover(fleetId: number): Promise<void> {
+    await this.game.db.tx(async (q) => {
+      const fleet = await fleetById(q, fleetId, true);
+      if (!fleet) return;
+      const row = await anomalyFleetDeployment(q, fleetId);
+      if (row) await this.release(q, row, fleet);
+    });
+  }
+
+  async boot(): Promise<void> {
+    // 重启后先按最近一次真实战场快照归还舰队。部署仍需玩家在异常现场确认。
+    for (const row of await anomalyFleetDeployments(this.game.db)) {
+      await this.recover(row.fleet_id);
+    }
+  }
+
+  private remove(active: LiveDeployment): void {
+    for (const squad of active.squads) {
+      for (const id of squad.shipIds) active.sys.removeEntity(id);
+      active.sys.ai.squadrons.delete(squad.id);
+    }
+    this.live.delete(active.row.fleet_id);
+  }
+
+  private async checkpoint(active: LiveDeployment, explicitRecall = false): Promise<void> {
+    const stored = active.row;
+    const unloaded = this.game.universe.systems.get(active.site.system_id) !== active.sys;
+    const roster = unloaded ? stored.roster : this.snapshot(active);
+    const loc = this.pilot(stored.pilot_id);
+    const absent = !loc || loc.sys !== active.sys || dist(loc.ship.pos, posOf(active.site)) > ENGAGE_RADIUS;
+    const squads = active.squads.flatMap(({ id }) => {
+      const squad = active.sys.ai.squadrons.get(id);
+      return squad ? [squad] : [];
+    });
+    const tacticalRetreat = squads.length > 0 && squads.every(({ order }) => order.kind === 'retreat');
+    const now = this.game.now();
+    const result = await this.game.db.tx(async (q) => {
+      const fleet = await fleetById(q, stored.fleet_id, true);
+      if (!fleet) return { finished: true } as const;
+      const site = await lockSite(q, active.site.id);
+      const withdrawing = explicitRecall || absent || tacticalRetreat || fleet.orders[0]?.kind === 'retreat';
+      const recall_at = stored.recall_at ?? (withdrawing ? now + RECALL_MS : null);
+      const row = { ...stored, roster, recall_at };
+      if (!site || !open(site) || unloaded || !roster.some((squad) => squad.ships.length) || recall_at != null && now >= recall_at) {
+        await this.release(q, row, fleet);
+        return { finished: true } as const;
+      }
+      if (JSON.stringify(roster) !== JSON.stringify(stored.roster) || recall_at !== stored.recall_at) {
+        await saveAnomalyFleet(q, row);
+      }
+      return { finished: false, row } as const;
+    });
+    if (result.finished) {
+      this.remove(active);
+      this.game.push(stored.pilot_id, ['pve', 'military']);
+      return;
+    }
+    active.row = result.row;
+    if (result.row.recall_at != null) {
+      const ids = squads.filter(({ order }) => order.kind !== 'retreat').map(({ id }) => id);
+      if (ids.length) active.sys.ai.order(active.sys, stored.pilot_id, ids, { kind: 'retreat' }, false);
+      if (stored.recall_at == null) this.game.push(stored.pilot_id, ['pve']);
+    }
+  }
+
+  private checkpointCurrent(active: LiveDeployment): Promise<void> {
+    const id = active.row.fleet_id;
+    return this.queue.run(id, async () => {
+      if (this.live.get(id) === active) await this.checkpoint(active);
+    });
+  }
+
+  async afterStep(sys: StarSystem, rosterChanged: boolean): Promise<void> {
+    if (!this.live.size) return;
+    for (const active of [...this.live.values()]) if (active.sys === sys && (rosterChanged || sys.time - active.crewAt >= 1)) {
+      await this.checkpointCurrent(active);
+    }
+  }
+
+  async maintain(): Promise<void> {
+    if (!this.live.size) return;
+    for (const active of [...this.live.values()]) if (this.game.universe.systems.get(active.site.system_id) !== active.sys) {
+      await this.checkpointCurrent(active);
+    }
+  }
+}

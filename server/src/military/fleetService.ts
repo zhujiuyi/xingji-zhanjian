@@ -18,6 +18,7 @@ import {
   type SquadronInfo,
 } from '@xj/shared/military/types';
 import type { Fail } from '@xj/shared/protocol/errors';
+import { anomalyFleetDeployment } from '../anomaly/repo';
 import { AssetError, bail, whereIs } from '../asset/assetService';
 import { Effects } from '../contract/common';
 import type { Queryable } from '../db/db';
@@ -525,10 +526,13 @@ export class FleetService {
         const fleet = await fleetById(q, f.id, true);
         if (!fleet || fleet.rent_paid_until > now) return 0;
         const squads = await squadronsOf(q, [fleet.id]);
-        const t = this.totals(squads.map((s) => ({ typeKey: s.type_key, count: s.count })));
+        // 异常空间用同一舰队行锁保存战损，续租按最近一次正式提交的存活名册收费。
+        const deployment = await anomalyFleetDeployment(q, fleet.id);
+        const survivors = deployment && new Map(deployment.roster.map((squad) => [squad.id, squad.ships.length]));
+        const t = this.totals(squads.map((s) => ({ typeKey: s.type_key, count: survivors ? survivors.get(s.id) ?? 0 : s.count })));
         // 贡献雇佣的舰队（M6 任务 6）：按兵力点扣可用贡献（来源 hire）
         const byContribution = fleet.rent_currency === 'contribution';
-        const rent = byContribution ? contributionHirePerDay(this.game.pack.nation, t.strength) : t.rent;
+        const rent = !t.strength ? 0 : byContribution ? contributionHirePerDay(this.game.pack.nation, t.strength) : t.rent;
         const paid =
           rent === 0 ||
           (byContribution

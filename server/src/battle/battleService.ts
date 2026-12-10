@@ -18,6 +18,7 @@ import { crewGradeCounts, crewRoster, CREW_SERVICE } from '@xj/shared/formulas/c
 import type { BattleMode, BattleReport, BattleReportSummary, BattleSideReport, BattleUpdatePayload } from '@xj/shared/military/types';
 import { DEFAULT_TACTICS, NPC_FLEET_OWNER_BASE } from '@xj/shared/military/types';
 import { MsgType } from '@xj/shared/protocol/messages';
+import { hasAnomalyFleet } from '../anomaly/repo';
 import type { Queryable } from '../db/db';
 import { addBalance } from '../db/repos/walletRepo';
 import type { GameServer } from '../game';
@@ -171,12 +172,15 @@ export class BattleService {
     return { label, forces: [], squads: [], waves: [] };
   }
 
-  private async addFleet(q: Queryable, side: BSide, f: FleetRow): Promise<void> {
-    if (side.forces.some((x) => x.fleetId === f.id)) return;
-    const { force, squads } = await this.forceOf(q, f);
-    if (!squads.length) return;
+  private async addFleet(q: Queryable, side: BSide, f: FleetRow): Promise<boolean> {
+    if (side.forces.some((x) => x.fleetId === f.id)) return false;
+    const fleet = await fleetById(q, f.id, true);
+    if (!fleet || await hasAnomalyFleet(q, fleet.id)) return false;
+    const { force, squads } = await this.forceOf(q, fleet);
+    if (!squads.length) return false;
     side.forces.push(force);
     side.squads.push(...squads);
+    return true;
   }
 
   /**
@@ -305,7 +309,7 @@ export class BattleService {
         if (forced === -1) continue;
         if (forced === 0 || forced === 1) {
           const side = st.sides[forced];
-          await this.addFleet(q, side, f);
+          if (!await this.addFleet(q, side, f)) continue;
           await updateFleet(q, f.id, { status: 'combat', next_system_id: null, next_arrive_at: null }, now);
           st.events.push({ round: st.round, text: `舰队 #${f.id} 加入${side.label}` });
           joined.push(f.id);
@@ -317,7 +321,7 @@ export class BattleService {
         const guarded = escort == null ? undefined : st.sides.find((side) => side.forces.some((force) => force.fleetId === escort));
         const target = guarded ?? (hostileTo(st.sides[1]) || sameOwner(st.sides[0]) ? st.sides[0] : hostileTo(st.sides[0]) || sameOwner(st.sides[1]) ? st.sides[1] : null);
         if (!target) continue;
-        await this.addFleet(q, target, f);
+        if (!await this.addFleet(q, target, f)) continue;
         await updateFleet(q, f.id, { status: 'combat', next_system_id: null, next_arrive_at: null }, now);
         st.events.push({ round: st.round, text: `舰队 #${f.id} 加入${target.label}` });
         joined.push(f.id);

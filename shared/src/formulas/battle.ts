@@ -84,8 +84,8 @@ export interface LayerHp extends NumericCorrosionHull {
   velocity?: Vec3;
   rangeError?: number;
   phaseNoFireUntil?: number;
-  /** 实时部署后，宿主剩余的相位锚库存。 */
-  phaseAnchorStock?: number;
+  /** 已交接部署件按类型保存宿主的剩余库存。 */
+  deploymentStock?: Record<string, number>;
   /** 实时架设产生的独立部署件沿用其宿主槽位和实际架设时间。 */
   deploymentOwnerSlot?: number;
   deployReadyAt?: number;

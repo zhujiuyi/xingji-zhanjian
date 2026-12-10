@@ -44,6 +44,7 @@ export interface Squadron {
   order: SquadronOrder;
   /** 正式战斗的信标位置，失去接触时用于回拢。 */
   battleAnchor?: Vec3;
+  anomalySiteId?: number;
   attitude: Attitude;
   priority: Priority;
   nextDecisionAt: number;
@@ -72,6 +73,9 @@ const OVERKILL = 1.3;
 /** 船员行为误差（6.2）：环绕距离误差。 */
 const CREW_ERROR: Record<string, number> = { recruit: 0.2, regular: 0.1, veteran: 0.05, elite: 0 };
 type CombatTarget = ShipEntity | StructureEntity;
+function belongsToSite(squad: Squadron, target: CombatTarget): boolean {
+  return squad.anomalySiteId == null || target.threat?.anomaly?.id === squad.anomalySiteId;
+}
 function attackTarget(sys: StarSystem, id: number | undefined, attacker?: ShipEntity): CombatTarget | undefined {
   const target = sys.ship(id) ?? structureTarget(sys, id);
   if (target?.kind === 'ship' || target?.threat) return target;
@@ -159,6 +163,7 @@ export class NpcAi implements AiHooks {
       crewService?: (number | undefined)[];
       order?: SquadronOrder;
       battleAnchor?: Vec3;
+      anomalySiteId?: number;
       attitude?: Attitude;
       formation?: Formation;
       commanderLevel?: number | null;
@@ -177,6 +182,7 @@ export class NpcAi implements AiHooks {
       shipIds: [],
       order: o.order ?? { kind: 'idle' },
       battleAnchor: o.battleAnchor,
+      anomalySiteId: o.anomalySiteId,
       attitude: o.attitude ?? 'balanced',
       priority: 'big',
       nextDecisionAt: 0,
@@ -226,7 +232,9 @@ export class NpcAi implements AiHooks {
     if (list.length === 0 || list.some((s) => !s || !NpcAi.canCommand(owner, s.owner, s.fleet))) return { code: 'NO_PERMISSION' };
     if (order.kind === 'attack') {
       const target = attackTarget(sys, order.targetId);
-      if (!target || !canSeeEntity(target, owner)) return { code: 'ILLEGAL_TARGET' };
+      if (!target || !canSeeEntity(target, owner) || list.some((s) => s && !belongsToSite(s, target))) {
+        return { code: 'ILLEGAL_TARGET' };
+      }
     }
     if (order.kind === 'follow' && !sys.ship(order.shipId)) return { code: 'ILLEGAL_TARGET' };
     for (const s of list as Squadron[]) {
@@ -256,7 +264,9 @@ export class NpcAi implements AiHooks {
     if (ids.length === 0) return null;
     if (kind === 'focusMyTarget') {
       if (me.activeTarget == null) return { code: 'ILLEGAL_TARGET', params: { reason: 'noTarget' } };
-      return this.order(sys, owner, ids, { kind: 'attack', targetId: me.activeTarget });
+      const target = attackTarget(sys, me.activeTarget);
+      const selected = target ? ids.filter((id) => belongsToSite(this.squadrons.get(id)!, target)) : ids;
+      return selected.length ? this.order(sys, owner, selected, { kind: 'attack', targetId: me.activeTarget }) : { code: 'ILLEGAL_TARGET' };
     }
     if (kind === 'followMe') return this.order(sys, owner, ids, { kind: 'follow', shipId: me.id });
     return this.order(sys, owner, ids, { kind: 'retreat' });
@@ -400,7 +410,7 @@ export class NpcAi implements AiHooks {
     const ships = sq.shipIds.map((id) => sys.ship(id)!).filter(Boolean);
     return sys
       .ships()
-      .filter((e) => e.side !== sq.side && !e.warp && ships.some((s) =>
+      .filter((e) => e.side !== sq.side && !e.warp && belongsToSite(sq, e) && ships.some((s) =>
         dist(s.pos, e.pos) <= radius && canEngageShip(s, e)));
   }
 
@@ -412,7 +422,7 @@ export class NpcAi implements AiHooks {
     if (sq.order.kind === 'attack') {
       for (const ship of ships) {
         const target = attackTarget(sys, sq.order.targetId, ship);
-        if (target && (isShip(target) ? canEngageShip(ship, target) : canSeeEntity(target, ship.owner ?? ship.privateTo ?? null))) {
+        if (target && belongsToSite(sq, target) && (isShip(target) ? canEngageShip(ship, target) : canSeeEntity(target, ship.owner ?? ship.privateTo ?? null))) {
           sq.assign.set(ship.id, target.id);
         }
       }
@@ -474,7 +484,7 @@ export class NpcAi implements AiHooks {
     if (fleeing) {
       directNpcCraft(sys, s, undefined);
       if (warpInterdicted(sys, s)) {
-        const tackler = sys.ships().find((ship) => ship.side !== s.side && !ship.destroyed
+        const tackler = sys.ships().find((ship) => ship.side !== s.side && !ship.destroyed && belongsToSite(sq, ship)
           && ship.modules.some((module) => module.active && module.targetId === s.id
             && (module.type.family === 'warpScrambler' || module.type.family === 'warpDisruptor')));
         if (tackler) {
@@ -500,7 +510,7 @@ export class NpcAi implements AiHooks {
       if (braceBlocksTravel(s)) this.setUtility(sys, s);
       if (siegeStance(s, sys.time)?.mode === 'deployed') setSiegeStance(sys, s, false);
       if (s.cmd.kind !== 'moveTo' || dist(s.cmd.pos, sq.order.pos) > 1) sys.issueMove(s.id, { kind: 'moveTo', pos: sq.order.pos });
-      this.fireAtWill(sys, s);
+      this.fireAtWill(sys, sq, s);
       return;
     }
 
@@ -795,9 +805,9 @@ export class NpcAi implements AiHooks {
   }
 
   /** 移动中：对已锁定且在射程内的目标开火。 */
-  private fireAtWill(sys: StarSystem, s: ShipEntity): void {
+  private fireAtWill(sys: StarSystem, sq: Squadron, s: ShipEntity): void {
     const t = s.activeTarget != null ? sys.ship(s.activeTarget) : undefined;
-    this.setWeapons(sys, s, t && t.side !== s.side && canEngageShip(s, t) && isLocked(sys, s, t.id) ? t : null);
+    this.setWeapons(sys, s, t && t.side !== s.side && belongsToSite(sq, t) && canEngageShip(s, t) && isLocked(sys, s, t.id) ? t : null);
   }
 
   private setWeapons(sys: StarSystem, s: ShipEntity, target: CombatTarget | null | undefined): void {

@@ -1,6 +1,8 @@
 import type { SiteWaveEntry } from '@xj/shared/config/types';
+import type { LayerHp } from '@xj/shared/formulas/battle';
 import type { Vec3 } from '@xj/shared/math/vec3';
 import type { Queryable } from '../db/db';
+import type { SquadronRow } from '../military/fleetRepo';
 import type { AnomalyReinforcement } from '../space/anomalyProgress';
 import type { KillRecord } from '../space/starSystem';
 
@@ -37,6 +39,48 @@ export type AnomalyPlan = Pick<AnomalyRow, 'system_id' | 'region_id' | 'template
 
 export const posOf = (row: Pick<AnomalyRow, 'pos_x' | 'pos_y' | 'pos_z'>): Vec3 =>
   ({ x: row.pos_x, y: row.pos_y, z: row.pos_z });
+
+export interface AnomalyFleetSquad {
+  id: number;
+  fitting: string;
+  grade: SquadronRow['crew_grade'];
+  max: LayerHp;
+  ships: LayerHp[];
+}
+
+export interface AnomalyFleetRow {
+  fleet_id: number;
+  pilot_id: number;
+  site_id: number;
+  roster: AnomalyFleetSquad[];
+  recall_at: number | null;
+}
+
+export async function anomalyFleetDeployments(q: Queryable): Promise<AnomalyFleetRow[]> {
+  return q.query<AnomalyFleetRow>('select * from anomaly_fleet_deployment order by fleet_id');
+}
+
+export async function anomalyFleetDeployment(q: Queryable, fleetId: number): Promise<AnomalyFleetRow | undefined> {
+  return (await q.query<AnomalyFleetRow>('select * from anomaly_fleet_deployment where fleet_id=$1', [fleetId]))[0];
+}
+
+export async function hasAnomalyFleet(q: Queryable, fleetId: number): Promise<boolean> {
+  return (await q.query('select 1 from anomaly_fleet_deployment where fleet_id=$1', [fleetId])).length > 0;
+}
+
+export async function recordAnomalyFleet(q: Queryable, row: AnomalyFleetRow): Promise<void> {
+  await q.query('insert into anomaly_fleet_deployment(fleet_id,site_id,pilot_id,roster) values($1,$2,$3,$4::jsonb)',
+    [row.fleet_id, row.site_id, row.pilot_id, JSON.stringify(row.roster)]);
+}
+
+export async function saveAnomalyFleet(q: Queryable, row: AnomalyFleetRow): Promise<void> {
+  await q.query('update anomaly_fleet_deployment set roster=$2::jsonb,recall_at=$3 where fleet_id=$1',
+    [row.fleet_id, JSON.stringify(row.roster), row.recall_at]);
+}
+
+export async function deleteAnomalyFleet(q: Queryable, fleetId: number): Promise<void> {
+  await q.query('delete from anomaly_fleet_deployment where fleet_id=$1', [fleetId]);
+}
 
 export async function openSites(q: Queryable): Promise<AnomalyRow[]> {
   return q.query<AnomalyRow>(`select * from anomaly_site where replaced_at is null order by id`);

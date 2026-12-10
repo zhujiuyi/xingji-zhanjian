@@ -1,8 +1,8 @@
 import { alive, buildEmplacement, forcePower, frameOf, recordCharacterBattleDamage, ROUND_S, WITHDRAW_ROUNDS, type BForce, type BSide, type BSquad, type BState } from '@xj/shared/formulas/battle';
 import { scaleDamage } from '@xj/shared/formulas/combat';
-import { PHASE_ANCHOR_KEY } from '@xj/shared/formulas/deployables';
 import { hullCombatOf } from '@xj/shared/formulas/military';
 import { battleStartDistance, battleStartPosition } from '@xj/shared/formulas/numericEngagement';
+import type { NumericDeployment } from '@xj/shared/formulas/numericTactics';
 import { trainedCrew } from '@xj/shared/formulas/crew';
 import { DEFAULT_TACTICS } from '@xj/shared/military/types';
 import { add, scale, sub, v3, type Vec3 } from '@xj/shared/math/vec3';
@@ -12,7 +12,7 @@ import { NpcAi } from '../ai/npcAi';
 import { fleetsByIds, type FleetRow } from '../military/fleetRepo';
 import { activeStationCommand, canCommandStationSquad, stationBattleFleets } from '../military/stationCommand';
 import { applySupplyToShip } from '../military/supplyService';
-import { craftOwnerShip, detachBattleCraft, liveBattleCraft, npcPhaseAnchorStock, restoreHatchedCraft, restoreNpcDeployment, restoreNpcPhaseAnchorStock, snapshotBattleAircraft, restoreBattleAircraft, resolveAircraftTargets } from '../space/craft';
+import { craftOwnerShip, detachBattleCraft, liveBattleCraft, npcDeploymentStock, restoreHatchedCraft, restoreNpcDeployment, restoreNpcDeploymentStock, snapshotBattleAircraft, restoreBattleAircraft, resolveAircraftTargets } from '../space/craft';
 import { restoreCorrosion, restoreCorrosionEtch, snapshotCorrosion, snapshotCorrosionEtch } from '../space/routeMechanics';
 import type { StarSystem } from '../space/starSystem';
 import type { ShipEntity } from '../space/entity';
@@ -44,6 +44,7 @@ interface RtBattle {
 }
 
 const keyOf = (si: number, q: BSquad) => `${si}:${q.id}`;
+const timedDeployment = (item: NumericDeployment | undefined): boolean => !!(item?.phaseAnchorRange || item?.interception);
 const fittingOf = (game: GameServer, q: BSquad): string | null => {
   if (q.fleetId == null) {
     const npc = q.npcKey && game.pack.npcs[q.npcKey];
@@ -286,12 +287,12 @@ export class Handoff {
         const count = Math.floor(q.hatched / n) + (i < Math.floor(q.hatched) % n ? 1 : 0);
         restoreHatchedCraft(sys, s, count);
       }
-      if (h.phaseAnchorStock != null) restoreNpcPhaseAnchorStock(s, h.phaseAnchorStock);
+      if (h.deploymentStock) restoreNpcDeploymentStock(s, h.deploymentStock);
       for (const placements of q.emplacements ?? []) {
         const exactOwner = placements.ships.some((unit) => unit.deploymentOwnerSlot != null);
         const units = exactOwner ? placements.ships.filter((unit) => unit.deploymentOwnerSlot === battleSlot)
           : i < placements.startCount ? [placements.ships[i]] : [];
-        const chargeStock = placements.typeKey !== PHASE_ANCHOR_KEY || h.phaseAnchorStock == null;
+        const chargeStock = h.deploymentStock?.[placements.typeKey] == null;
         for (const unit of units) {
           const position = unit?.position ?? placements.position;
           const readyAt = unit?.deployReadyAt ?? placements.deployReadyAt ?? 0;
@@ -345,10 +346,8 @@ export class Handoff {
       for (const q of side.squads) {
         const ids = info.ships.get(keyOf(si, q));
         if (!ids) continue;
-        const deploymentStock = q.tactics?.deployments;
-        const phaseSlot = deploymentStock?.findIndex((item) => item.typeKey === PHASE_ANCHOR_KEY) ?? -1;
-        const phaseItem = deploymentStock?.[phaseSlot];
-        const trackedPhase = q.emplacements?.some((placements) => placements.typeKey === PHASE_ANCHOR_KEY);
+        const timedStock = q.tactics?.deployments?.flatMap((item, slot) => timedDeployment(item) ? [{ item, slot }] : []) ?? [];
+        const trackedDeployments = new Set(q.emplacements?.map((placements) => placements.typeKey));
         const keep: number[] = [];
         const hp: BSquad['ships'] = q.hasEvacuated ? q.ships.filter((ship) => ship.evacuated) : [];
         const prior = new Map(q.ships.map((ship) => [ship.battleSlot, ship]));
@@ -393,13 +392,19 @@ export class Handoff {
           const wreckDamage = s.wreckDamage && Object.fromEntries([...s.wreckDamage].map(([id, hit]) => [id, hit.damage]));
           const aircraft=snapshotBattleAircraft(sys,s);
           const etch = snapshotCorrosionEtch(s, sys.time);
-          const anchorStock = phaseItem ? npcPhaseAnchorStock(s) : undefined;
+          let deploymentStock: Record<string, number> | undefined;
+          for (const { item } of timedStock) {
+            const remaining = npcDeploymentStock(s, item.typeKey);
+            if (remaining != null && (trackedDeployments.has(item.typeKey) || remaining !== item.count)) {
+              (deploymentStock ??= {})[item.typeKey] = remaining;
+            }
+          }
           hp.push({
             ...(aircraft?{aircraft}:{}),
             crewService:s.crewService,
             battleSlot: info.slots.get(id),
             rangeError: prior.get(info.slots.get(id))?.rangeError,
-            ...(anchorStock != null && (trackedPhase || anchorStock !== phaseItem?.count) ? { phaseAnchorStock: anchorStock } : {}),
+            ...(deploymentStock ? { deploymentStock } : {}),
             position: sub(s.pos, info.anchor),
             velocity: s.vel,
             ...(etch ? { corrosionEtch: { stacks: etch.stacks, until: at + etch.remainingS } } : {}),
@@ -426,18 +431,20 @@ export class Handoff {
             force.priority = squadron.priority === 'support' ? 'logistics' : squadron.priority === 'small' ? 'small' : 'large';
           }
         }
-        if (q.tactics?.hatchLimit || q.emplacements?.length || phaseItem) {
+        if (q.tactics?.hatchLimit || q.emplacements?.length || timedStock.length) {
           const craft = liveBattleCraft(sys, ids);
           if (q.tactics?.hatchLimit) q.hatched = craft.reduce((sum, unit) => sum + (unit.kind === 'subcraft' ? unit.surviving : 0), 0);
-          const phase = craft.filter((unit) => unit.typeKey === PHASE_ANCHOR_KEY);
-          // 实时开场也可能完成首次部署。已经消耗但被打掉的锚不能由数值开场再次发放。
-          if (phaseItem && !trackedPhase && (phase.length || hp.some((ship) => ship.phaseAnchorStock != null))) {
-            (q.emplacements ??= []).push(buildEmplacement(q, phaseItem, phaseSlot, phase.length, at));
+          // 实时开场的部署件也要入账。已消耗的库存继续阻止数值开场重复发放。
+          for (const { item, slot } of timedStock) {
+            if (trackedDeployments.has(item.typeKey)) continue;
+            const count = craft.filter((unit) => unit.typeKey === item.typeKey).length;
+            if (count || hp.some((ship) => ship.deploymentStock?.[item.typeKey] != null)) {
+              (q.emplacements ??= []).push(buildEmplacement(q, item, slot, count, at));
+            }
           }
           for (const placements of q.emplacements ?? []) {
-            const isPhase = placements.typeKey === PHASE_ANCHOR_KEY;
-            const deployed = isPhase ? phase : craft.filter((unit) => unit.typeKey === placements.typeKey);
-            const timed = isPhase || placements.deployment?.pointDefense;
+            const deployed = craft.filter((unit) => unit.typeKey === placements.typeKey);
+            const timed = timedDeployment(placements.deployment);
             placements.ships = deployed.map((unit, battleSlot) => ({
               s: unit.hp.shield, a: unit.hp.armor, h: unit.hp.structure,
               ...(timed ? { battleSlot, deploymentOwnerSlot: info.slots.get(unit.parentId), position: sub(unit.position, info.anchor),

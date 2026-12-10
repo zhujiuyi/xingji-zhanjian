@@ -55,7 +55,7 @@ import { braceBlocksTravel, overchargeHp } from './space/routeMechanics';
 import type { KillRecord, StarSystem, StepResult, TransitEvent } from './space/starSystem';
 import { threatOf } from './threat/index';
 import { forgetBoosters } from './skills/boosters';
-import { anomalyOf } from './anomaly/index';
+import { anomalyFleetOf, anomalyOf } from './anomaly/index';
 import { worldEventOf } from './worldEvent/index';
 import { raidOf } from './raid/index';
 import { wreckOf } from './wreck/index';
@@ -1023,6 +1023,7 @@ export class GameServer {
     if (!sys?.raid) {
       await guard('原住威胁', threatOf(this).settle(systemId, step.kills));
       await guard('异常空间', anomalyOf(this).settle(step.anomalyProgress));
+      if (sys) await guard('异常助战', anomalyFleetOf(this).afterStep(sys, step.kills.length > 0));
       if (sys) await guard('世界事件', worldEventOf(this).afterStep(sys, step));
     }
     if (sys) await guard('残骸', wreckOf(this).afterStep(sys, step));

@@ -1,7 +1,7 @@
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { INVASION_LABEL, INVASION_STAGE_LABEL } from '@xj/shared/formulas/worldEvent';
 import type { ENEMY_GROUPS } from '@xj/shared/missions/types';
-import type { AnomalyQueryResult, ThreatDropView, ThreatQueryResult, WorldEventQueryResult } from '@xj/shared/pve/types';
+import type { AnomalyFleetView, AnomalyQueryResult, ThreatDropView, ThreatQueryResult, WorldEventQueryResult } from '@xj/shared/pve/types';
 import type { WorldEventPrizeView } from '@xj/shared/pve/worldEventView';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { loadStarMap } from '@xj/shared/world/starMap';
@@ -43,6 +43,7 @@ export interface PveRow {
 
 export interface PvePanelData {
   rows: PveRow[];
+  anomalyFleets?: AnomalyFleetView;
   spoils?: ThreatDropView[];
   prizes?: WorldEventPrizeView[];
 }
@@ -84,12 +85,17 @@ export async function loadPvePanel(tab: PveTableTab, request: Connection['reques
         spoils,
       };
     }
-    case 'anomaly':
-      return { rows: (result.payload as AnomalyQueryResult).sites.map((site) => ({
-        key: site.id,
-        cells: [site.name, systemName(site.systemId), `${site.tier} 级`],
-        ...(site.beaconId == null ? {} : { beaconId: site.beaconId }),
-      })) };
+    case 'anomaly': {
+      const { sites, fleets } = result.payload as AnomalyQueryResult;
+      return {
+        rows: sites.map((site) => ({
+          key: site.id,
+          cells: [site.name, systemName(site.systemId), `${site.tier} 级`],
+          ...(site.beaconId == null ? {} : { beaconId: site.beaconId }),
+        })),
+        anomalyFleets: fleets,
+      };
+    }
     case 'worldEvent': {
       const { events, prizes } = result.payload as WorldEventQueryResult;
       return {
