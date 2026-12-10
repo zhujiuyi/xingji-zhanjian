@@ -371,11 +371,12 @@ export function numericPhaseAnchored(enemy: BSide, pos: Vec3 | undefined, at: nu
   if (!pos) return false;
   return enemy.squads.some((parent) => {
     const force = enemy.forces.find((item) => item.fleetId === parent.fleetId && item.ownerId === parent.ownerId);
-    return !force?.gone && parent.emplacements?.some((emplacement) => {
+    return parent.emplacements?.some((emplacement) => {
       const range = emplacement.deployment?.phaseAnchorRange ?? 0;
       return range > 0 && emplacement.ships.some((ship) => {
         const origin = ship.position ?? emplacement.position;
-        return ship.h > 0 && !ship.evacuated && (ship.deployReadyAt ?? emplacement.deployReadyAt ?? 0) <= at
+        return ship.h > 0 && !ship.evacuated && (!force?.gone || ship.deploymentExpiresAt != null)
+          && (ship.deploymentExpiresAt ?? Infinity) > at && (ship.deployReadyAt ?? emplacement.deployReadyAt ?? 0) <= at
           && !!origin && dist(pos, origin) <= range;
       });
     });

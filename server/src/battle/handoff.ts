@@ -1,5 +1,6 @@
-import { alive, buildEmplacement, forcePower, frameOf, recordCharacterBattleDamage, ROUND_S, WITHDRAW_ROUNDS, type BForce, type BSide, type BSquad, type BState } from '@xj/shared/formulas/battle';
+import { alive, buildEmplacement, forcePower, frameOf, recordCharacterBattleDamage, ROUND_S, WITHDRAW_ROUNDS, type BForce, type BSide, type BSquad, type BState, type ObservedWeaponLock } from '@xj/shared/formulas/battle';
 import { scaleDamage } from '@xj/shared/formulas/combat';
+import { PHASE_ANCHOR_KEY } from '@xj/shared/formulas/deployables';
 import { hasPersistentStandardDrones, recoveredDroneStock } from '@xj/shared/formulas/aircraft';
 import { hullCombatOf } from '@xj/shared/formulas/military';
 import { battleStartDistance, battleStartPosition } from '@xj/shared/formulas/numericEngagement';
@@ -153,6 +154,7 @@ export class Handoff {
         this.spawn(sys, info, si, side, q, k, pvp, f?.tactics.stance ?? DEFAULT_TACTICS.stance, f?.tactics.formation, f?.commander_id != null ? (levels.get(f.commander_id) ?? null) : null, f);
       });
     });
+    for (const si of [0, 1] as const) for (const q of st.sides[si].squads) this.restoreOrphanAnchors(sys, info, q, si, pvp);
     this.restoreTargetLocks(sys, info, st.sides, info.numericAt);
     let ghost = -1;
     const damageSource = (side: 0 | 1, squad: BSquad, slot?: number): number => {
@@ -192,28 +194,54 @@ export class Handoff {
     resolveAircraftTargets(sys);
     sides.forEach((side, si) => {
       for (const q of side.squads) {
-        if (q.lastTargetId == null || this.forceOf(side, q).withdrawing != null) continue;
-        const foes = info.ships.get(`${1 - si}:${q.lastTargetId}`) ?? [];
+        const foes = q.lastTargetId == null ? [] : info.ships.get(`${1 - si}:${q.lastTargetId}`) ?? [];
+        const warm = at == null ? undefined : new Map(q.ships.flatMap((hull) => hull.battleSlot != null && hull.warmLocks?.at === at
+          ? [[hull.battleSlot, hull.warmLocks.locks] as const] : []));
         const ships = info.ships.get(keyOf(si, q)) ?? [];
-        if (!foes.length) continue;
+        if ((!foes.length && !warm?.size) || this.forceOf(side, q).withdrawing != null) continue;
         ships.forEach((id, index) => {
           const ship = sys.ship(id);
+          if (!ship || ship.locks.length) return;
+          const slot = info.slots.get(id);
+          const observed = slot == null ? undefined : warm?.get(slot);
+          if (observed) {
+            for (const entry of observed) {
+              const ids = info.ships.get(`${1 - si}:${entry.targetSquadId}`);
+              const targetId = ids?.find((id) => info.slots.get(id) === entry.targetSlot);
+              if (targetId == null || sys.lock(id, targetId)) continue;
+              const lock = ship.locks.find((lock) => lock.targetId === targetId);
+              if (!lock) continue;
+              lock.startedAt = sys.time + entry.startedOffsetS;
+              lock.doneAt = sys.time + entry.readyOffsetS;
+              if (lock.doneAt > sys.time) continue;
+              if (entry.selected) sys.setActiveTarget(id, targetId);
+              this.restoreWeapons(sys, ship, q, targetId, at, entry.weapons);
+            }
+            return;
+          }
+          if (!foes.length) return;
           const target = sys.ship(foes[index % foes.length]);
-          if (!ship || !target || ship.locks.length || sys.lock(ship.id, target.id)) return;
+          if (!target || sys.lock(ship.id, target.id)) return;
           const lock = ship.locks.find((entry) => entry.targetId === target.id);
           if (!lock) return;
           lock.doneAt = sys.time;
           ship.activeTarget = target.id;
-          for (const [slot, module] of ship.modules.entries()) {
-            if (module.type.family !== 'turret' && module.type.family !== 'missile') continue;
-            if (sys.activateModule(ship.id, module.slot, target.id)) continue;
-            const previous = at == null ? undefined : q.engagement?.due[slot];
-            const offset = previous == null ? Math.floor(sys.rng() * (module.type.cycleTime ?? 1)) : Math.max(0, previous - at!);
-            module.cycleStart = module.nextCycleAt = sys.time + offset;
-          }
+          this.restoreWeapons(sys, ship, q, target.id, at);
         });
       }
     });
+  }
+
+  private restoreWeapons(sys: StarSystem, ship: ShipEntity, q: BSquad, targetId: number, at?: number, observed?: ObservedWeaponLock['weapons']): void {
+    for (const [slot, module] of ship.modules.entries()) {
+      if (module.type.family !== 'turret' && module.type.family !== 'missile') continue;
+      const weapon = observed?.find((weapon) => weapon.slot === module.slot);
+      if (observed && !weapon) continue;
+      if (sys.activateModule(ship.id, module.slot, targetId, weapon?.once)) continue;
+      const previous = at == null ? undefined : q.engagement?.due[slot];
+      const offset = previous == null ? Math.floor(sys.rng() * (module.type.cycleTime ?? 1)) : Math.max(0, previous - at!);
+      module.cycleStart = module.nextCycleAt = sys.time + offset;
+    }
   }
 
   private spawn(
@@ -297,6 +325,7 @@ export class Handoff {
           : i < placements.startCount ? [placements.ships[i]] : [];
         const chargeStock = h.deploymentStock?.[placements.typeKey] == null;
         for (const unit of units) {
+          if (unit?.deploymentExpiresAt != null) continue;
           const position = unit?.position ?? placements.position;
           const readyAt = unit?.deployReadyAt ?? placements.deployReadyAt ?? 0;
           const cycleInS = unit?.pointDefenseAt == null ? undefined : Math.max(0, unit.pointDefenseAt - info.numericAt);
@@ -313,6 +342,29 @@ export class Handoff {
       if (s) applySupplyToShip(s, sk);
     }
     info.ships.set(keyOf(si, q), ids);
+  }
+
+  private restoreOrphanAnchors(sys: StarSystem, info: RtBattle, squad: BSquad, side: 0 | 1, pvp: boolean): void {
+    const placements = squad.emplacements?.filter((unit) => unit.typeKey === PHASE_ANCHOR_KEY) ?? [];
+    if (!placements.length) return;
+    const fitting = fittingOf(this.game, squad);
+    if (!fitting) return;
+    const npc = squad.npcKey ? this.game.pack.npcs[squad.npcKey] : undefined;
+    for (const group of placements) for (const unit of group.ships) {
+      const position = unit.position ?? group.position;
+      const slot = unit.deploymentOwnerSlot;
+      if (!position || slot == null || unit.h <= 0 || unit.deploymentExpiresAt == null || unit.deploymentExpiresAt <= info.numericAt) continue;
+      // 保留部署件的原归属，已毁母舰仅作为归属记录存在。
+      const author = sys.spawnShip({ fitting, owner: squad.ownerId,
+        side: squad.fleetId == null ? 'unflagged' : side === 1 && pvp ? 'rival' : 'player',
+        pos: add(info.anchor, position), isPlayerShip: false, skillLevel: npc?.crewGrade === 'recruit' ? 2 : 3 }, false);
+      info.slots.set(author.id, slot);
+      info.damageSources.set(author.id, { squad, side });
+      restoreNpcDeployment(sys, author, group.typeKey, { shield: unit.s, armor: unit.a, structure: unit.h }, {
+        position: add(info.anchor, position), armingS: Math.max(0, (unit.deployReadyAt ?? group.deployReadyAt ?? 0) - info.numericAt),
+        abandonInS: unit.deploymentExpiresAt - info.numericAt,
+      }, false);
+    }
   }
 
   /** M6 任务 8：记下一支舰队落地时的补给与士气修正 */
@@ -340,6 +392,15 @@ export class Handoff {
     info.lastCrewAt=sys.time;
     const at = (st.round + Number(now - info.lastRoundAt >= ROUND_S * 1_000)) * ROUND_S;
     const membership = new Map<number, { squad: BSquad; side: 0 | 1 }>();
+    const parentsBySquad = new Map<BSquad, number[]>();
+    for (const id of info.slots.keys()) {
+      const source = info.damageSources.get(id);
+      if (source && !sys.ship(id)) {
+        const parents = parentsBySquad.get(source.squad) ?? [];
+        parents.push(id);
+        parentsBySquad.set(source.squad, parents);
+      }
+    }
     for (const si of [0, 1] as const) for (const squad of st.sides[si].squads) {
       for (const id of info.ships.get(keyOf(si, squad)) ?? []) membership.set(id, { squad, side: si });
     }
@@ -395,6 +456,21 @@ export class Handoff {
           if (target != null) locked.set(target, (locked.get(target) ?? 0) + 1);
           const wreckDamage = s.wreckDamage && Object.fromEntries([...s.wreckDamage].map(([id, hit]) => [id, hit.damage]));
           const aircraft = snapshotBattleAircraft(sys, s, info.anchor);
+          const locks = s.locks.flatMap((lock): ObservedWeaponLock[] => {
+            const target = membership.get(lock.targetId);
+            const targetSlot = info.slots.get(lock.targetId);
+            // Preserve an independent timer even when the ship is borrowing a distributed-sensing lock.
+            const doneAt = lock.sharedFrom == null ? lock.doneAt : lock.ownDoneAt;
+            if (doneAt == null || !target || target.side === si || targetSlot == null || !sys.ship(lock.targetId)) return [];
+            const acquired = doneAt <= sys.time;
+            const weapons = acquired ? s.modules.flatMap((module) =>
+              module.active && !module.stopping && module.targetId === lock.targetId
+                && (!module.once || module.cycleStart === module.nextCycleAt)
+                && (module.type.family === 'turret' || module.type.family === 'missile')
+                ? [{ slot: module.slot, once: module.once }] : []) : [];
+            return [{ targetSquadId: target.squad.id, targetSlot, startedOffsetS: lock.startedAt - sys.time,
+              readyOffsetS: doneAt - sys.time, selected: acquired && s.activeTarget === lock.targetId, weapons }];
+          });
           const drones = keepDrones ? snapshotNpcDrones(sys, s) : undefined;
           const etch = snapshotCorrosionEtch(s, sys.time);
           let deploymentStock: Record<string, number> | undefined;
@@ -408,6 +484,7 @@ export class Handoff {
             ...(aircraft?{aircraft}:{}),
             ...(drones ? { drones } : {}),
             crewService:s.crewService,
+            warmLocks: { at, locks },
             battleSlot: info.slots.get(id),
             rangeError: sys.ai.pilotRangeError(id) ?? prior.get(info.slots.get(id))?.rangeError,
             ...(deploymentStock ? { deploymentStock } : {}),
@@ -439,6 +516,8 @@ export class Handoff {
         }
         if (q.tactics?.hatchLimit || q.emplacements?.length || timedStock.length) {
           const craft = liveBattleCraft(sys, ids);
+          const departed = (parentsBySquad.get(q) ?? []).filter((id) => !ids.includes(id));
+          if (departed.length) craft.push(...liveBattleCraft(sys, departed).filter((unit) => unit.typeKey === PHASE_ANCHOR_KEY));
           if (q.tactics?.hatchLimit) q.hatched = craft.reduce((sum, unit) => sum + (unit.kind === 'subcraft' ? unit.surviving : 0), 0);
           // 实时开场的部署件也要入账。已消耗的库存继续阻止数值开场重复发放。
           for (const { item, slot } of timedStock) {
@@ -455,7 +534,9 @@ export class Handoff {
               s: unit.hp.shield, a: unit.hp.armor, h: unit.hp.structure,
               ...(timed ? { battleSlot, deploymentOwnerSlot: info.slots.get(unit.parentId), position: sub(unit.position, info.anchor),
                 deployReadyAt: at + unit.armingS,
-                ...(unit.cycleInS != null ? { pointDefenseAt: at + unit.cycleInS } : {}) } : {}),
+                ...(unit.cycleInS != null ? { pointDefenseAt: at + unit.cycleInS } : {}),
+                ...(unit.typeKey === PHASE_ANCHOR_KEY && !sys.ship(unit.parentId)
+                  ? { deploymentExpiresAt: at + (unit.abandonInS ?? 7_200) } : {}) } : {}),
             }));
             if (timed && placements.ships.length) {
               placements.position = placements.ships[0].position;
@@ -516,6 +597,7 @@ export class Handoff {
     // 4. 没有玩家满 60 s：收回
     if (this.playerPresent(b.systemId) || await this.stationPlayerPresent(b)) info.lastPlayerAt = now;
     else if (now - info.lastPlayerAt >= NO_PLAYER_MS) {
+      detachBattleCraft(sys, [...info.slots.keys()].filter((id) => !sys.ship(id)), PHASE_ANCHOR_KEY);
       this.despawnAll(sys, b.id);
       return 'toNumeric';
     }

@@ -106,11 +106,11 @@ export const isTacticalCraft = (sys: StarSystem, id: number): boolean => worlds.
 export const craftOwnerShip = (sys: StarSystem, id: number): ShipEntity | undefined => worlds.get(sys)?.entities.get(id)?.parent;
 export const craftRecovering = (sys: StarSystem, id: number): boolean => worlds.get(sys)?.entities.get(id)?.recoveryPending === true;
 
-export function detachBattleCraft(sys: StarSystem, parentIds: readonly number[]): void {
+export function detachBattleCraft(sys: StarSystem, parentIds: readonly number[], typeKey?: string): void {
   const state = worlds.get(sys);
   if (!state?.entities.size) return;
   const owners = new Set(parentIds);
-  for (const [id, craft] of state.entities) if (owners.has(craft.parent.id)) {
+  for (const [id, craft] of state.entities) if (owners.has(craft.parent.id) && (typeKey == null || craft.spec.typeKey === typeKey)) {
     sys.removeEntity(id);
     state.entities.delete(id);
   }
@@ -144,7 +144,7 @@ export function expireForwardDock(sys: StarSystem, shipId: number): void {
 }
 
 export function restoreNpcDeployment(sys: StarSystem, parent: ShipEntity, typeKey: string, hp: ShipEntity['hp'] | null,
-  placement?: { position: Vec3; armingS: number; cycleInS?: number }, chargeStock = true): void {
+  placement?: { position: Vec3; armingS: number; cycleInS?: number; abandonInS?: number }, chargeStock = true): void {
   const bag = npcBays.get(parent);
   if (chargeStock && bag) bag.set(typeKey, Math.max(0, (bag.get(typeKey) ?? 0) - 1));
   if (!hp) return;
@@ -155,10 +155,11 @@ export function restoreNpcDeployment(sys: StarSystem, parent: ShipEntity, typeKe
   unit.ship.hp = { ...hp };
   unit.armedAt = sys.time + (placement?.armingS ?? 0);
   if (placement?.cycleInS != null) unit.nextCycleAt = sys.time + placement.cycleInS;
+  if (placement?.abandonInS != null) unit.abandonAt = sys.time + placement.abandonInS;
 }
 
 export function liveBattleCraft(sys: StarSystem, parentIds: readonly number[]): {
-  parentId: number; typeKey: string; kind: CraftKind; surviving: number; hp: ShipEntity['hp']; position: Vec3; armingS: number; cycleInS?: number;
+  parentId: number; typeKey: string; kind: CraftKind; surviving: number; hp: ShipEntity['hp']; position: Vec3; armingS: number; cycleInS?: number; abandonInS?: number;
 }[] {
   const state = worlds.get(sys);
   if (!state?.entities.size) return [];
@@ -167,6 +168,7 @@ export function liveBattleCraft(sys: StarSystem, parentIds: readonly number[]): 
     parentId: unit.parent.id, typeKey: unit.spec.typeKey, kind: unit.spec.kind, surviving: surviving(unit), hp: { ...unit.ship.hp },
     position: unit.ship.pos, armingS: Math.max(0, unit.armedAt - sys.time),
     ...(unit.spec.pointDefense ? { cycleInS: Math.max(0, unit.nextCycleAt - sys.time) } : {}),
+    ...(unit.abandonAt == null ? {} : { abandonInS: Math.max(0, unit.abandonAt - sys.time) }),
   }));
 }
 

@@ -316,7 +316,7 @@ export class StarSystem {
     this.removeEntity(id);
   }
 
-  spawnShip(o: SpawnShipOptions): ShipEntity {
+  spawnShip(o: SpawnShipOptions, register = true): ShipEntity {
     const fit = o.fitting ? this.pack.fittings[o.fitting] : null;
     if (o.fitting && !fit) throw new Error(`未知装配方案 ${o.fitting}`);
     const baseShip = this.pack.ships[fit ? fit.shipType : o.shipType!];
@@ -401,8 +401,10 @@ export class StarSystem {
       damageBy: new Map(),
       holdUsed: { cargo: 0, ore: 0 },
     };
-    this.entities.set(id, ship);
-    this.spawnedIds.push(id);
+    if (register) {
+      this.entities.set(id, ship);
+      this.spawnedIds.push(id);
+    }
     return ship;
   }
 

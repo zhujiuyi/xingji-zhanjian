@@ -67,7 +67,18 @@ export function combatPower(ehp: number, dps: number): number {
   return Math.sqrt(Math.max(0, ehp) * Math.max(0, dps)) / 10;
 }
 
+export interface ObservedWeaponLock {
+  targetSquadId: number;
+  targetSlot: number;
+  startedOffsetS: number;
+  readyOffsetS: number;
+  selected: boolean;
+  weapons: { slot: number; once: boolean }[];
+}
+
 export interface LayerHp extends NumericCorrosionHull {
+  /** Live lock state is authoritative only before another numeric round runs. */
+  warmLocks?: { at: number; locks: ObservedWeaponLock[] };
   crewService?:number;
   aircraft?:import('../combatSystems/types').BattleAircraftState;
   drones?: BattleDroneStock;
@@ -91,6 +102,7 @@ export interface LayerHp extends NumericCorrosionHull {
   deploymentOwnerSlot?: number;
   deployReadyAt?: number;
   pointDefenseAt?: number;
+  deploymentExpiresAt?: number;
 }
 
 /** 结算里的一个中队。 */
