@@ -605,10 +605,10 @@
     passive: 4
     rig: 3
   attributes:
-    shieldHp: 4230
+    shieldHp: 4124
     shieldRechargeTime: 500
-    armorHp: 4230
-    structureHp: 3450
+    armorHp: 4124
+    structureHp: 3364
     energyMax: 1600
     energyRegen: 12.5
     maxSpeed: 195

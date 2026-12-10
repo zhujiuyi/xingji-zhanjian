@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { loadConfigPack } from '@xj/shared/config/pack';
@@ -5,10 +6,12 @@ import type { ConfigPack, RouteKey } from '@xj/shared/config/types';
 import { buildSquad, combatPower, resolveRound, ROUND_S, type BForce, type BSide, type BState } from '@xj/shared/formulas/battle';
 import { fittingStats, slotsFromModules, validateFitting } from '@xj/shared/formulas/fitting';
 import { hullCombatOf, standardFittingOf } from '@xj/shared/formulas/military';
+import { battleStartPosition } from '@xj/shared/formulas/numericEngagement';
 import { shipSkillContext } from '@xj/shared/formulas/skills';
 import { routeHasAdvantage } from '@xj/shared/formulas/tacticalSystems';
 import { lifengLayout, mulberry32 } from '@xj/shared/world/systemLayout';
 import { dist, len } from '@xj/shared/math/vec3';
+import { battleRoundRng, scaleBattleFormation } from '../battle/simulate';
 import { configureNpcCraft, craftView } from '../space/craft';
 import { jammed } from '../space/ewar';
 import { craftLinkBroken, energyLocked, routeBlocksWeapon } from '../space/routeMechanics';
@@ -61,7 +64,7 @@ function realtime(pack: ConfigPack, lineup: Lineup, order: readonly SideIndex[],
     const owner = spawnSide + 1;
     for (const [i, wing] of lineup[index].entries()) {
       const fitting = standardFittingOf(pack, wing.typeKey)!;
-      const pos = { x: (spawnSide * 2 - 1) * distance / 2, y: 0, z: (i - (lineup[index].length - 1) / 2) * 3_000 };
+      const pos = battleStartPosition(distance, spawnSide, i, lineup[index].length);
       const squad = sys.ai.createSquadron(sys, { name: wing.typeKey, side, owner, fitting, count: wing.count, pos, skillLevel: 3 });
       if (wing.seat) {
         // 使用真座舰的技能、植入体和槽位，由同一套自动战术代驾。
@@ -71,7 +74,7 @@ function realtime(pack: ConfigPack, lineup: Lineup, order: readonly SideIndex[],
         const seat = sys.spawnShip({ id: existing.id, squadronId: squad.id, fitting, pos: existing.pos, side, owner, isPlayerShip: true, skillLevel: bonusLevel, skillMods: mods });
         configureNpcCraft(seat, pack.fittings[fitting].bays);
       }
-      const value = pack.ships[wing.typeKey].basePrice;
+      const value = shipValue(pack, wing);
       ships[index].push(...squad.shipIds.map((id) => ({ id, value })));
     }
   }
@@ -110,32 +113,45 @@ function realtime(pack: ConfigPack, lineup: Lineup, order: readonly SideIndex[],
   return { winner, seconds: elapsed - (firstDamage ?? 0), elapsed, loss: [losses(0), losses(1)], trace };
 }
 
-function numeric(pack: ConfigPack, lineup: Lineup, order: readonly SideIndex[], seed: number, limit: number): Result {
+function numeric(pack: ConfigPack, lineup: Lineup, order: readonly SideIndex[], seed: number, distance: number, limit: number): Result {
   let id = 1;
+  const initialValue = new Map<number, number>();
   const sides = order.map((index, spawnSide): BSide => {
     const fleetId = spawnSide + 1;
     const force: BForce = { fleetId, ownerId: fleetId, commanderId: null, damageK: 1, hpK: 1, resist: 0,
       retreatAt: 1, priority: 'large', startPower: 1, withdrawing: null, gone: false };
-    return { label: '', forces: [force], squads: lineup[index].map(({ typeKey, count }) =>
-      buildSquad(pack, { id: id++, fleetId, ownerId: fleetId, typeKey, count })!), waves: [] };
+    return { label: '', forces: [force], squads: lineup[index].map((wing) => {
+      const squad = buildSquad(pack, { id: id++, fleetId, ownerId: fleetId, typeKey: wing.typeKey, count: wing.count })!;
+      initialValue.set(squad.id, shipValue(pack, wing));
+      return squad;
+    }), waves: [] };
   });
-  const state: BState = { round: 0, sides: [sides[0], sides[1]], events: [], kills: [], replay: [], damageByOwner: {}, ended: null };
-  const rng = mulberry32(seed);
+  const state: BState = { round: 0, sides: [sides[0], sides[1]], events: [], kills: [], replay: [], damageByOwner: {}, ended: null, startDistance: distance };
   const trace: object[] | undefined = traceStep ? [] : undefined;
   while (state.round * ROUND_S < limit) {
-    const done = resolveRound(state, rng);
+    const done = resolveRound(state, battleRoundRng(seed, state.round));
     const seconds = state.round * ROUND_S;
-    if (trace && (done || seconds === ROUND_S || Math.floor(seconds / traceStep) !== Math.floor((seconds - ROUND_S) / traceStep))) trace.push({
-      seconds, ships: SIDES.map((index) => sides[order.indexOf(index)].squads.map(({ ships, dealt, taken, repaired, hatched }) =>
-        ({ ships: ships.map(({ s, a, h }) => ({ shield: s, armor: a, structure: h })), dealt, taken, repaired, hatched }))),
-    });
+    if (trace && (done || seconds === ROUND_S || Math.floor(seconds / traceStep) !== Math.floor((seconds - ROUND_S) / traceStep))) {
+      const a = sides[0].squads[0].position;
+      const b = sides[1].squads[0].position;
+      trace.push({
+        seconds, distanceM: a && b ? Math.round(dist(a, b)) : null,
+        ships: SIDES.map((index) => sides[order.indexOf(index)].squads.map((squad) => ({
+          ships: squad.ships.map(({ s, a, h }) => ({ shield: s, armor: a, structure: h })),
+          position: squad.position, speed: squad.velocity ? Math.round(len(squad.velocity)) : null,
+          energy: squad.engagement?.energy, target: squad.lastTargetId,
+          dealt: squad.dealt, taken: squad.taken, repaired: squad.repaired, hatched: squad.hatched,
+        }))),
+      });
+    }
     if (done) break;
   }
   const winner = state.ended?.winner === 'a' ? order[0] : state.ended?.winner === 'b' ? order[1] : state.ended ? 'draw' : 'timeout';
   const losses = (index: SideIndex) => sides[order.indexOf(index)].squads.reduce((sum, squad) =>
-    sum + (squad.startCount - squad.ships.length) * pack.ships[squad.typeKey].basePrice, 0);
-  const elapsed = state.round * ROUND_S;
-  return { winner, seconds: elapsed, elapsed, loss: [losses(0), losses(1)], trace };
+    sum + (squad.startCount - squad.ships.length) * (initialValue.get(squad.id) ?? 0), 0);
+  const elapsed = state.finishedAt ?? state.round * ROUND_S;
+  const seconds = Math.max(0, elapsed - (state.firstDamageAt ?? 0));
+  return { winner, seconds, elapsed, loss: [losses(0), losses(1)], trace };
 }
 
 function summary(rows: Result[]) {
@@ -152,18 +168,26 @@ function summary(rows: Result[]) {
     maxSeconds: completed.length ? Math.max(...completed.map((row) => row.seconds)) : null };
 }
 
-function compare(live: Result[], offline: Result[]) {
+function compare(live: Result[], offline: Result[], value: readonly number[]) {
   const mean = (values: number[]) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
   const share = (rows: Result[]) => mean(rows.filter(({ loss }) => loss[0] + loss[1] > 0).map(({ loss }) => loss[0] / (loss[0] + loss[1])));
   const liveShare = share(live), offlineShare = share(offline);
   const completed = live.map((row, i) => [row, offline[i]] as const).filter(([a, b]) => a.winner !== 'timeout' && b.winner !== 'timeout');
-  const liveSeconds = mean(completed.map(([row]) => row.seconds));
-  const offlineSeconds = mean(completed.map(([, row]) => row.seconds));
+  const liveSeconds = mean(completed.map(([row]) => row.elapsed));
+  const offlineSeconds = mean(completed.map(([, row]) => row.elapsed));
+  const liveCombatSeconds = mean(completed.map(([row]) => row.seconds));
+  const offlineCombatSeconds = mean(completed.map(([, row]) => row.seconds));
+  const lossRate = (rows: Result[], side: SideIndex) => rows.reduce((sum, row) => sum + row.loss[side], 0) / (rows.length * value[side]);
+  const lossRates = {
+    live: SIDES.map((side) => lossRate(live, side)),
+    offline: SIDES.map((side) => lossRate(offline, side)),
+  };
   const winnerAgreement = live.filter((row, i) => typeof row.winner === 'number' && row.winner === offline[i].winner).length / live.length;
   const lossShareGap = liveShare === null || offlineShare === null ? null : Math.abs(liveShare - offlineShare);
   const timeGap = !liveSeconds || offlineSeconds === null ? null : Math.abs(liveSeconds - offlineSeconds) / liveSeconds;
+  const combatTimeGap = !liveCombatSeconds || offlineCombatSeconds === null ? null : Math.abs(liveCombatSeconds - offlineCombatSeconds) / liveCombatSeconds;
   return {
-    completedPairs: completed.length, winnerAgreement, lossShareGap, timeGap,
+    completedPairs: completed.length, winnerAgreement, lossShareGap, lossRates, timeGap, combatTimeGap,
     meetsConsistency: winnerAgreement >= 0.9 && lossShareGap !== null && lossShareGap <= 0.15 && timeGap !== null && timeGap <= 0.25,
   };
 }
@@ -175,14 +199,6 @@ function winInterval(winRate: number, seeds: number): [number, number] {
   const center = (winRate + z * z / (2 * seeds)) / factor;
   const margin = z * Math.sqrt(winRate * (1 - winRate) / seeds + z * z / (4 * seeds * seeds)) / factor;
   return [Math.max(0, center - margin), Math.min(1, center + margin)];
-}
-
-function scale(formation: Wing[], size: number): Wing[] {
-  const original = formation.reduce((sum, wing) => sum + wing.count, 0);
-  const shares = formation.map((wing) => ({ typeKey: wing.typeKey, count: Math.floor(wing.count * size / original), remainder: wing.count * size % original }));
-  const remaining = size - shares.reduce((sum, wing) => sum + wing.count, 0);
-  for (const wing of [...shares].sort((a, b) => b.remainder - a.remainder).slice(0, remaining)) wing.count++;
-  return shares.filter((wing) => wing.count > 0).map(({ typeKey, count }) => ({ typeKey, count }));
 }
 
 function seatSkills(pack: ConfigPack, typeKey: string, implants: readonly string[]) {
@@ -220,12 +236,14 @@ if (!Number.isSafeInteger(pairs) || pairs < 1 || !Number.isSafeInteger(seedStart
   || (args.tier !== 'all' && !Object.hasOwn(HULLS, args.tier))) {
   throw new Error('用法：--suite duels|fleets|seats --tier cruiser|all --pairs 50 --seed 4100 --mode both|realtime|numeric --distances 10,30,60。回放一组对局：--match 舰型A:舰型B --pairs 1 --trace-step 10');
 }
-const pack = args.pack ? JSON.parse(readFileSync(args.pack, 'utf8').replace(/^\uFEFF/, '')) as ConfigPack : loadConfigPack();
+const packText = args.pack ? readFileSync(args.pack, 'utf8').replace(/^\uFEFF/, '') : null;
+const pack = packText == null ? loadConfigPack() : JSON.parse(packText) as ConfigPack;
 const tiers = args.tier === 'all' ? tierNames : [args.tier as keyof typeof HULLS];
 
 function measure(lineup: Lineup, options: { fleet?: boolean; seats?: boolean } = {}) {
   const live: Result[] = [], offline: Result[] = [];
-  const bands: Result[][] = distancesKm.map(() => []);
+  const liveBands: Result[][] = distancesKm.map(() => []);
+  const offlineBands: Result[][] = distancesKm.map(() => []);
   const value = SIDES.map((i) => lineup[i].reduce((sum, wing) => sum + shipValue(pack, wing) * wing.count, 0));
   const costGap = Math.abs(value[0] - value[1]) / Math.max(...value);
   const wings = lineup.flat();
@@ -233,23 +251,32 @@ function measure(lineup: Lineup, options: { fleet?: boolean; seats?: boolean } =
   const fleetDistance = Math.max(5_000, Math.min(40_000, avgRange));
   for (let i = 0; i < pairs; i++) {
     const seed = seedStart + i;
-    const band = i % bands.length;
+    const band = i % distancesKm.length;
     const distance = options.fleet ? fleetDistance : distancesKm[band] * 1_000;
     for (const order of [SIDES, [1, 0] as const]) {
       if (args.mode !== 'numeric') {
         const row = realtime(pack, lineup, order, seed, distance, SIMULATION_LIMIT_S);
         live.push(row);
-        bands[band].push(row);
+        liveBands[band].push(row);
       }
-      if (!options.seats && args.mode !== 'realtime') offline.push(numeric(pack, lineup, order, seed, SIMULATION_LIMIT_S));
+      if (!options.seats && args.mode !== 'realtime') {
+        const row = numeric(pack, lineup, order, seed, distance, SIMULATION_LIMIT_S);
+        offline.push(row);
+        offlineBands[band].push(row);
+      }
     }
   }
   return { value, costGap, comparable: costGap <= CLOSE_COST_GAP,
     live: live.length ? summary(live) : null,
-    liveByDistanceKm: !options.fleet && live.length ? Object.fromEntries(bands.map((rows, i) => [distancesKm[i], rows.length ? summary(rows) : null])) : undefined,
+    liveByDistanceKm: !options.fleet && live.length ? byDistance(liveBands) : undefined,
     offline: offline.length ? summary(offline) : null,
+    offlineByDistanceKm: !options.fleet && offline.length ? byDistance(offlineBands) : undefined,
     trace: traceStep ? { live, offline } : undefined,
-    consistency: live.length && offline.length ? compare(live, offline) : null };
+    consistency: live.length && offline.length ? compare(live, offline, value) : null };
+}
+
+function byDistance(bands: Result[][]) {
+  return Object.fromEntries(bands.map((rows, i) => [distancesKm[i], rows.length ? summary(rows) : null]));
 }
 
 function duels() {
@@ -264,11 +291,18 @@ function duels() {
     const numericFavoredWinRate = expected === null || !report.offline ? null : expected === 0 ? report.offline.winRateA : report.offline.winRateB;
     return [{ tier, a, b, routeA, routeB, expected, favoredWinRate,
       favoredWinInterval95: favoredWinRate === null ? null : winInterval(favoredWinRate, pairs),
-      meetsCounterTarget: favoredWinRate !== null && report.comparable ? favoredWinRate >= 0.60 && favoredWinRate <= 0.65 : null,
-      numericFavoredWinRate, ...report }];
+      meetsCounterTarget: counterTarget(favoredWinRate, report.comparable),
+      numericFavoredWinRate,
+      numericFavoredWinInterval95: numericFavoredWinRate === null ? null : winInterval(numericFavoredWinRate, pairs),
+      meetsNumericCounterTarget: counterTarget(numericFavoredWinRate, report.comparable),
+      ...report }];
   })));
   if (matches && rows.length !== matches.length) throw new Error('筛选对局未找到，检查 --tier 与 --match 的舰型 key');
   return rows;
+}
+
+function counterTarget(winRate: number | null, comparable: boolean) {
+  return winRate !== null && comparable ? winRate >= 0.60 && winRate <= 0.65 : null;
 }
 
 function fleets() {
@@ -276,7 +310,7 @@ function fleets() {
   const sizes = args.size == null ? [50, 120] : [Number(args.size)];
   return sizes.map((size) => {
     const kind = size === 50 ? 'standard' : 'main';
-    const lineup: Lineup = [scale(formations.xuanqiong[kind], size), scale(formations.yaoguang[kind], size)];
+    const lineup: Lineup = [scaleBattleFormation(formations.xuanqiong[kind], size), scaleBattleFormation(formations.yaoguang[kind], size)];
     return { sizePerSide: size, lineup, ...measure(lineup, { fleet: true }) };
   });
 }
@@ -298,4 +332,5 @@ function seats() {
 }
 
 const rows = args.suite === 'duels' ? duels() : args.suite === 'fleets' ? fleets() : seats();
-console.log(JSON.stringify({ configVersion: pack.version, options: args, rows }, null, 2));
+const packSha256 = createHash('sha256').update(packText ?? JSON.stringify(pack)).digest('hex');
+console.log(JSON.stringify({ configVersion: pack.version, packSha256, options: args, rows }, null, 2));

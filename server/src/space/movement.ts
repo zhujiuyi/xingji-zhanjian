@@ -136,7 +136,10 @@ function targetInfo(e: Entity | undefined): TargetInfo | null {
 /** 推进所有舰船一步（2.1 第 ③ 步）。 */
 export function moveShips(sys: StarSystem, dt: number): void {
   const now = sys.time + dt;
-  for (const ship of sys.ships()) {
+  const ships = sys.ships();
+  // 每艘船以同一时刻的目标位置和速度走位，避免先生成的船影响本步的追击与后撤。
+  const targets = new Map(ships.map((ship) => [ship.id, targetInfo(ship)]));
+  for (const ship of ships) {
     if (beaconDeploying(ship) || jumpInProgress(ship)) continue;
     // 跃迁中：按进度插值
     if (ship.warp) {
@@ -190,7 +193,8 @@ export function moveShips(sys: StarSystem, dt: number): void {
 
     if (braceBlocksTravel(ship) || siegeTravelBlocked(ship, sys.time)) { ship.vel = v3(); continue; }
     const tid = targetIdOf(ship.cmd);
-    const target = tid == null ? bookmarkTarget(ship.cmd) : targetInfo(sys.get(tid));
+    const snapshot = tid == null ? undefined : targets.get(tid);
+    const target = tid == null ? bookmarkTarget(ship.cmd) : snapshot === undefined ? targetInfo(sys.get(tid)) : snapshot;
     if (tid != null && !target) {
       // 目标消失（跃迁走、被击毁）→ 停船
       ship.cmd = { kind: 'stop' };

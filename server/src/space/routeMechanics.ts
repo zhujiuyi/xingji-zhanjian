@@ -173,6 +173,10 @@ export function phaseEvade(sys: StarSystem, ship: ShipEntity, type: ModuleType |
   return null;
 }
 
+export function routeModuleReadyAt(ship: ShipEntity, family: 'shieldOvercharger' | 'phaseEvade'): number {
+  return routes.get(ship)?.cooldowns.get(family) ?? 0;
+}
+
 export function prismAndOvercharge(sys: StarSystem, ship: ShipEntity, incoming: DamageVector, anchored: boolean): {
   damage: DamageVector; resists: Resists; overShieldDamage: number; hitShield: boolean;
 } {
@@ -212,8 +216,10 @@ export function prismAndOvercharge(sys: StarSystem, ship: ShipEntity, incoming: 
   return { damage, resists, overShieldDamage, hitShield };
 }
 
+type CorrosionSource = Pick<ShipEntity, 'id' | 'owner'>;
+
 interface CorrosionTick {
-  source: ShipEntity;
+  source: CorrosionSource;
   target: ShipEntity;
   remaining: number;
   due: number;
@@ -221,6 +227,57 @@ interface CorrosionTick {
 }
 
 const decay = new WeakMap<StarSystem, CorrosionTick[]>();
+
+export interface CorrosionSnapshot {
+  sourceId: number;
+  sourceOwnerId: number | null;
+  targetId: number;
+  nextInS: number;
+  remaining: number;
+  amount: number;
+}
+
+export interface CorrosionEtchSnapshot {
+  stacks: number;
+  remainingS: number;
+}
+
+export function snapshotCorrosion(sys: StarSystem): CorrosionSnapshot[] {
+  const snapshots: CorrosionSnapshot[] = [];
+  for (const effect of decay.get(sys) ?? []) {
+    if (sys.ship(effect.target.id) !== effect.target || effect.target.destroyed) continue;
+    snapshots.push({ sourceId: effect.source.id, sourceOwnerId: effect.source.owner, targetId: effect.target.id,
+      nextInS: effect.due - sys.time, remaining: effect.remaining, amount: effect.amount });
+  }
+  return snapshots;
+}
+
+/** 上层负责将快照的舰船编号映射到当前战场，已毁攻击者也可保留编号和所有者。 */
+export function restoreCorrosion(sys: StarSystem, snapshots: readonly CorrosionSnapshot[]): void {
+  const ticking = decay.get(sys) ?? [];
+  for (const effect of snapshots) {
+    const target = sys.ship(effect.targetId);
+    if (!target || target.destroyed || effect.remaining <= 0) continue;
+    ticking.push({ source: { id: effect.sourceId, owner: effect.sourceOwnerId }, target,
+      due: sys.time + effect.nextInS, remaining: effect.remaining, amount: effect.amount });
+  }
+  if (ticking.length) decay.set(sys, ticking);
+}
+
+export function snapshotCorrosionEtch(ship: ShipEntity, at: number): CorrosionEtchSnapshot | undefined {
+  const etch = routes.get(ship)?.corrosion;
+  if (etch && etch.until > at) return { stacks: etch.stacks, remainingS: etch.until - at };
+  return undefined;
+}
+
+export function restoreCorrosionEtch(ship: ShipEntity, at: number, etch: CorrosionEtchSnapshot | undefined): void {
+  if (etch && etch.remainingS > 0) {
+    routeState(ship).corrosion = { stacks: etch.stacks, until: at + etch.remainingS };
+  } else {
+    const state = routes.get(ship);
+    if (state) state.corrosion = null;
+  }
+}
 
 export function startCorrosion(sys: StarSystem, source: ShipEntity, target: ShipEntity, damage: DamageVector): DamageVector {
   if (damage.cor <= 0) return damage;
@@ -230,12 +287,12 @@ export function startCorrosion(sys: StarSystem, source: ShipEntity, target: Ship
     s.corrosion = { stacks: Math.min(5, previous + 1), until: sys.time + 15 };
   }
   const ticking = decay.get(sys) ?? [];
-  ticking.push({ source, target, remaining: 8, due: sys.time + 1, amount: damage.cor * 0.4 / 8 });
+  ticking.push({ source: { id: source.id, owner: source.owner }, target, remaining: 8, due: sys.time + 1, amount: damage.cor * 0.4 / 8 });
   decay.set(sys, ticking);
   return { ...damage, cor: damage.cor * 0.6 };
 }
 
-export function stepCorrosion(sys: StarSystem, hit: (source: ShipEntity, target: ShipEntity, amount: number) => void): void {
+export function stepCorrosion(sys: StarSystem, hit: (source: CorrosionSource, target: ShipEntity, amount: number) => void): void {
   const ticking = decay.get(sys);
   if (!ticking) return;
   let keep = 0;

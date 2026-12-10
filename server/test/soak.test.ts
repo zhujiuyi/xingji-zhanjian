@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FACTIONS, type FactionKey } from '@xj/shared/config/types';
 import { buildSquad, resolveRound, type BForce, type BSide, type BState } from '@xj/shared/formulas/battle';
+import { battleRoundRng, scaleBattleFormation } from '../src/battle/simulate';
 import { openDb, type Db } from '../src/db/db';
 import { allDepots } from '../src/npcEconomy/depotRepo';
 import { npcEconomyOf } from '../src/npcEconomy/index';
@@ -26,9 +27,7 @@ function battleSeconds(a: { typeKey: string; count: number }[], b: { typeKey: st
   const force = (fid: number): BForce => ({ fleetId: fid, ownerId: fid, commanderId: null, damageK: 1, hpK: 1, resist: 0, retreatAt: 1, priority: 'large', startPower: 1, withdrawing: null, gone: false });
   const side = (mix: { typeKey: string; count: number }[], fid: number): BSide => ({ label: '', forces: [force(fid)], squads: mix.map((x) => buildSquad(pack, { id: id++, fleetId: fid, ownerId: fid, typeKey: x.typeKey, count: x.count })!), waves: [] });
   const st: BState = { round: 0, sides: [side(a, 1), side(b, 2)], events: [], kills: [], replay: [], damageByOwner: {}, ended: null };
-  let s = seed;
-  const rand = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
-  while (!resolveRound(st, rand) && st.round < 400);
+  while (st.round < 400 && !resolveRound(st, battleRoundRng(seed, st.round))) { /* 推进下一轮 */ }
   return st.round * 10;
 }
 const rep = <T,>(a: T[], n: number) => Array.from({ length: n }, () => a).flat();
@@ -36,11 +35,11 @@ const rep = <T,>(a: T[], n: number) => Array.from({ length: n }, () => a).flat()
 describe('M6 战争平衡与 7 天浸泡（任务 25）', () => {
   it('balance 10.3 fleet and siege targets', () => {
     const f = pack.npcArmy.formations;
-    const k = 50 / 30;
-    const scale = (m: { typeKey: string; count: number }[]) => m.map((x) => ({ typeKey: x.typeKey, count: Math.max(1, Math.round(x.count * k)) }));
     // 50 对 50 混编舰队：5～10 分钟分出胜负
+    const standardA = scaleBattleFormation(f.xuanqiong.standard, 50);
+    const standardB = scaleBattleFormation(f.yaoguang.standard, 50);
     for (const seed of [1, 2, 3]) {
-      const t = battleSeconds(scale(f.xuanqiong.standard), scale(f.yaoguang.standard), seed);
+      const t = battleSeconds(standardA, standardB, seed);
       expect(t).toBeGreaterThanOrEqual(300);
       expect(t).toBeLessThanOrEqual(600);
     }

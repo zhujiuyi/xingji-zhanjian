@@ -1,8 +1,9 @@
 import type { ConfigPack, SiegeConfig, SiteWaveEntry, TurretSpec } from '../config/types';
 import type { PlanetDef } from '../world/starMap';
-import { alive, applyToSquad, combatPower, ROUND_S, type BSide, type BSquad, type BState, type HullClassCol } from './battle';
+import { alive, applyBattleDamage, combatPower, ROUND_S, type BSide, type BSquad, type BState, type HullClassCol } from './battle';
+import { scaleDamage } from './combat';
 import { hullCombatOf } from './military';
-import { turretTargetScore } from './structure';
+import { TURRET_DAMAGE, turretTargetScore } from './structure';
 
 /**
  * 星球攻占的共享公式（M6 任务 7；《舰船装配与战斗设计》9.1～9.5、7.3 第 7 步、10.3；M6 计划工程决定 8、9）。
@@ -337,20 +338,13 @@ export function planetDefenseFire(st: BState, sideIdx: 0 | 1, sq: PlanetSquad, c
     const cands = targets.filter((t) => PLANET_TURRET_HIT[kind][t.col] > 0).map((squad) => {
       const max = Math.max(1, squad.max.s + squad.max.a + squad.max.h);
       const health = squad.ships.reduce((least, ship) => ship.evacuated ? least : Math.min(least, (ship.s + ship.a + ship.h) / max), 1);
-      return { squad, score: turretTargetScore(kind, squad.tactics?.signature ?? squad.power, health, PLANET_TURRET_HIT[kind][squad.col]) };
+      return { squad, score: turretTargetScore(kind, squad.tactics?.attrs.signature ?? squad.power, health, PLANET_TURRET_HIT[kind][squad.col]) };
     }).sort((a, b) => b.score - a.score || a.squad.id - b.squad.id).slice(0, n * spec.maxTargets);
     if (!cands.length) continue;
-    const wsum = cands.reduce((sum, item) => sum + item.score, 0) || 1;
+    const weights = cands.reduce((sum, item) => sum + item.score, 0) || 1;
     cands.forEach(({ squad: t, score }) => {
-      const f = forceOfSq(foe, t);
-      const dmg = dps * PLANET_TURRET_HIT[kind][t.col] * t.resistK * first * ROUND_S * (score / wsum) * (f?.withdrawing != null ? 0.5 : 1);
-      if (dmg <= 0) return;
-      sq.dealt += dmg;
-      total += dmg;
-      const firstLoss = !st.kills.some((x) => x.side === foeIdx);
-      const killed = applyToSquad(t, dmg);
-      for (let i = 0; i < killed; i++) st.kills.push({ round: st.round + 1, side: foeIdx, typeKey: t.typeKey, squadId: t.id, byOwner: null, bounty: t.bounty });
-      if (killed && firstLoss) st.events.push({ round: st.round + 1, text: `${foe.label}首舰损失` });
+      const volley = dps * PLANET_TURRET_HIT[kind][t.col] * first * ROUND_S * score / weights;
+      total += applyBattleDamage(st, sideIdx, sq, t, scaleDamage(TURRET_DAMAGE, volley), st.round * ROUND_S + spec.lockS);
     });
   }
   return total;

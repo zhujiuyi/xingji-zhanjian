@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { alive } from '@xj/shared/formulas/battle';
+import { alive, ROUND_S } from '@xj/shared/formulas/battle';
+import { add, dist } from '@xj/shared/math/vec3';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { openDb, type Db } from '../src/db/db';
 import { addBalance } from '../src/db/repos/walletRepo';
 import { GameServer } from '../src/game';
 import { battlesOf, handoffOf, NO_PLAYER_MS } from '../src/battle/index';
+import { battleAnchor } from '../src/battle/handoff';
 import { saveBattle } from '../src/battle/battleRepo';
 import { militaryOf } from '../src/military/index';
 import { skillsOf } from '../src/skills/index';
@@ -16,6 +18,7 @@ import { giveRank, M3_HIRE_RANK } from './factionHelpers';
 import { pack, seededRng } from './helpers';
 import { insertFleet,insertSquadron } from '../src/military/fleetRepo';
 import { snapshotBattleAircraft } from '../src/space/craft';
+import { snapshotCorrosion, snapshotCorrosionEtch } from '../src/space/routeMechanics';
 import { hullCombatOf } from '@xj/shared/formulas/military';
 
 let clock = Date.UTC(2026, 11, 13, 12, 0, 0);
@@ -24,7 +27,9 @@ let db: Db;
 let port: number;
 
 beforeAll(async () => {
-  db = await openDb({ kind: 'pglite', dataDir: null });
+  // 设置时只使用为本文件准备的空 PostgreSQL 库，以验证状态交接落库。
+  const url = process.env.XJ_HANDOFF_PG_URL;
+  db = await openDb(url ? { kind: 'postgres', url } : { kind: 'pglite', dataDir: null });
   game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(3), log: () => {}, now: () => clock });
   port = await game.start();
 });
@@ -80,13 +85,25 @@ describe('M3 结算与实时交接', () => {
     for(const sample of samples)sample.flights[0].hp.structure*=0.8;
     const expected=structuredClone(samples);
     const sys=game.universe.activate(systemId);
+    const attacker=battle.saved.state.sides[0].squads[0];
+    const defender=battle.saved.state.sides[1].squads[0];
+    const at=battle.saved.state.round*ROUND_S;
+    defender.ships[0].corrosionEtch={stacks:2,until:at+12};
+    battle.saved.state.corrosion=[{
+      from:attacker.id,to:defender.id,side:0,targetSlot:defender.ships[0].battleSlot!,sourceOwnerId:a.characterId,at:at+2,amount:12,remaining:4,
+    }];
     await B().switchTo(battle,'realtime');
+    const landed=()=>sys.ship(handoffOf(game).shipsOf(id,defenders.id)[0])!;
+    expect(dist(landed().pos,add(battleAnchor(sys.layout),defender.ships[0].position!))).toBeLessThan(0.001);
+    expect(snapshotCorrosionEtch(landed(),sys.time)).toEqual({stacks:2,remainingS:12});
+    expect(snapshotCorrosion(sys)).toEqual(expect.arrayContaining([expect.objectContaining({targetId:landed().id,nextInS:2,amount:12,remaining:4})]));
     const read=()=>battle.saved.state.sides[0].squads.map(q=>snapshotBattleAircraft(sys,sys.ships().find(s=>s.wreckSquadronId===q.id)!)!);
     const compact=(samples:typeof expected)=>samples.map(s=>({reserve:s.reserve,flights:s.flights.map(f=>({kind:f.kind,quantity:f.quantity,hp:f.hp,order:f.order,cooldown:f.cooldownS}))}));
     expect(compact(read())).toEqual(compact(expected));
     clock+=NO_PLAYER_MS+1;
     await B().tick();
     expect(battle.mode).toBe('numeric');
+    expect(battle.saved.state.corrosion?.[0]).toMatchObject({from:attacker.id,to:defender.id,at:battle.saved.state.round*ROUND_S+2,amount:12,remaining:4});
     await B().switchTo(battle,'realtime');
     expect(compact(read())).toEqual(compact(expected));
     await B().tick();

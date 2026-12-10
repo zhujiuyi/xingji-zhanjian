@@ -137,6 +137,47 @@ export function fittedDamage(fitting: FittedShip, module: Pick<ModuleType, 'fami
   return { kin: damage.kin * byType.kin * k, therm: damage.therm * byType.therm * k, exp: damage.exp * byType.exp * k, cor: damage.cor * byType.cor * k };
 }
 
+/** 从可用的炮塔和导弹中，按同型号合计每秒伤害选主武器。传入已计算装配伤害的模块时省略 fitting。 */
+type WeaponRating = Pick<ModuleType, 'key' | 'family' | 'size' | 'damage' | 'cycleTime'>;
+
+export function dominantWeapon<T>(modules: readonly T[], weaponOf: (module: T) => WeaponRating | undefined, fitting?: FittedShip): T | undefined {
+  let primary: T | undefined;
+  let first: WeaponRating | undefined;
+  let firstCount = 0;
+  // 同型号装配不需要构建分组。
+  let otherGroups: Map<string, { module: T; weapon: WeaponRating; count: number }> | undefined;
+  for (const module of modules) {
+    const weapon = weaponOf(module);
+    if (!weapon?.damage || (weapon.family !== 'turret' && weapon.family !== 'missile')) continue;
+    if (!first) {
+      first = weapon;
+      primary = module;
+    }
+    if (weapon.key === first.key) {
+      firstCount++;
+      continue;
+    }
+    otherGroups ??= new Map();
+    const group = otherGroups.get(weapon.key);
+    if (group) group.count++;
+    else otherGroups.set(weapon.key, { module, weapon, count: 1 });
+  }
+  if (!first || !otherGroups) return primary;
+
+  const dps = (weapon: WeaponRating) => damageTotal(fitting ? fittedDamage(fitting, weapon, weapon.damage!) : weapon.damage!) / (weapon.cycleTime ?? 1);
+  let bestDps = dps(first) * firstCount;
+  let bestKey = first.key;
+  for (const { module, weapon, count } of otherGroups.values()) {
+    const totalDps = dps(weapon) * count;
+    if (totalDps > bestDps || (totalDps === bestDps && weapon.key < bestKey)) {
+      primary = module;
+      bestDps = totalDps;
+      bestKey = weapon.key;
+    }
+  }
+  return primary;
+}
+
 /** 应用装配的炮塔射程、导弹飞行时间和爆炸速度。 */
 export function withFittedWeapon(module: ModuleType, fitting: FittedShip): ModuleType {
   const range = fitting.weaponRangeMult;

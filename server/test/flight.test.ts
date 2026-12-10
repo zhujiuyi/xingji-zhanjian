@@ -39,6 +39,18 @@ describe('flight', () => {
     expect(d).toBeLessThan(11_000);
   });
 
+  it('moves ships keeping range on each other symmetrically', () => {
+    const sys = makeSystem();
+    const left = spawnPlayer(sys, 'fit_spear_std', offset(-12_000), 1);
+    const right = spawnPlayer(sys, 'fit_spear_std', offset(12_000), 2);
+    const center = (left.pos.x + right.pos.x) / 2;
+    sys.issueMove(left.id, { kind: 'keepRange', target: right.id, range: 10_000 });
+    sys.issueMove(right.id, { kind: 'keepRange', target: left.id, range: 10_000 });
+    run(sys, 10);
+    expect((left.pos.x + right.pos.x) / 2).toBeCloseTo(center);
+    expect(left.vel.x).toBeCloseTo(-right.vel.x);
+  });
+
   it('align then warp lands near target', () => {
     const sys = makeSystem();
     const me = spawnPlayer(sys);
@@ -92,5 +104,17 @@ describe('flight', () => {
     run(sys, 40);
     const v = Math.hypot(me.vel.x, me.vel.y, me.vel.z);
     expect(v).toBeCloseTo(me.fitted.attrs.maxSpeed * 0.5, 0);
+  });
+
+  it('honors the follower speed while pursuing a moving leader', () => {
+    const sys = makeSystem();
+    const follower = spawnPlayer(sys, 'fit_spear_std', offset(-20_000), 1);
+    const leader = spawnPlayer(sys, 'fit_spear_std', offset(20_000), 2);
+    sys.issueMove(leader.id, { kind: 'direction', dir: { x: 1, y: 0, z: 0 } });
+    sys.setSpeed(follower.id, 0.5);
+    sys.issueMove(follower.id, { kind: 'keepRange', target: leader.id, range: 10_000 });
+    run(sys, 40);
+    expect(Math.hypot(follower.vel.x, follower.vel.y, follower.vel.z)).toBeCloseTo(follower.fitted.attrs.maxSpeed * 0.5, 0);
+    expect(dist(follower.pos, leader.pos)).toBeGreaterThan(40_000);
   });
 });

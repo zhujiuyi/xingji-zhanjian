@@ -144,13 +144,46 @@ describe('M7c tactical systems', () => {
     }
   });
 
-  it('ewar folds into numeric battle from the fitted fleet', () => {
-    const enabled = battle('shuttle_spear', 'ns_01', 8);
-    const disabled = battle('shuttle_spear', 'ns_01', 8);
-    expect(enabled.sides[1].squads[0].tactics?.ewar).toBe(true);
-    disabled.sides[1].squads[0].tactics!.ewar = false;
+  it('applies the fitted energy neutralizer after the squadrons reach its range', () => {
+    const enabled = battle('zhaobi', 'ns_03', 1);
+    const disabled = battle('zhaobi', 'ns_03', 1);
+    enabled.startDistance = disabled.startDistance = 10_000;
+    const tactics = disabled.sides[1].squads[0].tactics!;
+    expect(tactics.modules.some((module) => module.family === 'energyNeutralizer')).toBe(true);
+    tactics.modules = tactics.modules.filter((module) => module.family !== 'energyNeutralizer');
     resolveRound(enabled, () => 0.5);
     resolveRound(disabled, () => 0.5);
-    expect(enabled.sides[0].squads[0].dealt).toBeCloseTo(disabled.sides[0].squads[0].dealt * 0.65);
+    expect(enabled.sides[0].squads[0].engagement!.energy).toBeLessThan(disabled.sides[0].squads[0].engagement!.energy);
+  });
+
+  it('does not apply a missile salvo before it can reach the opposing squadron', () => {
+    const close = battle('na_03', 'zhenyue', 1);
+    const distant = battle('na_03', 'zhenyue', 1);
+    close.startDistance = 10_000;
+    distant.startDistance = 100_000;
+    resolveRound(close, () => 0.5);
+    resolveRound(distant, () => 0.5);
+    expect(close.sides[0].squads[0].dealt).toBeGreaterThan(0);
+    expect(distant.sides[0].squads[0].dealt).toBe(0);
+    const [left, right] = distant.sides.map((side) => side.squads[0].position!);
+    expect(dist(left, right)).toBeLessThan(distant.startDistance);
+  });
+
+  it('arms a deployment in place while its parent ship keeps moving', () => {
+    const state = battle('jianbi', 'zhenyue', 1);
+    state.startDistance = 8_000;
+    const parent = state.sides[0].squads[0];
+    const tactics = parent.tactics!;
+    tactics.deployments = tactics.deployments.map((deployment) => ({ ...deployment, deployS: 15 }));
+
+    resolveRound(state, () => 0.5);
+    const [gun] = parent.emplacements!;
+    const launch = { x: -4_000, y: 0, z: 0 };
+    expect(gun.position).toEqual(launch);
+    expect(parent.position).not.toEqual(gun.position);
+    expect(gun.dealt).toBe(0);
+    resolveRound(state, () => 0.5);
+    expect(gun.position).toEqual(launch);
+    expect(gun.dealt).toBeGreaterThan(0);
   });
 });

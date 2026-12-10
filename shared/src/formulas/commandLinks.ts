@@ -8,7 +8,7 @@ export function commandEffect(ship: ShipType, level: number, extra: readonly Mod
   return Math.min(1.5, 1 + bonus / 100);
 }
 
-export function strongestLinks(sources: Iterable<{ module: ModuleType; multiplier: number }>): Modifier[] {
+export function strongestLinks(sources: Iterable<{ module: Pick<ModuleType, 'params'>; multiplier: number }>): Modifier[] {
   const values = new Map<string, number>();
   for (const { module, multiplier } of sources) {
     for (const [parameter, value] of Object.entries(module.params ?? {})) {

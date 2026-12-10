@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { dist } from '@xj/shared/math/vec3';
+import { mainWeapon } from '../src/ai/targetScore';
 import { cloaked } from '../src/space/cloak';
 import { VOLLEY_DAMAGE } from '../src/space/combat';
-import { phaseBlink } from '../src/space/routeMechanics';
+import { phaseBlink, routeBlocksWeapon } from '../src/space/routeMechanics';
+import { StarSystem } from '../src/space/starSystem';
 import { makeSystem, offset, origin, pack, run } from './helpers';
 
 const squad = (sys: ReturnType<typeof makeSystem>, owner: number, count: number, commanderLevel: number | null = null) =>
@@ -102,6 +104,18 @@ describe('相位中队接敌', () => {
     run(sys, 1);
     expect(volleys.some((salvo) => sys.combat.missiles.includes(salvo))).toBe(false);
   });
+
+  it('uses the hull-adjusted phase evade cooldown for its next activation', () => {
+    const sys = makeSystem();
+    const phase = sys.spawnShip({ fitting: 'fit_chengxin_std', owner: 1, side: 'player', isPlayerShip: false, pos: origin(), skillLevel: 3 });
+    const evade = phase.modules.find(({ type }) => type.family === 'phaseEvade')!;
+    expect(sys.activateModule(phase.id, evade.slot)).toBeNull();
+    run(sys, 34);
+    const energy = phase.energy;
+    expect(sys.activateModule(phase.id, evade.slot)).toBeNull();
+    expect(energy - phase.energy).toBeCloseTo(phase.fitted.attrs.energyMax * 0.15);
+    expect(routeBlocksWeapon(phase, sys.time)).toBe(true);
+  });
 });
 
 it('transfers the configured vampire energy from a higher-capacitor target', () => {
@@ -130,4 +144,52 @@ it('stops an unassigned controller while its opponent closes under cloak', () =>
   run(sys, 205);
   expect(cloaked(attacker)).toBe(false);
   expect(controller.activeTarget).toBe(attacker.id);
+});
+
+it('fires the swarm mothership missiles while staying outside a short turret’s range', () => {
+  const sys = makeSystem();
+  const squad = sys.ai.createSquadron(sys, { name: '虫群', owner: 1, side: 'player', fitting: 'fit_qianliya_std', count: 1, pos: origin() });
+  const carrier = sys.ship(squad.shipIds[0])!;
+  const defender = sys.spawnShip({ fitting: 'fit_jianbi_std', owner: 2, side: 'rival', isPlayerShip: false, pos: offset(40_000) });
+  let fired = false;
+  for (let i = 0; i < 120 && !fired; i++) {
+    fired = sys.step(1).combat.some((event) => event.kind === 'missileVolley' && event.src === carrier.id && event.dst === defender.id);
+  }
+  expect(fired).toBe(true);
+  const gun = defender.modules.find(({ type }) => type.family === 'turret')!.type;
+  expect(dist(carrier.pos, defender.pos)).toBeGreaterThan(gun.optimal! + 2 * gun.falloff!);
+});
+
+it('sets mixed-loadout range by combined weapon output regardless of slot order', () => {
+  const base = pack.fittings.fit_daiweina_std;
+  const utilities = base.modules.filter((key) => key !== 'spore_sprayer_m');
+  const runLoadout = (weapons: string[]) => {
+    const mixed = { ...base, modules: [...weapons, ...utilities] };
+    const sys = new StarSystem(makeSystem().layout, { ...pack, fittings: { ...pack.fittings, [mixed.key]: mixed } }, () => 0.5);
+    const wing = sys.ai.createSquadron(sys, { name: '活体', owner: 1, side: 'player', fitting: mixed.key, count: 1, pos: origin() });
+    const ship = sys.ship(wing.shipIds[0])!;
+    sys.spawnShip({ fitting: 'fit_zhaobi_std', owner: 2, side: 'rival', isPlayerShip: false, pos: offset(30_000) });
+    run(sys, 1);
+    expect(ship.cmd.kind).toBe('orbit');
+    return ship.cmd.kind === 'orbit' ? ship.cmd.radius : 0;
+  };
+  const shortPrimary = ['spine_launcher_m', 'spore_sprayer_m', 'spore_sprayer_m', 'spore_sprayer_m'];
+  const longPrimary = ['spore_sprayer_m', 'spine_launcher_m', 'spine_launcher_m'];
+  for (const [weapons, primary] of [[shortPrimary, 'spore_sprayer_m'], [longPrimary, 'spine_launcher_m']] as const) {
+    const range = pack.modules[primary].optimal!;
+    expect(runLoadout(weapons)).toBe(range);
+    expect(runLoadout([...weapons].reverse())).toBe(range);
+  }
+});
+
+it('chooses the usable gun when the higher-output gun is offline', () => {
+  const sys = makeSystem();
+  const ship = sys.spawnShip({
+    shipType: 'daiweina', owner: 1, side: 'player', isPlayerShip: false, pos: origin(),
+    modules: [
+      { key: 'spore_sprayer_m', itemId: 1, index: 0, slotType: 'weapon', online: false, heatDamage: 0, superReadyWallAt: 0 },
+      'spine_launcher_m',
+    ],
+  });
+  expect(mainWeapon(ship)?.key).toBe('spine_launcher_m');
 });

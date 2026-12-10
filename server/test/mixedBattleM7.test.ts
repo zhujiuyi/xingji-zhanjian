@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { buildSquad, resolveRound, ROUND_S, type BForce, type BSide, type BState } from '@xj/shared/formulas/battle';
 import { hullCombatOf } from '@xj/shared/formulas/military';
+import { battleRoundRng, scaleBattleFormation } from '../src/battle/simulate';
 import { makeSystem, offset, pack, seededRng } from './helpers';
 
 interface Wing { typeKey: string; count: number }
@@ -8,18 +9,6 @@ interface Outcome { winner: number; seconds: number; valueLost: [number, number]
 
 const FLEET_SIZE = 50;
 const SEEDS = [1, 2, 3];
-
-/** 按配置配比放大，中队余数按固定次序分配，确保每方恰好 50 艘。 */
-function fleetOf(formation: Wing[]): Wing[] {
-  const original = formation.reduce((sum, wing) => sum + wing.count, 0);
-  const shares = formation.map((wing, order) => ({
-    typeKey: wing.typeKey, count: Math.floor(wing.count * FLEET_SIZE / original),
-    remainder: wing.count * FLEET_SIZE % original, order,
-  }));
-  const unassigned = FLEET_SIZE - shares.reduce((sum, wing) => sum + wing.count, 0);
-  for (const wing of [...shares].sort((a, b) => b.remainder - a.remainder || a.order - b.order).slice(0, unassigned)) wing.count++;
-  return shares;
-}
 
 function numeric(mix: [Wing[], Wing[]], seed: number): Outcome {
   let squadId = 1;
@@ -32,9 +21,7 @@ function numeric(mix: [Wing[], Wing[]], seed: number): Outcome {
     return { label: '', forces: [force], squads, waves: [] };
   };
   const state: BState = { round: 0, sides: [side(mix[0], 1), side(mix[1], 2)], events: [], kills: [], replay: [], damageByOwner: {}, ended: null };
-  let stateOfRng = seed;
-  const rng = () => (stateOfRng = (stateOfRng * 1103515245 + 12345) % 2147483648) / 2147483648;
-  while (state.round < 120 && !resolveRound(state, rng)) { /* 模拟下一轮 */ }
+  while (state.round < 120 && !resolveRound(state, battleRoundRng(seed, state.round))) { /* 模拟下一轮 */ }
   const valueLost = (index: 0 | 1) => state.sides[index].squads.reduce((sum, squad) =>
     sum + (squad.startCount - squad.ships.length) * pack.ships[squad.typeKey].basePrice, 0);
   return { winner: state.ended?.winner === 'a' ? 0 : state.ended?.winner === 'b' ? 1 : -1,
@@ -70,7 +57,10 @@ function realtime(mix: [Wing[], Wing[]], seed: number): Outcome {
 
 it('resolves exactly 50 vs 50 mixed fleets in five to ten minutes in both modes', () => {
   const formations = pack.npcArmy.formations;
-  const mix: [Wing[], Wing[]] = [fleetOf(formations.xuanqiong.standard), fleetOf(formations.yaoguang.standard)];
+  const mix: [Wing[], Wing[]] = [
+    scaleBattleFormation(formations.xuanqiong.standard, FLEET_SIZE),
+    scaleBattleFormation(formations.yaoguang.standard, FLEET_SIZE),
+  ];
   expect(mix.map((side) => side.reduce((sum, wing) => sum + wing.count, 0))).toEqual([50, 50]);
   const paired = SEEDS.map((seed) => ({ numeric: numeric(mix, seed), realtime: realtime(mix, seed) }));
   for (const { numeric: offline, realtime: live } of paired) {

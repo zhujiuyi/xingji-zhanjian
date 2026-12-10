@@ -142,15 +142,16 @@ export function expireForwardDock(sys: StarSystem, shipId: number): void {
   if (fleet && unit?.spec.forwardRegen) discard(sys, fleet, unit);
 }
 
-export function restoreNpcDeployment(sys: StarSystem, parent: ShipEntity, typeKey: string, hp: ShipEntity['hp'] | null): void {
+export function restoreNpcDeployment(sys: StarSystem, parent: ShipEntity, typeKey: string, hp: ShipEntity['hp'] | null,
+  placement?: { position: Vec3; armingS: number }): void {
   const bag = npcBays.get(parent);
   if (bag) bag.set(typeKey, Math.max(0, (bag.get(typeKey) ?? 0) - 1));
   if (!hp) return;
   const spec = equipmentSpec(sys, parent, typeKey);
   if (spec?.kind !== 'deployable') return;
-  const unit = materialize(sys, parent, spec, 1, launchPosition(parent, 0));
+  const unit = materialize(sys, parent, spec, 1, placement?.position ?? launchPosition(parent, 0));
   unit.ship.hp = { ...hp };
-  unit.armedAt = sys.time;
+  unit.armedAt = sys.time + (placement?.armingS ?? 0);
 }
 
 export function liveBattleCraft(sys: StarSystem, parentIds: readonly number[]): { typeKey: string; kind: CraftKind; surviving: number; hp: ShipEntity['hp'] }[] {

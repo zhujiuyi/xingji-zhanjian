@@ -12,6 +12,7 @@ import {
 } from '@xj/shared/formulas/battle';
 import { hullCombatOf, strengthOf } from '@xj/shared/formulas/military';
 import { numericTactics } from '@xj/shared/formulas/numericTactics';
+import { battleStartDistance } from '@xj/shared/formulas/numericEngagement';
 import { M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
 import { crewGradeCounts, crewRoster, CREW_SERVICE } from '@xj/shared/formulas/crew';
 import type { BattleMode, BattleReport, BattleReportSummary, BattleSideReport, BattleUpdatePayload } from '@xj/shared/military/types';
@@ -30,6 +31,7 @@ import { RESPAWN_DELAY } from '../space/site';
 import { controlOf } from '../territory/control';
 import type { StrategicService } from '../strategic/strategicService';
 import { endBattle, insertBattle, insertReport, reportById, reportsFor, saveBattle, unfinishedBattles, type BattleSaved } from './battleRepo';
+import { battleRoundRng } from './simulate';
 
 /** PvE：每个星系的异常空间（M1：每个星系 1 个一级） */
 export const SYSTEM_SITE = 'anomaly_unflagged_t1';
@@ -69,18 +71,6 @@ export interface BattleHooks {
   afterRound?(b: LiveBattle): Promise<void>;
   /** M6 任务 7：加入进行中的战斗时站哪一方（0 / 1；-1 = 不加入；null / undefined = 按原规则） */
   sideFor?(b: LiveBattle, f: FleetRow): Promise<0 | 1 | -1 | null | undefined>;
-}
-
-/** mulberry32，按战斗编号和轮数取种子，结算可复现。 */
-function rngOf(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 /**
@@ -138,11 +128,15 @@ export class BattleService {
       commanderId: f.commander_id,
       damageK: mods.damage * (sm?.damage ?? 1),
       repairK: Math.min(1.30, mods.repair) * (sm?.repair ?? 1),
+      speedK: mods.speed,
+      alignK: mods.align,
       supplyRepairMult: sm?.repair ?? 1,
       hpK: mods.hp,
       resist: mods.resist,
       retreatAt: tactics.retreatAt >= 1 ? 1 : Math.max(0.05, Math.min(0.95, tactics.retreatAt + stanceAdj + mods.retreatAt - (sm?.retreatShift ?? 0))),
       priority: tactics.priority,
+      stance: tactics.stance,
+      formation: tactics.formation,
       startPower: squads.reduce((n, x) => n + squadPower(x), 0),
       withdrawing: null,
       gone: false,
@@ -223,6 +217,7 @@ export class BattleService {
       }
       if (!a.squads.length || !b.squads.length) return null;
       const state: BState = { round: 0, sides: [a, b], events: [], kills: [], replay: [], damageByOwner: {}, ended: null };
+      state.startDistance = battleStartDistance(state);
       const saved: BattleSaved = { state, nextRoundAt: now + ROUND_MS, switches: [{ at: now, mode: 'numeric' }], siteSystemId };
       const id = await insertBattle(q, { systemId: e.systemId, mode: 'numeric', state: saved, at: now });
       for (const side of state.sides) for (const f of side.forces) if (f.fleetId != null) await updateFleet(q, f.fleetId, { status: 'combat', next_system_id: null, next_arrive_at: null }, now);
@@ -276,6 +271,7 @@ export class BattleService {
       if (!a.squads.length || (!b.squads.length && !b.waves.length)) return null;
       if (!b.squads.length) b.squads.push(...b.waves.shift()!);
       const state: BState = { round: 0, sides: [a, b], events: [], kills: [], replay: [], damageByOwner: {}, ended: null };
+      state.startDistance = battleStartDistance(state);
       const saved: BattleSaved = { state, nextRoundAt: now + ROUND_MS, switches: [{ at: now, mode: 'numeric' }], siteSystemId: null };
       const bid = await insertBattle(q, { systemId, mode: 'numeric', state: saved, at: now });
       for (const side of state.sides) for (const f of side.forces) if (f.fleetId != null) await updateFleet(q, f.fleetId, { status: 'combat', next_system_id: null, next_arrive_at: null }, now);
@@ -356,7 +352,7 @@ export class BattleService {
       b.saved.state.allowFields = controlOf(this.game).securityInfo(b.systemId, now).band !== 'high';
       for (let i = 0; i < MAX_CATCHUP_ROUNDS && b.saved.nextRoundAt <= now && !ended; i++) {
         await this.hooks.beforeRound?.(b);
-        ended = resolveRound(b.saved.state, rngOf(b.id * 1009 + b.saved.state.round));
+        ended = resolveRound(b.saved.state, battleRoundRng(b.id, b.saved.state.round));
         await this.hooks.afterRound?.(b);
         b.saved.nextRoundAt += ROUND_MS;
         await this.releaseWithdrawn(b);

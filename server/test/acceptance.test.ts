@@ -6,8 +6,7 @@ const LIFENG = lifengLayout();
 import { STEP_BUDGET_MS } from '../src/game';
 import { isLocked } from '../src/space/targeting';
 import { validateMove } from '../src/space/movement';
-import { healthRatio } from '../src/space/threats';
-import { makeSystem, offset, pack, seededRng, spawnPlayer } from './helpers';
+import { makeSystem, offset, pack, run, seededRng, spawnPlayer } from './helpers';
 
 describe('M0 验收', () => {
   it('100 ships battle step under budget', () => {
@@ -70,8 +69,6 @@ describe('M0 验收', () => {
     }
     sys.issueMove(me.id, { kind: 'approach', target: [...sys.entities.values()].find((e) => e.kind === 'beacon')!.id });
     let cleared = 0;
-    let heldEscape = false;
-    const destination=[...sys.entities.values()].find(e=>e.kind==='celestial'&&dist(e.pos,anomaly)>150_000)!;
     for (let i = 0; i < 900 && !cleared; i++) {
       // 玩家锁敌并阻止撤退，再和僚舰集火。
       const enemies = sys.ships().filter((s) => s.side === 'unflagged').sort((a, b) => dist(a.pos, me.pos) - dist(b.pos, me.pos));
@@ -89,20 +86,38 @@ describe('M0 验收', () => {
         if (me.cmd.kind !== 'orbit' || me.cmd.target !== me.activeTarget) sys.issueMove(me.id, { kind: 'orbit', target: me.activeTarget, radius: 5_000 });
       }
       const r = sys.step(1);
-      // 被扰断的撤退舰会先反击扰断源，移动槽中未必已经出现跃迁指令。核验实际航行限制。
-      heldEscape ||= enemies.some(enemy=>{
-        const squad=enemy.squadronId!=null?sys.ai.squadrons.get(enemy.squadronId):undefined;
-        const retreat=enemy.cmd.kind==='warp'||squad?.order.kind==='retreat'||healthRatio(enemy)<(enemy.threat?.npc.tactics?.fleeBelow??0)
-          ||((squad?.attitude==='cautious'||enemy.npcKey==='npc_raider')&&enemy.hp.structure<enemy.hpMax.structure*0.3);
-        return !enemy.destroyed&&retreat&&disruptors.some(m=>m.active&&m.targetId===enemy.id)
-          &&validateMove(sys,enemy,{kind:'warp',target:destination.id,landing:0})?.code==='WARP_SCRAMBLED';
-      });
       const c = r.combat.find((e) => e.kind === 'siteCleared');
       if (c && c.kind === 'siteCleared') cleared = c.bountyTotal;
       expect(sys.ship(me.id)).toBeDefined(); // 座舰不应被击毁
     }
-    expect(heldEscape).toBe(true);
     expect(cleared).toBe(8_400);
     expect(sys.wallets.get(1)).toBe(8_400);
+  });
+
+  it('holds a damaged raider in the system with an active warp disruptor', () => {
+    const sys = makeSystem(seededRng(11));
+    const ship = sys.spawnShip({
+      shipType: 'long_ji', modules: ['warp_disruptor'], pos: offset(0), side: 'player',
+      owner: 1, isPlayerShip: true,
+    });
+    const raiderSquad = sys.ai.createSquadron(sys, {
+      name: '受损劫掠艇', owner: null, side: 'unflagged', fitting: pack.npcs.npc_raider.fitting,
+      count: 1, pos: offset(12_000), npcKey: 'npc_raider', skillLevel: 2,
+    });
+    const raider = sys.ship(raiderSquad.shipIds[0])!;
+    const destination = [...sys.entities.values()].find((entity) => entity.kind === 'celestial'
+      && dist(entity.pos, raider.pos) > 150_000)!;
+    const disruptor = ship.modules.find((module) => module.type.family === 'warpDisruptor')!;
+    expect(sys.lock(ship.id, raider.id)).toBeNull();
+    run(sys, 8);
+    expect(isLocked(sys, ship, raider.id)).toBe(true);
+    expect(sys.activateModule(ship.id, disruptor.slot, raider.id)).toBeNull();
+
+    // 座舰保持停火，避免集火击毁敌舰后无法单独观测撤退限制。
+    raider.hp = { shield: 0, armor: 0, structure: raider.hpMax.structure * 0.2 };
+    run(sys, 1);
+    expect(sys.ship(raider.id)).toBe(raider);
+    expect(raider.warp).toBeNull();
+    expect(validateMove(sys, raider, { kind: 'warp', target: destination.id, landing: 0 })?.code).toBe('WARP_SCRAMBLED');
   });
 });

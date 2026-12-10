@@ -1,0 +1,858 @@
+import type { DamageType, DamageVector, ModuleType } from '../config/types';
+import { add, cross, dist, len, norm, scale, sub, v3, type Vec3 } from '../math/vec3';
+import type { MoveCmd } from '../protocol/messages';
+import { integrate } from '../sim/steering';
+import { aircraftSurvivors, battleAircraftDps } from './aircraft';
+import type { BForce, BSquad, BState, LayerHp } from './battle';
+import { damageTotal, lockTime, missileDamageFactor, REMOTE_REPAIR_FRACTION_PER_SECOND, scaleDamage, turretHitChance } from './combat';
+import { tickNumericCorrosion } from './numericCorrosion';
+import type { NumericModule } from './numericTactics';
+import { ewarEffectScale } from './tacticalSystems';
+
+export interface NumericMissile {
+  from: number;
+  to: number;
+  side: 0 | 1;
+  targetSlot?: number;
+  at: number;
+  damage: DamageVector;
+  speed: number;
+  flightTime: number;
+  count: number;
+  explosionRadius: number;
+  explosionVelocity: number;
+}
+
+interface CraftGroup {
+  position: Vec3;
+  ready: number;
+}
+
+/** 数值中队的战场进度，时间为开战以来的模拟秒。 */
+export interface NumericEngagement {
+  energy: number;
+  due: number[];
+  activeUntil: number[];
+  target?: number;
+  lockedAt?: number;
+  weaponLocks?: Record<string, number>;
+  weaponTargets?: (string | null)[];
+  braceReady?: number;
+  braceUnsets?: number;
+  siegeReady?: number;
+  blinkAt?: number;
+  evadeAt?: number;
+  evadeUntil?: number;
+  evadeK?: number;
+  noFireUntil?: number;
+  phaseAnchoredUntil?: number;
+  trackingUntil?: number;
+  rangeK?: number;
+  webUntil?: number;
+  webK?: number;
+  paintUntil?: number;
+  paintK?: number;
+  jamUntil?: number;
+  jamSourceId?: number;
+  linkUntil?: number;
+  energyLockUntil?: number;
+  disableUntil?: number;
+  intrusionTarget?: number;
+  intrusionReady?: number;
+  decay?: number;
+  nextHatchAt?: number;
+  resonanceUntil?: number;
+  resonanceK?: number;
+  subcraft?: CraftGroup;
+  fighters?: Record<string, CraftGroup>;
+  uav?: CraftGroup;
+  uavDue?: number[];
+  remotePending?: { slot: number; target: number; amount: number; layer: 'a' | 'h'; at: number }[];
+}
+
+export interface NumericCombatant {
+  squad: BSquad;
+  parent?: BSquad;
+  force: BForce;
+  side: 0 | 1;
+  count: number;
+  crew: number;
+  elite: number;
+  links?: Record<string, number>;
+  aim?: NumericCombatant;
+  support?: NumericCombatant;
+  assignments?: { target: NumericCombatant; ship: LayerHp; launchers: LayerHp[] }[];
+}
+
+export const ZERO_DAMAGE: DamageVector = { kin: 0, therm: 0, exp: 0, cor: 0 };
+export const DAMAGE_TYPES: readonly DamageType[] = ['kin', 'therm', 'exp', 'cor'];
+export const HP_LAYERS = ['s', 'a', 'h'] as const;
+export const sumHp = (hp: LayerHp): number => hp.s + hp.a + hp.h;
+export const linkFactor = (links: NumericCombatant['links'], attr: string): number => 1 + (links?.[attr] ?? 0) / 100;
+const squadState = (unit: NumericCombatant): NumericEngagement => unit.squad.engagement ??= {
+  energy: unit.squad.tactics?.attrs.energyMax ?? 0, due: [], activeUntil: [],
+};
+const position = (unit: NumericCombatant): Vec3 => unit.squad.position!;
+const velocity = (unit: NumericCombatant): Vec3 => unit.squad.velocity ?? v3();
+const shieldRepair = (unit: NumericCombatant): boolean => !!unit.squad.tactics?.modules.some((module) => module.family === 'shieldBooster' || module.family === 'shieldOvercharger');
+const staticStructure = (unit: NumericCombatant): boolean => unit.squad.col === 'structure' && !unit.squad.deployment;
+const cap = (unit: NumericCombatant): number => unit.squad.tactics?.attrs.energyMax ?? 0;
+const deadOrLeaving = (unit: NumericCombatant): boolean => unit.count === 0 || unit.force.gone;
+const canAct = (unit: NumericCombatant): boolean => !deadOrLeaving(unit) && unit.force.withdrawing == null;
+const tracks = (unit: NumericCombatant, at: number): number => (unit.squad.engagement?.trackingUntil ?? 0) > at ? unit.squad.engagement?.rangeK ?? 1 : 1;
+const braceOf = (unit: NumericCombatant, weapon: NumericModule, at: number): Record<string, number> | undefined =>
+  (unit.squad.engagement?.braceReady ?? Infinity) <= at && weapon.family === 'turret' && weapon.damage?.kin
+    ? unit.squad.tactics?.modules.find((module) => module.family === 'anchorBrace')?.params : undefined;
+const signal = (unit: NumericCombatant, at: number): number => {
+  const tactics = unit.squad.tactics;
+  const runtime = unit.squad.engagement;
+  const propulsion = tactics?.modules.findIndex((module) => module.family === 'afterburner') ?? -1;
+  const boosting = propulsion >= 0 && (runtime?.activeUntil[propulsion] ?? 0) > at;
+  const painter = (runtime?.paintUntil ?? 0) > at ? runtime?.paintK ?? 1 : 1;
+  const base = (boosting ? tactics?.propulsion?.signature ?? tactics?.attrs.signature : tactics?.attrs.signature) ??
+    (staticStructure(unit) ? 8_000 : unit.squad.deployment?.weaponSig ?? 100);
+  return base * painter;
+};
+
+/** 一处确定新战斗的双方站位，实时落地使用同一坐标。 */
+export function battleStartDistance(st: BState): number {
+  if (st.startDistance != null) return st.startDistance;
+  const ranges = st.sides.flatMap((side) => side.squads.filter((q) => q.ships.length > 0).map((q) => q.tactics?.startRange ?? 0));
+  const average = ranges.length ? ranges.reduce((a, b) => a + b, 0) / ranges.length : 10_000;
+  return Math.max(5_000, Math.min(40_000, average));
+}
+
+export function battleStartPosition(distance: number, side: number, index: number, count: number): Vec3 {
+  return { x: (side === 0 ? -1 : 1) * distance / 2, y: 0, z: (index - (count - 1) / 2) * 3_000 };
+}
+
+function angularVelocity(source: NumericCombatant, target: NumericCombatant): number {
+  const los = sub(position(target), position(source));
+  const distance = len(los);
+  return distance <= 1 ? 0 : len(cross(sub(velocity(target), velocity(source)), scale(los, 1 / distance))) / distance;
+}
+
+const targetGap = (source: NumericCombatant, target: NumericCombatant): number =>
+  Math.max(0, dist(position(source), position(target)) - (staticStructure(target) ? target.squad.tactics?.radius ?? 0 : 0));
+
+const formationRange = { line: 1, wedge: 0.85, sphere: 1.15, spread: 1 };
+const formationSpread = { line: 1, wedge: 0.8, sphere: 1, spread: 1.8 };
+const placement = (unit: NumericCombatant): boolean => !!unit.squad.tactics?.deployments.length;
+
+function intent(unit: NumericCombatant, foe: NumericCombatant, at: number) {
+  const q = unit.squad;
+  const own = q.tactics;
+  const theirs = foe.squad.tactics;
+  const weapon = own?.mainWeapon;
+  const hostile = theirs?.mainWeapon;
+  const stance = unit.force.stance ?? 'balanced';
+  const missileRange = weapon?.missile ? weapon.range : 0;
+  const optimal = Math.max(1_000, weapon ? weapon.optimal ?? 0.6 * missileRange : 5_000);
+  const falloff = weapon?.falloff ?? 0.2 * missileRange;
+  const base = stance === 'aggressive' ? Math.max(800, optimal * 0.8) : stance === 'cautious' ? optimal + 0.5 * falloff : optimal;
+  let range = q.npcAttackRange ?? base * formationRange[unit.force.formation ?? 'line'];
+  const phaseClose = own?.route === 'xiangwei' && stance !== 'cautious' && weapon?.family === 'turret' && hostile?.family === 'turret'
+    && (hostile.tracking ?? 0) < (weapon.tracking ?? 0) * 0.6
+    ? Math.max(own.radius + (theirs?.radius ?? 0) + 800, optimal * 0.2) : undefined;
+  if (phaseClose != null) range = Math.min(range, phaseClose);
+  const drain = own?.route === 'qianwang' && ((hostile?.cost ?? 0) > 0 || theirs?.hatchLimit)
+    ? own.modules.find((module) => module.family === 'energyNeutralizer') : undefined;
+  const intrusion = own?.route === 'qianwang' && theirs?.route !== 'zhixie' && (theirs?.hatchLimit || placement(foe))
+    ? own.modules.find((module) => module.family === 'intrusionLink') : undefined;
+  const utilityRange = drain?.range ?? intrusion?.range;
+  if (utilityRange != null) range = Math.min(range, utilityRange * 0.95);
+  const swarm = own?.route === 'chongqun' && !!own.hatchLimit;
+  const rangeK = tracks(unit, at) * linkFactor(unit.links, 'weaponRange');
+  const firingRange = Math.min(missileRange * rangeK, own?.attrs.lockRange ?? Infinity);
+  const swarmTurret = swarm && hostile?.family === 'turret' && !shieldRepair(foe);
+  const hostileBrace = hostile && braceOf(foe, hostile, at);
+  const hostileRangeK = tracks(foe, at) * linkFactor(foe.links, 'weaponRange') * (hostileBrace ? 1 + (hostileBrace.kinRange ?? 30) / 100 : 1);
+  const swarmKites = swarmTurret && (!firingRange || hostile.range * hostileRangeK >= 0.9 * firingRange);
+  const controlCarrier = own?.route === 'zhixie' && !!own.attrs.uavBay;
+  const outranges = own?.route === 'tiebi' && weapon?.family === 'turret' && hostile?.family === 'turret'
+    && optimal > 2.5 * Math.max(1, hostile.optimal ?? 0) && !theirs?.modules.some((module) => module.family === 'phaseBlink');
+  const evadeMissiles = own?.route === 'xiangwei' && hostile?.family === 'missile';
+  if (swarmKites) range = Math.max(range, 40_000, Math.min(55_000, ((hostile.optimal ?? 0) + 1.7 * (hostile.falloff ?? 0)) * hostileRangeK));
+  else if (swarm && firingRange) range = Math.max(range, (swarmTurret ? 0.9 : 0.82) * firingRange);
+  if (controlCarrier && firingRange) range = Math.max(range, firingRange * 0.9);
+  if (weapon && !swarmKites && utilityRange == null) range = Math.min(range, weapon.range * rangeK * 0.95, own!.attrs.lockRange * 0.95);
+  const d = targetGap(unit, foe);
+  const threatened = controlCarrier && d < Math.max(25_000, hostile?.range ?? 0);
+  const needGap = (swarmKites || outranges || threatened) && d < range - 2_000;
+  const propulsionRange = utilityRange == null ? range * 2.5 : Math.min(range * 2.5, utilityRange * 0.98);
+  return {
+    range: Math.max(800, range), phaseClose, outranges, optimal,
+    pilotRange: utilityRange == null && !swarm && !controlCarrier && phaseClose == null && (q.npcAttackRange == null || q.npcKey === 'npc_raider'),
+    boost: needGap || evadeMissiles || d > propulsionRange,
+    keepRange: staticStructure(foe) || swarmTurret || controlCarrier || outranges || evadeMissiles || utilityRange != null
+      || q.npcBehavior === 'ranged' || q.npcBehavior === 'electronic' || q.npcBehavior === 'guard',
+  };
+}
+
+function useModule(state: NumericEngagement, module: NumericModule, slot: number, at: number, cost = module.cost): boolean {
+  if ((state.due[slot] ?? 0) > at || state.energy < cost || (state.disableUntil ?? 0) > at) return false;
+  state.energy -= cost;
+  state.due[slot] = at + module.cycleS;
+  state.activeUntil[slot] = state.due[slot];
+  return true;
+}
+
+function movement(unit: NumericCombatant, at: number): { ship?: LayerHp; pos: Vec3; vel: Vec3 }[] {
+  const q = unit.squad;
+  const t = q.tactics;
+  if (!t || q.deployment || !unit.count) return [];
+  const rt = squadState(unit);
+  const enemy = unit.aim && !deadOrLeaving(unit.aim) ? unit.aim : undefined;
+  const course = enemy && intent(unit, enemy, at);
+  const gap = enemy ? targetGap(unit, enemy) : 0;
+  const brace = t.modules.find((module) => module.family === 'anchorBrace');
+  if (brace && course && enemy && canAct(unit)) {
+    const delay = Math.max(1, (brace.params?.deployS ?? 15) + t.anchorDelayAdj);
+    const shortest = (rt.braceReady == null ? 0.9 : 0.65) * course.optimal;
+    const canBrace = !!t.mainWeapon && gap <= t.mainWeapon.range * tracks(unit, at)
+      && (!course.outranges || gap >= shortest);
+    if (canBrace && rt.braceReady == null) rt.braceReady = at + delay;
+    if (!canBrace && rt.braceReady != null && rt.braceUnsets == null) rt.braceUnsets = at + delay;
+    if ((rt.braceUnsets ?? Infinity) <= at) {
+      rt.braceReady = undefined;
+      rt.braceUnsets = undefined;
+    }
+  }
+  const ships = q.ships.filter((ship) => !ship.evacuated);
+  if (rt.braceReady != null || rt.siegeReady != null) return ships.map((ship) => ({ ship, pos: ship.position ?? position(unit), vel: v3() }));
+  const propSlot = t.modules.findIndex((module) => module.family === 'afterburner');
+  if (propSlot >= 0 && (course?.boost || unit.force.withdrawing != null) && rt.energy > t.attrs.energyMax * 0.3) useModule(rt, t.modules[propSlot], propSlot, at);
+  const boosted = propSlot >= 0 && (rt.activeUntil[propSlot] ?? 0) > at ? t.propulsion : undefined;
+  const speed = (boosted?.speed ?? t.attrs.maxSpeed) * (unit.force.speedK ?? 1) * linkFactor(unit.links, 'maxSpeed')
+    * ((rt.webUntil ?? 0) > at ? rt.webK ?? 1 : 1);
+  let cmd: MoveCmd = { kind: 'stop' };
+  let toward = enemy;
+  if (enemy && unit.force.withdrawing != null) cmd = { kind: 'direction', dir: sub(position(unit), position(enemy)) };
+  else if (unit.support && unit.support !== unit) {
+    toward = unit.support;
+    const shortest = Math.min(8_000, ...t.modules.filter((module) => repairLayer(module) && remoteRepair(module)).map((module) => module.range * 0.8));
+    cmd = { kind: 'keepRange', target: toward.squad.id, range: shortest };
+  } else if (enemy && course) {
+    cmd = course.keepRange ? { kind: 'keepRange', target: enemy.squad.id, range: course.range }
+      : { kind: 'orbit', target: enemy.squad.id, radius: course.range };
+  }
+  const tau = (boosted?.tau ?? t.tau) * (unit.force.alignK ?? 1) * linkFactor(unit.links, 'alignTime');
+  const movementFor = (ship: LayerHp, target?: LayerHp, foe = toward) => {
+    let order = cmd;
+    if (!unit.support && course?.pilotRange) {
+      const k = 1 + (ship.rangeError ?? 0) * formationSpread[unit.force.formation ?? 'line'];
+      if (cmd.kind === 'orbit') order = { ...cmd, radius: cmd.radius * k };
+      if (cmd.kind === 'keepRange') order = { ...cmd, range: cmd.range * k };
+    }
+    return { ship, ...integrate({
+      pos: ship.position ?? position(unit), vel: ship.velocity ?? velocity(unit), radius: t.radius,
+      maxSpeed: speed, speedFrac: 1, tau,
+    }, order, foe ? { pos: target?.position ?? position(foe), vel: target?.velocity ?? velocity(foe), radius: foe.squad.tactics?.radius ?? 0 } : null, 1, 1) };
+  };
+  if (unit.support || unit.force.withdrawing != null || !unit.assignments?.length) return ships.map((ship) => movementFor(ship));
+  const moves = unit.assignments.flatMap(({ target, ship, launchers }) => launchers.flatMap((launcher) =>
+    launcher.h > 1e-6 && !launcher.evacuated ? [movementFor(launcher, ship.h > 1e-6 ? ship : undefined, target)] : []));
+  return moves.length === ships.length ? moves : ships.map((ship) => movementFor(ship));
+}
+
+function targetScore(shooter: NumericCombatant, target: NumericCombatant): number {
+  const q = target.squad;
+  const gun = shooter.squad.tactics?.mainWeapon;
+  const distance = targetGap(shooter, target);
+  const range = (gun?.range ?? 20_000) * 0.6;
+  const cls = { frigate: 1, destroyer: 2, cruiser: 3, battlecruiser: 4, battleship: 5, capital: 6, super: 7, drone: 1, structure: 5 }[q.col];
+  const priority = shooter.force.priority === 'small' ? 8 - cls : shooter.force.priority === 'large' ? cls
+    : q.tactics?.modules.some(remoteRepair) ? 3 : q.tactics?.ewar ? 2 : 1;
+  const injured = q.ships.find((ship) => !ship.evacuated);
+  const focus = 2 - (injured ? sumHp(injured) : 0) / Math.max(1, sumHp(q.max));
+  const proximity = distance <= range ? 1 : distance <= range * 1.5 ? 0.5 : 0.1;
+  const hit = gun?.family === 'turret' ? turretHitChance({
+    distance: Math.min(distance, gun.optimal ?? 0), optimal: gun.optimal ?? 0, falloff: gun.falloff ?? 0,
+    tracking: gun.tracking ?? 0, weaponSig: gun.weaponSig ?? 1,
+    targetSig: q.tactics?.attrs.signature ?? 100, angularVelocity: angularVelocity(shooter, target),
+  }) : 1;
+  const infantry = placement(target) || !!q.tactics?.hatchLimit;
+  const linked = shooter.squad.tactics?.route === 'qianwang' && q.tactics?.route !== 'zhixie' && infantry ? 2 : 1;
+  return priority * focus * proximity * Math.max(0.05, hit) * linked * (q.deployment ? 0.25 : 1);
+}
+
+function setTarget(unit: NumericCombatant, targets: NumericCombatant[], at: number): void {
+  const rt = squadState(unit);
+  const ranked = targets.filter((other) => !deadOrLeaving(other)).map((other) => ({ other, score: targetScore(unit, other) }))
+    .sort((a, b) => b.score - a.score);
+  let target = ranked[0]?.other;
+  unit.assignments = [];
+  if (target && unit.squad.dps > 0) {
+    const launchers = unit.squad.ships.filter((ship) => !ship.evacuated);
+    let assigned = 0;
+    const counts = new Map<NumericCombatant, number>();
+    for (const { other } of ranked) {
+      if (assigned >= launchers.length) break;
+      const estimatedTenSeconds = unit.squad.dps * 10;
+      for (const ship of other.squad.ships) {
+        if (ship.evacuated) continue;
+        // 和实时中队一样，在预计十秒输出超过 1.3 倍目标剩余 EHP 后检查下一个目标。
+        const quota = Math.max(1, Math.ceil(1.3 * sumHp(ship) / Math.max(1, other.squad.resistK * estimatedTenSeconds)));
+        const selected = launchers.slice(assigned, assigned + quota);
+        unit.assignments.push({ target: other, ship, launchers: selected });
+        counts.set(other, (counts.get(other) ?? 0) + selected.length);
+        assigned += selected.length;
+        if (assigned >= launchers.length) break;
+      }
+    }
+    if (assigned < launchers.length) {
+      const fallback = unit.assignments[0];
+      if (fallback) fallback.launchers.push(...launchers.slice(assigned));
+      else {
+        const ship = target.squad.ships.find((ship) => !ship.evacuated);
+        if (ship) unit.assignments.push({ target, ship, launchers });
+      }
+    }
+    let most = 0;
+    for (const [other, count] of counts) if (count > most) { target = other; most = count; }
+  }
+  unit.aim = target;
+  unit.squad.lastTargetId = target?.squad.id;
+  if (rt.target !== target?.squad.id) {
+    rt.target = target?.squad.id;
+    rt.lockedAt = undefined;
+  }
+  const previous = rt.weaponLocks;
+  rt.weaponLocks = {};
+  for (const { target: foe, ship } of unit.assignments) {
+    const lockKey = `${foe.squad.id}:${ship.battleSlot}`;
+    const started = previous?.[lockKey];
+    if (started != null) rt.weaponLocks[lockKey] = started;
+  }
+  if (target && rt.lockedAt == null && targetGap(unit, target) <= (unit.squad.tactics?.attrs.lockRange ?? Infinity)
+    && ((rt.jamUntil ?? 0) <= at || rt.jamSourceId === target.squad.id)) {
+    rt.lockedAt = at + Math.ceil(lockTime(unit.squad.tactics?.attrs.lockTimeBase ?? 1, signal(target, at)));
+  }
+}
+
+function updateLock(unit: NumericCombatant, at: number): boolean {
+  const target = unit.aim;
+  if (!target || deadOrLeaving(target)) return false;
+  const rt = squadState(unit);
+  const inRange = targetGap(unit, target) <= (unit.squad.tactics?.attrs.lockRange ?? Infinity);
+  if (!inRange || ((rt.jamUntil ?? 0) > at && rt.jamSourceId !== target.squad.id) || (target.squad.engagement?.evadeUntil ?? 0) > at) {
+    rt.lockedAt = undefined;
+    return false;
+  }
+  rt.lockedAt ??= at + Math.ceil(lockTime(unit.squad.tactics?.attrs.lockTimeBase ?? 1, signal(target, at)));
+  return rt.lockedAt <= at;
+}
+
+function readyShots(st: BState, unit: NumericCombatant, at: number): boolean {
+  return st.missiles?.some((missile) => missile.side !== unit.side && missile.to === unit.squad.id
+    && missile.at >= at && missile.at <= at + 4) ?? false;
+}
+
+function phaseManeuver(st: BState, unit: NumericCombatant, at: number): void {
+  const q = unit.squad;
+  const t = q.tactics;
+  const enemy = unit.aim;
+  if (t?.route !== 'xiangwei' || !enemy || !canAct(unit)) return;
+  const rt = squadState(unit);
+  const blink = t.modules.find((module) => module.family === 'phaseBlink');
+  const close = intent(unit, enemy, at);
+  const gap = targetGap(unit, enemy);
+  const incoming = readyShots(st, unit, at);
+  const blinkRange = (blink?.params?.rangeKm ?? 0) * 1_000;
+  const closing = close.phaseClose != null && gap - close.phaseClose >= 4_000;
+  const chase = enemy.squad.tactics?.mainWeapon?.family === 'missile' && gap > blinkRange + close.optimal && rt.energy >= cap(unit) * 0.55;
+  const cost = cap(unit) * (blink?.params?.capPct ?? 20) / 100;
+  if (blink && gap > 1_000 && (rt.phaseAnchoredUntil ?? 0) <= at && (rt.blinkAt ?? 0) <= at
+    && rt.energy >= cost && (closing || chase || incoming)) {
+    const direction = norm(sub(position(enemy), position(unit)));
+    const excess = gap - (close.phaseClose ?? close.optimal);
+    const move = excess >= 4_000 ? scale(direction, Math.min(blinkRange, excess))
+      : scale({ x: -direction.z, y: 0, z: direction.x }, Math.min(blinkRange, gap * 0.4));
+    q.position = add(position(unit), move);
+    q.velocity = v3();
+    for (const ship of q.ships) if (ship.position) {
+      ship.position = add(ship.position, move);
+      ship.velocity = v3();
+    }
+    rt.energy -= cost;
+    rt.blinkAt = at + (blink.params?.cooldownS ?? 60) * t.phaseCooldown;
+    rt.noFireUntil = at + (blink.params?.noFireS ?? 2);
+    st.missiles = st.missiles?.filter((missile) => missile.side === unit.side || missile.to !== q.id);
+    return;
+  }
+  const evade = t.modules.find((module) => module.family === 'phaseEvade');
+  const innate = t.params.innatePhaseEvadeCooldownS;
+  const hp = q.ships.find((ship) => !ship.evacuated);
+  const ratio = hp ? sumHp(hp) / Math.max(1, sumHp(q.max)) : 1;
+  const evadeCost = cap(unit) * (evade?.params?.capPct ?? 15) / 100;
+  if ((evade || innate != null) && rt.energy >= evadeCost && (rt.evadeAt ?? 0) <= at
+    && (incoming && (ratio < 0.5 || rt.energy > cap(unit) * 0.6 && ratio < 0.85) || innate != null && ratio < 0.65)) {
+    rt.energy -= evadeCost;
+    rt.evadeAt = at + (evade ? (evade.params?.cooldownS ?? 40) * t.phaseCooldown : innate!);
+    rt.evadeUntil = at + (evade?.params?.durationS ?? 5);
+    rt.evadeK = evade?.params?.damageMult ?? 0.4;
+  }
+}
+
+function defense(unit: NumericCombatant, at: number): void {
+  const q = unit.squad;
+  const rt = squadState(unit);
+  const t = q.tactics;
+  if (!t || !unit.aim || !canAct(unit)) return;
+  for (const [slot, module] of t.modules.entries()) {
+    if (module.family === 'adaptiveHardener' || module.family === 'damageControl' || module.family === 'commandLink') {
+      useModule(rt, module, slot, at, module.cost * (module.family === 'commandLink' ? t.commandLinkCost : 1));
+    } else if (module.family === 'shieldOvercharger') {
+      const p = module.params ?? {};
+      const cost = cap(unit) * (p.capPct ?? 25) / 100;
+      const affected = q.ships.filter((ship) => !ship.evacuated && ship.s < q.max.s * 0.5);
+      if (!affected.length || !useModule(rt, module, slot, at, cost * affected.length / unit.count)) continue;
+      for (const ship of affected) ship.overShield = q.max.s * (p.shieldPct ?? 30) / 100;
+      rt.decay = q.max.s * (p.shieldPct ?? 30) / 100 * (p.decayPctPerS ?? 3) / 100;
+      rt.due[slot] = at + (p.cooldownS ?? 30);
+    }
+  }
+}
+
+function electronic(unit: NumericCombatant, at: number, rand: () => number): void {
+  const q = unit.squad;
+  const t = q.tactics;
+  const enemy = unit.aim;
+  const target = enemy?.squad.tactics;
+  if (!t || !enemy || !target || !canAct(unit) || !updateLock(unit, at)) return;
+  const rt = squadState(unit);
+  const hostile = squadState(enemy);
+  const gap = targetGap(unit, enemy);
+  for (const [slot, module] of t.modules.entries()) {
+    if (gap > module.range) continue;
+    const family = module.family;
+    if (family !== 'energyNeutralizer' && family !== 'energyVampire' && family !== 'intrusionLink'
+      && family !== 'trackingDisruptor' && family !== 'targetPainter' && family !== 'webifier'
+      && family !== 'ecm' && family !== 'warpScrambler' && family !== 'resonanceGland') continue;
+    const p = module.params ?? {};
+    const duration = p.durationS ?? module.cycleS;
+    const potency = t.ewarStrength * ewarEffectScale(target.shipClass, family);
+    if (potency <= 0) continue;
+    if (family === 'intrusionLink') {
+      if (rt.intrusionReady != null && at >= rt.intrusionReady) {
+        if (rt.intrusionTarget === enemy.squad.id) {
+          if (target.route !== 'zhixie' && (target.hatchLimit || placement(enemy))) hostile.linkUntil = at + (p.linkCutS ?? 20);
+          else if (target.route === 'huidun') hostile.energyLockUntil = at + (p.energyLockS ?? 15);
+          else hostile.disableUntil = at + (p.disableS ?? 15);
+        }
+        rt.intrusionReady = undefined;
+      }
+      if (rt.intrusionReady != null || !useModule(rt, module, slot, at)) continue;
+      const delay = Math.max(8, Math.min(40, 20 * (target.attrs.scanStrength ?? 10) / Math.max(1, t.attrs.intrusionStrength ?? 10)));
+      rt.intrusionReady = at + delay * (target.route === 'huoti' || target.route === 'zhixie' || potency < 1 ? 2 : 1);
+      rt.intrusionTarget = enemy.squad.id;
+      rt.due[slot] = rt.intrusionReady + (p.cooldownS ?? 45);
+      continue;
+    }
+    if (!useModule(rt, module, slot, at)) continue;
+    const power = potency * Math.min(1, unit.count / Math.max(1, enemy.count));
+    if (family === 'energyNeutralizer') hostile.energy = Math.max(0, hostile.energy - (p.drain ?? 0) * power);
+    else if (family === 'energyVampire' && hostile.energy / cap(enemy) > rt.energy / cap(unit)) {
+      const transferred = Math.min(hostile.energy, (p.transfer ?? 0) * power);
+      hostile.energy -= transferred;
+      rt.energy = Math.min(cap(unit), rt.energy + transferred * enemy.count / unit.count);
+    } else if (family === 'trackingDisruptor') {
+      hostile.trackingUntil = at + duration;
+      hostile.rangeK = Math.max(0.1, 1 + (p.weaponRange ?? 0) * power / 100);
+    } else if (family === 'targetPainter') {
+      hostile.paintUntil = at + duration;
+      hostile.paintK = 1 + (p.signature ?? 0) * power / 100;
+    } else if (family === 'webifier') {
+      hostile.webUntil = at + duration;
+      hostile.webK = Math.max(0.05, 1 + (p.maxSpeed ?? 0) * power / 100);
+    } else if (family === 'ecm' && rand() < (p.jamStrength ?? 0) * power / ((p.jamStrength ?? 0) * power + Math.max(1, target.attrs.scanStrength ?? 10))) {
+      hostile.lockedAt = undefined;
+      hostile.weaponLocks = {};
+      hostile.jamUntil = at + duration;
+      hostile.jamSourceId = unit.squad.id;
+    } else if (family === 'warpScrambler') hostile.phaseAnchoredUntil = at + duration;
+    else if (family === 'resonanceGland') {
+      rt.resonanceUntil = at + (p.durationS ?? 30);
+      rt.resonanceK = 1 + (p.subcraftDamage ?? 20) / 100;
+      rt.due[slot] = at + (p.cooldownS ?? 60);
+    }
+  }
+}
+
+const repairLayer = (module: NumericModule): 's' | 'a' | 'h' | null => {
+  switch (module.family) {
+    case 'shieldBooster': case 'remoteShield': return 's';
+    case 'armorRepairer': case 'remoteArmor': return 'a';
+    case 'remoteHull': return 'h';
+    case 'drone': return !module.damage && module.params?.repair ? 'a' : null;
+    default: return null;
+  }
+};
+const remoteRepair = (module: NumericModule): boolean =>
+  module.family === 'remoteShield' || module.family === 'remoteArmor' || module.family === 'remoteHull'
+  || module.family === 'drone' && !module.damage && !!module.params?.repair;
+
+function lowestShip(unit: NumericCombatant, layer?: 's' | 'a' | 'h'): LayerHp | undefined {
+  let lowest: LayerHp | undefined;
+  let hp = Infinity;
+  for (const ship of unit.squad.ships) {
+    if (ship.evacuated) continue;
+    const value = layer ? ship[layer] : sumHp(ship);
+    if (value < hp) { hp = value; lowest = ship; }
+  }
+  return lowest;
+}
+
+function repairTarget(source: NumericCombatant, allies: NumericCombatant[], module: NumericModule, layer: 's' | 'a' | 'h') {
+  let target: NumericCombatant | undefined;
+  let fraction = 1;
+  for (const ally of allies) {
+    if (deadOrLeaving(ally) || ally === source && source.count <= 1 || targetGap(source, ally) > module.range) continue;
+    const ship = lowestShip(ally, layer);
+    if (!ship) continue;
+    const remaining = ship[layer] / Math.max(1, ally.squad.max[layer]);
+    if (remaining < fraction) {
+      fraction = remaining;
+      target = ally;
+    }
+  }
+  return target;
+}
+
+export type NumericHit = (source: NumericCombatant, target: NumericCombatant, damage: DamageVector, at: number, ship?: LayerHp, corrosion?: boolean) => void;
+type Shot = { source: NumericCombatant; target: NumericCombatant; damage: DamageVector; ship?: LayerHp; corrosion?: boolean };
+
+function shotDamage(unit: NumericCombatant, module: NumericModule, assignment: NonNullable<NumericCombatant['assignments']>[number],
+  at: number, rand: () => number): { damage: DamageVector; count: number; gap: number } | undefined {
+  const rangeK = tracks(unit, at) * linkFactor(unit.links, 'weaponRange');
+  const brace = braceOf(unit, module, at);
+  const reach = rangeK * (brace ? 1 + (brace.kinRange ?? 30) / 100 : 1);
+  const { target, ship, launchers } = assignment;
+  if (!module.damage) return undefined;
+  const targetPosition = ship.position ?? position(target);
+  let hits = 0, count = 0, distance = 0;
+  for (const launcher of launchers) {
+    if (launcher.evacuated || launcher.h <= 1e-6) continue;
+    const los = sub(targetPosition, launcher.position ?? position(unit));
+    const gap = len(los);
+    if (gap > module.range * reach) continue;
+    count++;
+    distance += gap;
+    if (module.family === 'turret') {
+      const relative = sub(ship.velocity ?? velocity(target), launcher.velocity ?? velocity(unit));
+      const chance = turretHitChance({
+        distance: gap, optimal: (module.optimal ?? 0) * reach, falloff: (module.falloff ?? 0) * reach,
+        tracking: module.tracking ?? 0, weaponSig: module.weaponSig ?? 1, targetSig: signal(target, at),
+        angularVelocity: gap <= 1 ? 0 : len(cross(relative, scale(los, 1 / gap))) / gap,
+      });
+      if (unit.squad.ownerId == null && target.squad.ownerId == null) hits += chance;
+      else if (rand() < chance) hits += 0.9 + rand() * 0.2;
+    } else {
+      hits++;
+    }
+  }
+  if (!count) return undefined;
+  const elite = unit.elite && sumHp(lowestShip(unit) ?? unit.squad.max) < sumHp(unit.squad.max) * 0.5 ? 1 + 0.15 * unit.elite : 1;
+  const vector = scaleDamage(module.damage, hits * unit.crew * elite * unit.force.damageK * linkFactor(unit.links, 'weaponDamage'));
+  if (brace) vector.kin *= 1 + (brace.kinDamage ?? 20) / 100;
+  return { damage: vector, count, gap: distance / count };
+}
+
+function pushMissile(st: BState, unit: NumericCombatant, target: NumericCombatant, missile: NonNullable<ModuleType['missile']>,
+  gap: number, damage: DamageVector, at: number, targetSlot?: number, count = 1): void {
+  (st.missiles ??= []).push({ from: unit.squad.id, to: target.squad.id, side: unit.side, at: at + Math.max(1, Math.ceil(gap / missile.speed)),
+    damage, ...missile, targetSlot, count });
+}
+
+function fireWeapons(st: BState, unit: NumericCombatant, at: number, rand: () => number, shots: Shot[]): void {
+  const q = unit.squad;
+  const t = q.tactics;
+  const target = unit.aim;
+  if (!target || !canAct(unit)) return;
+  if (q.deployment) {
+    const owner = unit.parent?.engagement;
+    if ((q.deployReadyAt ?? 0) > at || owner?.linkUntil && owner.linkUntil > at || staticStructure(target)) return;
+    const gun = q.deployment;
+    const hit = turretHitChance({ distance: targetGap(unit, target), optimal: gun.optimal, falloff: 0, tracking: gun.tracking,
+      weaponSig: gun.weaponSig, targetSig: signal(target, at), angularVelocity: angularVelocity(unit, target) });
+    if (hit > 0) shots.push({ source: unit, target, damage: { ...ZERO_DAMAGE, kin: q.dps * unit.count * hit } });
+    return;
+  }
+  if (!t || !updateLock(unit, at)) return;
+  const rt = squadState(unit);
+  if ((rt.noFireUntil ?? 0) > at || (rt.evadeUntil ?? 0) > at) return;
+  const gap = targetGap(unit, target);
+  const assignments = unit.assignments ?? [];
+  const locked = assignments.filter(({ target: foe, ship }) => {
+    const key = `${foe.squad.id}:${ship.battleSlot}`;
+    const locks = rt.weaponLocks ??= {};
+    if (deadOrLeaving(foe) || ship.h <= 1e-6 || ship.evacuated || targetGap(unit, foe) > t.attrs.lockRange
+      || (foe.squad.engagement?.evadeUntil ?? 0) > at || (rt.jamUntil ?? 0) > at && rt.jamSourceId !== foe.squad.id) {
+      delete locks[key];
+      return false;
+    }
+    locks[key] ??= unit.count === 1 && foe === target ? rt.lockedAt! : at + Math.ceil(lockTime(t.attrs.lockTimeBase, signal(foe, at)));
+    return locks[key] <= at;
+  });
+  const activeTargets = rt.weaponTargets ??= [];
+  const leading = locked[0];
+  const targetKey = leading ? `${leading.target.squad.id}:${leading.ship.battleSlot}` : null;
+  for (const [slot, module] of t.modules.entries()) {
+    if ((rt.due[slot] ?? 0) > at) continue;
+    if (module.family === 'superweapon' && (st.allowFields ?? true) && (['capital', 'super', 'structure'] as const).some((cls) => target.squad.col === cls)) {
+      const p = module.params ?? {};
+      if ((rt.activeUntil[slot] ?? 0) === at) {
+        shots.push({ source: unit, target, damage: { ...ZERO_DAMAGE, kin: (p.alpha ?? 800_000) * unit.count } });
+        rt.due[slot] = at + (p.cooldownS ?? 900);
+      } else if (useModule(rt, module, slot, at)) rt.due[slot] = rt.activeUntil[slot] = at + (p.chargeS ?? 30);
+      continue;
+    }
+    if (!module.damage || (module.family !== 'turret' && module.family !== 'missile' && module.family !== 'drone')) continue;
+    if (module.family === 'drone' && !q.npcKey) continue;
+    if (activeTargets[slot] != null && activeTargets[slot] !== targetKey) {
+      // 已占用的模块等上一周期结束，再在下一步激活给新的锁定目标。
+      activeTargets[slot] = null;
+      continue;
+    }
+    if (module.params?.siegeOnly) {
+      if (gap > module.range * tracks(unit, at)) { rt.siegeReady = undefined; continue; }
+      rt.siegeReady ??= at + (t.siege?.setupS ?? 30);
+      if (rt.siegeReady > at) continue;
+    }
+    if (t.route === 'huidun' && /^(beam_laser|lance_beam)/.test(module.key) && rt.energy < cap(unit) * 0.3) continue;
+    if (rt.energy < module.cost || (rt.disableUntil ?? 0) > at) continue;
+    let fired = 0;
+    for (const assignment of locked) {
+      const { target: foe, ship } = assignment;
+      if (deadOrLeaving(foe) || ship.h <= 1e-6 || ship.evacuated) continue;
+      const shot = shotDamage(unit, module, assignment, at, rand);
+      if (!shot) continue;
+      const { damage, count } = shot;
+      fired += count;
+      if (damageTotal(damage) <= 0) continue;
+      if (module.missile) pushMissile(st, unit, foe, module.missile, shot.gap, damage, at, ship.battleSlot, count);
+      else shots.push({
+        source: unit, target: foe, damage, ship,
+        corrosion: !staticStructure(foe) && module.family === 'turret' && damage.cor > 0
+          && (module.mechanics?.includes('corrosion') || !!module.params?.siegeOnly),
+      });
+    }
+    if (fired > 0 && useModule(rt, module, slot, at, module.cost * fired / unit.count)) activeTargets[slot] = targetKey;
+  }
+}
+
+function fly(craft: CraftGroup, target: NumericCombatant, speed: number, range: number): number {
+  const delta = sub(position(target), craft.position);
+  const gap = len(delta);
+  const step = Math.max(0, Math.min(speed, gap - range));
+  if (step > 0) craft.position = add(craft.position, scale(delta, step / gap));
+  return gap - step;
+}
+
+function fireCraft(st: BState, unit: NumericCombatant, at: number, shots: Shot[]): void {
+  const q = unit.squad;
+  const t = q.tactics;
+  const target = unit.aim;
+  if (!t || !target || staticStructure(target) || !canAct(unit)) return;
+  const rt = squadState(unit);
+  if (t.hatchLimit && (unit.force.supplyRepairMult ?? 1) >= 0.8) {
+    rt.nextHatchAt ??= at + 1 / t.hatchPerS;
+    if (rt.nextHatchAt <= at) {
+      q.hatched = Math.min(unit.count * t.hatchLimit, (q.hatched ?? 0) + unit.count);
+      rt.nextHatchAt = at + 1 / t.hatchPerS;
+    }
+  }
+  if ((rt.linkUntil ?? 0) > at || deadOrLeaving(target)) return;
+  const launch = () => ({ position: position(unit), ready: at });
+  const gap = targetGap(unit, target);
+  if (q.hatched && gap <= 60_000) {
+    const craft = rt.subcraft ??= launch();
+    if (fly(craft, target, 600, 800) <= 1_000 && craft.ready <= at) {
+      craft.ready = at + 2;
+      const hit = turretHitChance({ distance: 800, optimal: 1_000, falloff: 0, tracking: 0.6, weaponSig: 20,
+        targetSig: signal(target, at), angularVelocity: len(velocity(target)) / 800 });
+      const factor = (rt.resonanceUntil ?? 0) > at ? rt.resonanceK ?? 1 : 1;
+      shots.push({ source: unit, target, damage: { ...ZERO_DAMAGE, cor: 2 * t.hatchDps * Math.min(q.hatched, unit.count * t.hatchLimit) * factor * hit } });
+    }
+  }
+  if (!t.fighterDps && !t.uavDps) return;
+  const fighters = new Map<string, number>();
+  let uav = 0;
+  for (const ship of q.ships) {
+    if (ship.evacuated) continue;
+    const air = ship.aircraft && battleAircraftDps(ship.aircraft);
+    uav += air?.uav ?? t.uavDps;
+    for (const flight of ship.aircraft?.flights ?? []) {
+      if (flight.kind !== 'fighter' || flight.order !== 'attacking' || flight.mode === 'unlinked') continue;
+      const quantity = aircraftSurvivors(flight.quantity, flight.hp, flight.unitHp);
+      fighters.set(flight.typeKey, (fighters.get(flight.typeKey) ?? 0) + quantity);
+    }
+  }
+  if (fighters.size && gap <= 250_000) for (const profile of t.fighters) {
+    const count = fighters.get(profile.typeKey) ?? 0;
+    if (!count) continue;
+    const wings = rt.fighters ??= {};
+    const craft = wings[profile.typeKey] ??= launch();
+    const distance = fly(craft, target, profile.speed, 0.9 * profile.range);
+    if (distance > profile.range || craft.ready > at) continue;
+    craft.ready = at + profile.cycleS;
+    const hit = turretHitChance({
+      distance, optimal: profile.range, falloff: 0, tracking: profile.tracking, targetSig: signal(target, at),
+      weaponSig: profile.signature, angularVelocity: len(velocity(target)) / Math.max(1, distance),
+    });
+    if (hit > 0) shots.push({ source: unit, target, damage: scaleDamage(profile.damage, count * hit) });
+  }
+  if (uav > 0 && gap <= 60_000) {
+    const craft = rt.uav ??= launch();
+    const reach = Math.max(0, ...t.uavWeapons.map((module) => module.range)) * 0.6;
+    const craftGap = fly(craft, target, t.uavSpeed, Math.max(1_000, reach));
+    const due = rt.uavDue ??= [];
+    for (const [slot, module] of t.uavWeapons.entries()) {
+      if (!module.damage || !module.missile || craftGap > module.range || (due[slot] ?? 0) > at) continue;
+      due[slot] = at + module.cycleS;
+      const count = uav * (t.attrs.uavBay ?? 0) / t.uavDps;
+      pushMissile(st, unit, target, module.missile, craftGap, scaleDamage(module.damage, count), at, undefined, count);
+    }
+  }
+}
+
+function repair(units: NumericCombatant[], at: number): void {
+  const received = new Map<LayerHp, Partial<LayerHp>>();
+  for (const unit of units) {
+    const q = unit.squad;
+    const t = q.tactics;
+    if (!t || !canAct(unit)) continue;
+    const rt = squadState(unit);
+    const repairK = unit.force.repairK ?? 1;
+    const accept = (target: NumericCombatant, layer: 's' | 'a' | 'h', raw: number, remote: boolean) => {
+      const ship = lowestShip(target, layer);
+      if (!ship) return;
+      const max = target.squad.max[layer];
+      let amount = Math.min(raw, max - ship[layer]);
+      if (remote) {
+        const budget = received.get(ship) ?? {};
+        amount = Math.min(amount, max * REMOTE_REPAIR_FRACTION_PER_SECOND - (budget[layer] ?? 0));
+        budget[layer] = (budget[layer] ?? 0) + Math.max(0, amount);
+        received.set(ship, budget);
+      }
+      if (amount <= 0) return;
+      ship[layer] += amount;
+      q.repaired = (q.repaired ?? 0) + amount;
+    };
+    const pending = rt.remotePending;
+    if (pending?.length) {
+      rt.remotePending = pending.filter((cast) => {
+        if (cast.at > at) return true;
+        const target = units.find(({ squad }) => squad.id === cast.target);
+        if (target && !deadOrLeaving(target) && targetGap(unit, target) <= t.modules[cast.slot].range) accept(target, cast.layer, cast.amount, true);
+        return false;
+      });
+    }
+    for (const [slot, module] of t.modules.entries()) {
+      if ((rt.due[slot] ?? 0) > at) continue;
+      const layer = repairLayer(module);
+      if (!layer) continue;
+      const p = module.params ?? {};
+      const amount = (p.shieldRepair ?? p.armorRepair ?? p.hullRepair ?? p.structureRepair ?? p.repair ?? 0) * repairK;
+      if (amount <= 0) continue;
+      if (remoteRepair(module)) {
+        const target = repairTarget(unit, units, module, layer);
+        if (!target || !useModule(rt, module, slot, at)) continue;
+        const distance = targetGap(unit, target);
+        const rangeK = p.optimal != null && distance > p.optimal ? Math.max(0, 1 - (distance - p.optimal) / Math.max(1, 2 * (p.falloff ?? 0))) : 1;
+        const offered = amount * (unit.count - Number(target === unit)) * rangeK;
+        if ((module.family === 'remoteArmor' || module.family === 'remoteHull') && layer !== 's') {
+          (rt.remotePending ??= []).push({ slot, target: target.squad.id, layer, amount: offered, at: rt.due[slot] });
+        } else accept(target, layer, offered, true);
+      } else {
+        const threshold = (rt.activeUntil[slot] ?? 0) >= at ? 1 : 0.7;
+        const wounded = q.ships.filter((ship) => !ship.evacuated && ship[layer] < threshold * q.max[layer]);
+        if (!wounded.length || !useModule(rt, module, slot, at, module.cost * wounded.length / unit.count)) continue;
+        for (const ship of wounded) {
+          const applied = Math.min(amount, q.max[layer] - ship[layer]);
+          ship[layer] += applied;
+          q.repaired = (q.repaired ?? 0) + applied;
+        }
+      }
+    }
+  }
+}
+
+/** 以 1 个模拟秒为步长，按电子战、齐射、受击、维修的次序推进同一轮。 */
+export function advanceEngagement(st: BState, groups: [NumericCombatant[], NumericCombatant[]], at: number,
+  rand: () => number, hit: NumericHit, retarget: boolean): void {
+  const units = [...groups[0], ...groups[1]];
+  for (const unit of units) {
+    if (deadOrLeaving(unit)) continue;
+    const q = unit.squad;
+    const rt = squadState(unit);
+    const t = q.tactics;
+    if (t) {
+      if ((rt.energyLockUntil ?? 0) <= at) rt.energy = Math.min(t.attrs.energyMax, rt.energy + t.attrs.energyRegen);
+      for (const ship of q.ships) {
+        if (ship.evacuated) continue;
+        ship.s = Math.min(q.max.s, ship.s + q.max.s / t.attrs.shieldRechargeTime);
+        if (ship.overShield) ship.overShield = Math.max(0, ship.overShield - (rt.decay ?? 0));
+        if ((ship.traumaUntil ?? 0) <= at) {
+          ship.a = Math.min(q.max.a, ship.a + q.max.a * t.armorPerS);
+          ship.h = Math.min(q.max.h, ship.h + q.max.h * t.structurePerS);
+        }
+      }
+    }
+    if (retarget) {
+      setTarget(unit, groups[1 - unit.side], at);
+      const utility = t?.modules.find(remoteRepair);
+      unit.support = utility && repairTarget(unit, groups[unit.side], utility, repairLayer(utility)!);
+    }
+  }
+  for (const unit of units) phaseManeuver(st, unit, at);
+  const next = units.map((unit) => movement(unit, at));
+  for (const [i, moves] of next.entries()) {
+    if (!moves.length) continue;
+    let pos = v3(), vel = v3();
+    for (const move of moves) {
+      if (move.ship) {
+        move.ship.position = move.pos;
+        move.ship.velocity = move.vel;
+      }
+      pos = add(pos, move.pos);
+      vel = add(vel, move.vel);
+    }
+    units[i].squad.position = scale(pos, 1 / moves.length);
+    units[i].squad.velocity = scale(vel, 1 / moves.length);
+  }
+  for (const unit of units) electronic(unit, at, rand);
+  for (const unit of units) defense(unit, at);
+  const shots: Shot[] = [];
+  for (const unit of units) fireWeapons(st, unit, at, rand, shots);
+  for (const shot of shots) hit(shot.source, shot.target, shot.damage, at, shot.ship, shot.corrosion);
+  for (const group of groups) repair(group, at);
+  shots.length = 0;
+  const arriving = st.missiles;
+  if (arriving?.length) {
+    const stillFlying: NumericMissile[] = [];
+    for (const missile of arriving) {
+      if (missile.at > at) { stillFlying.push(missile); continue; }
+      const source = groups[missile.side].find((unit) => unit.squad.id === missile.from);
+      const target = groups[1 - missile.side].find((unit) => unit.squad.id === missile.to);
+      if (!source || !target || deadOrLeaving(target)) continue;
+      const ship = missile.targetSlot == null ? undefined : target.squad.ships.find((ship) => ship.battleSlot === missile.targetSlot);
+      if (missile.targetSlot != null && !ship) continue;
+      const factor = missileDamageFactor(signal(target, at), len(ship?.velocity ?? velocity(target)), missile.explosionRadius, missile.explosionVelocity);
+      if (factor > 0) shots.push({ source, target, damage: scaleDamage(missile.damage, factor), ship });
+    }
+    st.missiles = stillFlying;
+  }
+  for (const shot of shots) hit(shot.source, shot.target, shot.damage, at, shot.ship);
+  tickNumericCorrosion(st, at, (effect, damage) => {
+    const source = groups[effect.side].find((unit) => unit.squad.id === effect.from);
+    const target = groups[1 - effect.side].find((unit) => unit.squad.id === effect.to);
+    const ship = target?.squad.ships.find((ship) => !ship.evacuated && ship.battleSlot === effect.targetSlot);
+    if (!source || !target || deadOrLeaving(target) || !ship) return false;
+    hit(source, target, damage, effect.at, ship);
+    return ship.h > 1e-6;
+  });
+  shots.length = 0;
+  for (const unit of units) fireCraft(st, unit, at, shots);
+  for (const shot of shots) hit(shot.source, shot.target, shot.damage, at, shot.ship);
+}

@@ -570,7 +570,7 @@
     lockRange: 65000
     lockTimeBase: 3.5
     maxLocks: 6
-    signature: 135
+    signature: 131
     cpu: 440
     power: 1050
     cargo: 500

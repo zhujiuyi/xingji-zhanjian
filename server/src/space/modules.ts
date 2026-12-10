@@ -12,7 +12,7 @@ import { isOffensiveEwar } from '@xj/shared/formulas/tacticalSystems';
 import { activateCloak, cloaked, isCloakModule, revealCloak } from './cloak';
 import { combatWeapon, electronicRangeMultiplier, shortScrambled } from './ewar';
 import { validateField } from './interdiction';
-import { activateResonance, beginIntrusion, deployBrace, moduleDisabled, overchargeShield, phaseEvade, retractBrace, routeBlocksWeapon, routeEnergyCost, routeWeapon } from './routeMechanics';
+import { activateResonance, beginIntrusion, deployBrace, moduleDisabled, overchargeShield, phaseEvade, retractBrace, routeBlocksWeapon, routeEnergyCost, routeModuleReadyAt, routeWeapon } from './routeMechanics';
 import type { IntrusionEffect } from '@xj/shared/combatSystems/types';
 import { moduleBurned, overloadMultiplier } from './heat';
 import { chargeSuperweapon, siegeDeployed, superweaponTarget } from './siegeWeapons';
@@ -184,7 +184,7 @@ export function activate(
     m.stopping = false;
     m.once = true;
     m.cycleStart = sys.time;
-    m.nextCycleAt = sys.time + (m.type.params?.cooldownS ?? m.type.cycleTime ?? 1);
+    m.nextCycleAt = routeModuleReadyAt(ship, family);
     return null;
   }
   if (ship.protection?.kind !== 'ejection') ship.protection = null;

@@ -79,12 +79,16 @@ function realtime(a: [string, number], b: [string, number], seed: number) {
 
 function numeric(a: [string, number], b: [string, number], seed: number) {
   const force = (fleetId: number | null, ownerId: number | null): BForce => ({ fleetId, ownerId, commanderId: null, damageK: 1, hpK: 1, resist: 0, retreatAt: 1, priority: 'large', startPower: 1, withdrawing: null, gone: false });
-  const side = (t: string, n: number, fleetId: number | null, ownerId: number | null): BSide => ({ label: '', forces: [force(fleetId, ownerId)], squads: [buildSquad(pack, { id: fleetId ?? -1, fleetId, ownerId, typeKey: t, count: n })!], waves: [] });
-  const st: BState = { round: 0, sides: [side(a[0], a[1], 1, 1), side(b[0], b[1], null, null)], events: [], kills: [], replay: [], damageByOwner: {}, ended: null };
+  const side = (t: string, n: number, fleetId: number | null, ownerId: number | null): BSide => ({
+    label: '', forces: [force(fleetId, ownerId)],
+    squads: [buildSquad(pack, { id: fleetId ?? -1, fleetId, ownerId, typeKey: t, count: n, npcKey: fleetId == null ? npcOf(t).key : undefined })!],
+    waves: [],
+  });
+  const st: BState = { round: 0, sides: [side(a[0], a[1], 1, 1), side(b[0], b[1], null, null)], events: [], kills: [], replay: [], damageByOwner: {}, ended: null, startDistance: 15_000 };
   let s = seed;
   const rand = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
   while (!resolveRound(st, rand) && st.round < 200);
-  return { a: st.sides[0].squads[0].ships.length, b: st.sides[1].squads[0].ships.length, t: st.round * 10 };
+  return { a: st.sides[0].squads[0].ships.length, b: st.sides[1].squads[0].ships.length, t: (st.finishedAt ?? st.round * 10) - (st.firstDamageAt ?? 0) };
 }
 
 describe('M3 数值结算与战报', () => {

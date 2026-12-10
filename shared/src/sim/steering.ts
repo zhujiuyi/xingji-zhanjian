@@ -67,7 +67,7 @@ export function desiredVelocity(m: MoverState, cmd: MoveCmd, target: TargetInfo 
       const surface = dist(m.pos, target.pos) - target.radius - m.radius;
       const err = surface - APPROACH_GAP;
       const toward = norm(sub(target.pos, m.pos));
-      return add(scale(toward, closingSpeed(err, m.tau, vmax)), clampLen(target.vel, vmax));
+      return clampLen(add(scale(toward, closingSpeed(err, m.tau, vmax)), target.vel), vmax);
     }
     case 'keepRange': {
       if (!target) return v3();
@@ -75,7 +75,7 @@ export function desiredVelocity(m: MoverState, cmd: MoveCmd, target: TargetInfo 
       const err = d - cmd.range;
       const toward = norm(sub(target.pos, m.pos));
       const speed = closingSpeed(Math.abs(err), m.tau, vmax);
-      return add(scale(toward, err >= 0 ? speed : -speed), clampLen(target.vel, vmax));
+      return clampLen(add(scale(toward, err >= 0 ? speed : -speed), target.vel), vmax);
     }
     case 'orbit': {
       if (!target) return v3();
@@ -89,7 +89,7 @@ export function desiredVelocity(m: MoverState, cmd: MoveCmd, target: TargetInfo 
       const R = cmd.radius;
       const a = Math.max(-1.2, Math.min(1.2, ((r - R) / Math.max(R, 1)) * 3));
       const dir = norm(add(scale(tangent, Math.cos(a)), scale(radial, -Math.sin(a))));
-      return add(scale(dir, vmax), clampLen(target.vel, vmax));
+      return clampLen(add(scale(dir, vmax), target.vel), vmax);
     }
   }
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { dist } from '@xj/shared/math/vec3';
-import type { StarSystem } from '../src/space/starSystem';
-import { farPlanet, makeSystem, offset, pack, run, spawnPlayer } from './helpers';
+import { liveModuleRange } from '../src/space/modules';
+import { StarSystem } from '../src/space/starSystem';
+import { farPlanet, makeSystem, offset, pack, run, seededRng, spawnNpc, spawnPlayer } from './helpers';
 
 function hostiles(sys: StarSystem, count: number, dx: number, npcKey = 'npc_raider') {
   const npc = pack.npcs[npcKey];
@@ -68,6 +69,47 @@ describe('npc ai', () => {
     for (const sq of squads) {
       for (const id of sq.shipIds) expect(sq.assign.get(id)).toBe(targetId);
     }
+  });
+
+  it('stops the old weapon cycle while locking the new focus target', () => {
+    const sys = makeSystem();
+    const first = spawnNpc(sys, 'npc_raider', offset(5_000));
+    const wing = sys.ai.createSquadron(sys, { name: '斧钺', owner: 1, side: 'player', fitting: 'fit_axe_std', count: 1, pos: offset(0) });
+    const ship = sys.ship(wing.shipIds[0])!;
+    const weapon = ship.modules.find(({ type }) => type.family === 'turret' || type.family === 'missile')!;
+    for (let i = 0; i < 30 && !weapon.active; i++) sys.step(1);
+    expect(weapon.targetId).toBe(first.id);
+    const next = spawnNpc(sys, 'npc_raider', offset(8_000));
+    expect(sys.ai.order(sys, 1, [wing.id], { kind: 'attack', targetId: next.id })).toBeNull();
+    run(sys, 1);
+    expect(weapon.active && !weapon.stopping && weapon.targetId === first.id).toBe(false);
+    for (let i = 0; i < 30 && (weapon.targetId !== next.id || !weapon.active); i++) sys.step(1);
+    expect(weapon).toMatchObject({ active: true, stopping: false, targetId: next.id });
+  });
+
+  it('assigns a reachable missile target before a weaker ship outside missile range', () => {
+    const sys = makeSystem();
+    const wing = sys.ai.createSquadron(sys, { name: '虫群', owner: 1, side: 'player', fitting: 'fit_qianliya_std', count: 1, pos: offset(0) });
+    const ship = sys.ship(wing.shipIds[0])!;
+    const weapon = ship.modules.find(({ type }) => type.family === 'missile')!.type;
+    const range = liveModuleRange(sys, ship, weapon);
+    const reachable = spawnNpc(sys, 'npc_raider', { ...ship.pos, x: ship.pos.x + range - 1_000 });
+    const weaker = spawnNpc(sys, 'npc_raider', { ...ship.pos, x: ship.pos.x + range + 4_000 });
+    weaker.hp = { shield: 0, armor: 0, structure: weaker.hpMax.structure * 0.5 };
+    run(sys, 1);
+    expect(wing.assign.get(wing.shipIds[0])).toBe(reachable.id);
+  });
+
+  it('closes to the fitted repair range when its ally needs hull repairs', () => {
+    const fitting = { ...pack.fittings.fit_spear_std, key: 'fit_hull_support_test', modules: ['remote_hull_s'] };
+    const sys = new StarSystem(makeSystem().layout, { ...pack, fittings: { ...pack.fittings, [fitting.key]: fitting } }, seededRng());
+    const support = sys.ai.createSquadron(sys, { name: '后勤', owner: 1, side: 'player', fitting: fitting.key, count: 1, pos: offset(0) });
+    const ship = sys.ship(support.shipIds[0])!;
+    const ally = spawnPlayer(sys, 'fit_spear_std', offset(12_000));
+    const before = ally.hp.structure = ally.hpMax.structure / 2;
+    run(sys, 120);
+    expect(ship.modules[0].targetId).toBe(ally.id);
+    expect(ally.hp.structure).toBeGreaterThan(before);
   });
 
   it('follow me keeps wingmen near player', () => {
