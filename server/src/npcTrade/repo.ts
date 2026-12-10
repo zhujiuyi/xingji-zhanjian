@@ -65,6 +65,17 @@ export async function loseHoldForWreck(q: Queryable, fleetId: number, origin: st
   return row ?? null;
 }
 
+/** 运输舰没留下残骸就损失了（实时战斗未结算残骸、重启等）：按实际存活数把编号靠后的货单记为损失。 */
+export async function loseHoldsBeyond(q: Queryable, fleetId: number, surviving: number, at: number): Promise<number> {
+  const rows = await q.query(
+    `update npc_trade_convoy_hold set fate = 'lost', settled_at = $3
+      where fleet_id = $1 and fate = 'loaded' and hauler_no in (
+        select hauler_no from npc_trade_convoy_hold where fleet_id = $1 and fate = 'loaded' order by hauler_no offset $2
+      ) returning hauler_no`, [fleetId, surviving, at],
+  );
+  return rows.length;
+}
+
 export async function finishConvoy(q: Queryable, fleetId: number, status: Exclude<ConvoyStatus, 'inTransit'>, at: number): Promise<void> {
   await q.query("update npc_trade_convoy_hold set fate = $2, settled_at = $3 where fleet_id = $1 and fate = 'loaded'", [fleetId, status, at]);
   await q.query("update npc_trade_convoy set status = $2, completed_at = $3 where fleet_id = $1 and status = 'inTransit'", [fleetId, status, at]);

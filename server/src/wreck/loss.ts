@@ -15,6 +15,8 @@ export interface WreckDeath {
   victimOwnerId: number | null;
   fleetId?: number;
   squadronId?: number;
+  /** 任务用船：不生成残骸。 */
+  noWreck?: boolean;
 }
 
 /** 僚舰计入指挥者的残骸归属，独立于玩家悬赏统计。 */
@@ -42,5 +44,6 @@ export function wreckDeath(sys: StarSystem, ship: ShipEntity, killer: ShipEntity
     victimOwnerId: ship.owner,
     ...(ship.wreckFleetId != null ? { fleetId: ship.wreckFleetId } : {}),
     ...(ship.wreckSquadronId != null ? { squadronId: ship.wreckSquadronId } : {}),
+    ...(ship.noWreck ? { noWreck: true } : {}),
   };
 }

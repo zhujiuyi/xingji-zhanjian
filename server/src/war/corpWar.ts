@@ -60,7 +60,7 @@ export class CorpWarService {
     return this.dip.op(charId, async (q, fx, now) => {
       const mine = await this.myCorp(q, charId);
       const target = await D.corpBrief(q, targetCorpId);
-      if (!target || target.disbanded_at != null || Number(target.id) === mine) return bail('ILLEGAL_TARGET', { reason: 'corp' });
+      if (!target || target.disbanded_at != null || target.disband_at != null || Number(target.id) === mine) return bail('ILLEGAL_TARGET', { reason: 'corp' });
       return this.declareOrganization(q, fx, corpPartyKey(mine), corpPartyKey(Number(target.id)), now);
     });
   }

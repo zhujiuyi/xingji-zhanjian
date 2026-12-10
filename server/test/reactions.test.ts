@@ -72,3 +72,35 @@ it('reaction recipe produces once after its deadline and cancellation restores u
     await db.close();
   }
 });
+
+it('reaction skips replica-tagged stacks so cancelling cannot launder them', async () => {
+  const db = await openDb({ kind: 'pglite', dataDir: null });
+  const now = Date.UTC(2026, 11, 9, 12);
+  const game = new GameServer({ port: 0, pack, map, db, tickMs: 0, now: () => now, log: () => {} });
+  try {
+    await game.start();
+    const player = await makePlayer(game, '反应仿制舰长', 'xuanqiong', { skills: 'starter' });
+    const charId = player.characterId;
+    const stationId = (await pilotedShip(db, charId))!.station_id!;
+    await skillsOf(game).service.gmSetLevels(charId, { refining: 4, reactions: 4, complex_reactions: 1, manufacturing: 0 });
+    await addBalance(db, 'character', charId, 10_000, 'F10');
+    const recipe = pack.reactions!.recipes.carbon_fiber;
+    const [tagged] = Object.keys(recipe.inputs);
+    // 先放一堆带仿制标记的原料（编号更小，会被优先取到），再放普通原料
+    const replica = await createItem(db, { typeKey: tagged, quantity: recipe.inputs[tagged], ownerId: charId, locationType: 'hangar', locationId: stationId, bound: true }, 'GM', now);
+    await db.query(`update item set replica_of='pf:1' where id=$1`, [replica.id]);
+    for (const [typeKey, quantity] of Object.entries(recipe.inputs)) {
+      await createItem(db, { typeKey, quantity, ownerId: charId, locationType: 'hangar', locationId: stationId }, 'GM', now);
+    }
+    const job = await reactionOf(game).start(charId, { stationId, product: 'carbon_fiber', runs: 1 });
+    expect(job).not.toHaveProperty('code');
+    expect(await db.query('select quantity,replica_of,location_type from item where id=$1', [replica.id]))
+      .toEqual([{ quantity: recipe.inputs[tagged], replica_of: 'pf:1', location_type: 'hangar' }]);
+    expect(await reactionOf(game).cancel(charId, (job as ReactionJobView).id)).toBeNull();
+    const [{ n }] = await db.query<{ n: number }>(`select count(*)::int as n from item where owner_id=$1 and type_key=$2 and replica_of is null and location_type='hangar'`, [charId, tagged]);
+    expect(n).toBe(1);
+  } finally {
+    await game.shutdown();
+    await db.close();
+  }
+});

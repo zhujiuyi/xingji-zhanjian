@@ -54,6 +54,20 @@ describe('M6 势力任务板与战争贡献（任务 20）', () => {
     expect((await T().query(a.characterId, {})).entries.find((e) => e.id === id)).toBeUndefined();
   });
 
+  it('board entry pays only participants still loyal at completion', async () => {
+    const a = await makePlayer(game, '任务板丙', 'xuanqiong');
+    const b = await makePlayer(game, '任务板丁', 'xuanqiong');
+    const id = (await T().open({ polity: 'xuanqiong', kind: 'borderCampaign', title: '效忠复核', goal: 10, rewardContribution: 3_000, rewardCoins: 600_000, at: clock }))!;
+    for (const p of [a, b]) expect(await T().join(p.characterId, { entryId: id })).toMatchObject({ joined: true });
+    expect(await T().addProgress(id, 6, a.characterId)).toBe(false);
+    // 甲中途改投别的势力
+    await db.query(`update character set loyalty = 'oseria', loyalty_changed_at = $2 where id = $1`, [a.characterId, clock]);
+    const [m0a, m0b] = [await balanceOf(db, 'character', a.characterId), await balanceOf(db, 'character', b.characterId)];
+    expect(await T().addProgress(id, 4, b.characterId)).toBe(true);
+    expect((await balanceOf(db, 'character', a.characterId)) - m0a).toBe(0);
+    expect((await balanceOf(db, 'character', b.characterId)) - m0b).toBe(240_000);
+  });
+
   it('war kill contribution by class', async () => {
     const k = pack.war.contribution.killByClass;
     expect(T().killPoints([{ typeKey: 'long_ji', count: 2 }, { typeKey: 'shuttle_spear', count: 3 }])).toBe(2 * k.cruiser! + 3 * k.frigate!);

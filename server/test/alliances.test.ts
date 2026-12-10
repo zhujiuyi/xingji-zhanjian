@@ -314,3 +314,16 @@ it('alliance war charges once and follows current membership in combat and notif
   await allianceOf(game).alliance.tick();
   expect((await wsWars(y)).find((entry) => entry.id === war.warId)).toMatchObject({ status: 'ended' });
 });
+
+it('alliance cannot declare war on a disbanding corp', async () => {
+  const [lead, target] = await Promise.all([baronCorp(game), baronCorp(game, { faction: 'oseria' })]);
+  const l = await connect(lead);
+  const attacker = await form(l, '止戈同盟', 'ZGT');
+  const fee = game.pack.war.declare.corp.fee;
+  await ok(l, MsgType.CorpWalletTransfer, { kind: 'deposit', division: 1, amount: fee });
+  await allianceAction(l, { action: 'deposit', amount: fee });
+  // 目标军团已进入解散倒计时
+  await db.query('update corp set disband_at=$2 where id=$1', [target.corpId, clock + DAY_MS]);
+  await blocked(l, MsgType.AllianceWarAction, { action: 'declare', targetType: 'corp', targetId: target.corpId }, 'ILLEGAL_TARGET');
+  expect(await balanceOf(db, 'alliance', attacker)).toBe(fee);
+});

@@ -106,9 +106,9 @@ export async function loyalists(q: Queryable, polity: string): Promise<number[]>
   return (await q.query<{ id: number }>(`select id from character where loyalty = $1 order by id`, [polity])).map((r) => Number(r.id));
 }
 
-export async function corpBrief(q: Queryable, corpId: number, lock = false): Promise<{ id: number; name: string; leader_id: number; faction_key: string; disbanded_at: number | null } | null> {
-  const [r] = await q.query<{ id: number; name: string; leader_id: number; faction_key: string; disbanded_at: number | null }>(
-    `select id, name, leader_id, faction_key, disbanded_at from corp where id = $1${lock ? ' for update' : ''}`,
+export async function corpBrief(q: Queryable, corpId: number, lock = false): Promise<{ id: number; name: string; leader_id: number; faction_key: string; disbanded_at: number | null; disband_at: number | null } | null> {
+  const [r] = await q.query<{ id: number; name: string; leader_id: number; faction_key: string; disbanded_at: number | null; disband_at: number | null }>(
+    `select id, name, leader_id, faction_key, disbanded_at, disband_at from corp where id = $1${lock ? ' for update' : ''}`,
     [corpId],
   );
   return r ?? null;

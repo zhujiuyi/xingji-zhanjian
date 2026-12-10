@@ -40,7 +40,8 @@ export class AllianceWars {
     }
     if (req.targetType === 'corp') {
       const c = await corpById(q, req.targetId, true);
-      if (!c) return bail('ILLEGAL_TARGET', { reason: 'corpUnavailable' });
+      // 已解散（corpById 已滤掉）或正在解散倒计时的军团不能被宣战，免得白付宣战费
+      if (!c || c.disbanded_at != null || c.disband_at != null) return bail('ILLEGAL_TARGET', { reason: 'corpUnavailable' });
       const membership = await R.membership(q, c.id);
       if (membership?.id === allianceId && (membership.exit_at == null || membership.exit_at > now)) {
         return bail('ILLEGAL_TARGET', { reason: 'alliedCorp' });

@@ -14,7 +14,8 @@ import { explorationOf } from '../src/exploration/index';
 import { GameServer } from '../src/game';
 import { missionsOf } from '../src/missions/index';
 import { taskById, tasksOf, type TaskRow } from '../src/missions/repo';
-import { dealDamage } from '../src/space/combat';
+import { spawnStoryShip } from '../src/missions/storyEscort';
+import { dealDamage, destroyShip } from '../src/space/combat';
 import { giveRank } from './factionHelpers';
 import { makePlayer, map, TestClient, tickN } from './gameHelpers';
 import { pack, seededRng } from './helpers';
@@ -268,6 +269,20 @@ describe('M7 剧情任务链', () => {
       client.close();
     }
   }, 120_000);
+  it('story escort ships leave no salvageable wreck', async () => {
+    const systemId = Object.values(map.systems).find((s) => s.band === 'low' && !s.isNewbie)!.id;
+    const sys = game.universe.activate(systemId);
+    const at = sys.layout.spawn;
+    const escort = spawnStoryShip(sys, 1, '护送货船', 4, { ...at, x: at.x + 20_000 });
+    const control = sys.spawnShip({ name: '对照货船', fitting: 'fit_tieduo_std', isPlayerShip: false, side: 'player', owner: null, pos: { ...at, x: at.x - 20_000 } });
+    destroyShip(sys, escort, null);
+    destroyShip(sys, control, null);
+    await tickN(game, 2);
+    const wrecks = async (id: number) => (await db.query("select id from wreck where origin like 'space:%:' || $1::text", [id])).length;
+    expect(await wrecks(control.id)).toBe(1);
+    expect(await wrecks(escort.id)).toBe(0);
+  });
+
   it('keeps the historic step zero choice when a current chapter choice is made', async () => {
     const p = await makePlayer(game, '历史分支验收', 'xuanqiong');
     await giveRank(game, p.characterId, 5);

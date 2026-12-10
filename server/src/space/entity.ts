@@ -167,6 +167,8 @@ export interface ShipEntity extends BaseEntity {
   wreckDamage?: Map<number, { damage: number; at: number }>;
   wreckFleetId?: number;
   wreckSquadronId?: number;
+  /** 不留残骸（剧情护送船等任务用船，防止反复击毁打捞刷材料）。 */
+  noWreck?: boolean;
   /** 探索战斗点首领，其伤害记录包含玩家雇佣的 NPC。 */
   explorationBoss?: boolean;
   securityOfficer?: boolean;

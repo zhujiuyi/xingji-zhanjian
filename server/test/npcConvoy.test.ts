@@ -165,4 +165,44 @@ describe('NPC 商船队', () => {
       await db.close();
     }
   });
+
+  it('unloads at the destination even when a hauler was lost without a wreck', async () => {
+    const db = await openDb({ kind: 'pglite', dataDir: null });
+    try {
+      await runMigrations(db);
+      const clock = Date.UTC(2026, 11, 23, 12);
+      const game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(4), now: () => clock, log: () => {} });
+      const convoys = registerConvoys(game);
+      const faction = 'xuanqiong';
+      const category = 'fuel_rod';
+      const source = Object.values(map.regions).find((r) => r.zone === 'fief' && map.systems[r.capitalSystemId].faction === faction)!;
+      const destination = Object.values(map.regions).find((r) => r.zone === 'core' && map.systems[r.capitalSystemId].faction === faction)!;
+      await saveDepot(db, [
+        { owner: faction, region_id: source.id, category, target: 100_000, stock: 300_000 },
+        { owner: faction, region_id: destination.id, category, target: 200_000, stock: 5_000 },
+      ], clock);
+      const [fleetId] = await db.tx(async (q) => {
+        const depots = [];
+        for (const regionId of [source.id, destination.id].sort()) {
+          const rows = await depotOf(q, faction, regionId, true);
+          depots.push({ regionId, rows: new Map(rows.map((r) => [r.category, r])) });
+        }
+        return convoys.dispatch(q, faction, depots, clock);
+      });
+      const convoy = (await convoyOf(db, fleetId))!;
+      const holds = await activeHolds(db, fleetId);
+      expect(holds.length).toBeGreaterThan(1);
+      // 运输舰少了一艘，但没有生成残骸（货单仍是 loaded），舰队到站停下
+      await updateSquadron(db, convoy.hauler_squadron_id, { count: holds.length - 1 }, clock);
+      await updateFleet(db, fleetId, { system_id: convoy.destination_system_id, status: 'garrison', orders: [], next_system_id: null, next_arrive_at: null }, clock);
+      expect(await convoys.unloadArrivals()).toBe(1);
+      expect(await fleetById(db, fleetId)).toBeNull();
+      const delivered = holds.slice(0, -1).reduce((sum, hold) => sum + hold.depot_units, 0);
+      expect((await depotCell(db, faction, destination.id, category))?.stock).toBeCloseTo(5_000 + delivered);
+      const [lost] = await db.query<{ fate: string }>('select fate from npc_trade_convoy_hold where fleet_id = $1 and hauler_no = $2', [fleetId, holds.at(-1)!.hauler_no]);
+      expect(lost.fate).toBe('lost');
+    } finally {
+      await db.close();
+    }
+  });
 });

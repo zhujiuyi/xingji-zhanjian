@@ -14,7 +14,11 @@ export function AllianceTab({ corpId, version }: { corpId: number; version: numb
   const [name, setName] = useState('');
   const [ticker, setTicker] = useState('');
   const [busy, setBusy] = useState(false);
-  const load = () => { void act.conn.request(MsgType.AllianceQuery).then((r) => r.ok && setView(r.payload as AllianceQueryResult)); };
+  const [failed, setFailed] = useState(false);
+  const load = () => {
+    setFailed(false);
+    void act.conn.request(MsgType.AllianceQuery).then((r) => (r.ok ? setView(r.payload as AllianceQueryResult) : setFailed(true)));
+  };
   useEffect(load, [version]);
   const run: Run = async (request) => {
     setBusy(true);
@@ -25,7 +29,7 @@ export function AllianceTab({ corpId, version }: { corpId: number; version: numb
       setBusy(false);
     }
   };
-  if (!view) return <div className="cp-msg">读取中…</div>;
+  if (!view) return failed ? <div className="cp-msg">读取失败 <button onClick={load}>重试</button></div> : <div className="cp-msg">读取中…</div>;
   const a = view.alliance;
   return (
     <div className="cp-pad">

@@ -27,10 +27,11 @@ export const reactionJobView = (row: ReactionJobRow): ReactionJobView => ({
   startedAt: row.started_at, endsAt: row.ends_at, status: row.status, materials: row.materials, fee: row.fee,
 });
 
+/** 反应可用的机库原料堆；带势力仿制标记（replica_of）的不参与，避免经取消退料洗成普通物品（同制造）。 */
 export async function reactionStacks(q: Queryable, charId: number, stationId: number, types: string[], lock: boolean): Promise<ItemRow[]> {
-  if (lock) return lockHangarStacks(q, charId, stationId, types);
+  if (lock) return (await lockHangarStacks(q, charId, stationId, types)).filter((stack) => !stack.replica_of);
   return q.query<ItemRow>(`select * from item where owner_type='character' and owner_id=$1
-    and location_type='hangar' and location_id=$2 and type_key=any($3::text[]) order by id`, [charId, stationId, types]);
+    and location_type='hangar' and location_id=$2 and type_key=any($3::text[]) and replica_of is null order by id`, [charId, stationId, types]);
 }
 
 type NewJob = Omit<ReactionJobRow, 'id' | 'status' | 'finished_at'>;

@@ -48,5 +48,6 @@ export function register(game: GameServer): void {
   });
   game.scheduler.every('probeExpiry', 1_000, () => s.expireProbes());
   game.scheduler.every('resourceSiteExpiry', 1_000, async () => s.resources.expire());
+  game.onBoot('explorationBossDefeats', () => s.loadPendingBossDefeats());
   game.scheduler.every('explorationBossLoot', 1_000, () => s.settleBossDefeats());
 }

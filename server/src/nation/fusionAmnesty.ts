@@ -9,7 +9,10 @@ import { ITEM_CODE_RECLAIM, RECLAIM_COIN_CODE } from '../faction/factionService'
 import type { GameServer } from '../game';
 import { finishJob, lockJobItems, type JobRow } from '../industry/blueprintRepo';
 import { spawnLocator } from '../world/worldInfo';
+import { playerStationIdOf } from '@xj/shared/formulas/structure';
 import { moveTechnologyItem, technologyPolity } from './fusionOwnership';
+import { factionById } from './nationServiceRepo';
+import { FACTION_HANGAR, FACTION_OWNER } from './treasuryRepo';
 
 export interface TechnologyRecallContext {
   pf: `pf:${number}`;
@@ -40,6 +43,22 @@ export async function reclaimFactionTechnology(game: GameServer, q: Queryable, c
     reclaimed.set(key, account);
   };
 
+  // 成员离开时，借出的势力蓝图原件退回势力仓库；只有核心空间站被毁（仓库不在了）才作废
+  const faction = characterId == null ? null : await factionById(q, nationId);
+  const warehouse = faction && faction.core_structure_id != null && faction.core_destroyed_at == null
+    ? playerStationIdOf(faction.core_structure_id) : null;
+  const returnable = async (item: ItemRow) => {
+    if (warehouse == null || technologyPolity(item) !== pf || game.pack.items[item.type_key]?.category !== 'blueprint') return false;
+    const [bp] = await q.query<{ is_original: boolean }>('select is_original from blueprint where item_id=$1', [item.id]);
+    return bp?.is_original ?? true;
+  };
+  const returned = new Set<number>();
+  const toWarehouse = async (item: ItemRow) => {
+    affected.add(characterId!);
+    returned.add(characterId!);
+    await moveTechnologyItem(q, item, { ownerType: FACTION_OWNER, ownerId: nationId, locationType: FACTION_HANGAR, locationId: warehouse! }, 'NATION', at, ref);
+  };
+
   const take = async (item: ItemRow) => {
     if (item.location_type === 'fitted') await deleteFittingOfItem(q, item.id);
     await game.assets.takeFrom(q, item, item.quantity, ITEM_CODE_RECLAIM, `faction:${pf}`, ref);
@@ -51,7 +70,8 @@ export async function reclaimFactionTechnology(game: GameServer, q: Queryable, c
   for (const job of jobs) {
     affected.add(job.character_id);
     for (const item of await lockJobItems(q, job.id)) {
-      if (technologyPolity(item) === pf) await take(item);
+      if (await returnable(item)) await toWarehouse(item);
+      else if (technologyPolity(item) === pf) await take(item);
       else await moveTechnologyItem(q, item, { ownerType: 'character', ownerId: job.character_id, locationType: 'hangar', locationId: job.station_id }, 'JOB', at, ref);
     }
     await finishJob(q, job.id, 'cancelled', at);
@@ -78,7 +98,10 @@ export async function reclaimFactionTechnology(game: GameServer, q: Queryable, c
 
   const items = await q.query<ItemRow>(`select * from item where replica_of=$1
     and ($2::bigint is null or (owner_type='character' and owner_id=$2)) order by id for update`, [pf, characterId ?? null]);
-  for (const item of items) await take(item);
+  for (const item of items) {
+    if (await returnable(item)) await toWarehouse(item);
+    else await take(item);
+  }
 
   const payouts = [...reclaimed.values()].filter((entry) => entry.coins > 0);
   await lockWallets(q, payouts);
@@ -100,7 +123,8 @@ export async function reclaimFactionTechnology(game: GameServer, q: Queryable, c
     for (const charId of affected) {
       const coins = reclaimed.get(walletKeyOf('character', charId))?.coins ?? 0;
       game.push(charId, ['wallet', 'inventory', 'ships', 'fittings', 'industry']);
-      game.notify(charId, 'important', coins > 0 ? `势力科技资产已收回，折价补偿 ${coins} 币。` : '所属势力的科技蓝图已作废。');
+      game.notify(charId, 'important', coins > 0 ? `势力科技资产已收回，折价补偿 ${coins} 币。`
+        : returned.has(charId) ? '借用的势力蓝图原件已退回势力仓库。' : '所属势力的科技蓝图已作废。');
     }
   };
 }

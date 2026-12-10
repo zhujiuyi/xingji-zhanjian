@@ -188,9 +188,19 @@ export class NpcConvoyService {
     const capital = map.systems[map.regions[convoy.destination_region_id].capitalSystemId];
     const control = await planetControl(q, capital.capitalPlanetId, true);
     if ((control ? control.controller_key : capital.faction) !== convoy.faction_key) return false;
-    const holds = await R.activeHolds(q, fleetId);
-    const haulers = (await squadronsOf(q, [fleetId])).find((s) => s.id === convoy.hauler_squadron_id);
-    if (haulers?.count !== holds.length) return false;
+    let holds = await R.activeHolds(q, fleetId);
+    const surviving = (await squadronsOf(q, [fleetId])).find((s) => s.id === convoy.hauler_squadron_id)?.count ?? 0;
+    if (surviving < holds.length) {
+      // 损失的运输舰不一定留下残骸（残骸才会结清货单）；到站时按实际存活数结清，避免永远卸不了货。
+      await R.loseHoldsBeyond(q, fleetId, surviving, at);
+      holds = holds.slice(0, surviving);
+      if (!holds.length) {
+        await R.finishConvoy(q, fleetId, 'lost', at);
+        await deleteFleet(q, fleetId);
+        return false;
+      }
+    }
+    if (surviving !== holds.length) return false;
     const depot = await depotCell(q, convoy.faction_key, convoy.destination_region_id, convoy.category, true);
     if (!depot) return false;
     depot.stock += holds.reduce((sum, h) => sum + h.depot_units, 0);

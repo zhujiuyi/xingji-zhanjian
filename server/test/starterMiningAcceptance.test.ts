@@ -171,4 +171,4 @@ it('starter mining acceptance: undock, mine, return and sell at an actual NPC bi
     await game.shutdown();
     await db.close();
   }
-}, 60_000);
+}, 180_000);

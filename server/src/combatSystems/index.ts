@@ -6,12 +6,13 @@ import { AssetError } from '../asset/assetService';
 import { jumpOf } from '../capital/index';
 import { createItem, ledger, locKey } from '../db/repos/itemRepo';
 import { shipById } from '../db/repos/shipRepo';
+import type { Queryable } from '../db/db';
 import type { ItemRow } from '../db/rows';
 import type { GameServer } from '../game';
 import { authorizePilotModule } from '../security/authorization';
 import { skillsOf } from '../skills/index';
 import {
-  craftView, hatchCraft, launchCraft, orderCraft, permitCraftAttack, phaseAnchored, validateHatch, validateLaunch,
+  craftView, hatchCraft, launchCraft, orderCraft, permitCraftAttack, phaseAnchored, releaseCraft, validateHatch, validateLaunch, type CraftHooks,
 } from '../space/craft';
 import { cloaked } from '../space/cloak';
 import { trackingDisruptionMode } from '../space/ewar';
@@ -62,68 +63,131 @@ async function view(game: GameServer, charId: number, place: Place): Promise<Cra
   return craftView(place.sys, place.ship, bay, await droneLimit(game, charId), stock.find((x) => x.type_key === BIOMASS)?.quantity ?? 0);
 }
 
-type Supply = { typeKey: string; quantity: number; bound: boolean; replicaOf: string | null };
+/** 发射后的载机物品放在这里（location_id = 母舰编号），收回时移回货舱；重启或星系卸载时还给舰主。 */
+const LAUNCHED = 'launched' as const;
+type Dest = { type: 'cargo' | 'hangar' | typeof LAUNCHED; id: number };
 
-async function consume(game: GameServer, charId: number, place: Place, typeKey: string, quantity: number): Promise<Supply[] | Fail> {
-  return game.db.tx(async (q) => {
-    const ship = await shipById(q, place.ship.id, true);
-    if (!ship || ship.owner_character_id !== charId || ship.pilot_character_id !== charId || ship.station_id != null) return IN_SPACE;
-    const stock = await q.query<ItemRow>(
-      `select * from item where owner_type='character' and owner_id=$1 and location_type='cargo' and location_id=$2 and type_key=$3 order by id for update`,
-      [charId, ship.id, typeKey],
-    );
-    if (stock.reduce((sum, row) => sum + row.quantity, 0) < quantity) return { code: 'INVALID_INPUT', params: { reason: 'craftStock', typeKey, quantity } };
-    const supplied: Supply[] = [];
-    let remaining = quantity;
-    for (const item of stock) {
-      const count = Math.min(item.quantity, remaining);
-      if (!count) break;
-      if (count === item.quantity) await q.query('delete from item where id=$1', [item.id]);
-      else await q.query('update item set quantity=quantity-$2, updated_at=$3 where id=$1', [item.id, count, game.now()]);
-      await ledger(q, { itemId: item.id, typeKey, delta: -count, ownerId: charId, from: locKey('cargo', ship.id), code: 'DESTROY', refType: 'craftLaunch', refId: ship.id, at: game.now() });
-      supplied.push({ typeKey, quantity: count, bound: item.bound, replicaOf: item.replica_of ?? null });
-      remaining -= count;
+/** 从 from 位置按编号顺序搬 count 件 typeKey 到 dest（不足时搬现有的），返回实际件数。流水：原位置 −、新位置 +。 */
+async function moveStock(game: GameServer, q: Queryable, charId: number, from: Dest, typeKey: string, count: number, dest: Dest, ref: string): Promise<number> {
+  const rows = await q.query<ItemRow>(
+    `select * from item where owner_type='character' and owner_id=$1 and location_type=$2 and location_id=$3 and type_key=$4 order by id for update`,
+    [charId, from.type, from.id, typeKey],
+  );
+  const fromKey = locKey(from.type, from.id);
+  const toKey = locKey(dest.type, dest.id);
+  const at = game.now();
+  let moved = 0;
+  for (const row of rows) {
+    const take = Math.min(row.quantity, count - moved);
+    if (take <= 0) break;
+    await ledger(q, { itemId: row.id, typeKey, delta: -take, ownerId: charId, from: fromKey, to: toKey, code: 'MOVE', refType: ref, refId: from.id, at });
+    if (take === row.quantity) {
+      await q.query('update item set location_type=$2, location_id=$3, updated_at=$4 where id=$1', [row.id, dest.type, dest.id, Date.now()]);
+      await ledger(q, { itemId: row.id, typeKey, delta: take, ownerId: charId, from: fromKey, to: toKey, code: 'MOVE', refType: ref, refId: from.id, at });
+    } else {
+      await q.query('update item set quantity=quantity-$2, updated_at=$3 where id=$1', [row.id, take, Date.now()]);
+      await createItem(q, { typeKey, quantity: take, ownerId: charId, locationType: dest.type, locationId: dest.id,
+        packaged: row.packaged, bound: row.bound, replicaOf: row.replica_of ?? null }, 'MOVE', at);
     }
-    return supplied;
-  });
+    moved += take;
+  }
+  return moved;
 }
 
-async function restore(game: GameServer, charId: number, shipId: number, supplies: Supply[], requireSpace: boolean): Promise<boolean> {
-  try {
-    return await game.db.tx(async (q) => {
-      const row = await shipById(q, shipId, true);
-      if (!row || row.owner_character_id !== charId) return false;
-      const volume = supplies.reduce((total, supply) => total + game.assets.unitVolume(supply.typeKey) * supply.quantity, 0);
-      if (requireSpace) await game.assets.ensureCargoSpace(q, row, volume);
-      for (const supply of supplies) if (supply.quantity > 0) {
-        await createItem(q, { ...supply, ownerId: charId, locationType: 'cargo', locationId: shipId }, 'CREATE', game.now());
-      }
-      return true;
-    });
-  } catch (error) {
-    if (error instanceof AssetError) return false;
-    throw error;
+/** 销毁已发射位置里的 count 件（载机被击毁、孵化消耗）。 */
+async function destroyLaunched(game: GameServer, q: Queryable, charId: number, shipId: number, typeKey: string, count: number): Promise<void> {
+  if (count <= 0) return;
+  const rows = await q.query<ItemRow>(
+    `select * from item where owner_type='character' and owner_id=$1 and location_type=$2 and location_id=$3 and type_key=$4 order by id for update`,
+    [charId, LAUNCHED, shipId, typeKey],
+  );
+  let left = count;
+  for (const row of rows) {
+    const take = Math.min(row.quantity, left);
+    if (take <= 0) break;
+    if (take === row.quantity) await q.query('delete from item where id=$1', [row.id]);
+    else await q.query('update item set quantity=quantity-$2, updated_at=$3 where id=$1', [row.id, take, Date.now()]);
+    await ledger(q, { itemId: row.id, typeKey, delta: -take, ownerId: charId, from: locKey(LAUNCHED, shipId), code: 'DESTROY', refType: 'craftLost', refId: shipId, at: game.now() });
+    left -= take;
   }
 }
 
-function recovery(game: GameServer, charId: number, shipId: number, supplies: Supply[], biomassPerUnit: number) {
-  let awaiting = supplies.map((supply) => ({ ...supply }));
-  return (_returnedType: string, quantity: number) => game.track(game.assets.queue.run(charId, async () => {
-    let count = quantity * (biomassPerUnit || 1);
-    const reserve = awaiting.map((supply) => ({ ...supply }));
-    const restored: Supply[] = [];
-    for (const supply of reserve) {
-      if (count <= 0) break;
-      const take = Math.min(count, supply.quantity);
-      if (take > 0) restored.push({ ...supply, quantity: take });
-      supply.quantity -= take;
-      count -= take;
+/** 无法收回到货舱时的去处：母舰停靠就放该站机库；在太空且货舱放得下就放货舱；否则放克隆基地机库。 */
+async function fallbackDest(game: GameServer, q: Queryable, charId: number, shipId: number, typeKey: string, count: number): Promise<Dest> {
+  const ship = await shipById(q, shipId, true);
+  if (ship && ship.owner_character_id === charId) {
+    if (ship.station_id != null) return { type: 'hangar', id: ship.station_id };
+    try {
+      await game.assets.ensureCargoSpace(q, ship, game.assets.unitVolume(typeKey) * count);
+      return { type: 'cargo', id: ship.id };
+    } catch (error) {
+      if (!(error instanceof AssetError)) throw error;
     }
-    if (!await restore(game, charId, shipId, restored, true)) return false;
-    awaiting = reserve;
-    game.push(charId, ['inventory']);
-    return true;
-  }));
+  }
+  const [c] = await q.query<{ clone_base_station_id: number }>('select clone_base_station_id from character where id=$1', [charId]);
+  return { type: 'hangar', id: c.clone_base_station_id };
+}
+
+/** 开服：上次停机或崩溃时还在场上的载机物品全部还给舰主（未孵化的生物质全额退回）。 */
+export async function returnLaunchedItems(game: GameServer): Promise<number> {
+  const groups = await game.db.query<{ owner_id: number; location_id: number; type_key: string; quantity: number }>(
+    `select owner_id, location_id, type_key, sum(quantity)::int as quantity from item
+     where owner_type='character' and location_type=$1 group by owner_id, location_id, type_key order by owner_id, location_id, type_key`,
+    [LAUNCHED],
+  );
+  for (const g of groups) await game.db.tx(async (q) => {
+    const dest = await fallbackDest(game, q, g.owner_id, g.location_id, g.type_key, g.quantity);
+    await moveStock(game, q, g.owner_id, { type: LAUNCHED, id: g.location_id }, g.type_key, g.quantity, dest, 'craftReturn');
+  });
+  return groups.length;
+}
+
+async function consume(game: GameServer, charId: number, place: Place, typeKey: string, quantity: number): Promise<true | Fail> {
+  return game.db.tx(async (q) => {
+    const ship = await shipById(q, place.ship.id, true);
+    if (!ship || ship.owner_character_id !== charId || ship.pilot_character_id !== charId || ship.station_id != null) return IN_SPACE;
+    const [stock] = await q.query<{ n: number }>(
+      `select coalesce(sum(quantity), 0)::int as n from item where owner_type='character' and owner_id=$1 and location_type='cargo' and location_id=$2 and type_key=$3`,
+      [charId, ship.id, typeKey],
+    );
+    if (Number(stock.n) < quantity) return { code: 'INVALID_INPUT', params: { reason: 'craftStock', typeKey, quantity } };
+    await moveStock(game, q, charId, { type: 'cargo', id: ship.id }, typeKey, quantity, { type: LAUNCHED, id: ship.id }, 'craftLaunch');
+    return true as const;
+  });
+}
+
+/**
+ * 一次发射或孵化的对账钩子。per = 每只存活载机对应的物品件数（发射为 1；孵化为可回收的半份生物质），
+ * full = 每只未孵化子舰对应的件数（孵化时 = 每只消耗的生物质）。
+ */
+function craftHooks(game: GameServer, charId: number, shipId: number, typeKey: string, per: number, full: number): CraftHooks {
+  const run = (fn: (q: Queryable) => Promise<void>) => void game.track(game.assets.queue.run(charId, () => game.db.tx(fn)));
+  const launched: Dest = { type: LAUNCHED, id: shipId };
+  return {
+    recover: (_key, quantity, lost) => game.track(game.assets.queue.run(charId, async () => {
+      try {
+        await game.db.tx(async (q) => {
+          const row = await shipById(q, shipId, true);
+          if (!row || row.owner_character_id !== charId) throw new AssetError({ code: 'INVALID_INPUT' });
+          await game.assets.ensureCargoSpace(q, row, game.assets.unitVolume(typeKey) * quantity * per);
+          await moveStock(game, q, charId, launched, typeKey, quantity * per, { type: 'cargo', id: shipId }, 'craftRecover');
+          await destroyLaunched(game, q, charId, shipId, typeKey, lost * per);
+        });
+      } catch (error) {
+        if (error instanceof AssetError) return false;
+        throw error;
+      }
+      game.push(charId, ['inventory']);
+      return true;
+    })),
+    lost: (_key, quantity) => run((q) => destroyLaunched(game, q, charId, shipId, typeKey, quantity * per)),
+    hatched: () => run((q) => destroyLaunched(game, q, charId, shipId, typeKey, full - per)),
+    release: (surviving, lost, unhatched) => run(async (q) => {
+      await destroyLaunched(game, q, charId, shipId, typeKey, lost * per);
+      const count = surviving * per + unhatched * full;
+      if (count > 0) await moveStock(game, q, charId, launched, typeKey, count, await fallbackDest(game, q, charId, shipId, typeKey, count), 'craftReturn');
+    }),
+  };
 }
 
 async function authorize(game: GameServer, place: Place, target: ShipEntity, type: ModuleType, confirmed: boolean): Promise<Fail | null> {
@@ -151,13 +215,15 @@ async function applyCraft(game: GameServer, charId: number, command: CraftComman
         if (actual < needed.level) return { code: 'SKILL_REQUIRED', params: { skill: needed.skill, level: needed.level } };
       }
       const paid = await consume(game, charId, place, typeKey, cost);
-      if ('code' in paid) return paid;
+      if (paid !== true) return paid;
       const err = currentPlace(game, charId)?.ship !== ship ? IN_SPACE : valid();
       if (err) {
-        await restore(game, charId, ship.id, paid, false);
+        await game.db.tx((q) => moveStock(game, q, charId, { type: LAUNCHED, id: ship.id }, typeKey, cost, { type: 'cargo', id: ship.id }, 'craftRecover'));
         return err;
       }
-      const recover = recovery(game, charId, ship.id, paid, command.kind === 'hatch' ? Math.floor(perUnit / 2) : 0);
+      const recover = command.kind === 'hatch'
+        ? craftHooks(game, charId, ship.id, typeKey, Math.floor(perUnit / 2), perUnit)
+        : craftHooks(game, charId, ship.id, typeKey, 1, 1);
       if (command.kind === 'launch') launchCraft(sys, ship, typeKey, command.quantity, command.position, recover);
       else hatchCraft(sys, ship, command.quantity, recover);
       game.push(charId, ['inventory']);
@@ -201,6 +267,12 @@ async function applyAbility(game: GameServer, place: Place, command: RouteAbilit
 }
 
 export function registerCombatSystems(game: GameServer): void {
+  game.onBoot('returnLaunchedCraft', async () => { await returnLaunchedItems(game); });
+  const previousUnload = game.universe.onBeforeUnload;
+  game.universe.onBeforeUnload = async (sys) => {
+    releaseCraft(sys);
+    if (previousUnload) await previousUnload(sys);
+  };
   const jumps = jumpOf(game);
   if (jumps) {
     jumps.interdicted = (sys, ship) => warpInterdicted(sys, ship) || braceBlocksTravel(ship);

@@ -90,6 +90,46 @@ describe('M7c tactical systems', () => {
     }
   });
 
+  it('launched fighters survive a restart and return to the carrier cargo with a balanced ledger', async () => {
+    const g = await startGame({ tickMs: 0 });
+    let client: TestClient | undefined;
+    let restarted: Awaited<ReturnType<typeof startGame>> | undefined;
+    try {
+      const p = await makePlayer(g.game, '重启载机', 'xuanqiong', { skills: 'starter' });
+      await skillsOf(g.game).service.gmSetLevels(p.characterId, { fighters: 1 });
+      const original = (await pilotedShip(g.db, p.characterId))!;
+      await updateShip(g.db, original.id, { pilot_character_id: null });
+      const seat = await g.db.tx(async (q) => {
+        const ship = await createFittedShip(q, pack, { typeKey: 'louchuan', skin: 'xuanqiong', ownerId: p.characterId, pilotId: p.characterId,
+          stationId: original.station_id, systemId: original.system_id, code: 'CREATE' });
+        await createItem(q, { typeKey: 'fighter', quantity: 3, ownerId: p.characterId, locationType: 'cargo', locationId: ship.id }, 'CREATE');
+        return ship;
+      });
+      client = await TestClient.connect(g.port, p.email, p.password);
+      await client.waitFor((f) => f.type === MsgType.Welcome);
+      expect((await client.request(MsgType.Undock)).type).toBe(MsgType.Ok);
+      expect((await client.request(MsgType.CraftOrder, { kind: 'launch', typeKey: 'fighter', quantity: 3 })).type).toBe(MsgType.Ok);
+      const stock = (where: string) => g.db.query<{ n: number }>(
+        `select coalesce(sum(quantity), 0)::int as n from item where owner_id=$1 and type_key='fighter' and location_type=$2`, [p.characterId, where]);
+      expect((await stock('launched'))[0].n).toBe(3);
+      client.close();
+      client = undefined;
+      await g.game.shutdown();
+      restarted = await startGame({ tickMs: 0, db: g.db });
+      expect((await stock('launched'))[0].n).toBe(0);
+      const back = await g.db.query<{ location_type: string; location_id: number; n: number }>(
+        `select location_type, location_id, sum(quantity)::int as n from item where owner_id=$1 and type_key='fighter' group by 1, 2`, [p.characterId]);
+      expect(back).toEqual([{ location_type: 'cargo', location_id: seat.id, n: 3 }]);
+      const unbalanced = await g.db.query(
+        `select i.id from item i where i.owner_id=$1 and i.quantity <> (select coalesce(sum(delta), 0) from item_ledger l where l.item_id = i.id)`, [p.characterId]);
+      expect(unbalanced).toHaveLength(0);
+    } finally {
+      client?.close();
+      if (restarted) await stopGame(restarted);
+      else await stopGame(g);
+    }
+  });
+
   it('ewar folds into numeric battle from the fitted fleet', () => {
     const enabled = battle('shuttle_spear', 'ns_01', 8);
     const disabled = battle('shuttle_spear', 'ns_01', 8);

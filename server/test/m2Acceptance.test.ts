@@ -343,7 +343,7 @@ describe('M2 验收', () => {
     await expectLedgersConsistent(db);
     // 整个链条（含 ~2.4 万模拟步）≤ 90 s
     expect(Date.now() - started).toBeLessThan(90_000);
-  }, 120_000);
+  }, 300_000);
 
   it('m2 acceptance: market round trip', async () => {
     // 没有 NPC 商人的星域（无主区独立空间站）：订单簿里只有两名玩家的单

@@ -7,12 +7,14 @@ import {
   type ProfileSection, type ProfileView,
 } from '@xj/shared/profile/types';
 import type { Fail } from '@xj/shared/protocol/errors';
+import { rankNameOf } from '@xj/shared/formulas/faction';
 import { whereIs } from '../asset/assetService';
 import { reportsFor } from '../battle/battleRepo';
 import { BACKGROUND_NAME, validCharacterName, type BackgroundKey } from '../character/characterService';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
 import { governanceOf } from '../governance/index';
+import { nationOf } from '../nation/index';
 import { skillsOf } from '../skills/index';
 import { ACHIEVEMENTS, achieved, achievementViews } from './achievements';
 import * as repo from './repo';
@@ -161,7 +163,7 @@ export class ProfileService {
     const loyalty = row.loyalty ?? (row.loyalty_changed_at == null ? row.origin_faction : null);
     return {
       id: row.id, name: row.name, faction: row.origin_faction, background: BACKGROUND_NAME[row.origin_faction]?.[row.background as BackgroundKey] ?? row.background,
-      loyalty, rank: row.rank, corp: row.corp, portrait: row.portrait ?? DEFAULT_PORTRAIT, title: row.title, own,
+      loyalty, loyaltyName: eventFactionName(loyalty, this.game), rankName: eventRankName(this.game, loyalty, row.rank), rank: row.rank, corp: row.corp, portrait: row.portrait ?? DEFAULT_PORTRAIT, title: row.title, own,
       privacy: own ? privacy : undefined, titles: own ? await this.titles(q, row.id, earned) : undefined,
       achievements: canView('achievements') ? { items, points: items.filter((item) => item.earnedAt != null).reduce((sum, item) => sum + item.points, 0) } : undefined,
       combat: canView('combat') ? await this.combat(row.id) : undefined,
@@ -240,6 +242,18 @@ export class ProfileService {
   }
 }
 
-export function eventFactionName(value: keyof typeof FACTION_NAME | null): string {
-  return value == null ? '自由人' : FACTION_NAME[value];
+/** 效忠对象名：NPC 势力中文名；玩家势力（`pf:<编号>`）取势力名；没有效忠为“自由人”。 */
+export function eventFactionName(value: string | null, game?: GameServer): string {
+  if (value == null) return '自由人';
+  if (value in FACTION_NAME) return FACTION_NAME[value as keyof typeof FACTION_NAME];
+  return (game && nationOf(game).service.byKey(value)?.name) || value;
+}
+
+/** 爵位名：NPC 势力按配置叫法，玩家势力按建国时定的爵位名。 */
+export function eventRankName(game: GameServer, faction: string | null, rank: number): string {
+  if (faction != null && !(faction in FACTION_NAME)) {
+    const names = nationOf(game).service.byKey(faction)?.rank_names;
+    if (names?.[rank]) return names[rank];
+  }
+  return rankNameOf(game.pack.faction, faction, rank);
 }

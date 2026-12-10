@@ -16,7 +16,7 @@ import { controlOf } from '../territory/control';
 import * as R from './repo';
 import * as M from './marchRepo';
 import type { JumpService } from './service';
-import type { JumpActor } from './structures';
+import type { BridgeBase, JumpActor, JumpStructure } from './structures';
 
 type Route = { kind: 'normal' } | { kind: 'blocked' } | { kind: 'march'; view: CapitalMarchView; plan: M.FleetMarch; scouts: Set<number> };
 type ShipGroup = { ship: ShipType; count: number };
@@ -26,8 +26,87 @@ const nextAt = (t: M.MarchTrack): number => (t.departed ? t.legs[t.next]?.arrive
 const eta = (p: M.FleetMarch): number => Math.max(p.requestedAt, p.gates.legs.at(-1)?.arriveAt ?? 0, p.capitals.legs.at(-1)?.arriveAt ?? 0);
 const noActor: JumpActor = { charId: null, corpId: null, faction: null, manage: false };
 
+/** 一轮战略推进内复用的只读数据：跳跃桥图、在线信标塔、亮着的信标及其主人、全面战争方、联盟关系。 */
+interface TickCache {
+  fullWar?: Set<string>;
+  bridges?: BridgeBase[];
+  towers?: { tower: JumpStructure; settings: R.JumpSettings | undefined }[];
+  beacons?: { row: R.BeaconRow; owner: JumpActor }[];
+  alliances: Map<string, boolean>;
+}
+
 export class StrategicMarch {
+  private cache: TickCache | null = null;
+
   constructor(private readonly game: GameServer, private readonly jump: JumpService) {}
+
+  /**
+   * 在 fn 期间缓存规划用的跳跃桥图和信标（每轮战略推进算一次，不再每支舰队、每对跳跃桥查库）。
+   * 只用于规划；过桥扣燃料、收费仍在 burnBridge 里加锁实时校验。
+   */
+  async withTickCache<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.cache) return fn();
+    this.cache = { alliances: new Map() };
+    try {
+      return await fn();
+    } finally {
+      this.cache = null;
+    }
+  }
+
+  private async fullWar(q: Queryable): Promise<Set<string>> {
+    const c = this.cache;
+    if (!c) return R.fullWarFactions(q);
+    return c.fullWar ??= await R.fullWarFactions(q);
+  }
+
+  private async bridges(q: Queryable): Promise<BridgeBase[]> {
+    const c = this.cache;
+    if (!c) return this.jump.structures.bridgeBase(q);
+    return c.bridges ??= await this.jump.structures.bridgeBase(q);
+  }
+
+  private async towers(q: Queryable, systemId?: number): Promise<NonNullable<TickCache['towers']>> {
+    const c = this.cache;
+    if (c?.towers) return c.towers;
+    const settings = await R.jumpSettings(q);
+    const out: NonNullable<TickCache['towers']> = [];
+    for (const r of this.jump.structures.rows()) {
+      if (r.type_key !== 'beaconTower' || (!c && systemId != null && r.system_id !== systemId)) continue;
+      const tower = await this.jump.structures.load(q, r.id);
+      if (tower && await this.jump.structures.online(q, tower)) out.push({ tower, settings: settings.get(tower.id) });
+    }
+    if (c) c.towers = out;
+    return out;
+  }
+
+  private async beacons(q: Queryable, at: number, systemId?: number): Promise<NonNullable<TickCache['beacons']>> {
+    const c = this.cache;
+    if (!c?.beacons) {
+      const rows = (await R.liveBeacons(q, c ? 0 : at)).filter(b => c || systemId == null || b.system_id === systemId);
+      const owners = new Map<number, JumpActor>();
+      const list: NonNullable<TickCache['beacons']> = [];
+      for (const row of rows) {
+        let owner = owners.get(row.character_id);
+        if (!owner) owners.set(row.character_id, owner = await this.jump.structures.actor(q, row.character_id));
+        list.push({ row, owner });
+      }
+      if (!c) return list;
+      c.beacons = list;
+    }
+    return c.beacons.filter(b => b.row.expires_at > at);
+  }
+
+  private async sameAlliance(q: Queryable, a: number, b: number): Promise<boolean> {
+    const c = this.cache;
+    if (!c) return this.jump.structures.sameAlliance(q, a, b);
+    const key = a < b ? `${a}:${b}` : `${b}:${a}`;
+    const known = c.alliances.get(key);
+    if (known != null) return known;
+    const result = await this.jump.structures.sameAlliance(q, a, b);
+    c.alliances.set(key, result);
+    return result;
+  }
 
   private async actor(q: Queryable, f: FleetRow): Promise<JumpActor> {
     const o = decodeFleetOwner(f.owner_type, f.owner_id);
@@ -58,7 +137,7 @@ export class StrategicMarch {
   }
 
   private async realBeacons(q: Queryable, actor: JumpActor, now: number, systemId?: number): Promise<Map<number, BeaconWindow[]>> {
-    const fullWar = await R.fullWarFactions(q);
+    const fullWar = await this.fullWar(q);
     const windows = new Map<number, BeaconWindow[]>();
     const include = (id: number, expiry: number) => {
       if (systemId != null && id !== systemId) return;
@@ -68,20 +147,15 @@ export class StrategicMarch {
       if (list) list.push(w);
       else windows.set(id, [w]);
     };
-    const settings = await R.jumpSettings(q);
-    for (const r of this.jump.structures.rows()) {
-      if (r.type_key !== 'beaconTower' || (systemId != null && r.system_id !== systemId)) continue;
-      const tower = await this.jump.structures.load(q, r.id);
-      if (tower && await this.jump.structures.online(q, tower) && await this.jump.structures.canUse(q, tower, settings.get(tower.id), actor)) {
-        include(tower.system_id, Infinity);
-      }
+    for (const { tower, settings } of await this.towers(q, systemId)) {
+      if (systemId != null && tower.system_id !== systemId) continue;
+      if (await this.jump.structures.canUse(q, tower, settings, actor)) include(tower.system_id, Infinity);
     }
-    for (const b of await R.liveBeacons(q, now)) {
+    for (const { row: b, owner } of await this.beacons(q, now, systemId)) {
       if ((systemId != null && b.system_id !== systemId) || this.game.universe.locate(b.ship_id)?.ship.destroyed) continue;
-      const owner = await this.jump.structures.actor(q, b.character_id);
       const friendly = owner.charId === actor.charId || (owner.corpId != null && owner.corpId === actor.corpId)
         || (actor.faction != null && owner.faction === actor.faction)
-        || (actor.corpId != null && owner.corpId != null && await this.jump.structures.sameAlliance(q, actor.corpId, owner.corpId));
+        || (actor.corpId != null && owner.corpId != null && await this.sameAlliance(q, actor.corpId, owner.corpId));
       if (friendly) include(b.system_id, b.expires_at);
     }
     return windows;
@@ -94,7 +168,7 @@ export class StrategicMarch {
     const actor = await this.actor(q, f);
     const hopMs = hopMsOf(gates.map(g => g.ship.class));
     const cost = gates.reduce((sum, g) => sum + bridgeFuel(g.ship) * g.count, 0);
-    const links = gates.length && canBridge ? await this.jump.structures.links(q, actor) : [];
+    const links = gates.length && canBridge ? await this.jump.structures.links(q, actor, undefined, await this.bridges(q)) : [];
     const edges = links.filter(l => l.view.canCross && l.view.from.fuel >= cost).map(l => ({ id: l.from.id, from: l.from.system_id, to: l.to.system_id }));
     if (!capitals.length && !edges.length) return { kind: 'normal' };
     const gateLegs = gates.length
@@ -109,7 +183,7 @@ export class StrategicMarch {
       const npc = f.owner_type === 'npcFaction';
       const planned = new Map<number, BeaconWindow>();
       if (npc) {
-        const fullWar = await R.fullWarFactions(q);
+        const fullWar = await this.fullWar(q);
         for (const [id, hops] of strategicDistances(this.game.map, from)) {
           if (id === from || !this.jump.destinationAllowed(id, fullWar)) continue;
           const list = windows.get(id) ?? [];
@@ -213,7 +287,7 @@ export class StrategicMarch {
 
   private async canJump(q: Queryable, fleet: FleetRow, actor: JumpActor, leg: MarchLeg, now: number): Promise<boolean> {
     if ((await this.realBeacons(q, actor, leg.departAt, leg.to)).has(leg.to)) return true;
-    if (fleet.owner_type !== 'npcFaction' || !this.jump.destinationAllowed(leg.to, await R.fullWarFactions(q))) return false;
+    if (fleet.owner_type !== 'npcFaction' || !this.jump.destinationAllowed(leg.to, await this.fullWar(q))) return false;
     const scout = (await M.scoutsOf(q, fleet.id)).find(s => s.system_id === leg.to);
     if (scout && (await M.liveScouts(q, leg.departAt)).some(s => s.fleet_id === scout.fleet_id)) return true;
     if (scout) {

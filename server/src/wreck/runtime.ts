@@ -30,7 +30,7 @@ export class WreckRuntime {
   async afterStep(sys: StarSystem, step: StepResult): Promise<void> {
     await this.scene.ensure(sys);
     for (const kill of step.kills) {
-      if (kill.wreck && !kill.wreck.player && (!kill.threat || sys.raid)) this.pending.set(kill.shipId, { system: sys, kill, at: this.game.now() });
+      if (kill.wreck && !kill.wreck.player && !kill.wreck.noWreck && (!kill.threat || sys.raid)) this.pending.set(kill.shipId, { system: sys, kill, at: this.game.now() });
     }
     await this.settlePending();
     for (const cycle of step.wreckCycles ?? []) {

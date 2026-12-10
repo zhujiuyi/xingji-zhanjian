@@ -2,7 +2,7 @@ import { MsgType } from '@xj/shared/protocol/messages';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
 import { recordActivity } from './repo';
-import { eventFactionName, ProfileService } from './service';
+import { eventFactionName, eventRankName, ProfileService } from './service';
 
 const services = new WeakMap<GameServer, ProfileService>();
 
@@ -38,9 +38,9 @@ export function register(game: GameServer): ProfileService {
       { typeKey, class: game.pack.ships[typeKey]?.class });
   });
   game.events.on('rankChanged', ({ charId, faction, to }) => profile.record(charId, 'rank', `${faction}:${to}:${game.now()}`, to,
-    { label: `${eventFactionName(faction)} · ${game.pack.faction.rankNames[faction][to]}` }));
+    { label: `${eventFactionName(faction, game)} · ${eventRankName(game, faction, to)}` }));
   game.events.on('loyaltyChanged', ({ charId, from, to }) => profile.record(charId, 'loyalty', `${from}:${to}:${game.now()}`, 0,
-    { label: `${eventFactionName(from)} → ${eventFactionName(to)}` }));
+    { label: `${eventFactionName(from, game)} → ${eventFactionName(to, game)}` }));
   game.events.on('auctionClosed', async ({ auctionId, winner }) => {
     if (winner?.type !== 'corp') return;
     const leader = await corpLeader(game, winner.id);

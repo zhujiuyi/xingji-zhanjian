@@ -745,7 +745,10 @@ export class GameServer {
       const r = this.universe.tick();
       this.stepTimes.push(r.durationMs);
       if (this.stepTimes.length > 600) this.stepTimes.splice(0, 300);
-      for (const [systemId, step] of r.perSystem) await this.afterStep(systemId, step);
+      // 每个星系单独兜底：一个星系结算出错不影响其他星系这一步的结算
+      for (const [systemId, step] of r.perSystem) {
+        await this.afterStep(systemId, step).catch((e) => this.log(`星系 ${systemId} 步结算出错：${(e as Error).stack}`));
+      }
       await raidOf(this).maintain();
       for (const shipId of this.linger.tick(this.universe.time, (id) => this.universe.locate(id), this.universe.rng)) {
         await this.retireLingering(shipId);
@@ -764,12 +767,14 @@ export class GameServer {
   /** 处理一个星系的步结果：赏金入账、座舰被毁、过境事件；采矿产出交给 harvest 事件（不等写库，不阻塞模拟步）。 */
   private async afterStep(systemId: number, step: StepResult): Promise<void> {
     const sys = this.universe.systems.get(systemId);
+    // 各模块单独兜底：PvE 结算出错时，座舰被毁、过境等核心处理照常进行
+    const guard = (label: string, p: Promise<unknown>) => p.catch((e) => this.log(`星系 ${systemId} ${label}结算出错：${(e as Error).stack}`));
     if (!sys?.raid) {
-      await threatOf(this).settle(systemId, step.kills);
-      await anomalyOf(this).settle(step.anomalyProgress);
-      if (sys) await worldEventOf(this).afterStep(sys, step);
+      await guard('原住威胁', threatOf(this).settle(systemId, step.kills));
+      await guard('异常空间', anomalyOf(this).settle(step.anomalyProgress));
+      if (sys) await guard('世界事件', worldEventOf(this).afterStep(sys, step));
     }
-    if (sys) await wreckOf(this).afterStep(sys, step);
+    if (sys) await guard('残骸', wreckOf(this).afterStep(sys, step));
     for (const e of step.combat) {
       if (e.kind === 'bounty' && e.victimId == null) await this.creditBounty(e.shipId, e.amount);
       if (e.kind === 'explode') {

@@ -93,6 +93,8 @@ interface BossParticipant {
 interface BossDefeat {
   participants: BossParticipant[];
   multiplier: number;
+  /** 击毁记录落库（exploration_boss_defeat）；结算前先等它写完 */
+  saved?: Promise<unknown>;
 }
 
 const pickOf = <T>(list: readonly T[], rng: () => number): T => list[Math.floor(rng() * list.length)];
@@ -450,7 +452,10 @@ export class ExplorationService {
   /** 第一次定位：发训练点（扫描定位每个 100，日上限由技能模块截断），生成站点并刷出信标 */
   private async onResolved(charId: number, s: SignalRow, now: number): Promise<void> {
     const site = await this.game.db.tx(async (q) => {
-      await skillsOf(this.game).grantPoints(q, charId, 100, 'scan', { type: 'signal', id: Number(s.id) });
+      // 每个（角色, 信号）只发一次，记录落库，重启后清空内存也不会重复发
+      const [first] = await q.query(`insert into signal_scan_reward (character_id, signal_id, created_at) select $1, id, $3 from signal where id = $2
+        on conflict do nothing returning signal_id`, [charId, s.id, now]);
+      if (first) await skillsOf(this.game).grantPoints(q, charId, 100, 'scan', { type: 'signal', id: Number(s.id) });
       return s.kind === 'mission' || s.kind === 'riftEntry' ? null : this.ensureSite(q, s, now);
     });
     if (site?.status === 'active') await this.spawnInSim(site, s, charId);
@@ -575,11 +580,29 @@ export class ExplorationService {
       const weight = attacker.damage + (attacker.repair ?? 0);
       if (pilot?.sys === sys && weight > 0) participants.push({ charId: attacker.charId, shipId: pilot.shipId, weight });
     }
-    this.pendingBossDefeats.set(Number(siteId), { participants, multiplier: kill.threat?.rewardMultiplier ?? 1 });
+    const multiplier = kill.threat?.rewardMultiplier ?? 1;
+    // 击毁时就落库，结算前重启也能在开服时补结算
+    const saved = this.game.db.query(`insert into exploration_boss_defeat (site_id, participants, multiplier, created_at) values ($1, $2::jsonb, $3, $4)
+      on conflict (site_id) do nothing`, [siteId, JSON.stringify(participants), multiplier, this.game.now()])
+      .catch((err) => this.game.log(`探索首领 ${siteId} 击毁记录写入失败：${String(err)}`));
+    this.pendingBossDefeats.set(Number(siteId), { participants, multiplier, saved });
+  }
+
+  /** 开服：把上次停机前击毁、还没结算的首领重新排队 */
+  async loadPendingBossDefeats(): Promise<void> {
+    const rows = await this.game.db.query<{ site_id: number; participants: BossParticipant[] | string; multiplier: number }>(
+      'select site_id, participants, multiplier from exploration_boss_defeat order by site_id');
+    for (const row of rows) {
+      const participants = (typeof row.participants === 'string' ? JSON.parse(row.participants) : row.participants) as BossParticipant[];
+      if (!this.pendingBossDefeats.has(Number(row.site_id))) this.pendingBossDefeats.set(Number(row.site_id), { participants, multiplier: Number(row.multiplier) });
+    }
   }
 
   private async settleBossDefeat(siteId: number, defeat: BossDefeat, now: number) {
+    await defeat.saved;
     return this.game.db.tx(async (q) => {
+      // 结算（或判定无需结算）与删除待结算记录在同一事务里
+      await q.query('delete from exploration_boss_defeat where site_id = $1', [siteId]);
       const [site] = await q.query<SiteRow>(`select * from site_state where id = $1 and kind = 'combat'`, [siteId]);
       if (!site || site.status !== 'active') return null;
       // 按信号串行结算，旧存档中同一信号的多个站点也只发一次掉落。
@@ -752,7 +775,10 @@ export class ExplorationService {
     const h = this.here(charId);
     if (!h) return { code: 'MUST_BE_IN_SPACE' };
     const [row] = await this.game.db.query<SiteRow>(`select * from site_state where id = $1 and status = 'active'`, [siteId]);
-    if (!row) return { code: 'INVALID_INPUT', params: { field: 'siteId' } };
+    if (!row || Number(row.system_id) !== h.sys.layout.systemId) return { code: 'INVALID_INPUT', params: { field: 'siteId' } };
+    // 私有信号（任务、追踪线索等）的站点只有信号主人能开容器
+    const [signal] = await this.game.db.query<Pick<SignalRow, 'owner_character_id'>>('select owner_character_id from signal where id = $1', [row.signal_id]);
+    if (!signal || (signal.owner_character_id != null && Number(signal.owner_character_id) !== charId)) return { code: 'INVALID_INPUT', params: { field: 'siteId' } };
     const site = this.normSite(row);
     const c = site.containers.find((x) => x.id === containerId);
     const now = this.game.now();
@@ -861,7 +887,9 @@ export class ExplorationService {
       const site = this.normSite(row);
       const c = site.containers.find((x) => x.id === sess.state.containerId);
       if (!c || c.state === 'open' || c.state === 'destroyed' || (c.lockedUntil ?? 0) > now) return;
-      if (share > 0 && (!h || h.sys.layout.systemId !== site.system_id || dist(c.pos, h.shipPos) > this.game.pack.signals.minigames.containerRangeM)) return;
+      // 成败都要求人还在站点所在星系；成功另需在容器作用距离内
+      if (!h || h.sys.layout.systemId !== Number(site.system_id)) return;
+      if (share > 0 && dist(c.pos, h.shipPos) > this.game.pack.signals.minigames.containerRangeM) return;
       siteRow = site;
       const tpl = this.game.pack.explorationSites[site.site_key];
       const circuit = sess.state.puzzle.kind === 'circuit';

@@ -243,8 +243,10 @@ export function ReplicaPanel({ v }: { v: NationView }) {
           {blueprints.map((blueprint) => (
             <tr key={blueprint.itemId}>
               <td>{nameOf(blueprint.product)}</td>
-              <td>{blueprint.stock ? '势力仓库' : blueprint.locked ? '作业中' : `站点 #${blueprint.stationId} 的机库`}</td>
-              <td>{can && !blueprint.locked && blueprint.stationId === warehouse && (
+              <td>{blueprint.holder ? `借出：${blueprint.holder.name}${blueprint.locked ? '（作业中）' : ''}` : blueprint.stock ? '势力仓库' : blueprint.locked ? '作业中' : `站点 #${blueprint.stationId} 的机库`}</td>
+              <td>{blueprint.holder ? (v.me!.leader && (
+                <button disabled={working} onClick={() => confirm(`从 ${blueprint.holder!.name} 处强制收回这份原件？进行中的作业会取消、材料退回开工站。`) && void call({ action: 'replicaRecall', itemId: blueprint.itemId })}>收回</button>
+              )) : can && !blueprint.locked && blueprint.stationId === warehouse && (
                 <button disabled={working} onClick={() => void call({ action: blueprint.stock ? 'replicaCheckout' : 'replicaReturn', itemId: blueprint.itemId })}>
                   {blueprint.stock ? '领用' : '归还'}
                 </button>

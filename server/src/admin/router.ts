@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { GmAccountStatus } from '@xj/shared/admin/types';
 import type { GameServer } from '../game';
-import { json, parseCookie, readJson } from '../net/api';
+import { clientIp, json, parseCookie, readJson } from '../net/api';
 import { actionOf, GmError, integer, invalid, mapVersion, queryId, revision, text } from './inputs';
 import { GM_SESSION_SECONDS, GmService } from './service';
 
@@ -36,7 +36,7 @@ export function makeGmRouter(game: GameServer, secureCookie: boolean): GmRoute {
         const body = await readJson(req);
         const email = text(body.email, 200, '邮箱');
         if (typeof body.password !== 'string' || !body.password || body.password.length > 1024) return invalid('密码');
-        const { actor, token } = await service.login(email, body.password, req.socket.remoteAddress ?? '?');
+        const { actor, token } = await service.login(email, body.password, clientIp(req));
         return json(res, 200, actor, { 'set-cookie': cookie(token, GM_SESSION_SECONDS) });
       }
       const token = parseCookie(req.headers.cookie)[GM_COOKIE];

@@ -6,6 +6,7 @@ import { playerFactionIdOf } from '@xj/shared/nation/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { bail } from '../asset/assetService';
 import { lockItems, locKey } from '../db/repos/itemRepo';
+import { finishJob, lockJob, lockJobItems } from '../industry/blueprintRepo';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
 import { moveTechnologyItem, technologyPolity } from './fusionOwnership';
@@ -165,10 +166,21 @@ export class ReplicaService {
         coalesce(j.station_id,i.location_id) as station_id from item i left join industry_job j on i.location_type='industry' and i.location_id=j.id
         where i.replica_of=$1 and (i.owner_type='playerFaction' and i.owner_id=$2 and i.location_type=$3
           or i.owner_type='character' and i.owner_id=$4 and i.location_type in ('hangar','industry')) order by i.id`, [c.key, c.faction.id, FACTION_HANGAR, charId]);
-      const blueprints = rows.flatMap((row) => {
+      const blueprints: ReplicaBlueprintView[] = rows.flatMap((row) => {
         const product = this.game.pack.items[row.type_key]?.blueprintOf;
         return product ? [{ itemId: row.id, product, stock: row.location_type === FACTION_HANGAR, locked: row.location_type === 'industry', stationId: row.station_id }] : [];
       });
+      if (c.leader) {
+        // 领袖能看到借给其他成员的原件，以便强制收回（replicaRecall）
+        const lent = await q.query<{ id: number; type_key: string; location_type: string; station_id: number; holder_id: number; holder: string }>(`select i.id,i.type_key,i.location_type,
+          coalesce(j.station_id,i.location_id) as station_id, i.owner_id as holder_id, ch.name as holder from item i
+          left join industry_job j on i.location_type='industry' and i.location_id=j.id join character ch on ch.id=i.owner_id
+          where i.replica_of=$1 and i.owner_type='character' and i.owner_id<>$2 and i.location_type in ('hangar','industry') order by i.id`, [c.key, charId]);
+        for (const row of lent) {
+          const product = this.game.pack.items[row.type_key]?.blueprintOf;
+          if (product) blueprints.push({ itemId: row.id, product, stock: false, locked: row.location_type === 'industry', stationId: row.station_id, holder: { charId: row.holder_id, name: row.holder } });
+        }
+      }
       const core = this.n.warehouseStationOf(c.faction);
       const finishedItems = rows.filter((row) => row.location_type === 'hangar' && row.station_id === core && !this.game.pack.items[row.type_key]?.blueprintOf)
         .map((row) => ({ itemId: row.id, typeKey: row.type_key, quantity: row.quantity }));
@@ -176,10 +188,14 @@ export class ReplicaService {
     });
   }
 
+  /**
+   * 领出（checkout）要领袖或科技职务；退回（return）只要是本势力现任成员、物品在核心空间站自己机库里，
+   * 这样科技职务被撤后仍能把借出的原件还回去。
+   */
   async moveTechnology(charId: number, itemId: number, checkout: boolean): Promise<Fail | null> {
     if (!Number.isSafeInteger(itemId) || itemId < 1) return { code: 'INVALID_INPUT', params: { field: 'itemId' } };
     const order = await this.n.op(charId, async (q, fx, now) => {
-      const c = await this.requireTech(q, charId);
+      const c = checkout ? await this.requireTech(q, charId) : await this.n.requireMember(q, charId);
       const station = this.n.warehouseStationOf(c.faction);
       if (station == null) return bail('NO_PERMISSION', { reason: 'noWarehouse' });
       const [item] = await lockItems(q, [itemId]);
@@ -192,6 +208,38 @@ export class ReplicaService {
         : { ownerType: FACTION_OWNER, ownerId: c.faction.id, locationType: FACTION_HANGAR, locationId: station };
       await moveTechnologyItem(q, item, destination, 'NATION', now, { type: 'replicaBlueprint', id: item.id });
       fx.push(charId, 'inventory', 'industry');
+      return c.faction.id;
+    });
+    if (typeof order !== 'number') return order;
+    this.n.push(order, ['warehouse']);
+    return null;
+  }
+
+  /** 领袖收回成员借出的本势力蓝图原件（机库里的直接收回；正在作业的先取消作业、材料退回开工站机库）。 */
+  async recall(charId: number, itemId: number): Promise<Fail | null> {
+    if (!Number.isSafeInteger(itemId) || itemId < 1) return { code: 'INVALID_INPUT', params: { field: 'itemId' } };
+    const order = await this.n.op(charId, async (q, fx, now) => {
+      const c = await this.n.requireMember(q, charId);
+      if (!c.leader) return bail('NO_PERMISSION', { reason: 'notLeader' });
+      const station = this.n.warehouseStationOf(c.faction);
+      if (station == null || c.faction.core_destroyed_at != null) return bail('NO_PERMISSION', { reason: 'noWarehouse' });
+      const [item] = await lockItems(q, [itemId]);
+      if (!item || technologyPolity(item) !== c.key || !this.game.pack.items[item.type_key]?.blueprintOf || item.owner_type !== 'character') return bail('NO_PERMISSION');
+      if (item.location_type !== 'hangar' && item.location_type !== 'industry') return bail('INVALID_INPUT', { reason: 'replicaBlueprintLocation' });
+      const ref = { type: 'replicaRecall', id: item.id };
+      if (item.location_type === 'industry') {
+        const job = await lockJob(q, item.location_id);
+        if (job?.status === 'active') {
+          for (const it of await lockJobItems(q, job.id)) {
+            if (it.id === item.id) continue;
+            await moveTechnologyItem(q, it, { ownerType: 'character', ownerId: job.character_id, locationType: 'hangar', locationId: job.station_id }, 'JOB', now, ref);
+          }
+          await finishJob(q, job.id, 'cancelled', now);
+        }
+      }
+      await moveTechnologyItem(q, item, { ownerType: FACTION_OWNER, ownerId: c.faction.id, locationType: FACTION_HANGAR, locationId: station }, 'NATION', now, ref);
+      fx.push(item.owner_id, 'inventory', 'industry');
+      fx.note(item.owner_id, 'important', '势力领袖已收回你借用的势力蓝图原件。');
       return c.faction.id;
     });
     if (typeof order !== 'number') return order;

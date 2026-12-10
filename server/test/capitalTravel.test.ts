@@ -53,8 +53,8 @@ afterAll(async () => {
   await db?.close();
 });
 
-async function pilot(name: string, typeKey: string, systemId: number, position: Vec3, fittingKey?: string, stationId: number | null = null) {
-  const p = await makePlayer(game, name, 'xuanqiong', { skills: 'starter' });
+async function pilot(name: string, typeKey: string, systemId: number, position: Vec3, fittingKey?: string, stationId: number | null = null, faction: 'xuanqiong' | 'yaoguang' = 'xuanqiong') {
+  const p = await makePlayer(game, name, faction, { skills: 'starter' });
   await skillsOf(game).service.gmSetLevels(p.characterId, { jump_navigation: 3 });
   const ship = await db.tx(async q => {
     await q.query('update ship set pilot_character_id = null where pilot_character_id = $1', [p.characterId]);
@@ -104,6 +104,10 @@ describe('旗舰航行', () => {
     const query = await successful(carrier.client, MsgType.JumpQuery) as JumpQueryResult;
     const beacon = query.beacons.find(b => b.ref.kind === 'ship' && b.ref.id === scout.ship.id)!;
     expect(beacon).toMatchObject({ systemId: dest.id, canJump: true });
+    // 单舰跳跃只认己方信标：别的势力、无军团关系的舰长看不到也用不了这个信标
+    const stranger = await pilot('异邦舰长', 'shuttle_spear', source.id, game.universe.layoutFor(source.id).spawn, undefined, null, 'yaoguang');
+    const theirs = await successful(stranger.client, MsgType.JumpQuery) as JumpQueryResult;
+    expect(theirs.beacons.some(b => b.ref.kind === 'ship' && b.ref.id === scout.ship.id)).toBe(false);
     const used = jumpFuel(jumpDriveSpec(pack.ships.louchuan, pack.modules.jump_drive_xl)!, ly, 3);
     const crossed = await successful(carrier.client, MsgType.JumpDrive, { beacon: beacon.ref });
     expect(crossed).toEqual({ systemId: dest.id, used, cooldownUntil: now + jumpCooldown(ly) });

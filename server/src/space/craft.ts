@@ -56,14 +56,29 @@ interface Craft {
   armedAt: number;
   berserkUntil: number | null;
   abandonAt: number | null;
-  recover?: (typeKey: string, quantity: number) => void | Promise<boolean>;
+  recover?: CraftHooks;
   recoveryPending?: boolean;
+}
+
+/**
+ * 载机与舱内物品的对账钩子。玩家载机的物品发射后放在持久的“已发射”位置，
+ * 收回、损失、孵化消耗和星系卸载都经这里写库，重启后由开服任务把剩余物品还给舰主。
+ */
+export interface CraftHooks {
+  /** 收回存活的 quantity 件；lost = 这组已损失的件数。返回 Promise 时等结果，失败则留在场上。 */
+  recover(typeKey: string, quantity: number, lost: number): void | Promise<boolean>;
+  /** 整组损失（被击毁、遗弃、狂暴结束、无人接管）。 */
+  lost?(typeKey: string, quantity: number): void;
+  /** 孵化出一只子舰（扣掉不可回收的那部分生物质）。 */
+  hatched?(): void;
+  /** 星系卸载：存活的还给舰主，已损失的销毁，未孵化的原料全额退回。 */
+  release?(surviving: number, lost: number, unhatched: number): void;
 }
 
 interface CraftWorld {
   entities: Map<number, Craft>;
   aggression: WeakMap<ShipEntity, boolean>;
-  hatching: WeakMap<ShipEntity, { remaining: number; at: number; recover?: Craft['recover'] }>;
+  hatching: Map<ShipEntity, { remaining: number; at: number; recover?: CraftHooks }>;
 }
 
 const worlds = new WeakMap<StarSystem, CraftWorld>();
@@ -73,7 +88,7 @@ const npcBays = new WeakMap<ShipEntity, Map<string, number>>();
 function world(sys: StarSystem): CraftWorld {
   const current = worlds.get(sys);
   if (current) return current;
-  const created: CraftWorld = { entities: new Map(), aggression: new WeakMap(), hatching: new WeakMap() };
+  const created: CraftWorld = { entities: new Map(), aggression: new WeakMap(), hatching: new Map() };
   worlds.set(sys, created);
   return created;
 }
@@ -90,6 +105,21 @@ export function detachBattleCraft(sys: StarSystem, parentIds: readonly number[])
     sys.removeEntity(id);
     state.entities.delete(id);
   }
+}
+
+/** 星系卸载前：把场上载机和未孵化的原料交给钩子结算，清空本星系的载机状态。 */
+export function releaseCraft(sys: StarSystem): void {
+  const state = worlds.get(sys);
+  if (!state) return;
+  for (const unit of state.entities.values()) {
+    if (unit.ship.destroyed) unit.recover?.lost?.(unit.spec.typeKey, unit.quantity);
+    else {
+      const alive = surviving(unit);
+      unit.recover?.release?.(alive, unit.quantity - alive, 0);
+    }
+  }
+  for (const hatch of state.hatching.values()) hatch.recover?.release?.(0, 0, hatch.remaining);
+  worlds.delete(sys);
 }
 
 export function restoreNpcDeployment(sys: StarSystem, parent: ShipEntity, typeKey: string, hp: ShipEntity['hp'] | null): void {
@@ -149,7 +179,7 @@ export function directNpcCraft(sys: StarSystem, parent: ShipEntity, target: Ship
     const type = sys.pack.modules[typeKey];
     const count = type?.family === 'fighter' ? Math.min(remaining, type.params?.squadronMax ?? 6) : 1;
     if (validateLaunch(sys, parent, typeKey, count, Math.min(5, parent.skillLevel))) continue;
-    launchCraft(sys, parent, typeKey, count, undefined, (key, quantity) => { bay.set(key, (bay.get(key) ?? 0) + quantity); });
+    launchCraft(sys, parent, typeKey, count, undefined, { recover: (key, quantity) => { bay.set(key, (bay.get(key) ?? 0) + quantity); } });
     bay.set(typeKey, remaining - count);
     break;
   }
@@ -213,7 +243,7 @@ function launchPosition(parent: ShipEntity, offset: number): Vec3 {
   return add(parent.pos, { x: 0, y: 60, z: parent.radius + 100 + 40 * offset });
 }
 
-function materialize(sys: StarSystem, parent: ShipEntity, spec: CraftSpec, quantity: number, position: Vec3, recover?: Craft['recover']): Craft {
+function materialize(sys: StarSystem, parent: ShipEntity, spec: CraftSpec, quantity: number, position: Vec3, recover?: CraftHooks): Craft {
   const ship = sys.spawnShip({ shipType: parent.shipType.key, modules: [], side: parent.side, owner: parent.owner,
     isPlayerShip: false, privateTo: parent.privateTo, name: spec.name, visual: spec.visual, pos: position });
   const hull: ShipType = {
@@ -284,7 +314,7 @@ export function validateLaunch(sys: StarSystem, parent: ShipEntity, typeKey: str
     ? { code: 'NO_PERMISSION', params: { reason: 'craftFieldLimit' } } : null;
 }
 
-export function launchCraft(sys: StarSystem, parent: ShipEntity, typeKey: string, quantity: number, position?: Vec3, recover?: Craft['recover']): void {
+export function launchCraft(sys: StarSystem, parent: ShipEntity, typeKey: string, quantity: number, position?: Vec3, recover?: CraftHooks): void {
   const spec = equipmentSpec(sys, parent, typeKey);
   if (!spec) return;
   const entities = spec.kind === 'fighter' ? 1 : quantity;
@@ -301,7 +331,7 @@ export function validateHatch(sys: StarSystem, parent: ShipEntity, quantity: num
   return null;
 }
 
-export function hatchCraft(sys: StarSystem, parent: ShipEntity, quantity: number, recover?: Craft['recover']): void {
+export function hatchCraft(sys: StarSystem, parent: ShipEntity, quantity: number, recover?: CraftHooks): void {
   world(sys).hatching.set(parent, { remaining: quantity, at: sys.time + hatchInterval(parent), recover });
 }
 
@@ -358,12 +388,20 @@ function recoverCraft(sys: StarSystem, fleet: CraftWorld, unit: Craft): void {
     fleet.entities.delete(unit.ship.id);
   };
   unit.recoveryPending = true;
-  const result = unit.recover?.(unit.spec.typeKey, surviving(unit));
+  const alive = surviving(unit);
+  const result = unit.recover?.recover(unit.spec.typeKey, alive, unit.quantity - alive);
   if (!result) { remove(); return; }
   void result.then((recovered) => {
     if (recovered) remove();
     else { unit.recoveryPending = false; unit.ordered = 'following'; }
   }, () => { unit.recoveryPending = false; unit.ordered = 'following'; });
+}
+
+/** 载机从场上消失且未收回：整组算损失。 */
+function discard(sys: StarSystem, fleet: CraftWorld, unit: Craft): void {
+  if (sys.ship(unit.ship.id)) sys.removeEntity(unit.ship.id);
+  fleet.entities.delete(unit.ship.id);
+  unit.recover?.lost?.(unit.spec.typeKey, unit.quantity);
 }
 
 type CraftHit = (source: ShipEntity, target: ShipEntity, damage: DamageVector) => void;
@@ -439,21 +477,22 @@ export function stepCraft(sys: StarSystem, hit: CraftHit, allow: AllowCraftAttac
       group.ship.hpMax.armor += SUBCRAFT.armor;
       group.ship.hpMax.structure += SUBCRAFT.structure;
     } else materialize(sys, parent, SUBCRAFT, 1, launchPosition(parent, 0), hatch.recover);
+    hatch.recover?.hatched?.();
     if (--hatch.remaining === 0) fleet.hatching.delete(parent);
   }
   for (const unit of fleet.entities.values()) {
-    if (!sys.ship(unit.ship.id) || unit.ship.destroyed) { fleet.entities.delete(unit.ship.id); continue; }
+    if (!sys.ship(unit.ship.id) || unit.ship.destroyed) { discard(sys, fleet, unit); continue; }
     if (!sys.ship(unit.parent.id) && unit.spec.kind === 'uav') {
       const successor = sys.ships().filter((ship) => ship.side === unit.ship.side && (ship.fitted.attrs.uavBay ?? 0) > activeOf(sys, ship).filter((craft) => craft.spec.kind === 'uav').length)
         .sort((a, b) => dist(a.pos, unit.ship.pos) - dist(b.pos, unit.ship.pos))[0];
       if (successor) { unit.parent = successor; unit.ship.owner = successor.owner; }
-      else { sys.removeEntity(unit.ship.id); fleet.entities.delete(unit.ship.id); continue; }
+      else { discard(sys, fleet, unit); continue; }
     }
     const parent = sys.ship(unit.parent.id);
     if (unit.spec.kind === 'deployable') {
       if (!parent) unit.abandonAt ??= sys.time + 7_200;
       else unit.abandonAt = null;
-      if ((unit.abandonAt ?? Infinity) <= sys.time) { sys.removeEntity(unit.ship.id); fleet.entities.delete(unit.ship.id); continue; }
+      if ((unit.abandonAt ?? Infinity) <= sys.time) { discard(sys, fleet, unit); continue; }
       if (sys.time < unit.armedAt) continue;
       if (unit.ordered === 'returning' && parent && dist(parent.pos, unit.ship.pos) <= 5_000) recoverCraft(sys, fleet, unit);
       else deployCycle(sys, unit, hit, allow);
@@ -463,7 +502,7 @@ export function stepCraft(sys: StarSystem, hit: CraftHit, allow: AllowCraftAttac
       if (unit.spec.kind === 'subcraft' && unit.parent.destroyed) {
         unit.mode = 'berserk';
         unit.berserkUntil ??= sys.time + 60;
-        if (unit.berserkUntil <= sys.time) { sys.removeEntity(unit.ship.id); fleet.entities.delete(unit.ship.id); continue; }
+        if (unit.berserkUntil <= sys.time) { discard(sys, fleet, unit); continue; }
         const foe = enemyNear(sys, unit);
         if (foe && allow(unit.parent, foe)) { follow(sys, unit, foe, unit.spec.reach * 0.8, true); fire(sys, unit, foe, hit); }
       } else { unit.mode = 'unlinked'; unit.ship.cmd = { kind: 'stop' }; }

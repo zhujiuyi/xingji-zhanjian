@@ -36,7 +36,11 @@ export interface ProfileView {
   name: string;
   faction: FactionKey;
   background: string;
-  loyalty: FactionKey | null;
+  /** 效忠对象：NPC 势力 key 或玩家势力 `pf:<编号>` */
+  loyalty: FactionKey | `pf:${number}` | null;
+  /** 效忠对象名与爵位名（服务器按 NPC / 玩家势力换算好） */
+  loyaltyName?: string;
+  rankName?: string;
   rank: number;
   corp: string | null;
   portrait: PortraitKey;

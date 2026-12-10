@@ -252,6 +252,99 @@ describe('M3 压测', () => {
     }
   }, 120_000);
 
+  it('strategic layer with 20 jump bridges and 50 fleets under budget', async () => {
+    const { JUMP_BRIDGE_RANGE_LY, systemDistance } = await import('@xj/shared/capital/travel');
+    const { openDb } = await import('../src/db/db');
+    const { GameServer } = await import('../src/game');
+    const { strategicOf } = await import('../src/strategic/index');
+    const { structuresOf } = await import('../src/structure/index');
+    const { insertRow, rowEx, updateRow } = await import('../src/structure/repo');
+    const { addBridgeFuel, replacePair } = await import('../src/capital/repo');
+    const { insertCorp, insertMember } = await import('../src/corp/corpRepo');
+    const { controlOf } = await import('../src/territory/control');
+    const { insertFleet, insertSquadron } = await import('../src/military/fleetRepo');
+    const { strategicDistances, wanxiangSystems, STRATEGIC_TICK_MS } = await import('@xj/shared/formulas/strategic');
+    const { seededRng } = await import('./helpers');
+    let clock = Date.UTC(2026, 11, 16, 12, 0, 0);
+    const db = await openDb({ kind: 'pglite', dataDir: null });
+    const game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(5), log: () => {}, now: () => clock });
+    await game.start();
+    try {
+      const owners: number[] = [];
+      for (let o = 0; o < 10; o++) owners.push((await makePlayer(game, `架桥压测${o}`, 'xuanqiong')).characterId);
+      const corp = await db.tx(async (q) => {
+        const c = await insertCorp(q, { name: '架桥压测团', ticker: 'BRDG', faction: 'xuanqiong', leaderId: owners[0], description: '', at: clock });
+        for (const id of owners) await insertMember(q, id, c.id, [], clock);
+        return c.id;
+      });
+      // 10 对跳跃桥：有势力控制的非高安星系，首府星球封给本军团，两端在跳跃桥射程内
+      const control = controlOf(game);
+      const free = Object.values(map.systems).filter((s) => s.band !== 'high' && control.planetController(s.capitalPlanetId) != null);
+      const pairs: [number, number][] = [];
+      const used = new Set<number>();
+      for (const a of free) {
+        if (pairs.length >= 10) break;
+        if (used.has(a.id)) continue;
+        const b = free.find((x) => x.id !== a.id && !used.has(x.id) && systemDistance(map, a.id, x.id) <= JUMP_BRIDGE_RANGE_LY);
+        if (!b) continue;
+        used.add(a.id).add(b.id);
+        pairs.push([a.id, b.id]);
+      }
+      expect(pairs).toHaveLength(10);
+      const S = structuresOf(game);
+      const type = pack.structureTypes.jumpBridge;
+      for (const pair of pairs) {
+        const ids: number[] = [];
+        for (const systemId of pair) {
+          const planetId = map.systems[systemId].capitalPlanetId;
+          await db.query(
+            `insert into fief (kind, target_id, faction_key, holder_type, holder_id, acquired_at, created_at, updated_at)
+             values ('planet', $1, $4, 'corp', $2, $3, $3, $3)
+             on conflict (kind, target_id) do update set holder_type = 'corp', holder_id = excluded.holder_id`,
+            [planetId, corp, clock, control.planetController(planetId)],
+          );
+          const row = await insertRow(db, { typeKey: 'jumpBridge', corpId: corp, systemId, planetId, moonIndex: null, slot: 0, deployEndsAt: clock,
+            hp: { shield: type.hp.shield, armor: type.hp.armor, structure: type.hp.structure }, settings: { name: '' } as never, miningOre: null, deployedBy: owners[0], at: clock });
+          await updateRow(db, row.id, { state: 'online', fuel: 500 }, clock);
+          await addBridgeFuel(db, row.id, 1_000_000);
+          S.cache.set(row.id, (await rowEx(db, row.id))!);
+          ids.push(row.id);
+        }
+        expect(await replacePair(db, ids[0], ids[1])).toBe(true);
+      }
+      await S.reloadRelations();
+      const wx = wanxiangSystems(map);
+      const systems = Object.values(map.systems).filter((s) => !wx.has(s.id)).map((s) => s.id);
+      const strategic = strategicOf(game);
+      for (let k = 0; k < 50; k++) {
+        const owner = owners[k % owners.length];
+        const sys = systems[k * 11 % systems.length];
+        const f = await insertFleet(db, { ownerId: owner, name: `架桥${k}`, systemId: sys, stationId: null, at: clock, rentPaidUntil: clock + 86_400_000 });
+        await insertSquadron(db, { fleetId: f.id, typeKey: 'shuttle_spear', count: 5, at: clock });
+        const target = [...strategicDistances(map, sys).entries()].find(([, h]) => h >= 4 && h <= 6)?.[0];
+        if (target != null) ok(await strategic.setOrders(owner, { fleetIds: [f.id], order: { kind: 'move', systemId: target } }));
+      }
+      await db.query(`update fleet set next_arrive_at = next_arrive_at + (id % 9) * 10000 where status = 'marching'`);
+      const marching = async () => Number((await db.query<{ n: number }>(`select count(*)::int as n from fleet where status = 'marching'`))[0].n);
+      expect(await marching()).toBeGreaterThanOrEqual(45);
+      let worst = 0;
+      let hops = 0;
+      for (let i = 0; i < 120 && (await marching()) > 0; i++) {
+        clock += STRATEGIC_TICK_MS;
+        const t0 = performance.now();
+        hops += await strategic.advance();
+        await strategic.pushUpdates();
+        worst = Math.max(worst, performance.now() - t0);
+      }
+      console.log(`跳跃桥压测：20 座跳跃桥、50 支舰队，共到达 ${hops} 跳，推进一轮最长 ${worst.toFixed(1)} ms`);
+      expect(await marching()).toBe(0);
+      expect(worst).toBeLessThan(STRATEGIC_BUDGET_MS);
+    } finally {
+      await game.shutdown();
+      await db.close();
+    }
+  }, 180_000);
+
   it('npc economy hourly under budget', async () => {
     const { openDb } = await import('../src/db/db');
     const { GameServer } = await import('../src/game');

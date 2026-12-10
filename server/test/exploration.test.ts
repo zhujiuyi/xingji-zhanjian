@@ -35,6 +35,8 @@ afterAll(async () => {
 });
 
 const E = () => explorationOf(game);
+/** 本文件登录次数多，超过每分钟 10 次的登录频率限制（按真实时间计）前清空计数 */
+const resetLoginLimit = () => (game.auth.limiter as unknown as { hits: Map<string, number[]> }).hits.clear();
 const ok = <T>(r: T | Fail): T => {
   if (r && typeof r === 'object' && 'code' in (r as object)) throw new Error(JSON.stringify(r));
   return r as T;
@@ -392,5 +394,69 @@ describe('M4 探索', () => {
     }
     expect(st.status).toBe('success');
     x.c.close();
+  });
+
+  it('scan training points for a signal are paid once even after a restart clears memory', async () => {
+    resetLoginLimit();
+    const x = await explorer('探索复扫');
+    try {
+      const pos = { x: x.ship.pos.x + 2 * AU_M, y: x.ship.pos.y, z: x.ship.pos.z };
+      const sid = await plantSignal(x.sys.layout.systemId, 'data_t1', pos);
+      const paid = async () => (await db.query(`select id from training_ledger where character_id=$1 and source='scan' and ref_id=$2`, [x.id, sid])).length;
+      ok(E().launchProbes(x.id, { formation: 'compact', center: pos, radiusAu: 0.5, count: 4 }));
+      expect(ok<SignalsView>(await E().scanProbes(x.id, 'wide')).signals.find((v) => v.id === sid)!.resolved).toBe(true);
+      expect(await paid()).toBe(1);
+      // 模拟重启：内存里的已定位记录清空，再扫一次同一个信号
+      (E() as unknown as { known: Map<number, unknown> }).known.clear();
+      expect(ok<SignalsView>(await E().scanProbes(x.id, 'wide')).signals.find((v) => v.id === sid)!.resolved).toBe(true);
+      expect(await paid()).toBe(1);
+    } finally { x.c.close(); }
+  });
+
+  it('boss kill settlement survives a restart before it is settled', async () => {
+    resetLoginLimit();
+    const x = await explorer('探索首领重启');
+    try {
+      const systemId = x.sys.layout.systemId;
+      const signalId = await plantSignal(systemId, 'combat_t1', { ...x.ship.pos, x: x.ship.pos.x + 7 * AU_M });
+      const internals = E() as unknown as {
+        ensureSite(q: unknown, s: unknown, now: number): Promise<{ id: number }>;
+        recordBossDefeat(siteId: number, sys: unknown, kill: unknown): void;
+        pendingBossDefeats: Map<number, { saved?: Promise<unknown> }>;
+      };
+      const site = await db.tx(async (q) => {
+        const [signal] = await q.query('select * from signal where id=$1', [signalId]);
+        return internals.ensureSite(q, signal, clock);
+      });
+      internals.recordBossDefeat(site.id, x.sys, { attackers: [{ charId: x.id, damage: 1000 }] });
+      await internals.pendingBossDefeats.get(site.id)!.saved;
+      // 模拟重启：内存队列丢失，开服时从库里补回再结算
+      internals.pendingBossDefeats.clear();
+      await E().loadPendingBossDefeats();
+      await E().settleBossDefeats();
+      expect(await db.query('select status from site_state where id=$1', [site.id])).toEqual([{ status: 'completed' }]);
+      expect(await db.query('select site_id from exploration_boss_defeat where site_id=$1', [site.id])).toEqual([]);
+    } finally { x.c.close(); }
+  });
+
+  it('minigame start rejects sites in other systems and private sites of other players', async () => {
+    resetLoginLimit();
+    const x = await explorer('探索越界');
+    const other = await makePlayer(game, '信号主人');
+    try {
+      const here = x.sys.layout.systemId;
+      const elsewhere = systemGraph(map).get(here)![0];
+      const container = [{ id: 1, name: '数据容器 1', pos: { ...x.ship.pos }, minigame: 'spectrum', state: 'sealed', lockedUntil: null, failures: 0 }];
+      const siteAt = async (systemId: number, owner: number | null) => {
+        const sid = await plantSignal(systemId, 'data_t1', { ...x.ship.pos });
+        await db.query('update signal set owner_character_id=$2 where id=$1', [sid, owner]);
+        const [r] = await db.query<{ id: number }>(`insert into site_state (signal_id, system_id, site_key, kind, tier, containers, expires_at, created_at, updated_at)
+          values ($1, $2, 'data_t1', 'data', 1, $3::jsonb, $4, 0, 0) returning id`, [sid, systemId, JSON.stringify(container), Date.UTC(2027, 0, 1)]);
+        return Number(r.id);
+      };
+      expect(await E().startMinigame(x.id, await siteAt(elsewhere, null), 1)).toMatchObject({ code: 'INVALID_INPUT', params: { field: 'siteId' } });
+      expect(await E().startMinigame(x.id, await siteAt(here, other.characterId), 1)).toMatchObject({ code: 'INVALID_INPUT', params: { field: 'siteId' } });
+      expect(ok<MinigameState>(await E().startMinigame(x.id, await siteAt(here, x.id), 1)).status).toBe('playing');
+    } finally { x.c.close(); }
   });
 });

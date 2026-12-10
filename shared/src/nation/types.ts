@@ -222,7 +222,7 @@ export type PlayerFactionActionRequest =
   | { action: 'replicaList' | 'fusionList' }
   | { action: 'replicaStart'; shipType: string }
   | { action: 'replicaInvest'; projectId: number }
-  | { action: 'replicaCheckout' | 'replicaReturn'; itemId: number }
+  | { action: 'replicaCheckout' | 'replicaReturn' | 'replicaRecall'; itemId: number }
   | ({ action: 'fusionResearch' } & import('./fusion').FusionResearchRequest);
 
 /** NationMembership（503）：军团申请加入 / 退出，领袖批准 / 拒绝 / 开除 */

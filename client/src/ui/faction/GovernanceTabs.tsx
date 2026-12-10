@@ -68,7 +68,7 @@ export function GovernanceTabs({ tab }: { tab: 'council' | 'politics' }) {
       </header>
       {tab === 'council' ? (
         <>
-          {view.policies.length > 0 && <div className="fg-section"><h4>现行政策</h4><ul>{view.policies.map((p) => <li key={p.kind}>{p.name}</li>)}</ul></div>}
+          {view.policies.length > 0 && <div className="fg-section"><h4>现行政策</h4><ul>{view.policies.map((p, i) => <li key={`${p.kind}-${i}`}>{p.name}</li>)}</ul></div>}
           {council ? (
             <div className="fg-section">
               <h4>{council.result ? '本届议会表决结果' : '本届议会议题'}</h4>

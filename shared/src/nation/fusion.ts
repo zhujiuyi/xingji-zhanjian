@@ -59,6 +59,8 @@ export interface ReplicaBlueprintView {
   stock: boolean;
   locked: boolean;
   stationId: number;
+  /** 借给其他成员的原件：持有人（只在领袖查看时列出，可强制收回） */
+  holder?: { charId: number; name: string };
 }
 
 export interface ReplicaFinishedItemView {

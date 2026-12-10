@@ -65,7 +65,7 @@ export interface ShipRow {
  * npcStock（NPC 物资库，= 星域编号）。
  */
 /** corpHangar：军团仓库（location_id = corp_hangar_division.id，owner_type = corp，M4 任务 7） */
-export type LocationType = 'hangar' | import('@xj/shared/asset/types').ShipHoldLocation | 'fitted' | 'order' | 'contract' | 'crate' | 'industry' | 'npcStock' | 'corpHangar' | 'colonyStorage' | 'colonyLaunchpad' | 'orbital' | 'colonyTransfer' | 'structureMining' | 'wreck';
+export type LocationType = 'hangar' | import('@xj/shared/asset/types').ShipHoldLocation | 'fitted' | 'order' | 'contract' | 'crate' | 'industry' | 'npcStock' | 'corpHangar' | 'colonyStorage' | 'colonyLaunchpad' | 'orbital' | 'colonyTransfer' | 'structureMining' | 'wreck' | 'launched';
 
 export interface ItemRow {
   id: number;

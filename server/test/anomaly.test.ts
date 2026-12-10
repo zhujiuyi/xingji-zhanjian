@@ -188,4 +188,23 @@ describe('M7a 公共异常空间', () => {
       await db.close();
     }
   });
+
+  it('clear rewards skip player-faction fleet attackers encoded with negative ids', async () => {
+    const now = clockStart;
+    const db = await openDb({ kind: 'pglite', dataDir: null });
+    const { game } = await start(db, () => now);
+    try {
+      const [site] = await openSites(db);
+      const { characterId } = await makePlayer(game, '异常清场员');
+      await db.query(`insert into anomaly_unit (site_id, unit_key, wave, ended_at, defeated, attackers) values ($1, 'test_unit', 0, $2, true, $3::jsonb)`,
+        [site.id, now, JSON.stringify([{ charId: characterId, damage: 100 }, { charId: -7, damage: 100 }])]);
+      anomalyOf(game).rng = () => 0.99;
+      const outcome = await db.tx((q) => (anomalyOf(game) as unknown as { clear(q: unknown, s: AnomalyRow, at: number): Promise<{ participants: number[] }> }).clear(q, site, now));
+      expect(outcome.participants).toEqual([characterId]);
+      expect(await db.query(`select character_id from training_ledger where source = 'anomaly' and ref_id = $1`, [site.id])).toEqual([{ character_id: characterId }]);
+    } finally {
+      await game.shutdown();
+      await db.close();
+    }
+  });
 });

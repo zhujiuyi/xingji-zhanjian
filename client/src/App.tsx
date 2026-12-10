@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { add, scale, sub } from '@xj/shared/math/vec3';
 import { startGame } from './game/actions';
 import * as api from './net/api';
@@ -10,40 +10,43 @@ import { loadManifest } from './scene/assets';
 import { ContextMenu, FleetQuickBar, LockedTargets, Notifications, Overview, PendingIndicator, SelectedItem, ShipHud, Toasts } from './ui/captainUi';
 import { BattleBar, CommandPanel, SquadList } from './ui/commandUi';
 import { DevPanel } from './dev/DevPanel';
-import { KeyTest } from './dev/KeyTest';
 import { AuthPage } from './ui/auth/AuthPage';
 import { CharacterCreate } from './ui/auth/CharacterCreate';
 import { SideMenu } from './ui/SideMenu';
 import { StationView } from './ui/station/StationView';
 import { ArrivalBanner, JumpTransition, StatusEffects, SystemInfoBar } from './ui/travelUi';
-import { InventoryWindow } from './ui/inventory/InventoryWindow';
-import { AssetsWindow } from './ui/inventory/AssetsWindow';
-import { FittingWindow } from './ui/fitting/FittingWindow';
 import { MapView } from './map/MapView';
-import { MarketWindow } from './ui/market/MarketWindow';
-import { IndustryWindow } from './ui/industry/IndustryWindow';
-import { ContractWindow } from './ui/contract/ContractWindow';
-import { WalletWindow } from './ui/wallet/WalletWindow';
-import { MilitaryWindow } from './ui/military/MilitaryWindow';
-import { BattleReportWindow } from './ui/battle/BattleReportWindow';
-import { SkillsWindow } from './ui/skills/SkillsWindow';
-import { FactionWindow } from './ui/faction/FactionWindow';
-import { CorpWindow } from './ui/corp/CorpWindow';
-import { MissionsWindow } from './ui/missions/MissionsWindow';
 import { MissionTracker } from './ui/missions/MissionTracker';
-import { ExplorationWindow } from './ui/exploration/ExplorationWindow';
-import { PveWindow } from './ui/pve/PveWindow';
-import { ContactsWindow } from './ui/contacts/ContactsWindow';
-import { ChatWindow } from './ui/communications/ChatWindow';
-import { MailWindow } from './ui/communications/MailWindow';
-import { TerritoryWindow } from './ui/territory/TerritoryWindow';
-import { StructureWindow } from './ui/structure/StructureWindow';
 import { NotifyBell } from './ui/notify/NotifyBell';
-import { NotificationCenter } from './ui/notify/NotificationCenter';
 import { OfflineSummaryCard } from './ui/notify/OfflineSummary';
 import { consumeUrlGoto } from './ui/notify/goto';
 import { WreckPanel } from './ui/WreckPanel';
 import { SecurityControls } from './ui/security/SecurityControls';
+import { LazyWindow } from './ui/LazyWindow';
+
+/** 窗口按需加载（首次打开时下载对应代码，减小首屏脚本）。 */
+const InventoryWindow = lazy(() => import('./ui/inventory/InventoryWindow').then((m) => ({ default: m.InventoryWindow })));
+const AssetsWindow = lazy(() => import('./ui/inventory/AssetsWindow').then((m) => ({ default: m.AssetsWindow })));
+const FittingWindow = lazy(() => import('./ui/fitting/FittingWindow').then((m) => ({ default: m.FittingWindow })));
+const MarketWindow = lazy(() => import('./ui/market/MarketWindow').then((m) => ({ default: m.MarketWindow })));
+const IndustryWindow = lazy(() => import('./ui/industry/IndustryWindow').then((m) => ({ default: m.IndustryWindow })));
+const ContractWindow = lazy(() => import('./ui/contract/ContractWindow').then((m) => ({ default: m.ContractWindow })));
+const WalletWindow = lazy(() => import('./ui/wallet/WalletWindow').then((m) => ({ default: m.WalletWindow })));
+const MilitaryWindow = lazy(() => import('./ui/military/MilitaryWindow').then((m) => ({ default: m.MilitaryWindow })));
+const BattleReportWindow = lazy(() => import('./ui/battle/BattleReportWindow').then((m) => ({ default: m.BattleReportWindow })));
+const SkillsWindow = lazy(() => import('./ui/skills/SkillsWindow').then((m) => ({ default: m.SkillsWindow })));
+const FactionWindow = lazy(() => import('./ui/faction/FactionWindow').then((m) => ({ default: m.FactionWindow })));
+const CorpWindow = lazy(() => import('./ui/corp/CorpWindow').then((m) => ({ default: m.CorpWindow })));
+const MissionsWindow = lazy(() => import('./ui/missions/MissionsWindow').then((m) => ({ default: m.MissionsWindow })));
+const ExplorationWindow = lazy(() => import('./ui/exploration/ExplorationWindow').then((m) => ({ default: m.ExplorationWindow })));
+const PveWindow = lazy(() => import('./ui/pve/PveWindow').then((m) => ({ default: m.PveWindow })));
+const ContactsWindow = lazy(() => import('./ui/contacts/ContactsWindow').then((m) => ({ default: m.ContactsWindow })));
+const ChatWindow = lazy(() => import('./ui/communications/ChatWindow').then((m) => ({ default: m.ChatWindow })));
+const MailWindow = lazy(() => import('./ui/communications/MailWindow').then((m) => ({ default: m.MailWindow })));
+const TerritoryWindow = lazy(() => import('./ui/territory/TerritoryWindow').then((m) => ({ default: m.TerritoryWindow })));
+const StructureWindow = lazy(() => import('./ui/structure/StructureWindow').then((m) => ({ default: m.StructureWindow })));
+const NotificationCenter = lazy(() => import('./ui/notify/NotificationCenter').then((m) => ({ default: m.NotificationCenter })));
+const KeyTest = lazy(() => import('./dev/KeyTest').then((m) => ({ default: m.KeyTest })));
 
 function focusSquadrons(ids: number[]) {
   const ships = useUi
@@ -96,28 +99,70 @@ function Game() {
               <CommandPanel />
             </>
           )}
-          {windows.inventory && <InventoryWindow />}
-          {windows.assets && <AssetsWindow />}
-          {windows.fitting && <FittingWindow />}
-          {windows.market && <MarketWindow />}
-          {windows.industry && <IndustryWindow />}
-          {windows.contracts && <ContractWindow />}
-          {windows.wallet && <WalletWindow />}
-          {windows.military && <MilitaryWindow />}
-          {windows.skills && <SkillsWindow />}
-          {windows.faction && <FactionWindow />}
-          {windows.corp && <CorpWindow />}
-          {windows.missions && <MissionsWindow />}
+          <LazyWindow show={windows.inventory}>
+            <InventoryWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.assets}>
+            <AssetsWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.fitting}>
+            <FittingWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.market}>
+            <MarketWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.industry}>
+            <IndustryWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.contracts}>
+            <ContractWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.wallet}>
+            <WalletWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.military}>
+            <MilitaryWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.skills}>
+            <SkillsWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.faction}>
+            <FactionWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.corp}>
+            <CorpWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.missions}>
+            <MissionsWindow />
+          </LazyWindow>
           {windows.map ? null : <MissionTracker />}
-          {windows.exploration && <ExplorationWindow />}
-          {windows.pve && <PveWindow />}
-          {windows.contacts && <ContactsWindow />}
-          {windows.chat && <ChatWindow />}
-          {windows.mail && <MailWindow />}
-          {windows.battleReports && <BattleReportWindow />}
-          {windows.territory && <TerritoryWindow />}
-          {windows.structure && <StructureWindow />}
-          {windows.notifications && <NotificationCenter />}
+          <LazyWindow show={windows.exploration}>
+            <ExplorationWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.pve}>
+            <PveWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.contacts}>
+            <ContactsWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.chat}>
+            <ChatWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.mail}>
+            <MailWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.battleReports}>
+            <BattleReportWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.territory}>
+            <TerritoryWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.structure}>
+            <StructureWindow />
+          </LazyWindow>
+          <LazyWindow show={windows.notifications}>
+            <NotificationCenter />
+          </LazyWindow>
           <MapView />
           <PendingIndicator />
           <ArrivalBanner />
@@ -163,7 +208,12 @@ export function App() {
     (window as unknown as { __xjBooted?: boolean }).__xjBooted = true;
     void boot();
   }, []);
-  if (location.search.includes('keytest')) return <KeyTest />;
+  if (location.search.includes('keytest'))
+    return (
+      <Suspense fallback={null}>
+        <KeyTest />
+      </Suspense>
+    );
   if (phase === 'login') return <AuthPage onLoggedIn={() => void boot()} />;
   if (phase === 'character') return <CharacterCreate onCreated={() => void boot()} />;
   if (phase === 'connecting') return <div className="login">连接中…</div>;

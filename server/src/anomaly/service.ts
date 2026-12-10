@@ -243,7 +243,8 @@ export class AnomalyService {
     for (const { attackers } of records) {
       for (const { charId, damage, repair } of attackers ?? []) {
         const points = damage + (repair ?? 0);
-        if (points > 0) contributions.set(charId, (contributions.get(charId) ?? 0) + points);
+        // 玩家势力舰队的击毁记录用负数编码归属，不是角色，不发奖励（同威胁结算）
+        if (points > 0 && charId > 0) contributions.set(charId, (contributions.get(charId) ?? 0) + points);
       }
     }
     const participants = [...contributions.keys()].sort((a, b) => a - b);

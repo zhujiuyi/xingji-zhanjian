@@ -37,7 +37,8 @@ export function json(res: ServerResponse, status: number, body: unknown, headers
   res.end(JSON.stringify(body));
 }
 
-const clientIp = (req: IncomingMessage): string =>
+/** 客户端地址：反向代理后取 X-Forwarded-For 第一段（玩家登录与 GM 后台登录限流共用） */
+export const clientIp = (req: IncomingMessage): string =>
   (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0].trim() || req.socket.remoteAddress || '?';
 
 export interface ApiDeps {

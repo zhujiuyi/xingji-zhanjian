@@ -12,6 +12,7 @@ import { chooseMissionEnemies, missionEnemyWaves } from './templates/nativeEncou
 export function spawnStoryShip(sys: StarSystem, charId: number, name: string, tier: number, pos: Vec3, hp?: LayerHp): ShipEntity {
   const ship = sys.spawnShip({ name, fitting: tier >= 4 ? 'fit_tieduo_std' : 'fit_yedu_std', isPlayerShip: false, side: 'player', owner: null, privateTo: charId, pos });
   if (hp) ship.hp = { ...hp };
+  ship.noWreck = true;
   return ship;
 }
 
@@ -69,8 +70,15 @@ export class StoryEscorts {
 
     if (here && live && live.sys !== here.sys) {
       const stillLoaded = this.game.universe.systems.get(live.sys.layout.systemId) === live.sys;
+      if (!stillLoaded) {
+        // 船队所在星系空闲卸载后又重新加载（停靠或掉线超过 60 秒）：丢掉旧对象，按已保存的位置和血量原地重建
+        this.end(t.id);
+        live = undefined;
+      }
+    }
+    if (here && live && live.sys !== here.sys) {
       const surviving = live.ids.map((id) => live!.sys.ship(id));
-      if (stillLoaded && surviving.some((ship) => !ship)) {
+      if (surviving.some((ship) => !ship)) {
         await this.outcome(t.character_id, t.id, { result: 'fail', reason: 'convoyLost' });
         return;
       }

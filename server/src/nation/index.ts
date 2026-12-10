@@ -165,6 +165,7 @@ export function register(game: GameServer): void {
     if (r?.action === 'replicaList') return reply(await replica.list(ss.characterId));
     if (r?.action === 'replicaStart') return reply(await replica.start(ss.characterId, String(r.shipType ?? '')));
     if (r?.action === 'replicaInvest') return reply(await replica.invest(ss.characterId, Number(r.projectId)));
+    if (r?.action === 'replicaRecall') return reply(await replica.recall(ss.characterId, Number(r.itemId)));
     if (r?.action === 'replicaCheckout' || r?.action === 'replicaReturn') return reply(await replica.moveTechnology(ss.characterId, Number(r.itemId), r.action === 'replicaCheckout'));
     if (r?.action === 'fusionList') return reply(await fusion.list(ss.characterId));
     if (r?.action === 'fusionResearch') return reply(await fusion.research(ss.characterId, r));

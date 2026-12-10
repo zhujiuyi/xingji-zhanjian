@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { FACTION_NAME } from '@xj/shared/config/types';
+import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
+import { rankNameOf } from '@xj/shared/formulas/faction';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import {
   LEADERBOARD_METRICS, LEADERBOARD_PERIODS, PROFILE_ACCESS, PROFILE_SECTIONS,
@@ -66,13 +67,13 @@ function Leaderboards() {
 }
 
 function Identity({ data }: { data: ProfileView }) {
-  const rank = data.loyalty ? pack.faction.rankNames[data.loyalty][data.rank] : '自由人';
+  const rank = data.rankName ?? rankNameOf(pack.faction, data.loyalty, data.rank);
   return <div className="profile-identity">
     <img src={portraitUrl(data.faction, data.portrait)} alt={`${data.name}的头像`} />
     <div>
       <h2>{data.name}{data.title && <small>{data.title}</small>}</h2>
       <p>{FACTION_NAME[data.faction]} · {data.background}</p>
-      <p>效忠 {data.loyalty ? FACTION_NAME[data.loyalty] : '无'} · {rank}{data.corp ? ` · ${data.corp}` : ''}</p>
+      <p>效忠 {data.loyaltyName ?? (data.loyalty && data.loyalty in FACTION_NAME ? FACTION_NAME[data.loyalty as FactionKey] : (data.loyalty ?? '无'))} · {rank}{data.corp ? ` · ${data.corp}` : ''}</p>
     </div>
   </div>;
 }

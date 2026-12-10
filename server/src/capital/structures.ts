@@ -20,6 +20,15 @@ export interface JumpActor {
   manage: boolean;
 }
 
+export interface BridgeBase {
+  left: JumpStructure;
+  right: JumpStructure;
+  a: JumpSettings | undefined;
+  b: JumpSettings | undefined;
+  leftOnline: boolean;
+  rightOnline: boolean;
+}
+
 export interface JumpLink {
   from: JumpStructure;
   to: JumpStructure;
@@ -133,6 +142,10 @@ export class JumpStructures {
   }
 
   async view(q: Queryable, r: JumpStructure, settings: JumpSettings | undefined, actor: JumpActor): Promise<JumpStructureView> {
+    return this.viewOf(r, settings, actor, await this.online(q, r));
+  }
+
+  private viewOf(r: JumpStructure, settings: JumpSettings | undefined, actor: JumpActor, online: boolean): JumpStructureView {
     const canManage = actor.manage && actor.corpId === r.owner_corp_id;
     return {
       id: r.id, kind: r.type_key, name: r.settings.name || this.game.pack.names[r.type_key],
@@ -140,22 +153,30 @@ export class JumpStructures {
       access: settings?.access ?? 'corp', fuel: settings?.deuterium ?? 0, toll: settings?.toll ?? 0,
       authorizedCorps: canManage ? settings?.authorized_corps ?? [] : [],
       authorizedCharacters: canManage ? settings?.authorized_characters ?? [] : [],
-      online: await this.online(q, r),
+      online,
     };
   }
 
-  async links(q: Queryable, actor: JumpActor, sourceId?: number): Promise<JumpLink[]> {
-    const links: JumpLink[] = [];
+  /** 与使用者无关的跳跃桥配对（同一组织、两端已加载），附设置和在线状态。战略推进时每轮算一次复用。 */
+  async bridgeBase(q: Queryable, sourceId?: number): Promise<BridgeBase[]> {
+    const out: BridgeBase[] = [];
     const settings = await jumpSettings(q);
     for (const pair of await bridgePairs(q)) {
       if (sourceId != null && pair.first_id !== sourceId && pair.second_id !== sourceId) continue;
       const left = await this.load(q, pair.first_id);
       const right = await this.load(q, pair.second_id);
       if (!left || !right || !(await this.sameOrganization(q, left, right))) continue;
-      const a = settings.get(left.id);
-      const b = settings.get(right.id);
-      const av = await this.view(q, left, a, actor);
-      const bv = await this.view(q, right, b, actor);
+      out.push({ left, right, a: settings.get(left.id), b: settings.get(right.id), leftOnline: await this.online(q, left), rightOnline: await this.online(q, right) });
+    }
+    return out;
+  }
+
+  async links(q: Queryable, actor: JumpActor, sourceId?: number, base?: readonly BridgeBase[]): Promise<JumpLink[]> {
+    const links: JumpLink[] = [];
+    for (const { left, right, a, b, leftOnline, rightOnline } of base ?? await this.bridgeBase(q, sourceId)) {
+      if (sourceId != null && left.id !== sourceId && right.id !== sourceId) continue;
+      const av = this.viewOf(left, a, actor, leftOnline);
+      const bv = this.viewOf(right, b, actor, rightOnline);
       const both = await this.canUse(q, left, a, actor) && await this.canUse(q, right, b, actor);
       if (!both && !av.canManage && !bv.canManage) continue;
       const distanceLy = systemDistance(this.game.map, left.system_id, right.system_id);

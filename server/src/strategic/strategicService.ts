@@ -389,6 +389,11 @@ export class StrategicService {
    * 每次到达发 fleetArrived，到达进攻目标发 encounter。返回本轮到达的跳数。
    */
   async advance(): Promise<number> {
+    const capital = this.hooks.capital;
+    return capital ? capital.withTickCache(() => this.advanceRound()) : this.advanceRound();
+  }
+
+  private async advanceRound(): Promise<number> {
     const now = this.game.now();
     let hops = 0;
     await this.hooks.capital?.advanceDue(now);

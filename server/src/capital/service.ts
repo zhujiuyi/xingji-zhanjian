@@ -131,15 +131,24 @@ export class JumpService {
     return ent ? { ref: { kind: 'tower', id: tower.id }, name: ent.name, systemId: tower.system_id, position: ent.pos, expiresAt: null } : null;
   }
 
+  /**
+   * 单舰跳跃只认己方舰船信标：本人、同军团、同联盟、同效忠势力（2026-12-09 用户拍板，与战略层规则一致）。
+   * NPC 侦察舰信标只给 NPC 军队的战略跳跃用，玩家单舰不能借用。
+   */
+  private async friendlyBeacon(q: Queryable, row: R.BeaconRow, actor: JumpActor): Promise<boolean> {
+    if (row.character_id === actor.charId) return true;
+    const owner = await this.structures.actor(q, row.character_id);
+    return (owner.corpId != null && owner.corpId === actor.corpId)
+      || (actor.faction != null && owner.faction === actor.faction)
+      || (actor.corpId != null && owner.corpId != null && await this.structures.sameAlliance(q, actor.corpId, owner.corpId));
+  }
+
   private async target(q: Queryable, ref: JumpBeaconRef, actor: JumpActor, now: number): Promise<JumpTarget | null> {
     if (ref.kind === 'ship') {
       const [b] = await R.liveBeacons(q, now, ref.id);
-      return b && !this.game.universe.locate(b.ship_id)?.ship.destroyed ? this.toTarget(b) : null;
+      return b && !this.game.universe.locate(b.ship_id)?.ship.destroyed && await this.friendlyBeacon(q, b, actor) ? this.toTarget(b) : null;
     }
-    if (ref.kind === 'scout') {
-      const scout = (await liveScouts(q, now)).find(s => s.fleet_id === ref.id);
-      return scout ? this.scoutTarget(scout) : null;
-    }
+    if (ref.kind === 'scout') return null;
     const tower = await this.structures.load(q, ref.id);
     if (tower?.type_key !== 'beaconTower' || !(await this.structures.online(q, tower))) return null;
     const settings = (await R.jumpSettings(q)).get(tower.id);
@@ -344,8 +353,10 @@ export class JumpService {
     const range = drive ? jumpRange(drive, level) : 0;
     const cooldownUntil = pilot ? await R.shipReadyAt(q, pilot.ship.id) : 0;
     const fullWar = await R.fullWarFactions(q);
-    const beacons = (await R.liveBeacons(q, now)).filter(b => !this.game.universe.locate(b.ship_id)?.ship.destroyed).map(b => this.toTarget(b));
-    beacons.push(...(await liveScouts(q, now)).map(s => this.scoutTarget(s)));
+    const beacons: JumpTarget[] = [];
+    for (const b of await R.liveBeacons(q, now)) {
+      if (!this.game.universe.locate(b.ship_id)?.ship.destroyed && await this.friendlyBeacon(q, b, actor)) beacons.push(this.toTarget(b));
+    }
     const settings = await R.jumpSettings(q);
     const structures: JumpQueryResult['structures'] = [];
     for (const r of this.structures.rows()) {

@@ -215,6 +215,8 @@ export class TaskBoardService {
     const F = factionOf(this.game).service;
     const payouts: { ownerType: string; ownerId: number; coins: number }[] = [];
     for (const p of ps) {
+      // 只发给结算时仍效忠发布方的参加者；已离开的那份作废，不分给别人
+      if ((await R.loyaltyOf(q, p.character_id)) !== e.polity) continue;
       const w = total > 0 ? p.share / total : 1 / ps.length;
       let pts = Math.floor(e.reward_contribution * w);
       if (pts > 0 && pf != null && e.kind === 'nationTask' && e.params.need === 'deliver') {

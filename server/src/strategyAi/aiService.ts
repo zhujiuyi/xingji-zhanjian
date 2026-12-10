@@ -298,14 +298,18 @@ export class StrategyAiService {
     const selected: number[] = [];
     const order = { kind: 'move', systemId } as const;
     const now = this.game.now();
-    for (const candidate of candidates) {
-      if (selected.length >= n) break;
-      if (capital && candidate.system_id !== systemId) {
-        const fleet = await fleetById(q, candidate.id);
-        if (!fleet || (await capital.route(q, fleet, fleet.system_id, systemId, order, now)).kind === 'blocked') continue;
+    const pick = async () => {
+      for (const candidate of candidates) {
+        if (selected.length >= n) break;
+        if (capital && candidate.system_id !== systemId) {
+          const fleet = await fleetById(q, candidate.id);
+          if (!fleet || (await capital.route(q, fleet, fleet.system_id, systemId, order, now)).kind === 'blocked') continue;
+        }
+        selected.push(candidate.id);
       }
-      selected.push(candidate.id);
-    }
+    };
+    // 跳跃桥图、信标等每轮只算一次（逐候选规划路线时复用）
+    await (capital ? capital.withTickCache(pick) : pick());
     return selected;
   }
 
