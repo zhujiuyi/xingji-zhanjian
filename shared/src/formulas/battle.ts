@@ -89,6 +89,7 @@ export interface LayerHp extends NumericCorrosionHull {
   /** 实时架设产生的独立部署件沿用其宿主槽位和实际架设时间。 */
   deploymentOwnerSlot?: number;
   deployReadyAt?: number;
+  pointDefenseAt?: number;
 }
 
 /** 结算里的一个中队。 */
@@ -249,10 +250,15 @@ const active = (side: BSide, q: BSquad) => combatants(q) > 0 && !forceOf(side, q
 
 export function buildEmplacement(parent: BSquad, item: NumericDeployment, slot: number, count: number, at: number): BSquad {
   const max = { s: item.shield, a: item.armor, h: item.structure };
+  const owners = item.interception ? parent.ships.filter((ship) => !ship.evacuated) : [];
   return {
     id: parent.id * 100 - slot - 1, fleetId: parent.fleetId, ownerId: parent.ownerId, typeKey: item.typeKey,
     col: 'structure', family: 'turretM', dps: item.dps, max, resistK: 0.75, power: combatPower(totalHp(max) / 0.75, item.dps),
-    ships: Array.from({ length: count }, (_, battleSlot) => ({ ...max, battleSlot })),
+    ships: Array.from({ length: count }, (_, battleSlot) => {
+      const owner = owners[battleSlot];
+      return owner ? { ...max, battleSlot, position: owner.position ?? parent.position, deploymentOwnerSlot: owner.battleSlot }
+        : { ...max, battleSlot };
+    }),
     startCount: count, bounty: 0, dealt: 0, taken: 0, deployment: item,
     position: parent.position, deployReadyAt: at + item.deployS,
   };

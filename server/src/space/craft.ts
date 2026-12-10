@@ -7,7 +7,7 @@ import type { ConfigPack, DamageVector, MissileSpec, ModuleType, ShipType } from
 import { isBattleUav, npcAircraftBays } from '@xj/shared/formulas/aircraft';
 import { scaleDamage, turretHitChance } from '@xj/shared/formulas/combat';
 import { computeShipAttributes } from '@xj/shared/formulas/fitting';
-import { deploymentPriority, PHASE_ANCHOR_KEY } from '@xj/shared/formulas/deployables';
+import { deploymentPriority, PHASE_ANCHOR_KEY, pointDefenseSpec } from '@xj/shared/formulas/deployables';
 import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
 import { add, cross, dist, len, norm, sub, type Vec3 } from '@xj/shared/math/vec3';
 import type { Fail } from '@xj/shared/protocol/errors';
@@ -145,7 +145,7 @@ export function expireForwardDock(sys: StarSystem, shipId: number): void {
 }
 
 export function restoreNpcDeployment(sys: StarSystem, parent: ShipEntity, typeKey: string, hp: ShipEntity['hp'] | null,
-  placement?: { position: Vec3; armingS: number }, chargeStock = true): void {
+  placement?: { position: Vec3; armingS: number; cycleInS?: number }, chargeStock = true): void {
   const bag = npcBays.get(parent);
   if (chargeStock && bag) bag.set(typeKey, Math.max(0, (bag.get(typeKey) ?? 0) - 1));
   if (!hp) return;
@@ -155,10 +155,11 @@ export function restoreNpcDeployment(sys: StarSystem, parent: ShipEntity, typeKe
   const unit = materialize(sys, parent, spec, 1, placement?.position ?? launchPosition(parent, 0), recovery);
   unit.ship.hp = { ...hp };
   unit.armedAt = sys.time + (placement?.armingS ?? 0);
+  if (placement?.cycleInS != null) unit.nextCycleAt = sys.time + placement.cycleInS;
 }
 
 export function liveBattleCraft(sys: StarSystem, parentIds: readonly number[]): {
-  parentId: number; typeKey: string; kind: CraftKind; surviving: number; hp: ShipEntity['hp']; position: Vec3; armingS: number;
+  parentId: number; typeKey: string; kind: CraftKind; surviving: number; hp: ShipEntity['hp']; position: Vec3; armingS: number; cycleInS?: number;
 }[] {
   const state = worlds.get(sys);
   if (!state?.entities.size) return [];
@@ -166,6 +167,7 @@ export function liveBattleCraft(sys: StarSystem, parentIds: readonly number[]): 
   return [...state.entities.values()].filter((unit) => owners.has(unit.parent.id) && !unit.ship.destroyed).map((unit) => ({
     parentId: unit.parent.id, typeKey: unit.spec.typeKey, kind: unit.spec.kind, surviving: surviving(unit), hp: { ...unit.ship.hp },
     position: unit.ship.pos, armingS: Math.max(0, unit.armedAt - sys.time),
+    ...(unit.spec.pointDefense ? { cycleInS: Math.max(0, unit.nextCycleAt - sys.time) } : {}),
   }));
 }
 
@@ -344,15 +346,16 @@ function equipmentSpec(sys: StarSystem, parent: ShipEntity, typeKey: string): Cr
   const deploy = type.family === 'deployable';
   const classHp = deploy ? shipBonusMultiplier(parent, 'deployHp') : fighter ? shipBonusMultiplier(parent, 'fighterHp') : 1;
   const damage = deploy && p.dps != null ? { kin: p.dps * (p.cycleS ?? 1), therm: 0, exp: 0, cor: 0 } : type.damage;
+  const pd = pointDefenseSpec(type);
   return {
     kind: type.family, typeKey, name: sys.pack.names[typeKey] ?? typeKey, visual: aircraftVisual(parent, type),
     sizeM: p.signature ?? type.weaponSig ?? (fighter ? 300 : deploy ? 125 : 40), speed: p.speed ?? 0,
     shield: (p.shield ?? 0) * classHp, armor: (p.armor ?? 0) * classHp, structure: (p.structure ?? hp) * classHp,
-    band: p.bandwidth ?? 0, cycle: type.cycleTime ?? p.cycleS ?? 5, reach: type.optimal ?? p.optimal ?? p.range ?? 1_500,
+    band: p.bandwidth ?? 0, cycle: pd?.cycleS ?? type.cycleTime ?? p.cycleS ?? 5, reach: pd?.radius ?? type.optimal ?? p.optimal ?? p.range ?? 1_500,
     tracking: type.tracking ?? p.tracking ?? 0.25, weaponSig: type.weaponSig ?? p.weaponSig ?? 40,
     damage, repair: p.repair ?? p.armorRepair, jam: p.jamStrength,
     deployS: (p.deployS ?? 0) * shipBonusMultiplier(parent, 'deployTime'),
-    ...(p.missilesPerCycle ? { pointDefense: { limit: p.missilesPerCycle, damage: p.aoeDamage ?? 0, maxSignature: p.maxSignature ?? 60 } } : {}),
+    ...(pd ? { pointDefense: { limit: pd.limit, damage: p.aoeDamage ?? 0, maxSignature: p.maxSignature ?? 60 } } : {}),
     ...(type.key === PHASE_ANCHOR_KEY ? { phaseAnchor: true } : {}),
     ...(p.regenPctPerMin ? { forwardRegen: p.regenPctPerMin } : {}),
   };

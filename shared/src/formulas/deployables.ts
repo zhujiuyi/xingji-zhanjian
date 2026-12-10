@@ -1,6 +1,22 @@
-import type { RouteKey } from '../config/types';
+import type { ModuleType, RouteKey } from '../config/types';
 
 export const PHASE_ANCHOR_KEY = 'deploy_phase_anchor';
+
+export interface PointDefenseSpec {
+  radius: number;
+  cycleS: number;
+  limit: number;
+}
+
+export function pointDefenseSpec(type: ModuleType): PointDefenseSpec | undefined {
+  const p = type.params;
+  if (!p?.missilesPerCycle) return undefined;
+  return {
+    radius: type.optimal ?? p.optimal ?? p.range ?? 1_500,
+    cycleS: type.cycleTime ?? p.cycleS ?? 5,
+    limit: p.missilesPerCycle,
+  };
+}
 
 export interface DeploymentThreat {
   route?: RouteKey;

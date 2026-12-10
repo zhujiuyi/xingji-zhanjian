@@ -3,7 +3,7 @@ import { damageTotal, effectiveHp, scaleDamage, type Resists } from './combat';
 import { computeShipAttributes, dominantWeapon, fittedDamage, withFittedWeapon } from './fitting';
 import { mountedReplicaEquipment } from './fusion';
 import { motionTau } from './motion';
-import { PHASE_ANCHOR_KEY } from './deployables';
+import { PHASE_ANCHOR_KEY, pointDefenseSpec, type PointDefenseSpec } from './deployables';
 import { isOffensiveEwar } from './tacticalSystems';
 import { isBattleUav, npcAircraftBays, type AircraftLoadout } from './aircraft';
 
@@ -90,6 +90,7 @@ export interface NumericDeployment {
   tracking: number;
   weaponSig: number;
   pointDefense?: boolean;
+  interception?: PointDefenseSpec;
   phaseAnchorRange?: number;
 }
 
@@ -174,10 +175,11 @@ export function numericTactics(pack: ConfigPack, ship: ShipType, fitting: string
     const p = type.params ?? {};
     const hp = bonus('deployHp');
     const range = p.optimal ?? p.range ?? 1_500;
+    const interception = pointDefenseSpec(type);
     deployments.push({ typeKey: type.key, count: quantity, shield: (p.shield ?? 0) * hp, armor: (p.armor ?? 0) * hp, structure: (p.structure ?? 1) * hp,
       dps: p.dps ?? 0, deployS: (p.deployS ?? 0) * bonus('deployTime'), optimal: range,
       tracking: p.tracking ?? 0, weaponSig: p.weaponSig ?? 40,
-      ...(p.missilesPerCycle ? { pointDefense: true } : {}),
+      ...(interception ? { pointDefense: true, interception } : {}),
       ...(type.key === PHASE_ANCHOR_KEY ? { phaseAnchorRange: range } : {}),
     });
   }

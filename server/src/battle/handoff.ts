@@ -157,20 +157,22 @@ export class Handoff {
       const ids = info.ships.get(keyOf(side, squad)) ?? [];
       const id = (slot == null ? ids[0] : ids.find((id) => info.slots.get(id) === slot)) ?? ghost--;
       info.damageSources.set(id, { squad, side });
+      if (id < 0 && slot != null) info.slots.set(id, slot);
       return id;
     };
     for (const missile of st.missiles ?? []) {
       const source = st.sides[missile.side].squads.find((squad) => squad.id === missile.from);
       const ids = info.ships.get(`${1 - missile.side}:${missile.to}`) ?? [];
       const dst = missile.targetSlot == null ? ids[0] : ids.find((id) => info.slots.get(id) === missile.targetSlot);
-      if (!source || dst == null) continue;
-      const src = damageSource(missile.side, source);
-      sys.combat.missiles.push({
-        src, dst, ownerId: source.ownerId,
-        arriveAt: sys.time + Math.max(1, missile.at - info.numericAt), count: missile.count,
-        damage: scaleDamage(missile.damage, 1 / missile.count),
-        spec: { speed: missile.speed, flightTime: missile.flightTime, explosionRadius: missile.explosionRadius, explosionVelocity: missile.explosionVelocity },
-      });
+      if (!source || dst == null || missile.count <= 0) continue;
+      const damage = scaleDamage(missile.damage, 1 / missile.count);
+      const arriveAt = sys.time + Math.max(1, missile.at - info.numericAt);
+      const { speed, flightTime, explosionRadius, explosionVelocity } = missile;
+      const spec = { speed, flightTime, explosionRadius, explosionVelocity };
+      for (const { slot, count } of missile.launchers ?? [{ slot: undefined, count: missile.count }]) {
+        const src = damageSource(missile.side, source, slot);
+        sys.combat.missiles.push({ src, dst, ownerId: source.ownerId, arriveAt, count, damage, spec });
+      }
     }
     restoreCorrosion(sys, (st.corrosion ?? []).flatMap((effect) => {
       const source = st.sides[effect.side].squads.find((squad) => squad.id === effect.from);
@@ -293,8 +295,9 @@ export class Handoff {
         for (const unit of units) {
           const position = unit?.position ?? placements.position;
           const readyAt = unit?.deployReadyAt ?? placements.deployReadyAt ?? 0;
+          const cycleInS = unit?.pointDefenseAt == null ? undefined : Math.max(0, unit.pointDefenseAt - info.numericAt);
           restoreNpcDeployment(sys, s, placements.typeKey, unit ? { shield: unit.s, armor: unit.a, structure: unit.h } : null,
-            position ? { position: add(info.anchor, position), armingS: Math.max(0, readyAt - info.numericAt) } : undefined,
+            position ? { position: add(info.anchor, position), armingS: Math.max(0, readyAt - info.numericAt), cycleInS } : undefined,
             chargeStock);
         }
       }
@@ -434,12 +437,14 @@ export class Handoff {
           for (const placements of q.emplacements ?? []) {
             const isPhase = placements.typeKey === PHASE_ANCHOR_KEY;
             const deployed = isPhase ? phase : craft.filter((unit) => unit.typeKey === placements.typeKey);
+            const timed = isPhase || placements.deployment?.pointDefense;
             placements.ships = deployed.map((unit, battleSlot) => ({
               s: unit.hp.shield, a: unit.hp.armor, h: unit.hp.structure,
-              ...(isPhase ? { battleSlot, deploymentOwnerSlot: info.slots.get(unit.parentId), position: sub(unit.position, info.anchor),
-                deployReadyAt: at + unit.armingS } : {}),
+              ...(timed ? { battleSlot, deploymentOwnerSlot: info.slots.get(unit.parentId), position: sub(unit.position, info.anchor),
+                deployReadyAt: at + unit.armingS,
+                ...(unit.cycleInS != null ? { pointDefenseAt: at + unit.cycleInS } : {}) } : {}),
             }));
-            if (isPhase && placements.ships.length) {
+            if (timed && placements.ships.length) {
               placements.position = placements.ships[0].position;
               placements.deployReadyAt = placements.ships[0].deployReadyAt;
             }
@@ -522,10 +527,12 @@ export class Handoff {
       const target = membership.get(missile.dst);
       if (!source || !target || source.side === target.side) return [];
       info.damageSources.set(missile.src, source);
+      const launcherSlot = info.slots.get(sourceId);
       return [{
         from: source.squad.id, to: target.squad.id, side: source.side, targetSlot: info.slots.get(missile.dst),
         at: at + Math.max(1, missile.arriveAt - sys.time), damage: scaleDamage(missile.damage, missile.count),
         ...missile.spec, count: missile.count,
+        ...(launcherSlot != null ? { launchers: [{ slot: launcherSlot, count: missile.count }] } : {}),
       }];
     });
     st.corrosion = snapshotCorrosion(sys).flatMap((effect) => {

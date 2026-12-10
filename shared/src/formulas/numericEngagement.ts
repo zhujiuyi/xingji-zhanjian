@@ -10,6 +10,11 @@ import { tickNumericCorrosion } from './numericCorrosion';
 import type { NumericModule } from './numericTactics';
 import { ewarEffectScale } from './tacticalSystems';
 
+interface MissileLauncher {
+  slot?: number;
+  count: number;
+}
+
 export interface NumericMissile {
   from: number;
   to: number;
@@ -20,6 +25,8 @@ export interface NumericMissile {
   speed: number;
   flightTime: number;
   count: number;
+  /** 同一数值齐射中，每艘舰发出并仍在飞行的枚数。 */
+  launchers?: MissileLauncher[];
   explosionRadius: number;
   explosionVelocity: number;
 }
@@ -572,13 +579,14 @@ export type NumericHit = (source: NumericCombatant, target: NumericCombatant, da
 type Shot = { source: NumericCombatant; target: NumericCombatant; damage: DamageVector; ship?: LayerHp; corrosion?: boolean };
 
 function shotDamage(unit: NumericCombatant, module: NumericModule, assignment: NonNullable<NumericCombatant['assignments']>[number],
-  at: number, rand: () => number): { damage: DamageVector; count: number; gap: number } | undefined {
+  at: number, rand: () => number): { damage: DamageVector; count: number; gap: number; missileLaunchers?: MissileLauncher[] } | undefined {
   const rangeK = tracks(unit, at) * linkFactor(unit.links, 'weaponRange');
   const brace = braceOf(unit, module, at);
   const reach = rangeK * (brace ? 1 + (brace.kinRange ?? 30) / 100 : 1);
   const { target, ship, launchers } = assignment;
   if (!module.damage) return undefined;
   const targetPosition = ship.position ?? position(target);
+  const missileLaunchers: MissileLauncher[] | undefined = module.missile ? [] : undefined;
   let hits = 0, count = 0, distance = 0;
   for (const launcher of launchers) {
     if (launcher.evacuated || launcher.h <= 1e-6 || (launcher.phaseNoFireUntil ?? 0) > at) continue;
@@ -587,6 +595,7 @@ function shotDamage(unit: NumericCombatant, module: NumericModule, assignment: N
     if (gap > module.range * reach) continue;
     count++;
     distance += gap;
+    missileLaunchers?.push({ slot: launcher.battleSlot, count: 1 });
     if (module.family === 'turret') {
       const relative = sub(ship.velocity ?? velocity(target), launcher.velocity ?? velocity(unit));
       const chance = turretHitChance({
@@ -604,13 +613,13 @@ function shotDamage(unit: NumericCombatant, module: NumericModule, assignment: N
   const elite = unit.elite && sumHp(lowestShip(unit) ?? unit.squad.max) < sumHp(unit.squad.max) * 0.5 ? 1 + 0.15 * unit.elite : 1;
   const vector = scaleDamage(module.damage, hits * unit.crew * elite * unit.force.damageK * linkFactor(unit.links, 'weaponDamage'));
   if (brace) vector.kin *= 1 + (brace.kinDamage ?? 20) / 100;
-  return { damage: vector, count, gap: distance / count };
+  return { damage: vector, count, gap: distance / count, missileLaunchers };
 }
 
 function pushMissile(st: BState, unit: NumericCombatant, target: NumericCombatant, missile: NonNullable<ModuleType['missile']>,
-  gap: number, damage: DamageVector, at: number, targetSlot?: number, count = 1): void {
+  gap: number, damage: DamageVector, at: number, targetSlot?: number, count = 1, launchers?: MissileLauncher[]): void {
   (st.missiles ??= []).push({ from: unit.squad.id, to: target.squad.id, side: unit.side, at: at + Math.max(1, Math.ceil(gap / missile.speed)),
-    damage, ...missile, targetSlot, count });
+    damage, ...missile, targetSlot, count, ...(launchers ? { launchers } : {}) });
 }
 
 function fireWeapons(st: BState, unit: NumericCombatant, at: number, rand: () => number, shots: Shot[]): void {
@@ -679,7 +688,7 @@ function fireWeapons(st: BState, unit: NumericCombatant, at: number, rand: () =>
       const { damage, count } = shot;
       fired += count;
       if (damageTotal(damage) <= 0) continue;
-      if (module.missile) pushMissile(st, unit, foe, module.missile, shot.gap, damage, at, ship.battleSlot, count);
+      if (module.missile) pushMissile(st, unit, foe, module.missile, shot.gap, damage, at, ship.battleSlot, count, shot.missileLaunchers);
       else shots.push({
         source: unit, target: foe, damage, ship,
         corrosion: !staticStructure(foe) && module.family === 'turret' && damage.cor > 0
@@ -827,6 +836,64 @@ function repair(units: NumericCombatant[], at: number): void {
   }
 }
 
+function stopMissiles(missile: NumericMissile, source: NumericCombatant, cells: number): number {
+  const before = missile.count;
+  let stopped = 0;
+  if (missile.launchers) {
+    for (const launcher of missile.launchers) {
+      if (stopped >= cells) break;
+      if (!source.squad.ships.some((ship) => !ship.evacuated && ship.h > 0
+        && (launcher.slot == null || ship.battleSlot === launcher.slot))) continue;
+      const count = Math.min(cells - stopped, launcher.count);
+      launcher.count -= count;
+      stopped += count;
+    }
+    if (stopped) missile.launchers = missile.launchers.filter((launcher) => launcher.count > 0);
+  } else {
+    stopped = Math.min(cells, before);
+  }
+  if (stopped) {
+    missile.count -= stopped;
+    missile.damage = scaleDamage(missile.damage, missile.count / before);
+  }
+  return stopped;
+}
+
+function pointDefense(st: BState, groups: [NumericCombatant[], NumericCombatant[]], units: NumericCombatant[], at: number): void {
+  let bySide: Map<number, NumericCombatant>[] | undefined;
+  let spent = false;
+  for (const unit of units) {
+    const q = unit.squad;
+    const spec = q.deployment?.interception;
+    if (!spec || deadOrLeaving(unit) || (unit.parent?.engagement?.linkUntil ?? 0) > at) continue;
+    for (const tower of q.ships) {
+      const origin = tower.position ?? q.position;
+      if (!origin || tower.evacuated || tower.h <= 0 || (tower.deployReadyAt ?? q.deployReadyAt ?? 0) > at
+        || (tower.pointDefenseAt ?? 0) > at) continue;
+      tower.pointDefenseAt = at + spec.cycleS;
+      if (!st.missiles?.length) continue;
+      bySide ??= groups.map((group) => new Map(group.map((combatant) => [combatant.squad.id, combatant])));
+      let cells = spec.limit;
+      // 实时点防御判断受保护舰的位置，已到达的导弹在本次脉冲前结算。
+      for (const missile of st.missiles) {
+        if (!cells) break;
+        if (missile.side === unit.side || missile.count <= 0 || missile.at <= at) continue;
+        const source = bySide[missile.side].get(missile.from);
+        const target = bySide[unit.side].get(missile.to);
+        if (!source || !target || deadOrLeaving(source) || deadOrLeaving(target) || staticStructure(target)) continue;
+        const destination = target.squad.ships.find((ship) => !ship.evacuated && ship.h > 0
+          && (missile.targetSlot == null || ship.battleSlot === missile.targetSlot));
+        const position = destination && (destination.position ?? target.squad.position);
+        if (!position || destination === tower || dist(position, origin) > spec.radius) continue;
+        const intercepted = stopMissiles(missile, source, cells);
+        cells -= intercepted;
+        spent ||= intercepted > 0;
+      }
+    }
+  }
+  if (spent) st.missiles = st.missiles?.filter((missile) => missile.count > 0);
+}
+
 /** 以 1 个模拟秒为步长，按电子战、齐射、受击、维修的次序推进同一轮。 */
 export function advanceEngagement(st: BState, groups: [NumericCombatant[], NumericCombatant[]], at: number,
   rand: () => number, hit: NumericHit, retarget: boolean, deployOpening?: () => NumericCombatant[]): void {
@@ -902,6 +969,7 @@ export function advanceEngagement(st: BState, groups: [NumericCombatant[], Numer
     hit(source, target, damage, effect.at, ship);
     return ship.h > 1e-6;
   });
+  pointDefense(st, groups, units, at);
   shots.length = 0;
   for (const unit of units) fireCraft(st, unit, at, shots);
   for (const shot of shots) hit(shot.source, shot.target, shot.damage, at, shot.ship);
