@@ -689,6 +689,14 @@ export class CorpService {
     return (async () => {
       const names = await R.walletNames(q, corp.id);
       const canView = perms.has('wallet.view');
+      const walletDivisions: CorpView['walletDivisions'] = [];
+      for (const division of WALLET_DIVISIONS) {
+        walletDivisions.push({
+          division,
+          name: names[division] ?? WALLET_DIVISION_DEFAULT_NAME[division],
+          balance: canView ? await balanceOf(q, 'corp', corp.id, division) : null,
+        });
+      }
       return {
         id: corp.id,
         name: corp.name,
@@ -707,9 +715,7 @@ export class CorpService {
         recruiting: corp.recruiting,
         createdAt: corp.created_at,
         disbandAt: corp.disband_at,
-        walletDivisions: await Promise.all(
-          WALLET_DIVISIONS.map(async (d) => ({ division: d, name: names[d] ?? WALLET_DIVISION_DEFAULT_NAME[d], balance: canView ? await balanceOf(q, 'corp', corp.id, d) : null })),
-        ),
+        walletDivisions,
         hangarDivisions: HANGAR_DIVISIONS.map((d) => ({ division: d, name: corp.hangar_names[d - 1] ?? HANGAR_DIVISION_DEFAULT_NAME[d] })),
         offices: (await R.officesOf(q, corp.id)).map((o) => ({ stationId: Number(o.station_id), rentPaidUntil: Number(o.rent_paid_until) })),
         pool: perms.has('pool.view') ? await this.poolBalance(q, corp.id) : null,

@@ -1,5 +1,6 @@
 import type { StructureSettings, StructureState } from '@xj/shared/structure/types';
 import type { Queryable } from '../db/db';
+import type { ItemRow } from '../db/rows';
 
 /**
  * 玩家建筑仓储层（M5 任务 8；表 structure 见迁移 0017、0020）。SQL 只出现在这里。
@@ -210,8 +211,8 @@ export async function innerItems(q: Queryable, structureId: number, stationId: n
   );
 }
 
-export async function miningItems(q: Queryable, structureId: number, lock = false): Promise<InnerItem[]> {
-  return q.query<InnerItem>(`select id, type_key, quantity, owner_type, owner_id, location_type, location_id from item where location_type = 'structureMining' and location_id = $1 order by id${lock ? ' for update' : ''}`, [structureId]);
+export async function miningItems(q: Queryable, structureId: number, lock = false): Promise<ItemRow[]> {
+  return q.query<ItemRow>(`select * from item where location_type = 'structureMining' and location_id = $1 order by id${lock ? ' for update' : ''}`, [structureId]);
 }
 
 /** 停在玩家空间站里的舰船数（拆除前提：没有他人物品和舰船） */

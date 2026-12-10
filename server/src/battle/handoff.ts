@@ -251,6 +251,7 @@ export class Handoff {
       formation,
       commanderLevel,
       order: f.withdrawing != null ? { kind: 'retreat' } : { kind: 'idle' },
+      battleAnchor: q.fleetId != null ? info.anchor : undefined,
     });
     sq.priority = f.priority === 'logistics' ? 'support' : f.priority === 'small' ? 'small' : 'big';
     const ids = [...sq.shipIds];

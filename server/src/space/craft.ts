@@ -581,8 +581,11 @@ function deployCycle(sys: StarSystem, unit: Craft, hit: CraftHit, allow: AllowCr
       missile.count -= stopped;
     }
     sys.combat.missiles = sys.combat.missiles.filter((missile) => missile.count > 0);
+    const aircraft = world(sys).entities;
     for (const ship of nearby) if (ship.side !== unit.ship.side && combatSignature(ship, sys.time) <= spec.pointDefense.maxSignature && allow(unit.parent, ship)) {
-      hit(unit.ship, ship, { kin: spec.pointDefense.damage, therm: 0, exp: 0, cor: 0 });
+      const target = aircraft.get(ship.id);
+      const count = target?.spec.kind === 'subcraft' ? surviving(target) : 1;
+      hit(unit.ship, ship, { kin: spec.pointDefense.damage * count, therm: 0, exp: 0, cor: 0 });
     }
   }
   if (spec.damage) {

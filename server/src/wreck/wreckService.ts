@@ -83,6 +83,24 @@ export class WreckService {
     return wrecks;
   }
 
+  /** 无攻击者时沿用无主残骸的拾取规则。调用方在同一事务中锁定原物品。 */
+  async createCargoWreck(
+    q: Queryable,
+    source: Pick<WreckOrigin, 'origin' | 'systemId' | 'position' | 'at'> & { typeKey: string },
+    items: readonly ItemRow[],
+  ): Promise<R.WreckRow> {
+    const [wreck] = await R.insertWrecks(q, [{
+      origin: source.origin, systemId: source.systemId, position: source.position, shipTypeKey: source.typeKey,
+      hull: { size: 'small', energy: false, shield: false }, owner: null, at: source.at,
+      reservedUntil: source.at + this.config.reservedS * MSEC,
+      expiresAt: source.at + this.config.lifetimeS * MSEC,
+    }]);
+    if (!wreck) throw new Error(`残骸来源 ${source.origin} 已存在，库存转移已中止`);
+    await R.salvageWreck(q, wreck.id, source.at);
+    for (const item of items) await R.moveWreckItem(q, item, wreck.id, source.at);
+    return { ...wreck, salvaged_at: source.at };
+  }
+
   private wreckRow(origin: WreckOrigin): R.NewWreck {
     const { pack } = this.game;
     const ship = pack.ships[origin.shipTypeKey];

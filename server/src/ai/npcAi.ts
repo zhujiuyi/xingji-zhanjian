@@ -1,4 +1,4 @@
-import { dist, len, sub } from '@xj/shared/math/vec3';
+import { dist, len, sub, type Vec3 } from '@xj/shared/math/vec3';
 import type { Attitude, SquadronInfo, SquadronOrder, TacticSkillState } from '@xj/shared/protocol/messages';
 import { PLAYER_TACTICS_SKILL, tacticSlotsOf } from '@xj/shared/formulas/military';
 import { TACTIC_SKILL_ORDER, type Formation, type TacticSkill } from '@xj/shared/military/types';
@@ -41,6 +41,8 @@ export interface Squadron {
   shipType: string;
   shipIds: number[];
   order: SquadronOrder;
+  /** 正式战斗的信标位置，失去接触时用于回拢。 */
+  battleAnchor?: Vec3;
   attitude: Attitude;
   priority: Priority;
   nextDecisionAt: number;
@@ -155,6 +157,7 @@ export class NpcAi implements AiHooks {
       crewGrade?: string;
       crewService?: (number | undefined)[];
       order?: SquadronOrder;
+      battleAnchor?: Vec3;
       attitude?: Attitude;
       formation?: Formation;
       commanderLevel?: number | null;
@@ -172,6 +175,7 @@ export class NpcAi implements AiHooks {
       shipType: fit.shipType,
       shipIds: [],
       order: o.order ?? { kind: 'idle' },
+      battleAnchor: o.battleAnchor,
       attitude: o.attitude ?? 'balanced',
       priority: 'big',
       nextDecisionAt: 0,
@@ -533,10 +537,11 @@ export class NpcAi implements AiHooks {
     }
 
     if (!target) {
-      // 没有目标：跟随或原地
-      if (threat) {
-        if (dist(s.pos, threat.home) > 1_000) {
-          if (s.cmd.kind !== 'moveTo' || dist(s.cmd.pos, threat.home) > 1) sys.issueMove(s.id, { kind: 'moveTo', pos: threat.home });
+      // 保持待命指令，回拢途中仍按原探测范围寻找目标。
+      const regroup = threat?.home ?? (sq.order.kind === 'idle' && sq.assign.size === 0 ? sq.battleAnchor : undefined);
+      if (regroup) {
+        if (dist(s.pos, regroup) > 1_000) {
+          if (s.cmd.kind !== 'moveTo' || dist(s.cmd.pos, regroup) > 1) sys.issueMove(s.id, { kind: 'moveTo', pos: regroup });
         } else if (s.cmd.kind !== 'stop') {
           sys.issueMove(s.id, { kind: 'stop' });
         }

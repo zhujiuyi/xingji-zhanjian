@@ -54,6 +54,7 @@ import type { StarSystem } from '../space/starSystem';
 import { StructureSim, type StructureSimHost } from '../space/structures';
 import { controlOf } from '../territory/control';
 import { territoryOf } from '../territory/index';
+import { wreckOf } from '../wreck/index';
 import * as R from './repo';
 import { militaryOf } from '../military/index';
 
@@ -830,13 +831,13 @@ export class StructureService {
 
   async miningTake(charId: number, p: StructureMiningTakeRequest): Promise<Fail | StructureResult & { taken: number }> {
     if (p?.quantity != null && (!isInt(p.quantity) || p.quantity <= 0)) return { code: 'INVALID_INPUT', params: { field: 'quantity' } };
-    const r = await this.op(charId, async (q, _fx, now) => {
+    const r = await this.op(charId, async (q, fx, now) => {
       const { row } = await this.ownRow(q, charId, Number(p?.structureId), 'manage');
       if (!row.mining_ore) bail('INVALID_INPUT', { reason: 'notMining' });
       const { ship, pos } = await this.pilotInSpace(q, charId);
       if (Number(ship.system_id) !== row.system_id) bail('OUT_OF_RANGE', { reason: 'otherSystem' });
       this.inRange(pos, row);
-      await this.settleRow(q, row, now);
+      await this.settleRow(q, row, now, fx);
       const items = await R.miningItems(q, row.id, true);
       const oreCap = await this.game.assets.holdCapacity(q, ship, 'oreHold');
       const kind: 'oreHold' | 'cargo' = oreCap > 0 ? 'oreHold' : 'cargo';
@@ -954,8 +955,9 @@ export class StructureService {
         if (r.state === 'online') this.checkFuelLow(r, this.fuelPerHourOf(r, t), fx);
       }
     }
-    // 连续 selfDestructDays 天没油：自毁（残骸还没有实现，内部物品销毁）
+    // 连续断供到期，采矿设施的仓库货物落入残骸货柜。
     if (r.state === 'lowPower' && r.empty_since != null && now - r.empty_since >= this.k.selfDestructDays * DAY_MS) {
+      if (t.functions.includes('mining')) await this.dropMiningStock(q, r, now, fx);
       await this.destroyContents(q, r, t);
       await R.deleteRow(q, r.id);
       for (const [c, corp] of this.charCorp) if (corp === r.owner_corp_id) fx?.note(c, 'urgent', `建筑「${r.settings.name}」断油 ${this.k.selfDestructDays} 天，已自毁`);
@@ -1016,7 +1018,21 @@ export class StructureService {
     return true;
   }
 
-  /** 建筑被毁或自毁：内部物品销毁（流水 DESTROY；残骸还没有实现，工程决定 12） */
+  private async dropMiningStock(q: Queryable, r: R.StructureRow, now: number, fx?: Effects): Promise<void> {
+    const stock = await R.miningItems(q, r.id, true);
+    if (!stock.length) return;
+    const wrecks = wreckOf(this.game);
+    const wreck = await wrecks.service.createCargoWreck(q, {
+      origin: `structure:${r.id}`,
+      typeKey: r.type_key,
+      systemId: r.system_id,
+      position: this.positionOf(r),
+      at: now,
+    }, stock);
+    fx?.after(() => wrecks.publish(wreck));
+  }
+
+  /** 销毁建筑结算后留在内部的物品，逐堆记录损失。 */
   private async destroyContents(q: Queryable, r: R.StructureRow, t: StructureTypeDef): Promise<void> {
     const stationId = isStationType(t) ? playerStationIdOf(r.id) : null;
     for (const it of await R.innerItems(q, r.id, stationId, true)) {

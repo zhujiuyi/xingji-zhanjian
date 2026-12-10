@@ -1,8 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { burnFuel, structureEntityIdOf } from '@xj/shared/formulas/structure';
 import type { Fail } from '@xj/shared/protocol/errors';
+import { MsgType } from '@xj/shared/protocol/messages';
 import type { StructureResult, StructureView } from '@xj/shared/structure/types';
+import type { WreckView } from '@xj/shared/wreck/types';
 import type { PlanetDef } from '@xj/shared/world/starMap';
+import { auditOf } from '../src/audit/index';
 import { insertCorp, insertMember } from '../src/corp/corpRepo';
 import { openDb, type Db } from '../src/db/db';
 import { createItem } from '../src/db/repos/itemRepo';
@@ -11,16 +14,18 @@ import { skillsOf } from '../src/skills/index';
 import { isStructure, type StructureEntity } from '../src/space/entity';
 import type { StarSystem } from '../src/space/starSystem';
 import { structuresOf } from '../src/structure/index';
-import { makePlayer, map } from './gameHelpers';
+import type { WreckRow } from '../src/wreck/repo';
+import { makePlayer, map, TestClient } from './gameHelpers';
 import { pack, seededRng, spawnNpc } from './helpers';
 
 let clock = Date.UTC(2026, 11, 21, 12, 0, 0);
 let game: GameServer;
 let db: Db;
+let port: number;
 beforeAll(async () => {
   db = await openDb({ kind: 'pglite', dataDir: null });
   game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(11), log: () => {}, now: () => clock });
-  await game.start();
+  port = await game.start();
 });
 afterAll(async () => {
   await game.shutdown();
@@ -42,6 +47,8 @@ let seq = 0;
 
 interface Ctx {
   charId: number;
+  email: string;
+  password: string;
   corpId: number;
   shipId: number;
   planet: PlanetDef;
@@ -65,13 +72,13 @@ async function setup(): Promise<Ctx> {
   const [ship] = await db.query<{ id: number }>(`select id from ship where pilot_character_id = $1`, [p.characterId]);
   await db.query(`update ship set type_key = 'tieduo', station_id = null, system_id = $2, space_state = 'active' where id = $1`, [ship.id, planet.systemId]);
   await S().reloadRelations();
-  return { charId: p.characterId, corpId: Number(corp.id), shipId: Number(ship.id), planet };
+  return { charId: p.characterId, email: p.email, password: p.password, corpId: Number(corp.id), shipId: Number(ship.id), planet };
 }
 
 /** 把座舰挪到某个设施位旁边（建筑在设施位上，离星球 / 卫星表面 25 / 15 km） */
-async function moveNear(c: Ctx, moon: number | null, slot: number): Promise<void> {
+async function moveNear(c: Ctx, moon: number | null, slot: number, distance = 3_000): Promise<void> {
   const pos = S().slotPos(c.planet.id, moon, slot);
-  await db.query(`update ship set pos_x = $2, pos_y = $3, pos_z = $4 where id = $1`, [c.shipId, pos.x + 3_000, pos.y, pos.z]);
+  await db.query(`update ship set pos_x = $2, pos_y = $3, pos_z = $4 where id = $1`, [c.shipId, pos.x + distance, pos.y, pos.z]);
 }
 
 async function give(c: Ctx, typeKey: string, quantity: number): Promise<number> {
@@ -243,23 +250,63 @@ describe('M5 玩家建筑', () => {
     expect({ fuel: s.fuel, frac60: s.frac60, settledAt: s.settledAt }).toEqual({ fuel: once.fuel, frac60: once.frac60, settledAt: once.settledAt });
   });
 
-  it('seven days without fuel self-destructs', async () => {
+  it('seven days without fuel self-destructs and leaves recoverable mining stock', async () => {
     const c = await setup();
     const v = await online(c, 'miningFacility', 0, 0, 0);
     expect(v.state).toBe('lowPower');
     const empty = v.fuel.emptySince!;
-    // 设施仓库里放点矿（自毁时销毁）
-    await db.tx((q) => createItem(q, { typeKey: v.mining!.oreKey, quantity: 50, ownerId: c.corpId, ownerType: 'corp', locationType: 'structureMining' as never, locationId: v.id }, 'GM'));
+    const stock = await db.tx((q) => createItem(q, {
+      typeKey: v.mining!.oreKey, quantity: 50, ownerId: c.corpId, ownerType: 'corp',
+      locationType: 'structureMining', locationId: v.id,
+    }, 'GM'));
     clock = empty + K.selfDestructDays * 86_400_000 - 60_000;
     await S().settleDue(clock);
     expect(await raw(v.id)).toBeTruthy();
-    clock = empty + K.selfDestructDays * 86_400_000;
-    await S().settleDue(clock);
-    expect(await raw(v.id)).toBeUndefined();
-    expect(await db.query(`select 1 from item where location_type = 'structureMining' and location_id = $1`, [v.id])).toHaveLength(0);
-    const led = await db.query<{ delta: number }>(`select delta from item_ledger where code = 'DESTROY' and ref_type = 'structure' and ref_id = $1`, [v.id]);
-    expect(led.map((l) => Number(l.delta))).toEqual([-50]);
-    expect(await row(c, v.id)).toBeNull();
+
+    await moveNear(c, 0, 0, 1_000);
+    const conn = await TestClient.connect(port, c.email, c.password);
+    try {
+      await conn.waitFor((f) => f.type === MsgType.Welcome);
+      await conn.waitFor((f) => f.type === MsgType.SystemEnter);
+      const { sys } = game.universe.locate(c.shipId)!;
+      clock = empty + K.selfDestructDays * 86_400_000;
+      await S().settleDue(clock);
+      await S().settleDue(clock);
+      expect(await raw(v.id)).toBeUndefined();
+      expect(await row(c, v.id)).toBeNull();
+
+      const receipts = await db.query<WreckRow>('select * from wreck where origin = $1', [`structure:${v.id}`]);
+      expect(receipts).toHaveLength(1);
+      const [wreck] = receipts;
+      expect(wreck).toMatchObject({ owner: null, system_id: c.planet.systemId, salvaged_at: clock });
+      expect(wreck.expires_at).toBe(clock + pack.wreck.lifetimeS * 1000);
+      const container = [...sys.entities.values()].find((e) => e.kind === 'wreck' && e.wreckId === wreck.id)!;
+      expect(container).toMatchObject({ kind: 'wreck', salvageable: false, visual: '货柜' });
+      const response = await conn.request(MsgType.WreckQuery, { entityId: container.id });
+      expect(response.type).toBe(MsgType.Ok);
+      expect((response.payload as WreckView).loot).toEqual([
+        { source: 'item', id: stock.id, typeKey: stock.type_key, quantity: 50, reservedUntil: null },
+      ]);
+
+      const moved = await db.query('select * from item where id = $1', [stock.id]);
+      expect(moved).toEqual([{
+        ...stock, owner_type: 'npc', owner_id: 0, location_type: 'wreck', location_id: wreck.id, updated_at: clock,
+      }]);
+      const ledger = await db.query(
+        "select owner_id, delta from item_ledger where item_id = $1 and code = 'ESCROW_IN' and ref_type = 'wreck' and ref_id = $2 order by id",
+        [stock.id, wreck.id],
+      );
+      expect(ledger).toEqual([{ owner_id: c.corpId, delta: -50 }, { owner_id: 0, delta: 50 }]);
+
+      const take = await conn.request(MsgType.WreckTake, { entityId: container.id, source: 'item', id: stock.id });
+      expect(take.type).toBe(MsgType.Ok);
+      expect(take.payload).toEqual({ suspectUntil: null });
+      expect(await db.query('select owner_type, owner_id, location_type, location_id, quantity from item where id = $1', [stock.id]))
+        .toEqual([{ owner_type: 'character', owner_id: c.charId, location_type: 'cargo', location_id: c.shipId, quantity: 50 }]);
+      expect((await auditOf(game).audit.run(clock)).alerts).toEqual([]);
+    } finally {
+      conn.close();
+    }
   });
 
   it('unanchor returns kit and remaining fuel to cargo', async () => {
