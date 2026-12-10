@@ -70,6 +70,8 @@ export function combatPower(ehp: number, dps: number): number {
 export interface ObservedWeaponLock {
   targetSquadId: number;
   targetSlot: number;
+  /** 锁定子舰时，上面的槽位是母舰，此处记录该母舰的子舰编组顺序。 */
+  targetSubcraftSlot?: number;
   startedOffsetS: number;
   readyOffsetS: number;
   selected: boolean;

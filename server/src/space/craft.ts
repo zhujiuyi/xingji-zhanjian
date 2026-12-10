@@ -106,6 +106,17 @@ export const isTacticalCraft = (sys: StarSystem, id: number): boolean => worlds.
 export const craftOwnerShip = (sys: StarSystem, id: number): ShipEntity | undefined => worlds.get(sys)?.entities.get(id)?.parent;
 export const craftRecovering = (sys: StarSystem, id: number): boolean => worlds.get(sys)?.entities.get(id)?.recoveryPending === true;
 
+export function battleSubcraftIds(sys: StarSystem): Map<number, number[]> {
+  const groups = new Map<number, number[]>();
+  for (const unit of worlds.get(sys)?.entities.values() ?? []) {
+    if (unit.spec.kind !== 'subcraft' || unit.ship.destroyed) continue;
+    const ids = groups.get(unit.parent.id) ?? [];
+    ids.push(unit.ship.id);
+    groups.set(unit.parent.id, ids);
+  }
+  return groups;
+}
+
 export function detachBattleCraft(sys: StarSystem, parentIds: readonly number[], onlyTimedDeployments = false): void {
   const state = worlds.get(sys);
   if (!state) return;

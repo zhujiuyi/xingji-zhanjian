@@ -14,7 +14,7 @@ import { NpcAi } from '../ai/npcAi';
 import { fleetsByIds, type FleetRow } from '../military/fleetRepo';
 import { activeStationCommand, canCommandStationSquad, stationBattleFleets } from '../military/stationCommand';
 import { applySupplyToShip } from '../military/supplyService';
-import { craftOwnerShip, detachBattleCraft, liveBattleCraft, npcDeploymentStock, restoreBattleSubcraft, restoreHatchedCraft, restoreNpcDeployment, restoreNpcDeploymentStock, snapshotBattleAircraft, snapshotBattleSubcraft, restoreBattleAircraft, resolveAircraftTargets, restoreNpcDroneStock, snapshotNpcDrones } from '../space/craft';
+import { battleSubcraftIds, craftOwnerShip, detachBattleCraft, liveBattleCraft, npcDeploymentStock, restoreBattleSubcraft, restoreHatchedCraft, restoreNpcDeployment, restoreNpcDeploymentStock, snapshotBattleAircraft, snapshotBattleSubcraft, restoreBattleAircraft, resolveAircraftTargets, restoreNpcDroneStock, snapshotNpcDrones } from '../space/craft';
 import { restoreCorrosion, restoreCorrosionEtch, restorePhaseTimers, snapshotCorrosion, snapshotCorrosionEtch, snapshotPhaseTimers } from '../space/routeMechanics';
 import type { StarSystem } from '../space/starSystem';
 import type { ShipEntity } from '../space/entity';
@@ -211,6 +211,7 @@ export class Handoff {
 
   private restoreTargetLocks(sys: StarSystem, info: RtBattle, sides: [BSide, BSide], at?: number): void {
     resolveAircraftTargets(sys);
+    const subcraft = battleSubcraftIds(sys);
     sides.forEach((side, si) => {
       for (const q of side.squads) {
         const foes = q.lastTargetId == null ? [] : info.ships.get(`${1 - si}:${q.lastTargetId}`) ?? [];
@@ -226,7 +227,8 @@ export class Handoff {
           if (observed) {
             for (const entry of observed) {
               const ids = info.ships.get(`${1 - si}:${entry.targetSquadId}`);
-              const targetId = ids?.find((id) => info.slots.get(id) === entry.targetSlot);
+              const hullId = ids?.find((id) => info.slots.get(id) === entry.targetSlot);
+              const targetId = entry.targetSubcraftSlot == null || hullId == null ? hullId : subcraft.get(hullId)?.[entry.targetSubcraftSlot];
               if (targetId == null || sys.lock(id, targetId)) continue;
               const lock = ship.locks.find((lock) => lock.targetId === targetId);
               if (!lock) continue;
@@ -414,6 +416,7 @@ export class Handoff {
     info.lastCrewAt=sys.time;
     const at = (st.round + Number(now - info.lastRoundAt >= ROUND_S * 1_000)) * ROUND_S;
     const membership = new Map<number, { squad: BSquad; side: 0 | 1 }>();
+    const subcraftTargets = battleSubcraftIds(sys);
     const parentsBySquad = new Map<BSquad, number[]>();
     for (const id of info.slots.keys()) {
       const source = info.damageSources.get(id);
@@ -480,8 +483,12 @@ export class Handoff {
           const aircraft = snapshotBattleAircraft(sys, s, info.anchor);
           const subcraft = snapshotBattleSubcraft(sys, s, info.anchor);
           const locks = s.locks.flatMap((lock): ObservedWeaponLock[] => {
-            const target = membership.get(lock.targetId);
-            const targetSlot = info.slots.get(lock.targetId);
+            const parent = membership.has(lock.targetId) ? undefined : craftOwnerShip(sys, lock.targetId);
+            const targetSubcraftSlot = parent ? subcraftTargets.get(parent.id)?.indexOf(lock.targetId) : undefined;
+            if (parent && (targetSubcraftSlot == null || targetSubcraftSlot < 0)) return [];
+            const hullId = parent?.id ?? lock.targetId;
+            const target = membership.get(hullId);
+            const targetSlot = info.slots.get(hullId);
             // Preserve an independent timer even when the ship is borrowing a distributed-sensing lock.
             const doneAt = lock.sharedFrom == null ? lock.doneAt : lock.ownDoneAt;
             if (doneAt == null || !target || target.side === si || targetSlot == null || !sys.ship(lock.targetId)) return [];
@@ -491,7 +498,7 @@ export class Handoff {
                 && (!module.once || module.cycleStart === module.nextCycleAt)
                 && (module.type.family === 'turret' || module.type.family === 'missile')
                 ? [{ slot: module.slot, once: module.once }] : []) : [];
-            return [{ targetSquadId: target.squad.id, targetSlot, startedOffsetS: lock.startedAt - sys.time,
+            return [{ targetSquadId: target.squad.id, targetSlot, targetSubcraftSlot, startedOffsetS: lock.startedAt - sys.time,
               readyOffsetS: doneAt - sys.time, selected: acquired && s.activeTarget === lock.targetId, weapons }];
           });
           const drones = keepDrones ? snapshotNpcDrones(sys, s) : undefined;

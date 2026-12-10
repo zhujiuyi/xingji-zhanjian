@@ -6,6 +6,7 @@ import { GameServer } from '../src/game';
 import { insertFleet, insertSquadron } from '../src/military/fleetRepo';
 import { dealDamage } from '../src/space/combat';
 import { craftView, liveBattleCraft } from '../src/space/craft';
+import { isLocked } from '../src/space/targeting';
 import { makePlayer, map } from './gameHelpers';
 import { pack, seededRng } from './helpers';
 
@@ -43,6 +44,10 @@ it('restores the same active subcraft groups on the same-round return to realtim
     expect(groups().map((unit) => unit.surviving)).toEqual([5, 3]);
     const endangered = craftView(sys, ship(first.id), [], 0).active.find((unit) => unit.kind === 'subcraft')!;
     const defender = ship(second.id);
+    expect(sys.lock(defender.id, endangered.id)).toBeNull();
+    for (let i = 0; i < 18 && !isLocked(sys, defender, endangered.id); i++) sys.step(1);
+    expect(isLocked(sys, defender, endangered.id)).toBe(true);
+    expect(sys.setActiveTarget(defender.id, endangered.id)).toBeNull();
     dealDamage(sys, defender, defender.id, sys.ship(endangered.id)!, { kin: 300, therm: 0, exp: 0, cor: 0 }, new Set());
     const before = groups();
     expect(before[0].hp.armor).toBeLessThan(750);
@@ -60,6 +65,10 @@ it('restores the same active subcraft groups on the same-round return to realtim
       expect(unit.hp).toEqual(before[i].hp);
       expect(dist(unit.position, before[i].position)).toBeLessThan(1e-5);
     }
+    const target = craftView(sys, ship(first.id), [], 0).active.find((unit) => unit.kind === 'subcraft')!;
+    const returned = ship(second.id);
+    expect(isLocked(sys, returned, target.id)).toBe(true);
+    expect(returned.activeTarget).toBe(target.id);
   } finally {
     await game.shutdown();
     await db.close();
