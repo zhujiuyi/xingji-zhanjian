@@ -3,3 +3,4 @@
   inputs: { energy_core: 1, circuit_board: 10, silicon_crystal: 50 }
   outputQuantity: 1
   timeS: 600
+  maxRuns: 100

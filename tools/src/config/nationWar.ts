@@ -210,7 +210,7 @@ export function buildWarRecipes(rows: RecipeDef[], ctx: WarRecipeContext, file: 
   const c = new Checker(file);
   const seen = new Set<string>();
   for (const r of rows) {
-    const row = c.keys('-', r, ['key', 'product', 'inputs', 'outputQuantity', 'timeS'], ['facility', 'requiredSkills']) as unknown as RecipeDef;
+    const row = c.keys('-', r, ['key', 'product', 'inputs', 'outputQuantity', 'timeS'], ['maxRuns', 'facility', 'requiredSkills']) as unknown as RecipeDef;
     const key = row.key;
     if (!isStr(key)) c.fail('-', '缺少 key');
     if (seen.has(key)) c.fail(key, 'key 重复');
@@ -223,6 +223,7 @@ export function buildWarRecipes(rows: RecipeDef[], ctx: WarRecipeContext, file: 
     if (!ctx.names[key]) c.fail(key, '缺少中文名称');
     c.pos(`${key}.outputQuantity`, row.outputQuantity, { int: true });
     c.pos(`${key}.timeS`, row.timeS);
+    if (row.maxRuns !== undefined) c.pos(`${key}.maxRuns`, row.maxRuns, { int: true });
     if (row.facility !== undefined && row.facility !== 'shipyard') c.fail(key, 'facility 只能是 shipyard');
     for (const s of row.requiredSkills ?? []) {
       if (!ctx.skills[s.skill]) c.fail(key, `技能 ${s.skill} 不存在`);
@@ -242,7 +243,12 @@ export function buildWarRecipes(rows: RecipeDef[], ctx: WarRecipeContext, file: 
     const dev = Math.abs(price - target) / target;
     if (dev > MAX_PRICE_DEVIATION) c.fail(key, `配方算出的基准价 ${price} 与目标价 ${target} 偏差 ${(dev * 100).toFixed(1)}%，超过 5%`);
     product.basePrice = price;
-    ctx.recipes[key] = { key, product: key, inputs: { ...row.inputs }, outputQuantity: row.outputQuantity, timeS: row.timeS, ...(row.facility ? { facility: row.facility } : {}), ...(row.requiredSkills?.length ? { requiredSkills: row.requiredSkills } : {}) };
+    ctx.recipes[key] = {
+      key, product: key, inputs: { ...row.inputs }, outputQuantity: row.outputQuantity, timeS: row.timeS,
+      ...(row.maxRuns !== undefined ? { maxRuns: row.maxRuns } : {}),
+      ...(row.facility ? { facility: row.facility } : {}),
+      ...(row.requiredSkills?.length ? { requiredSkills: row.requiredSkills } : {}),
+    };
     const bp = `${key}${BLUEPRINT_SUFFIX}`;
     if (ctx.items[bp]) c.fail(bp, '蓝图 key 与已有物品重复');
     ctx.items[bp] = { key: bp, category: 'blueprint', volume: BLUEPRINT_VOLUME, basePrice: price * ctx.economy.npc.blueprintMult.module, stackable: false, icon: '蓝图原件', blueprintOf: key, npcTrade: 'none', tradable: true };

@@ -240,6 +240,25 @@ describe('制造', () => {
     expect(list.jobs.filter((j) => j.status === 'active')).toHaveLength(4);
   });
 
+  it('manufactures the twelve computing cores required for the Nomos story', async () => {
+    const { game, db, port, p, charId, home } = await setup();
+    const blueprint = await stock(game, charId, home, 'story_computing_core', 12);
+    const client = await TestClient.connect(port, p.email, p.password);
+    try {
+      await client.waitFor((frame) => frame.type === MsgType.Welcome);
+      const reply = await client.request(MsgType.IndustryStart, { blueprintItemId: blueprint, runs: 12 });
+      expect(reply.type, JSON.stringify(reply.payload)).toBe(MsgType.Ok);
+      const job = reply.payload as JobView;
+      expect(job).toMatchObject({ product: 'story_computing_core', runs: 12, status: 'active' });
+      expect(job.materials).toEqual({ energy_core: 12, circuit_board: 120, silicon_crystal: 600 });
+      clock = job.endsAt + JOB_SCAN_MS;
+      await game.scheduler.runDue(clock);
+      expect((await hangar(db, charId, home)).story_computing_core).toBe(12);
+    } finally {
+      client.close();
+    }
+  });
+
   it('job completes at endsAt and delivers product to station hangar', async () => {
     const { game, db, port, p, charId, home } = await setup();
     const c = await TestClient.connect(port, p.email, p.password);

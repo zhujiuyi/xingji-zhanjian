@@ -395,6 +395,8 @@ export interface RecipeDef {
   outputQuantity: number;
   /** 每批标准时间（s） */
   timeS: number;
+  /** 独立物品配方的单次作业批数上限；舰船、模块、建筑套件沿用品类上限。 */
+  maxRuns?: number;
   /** 需要的设施（M5 任务 4：大型建筑套件要船坞；缺省 = 任意工业设施） */
   facility?: 'shipyard';
   /** 需要的技能（M5 任务 4：建筑套件要「建筑制造」；缺省 = 不要求） */

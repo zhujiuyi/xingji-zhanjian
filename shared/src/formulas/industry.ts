@@ -155,6 +155,7 @@ export function maxRunsOf(pack: Pick<ConfigPack, 'ships' | 'modules' | 'economy'
   else if (pack.modules[productKey]) cap = m.module;
   else if (pack.items?.[productKey]?.category === 'structureKit') cap = 1;
   else if (productKey === 'fuel_rod' && pack.recipes?.[productKey]) cap = 500;
+  else cap = pack.recipes?.[productKey]?.maxRuns ?? 0;
   return copyRunsLeft == null ? cap : Math.min(cap, copyRunsLeft);
 }
 
