@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, describe, expect, it } from 'vitest';
 import type { FactionKey } from '@xj/shared/config/types';
 import type { ProbeView, SignalsView } from '@xj/shared/exploration/types';
 import type { MissionTemplateKey, MissionView, StorylineView } from '@xj/shared/missions/types';
@@ -257,7 +257,9 @@ describe('M4 任务模板', () => {
           if (f === 'nomos') {
             const cloneStation = (await game.characterOf(p.characterId)).clone_base_station_id;
             const homeSystem = map.stations[cloneStation].systemId;
-            expect(map.stations[task.location!.stationId!].systemId).toBe(homeSystem);
+            const stationId = task.location?.stationId;
+            assert(typeof stationId === 'number', '诺摩斯校准报告的交付站必须是正式空间站');
+            expect(map.stations[stationId].systemId).toBe(homeSystem);
             expect(map.stations[Number(task.params.origin)].systemId).not.toBe(homeSystem);
           }
         }

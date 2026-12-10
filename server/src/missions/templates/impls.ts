@@ -117,7 +117,7 @@ TEMPLATE_IMPLS.escort = {
     const base = DEFAULT_TEMPLATE.create(ctx) as { target: string };
     const story = ctx.storyParams;
     const location = ctx.storyLocation;
-    if (story?.advancedStory === true && location?.stationId != null) {
+    if ((story?.advancedStory === true || story?.storyEscort === true) && location?.stationId != null) {
       const opponents = chooseMissionEnemies(ctx.game, location.systemId, ctx.tier, 'clear', story, ctx.rng);
       return {
         location, target: String(story.targetName ?? base.target),

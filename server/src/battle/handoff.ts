@@ -168,7 +168,7 @@ export class Handoff {
       const dst = missile.targetSlot == null ? ids[0] : ids.find((id) => info.slots.get(id) === missile.targetSlot);
       if (!source || dst == null || missile.count <= 0) continue;
       const damage = scaleDamage(missile.damage, 1 / missile.count);
-      const arriveAt = sys.time + Math.max(1, missile.at - info.numericAt);
+      const arriveAt = sys.time + Math.max(0, missile.at - info.numericAt);
       const { speed, flightTime, explosionRadius, explosionVelocity } = missile;
       const spec = { speed, flightTime, explosionRadius, explosionVelocity };
       for (const { slot, count } of missile.launchers ?? [{ slot: undefined, count: missile.count }]) {
@@ -543,7 +543,7 @@ export class Handoff {
       const launcherSlot = info.slots.get(sourceId);
       return [{
         from: source.squad.id, to: target.squad.id, side: source.side, targetSlot: info.slots.get(missile.dst),
-        at: at + Math.max(1, missile.arriveAt - sys.time), damage: scaleDamage(missile.damage, missile.count),
+        at: at + Math.max(0, missile.arriveAt - sys.time), damage: scaleDamage(missile.damage, missile.count),
         ...missile.spec, count: missile.count,
         ...(launcherSlot != null ? { launchers: [{ slot: launcherSlot, count: missile.count }] } : {}),
       }];

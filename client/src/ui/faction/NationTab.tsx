@@ -16,6 +16,7 @@ import {
   type NationView,
   type NationWarehouseView,
 } from '@xj/shared/nation/types';
+import type { ProfileView } from '@xj/shared/profile/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
 import { useUi } from '../../state/store';
@@ -279,7 +280,8 @@ function Org({ v, reload }: { v: NationView; reload: () => void }) {
   const me = v.me!;
   const n = v.nation!;
   const [m, setM] = useState<NationMembershipView | null>(null);
-  const [post, setPost] = useState<{ charId: string; post: NationPost; limit: string }>({ charId: '', post: 'military', limit: '' });
+  const [post, setPost] = useState<{ character: string; post: NationPost; limit: string }>({ character: '', post: 'military', limit: '' });
+  const [appointing, setAppointing] = useState(false);
   const [names, setNames] = useState(n.rankNames.join(' '));
   const [prices, setPrices] = useState({ quota: String(v.prices?.quotaPerWeek ?? ''), loan: String(v.prices?.loanPerDay ?? '') });
   const [accent,setAccent]=useState(n.accent??'#D4A64A');
@@ -288,6 +290,29 @@ function Org({ v, reload }: { v: NationView; reload: () => void }) {
   useEffect(loadM, [v]);
   const action = async (p: object) => {
     if ((await act.req(MsgType.PlayerFactionAction, p)).ok) reload();
+  };
+  const appoint = async () => {
+    const character = post.character.trim();
+    if (!character || appointing) return;
+    setAppointing(true);
+    try {
+      let charId: number;
+      if (character.startsWith('#')) {
+        const id = character.slice(1);
+        charId = Number(id);
+        if (!/^\d+$/.test(id) || !Number.isSafeInteger(charId) || charId < 1) {
+          useUi.getState().toast('请填写有效的 #编号');
+          return;
+        }
+      } else {
+        const profile = await act.req(MsgType.ProfileQuery, { character });
+        if (!profile.ok) return;
+        charId = (profile.payload as ProfileView).id;
+      }
+      await action({ action: 'appoint', charId, post: post.post, ...(post.post === 'treasury' ? { dailyLimit: Number(post.limit || 0) } : {}) });
+    } finally {
+      setAppointing(false);
+    }
   };
   const member = async (p: object) => {
     if ((await act.req(MsgType.NationMembership, p)).ok) {
@@ -338,8 +363,8 @@ function Org({ v, reload }: { v: NationView; reload: () => void }) {
       ))}
       {me.leader && (
         <div className="row">
-          任命角色编号 <input className="num" value={post.charId} onChange={(e) => setPost({ ...post, charId: e.target.value })} />
-          <select value={post.post} onChange={(e) => setPost({ ...post, post: e.target.value as NationPost })}>
+          <label>任命角色 <input style={{ width: 120 }} placeholder="角色名或 #编号" value={post.character} onChange={(e) => setPost({ ...post, character: e.target.value })} /></label>
+          <select aria-label="职务" value={post.post} onChange={(e) => setPost({ ...post, post: e.target.value as NationPost })}>
             {NATION_POSTS.map((p) => (
               <option key={p} value={p}>
                 {NATION_POST_NAME[p]}（爵位 ≥ {pack.nation.postMinRank[p]}）
@@ -347,7 +372,7 @@ function Org({ v, reload }: { v: NationView; reload: () => void }) {
             ))}
           </select>
           {post.post === 'treasury' && <input className="num" placeholder="每日额度" value={post.limit} onChange={(e) => setPost({ ...post, limit: e.target.value })} />}
-          <button onClick={() => void action({ action: 'appoint', charId: Number(post.charId), post: post.post, ...(post.post === 'treasury' ? { dailyLimit: Number(post.limit || 0) } : {}) })}>任命</button>
+          <button disabled={appointing || !post.character.trim()} onClick={() => void appoint()}>任命</button>
         </div>
       )}
       {me.leader && (

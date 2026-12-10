@@ -147,12 +147,15 @@ export class Storyline {
     }
     const variant = onBranch ? def.tasks[selected!.task_index - 1].branch!.indexOf(option) : 0;
     const map = this.game.map;
-    const targetPlace = task.template === 'escort' && typeof params.destination === 'string' ? params.destination : task.location;
+    const escort = task.template === 'escort';
+    const targetPlace = escort && typeof params.destination === 'string' ? params.destination : task.location;
     const rival = typeof params.rival === 'string' ? params.rival as FactionKey : undefined;
     const agentStation = storyLocation(map, faction, def.agentLocation ?? 'newbie', 0, true, rival)?.stationId ?? await cloneStationOf(q, charId);
     const transport = task.template === 'supply' || task.template === 'express';
     const authoredTransport = transport && typeof params.from === 'string' && typeof params.cargoName === 'string';
-    let location = chapter >= 2 || authoredTransport || firstChapterEncounters.has(task.template)
+    const authoredEscort = chapter === 1 && escort && typeof params.destination === 'string'
+      && typeof params.convoy === 'number' && params.convoy > 0 && typeof params.ambushes === 'number';
+    let location = chapter >= 2 || authoredTransport || authoredEscort || firstChapterEncounters.has(task.template)
       ? storyLocation(map, faction, targetPlace, index + Math.max(0, variant), stationTemplates.has(task.template) || params.handover === true, rival) : undefined;
     if (previous && (task.continueAt || params.fromPreviousSignal === true)) {
       const last = await this.lastLocation(q, charId, previous);
@@ -164,10 +167,16 @@ export class Storyline {
     if (chapter >= 2 && task.template === 'survey' && location) {
       params.systemIds = storySurveySystems(map, faction, location.systemId, Number(params.systems), rival, Array.isArray(params.route) ? params.route as string[] : undefined);
     }
-    if (location && (authoredTransport || chapter >= 2 && (task.template === 'escort' || transport))) {
-      const originPlace = String(params.from ?? (task.template === 'escort' ? task.location : def.agentLocation ?? 'newbie'));
-      const origin = storyLocation(map, faction, originPlace, index, true, rival) ?? storyLocation(map, faction, originPlace, index, false, rival);
+    if (location && (authoredTransport || authoredEscort || chapter >= 2 && (escort || transport))) {
+      const originPlace = String(params.from ?? (escort ? task.location : def.agentLocation ?? 'newbie'));
+      // 剧本连续在同一地点补给、会合时，船队从上一任务实际交付的空间站出发。
+      const previousStationId = authoredEscort && params.from == null && def.tasks[index - 1]?.location === originPlace
+        ? previous?.location?.stationId : undefined;
+      const previousStation = typeof previousStationId === 'number' ? map.stations[previousStationId] : undefined;
+      const origin = previousStation ? { systemId: previousStation.systemId, stationId: previousStation.id }
+        : storyLocation(map, faction, originPlace, index, true, rival) ?? storyLocation(map, faction, originPlace, index, false, rival);
       location = { ...location, originSystemId: origin?.systemId, originStationId: origin?.stationId };
+      if (authoredEscort && origin) params.storyEscort = true;
     }
     if (params.carryFromPrevious === true) {
       const prior = await q.query<{ progress: Record<string, unknown> }>(
