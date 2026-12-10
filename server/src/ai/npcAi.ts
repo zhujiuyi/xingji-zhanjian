@@ -650,6 +650,14 @@ export class NpcAi implements AiHooks {
     this.setAfterburner(sys, s, (makeDistance || evadeMissiles || d > propulsionRange) && s.energy > s.fitted.attrs.energyMax * 0.3);
     // 开火
     const locked = isLocked(sys, s, target.id);
+    if (!locked && sq.order.kind === 'idle' && foe && !craftOwnerShip(sys, foe.id)) {
+      // 自动交战时，锁定另一艘主舰前继续使用仍可攻击的原主舰目标。
+      const previous = sys.ship(s.activeTarget);
+      if (previous && !craftOwnerShip(sys, previous.id)) {
+        this.fireAtWill(sys, sq, s);
+        return;
+      }
+    }
     if (locked && s.activeTarget !== target.id) sys.setActiveTarget(s.id, target.id);
     this.setWeapons(sys, s, locked ? target : null);
   }

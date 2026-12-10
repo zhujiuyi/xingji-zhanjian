@@ -7,6 +7,7 @@ import { MISSION_TEMPLATE_NAME, type AgentsView, type MissionFleetRequest, type 
 import { MsgType } from '@xj/shared/protocol/messages';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import * as act from '../../game/actions';
+import { defaultFlightAction } from '../../game/flightDisplay';
 import { setDestination } from '../../map/routeActions';
 import { openWindowIntent, takeWindowIntent, toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
@@ -106,6 +107,8 @@ function MissionDetail({ m }: { m: MissionView }) {
   const base = m.baseTemplate ?? m.template;
   const here = useUi((s) => s.location);
   const waypoint = m.location?.entityId;
+  const storyEscort = base === 'escort' && m.source === 'story';
+  const escorting = storyEscort && m.step === 1 && m.location?.stationId == null;
   return (
     <div className="ms-detail">
       <h3>{m.title}</h3>
@@ -134,10 +137,11 @@ function MissionDetail({ m }: { m: MissionView }) {
       <MissionFleetControls missionId={m.id} />
       <div className="row">
         {m.location?.systemId != null && (
-          <button onClick={() => void setDestination(m.location?.stationId ?? m.location!.systemId)}>设为目的地</button>
+          <button onClick={() => void setDestination(m.location?.stationId ?? m.location!.systemId)}>{escorting ? '设为目的星系' : '设为目的地'}</button>
         )}
         {waypoint != null && here?.systemId === m.location?.systemId && here?.stationId == null && (
-          <button onClick={() => void act.req(MsgType.WarpTo, { target: waypoint, landing: 0 })}>跃迁到任务地点</button>
+          storyEscort ? <button onClick={() => void (defaultFlightAction(waypoint) === 'approach' ? act.approach(waypoint) : act.warpTo(waypoint, 0))}>前往伏击地点</button>
+            : <button onClick={() => void act.req(MsgType.WarpTo, { target: waypoint, landing: 0 })}>跃迁到任务地点</button>
         )}
         {m.location?.originStationId != null && (base === 'supply' || base === 'express') && (
           <button onClick={() => void setDestination(m.location!.originStationId!)}>前往取货站</button>

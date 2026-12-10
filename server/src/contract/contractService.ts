@@ -106,6 +106,7 @@ export class ContractService {
     return this.game.assets.queue.run(charId, () =>
       this.run(async (ctx) => {
         const c = await this.createIn(ctx, charId, p);
+        ctx.fx.publicContractChanged(this.game, c);
         return this.viewOne(ctx.q, c.id, charId);
       }),
     );
@@ -260,6 +261,7 @@ export class ContractService {
       }
       ctx.fx.push(charId, 'contracts', 'wallet');
       if (assignee != null) ctx.fx.push(assignee, 'contracts');
+      ctx.fx.publicContractChanged(this.game, contract);
       return this.viewOne(q, contract.id, charId);
     }));
   }
@@ -299,6 +301,7 @@ export class ContractService {
       if (c.type === 'exchange') await this.acceptExchange(ctx, c, charId);
       else if (c.type === 'employment') await acceptEmployment(ctx, c, charId);
       else await acceptCourier(ctx, c, charId);
+      ctx.fx.publicContractChanged(this.game, c);
       return this.viewOne(ctx.q, id, charId);
     });
   }
@@ -346,6 +349,7 @@ export class ContractService {
       const c = await this.checkTaker(ctx, id, charId);
       if (c.type !== 'auction') bail('INVALID_INPUT', { reason: 'notAuction' });
       await placeBid(ctx, c, charId, amount);
+      ctx.fx.publicContractChanged(this.game, c);
       return this.viewOne(ctx.q, id, charId);
     });
   }
@@ -376,6 +380,7 @@ export class ContractService {
       if (c!.status !== 'open') bail('ALREADY_TAKEN');
       if (c!.type === 'auction' && (await bidStats(ctx.q, [id])).get(id)) bail('INVALID_INPUT', { reason: 'hasBids' });
       await returnEscrow(ctx, c!, 'cancelled');
+      ctx.fx.publicContractChanged(this.game, c!);
       return this.viewOne(ctx.q, id, charId);
     });
   }
@@ -404,6 +409,7 @@ export class ContractService {
         if (!c || c.status !== 'open' || c.expires_at > now) return false;
         if (c.type === 'auction') await settleAuction(ctx, c);
         else await returnEscrow(ctx, c, 'expired');
+        ctx.fx.publicContractChanged(this.game, c);
         return true;
       });
       if (r === true) n++;

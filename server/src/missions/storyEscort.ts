@@ -45,6 +45,13 @@ export class StoryEscorts {
     this.remove(convoy);
   }
 
+  ambushBeacon(missionId: number, pilotId: number): number | undefined {
+    const convoy = this.convoys.get(missionId);
+    if (!convoy?.waves || this.game.universe.systems.get(convoy.sys.layout.systemId) !== convoy.sys) return undefined;
+    const beacon = convoy.sys.get(convoy.waves.beaconId);
+    return beacon?.privateTo === pilotId ? beacon.id : undefined;
+  }
+
   onSiteEvent(sys: StarSystem, siteId: number, kind: string): boolean {
     for (const [id, convoy] of this.convoys) {
       if (convoy.sys !== sys || convoy.waves?.siteId !== siteId) continue;
@@ -147,12 +154,15 @@ export class StoryEscorts {
     const convoyLocation = { systemId: convoy.sys.layout.systemId, pos: leader.pos };
     const healthChanged = JSON.stringify(convoyHp) !== JSON.stringify(t.progress.convoyHp);
     const systemChanged = site?.systemId !== convoyLocation.systemId;
+    const ambushBeaconId = t.params.storyEscort === true ? convoy.waves?.beaconId ?? null : undefined;
+    const waypointChanged = ambushBeaconId !== undefined && ambushBeaconId !== (t.progress.ambushBeaconId ?? null);
     if (arrived || systemChanged || healthChanged || joined !== t.progress.conveying || defended !== t.progress.convoyDefended
-      || (ordinary && convoy.ambushes !== t.progress.convoyAmbushes)) {
+      || waypointChanged || (ordinary && convoy.ambushes !== t.progress.convoyAmbushes)) {
       await this.outcome(t.character_id, t.id, {
         result: 'progress', step: arrived ? 2 : joined ? 1 : 0,
         progress: { conveying: joined, convoyDefended: defended, convoyArrived: arrived, convoyHp, convoyLocation,
-          convoyAmbushes: convoy.ambushes, convoyLastAmbushSystem: convoy.lastAmbushSystem },
+          convoyAmbushes: convoy.ambushes, convoyLastAmbushSystem: convoy.lastAmbushSystem,
+          ...(ambushBeaconId !== undefined ? { ambushBeaconId } : {}) },
       });
     }
   }

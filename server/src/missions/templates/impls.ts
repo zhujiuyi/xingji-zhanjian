@@ -423,6 +423,10 @@ export class MissionWatch {
     return { systemId: site.systemId, pos: beacon.pos, mission: { siteId: site.siteId, beaconId: site.beaconId } };
   }
 
+  escortAmbushBeacon(missionId: number, pilotId: number): number | undefined {
+    return this.escorts.ambushBeacon(missionId, pilotId);
+  }
+
   /** 任务结束：移除任务信标和剩余敌人。 */
   end(missionId: number): void {
     this.escorts.end(missionId);

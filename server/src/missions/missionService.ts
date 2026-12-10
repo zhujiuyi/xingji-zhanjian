@@ -718,6 +718,9 @@ export class MissionService {
     const texts = (t.params.steps as string[]) ?? this.game.pack.missionTemplates[base]?.steps ?? [];
     const agent = t.params.agentName as string | undefined;
     const location = t.location as MissionLocation | null;
+    const storyEscort = t.params.storyEscort === true;
+    const assembling = storyEscort && t.progress.conveying !== true;
+    const escorting = storyEscort && !assembling && t.progress.convoyArrived !== true;
     return {
       id: t.id,
       template: t.template as MissionTemplateKey,
@@ -737,9 +740,11 @@ export class MissionService {
       step: t.step,
       location: location ? {
         ...location,
-        ...(t.params.storyEscort && !t.progress.conveying ? { systemId: location.originSystemId ?? location.systemId, stationId: location.originStationId } : {}),
+        systemId: assembling ? location.originSystemId ?? location.systemId : location.systemId,
+        stationId: assembling ? location.originStationId : escorting ? undefined : location.stationId,
         pos: location.pos ?? (t.progress.sitePos as MissionLocation['pos']),
-        entityId: (t.progress.entityId as number | undefined) ?? location.entityId,
+        entityId: storyEscort ? this.watch?.escortAmbushBeacon(t.id, t.character_id)
+          : (t.progress.entityId as number | undefined) ?? location.entityId,
         targetEntityId: (t.progress.targetEntityId as number | undefined) ?? location.targetEntityId,
       } : null,
       acceptedAt: t.accepted_at,

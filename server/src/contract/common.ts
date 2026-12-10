@@ -57,6 +57,17 @@ export class Effects {
     this.afters.push(fn);
   }
 
+  /** 公开合同变动仅使所属星域的列表失效。 */
+  publicContractChanged(game: GameServer, contract: Pick<ContractRow, 'visibility' | 'region_id'>): void {
+    if (contract.visibility !== 'public') return;
+    this.after(() => {
+      for (const session of game.sessions.values()) {
+        if (game.map.systems[session.systemId]?.regionId !== contract.region_id) continue;
+        if (!this.pushes.get(session.characterId)?.has('contracts')) game.push(session.characterId, ['contracts']);
+      }
+    });
+  }
+
   flush(game: GameServer): void {
     for (const [charId, kinds] of this.pushes) game.push(charId, [...kinds]);
     for (const n of this.notes) game.notify(n.charId, n.level, n.text);

@@ -4,6 +4,7 @@ import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
 import { dist } from '@xj/shared/math/vec3';
 import type { MissionLocation, MissionsView, MissionView } from '@xj/shared/missions/types';
 import { MsgType, type SystemEnterPayload } from '@xj/shared/protocol/messages';
+import type { BookmarkView } from '@xj/shared/world/bookmark';
 import { planRoute } from '@xj/shared/world/route';
 import { expect, it } from 'vitest';
 import { openDb } from '../src/db/db';
@@ -84,7 +85,7 @@ it('escorts the first chapter supply convoy from the authored departure station 
       await request(MsgType.WarpTo, { target, landing });
       await until('跃迁抵达', () => !ship.warp && ship.cmd.kind !== 'warp', 150);
     };
-    const travel = async (to: number, arrived?: (systemId: number) => Promise<void>) => {
+    const travel = async (to: number) => {
       const route = planRoute(map, session().systemId, to, { preference: 'safest' });
       expect(route).not.toBeNull();
       for (const next of route!.slice(1)) {
@@ -93,7 +94,6 @@ it('escorts the first chapter supply convoy from the authored departure station 
         if (dist(ship.pos, gate.pos) >= WARP_MIN_DISTANCE + gate.radius) await warp(gate.id);
         await request(MsgType.JumpGate, { gate: gate.id, confirmed: true });
         await until('越过星门', () => session().systemId === next, 150);
-        await arrived?.(next);
       }
     };
     const dock = async (stationId: number) => {
@@ -165,15 +165,31 @@ it('escorts the first chapter supply convoy from the authored departure station 
     const convoyShips = () => location().sys.ships().filter((s) => s.privateTo === charId && !s.isPlayerShip && !s.threat);
     const escortState = async () => (await taskById(db, escort.id))!;
     await until('两艘护送船会合', async () => convoyShips().length === 2 && (await escortState()).progress.conveying === true, 20);
-    expect((await missionQuery()).missions.find((m) => m.id === escort.id)?.location).toMatchObject({ systemId: escortRoute.systemId, stationId: escortRoute.stationId });
-    await travel(escortRoute.systemId, async (systemId) => {
-      await until('船队跟随跳门', async () => convoyShips().length === 2
-        && ((await escortState()).progress.convoyLocation as { systemId?: number })?.systemId === systemId, 20);
-    });
-    await until('伏击实际出现', () => location().sys.ships().some((s) => s.privateTo === charId && s.threat), 20);
+    const escortLocation = async () => (await missionQuery()).missions.find((m) => m.id === escort.id)?.location;
+    const escortBookmark = async () => (await request<BookmarkView[]>(MsgType.BookmarkQuery)).find((entry) => entry.id === -escort.id);
+    const underway = await escortLocation();
+    expect(underway?.systemId).toBe(escortRoute.systemId);
+    expect(underway?.stationId).toBeUndefined();
+    expect(await escortBookmark()).toMatchObject({ systemId: escortRoute.systemId, systemOnly: true });
+    await request(MsgType.SetDestination, { destination: underway!.stationId ?? underway!.systemId });
+    await request(MsgType.AutopilotToggle, { on: true });
+    await until('自动驾驶抵达护送目的星系', () => session().systemId === escortRoute.systemId, 300);
+    await until('船队跟随跳门且伏击实际出现', () => convoyShips().length === 2
+      && location().sys.ships().some((s) => s.privateTo === charId && s.threat), 20);
+    expect(session().dockedStationId).toBeNull();
+    const ambush = await escortLocation();
+    expect(ambush?.stationId).toBeUndefined();
+    const ambushBeacon = location().sys.get(ambush!.entityId!);
+    expect(ambushBeacon).toMatchObject({ kind: 'beacon', name: '护送船队遭遇伏击', privateTo: charId });
+    expect(await escortBookmark()).toMatchObject({ systemId: escortRoute.systemId, pos: ambushBeacon!.pos });
     await fight(async () => (await escortState()).progress.convoyDefended === true);
     await until('两艘船驶抵目的站', async () => (await escortState()).progress.convoyArrived === true, 200);
     expect((await escortState()).status).toBe('active');
+    expect(session().dockedStationId).toBeNull();
+    const docking = await escortLocation();
+    expect(docking?.stationId).toBe(escortRoute.stationId);
+    expect(docking?.entityId).toBeUndefined();
+    expect(await escortBookmark()).toMatchObject({ stationId: escortRoute.stationId });
     expect((await escortState()).progress).toMatchObject({ convoyAmbushes: 1, convoyHp: [expect.anything(), expect.anything()] });
     const arrivalSystem = location().sys;
     const convoyAtArrival = convoyShips();

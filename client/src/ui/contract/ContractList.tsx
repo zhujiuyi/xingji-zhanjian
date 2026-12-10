@@ -29,6 +29,7 @@ export function ContractList(props: { scope: 'mine' | 'available'; onOpen: (c: C
   const contracting = useUi((s) => s.skillLevels.contracting ?? 0);
   const ver = useUi((s) => s.dataVersion.contracts);
   const systemId = useUi((s) => s.location?.systemId ?? null);
+  const availableRegion = props.scope === 'available' && systemId != null ? starMap.systems[systemId]?.regionId : undefined;
   const myName = useUi((s) => s.characterName);
   const [type, setType] = useState<ContractType | null>(null);
   const [list, setList] = useState<ContractView[] | null>(null);
@@ -48,7 +49,7 @@ export function ContractList(props: { scope: 'mine' | 'available'; onOpen: (c: C
         props.onLoaded?.(r);
       }
     });
-  }, [props.scope, type, ver]);
+  }, [props.scope, type, ver, availableRegion]);
 
   const now = Date.now();
   const issuedOpen = (list ?? []).filter((c) => c.mine && (c.status === 'open' || c.status === 'accepted')).length;

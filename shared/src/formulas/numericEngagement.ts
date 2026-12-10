@@ -73,7 +73,7 @@ export interface NumericEngagement {
   nextHatchAt?: number;
   resonanceUntil?: number;
   resonanceK?: number;
-  subcraft?: CraftGroup;
+  subcraft?: CraftGroup & { velocity?: Vec3 };
   fighters?: Record<string, CraftGroup>;
   uavs?: Record<string, CraftGroup & { due: number[] }>;
   remotePending?: { slot: number; target: number; amount: number; layer: 'a' | 'h'; at: number }[];
@@ -726,11 +726,32 @@ function fireCraft(st: BState, unit: NumericCombatant, at: number, shots: Shot[]
   const launch = () => ({ position: position(unit), ready: at });
   const gap = targetGap(unit, target);
   if (q.hatched && gap <= 60_000) {
-    const craft = rt.subcraft ??= launch();
-    if (fly(craft, target, 600, 800) <= 1_000 && craft.ready <= at) {
+    const craft: NonNullable<NumericEngagement['subcraft']> = rt.subcraft ??= launch();
+    const targetRuntime = target.squad.engagement;
+    const targetSpeed = len(velocity(target));
+    const anchored = targetSpeed === 0 && (targetRuntime?.braceReady != null || targetRuntime?.siegeReady != null);
+    let distance: number;
+    let angularVelocity: number;
+    if (anchored) {
+      // 固定舰体的交战坐标可作真实绕行参考，与实时载机使用相同的细分步进。
+      const targetPosition = position(target);
+      const motion = integrate({ pos: craft.position, vel: craft.velocity ?? v3(), radius: 10, maxSpeed: 600, speedFrac: 1, tau: 0.8 },
+        { kind: 'orbit', target: target.squad.id, radius: 800 },
+        { pos: targetPosition, vel: v3(), radius: target.squad.tactics?.radius ?? 0 }, 1, 4);
+      craft.position = motion.pos;
+      craft.velocity = motion.vel;
+      const los = sub(targetPosition, motion.pos);
+      distance = len(los);
+      angularVelocity = distance <= 1 ? 0 : len(cross(motion.vel, norm(los))) / distance;
+    } else {
+      if (craft.velocity) delete craft.velocity;
+      distance = fly(craft, target, 600, 800);
+      angularVelocity = targetSpeed / 800;
+    }
+    if (distance <= 1_000 && craft.ready <= at) {
       craft.ready = at + 2;
-      const hit = turretHitChance({ distance: 800, optimal: 1_000, falloff: 0, tracking: 0.6, weaponSig: 20,
-        targetSig: signal(target, at), angularVelocity: len(velocity(target)) / 800 });
+      const hit = turretHitChance({ distance: anchored ? distance : 800, optimal: 1_000, falloff: 0, tracking: 0.6, weaponSig: 20,
+        targetSig: signal(target, at), angularVelocity });
       const factor = (rt.resonanceUntil ?? 0) > at ? rt.resonanceK ?? 1 : 1;
       shots.push({ source: unit, target, damage: { ...ZERO_DAMAGE, cor: 2 * t.hatchDps * Math.min(q.hatched, unit.count * t.hatchLimit) * factor * hit } });
     }

@@ -87,6 +87,26 @@ describe('npc ai', () => {
     expect(weapon).toMatchObject({ active: true, stopping: false, targetId: next.id });
   });
 
+  it('keeps shooting a locked enemy while an idle squadron acquires its next target', () => {
+    const sys = makeSystem();
+    const first = spawnNpc(sys, 'npc_raider', offset(6_000));
+    const wing = sys.ai.createSquadron(sys, { name: '长戟', owner: 1, side: 'player', fitting: 'fit_longji_std', count: 1, pos: offset(0) });
+    const ship = sys.ship(wing.shipIds[0])!;
+    const weapon = ship.modules.find(({ type }) => type.family === 'missile')!;
+    for (let i = 0; i < 30 && !weapon.active; i++) sys.step(1);
+    expect(weapon).toMatchObject({ active: true, targetId: first.id });
+
+    const next = sys.spawnShip({ shipType: 'na_07', owner: null, side: 'unflagged', modules: [], pos: offset(6_000), isPlayerShip: false });
+    wing.nextDecisionAt = sys.time;
+    sys.step(0.25);
+    expect(wing.assign.get(ship.id)).toBe(next.id);
+    expect(ship.locks.find((lock) => lock.targetId === next.id)?.doneAt).toBeGreaterThan(sys.time);
+    expect(weapon).toMatchObject({ active: true, stopping: false, targetId: first.id });
+
+    for (let i = 0; i < 30 && weapon.targetId !== next.id; i++) sys.step(1);
+    expect(weapon).toMatchObject({ active: true, stopping: false, targetId: next.id });
+  });
+
   it('assigns a reachable missile target before a weaker ship outside missile range', () => {
     const sys = makeSystem();
     const wing = sys.ai.createSquadron(sys, { name: '虫群', owner: 1, side: 'player', fitting: 'fit_qianliya_std', count: 1, pos: offset(0) });

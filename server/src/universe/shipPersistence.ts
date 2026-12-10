@@ -7,13 +7,21 @@ export function persistPos(ship: ShipEntity) {
   return ship.warp ? ship.warp.to : ship.pos;
 }
 
-export async function saveShipState(q: Queryable, systemId: number, ship: ShipEntity): Promise<void> {
-  const p = persistPos(ship);
+async function saveShipStates(q: Queryable, ships: { systemId: number; ship: ShipEntity }[]): Promise<void> {
+  if (!ships.length) return;
+  const rows = ships.map(({ systemId, ship }) => ({ id: ship.id, system_id: systemId, ...persistPos(ship), ...ship.hp }));
   await q.query(
-    `update ship set pos_x = $3, pos_y = $4, pos_z = $5, shield_hp = $6, armor_hp = $7, structure_hp = $8, updated_at = $9
-     where id = $1 and system_id = $2 and station_id is null`,
-    [ship.id, systemId, p.x, p.y, p.z, ship.hp.shield, ship.hp.armor, ship.hp.structure, Date.now()],
+    `update ship s set pos_x = v.x, pos_y = v.y, pos_z = v.z,
+       shield_hp = v.shield, armor_hp = v.armor, structure_hp = v.structure, updated_at = $2
+     from json_to_recordset($1::json) as v(id bigint, system_id int, x double precision, y double precision,
+       z double precision, shield double precision, armor double precision, structure double precision)
+     where s.id = v.id and s.system_id = v.system_id and s.station_id is null`,
+    [JSON.stringify(rows), Date.now()],
   );
+}
+
+export function saveShipState(q: Queryable, systemId: number, ship: ShipEntity): Promise<void> {
+  return saveShipStates(q, [{ systemId, ship }]);
 }
 
 /**
@@ -30,13 +38,8 @@ export class Snapshotter {
     if (this.running) return false;
     this.running = true;
     try {
-      const rows: { sys: number; ship: ShipEntity }[] = [];
-      for (const s of systems) for (const ship of s.ships()) if (ship.owner != null && ship.isPlayerShip) rows.push({ sys: s.layout.systemId, ship });
-      if (rows.length) {
-        await this.db.tx(async (q) => {
-          for (const r of rows) await saveShipState(q, r.sys, r.ship);
-        });
-      }
+      const players = [...systems].flatMap((system) => this.playerShips(system));
+      if (players.length) await this.db.tx((q) => saveShipStates(q, players));
       this.lastAt = Date.now();
       return true;
     } finally {
@@ -45,8 +48,13 @@ export class Snapshotter {
   }
 
   async snapshotSystem(sys: StarSystem): Promise<void> {
-    await this.db.tx(async (q) => {
-      for (const ship of sys.ships()) if (ship.owner != null && ship.isPlayerShip) await saveShipState(q, sys.layout.systemId, ship);
-    });
+    const players = this.playerShips(sys);
+    if (players.length) await this.db.tx((q) => saveShipStates(q, players));
+  }
+
+  private playerShips(sys: StarSystem) {
+    return sys.ships()
+      .filter((ship) => ship.owner != null && ship.isPlayerShip)
+      .map((ship) => ({ systemId: sys.layout.systemId, ship }));
   }
 }
