@@ -7,7 +7,7 @@ import type { ConfigPack, DamageVector, MissileSpec, ModuleType, ShipType } from
 import { isBattleUav, npcAircraftBays } from '@xj/shared/formulas/aircraft';
 import { scaleDamage, turretHitChance } from '@xj/shared/formulas/combat';
 import { computeShipAttributes } from '@xj/shared/formulas/fitting';
-import { deploymentPriority, PHASE_ANCHOR_KEY, pointDefenseSpec } from '@xj/shared/formulas/deployables';
+import { deploymentPriority, PHASE_ANCHOR_KEY, pointDefenseSpec, type PointDefenseSpec } from '@xj/shared/formulas/deployables';
 import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
 import { add, cross, dist, len, norm, sub, type Vec3 } from '@xj/shared/math/vec3';
 import type { Fail } from '@xj/shared/protocol/errors';
@@ -47,7 +47,7 @@ interface CraftSpec {
   repair?: number;
   jam?: number;
   deployS: number;
-  pointDefense?: { limit: number; damage: number; maxSignature: number };
+  pointDefense?: PointDefenseSpec;
   phaseAnchor?: boolean;
   forwardRegen?: number;
 }
@@ -376,7 +376,7 @@ function equipmentSpec(sys: StarSystem, parent: ShipEntity, typeKey: string): Cr
     tracking: type.tracking ?? p.tracking ?? 0.25, weaponSig: type.weaponSig ?? p.weaponSig ?? 40,
     damage, repair: p.repair ?? p.armorRepair, jam: p.jamStrength,
     deployS: (p.deployS ?? 0) * shipBonusMultiplier(parent, 'deployTime'),
-    ...(pd ? { pointDefense: { limit: pd.limit, damage: p.aoeDamage ?? 0, maxSignature: p.maxSignature ?? 60 } } : {}),
+    ...(pd ? { pointDefense: pd } : {}),
     ...(type.key === PHASE_ANCHOR_KEY ? { phaseAnchor: true } : {}),
     ...(p.regenPctPerMin ? { forwardRegen: p.regenPctPerMin } : {}),
   };

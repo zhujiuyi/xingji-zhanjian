@@ -84,6 +84,11 @@ export type MissionTier = 1 | 2 | 3 | 4 | 5;
 /** 任务从哪里来（task_instance.source） */
 export type MissionSource = 'agent' | 'daily' | 'weekly' | 'story' | 'tutorial' | 'board';
 
+/** 剧情助战限于由任务地点波次推进的清剿。 */
+export function missionSupportsFleet(source: string, storyTemplate?: unknown): boolean {
+  return source === 'agent' || source === 'daily' || (source === 'story' && storyTemplate === 'clear');
+}
+
 /** 任务状态：offered = 代理人给出、还没接（不占 5 个名额） */
 export type MissionStatus = 'offered' | 'active' | 'completed' | 'failed' | 'abandoned' | 'expired';
 

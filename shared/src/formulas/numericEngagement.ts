@@ -5,6 +5,7 @@ import { integrate } from '../sim/steering';
 import { aircraftSurvivors } from './aircraft';
 import type { BForce, BSide, BSquad, BState, LayerHp } from './battle';
 import { damageTotal, lockTime, missileDamageFactor, REMOTE_REPAIR_FRACTION_PER_SECOND, scaleDamage, turretHitChance } from './combat';
+import type { PointDefenseSpec } from './deployables';
 import { closingDistance } from './motion';
 import { tickNumericCorrosion } from './numericCorrosion';
 import type { NumericModule } from './numericTactics';
@@ -859,7 +860,26 @@ function stopMissiles(missile: NumericMissile, source: NumericCombatant, cells: 
   return stopped;
 }
 
-function pointDefense(st: BState, groups: [NumericCombatant[], NumericCombatant[]], units: NumericCombatant[], at: number): void {
+function pointDefenseHullDamage(source: NumericCombatant, enemies: NumericCombatant[], origin: Vec3,
+  spec: PointDefenseSpec, at: number, hit: NumericHit): void {
+  if (!(spec.damage > 0)) return;
+  const damage = { ...ZERO_DAMAGE, kin: spec.damage };
+  for (const target of enemies) {
+    if (!target.squad.tactics || deadOrLeaving(target) || signal(target, at) > spec.maxSignature
+      || (source.squad.ownerId != null && source.squad.ownerId === target.squad.ownerId)) continue;
+    const hulls = target.squad.ships;
+    const singlePosition = hulls.length === 1 ? target.squad.position : undefined;
+    // 传入实舰槽位，击毁后也不会把剩余伤害分摊给圈外同中队舰。
+    for (const ship of [...hulls]) {
+      const position = ship.position ?? singlePosition;
+      if (position && !ship.evacuated && ship.h > 0 && dist(position, origin) <= spec.radius) {
+        hit(source, target, damage, at, ship);
+      }
+    }
+  }
+}
+
+function pointDefense(st: BState, groups: [NumericCombatant[], NumericCombatant[]], units: NumericCombatant[], at: number, hit: NumericHit): void {
   let bySide: Map<number, NumericCombatant>[] | undefined;
   let spent = false;
   for (const unit of units) {
@@ -871,24 +891,26 @@ function pointDefense(st: BState, groups: [NumericCombatant[], NumericCombatant[
       if (!origin || tower.evacuated || tower.h <= 0 || (tower.deployReadyAt ?? q.deployReadyAt ?? 0) > at
         || (tower.pointDefenseAt ?? 0) > at) continue;
       tower.pointDefenseAt = at + spec.cycleS;
-      if (!st.missiles?.length) continue;
-      bySide ??= groups.map((group) => new Map(group.map((combatant) => [combatant.squad.id, combatant])));
-      let cells = spec.limit;
-      // 实时点防御判断受保护舰的位置，已到达的导弹在本次脉冲前结算。
-      for (const missile of st.missiles) {
-        if (!cells) break;
-        if (missile.side === unit.side || missile.count <= 0 || missile.at <= at) continue;
-        const source = bySide[missile.side].get(missile.from);
-        const target = bySide[unit.side].get(missile.to);
-        if (!source || !target || deadOrLeaving(source) || deadOrLeaving(target) || staticStructure(target)) continue;
-        const destination = target.squad.ships.find((ship) => !ship.evacuated && ship.h > 0
-          && (missile.targetSlot == null || ship.battleSlot === missile.targetSlot));
-        const position = destination && (destination.position ?? target.squad.position);
-        if (!position || destination === tower || dist(position, origin) > spec.radius) continue;
-        const intercepted = stopMissiles(missile, source, cells);
-        cells -= intercepted;
-        spent ||= intercepted > 0;
+      if (st.missiles?.length) {
+        bySide ??= groups.map((group) => new Map(group.map((combatant) => [combatant.squad.id, combatant])));
+        let cells = spec.limit;
+        // 实时点防御判断受保护舰的位置，已到达的导弹在本次脉冲前结算。
+        for (const missile of st.missiles) {
+          if (!cells) break;
+          if (missile.side === unit.side || missile.count <= 0 || missile.at <= at) continue;
+          const source = bySide[missile.side].get(missile.from);
+          const target = bySide[unit.side].get(missile.to);
+          if (!source || !target || deadOrLeaving(source) || deadOrLeaving(target) || staticStructure(target)) continue;
+          const destination = target.squad.ships.find((ship) => !ship.evacuated && ship.h > 0
+            && (missile.targetSlot == null || ship.battleSlot === missile.targetSlot));
+          const position = destination && (destination.position ?? target.squad.position);
+          if (!position || destination === tower || dist(position, origin) > spec.radius) continue;
+          const intercepted = stopMissiles(missile, source, cells);
+          cells -= intercepted;
+          spent ||= intercepted > 0;
+        }
       }
+      pointDefenseHullDamage(unit, groups[1 - unit.side], origin, spec, at, hit);
     }
   }
   if (spent) st.missiles = st.missiles?.filter((missile) => missile.count > 0);
@@ -969,7 +991,7 @@ export function advanceEngagement(st: BState, groups: [NumericCombatant[], Numer
     hit(source, target, damage, effect.at, ship);
     return ship.h > 1e-6;
   });
-  pointDefense(st, groups, units, at);
+  pointDefense(st, groups, units, at, hit);
   shots.length = 0;
   for (const unit of units) fireCraft(st, unit, at, shots);
   for (const shot of shots) hit(shot.source, shot.target, shot.damage, at, shot.ship);

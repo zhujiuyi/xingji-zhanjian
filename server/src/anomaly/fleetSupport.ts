@@ -3,7 +3,7 @@ import { hasPersistentStandardDrones, recoveredDroneStock } from '@xj/shared/for
 import { CREW_SERVICE, crewRoster, trainedCrew } from '@xj/shared/formulas/crew';
 import { standardFittingOf } from '@xj/shared/formulas/military';
 import { dist, type Vec3 } from '@xj/shared/math/vec3';
-import type { MissionFleetRequest, MissionFleetView } from '@xj/shared/missions/types';
+import { missionSupportsFleet, type MissionFleetRequest, type MissionFleetView } from '@xj/shared/missions/types';
 import type { AnomalyFleetRequest, AnomalyFleetView, PveLeasedFleet } from '@xj/shared/pve/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { ENGAGE_RADIUS } from '../ai/npcAi';
@@ -42,7 +42,8 @@ interface LiveDeployment {
 const safeId = (id: unknown): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0;
 const open = (site: AnomalyRow) => site.cleared_at == null && site.replaced_at == null;
 const availableMission = (task: TaskRow | null, pilotId: number, now: number) => task?.status === 'active'
-  && task.character_id === pilotId && (task.source === 'agent' || task.source === 'daily')
+  && task.character_id === pilotId
+  && missionSupportsFleet(task.source, task.story_key && task.story_index != null ? task.params.baseTemplate : undefined)
   && (task.expires_at == null || task.expires_at > now);
 const channel = (row: AnomalyFleetRow) => row.task_id == null ? 'pve' : 'missions';
 const count = (squads: SquadronRow[]) => squads.reduce((sum, squad) => sum + squad.count, 0);

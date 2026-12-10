@@ -6,6 +6,8 @@ export interface PointDefenseSpec {
   radius: number;
   cycleS: number;
   limit: number;
+  damage: number;
+  maxSignature: number;
 }
 
 export function pointDefenseSpec(type: ModuleType): PointDefenseSpec | undefined {
@@ -15,6 +17,8 @@ export function pointDefenseSpec(type: ModuleType): PointDefenseSpec | undefined
     radius: type.optimal ?? p.optimal ?? p.range ?? 1_500,
     cycleS: type.cycleTime ?? p.cycleS ?? 5,
     limit: p.missilesPerCycle,
+    damage: p.aoeDamage ?? 0,
+    maxSignature: p.maxSignature ?? 60,
   };
 }
 

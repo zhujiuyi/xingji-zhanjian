@@ -7,6 +7,7 @@ import type {
   MissionFleetRequest,
   MissionTrackPayload,
 } from '@xj/shared/missions/types';
+import { missionSupportsFleet } from '@xj/shared/missions/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import type { LearningAction } from '@xj/shared/missions/learning';
 import { MsgType } from '@xj/shared/protocol/messages';
@@ -121,7 +122,8 @@ export function register(game: GameServer): void {
     const view = await s.missions(ss.characterId);
     if ('code' in view) return reply(view);
     const missionIds = ss.dockedStationId == null ? view.missions
-      .filter((m) => (m.source === 'agent' || m.source === 'daily') && (m.expiresAt == null || m.expiresAt > game.now())
+      .filter((m) => missionSupportsFleet(m.source, m.story ? m.baseTemplate : undefined)
+        && (m.expiresAt == null || m.expiresAt > game.now())
         && watch.fleetSite(m.id, ss.characterId)?.systemId === ss.systemId)
       .map((m) => m.id) : [];
     return reply({ ...view, fleetSupport: await anomalyFleetOf(game).missionView(ss.characterId, ss.systemId, missionIds) });
