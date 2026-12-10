@@ -16,6 +16,33 @@ const isSpaceEnter = (f: { type: MsgType; payload: unknown }) => f.type === MsgT
 const tempDir = () => join(mkdtempSync(join(tmpdir(), 'xj-')), 'pg');
 
 describe('recovery', () => {
+  it('persists the offline time of a connected pilot before completing a graceful shutdown', async () => {
+    const g = await startGame({ tickMs: 0 });
+    try {
+      const pilot = await makePlayer(g.game, '维护试航员');
+      const client = await TestClient.connect(g.port, pilot.email, pilot.password);
+      await client.waitFor((frame) => frame.type === MsgType.Welcome);
+      const startedAt = Date.now();
+      // Let the server's close frame arrive just after one normal network round trip.
+      client.ws.pause();
+      const disconnected = new Promise<void>((resolve) => client.ws.once('close', () => resolve()));
+      const resume = setTimeout(() => client.ws.resume(), 100);
+      try {
+        await g.game.shutdown();
+        const [notification] = await g.db.query<{ last_offline_at: number }>(
+          'select last_offline_at from notification_setting where character_id = $1', [pilot.characterId],
+        );
+        expect(Number(notification?.last_offline_at)).toBeGreaterThanOrEqual(startedAt);
+      } finally {
+        clearTimeout(resume);
+        client.ws.resume();
+        await disconnected;
+      }
+    } finally {
+      await stopGame(g);
+    }
+  });
+
   it('graceful restart restores items fittings and docked ships exactly', async () => {
     const dir = tempDir();
     let g = await startGame({ tickMs: 0, db: await openDb({ kind: 'pglite', dataDir: dir }) });

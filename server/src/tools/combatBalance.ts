@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { loadConfigPack } from '@xj/shared/config/pack';
-import type { ConfigPack, RouteKey } from '@xj/shared/config/types';
+import { FACTIONS, type ConfigPack, type FactionKey, type RouteKey } from '@xj/shared/config/types';
 import { npcAircraftBays } from '@xj/shared/formulas/aircraft';
 import { buildSquad, combatPower, resolveRound, ROUND_S, type BForce, type BSide, type BState } from '@xj/shared/formulas/battle';
 import { fittingStats, slotsFromModules, validateFitting } from '@xj/shared/formulas/fitting';
@@ -11,7 +11,7 @@ import { battleStartPosition } from '@xj/shared/formulas/numericEngagement';
 import { shipSkillContext } from '@xj/shared/formulas/skills';
 import { routeHasAdvantage } from '@xj/shared/formulas/tacticalSystems';
 import { lifengLayout, mulberry32 } from '@xj/shared/world/systemLayout';
-import { dist, len } from '@xj/shared/math/vec3';
+import { dist, len, v3, type Vec3 } from '@xj/shared/math/vec3';
 import { battleRoundRng, scaleBattleFormation } from '../battle/simulate';
 import { configureNpcCraft, craftView } from '../space/craft';
 import { jammed } from '../space/ewar';
@@ -55,7 +55,7 @@ function shipValue(pack: ConfigPack, wing: Wing): number {
     + Object.entries(bays).reduce((sum, [key, qty]) => sum + pack.items[key].basePrice * qty, 0);
 }
 
-function realtime(pack: ConfigPack, lineup: Lineup, order: readonly SideIndex[], seed: number, distance: number, limit: number): Result {
+function realtime(pack: ConfigPack, lineup: Lineup, order: readonly SideIndex[], seed: number, distance: number, limit: number, battleAnchor?: Vec3): Result {
   const sys = new StarSystem(TEST_LAYOUT, pack, mulberry32(seed));
   const ships: [{ id: number; value: number }[], { id: number; value: number }[]] = [[], []];
   for (const [spawnSide, index] of order.entries()) {
@@ -64,7 +64,7 @@ function realtime(pack: ConfigPack, lineup: Lineup, order: readonly SideIndex[],
     for (const [i, wing] of lineup[index].entries()) {
       const fitting = standardFittingOf(pack, wing.typeKey)!;
       const pos = battleStartPosition(distance, spawnSide, i, lineup[index].length);
-      const squad = sys.ai.createSquadron(sys, { name: wing.typeKey, side, owner, fitting, count: wing.count, pos, skillLevel: 3 });
+      const squad = sys.ai.createSquadron(sys, { name: wing.typeKey, side, owner, fitting, count: wing.count, pos, skillLevel: 3, battleAnchor });
       if (wing.seat) {
         // 使用真座舰的技能、植入体和槽位，由同一套自动战术代驾。
         const existing = sys.ship(squad.shipIds[0])!;
@@ -219,21 +219,24 @@ const args = parseArgs({ options: {
   suite: { type: 'string', default: 'duels' }, tier: { type: 'string', default: 'cruiser' },
   pairs: { type: 'string', default: '50' }, seed: { type: 'string', default: '4100' },
   mode: { type: 'string', default: 'both' }, pack: { type: 'string' }, match: { type: 'string' }, size: { type: 'string' },
-  distances: { type: 'string' }, 'trace-step': { type: 'string' },
+  distances: { type: 'string' }, factions: { type: 'string' }, 'trace-step': { type: 'string' },
 } }).values;
 const pairs = Number(args.pairs), seedStart = Number(args.seed);
 const distancesKm = args.distances?.split(',').map(Number) ?? [10, 30, 60];
 const traceStep = Number(args['trace-step'] ?? 0);
 const tierNames = Object.keys(HULLS) as (keyof typeof HULLS)[];
+const fleetFactions = (args.factions ?? 'xuanqiong:yaoguang').split(':') as [FactionKey, FactionKey];
 if (!Number.isSafeInteger(pairs) || pairs < 1 || !Number.isSafeInteger(seedStart) || seedStart < 0 || seedStart + pairs > 0xffffffff
   || !['duels', 'fleets', 'seats'].includes(args.suite) || !['both', 'realtime', 'numeric'].includes(args.mode)
   || (args.suite === 'seats' && args.mode === 'numeric')
   || (args.size != null && (args.suite !== 'fleets' || !['50', '120'].includes(args.size)))
+  || (args.factions != null && args.suite !== 'fleets') || fleetFactions.length !== 2 || fleetFactions[0] === fleetFactions[1]
+  || !fleetFactions.every((faction) => FACTIONS.includes(faction))
   || (args.distances != null && args.suite === 'fleets')
   || distancesKm.some((km) => !Number.isFinite(km) || km <= 0 || km > 100) || new Set(distancesKm).size !== distancesKm.length
   || (args['trace-step'] != null && (!Number.isSafeInteger(traceStep) || traceStep < 1 || args.suite !== 'duels' || pairs !== 1 || !args.match || args.match.includes(',')))
   || (args.tier !== 'all' && !Object.hasOwn(HULLS, args.tier))) {
-  throw new Error('用法：--suite duels|fleets|seats --tier cruiser|all --pairs 50 --seed 4100 --mode both|realtime|numeric --distances 10,30,60。回放一组对局：--match 舰型A:舰型B --pairs 1 --trace-step 10');
+  throw new Error('用法：--suite duels|fleets|seats --tier cruiser|all --pairs 50 --seed 4100 --mode both|realtime|numeric --distances 10,30,60。舰队筛选：--factions nomos:oseria。回放一组对局：--match 舰型A:舰型B --pairs 1 --trace-step 10');
 }
 const packText = args.pack ? readFileSync(args.pack, 'utf8').replace(/^\uFEFF/, '') : null;
 const pack = packText == null ? loadConfigPack() : JSON.parse(packText) as ConfigPack;
@@ -248,13 +251,14 @@ function measure(lineup: Lineup, options: { fleet?: boolean; seats?: boolean } =
   const wings = lineup.flat();
   const avgRange = wings.reduce((sum, wing) => sum + (hullCombatOf(pack, wing.typeKey)?.range ?? 0), 0) / wings.length;
   const fleetDistance = Math.max(5_000, Math.min(40_000, avgRange));
+  const fleetAnchor = options.fleet ? v3() : undefined;
   for (let i = 0; i < pairs; i++) {
     const seed = seedStart + i;
     const band = i % distancesKm.length;
     const distance = options.fleet ? fleetDistance : distancesKm[band] * 1_000;
     for (const order of [SIDES, [1, 0] as const]) {
       if (args.mode !== 'numeric') {
-        const row = realtime(pack, lineup, order, seed, distance, SIMULATION_LIMIT_S);
+        const row = realtime(pack, lineup, order, seed, distance, SIMULATION_LIMIT_S, fleetAnchor);
         live.push(row);
         liveBands[band].push(row);
       }
@@ -306,11 +310,12 @@ function counterTarget(winRate: number | null, comparable: boolean) {
 
 function fleets() {
   const formations = pack.npcArmy.formations;
+  const [a, b] = fleetFactions;
   const sizes = args.size == null ? [50, 120] : [Number(args.size)];
   return sizes.map((size) => {
     const kind = size === 50 ? 'standard' : 'main';
-    const lineup: Lineup = [scaleBattleFormation(formations.xuanqiong[kind], size), scaleBattleFormation(formations.yaoguang[kind], size)];
-    return { sizePerSide: size, lineup, ...measure(lineup, { fleet: true }) };
+    const lineup: Lineup = [scaleBattleFormation(formations[a][kind], size), scaleBattleFormation(formations[b][kind], size)];
+    return { sizePerSide: size, factions: fleetFactions, lineup, ...measure(lineup, { fleet: true }) };
   });
 }
 

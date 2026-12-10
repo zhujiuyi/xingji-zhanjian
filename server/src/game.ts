@@ -362,11 +362,17 @@ export class GameServer {
     for (const pending of this.reconnecting.values()) clearTimeout(pending.timer);
     this.reconnecting.clear();
     while (this.ticking) await new Promise((r) => setTimeout(r, 10));
-    for (const s of [...this.sessions.values()]) s.ws.close(1001, 'shutdown');
-    this.wss?.close();
+    const httpClosed = new Promise<void>((resolve) => (this.http ? this.http.close(() => resolve()) : resolve()));
+    const websocketClosed = new Promise<void>((resolve) => {
+      const wss = this.wss;
+      if (!wss) return resolve();
+      wss.close(() => resolve());
+      for (const client of wss.clients) client.close(1001, 'shutdown');
+    });
+    // 先等 WebSocket 的断线回调登记落库任务，再等这些任务写完。
+    await Promise.all([httpClosed, websocketClosed]);
     while (this.pending.size) await Promise.allSettled([...this.pending]);
     await this.snapshotter.snapshot(this.universe.systems.values());
-    await new Promise<void>((r) => (this.http ? this.http.close(() => r()) : r()));
   }
 
   private checkDatabase(): Promise<boolean> {
