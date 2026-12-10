@@ -5,6 +5,7 @@
  * 消息负载两端共用，字段只追加不改名。
  */
 import type { Vec3 } from '../math/vec3';
+import type { PveLeasedFleet } from '../pve/types';
 import type { FactionKey } from '../config/types';
 import type { AgentDept } from '../faction/types';
 import type { LearningExercise } from './learning';
@@ -240,9 +241,19 @@ export interface TutorialView {
   done: boolean;
 }
 
+/** 私人战斗任务的租赁舰队派遣或召回。 */
+export type MissionFleetRequest = { kind: 'deploy' | 'recall'; missionId: number; fleetId: number };
+
+export interface MissionFleetView {
+  missionIds: number[];
+  eligible: PveLeasedFleet[];
+  deployed: { id: number; name: string; missionId: number; recalling: boolean }[];
+}
+
 /** MissionsQuery 的回应：我的任务 + 追踪器数据 */
 export interface MissionsView {
   missions: MissionView[];
+  fleetSupport?: MissionFleetView;
   daily: DailyView | null;
   weekly: WeeklyView | null;
   guide: GuideCardView | null;

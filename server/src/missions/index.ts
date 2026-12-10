@@ -4,11 +4,13 @@ import type {
   StoryBranchPayload,
   StorylineQueryPayload,
   MissionDeployPayload,
+  MissionFleetRequest,
   MissionTrackPayload,
 } from '@xj/shared/missions/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import type { LearningAction } from '@xj/shared/missions/learning';
 import { MsgType } from '@xj/shared/protocol/messages';
+import { anomalyFleetOf } from '../anomaly/index';
 import { pilotedShip } from '../db/repos/shipRepo';
 import { factionOf } from '../faction/index';
 import type { GameServer, Reply } from '../game';
@@ -58,7 +60,6 @@ export function register(game: GameServer): void {
   game.registerHandler(MsgType.LearningAction, async (ss, p) => reply(await learning.act(ss.characterId, p as unknown as LearningAction)));
   game.events.on('rankChanged', ({ charId, to }) => learning.rank(charId, to));
   const id = (p: unknown) => Number((p as { missionId?: number })?.missionId);
-  game.registerHandler(MsgType.MissionsQuery, async (ss) => reply(await s.missions(ss.characterId)), { readOnly: true });
   game.registerHandler(MsgType.AgentsQuery, async (ss, p) => reply(await s.agents(ss.characterId, (p as unknown as AgentsQueryPayload)?.stationId)));
   const story = new Storyline(game, s);
   s.story = story;
@@ -116,6 +117,19 @@ export function register(game: GameServer): void {
   const watch = new MissionWatch(game, { outcome: (c, m, o) => s.applyOutcome(c, m, o), active: () => allActiveTasks(game.db), run: (c, m, fn) => s.runTemplate(c, m, fn) });
   s.onEnded = (t) => watch.end(t.id);
   s.watch = watch;
+  game.registerHandler(MsgType.MissionsQuery, async (ss) => {
+    const view = await s.missions(ss.characterId);
+    if ('code' in view) return reply(view);
+    const missionIds = ss.dockedStationId == null ? view.missions
+      .filter((m) => (m.source === 'agent' || m.source === 'daily') && (m.expiresAt == null || m.expiresAt > game.now())
+        && watch.fleetSite(m.id, ss.characterId)?.systemId === ss.systemId)
+      .map((m) => m.id) : [];
+    return reply({ ...view, fleetSupport: await anomalyFleetOf(game).missionView(ss.characterId, ss.systemId, missionIds) });
+  }, { readOnly: true });
+  game.registerHandler(MsgType.MissionFleet, async (ss, payload) => ({
+    err: await anomalyFleetOf(game).missionCommand(ss.characterId, payload as unknown as MissionFleetRequest,
+      (missionId, pilotId) => watch.fleetSite(missionId, pilotId)),
+  }));
   game.scheduler.every('missionWatch', MISSION_WATCH_EVERY_MS, () => watch.tick());
   // 探索类任务（侦测、取回、勘测）和教程第 18～21 步：探索事件推进（M4b 任务 12 下）
   const onExplore = async (charId: number, e: Parameters<typeof explorationOutcome>[1]) => {

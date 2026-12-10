@@ -411,6 +411,17 @@ export class MissionWatch {
     };
   }
 
+  /** 已实际刷出、且仅属于当前任务所有者的信标。 */
+  fleetSite(missionId: number, pilotId: number) {
+    const site = this.live.get(missionId);
+    if (!site || site.charId !== pilotId) return undefined;
+    const sys = this.game.universe.systems.get(site.systemId);
+    if (!sys?.sites.has(site.siteId)) return undefined;
+    const beacon = sys.get(site.beaconId);
+    if (beacon?.kind !== 'beacon' || beacon.privateTo !== pilotId) return undefined;
+    return { systemId: site.systemId, pos: beacon.pos, mission: { siteId: site.siteId, beaconId: site.beaconId } };
+  }
+
   /** 任务结束：移除任务信标和剩余敌人。 */
   end(missionId: number): void {
     this.escorts.end(missionId);

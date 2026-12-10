@@ -150,6 +150,7 @@ export enum MsgType {
   StoryBranch = 430,
   /** 教程里服务器看不到的界面动作（打开某窗口、用装配模拟器等），负载 { event: string } */
   TutorialEvent = 431,
+  MissionFleet = 432,
   // 探索（M4，440～449；负载见 exploration/types）
   ScanSystem = 440,
   ScanDirectional = 441,

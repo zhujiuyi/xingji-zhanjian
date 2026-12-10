@@ -21,8 +21,14 @@ export const THREAT_LOOT_RANGE_M = 2500;
 /** AnomalyFleet（572）：派遣已租赁舰队到当前公开异常，或召回已部署舰队。 */
 export type AnomalyFleetRequest = { kind: 'deploy'; siteId: number; fleetId: number } | { kind: 'recall'; fleetId: number };
 
+export interface PveLeasedFleet {
+  id: number;
+  name: string;
+  ships: number;
+}
+
 export interface AnomalyFleetView {
-  eligible: { id: number; name: string; ships: number }[];
+  eligible: PveLeasedFleet[];
   deployed: { id: number; name: string; siteId: number; recalling: boolean }[];
 }
 

@@ -45,6 +45,7 @@ export interface Squadron {
   /** 正式战斗的信标位置，失去接触时用于回拢。 */
   battleAnchor?: Vec3;
   anomalySiteId?: number;
+  missionSiteId?: number;
   attitude: Attitude;
   priority: Priority;
   nextDecisionAt: number;
@@ -73,7 +74,11 @@ const OVERKILL = 1.3;
 /** 船员行为误差（6.2）：环绕距离误差。 */
 const CREW_ERROR: Record<string, number> = { recruit: 0.2, regular: 0.1, veteran: 0.05, elite: 0 };
 type CombatTarget = ShipEntity | StructureEntity;
+function canOrder(squad: Squadron, by: number): boolean {
+  return squad.missionSiteId == null ? NpcAi.canCommand(by, squad.owner, squad.fleet) : squad.owner === by;
+}
 function belongsToSite(squad: Squadron, target: CombatTarget): boolean {
+  if (squad.missionSiteId != null) return target.privateTo === squad.privateTo && target.threat?.siteId === squad.missionSiteId;
   return squad.anomalySiteId == null || target.threat?.anomaly?.id === squad.anomalySiteId;
 }
 function attackTarget(sys: StarSystem, id: number | undefined, attacker?: ShipEntity): CombatTarget | undefined {
@@ -165,6 +170,7 @@ export class NpcAi implements AiHooks {
       order?: SquadronOrder;
       battleAnchor?: Vec3;
       anomalySiteId?: number;
+      missionSiteId?: number;
       attitude?: Attitude;
       formation?: Formation;
       commanderLevel?: number | null;
@@ -184,6 +190,7 @@ export class NpcAi implements AiHooks {
       order: o.order ?? { kind: 'idle' },
       battleAnchor: o.battleAnchor,
       anomalySiteId: o.anomalySiteId,
+      missionSiteId: o.missionSiteId,
       attitude: o.attitude ?? 'balanced',
       priority: 'big',
       nextDecisionAt: 0,
@@ -236,7 +243,7 @@ export class NpcAi implements AiHooks {
   /** 玩家对自己的中队下令（立即生效）。 */
   order(sys: StarSystem, owner: number, ids: number[], order: SquadronOrder, manual = true): Fail | null {
     const list = ids.map((i) => this.squadrons.get(i));
-    if (list.length === 0 || list.some((s) => !s || !NpcAi.canCommand(owner, s.owner, s.fleet))) return { code: 'NO_PERMISSION' };
+    if (list.length === 0 || list.some((s) => !s || !canOrder(s, owner))) return { code: 'NO_PERMISSION' };
     if (order.kind === 'attack') {
       const target = attackTarget(sys, order.targetId);
       if (!target || !canSeeEntity(target, owner) || list.some((s) => s && !belongsToSite(s, target))) {
@@ -255,7 +262,7 @@ export class NpcAi implements AiHooks {
 
   setAttitude(owner: number, ids: number[], attitude: Attitude): Fail | null {
     const list = ids.map((i) => this.squadrons.get(i));
-    if (list.length === 0 || list.some((s) => !s || !NpcAi.canCommand(owner, s.owner, s.fleet))) return { code: 'NO_PERMISSION' };
+    if (list.length === 0 || list.some((s) => !s || !canOrder(s, owner))) return { code: 'NO_PERMISSION' };
     for (const s of list as Squadron[]) {
       s.attitude = attitude;
       NpcAi.onCommand(owner, s, `设置 ${s.name} 的交战态度`);
@@ -267,7 +274,7 @@ export class NpcAi implements AiHooks {
   quickOrder(sys: StarSystem, owner: number, kind: 'focusMyTarget' | 'followMe' | 'retreat'): Fail | null {
     const me = sys.ships().find((s) => s.owner === owner && s.isPlayerShip);
     if (!me) return { code: 'MUST_BE_IN_SPACE' };
-    const ids = [...this.squadrons.values()].filter((s) => NpcAi.canCommand(owner, s.owner, s.fleet)).map((s) => s.id);
+    const ids = [...this.squadrons.values()].filter((s) => canOrder(s, owner)).map((s) => s.id);
     if (ids.length === 0) return null;
     if (kind === 'focusMyTarget') {
       if (me.activeTarget == null) return { code: 'ILLEGAL_TARGET', params: { reason: 'noTarget' } };
@@ -288,7 +295,7 @@ export class NpcAi implements AiHooks {
       order: s.order,
       attitude: s.attitude,
       owner: s.owner,
-      canCommand: viewer != null && NpcAi.canCommand(viewer, s.owner, s.fleet),
+      canCommand: viewer != null && canOrder(s, viewer),
       side: s.side,
       formation: s.formation,
     }));
@@ -303,7 +310,7 @@ export class NpcAi implements AiHooks {
    * 某人能用的战术技能：玩家“战术指挥”按 3 级 = 前 3 个；所指挥中队里指挥官等级更高时取指挥官的（5.12，1～3 级 1 个……10 级 4 个）。
    */
   skillState(sys: StarSystem, by: number, scope?: ReadonlySet<number>): TacticSkillState[] {
-    const mine = [...this.squadrons.values()].filter((s) => NpcAi.canCommand(by, s.owner, s.fleet) && (!scope || scope.has(s.id)));
+    const mine = [...this.squadrons.values()].filter((s) => canOrder(s, by) && (!scope || scope.has(s.id)));
     const best = Math.max(0, ...mine.map((s) => (s.commanderLevel != null ? tacticSlotsOf(s.commanderLevel) : 0)));
     const slots = mine.length ? Math.max(Math.min(4, NpcAi.tacticsLevelOf(by)), best) : 0;
     return TACTIC_SKILL_ORDER.map((skill, i) => {
@@ -315,7 +322,7 @@ export class NpcAi implements AiHooks {
   /** 使用舰队战术技能（5.12）：对选中的中队生效，按技能冷却；紧急跃迁撤离同时让这些中队撤退。 */
   useSkill(sys: StarSystem, by: number, ids: number[], skill: TacticSkill, scope?: ReadonlySet<number>): Fail | null {
     const list = ids.map((i) => this.squadrons.get(i));
-    if (list.length === 0 || list.some((s) => !s || !NpcAi.canCommand(by, s.owner, s.fleet))) return { code: 'NO_PERMISSION' };
+    if (list.length === 0 || list.some((s) => !s || !canOrder(s, by))) return { code: 'NO_PERMISSION' };
     const st = this.skillState(sys, by, scope).find((x) => x.skill === skill);
     if (!st || !st.available) return { code: 'SKILL_REQUIRED', params: { skill } };
     if (st.readyAt > sys.time) return { code: 'ON_COOLDOWN', params: { remaining: Math.ceil(st.readyAt - sys.time) } };
@@ -347,7 +354,7 @@ export class NpcAi implements AiHooks {
   setFormation(by: number, ids: number[], formation: Formation): Fail | null {
     if (!(formation in FORMATION_RANGE)) return { code: 'INVALID_INPUT', params: { field: 'formation' } };
     const list = ids.map((i) => this.squadrons.get(i));
-    if (list.length === 0 || list.some((s) => !s || !NpcAi.canCommand(by, s.owner, s.fleet))) return { code: 'NO_PERMISSION' };
+    if (list.length === 0 || list.some((s) => !s || !canOrder(s, by))) return { code: 'NO_PERMISSION' };
     for (const s of list as Squadron[]) {
       s.formation = formation;
       NpcAi.onCommand(by, s, `设置 ${s.name} 的阵型`);
@@ -369,7 +376,7 @@ export class NpcAi implements AiHooks {
         this.squadrons.delete(sq.id);
         continue;
       }
-      if (sq.controllerId != null && !NpcAi.canCommand(sq.controllerId, sq.owner, sq.fleet)) {
+      if (sq.controllerId != null && !canOrder(sq, sq.controllerId)) {
         sq.controllerId = undefined;
         sq.order = { kind: 'idle' };
         sq.nextDecisionAt = sys.time;

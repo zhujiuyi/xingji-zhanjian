@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { AGENT_DEPT_NAME } from '@xj/shared/faction/types';
 import { TUTORIAL_EXERCISES, type LearningExercise } from '@xj/shared/missions/learning';
-import { MISSION_TEMPLATE_NAME, type AgentsView, type MissionRewards, type MissionView, type StorylineView } from '@xj/shared/missions/types';
+import { MISSION_TEMPLATE_NAME, type AgentsView, type MissionFleetRequest, type MissionRewards, type MissionView, type StorylineView } from '@xj/shared/missions/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import * as act from '../../game/actions';
@@ -30,7 +30,9 @@ export function MissionsWindow() {
   const [selectedMission, selectMission] = useState<number | null>(null);
   const intent = useUi((s) => s.windowIntent.missions);
   const ver = useUi((s) => s.dataVersion.missions);
-  useEffect(() => void refreshMissions(), [ver]);
+  const systemId = useUi((s) => s.location?.systemId);
+  const stationId = useUi((s) => s.location?.stationId);
+  useEffect(() => void refreshMissions(), [ver, systemId, stationId]);
   useEffect(() => {
     if (!intent) return;
     const next = takeWindowIntent('missions');
@@ -89,7 +91,7 @@ function ActiveTab({ selected, onSelect }: { selected: number | null; onSelect: 
           </div>
         ))}
       </div>
-      {m && <MissionDetail m={m} />}
+      {m && <MissionDetail key={m.id} m={m} />}
     </div>
   );
 }
@@ -129,6 +131,7 @@ function MissionDetail({ m }: { m: MissionView }) {
         {m.expiresAt != null && <div className="row">剩余时间：{leftText(m.expiresAt, Date.now())}</div>}
         {rewardText(m.rewards) && <div className="row">奖励：{rewardText(m.rewards)}</div>}
       {m.deposit > 0 && <div className="row warn">押金 {m.deposit.toLocaleString()} 币（失败扣除）</div>}
+      <MissionFleetControls missionId={m.id} />
       <div className="row">
         {m.location?.systemId != null && (
           <button onClick={() => void setDestination(m.location?.stationId ?? m.location!.systemId)}>设为目的地</button>
@@ -151,6 +154,39 @@ function MissionDetail({ m }: { m: MissionView }) {
       </div>
     </div>
   );
+}
+
+function MissionFleetControls({ missionId }: { missionId: number }) {
+  const support = useMissions((s) => s.view?.fleetSupport);
+  const [selected, choose] = useState<number>();
+  const [busy, setBusy] = useState(false);
+  const eligible = support?.missionIds.includes(missionId) ? support.eligible : [];
+  const deployed = support?.deployed.filter((fleet) => fleet.missionId === missionId) ?? [];
+  const fleetId = eligible.find((fleet) => fleet.id === selected)?.id ?? eligible[0]?.id;
+  if (fleetId == null && !deployed.length) return null;
+  const command = async (kind: MissionFleetRequest['kind'], id: number) => {
+    setBusy(true);
+    try {
+      await act.req(MsgType.MissionFleet, { kind, missionId, fleetId: id } satisfies MissionFleetRequest);
+      await refreshMissions();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <>
+    {fleetId != null && <div className="row">
+      <label>助战舰队 <select value={fleetId} disabled={busy} onChange={(e) => choose(Number(e.target.value))}>
+        {eligible.map((fleet) => <option key={fleet.id} value={fleet.id}>{fleet.name} · {fleet.ships} 艘</option>)}
+      </select></label>
+      <button type="button" disabled={busy} title="到达任务信标 100 km 内可派遣"
+        onClick={() => void command('deploy', fleetId)}>派遣助战</button>
+    </div>}
+    {deployed.map((fleet) => <div key={fleet.id} className="row">
+      <span>{fleet.name}</span>
+      <button type="button" disabled={busy || fleet.recalling}
+        onClick={() => void command('recall', fleet.id)}>{fleet.recalling ? '撤离中' : '召回'}</button>
+    </div>)}
+  </>;
 }
 
 function AgentsTab() {

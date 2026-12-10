@@ -51,7 +51,8 @@ export interface AnomalyFleetSquad {
 export interface AnomalyFleetRow {
   fleet_id: number;
   pilot_id: number;
-  site_id: number;
+  site_id: number | null;
+  task_id: number | null;
   roster: AnomalyFleetSquad[];
   recall_at: number | null;
 }
@@ -69,8 +70,8 @@ export async function hasAnomalyFleet(q: Queryable, fleetId: number): Promise<bo
 }
 
 export async function recordAnomalyFleet(q: Queryable, row: AnomalyFleetRow): Promise<void> {
-  await q.query('insert into anomaly_fleet_deployment(fleet_id,site_id,pilot_id,roster) values($1,$2,$3,$4::jsonb)',
-    [row.fleet_id, row.site_id, row.pilot_id, JSON.stringify(row.roster)]);
+  await q.query('insert into anomaly_fleet_deployment(fleet_id,site_id,task_id,pilot_id,roster) values($1,$2,$3,$4,$5::jsonb)',
+    [row.fleet_id, row.site_id, row.task_id, row.pilot_id, JSON.stringify(row.roster)]);
 }
 
 export async function saveAnomalyFleet(q: Queryable, row: AnomalyFleetRow): Promise<void> {
