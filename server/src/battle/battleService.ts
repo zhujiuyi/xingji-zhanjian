@@ -17,7 +17,7 @@ import { battleStartDistance } from '@xj/shared/formulas/numericEngagement';
 import { M0_SKILL_LEVEL } from '@xj/shared/formulas/fitting';
 import { crewGradeCounts, crewRoster, CREW_SERVICE } from '@xj/shared/formulas/crew';
 import type { BattleMode, BattleReport, BattleReportSummary, BattleSideReport, BattleUpdatePayload } from '@xj/shared/military/types';
-import { DEFAULT_TACTICS, NPC_FLEET_OWNER_BASE } from '@xj/shared/military/types';
+import { DEFAULT_TACTICS, encodeFleetOwner, NPC_FLEET_OWNER_BASE } from '@xj/shared/military/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { hasAnomalyFleet } from '../anomaly/repo';
 import type { Queryable } from '../db/db';
@@ -27,6 +27,7 @@ import { battleWarScores } from '../war/warStateRepo';
 import { captureRow } from '../siege/repo';
 import { initialBattleLoot } from '../wreck/repo';
 import type { CommanderService } from '../military/commanderService';
+import { organizationAuthority } from '../military/delegationScope';
 import { deleteFleet, deleteSquadron, fleetById, fleetsByIds, fleetsInSystem, squadronsOf, updateFleet, updateSquadron, type FleetRow } from '../military/fleetRepo';
 import { recordNobleFleetLoss } from '../npcArmy/nobleFleet';
 import { RESPAWN_DELAY } from '../space/site';
@@ -625,9 +626,17 @@ export class BattleService {
     }
   }
 
+  private async reportNationOwnerOf(charId: number): Promise<number | null> {
+    const nation = await organizationAuthority(this.game, this.game.db, charId, 'playerFaction');
+    return nation ? encodeFleetOwner({ type: 'playerFaction', id: nation.id }).ownerId : null;
+  }
+
   async reportList(charId: number): Promise<BattleReportSummary[]> {
-    return (await reportsFor(this.game.db, charId)).map(({ id, payload: p }) => {
-      const mine = p.sides.findIndex((s) => s.ownerIds.includes(charId));
+    const nationOwnerId = await this.reportNationOwnerOf(charId);
+    return (await reportsFor(this.game.db, charId, 50, nationOwnerId)).map(({ id, payload: p }) => {
+      const personalSide = p.sides.findIndex((s) => s.ownerIds.includes(charId));
+      const mine = personalSide >= 0 || nationOwnerId == null
+        ? personalSide : p.sides.findIndex((s) => s.ownerIds.includes(nationOwnerId));
       const us = p.sides[mine] ?? p.sides[0];
       const them = p.sides[mine === 0 ? 1 : 0];
       return {
@@ -645,7 +654,11 @@ export class BattleService {
 
   async report(charId: number, reportId: number): Promise<BattleReport | null> {
     const r = await reportById(this.game.db, reportId);
-    if (!r || !r.ownerIds.includes(charId)) return null;
+    if (!r) return null;
+    if (!r.ownerIds.includes(charId)) {
+      const nationOwnerId = await this.reportNationOwnerOf(charId);
+      if (nationOwnerId == null || !r.ownerIds.includes(nationOwnerId)) return null;
+    }
     const warScores = await battleWarScores(this.game.db, r.payload.battleId);
     return { id: r.id, ...r.payload, ...(warScores.length ? { warScores } : {}) };
   }

@@ -52,10 +52,12 @@ export async function insertReport(q: Queryable, r: { battleId: number; systemId
   return row.id;
 }
 
-export async function reportsFor(q: Queryable, charId: number, limit = 50): Promise<{ id: number; payload: Omit<BattleReport, 'id'> }[]> {
-  const rows = await q.query<{ id: number; payload: unknown }>(`select id, payload from battle_report where owner_ids @> $1::jsonb order by id desc limit $2`, [
+export async function reportsFor(q: Queryable, charId: number, limit = 50, nationOwnerId: number | null = null): Promise<{ id: number; payload: Omit<BattleReport, 'id'> }[]> {
+  const rows = await q.query<{ id: number; payload: unknown }>(`select id, payload from battle_report
+    where owner_ids @> $1::jsonb or owner_ids @> $3::jsonb order by id desc limit $2`, [
     JSON.stringify([charId]),
     limit,
+    nationOwnerId == null ? null : JSON.stringify([nationOwnerId]),
   ]);
   return rows.map((r) => ({ id: r.id, payload: json<Omit<BattleReport, 'id'>>(r.payload) }));
 }
