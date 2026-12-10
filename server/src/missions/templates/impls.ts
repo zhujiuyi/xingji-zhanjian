@@ -688,7 +688,8 @@ export function explorationOutcome(t: TaskRow, e: { kind: 'resolved'; signalId: 
     const found = new Set((t.progress.signalsFound as number[] | undefined) ?? []);
     if (!want.includes(e.signalId) || found.has(e.signalId)) return null;
     found.add(e.signalId);
-    return found.size >= want.length ? { result: 'complete' } : { result: 'progress', progress: { signalsFound: [...found] }, step: 1 };
+    const progress = { signalsFound: [...found] };
+    return found.size >= want.length ? { result: 'complete', progress } : { result: 'progress', progress, step: 1 };
   }
   if (base === 'pursue' && e.kind === 'resolved' && !t.progress.located && Number(t.params.signalId) === e.signalId) return { result: 'progress', progress: { located: true }, step: 1 };
   if (base === 'retrieve' && e.kind === 'resolved' && Number(t.params.signalId) === e.signalId) return { result: 'progress', progress: {}, step: 1 };

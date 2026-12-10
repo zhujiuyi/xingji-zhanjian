@@ -302,6 +302,32 @@ describe('M7 剧情任务链', () => {
       client.close();
     }
   }, 120_000);
+  it('keeps all three signals when the Nomos gate data survey settles', async () => {
+    const player = await makePlayer(game, '守护协议星门勘测员', 'nomos');
+    const charId = player.characterId;
+    await giveRank(game, charId, 4);
+    await db.query(
+      "insert into story_progress (character_id,faction_key,chapter,task_index,status,updated_at) values ($1,'nomos',1,5,'done',$2),($1,'nomos',2,4,'done',$2),($1,'nomos',3,5,'done',$2)",
+      [charId, clock],
+    );
+    const client = await TestClient.connect(port, player.email, player.password);
+    try {
+      await client.waitFor((frame) => frame.type === MsgType.Welcome);
+      expect((await client.request(MsgType.MissionAccept, { storyChapter: 4 })).type).toBe(MsgType.Ok);
+      const detect = (await liveTask(charId))!;
+      const ids = detect.params.signalIds as number[];
+      expect(ids).toHaveLength(3);
+      await findSignals(charId, detect);
+      await waitFor(async () => (await taskById(db, detect.id))?.status === 'completed', '三组已定位的星门数据自然结算');
+      const completed = (await taskById(db, detect.id))!;
+      expect(completed.progress.signalsFound).toEqual(ids);
+      expect(M().view(completed).steps.at(-1)?.progress).toEqual({ cur: 3, max: 3 });
+      expect(completed.progress.storyRecordId).toBeGreaterThan(0);
+    } finally {
+      client.close();
+    }
+  });
+
   it('escorts researchers to the system located by the preceding chapter scan', async () => {
     const player = await makePlayer(game, '科研站护送员', 'yaoguang');
     const charId = player.characterId;
