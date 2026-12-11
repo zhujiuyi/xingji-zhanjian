@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { OrderView } from '@xj/shared/econ/types';
 import type { StarMap } from '@xj/shared/world/starMap';
 import { orderRow, sortOrders, type OrderSortKey } from './marketState';
+import { useVirtualRows, VirtualPad } from '../virtualRows';
 
 const COLS: { key: OrderSortKey | null; label: string; num?: boolean }[] = [
   { key: 'price', label: '价格', num: true },
@@ -27,6 +28,8 @@ export function OrderTable(props: {
   const [sort, setSort] = useState<{ key: OrderSortKey; desc?: boolean }>({ key: 'price' });
   const rows = sortOrders(props.orders, props.side, sort.key, sort.desc);
   const cols = props.side === 'buy' ? [...COLS, { key: null, label: '范围' }] : COLS;
+  // 虚拟滚动：热门物品的订单可能上千张，只渲染可见行
+  const virtual = useVirtualRows(rows.length);
   const clickHead = (k: OrderSortKey | null) => {
     if (!k) return;
     if (sort.key !== k) setSort({ key: k, desc: k === 'quantity' ? true : undefined });
@@ -48,7 +51,7 @@ export function OrderTable(props: {
         </span>
       </div>
       <div className="mkt-table-scroll">
-        <table className="grid">
+        <table className="grid" ref={virtual.ref}>
           <thead>
             <tr>
               {cols.map((c) => (
@@ -60,7 +63,8 @@ export function OrderTable(props: {
             </tr>
           </thead>
           <tbody>
-            {rows.map((o) => {
+            <VirtualPad height={virtual.padTop} cols={cols.length} />
+            {rows.slice(virtual.start, virtual.end).map((o) => {
               const r = orderRow(o, props.map, props.now);
               return (
                 <tr key={o.id} className={r.mine ? 'mine' : ''} onDoubleClick={() => props.onActivate(o)}>
@@ -77,6 +81,7 @@ export function OrderTable(props: {
                 </tr>
               );
             })}
+            <VirtualPad height={virtual.padBottom} cols={cols.length} />
           </tbody>
         </table>
         {!rows.length && <div className="mkt-msg">{props.loading ? '读取中…' : props.side === 'sell' ? '这个星域没有卖单' : '这个星域没有买单'}</div>}

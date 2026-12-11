@@ -6,6 +6,7 @@ import { LayoutPanel } from './LayoutPanel';
 import { OverviewPanel } from './OverviewPanel';
 import { PublicDataPanel } from './PublicDataPanel';
 import { AccountPanel } from './AccountPanel';
+import { GraphicsPanel } from './GraphicsPanel';
 import { useKeybinds } from '../../input/bindings';
 import { toggleWindowKey } from '../../state/store';
 import { Window } from '../Window';
@@ -20,7 +21,7 @@ const labelOf = (id: string) => keybindAction(id)?.label ?? id;
  */
 export function KeybindsWindow() {
   const layoutMenu=useDesktop(s=>s.layoutMenu);
-  const [page,setPage]=useState<'keys'|'layout'|'overview'|'public'|'account'>(layoutMenu?'layout':'keys');
+  const [page,setPage]=useState<'keys'|'layout'|'overview'|'graphics'|'public'|'account'>(layoutMenu?'layout':'keys');
   useEffect(()=>{if(layoutMenu)setPage('layout');},[layoutMenu]);
   useEffect(()=>()=>useDesktop.setState({layoutMenu:false}),[]);
   const bindings = useKeybinds((s) => s.bindings);
@@ -70,13 +71,13 @@ export function KeybindsWindow() {
   return (
     <Window
       id="settings-keybinds"
-      title={page==='keys'?'设置 · 键位':page==='layout'?'设置 · 界面布局':page==='public'?'设置 · 开放数据':page==='account'?'设置 · 账号':'设置 · 总览'}
+      title={page==='keys'?'设置 · 键位':page==='layout'?'设置 · 界面布局':page==='graphics'?'设置 · 画质':page==='public'?'设置 · 开放数据':page==='account'?'设置 · 账号':'设置 · 总览'}
       def={{ x: 380, y: 80, w: 560, h: 640 }}
       extra={<button onClick={() => toggleWindowKey('settings')}>×</button>}
     >
-      <div className="tabs">{([['keys','键位'],['layout','界面布局'],['overview','总览'],['public','开放数据'],['account','账号']] as const).map(([k,label])=>
+      <div className="tabs">{([['keys','键位'],['layout','界面布局'],['overview','总览'],['graphics','画质'],['public','开放数据'],['account','账号']] as const).map(([k,label])=>
         <button key={k} className={k===page?'active':''} onClick={()=>{setPage(k);setCapturing(null);useDesktop.setState({layoutMenu:k==='layout'});}}>{label}</button>)}</div>
-      {page==='layout'?<LayoutPanel/>:page==='overview'?<OverviewPanel/>:page==='public'?<PublicDataPanel/>:page==='account'?<AccountPanel/>:<div style={{ height: 'calc(100% - 32px)', display: 'flex', flexDirection: 'column' }}>
+      {page==='layout'?<LayoutPanel/>:page==='overview'?<OverviewPanel/>:page==='graphics'?<GraphicsPanel/>:page==='public'?<PublicDataPanel/>:page==='account'?<AccountPanel/>:<div style={{ height: 'calc(100% - 32px)', display: 'flex', flexDirection: 'column' }}>
         <div className="row" style={{ padding: '6px 8px', gap: 8, alignItems: 'center' }}>
           <span style={{ flex: 1, color: capturing ? 'var(--warn, #f5d90a)' : 'var(--text2)' }}>
             {capturing ? `为“${labelOf(capturing)}”按下新的组合键（Esc 取消）` : msg || '点一行后按下新的组合键。改动立即生效并保存到账号。'}

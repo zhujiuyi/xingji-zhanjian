@@ -1,5 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { fetchCached, manifestVersion, pruneCache } from './assetCache';
 
 /** 素材清单（tools/importAssets 生成）。 */
 export interface Manifest {
@@ -7,13 +10,39 @@ export interface Manifest {
   textures: Record<string, string>;
   icons: Record<string, string>;
   missing: string[];
+  /** 低模（可选）：lods[模型名][0] = 一级低模，[1] = 二级低模；没有条目时只有原模型 + 图标两级 */
+  lods?: Record<string, string[]>;
+  /** 清单版本（可选）；没有时用清单原文的哈希 */
+  version?: string;
 }
 
 let manifest: Manifest = { models: {}, textures: {}, icons: {}, missing: [] };
+/** 当前清单的内容版本，IndexedDB 缓存键的一部分（见 assetCache）。 */
+let contentVersion = '';
 const gltfCache = new Map<string, Promise<GLTF | null>>();
 const texCache = new Map<string, THREE.Texture>();
 const loader = new GLTFLoader();
+loader.setMeshoptDecoder(MeshoptDecoder);
+const ktx2 = new KTX2Loader().setTranscoderPath('/basis/');
 const imageLoader = new THREE.ImageLoader();
+
+/** KTX2 转码需要知道显卡支持哪些压缩格式：渲染器初始化后调用一次。 */
+let markLoadersReady: () => void = () => {};
+const loadersReady = new Promise<void>((resolve) => {
+  markLoadersReady = resolve;
+});
+let loadersConfigured = false;
+export function setupLoaders(renderer: THREE.WebGPURenderer): void {
+  if (loadersConfigured) return;
+  loadersConfigured = true;
+  try {
+    ktx2.detectSupport(renderer as unknown as Parameters<KTX2Loader['detectSupport']>[0]);
+    loader.setKTX2Loader(ktx2);
+  } catch {
+    // 检测失败时不注册 KTX2（未压缩贴图照常可读）
+  }
+  markLoadersReady();
+}
 
 const url = (rel: string) => `/assets/${rel.split('/').map(encodeURIComponent).join('/')}`;
 
@@ -27,25 +56,64 @@ async function loadAsset<T>(load:()=>Promise<T>):Promise<T|null>{
 
 export async function loadManifest(): Promise<Manifest> {
   const loaded=await loadAsset(async()=>{
-    const r = await fetch('/assets/manifest.json');
+    // 清单本身每次都走网络（很小），它的内容决定缓存版本
+    const r = await fetch('/assets/manifest.json', { cache: 'no-cache' });
     if(!r.ok)throw new Error(String(r.status));
-    return await r.json() as Manifest;
+    const text = await r.text();
+    const m = JSON.parse(text) as Manifest;
+    return { m, version: manifestVersion(text, m.version) };
   });
-  if(loaded)manifest=loaded;
+  if(loaded){
+    manifest=loaded.m;
+    contentVersion=loaded.version;
+    void pruneCache(contentVersion);
+  }
   return manifest;
 }
 
 export const iconUrl = (key: string): string | null => (manifest.icons[key] ? url(manifest.icons[key]) : null);
 
+/** 读一个 glb：先查 IndexedDB 缓存，再下载；解析时支持 Meshopt 压缩网格和 KTX2 贴图。 */
+async function loadGltf(rel: string): Promise<GLTF> {
+  const full = url(rel);
+  const { data } = await fetchCached(full, contentVersion);
+  // 等渲染器就绪（KTX2 需要），最多等 3 秒；未压缩模型不受影响
+  await Promise.race([loadersReady, new Promise((r) => setTimeout(r, 3000))]);
+  return loader.parseAsync(data, full.slice(0, full.lastIndexOf('/') + 1));
+}
+
 /** 加载模型（同名只加载一次）。缺失时返回 null，调用方用占位几何体。 */
 export function loadModel(name: string): Promise<GLTF | null> {
-  let p = gltfCache.get(name);
+  return loadModelLevel(name, 0);
+}
+
+/** 模型共有几级网格：原模型 + 清单里登记的低模数量（模型缺失时为 0）。 */
+export function modelLevels(name: string): number {
+  if (!manifest.models[name]) return 0;
+  return 1 + (manifest.lods?.[name]?.length ?? 0);
+}
+
+/** 加载第 level 级网格（0 = 原模型，1 = 一级低模，2 = 二级低模）。不存在时返回 null。 */
+export function loadModelLevel(name: string, level: number): Promise<GLTF | null> {
+  const key = level ? `${name}#${level}` : name;
+  let p = gltfCache.get(key);
   if (!p) {
-    const rel = manifest.models[name];
-    p = rel ? loadAsset(()=>loader.loadAsync(url(rel))) : Promise.resolve(null);
-    gltfCache.set(name, p);
+    const rel = level ? manifest.lods?.[name]?.[level - 1] : manifest.models[name];
+    p = rel ? loadAsset(() => loadGltf(rel)) : Promise.resolve(null);
+    gltfCache.set(key, p);
   }
   return p;
+}
+
+/** 贴图：缓存里的原始字节转成图片元素（保持与直接加载图片完全相同的翻转、色彩处理）。 */
+async function loadImage(rel: string): Promise<HTMLImageElement> {
+  const { data, type } = await fetchCached(url(rel), contentVersion);
+  const blobUrl = URL.createObjectURL(new Blob([data], type ? { type } : undefined));
+  try {
+    return await imageLoader.loadAsync(blobUrl);
+  } finally {
+    URL.revokeObjectURL(blobUrl);
+  }
 }
 
 export function loadTexture(name: string, equirect = false): THREE.Texture | null {
@@ -55,7 +123,7 @@ export function loadTexture(name: string, equirect = false): THREE.Texture | nul
   if (!t) {
     t = new THREE.Texture();
     const texture=t;
-    void loadAsset(()=>imageLoader.loadAsync(url(rel))).then(image=>{
+    void loadAsset(()=>loadImage(rel)).then(image=>{
       if(image)texture.image=image;
       else{
         const fallback=document.createElement('canvas');fallback.width=fallback.height=2;
