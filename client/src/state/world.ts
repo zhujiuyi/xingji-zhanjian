@@ -35,6 +35,8 @@ type EntityListener = (kind: 'spawn' | 'despawn', e: WorldEntity) => void;
 export class World {
   readonly entities = new Map<number, WorldEntity>();
   readonly clock = new ServerClock();
+  /** 本星系的战斗降速系数（模拟时间流速，1 = 正常；《技术方案》3.5） */
+  dilation = 1;
   myShipId: number | null = null;
   hoveredModuleSlot:number|null=null;
   structureVersion=0;
@@ -75,6 +77,7 @@ export class World {
     this.stationCommandAnchor = null;
     this.myShipId = p.shipId;
     this.hoveredModuleSlot=null;
+    this.setDilation(p.dilation);
     this.clock.observe(p.time, this.localSec());
     for (const s of p.entities) this.spawn(s);
   }
@@ -114,7 +117,14 @@ export class World {
     for (const l of this.entityListeners) l('despawn', e);
   }
 
+  /** 服务器下发的降速系数（缺省 = 1）：本地时钟按同样的流速推进。 */
+  setDilation(d: number | undefined): void {
+    this.dilation = d ?? 1;
+    this.clock.setRate(this.dilation, this.localSec());
+  }
+
   applyMotions(p: MotionUpdatePayload): void {
+    this.setDilation(p.dilation);
     this.clock.observe(p.time, this.localSec());
     const now = this.serverNow();
     for (const m of p.motions) this.applyMotion(m, p.time, now);

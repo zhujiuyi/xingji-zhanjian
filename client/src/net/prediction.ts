@@ -96,20 +96,40 @@ export function decayOffset(p: Predicted, frameDt: number): void {
 }
 
 /**
- * 服务器时钟：用每次收到的服务器时间估计“服务器时间 − 本地时间”，指数平滑，避免抖动造成画面忽快忽慢。
- * 偏差超过 2 秒时直接对齐。
+ * 服务器时钟：用每次收到的服务器时间校正本地估计，指数平滑，避免抖动造成画面忽快忽慢；偏差超过 2 秒时直接对齐。
+ * 战斗降速（rate < 1）时星系时间比真实时间走得慢，本地估计按同样的流速推进，推算的运动也跟着放慢。
  */
 export class ServerClock {
-  private offset: number | null = null;
+  /** 对齐点：本地时刻 localBase 时的服务器时间 base */
+  private base: number | null = null;
+  private localBase = 0;
+  private rate = 1;
 
   observe(serverTime: number, localSec: number): void {
-    const est = serverTime - localSec;
-    if (this.offset == null || Math.abs(est - this.offset) > 2) this.offset = est;
-    else this.offset += (est - this.offset) * 0.1;
+    if (this.base == null) {
+      this.base = serverTime;
+      this.localBase = localSec;
+      return;
+    }
+    const err = serverTime - this.now(localSec);
+    if (Math.abs(err) > 2) {
+      this.base = serverTime;
+      this.localBase = localSec;
+    } else this.base += err * 0.1;
+  }
+
+  /** 改变时间流速（降速系数）：从当前估计处接着按新流速走，画面不跳。 */
+  setRate(rate: number, localSec: number): void {
+    if (rate === this.rate) return;
+    if (this.base != null) {
+      this.base = this.now(localSec);
+      this.localBase = localSec;
+    }
+    this.rate = rate;
   }
 
   now(localSec: number): number {
-    return localSec + (this.offset ?? 0);
+    return this.base == null ? localSec : this.base + (localSec - this.localBase) * this.rate;
   }
 }
 

@@ -61,6 +61,11 @@ export function SystemInfoBar() {
         {loc.raid && <button type="button" className="sysinfo-activity" onClick={() => openWindowIntent('pve', { tab: 'raid' })}>查看团队进度</button>}
         {loc.stationId == null && Number.isFinite(nearest) && <span> · 最近空间站 {nearest > 1.496e10 ? `${(nearest / 1.496e11).toFixed(1)} AU` : `${Math.round(nearest / 1000).toLocaleString()} km`}</span>}
       </div>
+      {world.dilation < 1 && (
+        <div className="mono" style={{ color: 'var(--warn)' }} title="本星系负载过高，模拟时间按比例放慢，所有人一样慢">
+          星系降速 {Math.round(world.dilation * 100)}%
+        </div>
+      )}
       {!loc.rift && !loc.raid && route.destination != null && (
         <div className="routebar">
           {route.systems.slice(1).map((id) => {
