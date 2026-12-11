@@ -178,3 +178,13 @@ table.grid tr:hover td { background: rgba(230, 234, 240, 0.05); }
 .tutorial-target::after {content:'◀';position:absolute;left:100%;top:50%;color:#65b6ff;pointer-events:none;}
 @keyframes tutorial-pulse {50% {outline-color:#377398;}}
 @media (prefers-reduced-motion:reduce) {.tutorial-target {animation:none;}}
+
+/* 受击告警：自身受伤时屏幕边缘红色闪一次；结构低于 50% 持续脉冲；关闭界面动效时改为静态红边 */
+.edge-alert { position: fixed; inset: 0; pointer-events: none !important; z-index: 900; box-shadow: inset 0 0 0 0 rgba(229, 72, 77, 0); }
+.edge-alert.flash { animation: edge-flash 0.6s ease-out 1; }
+.edge-alert.low { animation: edge-pulse 1.2s ease-in-out infinite; }
+.edge-alert.still { animation: none; box-shadow: inset 0 0 36px 6px rgba(229, 72, 77, 0.45); }
+.edge-alert.still.flash { animation: edge-hold 0.6s step-end 1; }
+@keyframes edge-flash { 0% { box-shadow: inset 0 0 60px 14px rgba(229, 72, 77, 0.7); } 100% { box-shadow: inset 0 0 0 0 rgba(229, 72, 77, 0); } }
+@keyframes edge-pulse { 0%, 100% { box-shadow: inset 0 0 24px 4px rgba(229, 72, 77, 0.25); } 50% { box-shadow: inset 0 0 64px 14px rgba(229, 72, 77, 0.65); } }
+@keyframes edge-hold { 0%, 100% { opacity: 1; } }

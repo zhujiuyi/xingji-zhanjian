@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { dist, len } from '@xj/shared/math/vec3';
@@ -259,6 +259,30 @@ export function SelectedItem() {
 }
 
 /** 舰船 HUD（3.5）：三层血量环、能量、速度条、飞行状态、模块栏。 */
+/** 受击告警（《操作与界面设计》3.x 警报、7.1）：自身受到伤害时屏幕边缘红色闪一次（8 秒内连续受击不重复），结构低于 50% 时持续红色脉冲。 */
+export function DamageAlert() {
+  const st = useUi((s) => s.shipState);
+  const reduced = useDesktop((s) => !!s.prefs.reducedMotion);
+  const last = useRef<{ shipId: number; total: number; hitAt: number } | null>(null);
+  const [flash, setFlash] = useState(0);
+  const total = st ? st.hp.shield + st.hp.armor + st.hp.structure : 0;
+  useEffect(() => {
+    if (!st) { last.current = null; return; }
+    const prev = last.current;
+    const now = Date.now();
+    if (prev && prev.shipId === st.shipId && total < prev.total - 0.5) {
+      if (now - prev.hitAt > DAMAGE_FLASH_QUIET_MS) setFlash(now);
+      last.current = { shipId: st.shipId, total, hitAt: now };
+    } else last.current = { shipId: st.shipId, total, hitAt: prev?.shipId === st.shipId ? prev.hitAt : 0 };
+  }, [st?.shipId, total]);
+  if (!st) return null;
+  const low = st.hp.structure < st.hpMax.structure * 0.5;
+  if (!low && !flash) return null;
+  return <div key={flash} aria-hidden className={`edge-alert${low ? ' low' : ' flash'}${reduced ? ' still' : ''}`}
+    onAnimationEnd={() => { if (!low) setFlash(0); }} />;
+}
+const DAMAGE_FLASH_QUIET_MS = 8_000;
+
 export function ShipHud() {
   useUi((s) => s.tick);
   const st = useUi((s) => s.shipState);

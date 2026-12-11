@@ -11,7 +11,7 @@ import * as api from './net/api';
 import { useUi } from './state/store';
 import { focusSquadrons, GameView } from './scene/GameView';
 import { loadManifest } from './scene/assets';
-import { ContextMenu, FleetQuickBar, LockedTargets, Notifications, Overview, PendingIndicator, SelectedItem, ShipHud, Toasts } from './ui/captainUi';
+import { ContextMenu, DamageAlert, FleetQuickBar, LockedTargets, Notifications, Overview, PendingIndicator, SelectedItem, ShipHud, Toasts } from './ui/captainUi';
 import { BattleBar, CommandPanel, SquadList } from './ui/commandUi';
 import { DevPanel } from './dev/DevPanel';
 import { AuthPage } from './ui/auth/AuthPage';
@@ -86,6 +86,13 @@ function Game() {
   }, [phase, groupLocation]);
   const reason = useUi((s) => s.disconnectReason);
   const docked = useUi((s) => s.location?.stationId != null);
+  // 游戏中刷新或关闭页面前确认（《操作与界面设计》1.8、9.6）：离开按掉线处理
+  useEffect(() => {
+    if (phase !== 'game') return;
+    const confirmLeave = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', confirmLeave);
+    return () => window.removeEventListener('beforeunload', confirmLeave);
+  }, [phase]);
   useEffect(()=>{
     if(phase==='game'&&!docked&&groupLocation!=null)return watchVisibleShips();
   },[phase,docked,groupLocation]);
@@ -200,6 +207,7 @@ function Game() {
           <PendingIndicator />
           <ArrivalBanner />
           <Toasts />
+          {phase === 'game' && !docked && <DamageAlert />}
           <Notifications />
           <NotifyBell />
           {!windows.map && phase === 'game' && <SecurityControls />}
