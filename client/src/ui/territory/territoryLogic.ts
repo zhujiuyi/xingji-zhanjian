@@ -406,7 +406,7 @@ const FIELD_TEXT: Record<string, string> = {
 const RATE_FIELD: Record<string, string> = { marketSurcharge: '交易附加税', productionSurcharge: '生产税加收', colonyExportTax: '殖民地出口税' };
 
 /**
- * 领地相关回应的中文错误（AuctionBid、TributePay、PlanetDevelop、TerritorySettings、FiefReturn 的失败原因，见《M5 接口速查》）。
+ * 领地相关回应的中文错误（AuctionBid、TributePay、PlanetDevelop、TerritorySettings、FiefReturn 的失败原因）。
  * rankName 把爵位级换成本势力叫法；names 是物品名。
  */
 export function territoryErrorText(code: string | undefined, params: Record<string, unknown> | undefined, ctx: { names?: Record<string, string>; rankName?: (rank: number) => string } = {}): string {
