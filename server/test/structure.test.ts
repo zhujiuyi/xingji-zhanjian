@@ -47,7 +47,7 @@ let seq = 0;
 
 interface Ctx {
   charId: number;
-  email: string;
+  username: string;
   password: string;
   corpId: number;
   shipId: number;
@@ -72,7 +72,7 @@ async function setup(): Promise<Ctx> {
   const [ship] = await db.query<{ id: number }>(`select id from ship where pilot_character_id = $1`, [p.characterId]);
   await db.query(`update ship set type_key = 'tieduo', station_id = null, system_id = $2, space_state = 'active' where id = $1`, [ship.id, planet.systemId]);
   await S().reloadRelations();
-  return { charId: p.characterId, email: p.email, password: p.password, corpId: Number(corp.id), shipId: Number(ship.id), planet };
+  return { charId: p.characterId, username: p.username, password: p.password, corpId: Number(corp.id), shipId: Number(ship.id), planet };
 }
 
 /** 把座舰挪到某个设施位旁边（建筑在设施位上，离星球 / 卫星表面 25 / 15 km） */
@@ -264,7 +264,7 @@ describe('M5 玩家建筑', () => {
     expect(await raw(v.id)).toBeTruthy();
 
     await moveNear(c, 0, 0, 1_000);
-    const conn = await TestClient.connect(port, c.email, c.password);
+    const conn = await TestClient.connect(port, c.username, c.password);
     try {
       await conn.waitFor((f) => f.type === MsgType.Welcome);
       await conn.waitFor((f) => f.type === MsgType.SystemEnter);

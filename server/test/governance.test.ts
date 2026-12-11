@@ -56,7 +56,7 @@ describe('M7c 势力议会和派系', () => {
     for (let i = 0; i < 4; i++) voters.push(await noble(`议员${i}`, 7));
     const observer = await noble('候补观察员', 6);
     const pilot = voters[0];
-    const client = await TestClient.connect(port, pilot.email, pilot.password);
+    const client = await TestClient.connect(port, pilot.username, pilot.password);
     const [garrison] = await db.query<{ planet_id: number }>(`update planet_garrison set strength=1 where planet_id=(
       select planet_id from planet_garrison where faction_key='xuanqiong' and target>1 order by planet_id limit 1) returning planet_id`);
     const score = async () => (await ai().candidates(db, 'xuanqiong', now)).find((candidate) => candidate.action === 'replenish' && candidate.planetId === garrison.planet_id)!.score;
@@ -238,7 +238,7 @@ describe('M7c 势力议会和派系', () => {
     expect(owned).toHaveLength(1);
     const cost = Object.values(pack.strategyAi.governance.rewards).reduce((sum, r) => sum + r.contribution, 0);
     expect((await points()).available).toBe(original - quoted.contribution - cost);
-    const client = await TestClient.connect(port, player.email, player.password);
+    const client = await TestClient.connect(port, player.username, player.password);
     try {
       const paint = voucher.slice('paint_voucher_'.length);
       const voucherId = items.find((item) => item.type_key === voucher)!.id;

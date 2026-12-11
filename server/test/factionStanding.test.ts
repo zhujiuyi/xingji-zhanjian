@@ -34,7 +34,7 @@ describe('势力声望与亡国加成', () => {
       && pack.stations[site.stationType]?.services.includes('insurance'))!;
     await db.query(`update ship set system_id=$2, station_id=$3 where pilot_character_id=$1`, [charId, station.systemId, station.id]);
     await db.tx((q) => faction.changeStanding(q, charId, 'xuanqiong', () => -3));
-    const c = await TestClient.connect(port, traveler.email, traveler.password);
+    const c = await TestClient.connect(port, traveler.username, traveler.password);
     try {
       await c.waitFor((frame) => frame.type === MsgType.Welcome);
       expect(await c.request(MsgType.InsuranceQuery)).toMatchObject({ type: MsgType.Error, payload: { code: 'NO_PERMISSION', params: { reason: 'standingStationService' } } });
@@ -73,7 +73,7 @@ describe('势力声望与亡国加成', () => {
     await db.query(`update ship set system_id=$2, station_id=null, space_state='active', pos_x=$3, pos_y=$4, pos_z=$5, armor_hp=1 where id=$1`,
       [start.id, station.systemId, station.pos.x + 500, station.pos.y, station.pos.z]);
     await addBalance(db, 'character', charId, 1_000_000, 'F10');
-    const client = await TestClient.connect(port, player.email, player.password);
+    const client = await TestClient.connect(port, player.username, player.password);
     try {
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       const { sys } = game.universe.locate(start.id)!;

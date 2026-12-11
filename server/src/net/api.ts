@@ -79,12 +79,13 @@ export function makeApiHandler(d: ApiDeps) {
 
       if (req.method === 'POST' && path === '/api/register') {
         const b = await readJson(req);
-        const r = await d.auth.register(String(b.email ?? ''), String(b.password ?? ''), String(b.invite ?? ''));
-        return 'code' in r ? json(res, 400, r) : json(res, 200, { ok: true, status: 'pending' });
+        const r = await d.auth.register(String(b.username ?? ''), String(b.password ?? ''), clientIp(req, d.trustProxy));
+        if ('code' in r) return json(res, r.code === 'RATE_LIMITED' ? 429 : 400, r);
+        return json(res, 200, { ok: true });
       }
       if (req.method === 'POST' && path === '/api/login') {
         const b = await readJson(req);
-        const r = await d.auth.login(String(b.email ?? ''), String(b.password ?? ''), clientIp(req, d.trustProxy));
+        const r = await d.auth.login(String(b.username ?? ''), String(b.password ?? ''), clientIp(req, d.trustProxy));
         if ('code' in r) return json(res, r.code === 'RATE_LIMITED' ? 429 : 401, r);
         return json(res, 200, { ok: true }, { 'set-cookie': cookie(r.token, Math.floor(SESSION_TTL_MS / 1000)) });
       }
@@ -102,7 +103,7 @@ export function makeApiHandler(d: ApiDeps) {
         const c = await d.characters.byAccount(s.accountId);
         const fallen = c ? [] : await d.db.query<{ faction_key: FactionKey }>(`select faction_key from npc_faction_state where fallen_at is not null`);
         return json(res, 200, {
-          account: { id: acc!.id, email: acc!.email, role: acc!.role },
+          account: { id: acc!.id, username: acc!.username, role: acc!.role },
           fallenFactions: fallen.map((row) => row.faction_key),
           character: c
             ? {

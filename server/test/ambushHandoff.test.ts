@@ -38,7 +38,7 @@ it('lands a concealed numeric hull and keeps the reveal delay on a later handoff
     expect(q.engagement?.ambush?.revealedAt).toBeUndefined();
     expect(battle.mode).toBe('numeric');
 
-    client = await TestClient.connect(port, owner.email, owner.password);
+    client = await TestClient.connect(port, owner.username, owner.password);
     await client.waitFor(f => f.type === MsgType.Welcome);
     expect((await client.request(MsgType.Undock)).type).toBe(MsgType.Ok);
     await battles.tick();

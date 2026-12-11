@@ -19,7 +19,7 @@ const isSpaceEnter = (f: { type: MsgType; payload: unknown }) =>
 async function inSpace(name: string) {
   g = g ?? (await startGame({ tickMs: 0 }));
   const p = await makePlayer(g.game, name);
-  const c = await TestClient.connect(g.port, p.email, p.password);
+  const c = await TestClient.connect(g.port, p.username, p.password);
   await c.waitFor((f) => f.type === MsgType.Welcome);
   expect((await c.request(MsgType.Undock)).type).toBe(MsgType.Ok);
   const enter = (await c.waitFor(isSpaceEnter)).payload as SystemEnterPayload;
@@ -81,7 +81,7 @@ describe('transit', () => {
     await tickUntil(game, () => loc().sys.layout.systemId === gate.destSystemId);
     expect(game.linger.has(shipId)).toBe(false);
 
-    const resumed = await TestClient.connect(g!.port, p.email, p.password);
+    const resumed = await TestClient.connect(g!.port, p.username, p.password);
     try {
       const enter = (await resumed.waitFor(isSpaceEnter)).payload as SystemEnterPayload;
       expect(enter.systemId).toBe(gate.destSystemId);

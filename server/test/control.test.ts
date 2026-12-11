@@ -99,7 +99,7 @@ describe('M6 领土控制层与安全等级', () => {
     expect(agents0.length).toBeGreaterThan(0);
     expect(agents0.every((a) => a.faction_key === origin)).toBe(true);
     const p = await makePlayer(game, '观察者');
-    const cl = await TestClient.connect(port, p.email, p.password);
+    const cl = await TestClient.connect(port, p.username, p.password);
     await cl.request(MsgType.PlanetInfoQuery, { planetId: other });
     events.length = 0;
 
@@ -239,7 +239,7 @@ describe('M6 领土控制层与安全等级', () => {
     expect(C().securityOf(core.id)).toBe(0);
     // 72 小时到：恢复原值，扫描删行并推送刷新
     const p = await makePlayer(game, '旁观者');
-    const cl = await TestClient.connect(port, p.email, p.password);
+    const cl = await TestClient.connect(port, p.username, p.password);
     await cl.request(MsgType.PlanetInfoQuery, { planetId: core.capitalPlanetId });
     clock = t0 + 72 * HOUR;
     expect(C().securityInfo(core.id)).toEqual({ systemId: core.id, security: 0.9, band: 'high', base: 0.9, restoreAt: null });

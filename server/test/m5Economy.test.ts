@@ -308,7 +308,7 @@ describe('M5 经济挂接', () => {
     const st = await station();
     const visitor = await makePlayer(game, `访客${++seq}`);
     await dockAt(visitor.characterId, st.stationId);
-    const cl = await TestClient.connect(port, visitor.email, visitor.password);
+    const cl = await TestClient.connect(port, visitor.username, visitor.password);
     try {
       // 登录时停在玩家空间站里；离站
       const w = (await cl.waitFor((f) => f.type === MsgType.Welcome)).payload as { dockedStationId: number | null };

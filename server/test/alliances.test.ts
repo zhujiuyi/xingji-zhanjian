@@ -56,8 +56,8 @@ afterEach(async () => {
   await db?.close();
 });
 
-async function connect(user: Pick<BaronCorp, 'email' | 'password'>): Promise<TestClient> {
-  const client = await TestClient.connect(port, user.email, user.password, testPack.version);
+async function connect(user: Pick<BaronCorp, 'username' | 'password'>): Promise<TestClient> {
+  const client = await TestClient.connect(port, user.username, user.password, testPack.version);
   sockets.push(client);
   return client;
 }

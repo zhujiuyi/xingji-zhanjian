@@ -30,7 +30,7 @@ it('settles an ordinary private mission completed by its leased wing and keeps t
       const id = p.characterId;
       await giveRank(game, id, 1);
       await db.tx((q) => addBalance(q, 'character', id, 90_000, 'F10', undefined, now));
-      const client = await TestClient.connect(port, p.email, p.password);
+      const client = await TestClient.connect(port, p.username, p.password);
       clients.push(client);
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       const request = async <T>(type: MsgType, payload?: object): Promise<T> => {

@@ -260,7 +260,7 @@ describe('npc market', () => {
     const [row] = await g.db.query(`select * from price_history where region_id = $1 and type_key = 'tw'`, [REGION]);
     expect(row).toEqual({ region_id: REGION, type_key: 'tw', day, open: 10_000, high: 12_000, low: 9_000, close: 9_000, vwap: 10_250, volume: 20, order_count: 3 });
     // 90 天视图（日线）和客户端查询
-    const c = await TestClient.connect(port, b.email, b.password, testPack.version);
+    const c = await TestClient.connect(port, b.username, b.password, testPack.version);
     await c.waitFor((f) => f.type === MsgType.Welcome);
     const f = await c.request(MsgType.PriceHistoryQuery, { regionId: REGION, typeKey: 'tw', span: '90d' });
     const view = f.payload as PriceHistoryView;

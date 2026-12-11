@@ -28,7 +28,7 @@ async function pilot(name: string, ship?: string) {
     if ('code' in r) throw new Error(r.code);
     await g.game.fitting.board(p.characterId, r.shipId);
   }
-  const c = await TestClient.connect(g.port, p.email, p.password);
+  const c = await TestClient.connect(g.port, p.username, p.password);
   await c.waitFor((f) => f.type === MsgType.Welcome);
   await c.request(MsgType.Undock);
   const enter = (await c.waitFor(isSpaceEnter)).payload as SystemEnterPayload;
@@ -89,7 +89,7 @@ describe('autopilot', () => {
     await c.request(MsgType.SetDestination, { destination: hub.id, preference: 'safest' });
     c.close();
     await new Promise((r) => setTimeout(r, 50));
-    const c2 = await TestClient.connect(g!.port, p.email, p.password);
+    const c2 = await TestClient.connect(g!.port, p.username, p.password);
     const rs = await c2.waitFor((f) => f.type === MsgType.RouteState);
     expect(rs.payload).toMatchObject({ destination: hub.id, autopilot: false });
     expect((rs.payload as { systems: number[] }).systems.at(-1)).toBe(hub.id);

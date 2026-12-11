@@ -77,7 +77,7 @@ async function setup() {
   await runMigrations(db);
   dbs.push(db);
   const chars = new CharacterService(db, pack, () => ({ systemId: 30_000_008, stationId: STATION }), new Set());
-  const acc = await insertAccount(db, { email: 'a@x.com', passwordHash: 'x', status: 'active', role: 'player' });
+  const acc = await insertAccount(db, { username: 'a@x.com', passwordHash: 'x', status: 'active', role: 'player' });
   const c = await chars.create(acc.id, { name: '装配员', faction: 'xuanqiong', background: 'artisan' });
   if ('code' in c) throw new Error(c.code);
   const assets = new AssetService(db, pack);

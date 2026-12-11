@@ -490,7 +490,7 @@ describe('M5 验收', () => {
     const fuelAt = clock;
 
     // 停靠（业主军团成员）：登录后座舰在建筑旁的太空里，发 Dock
-    const cl = await TestClient.connect(port, c.email, c.password);
+    const cl = await TestClient.connect(port, c.username, c.password);
     try {
       await cl.waitFor((f) => f.type === MsgType.Welcome);
       const r = await cl.request(MsgType.Dock, { station: structureEntityIdOf(dep.id) });

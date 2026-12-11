@@ -29,8 +29,6 @@ it('cold start seeds and verifies the world once, and a restart keeps the clock,
     expect(again.mapVersion).toBe(map.version);
     const [stored] = await db.query<{ value: number }>(`select value from server_state where key = 'world_map_version'`);
     expect(Number(stored.value).toString(16)).toBe(map.version.toLowerCase().replace(/^0+/, ''));
-    const [invites] = await db.query<{ n: number }>('select count(*)::int as n from invite_code');
-    expect(invites.n).toBe(0);
     await second.shutdown();
   } finally {
     await db.close();

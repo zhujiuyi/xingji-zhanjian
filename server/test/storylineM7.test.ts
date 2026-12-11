@@ -262,7 +262,7 @@ describe('M7 剧情任务链', () => {
     await giveRank(game, p.characterId, 5);
     const { shieldHp, armorHp, structureHp } = pack.ships.junu.attributes;
     await db.query("update ship set type_key='junu', shield_hp=$2, armor_hp=$3, structure_hp=$4 where pilot_character_id=$1", [p.characterId, shieldHp, armorHp, structureHp]);
-    const client = await TestClient.connect(port, p.email, p.password);
+    const client = await TestClient.connect(port, p.username, p.password);
     const query = async () => (await client.request(MsgType.StorylineQuery, {})).payload as StorylineView;
     try {
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
@@ -310,7 +310,7 @@ describe('M7 剧情任务链', () => {
       "insert into story_progress (character_id,faction_key,chapter,task_index,status,updated_at) values ($1,'nomos',1,5,'done',$2),($1,'nomos',2,4,'done',$2),($1,'nomos',3,5,'done',$2)",
       [charId, clock],
     );
-    const client = await TestClient.connect(port, player.email, player.password);
+    const client = await TestClient.connect(port, player.username, player.password);
     try {
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       expect((await client.request(MsgType.MissionAccept, { storyChapter: 4 })).type).toBe(MsgType.Ok);
@@ -332,7 +332,7 @@ describe('M7 剧情任务链', () => {
     const player = await makePlayer(game, '科研站护送员', 'yaoguang');
     const charId = player.characterId;
     await giveRank(game, charId, 2);
-    const client = await TestClient.connect(port, player.email, player.password);
+    const client = await TestClient.connect(port, player.username, player.password);
     try {
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       expect((await client.request(MsgType.MissionAccept, { storyChapter: 2 })).type).toBe(MsgType.Ok);
@@ -356,7 +356,7 @@ describe('M7 剧情任务链', () => {
     const player = await makePlayer(game, '国境门验收', 'xuanqiong');
     const charId = player.characterId;
     await giveRank(game, charId, 5);
-    const client = await TestClient.connect(port, player.email, player.password);
+    const client = await TestClient.connect(port, player.username, player.password);
     try {
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       const accepted = await client.request(MsgType.MissionAccept, { storyChapter: 5 });
@@ -384,7 +384,7 @@ describe('M7 剧情任务链', () => {
     const player = await makePlayer(game, '拓片运输员', 'yaoguang');
     const charId = player.characterId;
     await giveRank(game, charId, 5);
-    const client = await TestClient.connect(port, player.email, player.password);
+    const client = await TestClient.connect(port, player.username, player.password);
     try {
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       const from = storyLocation(map, 'yaoguang', 'deepWild', 0)!.systemId;
@@ -429,7 +429,7 @@ describe('M7 剧情任务链', () => {
   it('escort agents give a real convoy that can complete with surviving transports', async () => {
     const player = await makePlayer(game, '代理人护航员');
     const charId = player.characterId;
-    const client = await TestClient.connect(port, player.email, player.password);
+    const client = await TestClient.connect(port, player.username, player.password);
     try {
       await client.waitFor((f) => f.type === MsgType.Welcome);
       const stationId = (await game.characterOf(charId)).clone_base_station_id;
@@ -492,7 +492,7 @@ describe('M7 剧情任务链', () => {
     await giveRank(game, p.characterId, 5);
     await db.query("insert into story_progress (character_id,faction_key,chapter,task_index,branch_choice,status,updated_at) values ($1,'xuanqiong',4,3,'ironCrown','active',$2)", [p.characterId, clock]);
     await db.query("insert into story_branch_choice (character_id,faction_key,chapter,task_index,choice,chosen_at) values ($1,'xuanqiong',4,0,'ironCrown',$2)", [p.characterId, clock]);
-    const client = await TestClient.connect(port, p.email, p.password);
+    const client = await TestClient.connect(port, p.username, p.password);
     try {
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       const view = (await client.request(MsgType.StorylineQuery, {})).payload as StorylineView;

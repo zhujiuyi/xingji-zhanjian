@@ -36,7 +36,7 @@ it('escorts the first chapter supply convoy from the authored departure station 
       await createItem(q, { ...location, typeKey: fit.shipType, packaged: true, bound: true }, 'CREATE');
       for (const typeKey of fit.modules) await createItem(q, { ...location, typeKey }, 'CREATE');
     });
-    client = await TestClient.connect(port, pilot.email, pilot.password);
+    client = await TestClient.connect(port, pilot.username, pilot.password);
     await client.waitFor((f) => f.type === MsgType.Welcome);
     const request = async <T>(type: MsgType, payload?: object): Promise<T> => {
       let reply = await client!.request(type, payload);

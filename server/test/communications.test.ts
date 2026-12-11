@@ -38,7 +38,7 @@ afterAll(async () => {
 
 
 async function connected(p: Player): Promise<TestClient> {
-  const c = await TestClient.connect(port, p.email, p.password);
+  const c = await TestClient.connect(port, p.username, p.password);
   await c.waitFor((f) => f.type === MsgType.SystemEnter);
   return c;
 }

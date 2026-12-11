@@ -48,7 +48,7 @@ const ok = <R>(r: R | Fail): R => {
 
 let seq = 0;
 /** 男爵军团长 + 军团（玄穹）+ 贡献池 pool 点（近 30 天转入 < 10,000 时持有上限 = 男爵基础 2） */
-async function baronCorp(pool: number, rank = 3): Promise<{ leader: number; corpId: number; email: string; password: string }> {
+async function baronCorp(pool: number, rank = 3): Promise<{ leader: number; corpId: number; username: string; password: string }> {
   const p = await makePlayer(game, `拍客${++seq}`);
   await giveRank(game, p.characterId, rank);
   await db!.tx((q) => addBalance(q, 'character', p.characterId, 50_000_000, 'F10'));
@@ -57,7 +57,7 @@ async function baronCorp(pool: number, rank = 3): Promise<{ leader: number; corp
     await db!.tx((q) => factionOf(game).grantContribution(q, p.characterId, pool, 'mission'));
     ok(await corpOf(game).poolTransfer(p.characterId, pool));
   }
-  return { leader: p.characterId, corpId: v.corp!.id, email: p.email, password: p.password };
+  return { leader: p.characterId, corpId: v.corp!.id, username: p.username, password: p.password };
 }
 
 const pool = async (corpId: number, faction: FactionKey = 'xuanqiong') =>
@@ -199,7 +199,7 @@ describe('M5 封地竞拍与 NPC 贵族出价', () => {
     expect((await T().fiefById(db!, l0.fief_id))?.pending_source).toBeNull();
 
     // 网络：AuctionQuery 列出本势力拍品，AuctionBid 出价
-    const cl = await TestClient.connect(port, a.email, a.password);
+    const cl = await TestClient.connect(port, a.username, a.password);
     const list = (await cl.request(MsgType.AuctionQuery, {})).payload as AuctionListView;
     expect(list.lots.length).toBeGreaterThan(0);
     expect(list.lots.every((x) => x.faction === 'xuanqiong' && x.status === 'open')).toBe(true);

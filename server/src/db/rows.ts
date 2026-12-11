@@ -7,7 +7,7 @@ export type AccountRole = 'player' | 'gmObserver' | 'gmAdmin';
 
 export interface AccountRow {
   id: number;
-  email: string;
+  username: string;
   password_hash: string;
   status: AccountStatus;
   role: AccountRole;

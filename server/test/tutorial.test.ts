@@ -103,7 +103,7 @@ describe('M4 新手教程链', () => {
     const p = await makePlayer(game, '跃迁学员', undefined, { skills: 'starter' });
     const id = p.characterId;
     await atStep(id, 4);
-    const client = await TestClient.connect(port, p.email, p.password);
+    const client = await TestClient.connect(port, p.username, p.password);
     try {
       await client.waitFor((f) => f.type === MsgType.Welcome);
       await client.request(MsgType.Undock);

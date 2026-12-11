@@ -46,7 +46,7 @@ async function countingDb() {
 async function inSpace(name: string, db?: Db) {
   g = g ?? (await startGame({ tickMs: 0, db }));
   const p = await makePlayer(g.game, name);
-  const c = await TestClient.connect(g.port, p.email, p.password);
+  const c = await TestClient.connect(g.port, p.username, p.password);
   await c.waitFor((f) => f.type === MsgType.Welcome);
   await c.request(MsgType.Undock);
   const enter = (await c.waitFor(isSpaceEnter)).payload as SystemEnterPayload;
@@ -81,7 +81,7 @@ describe('M2 skeleton', () => {
     expect(() => g!.game.registerHandler(MsgType.MarketQuery, async () => ({ err: null }))).toThrow(/已有处理器/);
 
     const p = await makePlayer(g.game, '注册甲');
-    const c = await TestClient.connect(g.port, p.email, p.password);
+    const c = await TestClient.connect(g.port, p.username, p.password);
     await c.waitFor((f) => f.type === MsgType.Welcome);
     const ok = await c.request(MsgType.MarketQuery, { regionId: 5, typeKey: 'rapid_gun_s' });
     expect(ok.type).toBe(MsgType.Ok);

@@ -135,7 +135,7 @@ describe('外交与宣战（M6 任务 9）', () => {
     expect((await M().diplomacy.declareWar(n.leader, 'xuanqiong')) as Fail).toMatchObject({ code: 'NOT_ENOUGH_MONEY' });
     await fund(n.id, 1);
     // 只有领袖能宣战
-    const c = await TestClient.connect(port, n.email, n.password);
+    const c = await TestClient.connect(port, n.username, n.password);
     const f = await c.request(MsgType.DiplomacyAction, { action: 'declareWar', target: 'xuanqiong' });
     expect(f.type).toBe(MsgType.Ok);
     const { warId, startsAt, fee } = f.payload as { warId: number; startsAt: number; fee: number };
@@ -365,7 +365,7 @@ describe('外交与宣战（M6 任务 9）', () => {
     await M().recordScore(warId, w.side_a === n.key ? 'a' : 'b', 'gm', CFG.amnesty.scoreLead);
     const tid = (await M().offerAmnesty('xuanqiong', n.key))!;
     expect(tid).toBeGreaterThan(0);
-    const c = await TestClient.connect(port, n.email, n.password);
+    const c = await TestClient.connect(port, n.username, n.password);
     const f = await c.request(MsgType.AmnestyRespond, { treatyId: tid, accept: true });
     expect(f.type).toBe(MsgType.Ok);
     c.close();
@@ -400,7 +400,7 @@ describe('外交与宣战（M6 任务 9）', () => {
     const a = await baronCorp(game, { name: '宣战团长' });
     const b = await baronCorp(game, { name: '被宣战团长' });
     await db.tx((q) => addBalance(q, 'corp', a.corpId, 600_000, 'F10', undefined, clock, 1));
-    const c = await TestClient.connect(port, a.email, a.password);
+    const c = await TestClient.connect(port, a.username, a.password);
     const f = await c.request(MsgType.CorpWarAction, { action: 'declare', targetCorpId: b.corpId });
     expect(f.type).toBe(MsgType.Ok);
     c.close();

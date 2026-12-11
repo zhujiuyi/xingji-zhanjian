@@ -77,7 +77,7 @@ describe('M4 效忠、贡献、爵位、商店', () => {
     expect(before.loyalty).toBeNull();
     // 未初始化时按出身势力
     expect(await F().loyaltyOf(p.characterId)).toBe('yaoguang');
-    const c = await TestClient.connect(port, p.email, p.password);
+    const c = await TestClient.connect(port, p.username, p.password);
     await c.waitFor((f) => f.type === MsgType.Welcome);
     const v = await c.request(MsgType.FactionQuery, {});
     expect(v.type).toBe(MsgType.Ok);

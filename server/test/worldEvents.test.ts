@@ -50,7 +50,7 @@ describe('入侵事件', () => {
   it('world event lifecycle escorts a convoy and settles an invasion once', async () => {
     const system = fiefs[0];
     const player = await makePlayer(game, '劫掠护航员', 'xuanqiong', { skills: 'starter' });
-    const client = await TestClient.connect(port, player.email, player.password);
+    const client = await TestClient.connect(port, player.username, player.password);
     try {
       const starts = now + pack.worldEvent.omenS.min * SEC;
       const eventId = (await events().schedule('raid', [system.id], starts))!;

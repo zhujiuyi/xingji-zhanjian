@@ -1,16 +1,9 @@
-import { randomBytes } from 'node:crypto';
 import type { StarMap } from '@xj/shared/world/starMap';
 import { hashPassword } from '../auth/passwords';
-import { normalizeEmail } from '../auth/authService';
+import { GM_MIN_PASSWORD, normalizeUsername } from '../auth/authService';
 import type { Db } from '../db/db';
 import { runMigrations } from '../db/migrate';
-import { findAccountByEmail, insertAccount } from '../db/repos/accountRepo';
-
-export const INVITE_TTL_MS = 30 * 24 * 3600_000;
-
-export function newInviteCode(): string {
-  return randomBytes(6).toString('hex').toUpperCase().replace(/(.{4})(?=.)/g, '$1-');
-}
+import { findAccountByUsername, insertAccount } from '../db/repos/accountRepo';
 
 /**
  * 开服初始化（《系统流程补遗》第 2 章“部署初始化脚本”；《战略 AI 与开服状态》第 3 章第 1 项）：
@@ -20,7 +13,7 @@ export function newInviteCode(): string {
 export async function initWorld(
   db: Db,
   map: StarMap,
-  o: { gmEmail?: string; gmPassword?: string } = {},
+  o: { gmUsername?: string; gmPassword?: string } = {},
 ): Promise<{ systems: number; regions: number; gmCreated: boolean }> {
   await runMigrations(db);
   const now = Date.now();
@@ -51,11 +44,11 @@ export async function initWorld(
       [JSON.stringify(regions), now],
     );
     let gmCreated = false;
-    if (o.gmEmail) {
-      const email = normalizeEmail(o.gmEmail);
-      if (!await findAccountByEmail(q, email)) {
-        if (!o.gmPassword || o.gmPassword.length < 10) throw new Error('GM 初始密码至少 10 位（环境变量 GM_INITIAL_PASSWORD）');
-        await insertAccount(q, { email, passwordHash: await hashPassword(o.gmPassword), status: 'active', role: 'gmAdmin' });
+    if (o.gmUsername) {
+      const username = normalizeUsername(o.gmUsername);
+      if (!await findAccountByUsername(q, username)) {
+        if (!o.gmPassword || o.gmPassword.length < GM_MIN_PASSWORD) throw new Error(`GM 初始密码至少 ${GM_MIN_PASSWORD} 位（环境变量 GM_INITIAL_PASSWORD）`);
+        await insertAccount(q, { username, passwordHash: await hashPassword(o.gmPassword), status: 'active', role: 'gmAdmin' });
         gmCreated = true;
       }
     }

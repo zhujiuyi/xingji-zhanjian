@@ -58,7 +58,7 @@ describe('团队空间', () => {
         return result.payload as T;
       };
       const connect = async (actor: typeof leader) => {
-        const client = await TestClient.connect(port, actor.email, actor.password);
+        const client = await TestClient.connect(port, actor.username, actor.password);
         await client.waitFor((frame) => frame.type === MsgType.SystemEnter);
         return client;
       };

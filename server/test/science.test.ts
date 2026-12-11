@@ -55,7 +55,7 @@ describe('M4 研究、复制、发明', () => {
     await add('precision_instrument');
     const [production, otherProduction, research, materials, copy, invention] = await Promise.all(Array.from({ length: 6 }, () => add(bpKeyOf(product))));
     await db.query('insert into blueprint (item_id, is_original, runs_left) values ($1, false, 1)', [invention.id]);
-    const client = await TestClient.connect(port, player.email, player.password);
+    const client = await TestClient.connect(port, player.username, player.password);
     try {
       const start = async (id: number, activity: JobView['activity'], runs = 1) => client.request(MsgType.IndustryStart, { blueprintItemId: id, activity, runs });
       const list = async () => (await client.request(MsgType.IndustryQuery)).payload as IndustryListView;
@@ -149,7 +149,7 @@ describe('M4 研究、复制、发明', () => {
     await skillsOf(game).service.gmSetLevels(charId, { archaeology: 1, reverse_engineering: 1, weapon_engineering: 1, hull_engineering: 1, advanced_manufacturing: 4 });
     await addBalance(db, 'character', charId, 50_000_000, 'F10');
     const artifact = await game.assets.grant(charId, 'relic_damaged', 2, station.id, 'GM');
-    const client = await TestClient.connect(port, player.email, player.password);
+    const client = await TestClient.connect(port, player.username, player.password);
     try {
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       const before = await balanceOf(db, 'character', charId);
@@ -207,8 +207,8 @@ describe('M4 研究、复制、发明', () => {
       advanced_manufacturing: 4, battlecruiser_piloting: 4, hull_reinforcement: 5, propulsion_operation: 5, electronics: 5, fleet_coordination: 5,
     })).toBeNull();
     await addBalance(db, 'character', charId, 10_000_000, 'F10');
-    let client = await TestClient.connect(port, player.email, player.password);
-    const ally = await TestClient.connect(port, wingman.email, wingman.password);
+    let client = await TestClient.connect(port, player.username, player.password);
+    const ally = await TestClient.connect(port, wingman.username, wingman.password);
     const jobs = industryOf(game).jobs;
     const oldRng = jobs.rng;
     const products = [
@@ -252,7 +252,7 @@ describe('M4 研究、复制、发明', () => {
 
       // 工业作业集中提交后重新连接，验证已装配的成品跨会话保留并避开每秒指令上限。
       client.close();
-      client = await TestClient.connect(port, player.email, player.password);
+      client = await TestClient.connect(port, player.username, player.password);
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       expect((await client.request(MsgType.FleetGroupInvite, { charId: wingman.characterId })).type).toBe(MsgType.Ok);
       const [invite] = await db.query<{ group_id: number }>(`select group_id from player_fleet_invite where character_id=$1`, [wingman.characterId]);
@@ -309,7 +309,7 @@ describe('M4 研究、复制、发明', () => {
     await addBalance(db, 'character', guest.characterId, 1_000_000, 'F10');
     const original = await createItem(db, { typeKey: bpKeyOf('afterburner_s'), quantity: 1, ownerId: guest.characterId, locationType: 'hangar', locationId: stationId }, 'GM');
 
-    const client = await TestClient.connect(port, guest.email, guest.password);
+    const client = await TestClient.connect(port, guest.username, guest.password);
     try {
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       const list = await client.request(MsgType.IndustryQuery);

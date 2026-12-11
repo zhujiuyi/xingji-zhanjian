@@ -63,8 +63,8 @@ describe('M7a 公共异常空间', () => {
       expect([...observed].sort()).toEqual(['high', 'low', 'null']);
       expect([...new Set(rows.map((row) => row.tier))].sort()).toEqual([1, 2, 3, 4, 5]);
 
-      const { characterId, email, password } = await makePlayer(game, '异常记录员');
-      client = await TestClient.connect(port, email, password);
+      const { characterId, username, password } = await makePlayer(game, '异常记录员');
+      client = await TestClient.connect(port, username, password);
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       const systemId = game.sessions.get(characterId)!.systemId;
       const response = await client.request(MsgType.AnomalyQuery);

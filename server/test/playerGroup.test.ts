@@ -40,7 +40,7 @@ describe('玩家编队', () => {
       const a = await makePlayer(g.game, '队首');
       const b = await makePlayer(g.game, '队员');
       for (const p of [a, b]) {
-        const c = await TestClient.connect(g.port, p.email, p.password);
+        const c = await TestClient.connect(g.port, p.username, p.password);
         clients.push(c);
         await c.waitFor((f) => f.type === MsgType.Welcome);
       }

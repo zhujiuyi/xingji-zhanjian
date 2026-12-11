@@ -169,7 +169,7 @@ describe('M6 骨架', () => {
     await expect(db.query(`insert into diplomacy (side_a, side_b, since, updated_at) values ('pf:1', 'nomos', 1, 1)`)).rejects.toThrow();
 
     // sendTo 能给在线角色推送 M6 的四种推送；Notify 横幅负载带上 type、goto、id
-    const c = await TestClient.connect(g.port, p.email, p.password);
+    const c = await TestClient.connect(g.port, p.username, p.password);
     clients.push(c);
     await c.waitFor((x) => x.type === MsgType.Welcome);
     g.game.sendTo(p.characterId, MsgType.NationUpdate, { factionId: 1, changed: ['org'] });

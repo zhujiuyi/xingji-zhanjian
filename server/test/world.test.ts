@@ -16,16 +16,14 @@ describe('world init', () => {
   it('init world is idempotent', async () => {
     const db = await openDb({ kind: 'pglite', dataDir: null });
     dbs.push(db);
-    const a = await initWorld(db, map, { gmEmail: 'gm@x.com', gmPassword: 'gm-password-1' });
+    const a = await initWorld(db, map, { gmUsername: 'gm@x.com', gmPassword: 'gm-password-1' });
     expect(a).toMatchObject({ systems: 277, regions: 37, gmCreated: true });
-    const b = await initWorld(db, map, { gmEmail: 'gm@x.com', gmPassword: 'gm-password-1' });
+    const b = await initWorld(db, map, { gmUsername: 'gm@x.com', gmPassword: 'gm-password-1' });
     expect(b).toMatchObject({ systems: 0, regions: 0, gmCreated: false });
     const [n] = await db.query<{ n: number }>(`select count(*)::int as n from system_state where controller_type = 'faction'`);
     expect(n.n).toBe(4 * 32);
-    const [gm] = await db.query<{ role: string }>(`select role from account where email = 'gm@x.com'`);
+    const [gm] = await db.query<{ role: string }>(`select role from account where username = 'gm@x.com'`);
     expect(gm.role).toBe('gmAdmin');
-    const [invites] = await db.query<{ n: number }>('select count(*)::int as n from invite_code');
-    expect(invites.n).toBe(0);
   });
 
   it('spawn locator returns newbie station of each faction', () => {

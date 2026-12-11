@@ -21,7 +21,7 @@ describe('原住威胁奖励', () => {
     let client: TestClient | undefined;
     try {
       const p = await makePlayer(g.game, '遗迹猎手');
-      client = await TestClient.connect(g.port, p.email, p.password);
+      client = await TestClient.connect(g.port, p.username, p.password);
       await client.waitFor((f) => f.type === MsgType.Welcome);
       expect((await client.request(MsgType.Undock)).type).toBe(MsgType.Ok);
       const { ship, sys } = g.game.universe.locate(g.game.sessions.get(p.characterId)!.shipId!)!;

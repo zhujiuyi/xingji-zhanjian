@@ -10,7 +10,7 @@ export const GM_COOKIE = 'xj_gm_session';
 export type GmRoute = (req: IncomingMessage, res: ServerResponse, url: URL) => Promise<void>;
 
 const DAY = 86_400_000;
-const statuses: readonly GmAccountStatus[] = ['pending', 'active', 'banned', 'deleting'];
+const statuses: readonly GmAccountStatus[] = ['active', 'banned', 'deleting'];
 
 function checkPost(req: IncomingMessage): void {
   const origin = req.headers.origin;
@@ -35,9 +35,9 @@ export function makeGmRouter(game: GameServer, secureCookie: boolean, trustProxy
       if (method === 'POST') checkPost(req);
       if (method === 'POST' && path === '/api/gm/login') {
         const body = await readJson(req);
-        const email = text(body.email, 200, '邮箱');
+        const username = text(body.username, 200, '用户名');
         if (typeof body.password !== 'string' || !body.password || body.password.length > 1024) return invalid('密码');
-        const { actor, token } = await service.login(email, body.password, clientIp(req, trustProxy));
+        const { actor, token } = await service.login(username, body.password, clientIp(req, trustProxy));
         return json(res, 200, actor, { 'set-cookie': cookie(token, GM_SESSION_SECONDS) });
       }
       const token = parseCookie(req.headers.cookie)[GM_COOKIE];
@@ -50,7 +50,6 @@ export function makeGmRouter(game: GameServer, secureCookie: boolean, trustProxy
       if (method === 'GET') {
         if (path === '/api/gm/me') return json(res, 200, await service.me(actor));
         if (path === '/api/gm/sensitive-words') return json(res, 200, await service.sensitiveWords(actor));
-        if(path==='/api/gm/invites')return json(res,200,await service.invites(actor));
         if (path === '/api/gm/accounts') {
           const status = params.get('status') as GmAccountStatus | null;
           if (status && !statuses.includes(status)) return invalid('账号状态');

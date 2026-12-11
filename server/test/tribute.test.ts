@@ -543,7 +543,7 @@ describe("M5 贡赋、层级与收回", () => {
     await give(p.id, k);
     await nextWeek();
     await fund(k, 500, planetDue.tributeResources);
-    const cl = await TestClient.connect(port, pl.email, pl.password);
+    const cl = await TestClient.connect(port, pl.username, pl.password);
     const q1 = (await cl.request(MsgType.TributeQuery, {}))
       .payload as TributeView;
     expect(q1.bills).toHaveLength(1);

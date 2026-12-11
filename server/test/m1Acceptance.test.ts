@@ -24,7 +24,7 @@ describe('M1 验收', () => {
   it('m1 acceptance: new pilot autopilots from newbie system to wanxiang hub and docks', async () => {
     g = await startGame({ tickMs: 0 });
     const p = await makePlayer(g.game, '验收甲');
-    const c = await TestClient.connect(g.port, p.email, p.password);
+    const c = await TestClient.connect(g.port, p.username, p.password);
     await c.waitFor((f) => f.type === MsgType.Welcome);
     await c.request(MsgType.Undock);
     await c.waitFor(isSpaceEnter);
@@ -40,7 +40,7 @@ describe('M1 验收', () => {
     g = await startGame({ tickMs: 0 });
     const p = await makePlayer(g.game, '验收乙');
     const st = lifeng.stationIds[0];
-    const c = await TestClient.connect(g.port, p.email, p.password);
+    const c = await TestClient.connect(g.port, p.username, p.password);
     await c.waitFor((f) => f.type === MsgType.Welcome);
     const gun = await g.game.assets.grant(p.characterId, 'rapid_gun_s', 10, st, 'GM');
     const pk = await g.game.assets.grant(p.characterId, 'shuttle_spear', 1, st, 'GM');

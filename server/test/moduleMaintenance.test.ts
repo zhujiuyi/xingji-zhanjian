@@ -22,7 +22,7 @@ it('uses cargo energy cells and repairs overheated modules in space and at a sta
       `select coalesce(sum(quantity),0) as n from item where location_type='cargo' and location_id=$1 and type_key=$2`, [row.id, typeKey],
     ))[0].n);
 
-    client = await TestClient.connect(g.port, player.email, player.password);
+    client = await TestClient.connect(g.port, player.username, player.password);
     await client.waitFor((frame) => frame.type === MsgType.Welcome);
     expect((await client.request(MsgType.Undock)).type).toBe(MsgType.Ok);
     const { sys, ship } = g.game.universe.locate(row.id)!;

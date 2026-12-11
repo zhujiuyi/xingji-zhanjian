@@ -373,7 +373,7 @@ describe('M5 星球开发、维持、税收', () => {
 
   it('planet dev query over network', async () => {
     const p = await makePlayer(game, `访客${++seq}`);
-    const cl = await TestClient.connect(port, p.email, p.password);
+    const cl = await TestClient.connect(port, p.username, p.password);
     const pid = Object.values(map.planets).find((x) => map.systems[x.systemId].faction === 'xuanqiong')!.id;
     const r = (await cl.request(MsgType.PlanetDevQuery, { planetId: pid })).payload as PlanetDevListView;
     expect(r.planets[0].planetId).toBe(pid);

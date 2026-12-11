@@ -266,7 +266,7 @@ describe('contracts', () => {
     const destinationId = 60_000_008; // 砺锋到赤台，一跳高安
     const originId = customer.station;
     const itemId = await grant(customer.id, 'ore_greyrock', 1_000, originId);
-    const client = await TestClient.connect(port, customer.email, customer.password);
+    const client = await TestClient.connect(port, customer.username, customer.password);
     try {
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       const view = (await client.request(MsgType.NpcFreightQuery)).payload as NpcFreightView;
@@ -486,8 +486,8 @@ describe('contracts', () => {
     const a = await player();
     const b = await player();
     const ore = await grant(a.id, 'grey_iron', 5, a.station);
-    const ca = await TestClient.connect(port, a.email, a.password);
-    const cb = await TestClient.connect(port, b.email, b.password);
+    const ca = await TestClient.connect(port, a.username, a.password);
+    const cb = await TestClient.connect(port, b.username, b.password);
     await ca.waitFor((f) => f.type === MsgType.Welcome);
     await cb.waitFor((f) => f.type === MsgType.Welcome);
     const made = await ca.request(MsgType.ContractCreate, {

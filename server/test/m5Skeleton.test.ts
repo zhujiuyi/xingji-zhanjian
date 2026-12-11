@@ -97,7 +97,7 @@ describe('M5 骨架', () => {
 
     // sendTo 能给在线角色推送 M5 的三种推送
     const p = await makePlayer(g.game, '骨架测试员');
-    const c = await TestClient.connect(g.port, p.email, p.password);
+    const c = await TestClient.connect(g.port, p.username, p.password);
     clients.push(c);
     await c.waitFor((f) => f.type === MsgType.Welcome);
     g.game.sendTo(p.characterId, MsgType.TerritoryUpdate, { changed: ['auction'] });

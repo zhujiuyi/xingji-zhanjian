@@ -63,8 +63,8 @@ async function setup() {
   await runMigrations(db);
   dbs.push(db);
   const chars = new CharacterService(db, testPack, () => ({ systemId: 30_000_008, stationId: STATION }), new Set());
-  const mk = async (email: string, name: string) => {
-    const acc = await insertAccount(db, { email, passwordHash: 'x', status: 'active', role: 'player' });
+  const mk = async (username: string, name: string) => {
+    const acc = await insertAccount(db, { username, passwordHash: 'x', status: 'active', role: 'player' });
     const c = await chars.create(acc.id, { name, faction: 'xuanqiong', background: 'military' });
     if ('code' in c) throw new Error(c.code);
     return c.id;
@@ -288,7 +288,7 @@ describe('economy core', () => {
   it('repair messages quote and charge through registered handlers', async () => {
     g = await startGame({ tickMs: 0 });
     const p = await makePlayer(g.game, '修理工');
-    const c = await TestClient.connect(g.port, p.email, p.password);
+    const c = await TestClient.connect(g.port, p.username, p.password);
     await c.waitFor((f) => f.type === MsgType.Welcome);
     const ship = (await pilotedShip(g.db, p.characterId))!;
     await g.db.query(`update ship set armor_hp = armor_hp / 2 where id = $1`, [ship.id]);
@@ -318,7 +318,7 @@ describe('economy core', () => {
     const stationId = original.station_id!;
     const packageItem = await createItem(server.db, { typeKey: 'long_ji', ownerId: characterId, quantity: 1,
       locationType: 'hangar', locationId: stationId, packaged: true }, 'GM');
-    const client = await TestClient.connect(server.port, p.email, p.password);
+    const client = await TestClient.connect(server.port, p.username, p.password);
     try {
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       const assembly = await client.request(MsgType.ShipAssemble, { itemId: packageItem.id });
@@ -383,7 +383,7 @@ describe('economy core', () => {
     g = await startGame({ tickMs: 0 });
     const pl = await makePlayer(g.game, '记账员');
     await addBalance(g.db, 'character', pl.characterId, 777, 'F10');
-    const c = await TestClient.connect(g.port, pl.email, pl.password);
+    const c = await TestClient.connect(g.port, pl.username, pl.password);
     await c.waitFor((f) => f.type === MsgType.Welcome);
     const r = await c.request(MsgType.WalletQuery, { group: 'income' });
     expect(r.type).toBe(MsgType.Ok);

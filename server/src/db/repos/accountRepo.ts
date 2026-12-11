@@ -1,9 +1,8 @@
 import type { Queryable } from '../db';
-import { createHash } from 'node:crypto';
 import type { AccountRole, AccountRow, AccountStatus } from '../rows';
 
-export async function findAccountByEmail(q: Queryable, email: string): Promise<AccountRow | null> {
-  const [r] = await q.query<AccountRow>(`select * from account where email = $1`, [email]);
+export async function findAccountByUsername(q: Queryable, username: string): Promise<AccountRow | null> {
+  const [r] = await q.query<AccountRow>(`select * from account where username = $1`, [username]);
   return r ?? null;
 }
 
@@ -14,13 +13,13 @@ export async function findAccountById(q: Queryable, id: number): Promise<Account
 
 export async function insertAccount(
   q: Queryable,
-  a: { email: string; passwordHash: string; status: AccountStatus; role: AccountRole },
+  a: { username: string; passwordHash: string; status: AccountStatus; role: AccountRole },
 ): Promise<AccountRow> {
   const now = Date.now();
   const [r] = await q.query<AccountRow>(
-    `insert into account (email, password_hash, status, role, created_at, updated_at)
+    `insert into account (username, password_hash, status, role, created_at, updated_at)
      values ($1, $2, $3, $4, $5, $5) returning *`,
-    [a.email, a.passwordHash, a.status, a.role, now],
+    [a.username, a.passwordHash, a.status, a.role, now],
   );
   return r;
 }
@@ -39,28 +38,6 @@ export async function updateAccount(
     Date.now(),
   ]);
 }
-
-// —— 邀请码 ——
-
-export async function insertInvite(q: Queryable, code: string, createdBy: number | null, expiresAt: number): Promise<void> {
-  await q.query(`insert into invite_code (code, created_by, expires_at, created_at) values ($1, $2, $3, $4)`, [
-    code,
-    createdBy,
-    expiresAt,
-    Date.now(),
-  ]);
-}
-
-/** 用掉邀请码：未用过且未过期才成功（加行锁，防止并发重复使用）。 */
-export async function consumeInvite(q: Queryable, code: string, accountId: number): Promise<boolean> {
-  if(code.startsWith('sha256:'))return false;
-  const rows = await q.query<{ code: string }>(
-    `update invite_code set used_by = $2 where code in ($1,$4) and used_by is null and expires_at > $3 returning code`,
-    [code, accountId, Date.now(),inviteDigest(code)],
-  );
-  return rows.length === 1;
-}
-export const inviteDigest=(code:string)=>'sha256:'+createHash('sha256').update(code).digest('hex');
 
 // —— 会话 ——
 

@@ -32,9 +32,9 @@ it('skin purchase and apply, then arena match lifecycle with no resource or wall
     await updateShip(db, oneShip.id, address);
     await updateShip(db, twoShip.id, address);
     await addBalance(db, 'character', one.characterId, 100_000, 'F10');
-    const a = await TestClient.connect(port, one.email, one.password);
+    const a = await TestClient.connect(port, one.username, one.password);
     clients.push(a);
-    const b = await TestClient.connect(port, two.email, two.password);
+    const b = await TestClient.connect(port, two.username, two.password);
     clients.push(b);
     for (const client of clients) await client.waitFor((frame) => frame.type === MsgType.SystemEnter);
     async function send<T>(client: TestClient, message: MsgType, payload?: unknown): Promise<T> {
@@ -112,10 +112,10 @@ it('skin purchase and apply, then arena match lifecycle with no resource or wall
     expect((await send<ProfileView>(a, MsgType.ProfileQuery)).title).toBe('百星测绘员');
     expect((await db.query(`select delta from training_ledger where character_id=$1 and source='achievement'`, [one.characterId]))).toEqual([{ delta: 3000 }]);
 
-    const email = 'portrait-test@test.local';
+    const username = 'portrait-test@test.local';
     const password = 'portrait-test-password';
-    await insertAccount(db, { email, passwordHash: await hashPassword(password), status: 'active', role: 'player' });
-    const auth = await fetch(`http://localhost:${port}/api/login`, { method: 'POST', body: JSON.stringify({ email, password }) });
+    await insertAccount(db, { username, passwordHash: await hashPassword(password), status: 'active', role: 'player' });
+    const auth = await fetch(`http://localhost:${port}/api/login`, { method: 'POST', body: JSON.stringify({ username, password }) });
     const cookie = auth.headers.get('set-cookie')!.split(';')[0];
     const create = (portrait: string) => fetch(`http://localhost:${port}/api/character`, { method: 'POST', headers: { cookie },
       body: JSON.stringify({ name: '头像试飞员', faction: 'oseria', background: 'wanderer', portrait }) });

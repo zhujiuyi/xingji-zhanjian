@@ -21,8 +21,8 @@ assert.ok(nullSystem, 'No null-security system in the star map');
 const log = (event, detail = {}) => console.log(JSON.stringify({ event, at: new Date().toISOString(), ...detail }));
 
 async function makeCharacter(db, game, name, faction = 'xuanqiong') {
-  const pilot = { name, email: `${name.charCodeAt(0)}-${randomBytes(3).toString('hex')}@rehearsal.invalid`, password: randomBytes(16).toString('hex') };
-  const account = await insertAccount(db, { email: pilot.email, passwordHash: await hashPassword(pilot.password), status: 'active', role: 'player' });
+  const pilot = { name, username: `${name.charCodeAt(0)}-${randomBytes(3).toString('hex')}@rehearsal.invalid`, password: randomBytes(16).toString('hex') };
+  const account = await insertAccount(db, { username: pilot.username, passwordHash: await hashPassword(pilot.password), status: 'active', role: 'player' });
   const character = await game.characters.create(account.id, { name, faction, background: 'military' });
   assert.ok(!('code' in character), 'Fixture character creation failed');
   await savePeriodic(db, { character_id: character.id, kind: 'tutorial', period_start: 0,
@@ -58,7 +58,7 @@ async function open(browser, url, pilot, errors, route) {
   page.setDefaultTimeout(15_000);
   if (route) await page.routeWebSocket(/\/ws\?/, route);
   await page.goto(url);
-  await page.getByPlaceholder('邮箱').fill(pilot.email);
+  await page.getByPlaceholder('用户名').fill(pilot.username);
   await page.getByPlaceholder('密码', { exact: true }).fill(pilot.password);
   await page.getByPlaceholder('密码', { exact: true }).press('Enter');
   await page.locator('.sidemenu').getByText(pilot.name, { exact: true }).waitFor();

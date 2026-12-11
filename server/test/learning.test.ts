@@ -58,7 +58,7 @@ async function request<T>(client: TestClient, type: MsgType, payload?: unknown):
 
 async function connect(player: Awaited<ReturnType<typeof makePlayer>>): Promise<TestClient> {
   (game.auth.limiter as unknown as { hits: Map<string, number[]> }).hits.clear();
-  const client = await TestClient.connect(port, player.email, player.password);
+  const client = await TestClient.connect(port, player.username, player.password);
   await client.waitFor((frame) => frame.type === MsgType.Welcome);
   return client;
 }
@@ -387,7 +387,7 @@ describe('新手路线和导师', () => {
     await db.tx((q) => savePeriodic(q, { character_id: charId, kind: 'tutorial', data: { done: true, step: 22 }, count: 22,
       period_start: 0, claimed_at: now }, now));
     await addBalance(db, 'character', charId, 50_000_000, 'F10');
-    const c = await TestClient.connect(port, player.email, player.password);
+    const c = await TestClient.connect(port, player.username, player.password);
     const jobs = industryOf(game).jobs;
     const previousRandom = jobs.rng;
     jobs.rng = () => 0;
@@ -428,8 +428,8 @@ describe('新手路线和导师', () => {
     await factionOf(game).service.gmGrant(mentor.characterId, pack.faction.rankThresholds[3]);
     now += 61 * DAY;
     const novice = await makePlayer(game, '正式学员');
-    const m = await TestClient.connect(port, mentor.email, mentor.password);
-    const n = await TestClient.connect(port, novice.email, novice.password);
+    const m = await TestClient.connect(port, mentor.username, mentor.password);
+    const n = await TestClient.connect(port, novice.username, novice.password);
     const group = game.universe.playerGroupOf;
     try {
       await m.waitFor((frame) => frame.type === MsgType.Welcome);
@@ -456,7 +456,7 @@ describe('新手路线和导师', () => {
       && map.systems[gate.destSystemId].band === 'low' && Object.values(map.stations).some((s) => s.systemId === gate.systemId))!;
     const from = Object.values(map.stations).find((station) => station.systemId === route.systemId)!;
     await db.query(`update ship set system_id=$2,station_id=$3 where pilot_character_id=$1`, [rook.characterId, from.systemId, from.id]);
-    const client = await TestClient.connect(port, rook.email, rook.password);
+    const client = await TestClient.connect(port, rook.username, rook.password);
     try {
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       expect((await client.request(MsgType.Undock)).type).toBe(MsgType.Ok);

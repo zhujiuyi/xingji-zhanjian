@@ -28,7 +28,7 @@ it.each([
     const charId = pilot.characterId;
     await giveRank(game, charId, rank);
     await db.tx((q) => addBalance(q, 'character', charId, rent + 30_000, 'F10', undefined, now));
-    client = await TestClient.connect(port, pilot.email, pilot.password);
+    client = await TestClient.connect(port, pilot.username, pilot.password);
     await client.waitFor((frame) => frame.type === MsgType.Welcome);
     const request = async <T>(type: MsgType, payload?: object): Promise<T> => {
       const reply = await client!.request(type, payload);

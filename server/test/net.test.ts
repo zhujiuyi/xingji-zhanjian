@@ -24,7 +24,7 @@ describe('network (M1)', () => {
   it('login → ticket → ws → Welcome docked in newbie station', async () => {
     g = await startGame();
     const p = await makePlayer(g.game, '网络甲');
-    const c = await TestClient.connect(g.port, p.email, p.password);
+    const c = await TestClient.connect(g.port, p.username, p.password);
     const w = (await c.waitFor((f) => f.type === MsgType.Welcome)).payload as WelcomePayload;
     expect(w.characterName).toBe('网络甲');
     expect(w.dockedStationId).not.toBeNull();
@@ -47,7 +47,7 @@ describe('network (M1)', () => {
     });
     let client: TestClient | undefined;
     try {
-      client = await TestClient.connect(g.port, p.email, p.password);
+      client = await TestClient.connect(g.port, p.username, p.password);
       await new Promise((resolve) => setTimeout(resolve, 25));
       release();
       expect((await client.waitFor((frame) => frame.type === MsgType.Welcome)).payload).toMatchObject({ characterName: '握手验证' });
@@ -62,7 +62,7 @@ describe('network (M1)', () => {
   it('version mismatch rejected', async () => {
     g = await startGame();
     const p = await makePlayer(g.game, '网络乙');
-    const c = await TestClient.connect(g.port, p.email, p.password, 'badbadba');
+    const c = await TestClient.connect(g.port, p.username, p.password, 'badbadba');
     const e = await c.waitFor((f) => f.type === MsgType.Error);
     expect((e.payload as { code: string }).code).toBe('VERSION_MISMATCH');
   });
@@ -70,7 +70,7 @@ describe('network (M1)', () => {
   it('undock then approach yields MotionUpdate', async () => {
     g = await startGame();
     const p = await makePlayer(g.game, '网络丙');
-    const c = await TestClient.connect(g.port, p.email, p.password);
+    const c = await TestClient.connect(g.port, p.username, p.password);
     const enter = await undocked(c);
     const me = enter.entities.find((e) => e.standing === 'self')!;
     const gate = enter.entities.find((e) => e.celestial === 'stargate')!;
@@ -85,9 +85,9 @@ describe('network (M1)', () => {
   it('second login kicks first connection', async () => {
     g = await startGame();
     const p = await makePlayer(g.game, '网络丁');
-    const a = await TestClient.connect(g.port, p.email, p.password);
+    const a = await TestClient.connect(g.port, p.username, p.password);
     const w1 = (await a.waitFor((f) => f.type === MsgType.Welcome)).payload as WelcomePayload;
-    const b = await TestClient.connect(g.port, p.email, p.password);
+    const b = await TestClient.connect(g.port, p.username, p.password);
     const w2 = (await b.waitFor((f) => f.type === MsgType.Welcome)).payload as WelcomePayload;
     expect(w2.shipId).toBe(w1.shipId);
     await new Promise((r) => setTimeout(r, 100));
@@ -101,11 +101,11 @@ describe('network (M1)', () => {
     g = await startGame();
     const pa = await makePlayer(g.game, '网络戊');
     const pb = await makePlayer(g.game, '网络己');
-    const a = await TestClient.connect(g.port, pa.email, pa.password);
+    const a = await TestClient.connect(g.port, pa.username, pa.password);
     const ea = await undocked(a);
     const aShip = ea.entities.find((e) => e.standing === 'self')!.id;
     await a.request(MsgType.MoveDirection, { dir: { x: 1, y: 0, z: 0 } }); // 下令即解除离站保护
-    const b = await TestClient.connect(g.port, pb.email, pb.password);
+    const b = await TestClient.connect(g.port, pb.username, pb.password);
     await undocked(b);
     await b.request(MsgType.Stop);
     const spawn = await b.waitFor(
@@ -124,7 +124,7 @@ describe('network (M1)', () => {
   it('rejects developer panel commands on a normal server', async () => {
     g = await startGame({ tickMs: 0 });
     const p = await makePlayer(g.game, '网络辛');
-    const c = await TestClient.connect(g.port, p.email, p.password);
+    const c = await TestClient.connect(g.port, p.username, p.password);
     const enter = await undocked(c);
     const before = g.game.universe.systems.get(enter.systemId)!.ships().length;
     const r = await c.request(MsgType.DevCommand, { kind: 'spawnWingmen' });
@@ -137,7 +137,7 @@ describe('network (M1)', () => {
   it('rate limits more than 20 commands per second', async () => {
     g = await startGame();
     const p = await makePlayer(g.game, '网络庚');
-    const c = await TestClient.connect(g.port, p.email, p.password);
+    const c = await TestClient.connect(g.port, p.username, p.password);
     await c.waitFor((f) => f.type === MsgType.Welcome);
     for (let i = 0; i < 25; i++) c.send(MsgType.SetSpeed, { frac: 0.5 });
     const e = await c.waitFor((f) => f.type === MsgType.Error && (f.payload as { code: string }).code === 'RATE_LIMITED');

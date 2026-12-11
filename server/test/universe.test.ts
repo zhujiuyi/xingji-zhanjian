@@ -21,7 +21,7 @@ const isSpaceEnter = (f: { type: MsgType; payload: unknown }) => f.type === MsgT
 async function inSpace(name: string) {
   g = g ?? (await startGame({ tickMs: 0 }));
   const p = await makePlayer(g.game, name);
-  const c = await TestClient.connect(g.port, p.email, p.password);
+  const c = await TestClient.connect(g.port, p.username, p.password);
   await c.waitFor((f) => f.type === MsgType.Welcome);
   await c.request(MsgType.Undock);
   const enter = (await c.waitFor(isSpaceEnter)).payload as SystemEnterPayload;
@@ -86,7 +86,7 @@ describe('universe', () => {
     expect(g!.game.linger.has(shipId)).toBe(false);
     expect((await shipById(g!.db, shipId))?.space_state).toBe('active');
     expect(dist(ship.pos, position)).toBeGreaterThan(0);
-    const resumed = await TestClient.connect(g!.port, p.email, p.password);
+    const resumed = await TestClient.connect(g!.port, p.username, p.password);
     try {
       const enter = (await resumed.waitFor(isSpaceEnter)).payload as SystemEnterPayload;
       expect(enter.entities.find(entity => entity.standing === 'self')?.id).toBe(shipId);
@@ -103,7 +103,7 @@ describe('universe', () => {
     await tickN(g!.game, 3);
     expect(g!.game.linger.has(shipId)).toBe(false);
     expect((await shipById(g!.db, shipId))?.space_state).toBe('active');
-    const resumed = await TestClient.connect(g!.port, p.email, p.password);
+    const resumed = await TestClient.connect(g!.port, p.username, p.password);
     try {
       const enter = (await resumed.waitFor(isSpaceEnter)).payload as SystemEnterPayload;
       expect(enter.entities.find((entity) => entity.standing === 'self')?.id).toBe(shipId);
@@ -117,7 +117,7 @@ describe('universe', () => {
     await tickN(g!.game, 3);
     expect(g!.game.linger.has(shipId)).toBe(false);
     expect((await shipById(g!.db, shipId))?.space_state).toBe('active');
-    const resumed = await TestClient.connect(g!.port, p.email, p.password);
+    const resumed = await TestClient.connect(g!.port, p.username, p.password);
     try {
       const enter = (await resumed.waitFor(isSpaceEnter)).payload as SystemEnterPayload;
       expect(enter.entities.find((entity) => entity.standing === 'self')?.id).toBe(shipId);
@@ -127,7 +127,7 @@ describe('universe', () => {
   it('a command resent after reconnect runs once and returns the first result', async () => {
     g = g ?? (await startGame({ tickMs: 0 }));
     const p = await makePlayer(g.game, '重发试航');
-    const first = await TestClient.connect(g.port, p.email, p.password, undefined, 'page-replay');
+    const first = await TestClient.connect(g.port, p.username, p.password, undefined, 'page-replay');
     await first.waitFor((f) => f.type === MsgType.Welcome);
     await first.request(MsgType.Undock);
     await first.waitFor(isSpaceEnter);
@@ -135,7 +135,7 @@ describe('universe', () => {
     expect(original.type).toBe(MsgType.Ok);
     g.game.sessions.get(p.characterId)!.ws.terminate();
     await vi.waitFor(() => expect(g!.game.sessions.has(p.characterId)).toBe(false));
-    const second = await TestClient.connect(g.port, p.email, p.password, undefined, 'page-replay');
+    const second = await TestClient.connect(g.port, p.username, p.password, undefined, 'page-replay');
     try {
       await second.waitFor((f) => f.type === MsgType.Welcome);
       const replay = await second.requestAt(900, MsgType.BookmarkSave, { action: 'create' });
@@ -164,7 +164,7 @@ describe('universe', () => {
     c.close();
     await tickUntil(g!.game, () => !loc(), 400);
     const row = (await shipById(g!.db, shipId))!;
-    const c2 = await TestClient.connect(g!.port, p.email, p.password);
+    const c2 = await TestClient.connect(g!.port, p.username, p.password);
     const w = (await c2.waitFor((f) => f.type === MsgType.Welcome, 15_000)).payload as WelcomePayload;
     expect(w.dockedStationId).toBeNull();
     const ship = loc()!.ship;

@@ -64,7 +64,7 @@ function AdminApp() {
   return (
     <main className="gm-shell">
       <header className="gm-header">
-        <div><h1>星际战舰运维后台</h1><span className="gm-muted">{actor.role === 'gmAdmin' ? 'GM 管理员' : 'GM 观察员'} · {actor.email}</span></div>
+        <div><h1>星际战舰运维后台</h1><span className="gm-muted">{actor.role === 'gmAdmin' ? 'GM 管理员' : 'GM 观察员'} · {actor.username}</span></div>
         <button disabled={pending} onClick={async () => {
           try { await request('logout', {}); setStatus(null); setActor(null); } catch (error) { reportError(error); }
         }}>登出</button>
@@ -93,7 +93,7 @@ function AdminApp() {
 
 function Login({ error, onLogin }: { error?: string; onLogin: (identity: GmIdentity) => void }) {
   const [pending, setPending] = useState(false);
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [failure, setFailure] = useState('');
   return (
@@ -103,12 +103,12 @@ function Login({ error, onLogin }: { error?: string; onLogin: (identity: GmIdent
         if (pending) return;
         setPending(true);
         setFailure('');
-        try { onLogin(await request('login', { email, password })); }
+        try { onLogin(await request('login', { username, password })); }
         catch (e) { setFailure((e as Error).message); }
         finally { setPassword(''); setPending(false); }
       }}>
         <h1>星际战舰运维后台</h1>
-        <label>GM 邮箱<input autoComplete="username" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <label>GM 用户名<input autoComplete="username" required value={username} onChange={(e) => setUsername(e.target.value)} /></label>
         <label>密码<input autoComplete="current-password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         {(failure || error) && <p className="gm-error" role="alert">{failure || error}</p>}
         <button type="submit" disabled={pending}>{pending ? '正在登录…' : '登录'}</button>

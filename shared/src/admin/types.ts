@@ -1,11 +1,11 @@
 import type { StarMap } from '../world/starMap';
 
 export type GmRole = 'gmObserver' | 'gmAdmin';
-export type GmAccountStatus = 'pending' | 'active' | 'banned' | 'deleting';
+export type GmAccountStatus = 'active' | 'banned' | 'deleting';
 
 export interface GmIdentity {
   id: number;
-  email: string;
+  username: string;
   role: GmRole;
 }
 
@@ -20,7 +20,7 @@ export interface GmCharacterSummary {
 
 export interface GmAccountView {
   id: number;
-  email: string;
+  username: string;
   role: 'player' | GmRole;
   status: GmAccountStatus;
   createdAt: number;
@@ -121,11 +121,9 @@ export type GmAction = (
   | { kind: 'ban'; accountId: number; banned: boolean }
   | { kind: 'announce'; title: string; text: string; level: 'important' | 'urgent' }
   | { kind: 'maintenance'; cancel: boolean }
-  | { kind:'activate'|'resetPassword'; accountId:number }
-  | { kind:'issueInvite' }
+  | { kind:'resetPassword'; accountId:number }
   | { kind:'backup' }
   | { kind:'systemMail'; title:string; text:string }
-  | { kind:'revokeInvite'; inviteId:number }
   | { kind:'renameCharacter'; charId:number; name:string }
   | { kind:'rescueShip'; charId:number }
   | { kind: 'mapEdit'; baseVersion: string; revision: number; edit: GmMapEdit }

@@ -15,7 +15,7 @@ import { launchChrome, signIn, startBrowserWorld, waitFor } from './browserWorld
 
 const pack = loadConfigPack();
 const map = loadStarMap();
-const pilot = { name: '并星演练官', email: 'fleet-pilot@rehearsal.invalid', password: randomBytes(16).toString('hex') };
+const pilot = { name: '并星演练官', username: 'fleet-pilot@rehearsal.invalid', password: randomBytes(16).toString('hex') };
 const groupName = '并星协同行军';
 const outputDir = process.env.XJ_M8_FLEET_EVIDENCE_DIR;
 const { db, game, url, close } = await startBrowserWorld(pack, map);
@@ -23,7 +23,7 @@ const log = (event, detail) => console.log(JSON.stringify({ event, at: new Date(
 let browser, page;
 try {
   const account = await insertAccount(db, {
-    email: pilot.email, passwordHash: await hashPassword(pilot.password), status: 'active', role: 'player',
+    username: pilot.username, passwordHash: await hashPassword(pilot.password), status: 'active', role: 'player',
   });
   const character = await game.characters.create(account.id, { name: pilot.name, background: 'military', faction: 'xuanqiong' });
   assert.ok(!('code' in character));

@@ -40,7 +40,7 @@ describe('M6 站内通知（服务器）', () => {
     const a = await makePlayer(game, '在线甲');
     const b = await makePlayer(game, '离线乙');
     const online = new Promise<void>((r) => game.events.on('characterOnline', ({ charId }) => void (charId === a.characterId && r())));
-    const client = await TestClient.connect(port, a.email, a.password);
+    const client = await TestClient.connect(port, a.username, a.password);
     await client.waitFor((f) => f.type === MsgType.Welcome);
     await online;
 
@@ -101,7 +101,7 @@ describe('M6 站内通知（服务器）', () => {
 
   it('gm test creates in-app notification', async () => {
     const d = await makePlayer(game, '测试丁');
-    const client = await TestClient.connect(port, d.email, d.password);
+    const client = await TestClient.connect(port, d.username, d.password);
     await client.waitFor((f) => f.type === MsgType.Welcome);
     const r = await N().test(d.characterId);
     const u = (await client.waitFor((f) => f.type === MsgType.NotificationUpdate)).payload as NotificationUpdatePayload;
@@ -112,7 +112,7 @@ describe('M6 站内通知（服务器）', () => {
 
   it('offline summary', async () => {
     const m = await makePlayer(game, '摘要癸');
-    const client = await TestClient.connect(port, m.email, m.password);
+    const client = await TestClient.connect(port, m.username, m.password);
     await client.waitFor((f) => f.type === MsgType.Welcome);
     await new Promise((r) => setTimeout(r, 20));
     const offAt = clock;
@@ -148,7 +148,7 @@ describe('M6 站内通知（服务器）', () => {
     expect(s.delegation).toEqual([{ at: clock, granteeName: '离线托管官', action: '变更防御预案', fleetId: null }]);
     expect(s.unreadNotifications).toBe(2);
     // 上线后经消息查询
-    const again = await TestClient.connect(port, m.email, m.password);
+    const again = await TestClient.connect(port, m.username, m.password);
     await again.waitFor((f) => f.type === MsgType.Welcome);
     const r = (await again.request(MsgType.OfflineSummaryQuery, {})).payload as OfflineSummary;
     expect(r.territory).toHaveLength(1);

@@ -17,7 +17,7 @@ afterAll(async () => {
 
 async function player(name: string) {
   const p = await makePlayer(g.game, name, 'xuanqiong', { skills: 'starter' });
-  const client = await TestClient.connect(g.port, p.email, p.password);
+  const client = await TestClient.connect(g.port, p.username, p.password);
   clients.push(client);
   await client.waitFor((f) => f.type === MsgType.SystemEnter);
   return { charId: p.characterId, client };

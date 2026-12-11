@@ -2,9 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Fail } from '@xj/shared/protocol/errors';
 import type { Db } from '../db/db';
 import {
-  consumeInvite,
   deleteSession,
-  findAccountByEmail,
+  findAccountByUsername,
   findAccountById,
   findSession,
   insertAccount,
@@ -20,11 +19,17 @@ export const SESSION_TTL_MS = 30 * 24 * 3600_000;
 export const LOCK_AFTER = 5;
 export const LOCK_MS = 15 * 60_000;
 export const TICKET_TTL_MS = 30_000;
-export const MIN_PASSWORD = 10;
+/** 用户名 2～32 个字符，不含空白；密码不设强度要求（2026-12-11 拍板第 10 项），只限长度上限。 */
+export const USERNAME_MIN = 2;
+export const USERNAME_MAX = 32;
+export const PASSWORD_MAX = 128;
+/** GM 账号由运维创建，仍要求至少 10 位密码。 */
+export const GM_MIN_PASSWORD = 10;
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
-export const normalizeEmail = (e: string) => e.trim().toLowerCase();
-const validEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && e.length <= 200;
+/** 用户名不区分大小写：统一去掉首尾空白并转小写后存储和查找。 */
+export const normalizeUsername = (u: string) => u.trim().toLowerCase();
+const validUsername = (u: string) => [...u].length >= USERNAME_MIN && [...u].length <= USERNAME_MAX && !/[\s\p{C}]/u.test(u);
 
 export class AuthService {
   private readonly tickets = new Map<string, { accountId: number; expires: number }>();
@@ -37,31 +42,30 @@ export class AuthService {
     this.limiter = new LoginLimiter(10, 60_000, now);
   }
 
-  /** 注册：邮箱 + 密码（≥10 位）+ 邀请码。新账号为 pending，GM 激活后才能登录。 */
-  async register(emailRaw: string, password: string, invite: string): Promise<Fail | { accountId: number }> {
-    const email = normalizeEmail(String(emailRaw ?? ''));
-    if (!validEmail(email)) return { code: 'INVALID_INPUT', params: { field: 'email' } };
-    if (typeof password !== 'string' || password.length < MIN_PASSWORD) {
-      return { code: 'INVALID_INPUT', params: { field: 'password', min: MIN_PASSWORD } };
+  /** 注册：用户名 + 密码，开放注册，注册后即可登录。与登录共用同一 IP 限速，防止批量注册。 */
+  async register(usernameRaw: string, password: string, ip: string): Promise<Fail | { accountId: number }> {
+    if (!this.limiter.attempt(ip)) return { code: 'RATE_LIMITED' };
+    const username = normalizeUsername(String(usernameRaw ?? ''));
+    if (!validUsername(username)) return { code: 'INVALID_INPUT', params: { field: 'username', min: USERNAME_MIN, max: USERNAME_MAX } };
+    if (typeof password !== 'string' || !password.length || password.length > PASSWORD_MAX) {
+      return { code: 'INVALID_INPUT', params: { field: 'password', max: PASSWORD_MAX } };
     }
     const hash = await hashPassword(password);
     try {
       return await this.db.tx(async (q) => {
-        if (await findAccountByEmail(q, email)) throw new AuthError({ code: 'ALREADY_TAKEN', params: { field: 'email' } });
-        const acc = await insertAccount(q, { email, passwordHash: hash, status: 'pending', role: 'player' });
-        if (!(await consumeInvite(q, String(invite ?? '').trim(), acc.id))) {
-          throw new AuthError({ code: 'INVALID_INPUT', params: { field: 'invite' } });
-        }
+        if (await findAccountByUsername(q, username)) throw new AuthError({ code: 'ALREADY_TAKEN', params: { field: 'username' } });
+        const acc = await insertAccount(q, { username, passwordHash: hash, status: 'active', role: 'player' });
         return { accountId: acc.id };
       });
     } catch (e) {
       if (e instanceof AuthError) return e.fail;
+      if (isUniqueViolation(e)) return { code: 'ALREADY_TAKEN', params: { field: 'username' } };
       throw e;
     }
   }
 
-  async login(emailRaw: string, password: string, ip: string): Promise<Fail | { token: string; accountId: number }> {
-    const account = await this.checkCredentials(emailRaw, password, ip);
+  async login(usernameRaw: string, password: string, ip: string): Promise<Fail | { token: string; accountId: number }> {
+    const account = await this.checkCredentials(usernameRaw, password, ip);
     if ('code' in account) return account;
     const token = randomBytes(32).toString('hex');
     await insertSession(this.db, account.id, sha256(token), this.now() + SESSION_TTL_MS, ip);
@@ -69,10 +73,9 @@ export class AuthService {
   }
 
   /** 共用密码校验和登录限速，调用方决定签发哪一种会话。 */
-  async checkCredentials(emailRaw: string, password: string, ip: string): Promise<Fail | { id: number; role: AccountRole }> {
+  async checkCredentials(usernameRaw: string, password: string, ip: string): Promise<Fail | { id: number; role: AccountRole }> {
     if (!this.limiter.attempt(ip)) return { code: 'RATE_LIMITED' };
-    const email = normalizeEmail(String(emailRaw ?? ''));
-    const acc = await findAccountByEmail(this.db, email);
+    const acc = await findAccountByUsername(this.db, normalizeUsername(String(usernameRaw ?? '')));
     const t = this.now();
     if (!acc) return { code: 'NO_PERMISSION', params: { reason: 'badCredentials' } };
     if (acc.locked_until && acc.locked_until > t) {
@@ -83,7 +86,6 @@ export class AuthService {
       await updateAccount(this.db, acc.id, fails >= LOCK_AFTER ? { failed_logins: 0, locked_until: t + LOCK_MS } : { failed_logins: fails });
       return { code: 'NO_PERMISSION', params: { reason: fails >= LOCK_AFTER ? 'locked' : 'badCredentials' } };
     }
-    if (acc.status === 'pending') return { code: 'NO_PERMISSION', params: { reason: 'pending' } };
     if (acc.status !== 'active') return { code: 'NO_PERMISSION', params: { reason: acc.status } };
     if (acc.failed_logins || acc.locked_until) await updateAccount(this.db, acc.id, { failed_logins: 0, locked_until: null });
     return { id: acc.id, role: acc.role };
@@ -124,6 +126,8 @@ export class AuthService {
     for (const [token, ticket] of this.tickets) if (ticket.accountId === accountId) this.tickets.delete(token);
   }
 }
+
+const isUniqueViolation = (e: unknown) => (e as { code?: string } | null)?.code === '23505';
 
 class AuthError extends Error {
   constructor(readonly fail: Fail) {

@@ -7,7 +7,7 @@ it('lets the pilot cancel a scuttle and resolves a confirmed countdown through t
   let c: TestClient | undefined;
   try {
     const p = await makePlayer(g.game, '自毁试航员');
-    c = await TestClient.connect(g.port, p.email, p.password);
+    c = await TestClient.connect(g.port, p.username, p.password);
     await c.waitFor((f) => f.type === MsgType.Welcome);
     await c.request(MsgType.Undock);
     const pilot = g.game.sessions.get(p.characterId)!,

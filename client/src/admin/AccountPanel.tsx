@@ -3,7 +3,7 @@ import type { GmAccountSearch, GmAccountStatus, GmAccountView, GmCharacterDetail
 import { dateText, request } from './api';
 import type { Mutate } from './main';
 
-const STATUS: Record<GmAccountStatus, string> = { pending: '待激活', active: '正常', banned: '已封禁', deleting: '删除中' };
+const STATUS: Record<GmAccountStatus, string> = { active: '正常', banned: '已封禁', deleting: '删除中' };
 const ROLE = { player: '玩家', gmAdmin: '管理员', gmObserver: '观察员' };
 
 export function AccountPanel({ editable, pending, mutate, reportError }: {
@@ -18,8 +18,6 @@ export function AccountPanel({ editable, pending, mutate, reportError }: {
   const [refresh, setRefresh] = useState(0);
   const [banReason, setBanReason] = useState('');
   const [secret,setSecret]=useState(''),[newName,setNewName]=useState('');
-  const [invites,setInvites]=useState<{id:number;expires:number;used:boolean}[]|null>(null);
-  const loadInvites=()=>request<{id:number;expires:number;used:boolean}[]>('invites').then(setInvites).catch(reportError);
   const charId = picked?.character?.id;
 
   const listPath = (before?: number) => `accounts?${new URLSearchParams({ q: scope.query, ...(scope.status ? { status: scope.status } : {}), ...(before ? { before: String(before) } : {}) })}`;
@@ -40,7 +38,7 @@ export function AccountPanel({ editable, pending, mutate, reportError }: {
   const ban = async () => {
     if (!picked) return;
     const banned = picked.status === 'active';
-    if (!window.confirm(`${banned ? '封禁' : '解封'}账号 ${picked.email}？`)) return;
+    if (!window.confirm(`${banned ? '封禁' : '解封'}账号 ${picked.username}？`)) return;
     if (await mutate({ kind: 'ban', accountId: picked.id, banned, reason: banReason || undefined })) {
       setPicked((current) => current?.id === picked.id ? { ...current, status: banned ? 'banned' : 'active' } : current);
       setBanReason('');
@@ -51,16 +49,9 @@ export function AccountPanel({ editable, pending, mutate, reportError }: {
   return (
     <div className="gm-account-layout">
       <section className="gm-card" aria-label="账号列表">
-        <details onToggle={e=>{if(e.currentTarget.open)void loadInvites();}}><summary>邀请码</summary>
-          {editable&&<button disabled={pending} onClick={async()=>{
-            const r=await mutate({kind:'issueInvite'});if(r){setSecret(r.oneTimeValue?'邀请码 '+r.oneTimeValue:'请重新生成以取得新码');await loadInvites();}
-          }}>生成邀请码</button>}
-          {invites?.map(i=><div key={i.id}>#{i.id} · {i.used?'已使用':i.expires<=Date.now()?'已失效':dateText(i.expires)+' 到期'}{' '}
-            {editable&&!i.used&&i.expires>Date.now()&&<button disabled={pending} onClick={async()=>{if(await mutate({kind:'revokeInvite',inviteId:i.id}))await loadInvites();}}>作废</button>}</div>)}
-        </details>
         {secret&&<div><label>仅本次显示<input readOnly value={secret} onFocus={e=>e.currentTarget.select()}/></label><button onClick={()=>setSecret('')}>收起</button></div>}
         <form className="gm-toolbar" onSubmit={(e) => { e.preventDefault(); setScope({ query: query.trim(), status }); }}>
-          <input aria-label="邮箱、角色名或编号" placeholder="邮箱、角色名或编号" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input aria-label="用户名、角色名或编号" placeholder="用户名、角色名或编号" value={query} onChange={(e) => setQuery(e.target.value)} />
           <select value={status} aria-label="账号状态" onChange={(e) => setStatus(e.target.value)}>
             <option value="">全部状态</option>{Object.entries(STATUS).map(([key, name]) => <option value={key} key={key}>{name}</option>)}
           </select>
@@ -68,7 +59,7 @@ export function AccountPanel({ editable, pending, mutate, reportError }: {
         </form>
         <div className="gm-account-results">
           {list.accounts.map((a) => <button className={`gm-record${picked?.id === a.id ? ' active' : ''}`} key={a.id} onClick={() => { setPicked(a); setBanReason(''); }}>
-            <strong>{a.character?.name ?? a.email}</strong><span>{a.character ? `${a.email} · ` : ''}#{a.id} · {STATUS[a.status]}</span>
+            <strong>{a.character?.name ?? a.username}</strong><span>{a.character ? `${a.username} · ` : ''}#{a.id} · {STATUS[a.status]}</span>
           </button>)}
           {!list.accounts.length && <p className="gm-muted">没有匹配的账号</p>}
         </div>
@@ -79,10 +70,9 @@ export function AccountPanel({ editable, pending, mutate, reportError }: {
       </section>
       <section className="gm-card gm-account-detail" aria-label="账号详情">
         {picked ? <>
-          <div className="gm-subhead"><h3>{picked.character?.name ?? picked.email}</h3><span className="gm-muted">{ROLE[picked.role]} · {STATUS[picked.status]}</span></div>
-          <dl className="gm-facts"><div><dt>邮箱</dt><dd>{picked.email}</dd></div><div><dt>注册</dt><dd>{dateText(picked.createdAt)}</dd></div></dl>
+          <div className="gm-subhead"><h3>{picked.character?.name ?? picked.username}</h3><span className="gm-muted">{ROLE[picked.role]} · {STATUS[picked.status]}</span></div>
+          <dl className="gm-facts"><div><dt>用户名</dt><dd>{picked.username}</dd></div><div><dt>注册</dt><dd>{dateText(picked.createdAt)}</dd></div></dl>
           {editable&&<div className="gm-toolbar">
-            {picked.status==='pending'&&<button disabled={pending} onClick={async()=>{if(await mutate({kind:'activate',accountId:picked.id})){setPicked({...picked,status:'active'});setRefresh(n=>n+1);}}}>激活账号</button>}
             <button disabled={pending} onClick={async()=>{
               if(!window.confirm('重置此账号密码并结束现有登录？'))return;
               const r=await mutate({kind:'resetPassword',accountId:picked.id});

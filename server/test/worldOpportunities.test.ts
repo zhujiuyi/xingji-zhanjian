@@ -95,7 +95,7 @@ describe('世界机遇与 NPC 经济事件', () => {
 
   it('announces the first actual scan of a public signal kind and lists it in the system notes', async () => {
     const source = await makePlayer(game, '公开首探员');
-    const client = await TestClient.connect(port, source.email, source.password);
+    const client = await TestClient.connect(port, source.username, source.password);
     try {
       await client.waitFor((f) => f.type === MsgType.Welcome);
       expect((await client.request(MsgType.Undock)).type).toBe(MsgType.Ok);

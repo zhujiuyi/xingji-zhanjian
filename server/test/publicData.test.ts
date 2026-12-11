@@ -7,7 +7,7 @@ it('issues a character key, reads public data, publishes a delayed loss and revo
   let c: TestClient | undefined;
   try {
     const p = await makePlayer(g.game, '开放数据试航');
-    c = await TestClient.connect(g.port, p.email, p.password);
+    c = await TestClient.connect(g.port, p.username, p.password);
     await c.waitFor((f) => f.type === MsgType.Welcome);
     const issued = await c.request(MsgType.PublicDataAction, { action: 'issue' });
     expect(issued.type).toBe(MsgType.Ok);

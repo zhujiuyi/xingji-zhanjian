@@ -194,7 +194,7 @@ describe('M5 领地底座与开服补生成', () => {
     const p = await makePlayer(game, `访客${++seq}`);
 
     // 网络：PlanetInfoQuery、TerritoryMapQuery
-    const cl = await TestClient.connect(port, p.email, p.password);
+    const cl = await TestClient.connect(port, p.username, p.password);
     const info = (await cl.request(MsgType.PlanetInfoQuery, { planetId: lot.fief.target_id })).payload as PlanetTerritoryInfo;
     expect(info).toMatchObject({ planetId: lot.fief.target_id, holder: { type: 'corp', id: c.corpId, ticker: `FD${seq - 1}` }, fiefId: lot.fief.id, faction: 'xuanqiong' });
     const coreSys = Object.values(map.systems).find((s) => s.faction === 'xuanqiong' && s.isCapital)!;

@@ -30,7 +30,7 @@ it.each([
     await giveRank(game, pilot.characterId, M3_HIRE_RANK);
     await db.tx((q) => addBalance(q, 'character', pilot.characterId, 4_000_000, 'F10', undefined, now));
     const connect = async (port: number) => {
-      client = await TestClient.connect(port, pilot.email, pilot.password);
+      client = await TestClient.connect(port, pilot.username, pilot.password);
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
     };
     const request = async <T>(type: MsgType, payload?: object): Promise<T> => {

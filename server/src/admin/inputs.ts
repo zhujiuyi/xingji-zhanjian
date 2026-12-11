@@ -79,13 +79,11 @@ export function actionOf(p: Record<string, unknown>): GmAction {
       if(typeof p.cancel!=='boolean')return invalid('维护操作');
       return {kind,cancel:p.cancel,reason};
     }
-    case 'activate': case 'resetPassword': return {kind,accountId:id(p.accountId),reason};
+    case 'resetPassword': return {kind,accountId:id(p.accountId),reason};
     case 'renameCharacter': return {kind,charId:id(p.charId),name:text(p.name,12,'角色名'),reason};
     case 'rescueShip': return {kind,charId:id(p.charId),reason};
-    case 'issueInvite': return {kind,reason};
     case 'backup': return {kind,reason};
     case 'systemMail': return {kind,title:text(p.title,120,'主题'),text:text(p.text,10000,'正文'),reason};
-    case 'revokeInvite': return {kind,inviteId:id(p.inviteId),reason};
     case 'announce': {
       if (p.level !== 'important' && p.level !== 'urgent') return invalid('公告级别');
       return { kind, title: text(p.title, 100, '公告标题'), text: text(p.text, 1000, '公告正文'), level: p.level, reason };

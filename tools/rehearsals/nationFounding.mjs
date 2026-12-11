@@ -26,9 +26,9 @@ const { db, game, url, close } = await startBrowserWorld(pack, map);
 let browser, page;
 const errors = [];
 
-async function pilot(name, email, corpName, ticker) {
+async function pilot(name, username, corpName, ticker) {
   const password = randomBytes(16).toString('hex');
-  const account = await insertAccount(db, { email, passwordHash: await hashPassword(password), status: 'active', role: 'player' });
+  const account = await insertAccount(db, { username, passwordHash: await hashPassword(password), status: 'active', role: 'player' });
   const character = await game.characters.create(account.id, { name, background: 'military', faction: 'xuanqiong' });
   assert.ok(!('code' in character), 'Fixture character could not be created');
   await factionOf(game).service.gmGrant(character.id, pack.faction.rankThresholds[pack.nation.minLeaderRank]);
@@ -37,7 +37,7 @@ async function pilot(name, email, corpName, ticker) {
     data: { step: pack.tutorial.length, done: true }, count: 0, claimed_at: null }, game.now());
   const organization = await corpOf(game).create(character.id, { name: corpName, ticker });
   assert.ok(!('code' in organization) && organization.corp, 'Fixture corporation could not be created');
-  return { id: character.id, name, email, password, corpId: organization.corp.id, corpName };
+  return { id: character.id, name, username, password, corpId: organization.corp.id, corpName };
 }
 
 async function openAs(actor) {

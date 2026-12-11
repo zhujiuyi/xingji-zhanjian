@@ -76,7 +76,7 @@ describe('深空裂隙', () => {
         await skillsOf(game).service.gmSetLevels(player.characterId, { astrometrics: 5, signal_analysis: 5, rift_navigation: 5 });
         const ship = (await pilotedShip(db, player.characterId))!;
         await updateShip(db, ship.id, { system_id: systemId, station_id: null, space_state: 'active', pos_x: pos.x, pos_y: pos.y, pos_z: pos.z });
-        const connection = await TestClient.connect(port, player.email, player.password);
+        const connection = await TestClient.connect(port, player.username, player.password);
         await connection.waitFor((f) => f.type === MsgType.SystemEnter);
         return { player, shipId: ship.id, connection };
       };
@@ -127,7 +127,7 @@ describe('深空裂隙', () => {
       expect(restored.sys.layout.systemId).toBe(child.inside_system_id);
       expect(game.linger.has(explorer.shipId)).toBe(true);
       expect(restored.ship.hpMax.shield).toBeCloseTo(oldShip.hpMax.shield * 0.9);
-      client = await TestClient.connect(port, explorer.player.email, explorer.player.password);
+      client = await TestClient.connect(port, explorer.player.username, explorer.player.password);
       const rejoined = (await client.waitFor((f) => f.type === MsgType.SystemEnter)).payload as SystemEnterPayload;
       expect(rejoined.systemId).toBe(child.inside_system_id);
 

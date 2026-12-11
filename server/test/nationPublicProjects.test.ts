@@ -46,8 +46,8 @@ it('uses public contributions for faction research and infrastructure through ga
   const stationId = service.warehouseStationOf(service.byId(faction.id)!)!;
   const put = (typeKey: string, quantity: number) => db.tx((q) => putIntoWarehouse(q, { factionId: faction.id, stationId },
     { type_key: typeKey, packaged: false, bound: false }, quantity, true, 'GM', null, clock));
-  const leaderClient = await TestClient.connect(port, faction.corp.email, faction.corp.password, pack.version);
-  const officerClient = await TestClient.connect(port, officer.email, officer.password, pack.version);
+  const leaderClient = await TestClient.connect(port, faction.corp.username, faction.corp.password, pack.version);
+  const officerClient = await TestClient.connect(port, officer.username, officer.password, pack.version);
   const cfg = pack.nation.publicProjects;
 
   try {

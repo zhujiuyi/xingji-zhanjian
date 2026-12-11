@@ -8,11 +8,11 @@ import { AuditService, econReport, formatEconReport, itemReport, logAudit, maint
 import { finishJobsNow, openAlerts, ownsShipType, resolveAlertsOf } from '../audit/auditRepo';
 import { STARTER_MINER, STARTER_MINER_COUNT, STARTER_MINING_SHIP } from '../character/characterService';
 import { hashPassword } from '../auth/passwords';
-import { normalizeEmail } from '../auth/authService';
+import { GM_MIN_PASSWORD, normalizeUsername } from '../auth/authService';
 import { CharacterService } from '../character/characterService';
 import { dbConfigFromEnv, openDb } from '../db/db';
 import { runMigrations } from '../db/migrate';
-import { findAccountByEmail, insertAccount, insertInvite, updateAccount } from '../db/repos/accountRepo';
+import { findAccountByUsername, insertAccount, updateAccount } from '../db/repos/accountRepo';
 import { createItem } from '../db/repos/itemRepo';
 import { addBalance } from '../db/repos/walletRepo';
 import { isTradeFrozen, setTradeFrozen } from '../economy/frozen';
@@ -23,17 +23,15 @@ import { DAY_MS } from '../military/fleetService';
 import { fleetsOf, insertFleet, insertSquadron } from '../military/fleetRepo';
 import { strategicOf } from '../strategic/index';
 import { dayOf } from '../util/scheduler';
-import { initWorld, INVITE_TTL_MS, newInviteCode } from '../world/initWorld';
+import { initWorld } from '../world/initWorld';
 import { reservedNames, spawnLocator, stationLocator } from '../world/worldInfo';
 import { runTerritoryGm, TERRITORY_GM_USAGE } from './gmTerritory';
 import { m6GmUsage, runM6Gm } from './gmM6';
 
 /**
  * GM 命令行（M1：网页后台以后做）。用法：npm run gm -- <命令> [参数]
- *   init-world                    迁移 + 写星图初始状态，可选创建 GM（GM_EMAIL / GM_INITIAL_PASSWORD）
+ *   init-world                    迁移 + 写星图初始状态，可选创建 GM（GM_USERNAME / GM_INITIAL_PASSWORD）
  *   create-gm <邮箱>              初始密码读环境变量 GM_INITIAL_PASSWORD
- *   invite [数量]                 生成邀请码
- *   activate <邮箱>               激活账号
  *   reset-password <邮箱> <新密码>
  *   grant <角色名> <物品> [数量]    发放物品到角色克隆基地空间站的机库（物品写 key 或中文名，含 M2 的矿石、矿物、蓝图、采矿舰等）
  *   isk <角色名> <金额>            发放游戏币（F10）
@@ -99,40 +97,24 @@ async function main(): Promise<void> {
   try {
     switch (cmd) {
       case 'init-world': {
-        const r = await initWorld(db, map, { gmEmail: process.env.GM_EMAIL, gmPassword: process.env.GM_INITIAL_PASSWORD });
-        console.log(`开服状态：新写入星系 ${r.systems}、星域 ${r.regions}；${r.gmCreated ? '已创建 GM 账号' : 'GM 未新建（已存在或未设置 GM_EMAIL）'}`);
+        const r = await initWorld(db, map, { gmUsername: process.env.GM_USERNAME, gmPassword: process.env.GM_INITIAL_PASSWORD });
+        console.log(`开服状态：新写入星系 ${r.systems}、星域 ${r.regions}；${r.gmCreated ? '已创建 GM 账号' : 'GM 未新建（已存在或未设置 GM_USERNAME）'}`);
         break;
       }
       case 'create-gm': {
         const pw = process.env.GM_INITIAL_PASSWORD;
-        if (!args[0] || !pw || pw.length < 10) throw new Error('用法：GM_INITIAL_PASSWORD=<至少10位> npm run gm -- create-gm <邮箱>');
-        const email = normalizeEmail(args[0]);
-        if (await findAccountByEmail(db, email)) throw new Error('该邮箱已注册');
-        await insertAccount(db, { email, passwordHash: await hashPassword(pw), status: 'active', role: 'gmAdmin' });
-        console.log(`已创建 GM：${email}`);
-        break;
-      }
-      case 'invite': {
-        const n = Math.max(1, Math.min(50, Number(args[0] ?? 5)));
-        for (let i = 0; i < n; i++) {
-          const c = newInviteCode();
-          await insertInvite(db, c, null, Date.now() + INVITE_TTL_MS);
-          console.log(c);
-        }
-        break;
-      }
-      case 'activate': {
-        const acc = await findAccountByEmail(db, normalizeEmail(args[0] ?? ''));
-        if (!acc) throw new Error('没有这个账号');
-        await updateAccount(db, acc.id, { status: 'active' });
-        console.log(`已激活 ${acc.email}`);
+        if (!args[0] || !pw || pw.length < GM_MIN_PASSWORD) throw new Error(`用法：GM_INITIAL_PASSWORD=<至少${GM_MIN_PASSWORD}位> npm run gm -- create-gm <用户名>`);
+        const username = normalizeUsername(args[0]);
+        if (await findAccountByUsername(db, username)) throw new Error('该用户名已注册');
+        await insertAccount(db, { username, passwordHash: await hashPassword(pw), status: 'active', role: 'gmAdmin' });
+        console.log(`已创建 GM：${username}`);
         break;
       }
       case 'reset-password': {
-        const acc = await findAccountByEmail(db, normalizeEmail(args[0] ?? ''));
-        if (!acc || !args[1] || args[1].length < 10) throw new Error('用法：reset-password <邮箱> <至少10位的新密码>');
+        const acc = await findAccountByUsername(db, normalizeUsername(args[0] ?? ''));
+        if (!acc || !args[1]) throw new Error('用法：reset-password <用户名> <新密码>');
         await updateAccount(db, acc.id, { password_hash: await hashPassword(args[1]), failed_logins: 0, locked_until: null });
-        console.log(`已重置 ${acc.email} 的密码`);
+        console.log(`已重置 ${acc.username} 的密码`);
         break;
       }
       case 'grant': {
@@ -155,12 +137,12 @@ async function main(): Promise<void> {
         const name = args[0];
         const faction = (args[1] ?? 'xuanqiong') as FactionKey;
         if (!name || !FACTIONS.includes(faction)) throw new Error('用法：dev-account <角色名> [xuanqiong|yaoguang|nomos|oseria]');
-        const email = `${Buffer.from(name).toString('hex').slice(0, 16)}@dev.local`;
+        const username = `dev-${Buffer.from(name).toString('hex').slice(0, 16)}`;
         const password = `dev-${Math.random().toString(36).slice(2, 10)}`;
-        const acc = await insertAccount(db, { email, passwordHash: await hashPassword(password), status: 'active', role: 'player' });
+        const acc = await insertAccount(db, { username, passwordHash: await hashPassword(password), status: 'active', role: 'player' });
         const c = await chars.create(acc.id, { name, faction, background: 'military' });
         if ('code' in c) throw new Error(`建角色失败：${c.code} ${JSON.stringify(c.params ?? {})}`);
-        console.log(`邮箱 ${email}\n密码 ${password}\n角色 ${c.name}（出生在 ${map.stations[c.clone_base_station_id]?.name}）`);
+        console.log(`用户名 ${username}\n密码 ${password}\n角色 ${c.name}（出生在 ${map.stations[c.clone_base_station_id]?.name}）`);
         break;
       }
       case 'audit': {
@@ -294,7 +276,7 @@ async function main(): Promise<void> {
         });
         if (handled) break;
         console.log(
-          '命令：init-world | create-gm | invite | activate | reset-password | grant | isk | dev-account | audit | daily | econ-report | unfreeze | job-finish | starter-miner | fleet | march-finish | battle-sim' +
+          '命令：init-world | create-gm | reset-password | grant | isk | dev-account | audit | daily | econ-report | unfreeze | job-finish | starter-miner | fleet | march-finish | battle-sim' +
             ' | rank-set | pool-add | auction-finish | week-roll | planet-dev | structure-finish',
         );
         console.log(['M5：', ...TERRITORY_GM_USAGE, ...m6GmUsage()].join('\n'));

@@ -15,7 +15,7 @@ describe('M7a PvE 骨架', () => {
     try {
       const actor = await makePlayer(g.game, '巡天记录员');
       const peer = await makePlayer(g.game, '远航队员');
-      client = await TestClient.connect(g.port, actor.email, actor.password);
+      client = await TestClient.connect(g.port, actor.username, actor.password);
       await client.waitFor((f) => f.type === MsgType.Welcome);
       const sysId = g.game.sessions.get(actor.characterId)!.systemId;
       expect((await client.request(MsgType.Undock)).type).toBe(MsgType.Ok);

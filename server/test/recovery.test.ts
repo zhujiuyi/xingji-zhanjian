@@ -20,7 +20,7 @@ describe('recovery', () => {
     const g = await startGame({ tickMs: 0 });
     try {
       const pilot = await makePlayer(g.game, '维护试航员');
-      const client = await TestClient.connect(g.port, pilot.email, pilot.password);
+      const client = await TestClient.connect(g.port, pilot.username, pilot.password);
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       const startedAt = Date.now();
       // Let the server's close frame arrive just after one normal network round trip.
@@ -64,7 +64,7 @@ describe('recovery', () => {
     const dir = tempDir();
     let g = await startGame({ tickMs: 0, db: await openDb({ kind: 'pglite', dataDir: dir }) });
     const p = await makePlayer(g.game, '恢复乙');
-    const c = await TestClient.connect(g.port, p.email, p.password);
+    const c = await TestClient.connect(g.port, p.username, p.password);
     await c.waitFor((f) => f.type === MsgType.Welcome);
     await c.request(MsgType.Undock);
     const enter = (await c.waitFor(isSpaceEnter)).payload as SystemEnterPayload;
@@ -88,7 +88,7 @@ describe('recovery', () => {
     let g = await startGame({ tickMs: 0, db: await openDb({ kind: 'pglite', dataDir: dir }) });
     try {
       const pilot = await makePlayer(g.game, '舰船技能恢复员');
-      const client = await TestClient.connect(g.port, pilot.email, pilot.password);
+      const client = await TestClient.connect(g.port, pilot.username, pilot.password);
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       const packaged = await g.game.assets.grant(pilot.characterId, 'dizhu', 1, STATION, 'GM');
       const assembled = await client.request(MsgType.ShipAssemble, { itemId: packaged });
@@ -108,7 +108,7 @@ describe('recovery', () => {
       await stopGame(g);
       g = await startGame({ tickMs: 0, db: await openDb({ kind: 'pglite', dataDir: dir }) });
       expect(stats()).toEqual(before);
-      const reconnected = await TestClient.connect(g.port, pilot.email, pilot.password);
+      const reconnected = await TestClient.connect(g.port, pilot.username, pilot.password);
       try {
         await reconnected.waitFor((frame) => frame.type === MsgType.Welcome);
         await reconnected.waitFor(isSpaceEnter);
@@ -126,7 +126,7 @@ describe('recovery', () => {
     let g = await startGame({ tickMs: 0, db: await openDb({ kind: 'pglite', dataDir: dir }) });
     const mk = async (name: string) => {
       const p = await makePlayer(g.game, name);
-      const c = await TestClient.connect(g.port, p.email, p.password);
+      const c = await TestClient.connect(g.port, p.username, p.password);
       await c.waitFor((f) => f.type === MsgType.Welcome);
       await c.request(MsgType.Undock);
       const e = (await c.waitFor(isSpaceEnter)).payload as SystemEnterPayload;
@@ -176,7 +176,7 @@ describe('recovery', () => {
       child.on('message', (m: { ready?: boolean; port?: number }) => m.ready && res(m.port!));
       child.on('exit', (code) => rej(new Error(`子进程提前退出 ${code}`)));
     });
-    const c = await TestClient.connect(port, p.email, p.password);
+    const c = await TestClient.connect(port, p.username, p.password);
     await c.waitFor((f) => f.type === MsgType.Welcome);
     const ship = await (async () => {
       const r = await c.request(MsgType.InventoryQuery, { location: { kind: 'hangar', stationId: STATION } });

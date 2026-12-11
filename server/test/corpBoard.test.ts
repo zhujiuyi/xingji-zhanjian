@@ -31,7 +31,7 @@ afterAll(async () => {
 });
 
 async function connect(player: Awaited<ReturnType<typeof makePlayer>>) {
-  const client = await TestClient.connect(port, player.email, player.password);
+  const client = await TestClient.connect(port, player.username, player.password);
   clients.push(client);
   await client.waitFor((f) => f.type === MsgType.SystemEnter);
   return client;

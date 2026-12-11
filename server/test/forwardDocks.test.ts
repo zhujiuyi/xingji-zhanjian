@@ -25,9 +25,9 @@ it('recovers a forward dock into its deployment hold and supports a grouped pilo
     expect(await g.game.assets.move(engineer.characterId, kitId, 1, { kind: 'deployHold', shipId: carrier.id })).toBeNull();
     await createItem(g.db, { typeKey: 'fuel_rod', quantity: 2, ownerId: engineer.characterId, locationType: 'cargo', locationId: carrier.id }, 'CREATE');
     await addBalance(g.db, 'character', visitor.characterId, 500_000, 'F10');
-    const host = await TestClient.connect(g.port, engineer.email, engineer.password);
+    const host = await TestClient.connect(g.port, engineer.username, engineer.password);
     clients.push(host);
-    const guest = await TestClient.connect(g.port, visitor.email, visitor.password);
+    const guest = await TestClient.connect(g.port, visitor.username, visitor.password);
     clients.push(guest);
     await Promise.all(clients.map((client) => client.waitFor((frame) => frame.type === MsgType.Welcome)));
     expect((await host.request(MsgType.FleetGroupInvite, { charId: visitor.characterId })).type).toBe(MsgType.Ok);

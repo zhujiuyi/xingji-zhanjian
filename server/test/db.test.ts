@@ -45,7 +45,7 @@ describe('db', () => {
     const now = Date.now();
     await expect(
       db.tx(async (q) => {
-        await q.query(`insert into account (email, password_hash, created_at, updated_at) values ('a@b.c', 'x', $1, $1)`, [now]);
+        await q.query(`insert into account (username, password_hash, created_at, updated_at) values ('a@b.c', 'x', $1, $1)`, [now]);
         throw new Error('故意失败');
       }),
     ).rejects.toThrow('故意失败');

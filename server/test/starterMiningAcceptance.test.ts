@@ -36,7 +36,7 @@ it('starter mining acceptance: undock, mine, return and sell at an actual NPC bi
     const station = map.stations[stationId];
     const system = map.systems[station.systemId];
     const hangar: LocationRef = { kind: 'hangar', stationId };
-    client = await TestClient.connect(port, player.email, player.password);
+    client = await TestClient.connect(port, player.username, player.password);
     await client.waitFor((f) => f.type === MsgType.Welcome);
     const request = async <T = void>(type: MsgType, payload?: object): Promise<T> => {
       let response = await client!.request(type, payload);

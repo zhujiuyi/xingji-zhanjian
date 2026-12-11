@@ -64,7 +64,7 @@ async function pilot(name: string, typeKey: string, systemId: number, position: 
     await q.query('update ship set pos_x = $2, pos_y = $3, pos_z = $4 where id = $1', [s.id, position.x, position.y, position.z]);
     return s;
   });
-  const client = await TestClient.connect(port, p.email, p.password);
+  const client = await TestClient.connect(port, p.username, p.password);
   clients.push(client);
   await client.waitFor(f => f.type === MsgType.SystemEnter);
   return { ...p, client, ship };

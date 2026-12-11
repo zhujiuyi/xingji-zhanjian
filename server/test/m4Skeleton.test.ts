@@ -113,7 +113,7 @@ describe('M4 骨架', () => {
     g.game.events.on('characterOnline', (e) => {
       online.push(e.charId);
     });
-    const c = await TestClient.connect(g.port, p.email, p.password);
+    const c = await TestClient.connect(g.port, p.username, p.password);
     clients.push(c);
     await c.waitFor((f) => f.type === MsgType.Welcome);
     await new Promise((r) => setTimeout(r, 20));

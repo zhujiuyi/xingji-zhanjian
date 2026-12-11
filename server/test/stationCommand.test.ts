@@ -35,7 +35,7 @@ it('驻站接管本地战斗、共享观测、执行委托，撤权和离站时�
     expect(battle.mode).toBe('numeric');
 
     const connect = async (p: typeof owner) => {
-      const client = await TestClient.connect(port, p.email, p.password);
+      const client = await TestClient.connect(port, p.username, p.password);
       clients.push(client);
       const location = (await client.waitFor((f) => f.type === MsgType.SystemEnter)).payload as SystemEnterPayload;
       expect(location).toMatchObject({ dockedStationId: stationId, stationCommandAvailable: true, entities: [] });

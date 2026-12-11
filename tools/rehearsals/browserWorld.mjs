@@ -52,7 +52,7 @@ export async function signIn(browser, url, pilot, browserErrors) {
   page.on('pageerror', (error) => browserErrors.push(error.message));
   page.setDefaultTimeout(15_000);
   await page.goto(url);
-  await page.getByPlaceholder('邮箱').fill(pilot.email);
+  await page.getByPlaceholder('用户名').fill(pilot.username);
   await page.getByPlaceholder('密码', { exact: true }).fill(pilot.password);
   await page.getByPlaceholder('密码', { exact: true }).press('Enter');
   await page.locator('.sidemenu').getByText(pilot.name, { exact: true }).waitFor();

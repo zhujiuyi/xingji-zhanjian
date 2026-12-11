@@ -81,7 +81,7 @@ describe('M7c tactical systems', () => {
         await createItem(q, { typeKey: 'fighter', quantity: 3, ownerId: p.characterId, locationType: 'cargo', locationId: ship.id }, 'CREATE');
         return ship;
       });
-      client = await TestClient.connect(g.port, p.email, p.password);
+      client = await TestClient.connect(g.port, p.username, p.password);
       await client.waitFor((f) => f.type === MsgType.Welcome);
       expect((await client.request(MsgType.Undock)).type).toBe(MsgType.Ok);
       const deploy = await client.request(MsgType.CraftOrder, { kind: 'launch', typeKey: 'fighter', quantity: 3 });
@@ -119,7 +119,7 @@ describe('M7c tactical systems', () => {
         await createItem(q, { typeKey: 'fighter', quantity: 3, ownerId: p.characterId, locationType: 'cargo', locationId: ship.id }, 'CREATE');
         return ship;
       });
-      client = await TestClient.connect(g.port, p.email, p.password);
+      client = await TestClient.connect(g.port, p.username, p.password);
       await client.waitFor((f) => f.type === MsgType.Welcome);
       expect((await client.request(MsgType.Undock)).type).toBe(MsgType.Ok);
       expect((await client.request(MsgType.CraftOrder, { kind: 'launch', typeKey: 'fighter', quantity: 3 })).type).toBe(MsgType.Ok);

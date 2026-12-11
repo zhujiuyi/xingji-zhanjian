@@ -37,7 +37,7 @@ async function gatherer(name: string, typeKey: 'zaobing' | 'shiwu', stationId?: 
     return createFittedShip(q, pack, { typeKey, ownerId: player.characterId, pilotId: player.characterId,
       fittingKey: `fit_${typeKey}_std`, skin: 'xuanqiong', systemId: station?.systemId ?? original.system_id, stationId: stationId ?? original.station_id, at: now, code: 'GM' });
   });
-  const c = await TestClient.connect(port, player.email, player.password);
+  const c = await TestClient.connect(port, player.username, player.password);
   await c.waitFor((frame) => frame.type === MsgType.Welcome);
   expect((await c.request(MsgType.Undock)).type).toBe(MsgType.Ok);
   await c.waitFor((frame) => frame.type === MsgType.SystemEnter && (frame.payload as SystemEnterPayload).dockedStationId == null);

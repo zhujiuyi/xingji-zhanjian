@@ -34,7 +34,7 @@ describe('植入体与强化剂', () => {
     try {
       const p = await makePlayer(g.game, '神经试航');
       await upsertSkill(g.db, p.characterId, 'neural_adaptation', 1, 0, g.game.now());
-      c = await TestClient.connect(g.port, p.email, p.password);
+      c = await TestClient.connect(g.port, p.username, p.password);
       await c.waitFor((f) => f.type === MsgType.Welcome);
       const s = g.game.sessions.get(p.characterId)!;
       const implant = await g.db.tx((q) =>

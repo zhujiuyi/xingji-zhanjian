@@ -20,7 +20,7 @@ afterAll(async () => {
 
 async function player(name: string) {
   const p = await makePlayer(g.game, name, 'xuanqiong', { skills: 'starter' });
-  const client = await TestClient.connect(g.port, p.email, p.password);
+  const client = await TestClient.connect(g.port, p.username, p.password);
   clients.push(client);
   const enter = await client.waitFor((f) => f.type === MsgType.SystemEnter);
   return { charId: p.characterId, client, station: (enter.payload as SystemEnterPayload).dockedStationId! };
@@ -34,9 +34,9 @@ async function ok<T>(client: TestClient, type: MsgType, data?: unknown): Promise
 
 it('an audited GM word edit filters persisted chat, mail and contract descriptions', async () => {
   const password = 'fixture-password-938';
-  const admin = await insertAccount(g.db, { email: 'word-admin@test.local', role: 'gmAdmin', status: 'active', passwordHash: await hashPassword(password) });
+  const admin = await insertAccount(g.db, { username: 'word-admin@test.local', role: 'gmAdmin', status: 'active', passwordHash: await hashPassword(password) });
   const origin = `http://localhost:${g.port}`;
-  const auth = await fetch(`${origin}/api/gm/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: admin.email, password }) });
+  const auth = await fetch(`${origin}/api/gm/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: admin.username, password }) });
   expect(auth.status, await auth.text()).toBe(200);
   const cookie = auth.headers.get('set-cookie')!.split(';')[0];
   const word = '验收.词';

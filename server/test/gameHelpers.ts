@@ -78,9 +78,9 @@ function maxByKey(list: [string, number][]): Record<string, number> {
 export async function makePlayer(
   game: GameServer, name: string, faction: FactionKey = 'xuanqiong', opts: { skills?: 'm3' | 'starter'; background?: BackgroundKey } = {},
 ) {
-  const email = `p${++seq}_${Date.now()}@test.local`;
+  const username = `p${++seq}_${Date.now()}@test.local`;
   const password = 'password-123';
-  const acc = await insertAccount(game.db, { email, passwordHash: await hashPassword(password), status: 'active', role: 'player' });
+  const acc = await insertAccount(game.db, { username, passwordHash: await hashPassword(password), status: 'active', role: 'player' });
   const c = await game.characters.create(acc.id, { name, faction, background: opts.background ?? 'military' });
   if ('code' in c) throw new Error(c.code);
   // M4 任务 8：技能改为真实等级；M0～M3 的测试按“技能统一 3 级”写，这里显式设好（M4 的测试用 skills: 'starter' 保留起步技能）
@@ -96,7 +96,7 @@ export async function makePlayer(
       await createItem(q, { ...where, typeKey: 'miner_std', quantity: 2 }, 'CREATE');
     });
   }
-  return { email, password, characterId: c.id };
+  return { username, password, characterId: c.id };
 }
 
 /** 测试用客户端：HTTP 登录 → 换票据 → WebSocket → Hello。 */
@@ -107,9 +107,9 @@ export class TestClient {
   closeCode = 0;
   private seq = 1;
 
-  static async connect(port: number, email: string, password: string, configVersion = pack.version, clientId?: string): Promise<TestClient> {
+  static async connect(port: number, username: string, password: string, configVersion = pack.version, clientId?: string): Promise<TestClient> {
     const c = new TestClient();
-    const login = await fetch(`http://localhost:${port}/api/login`, { method: 'POST', body: JSON.stringify({ email, password }) });
+    const login = await fetch(`http://localhost:${port}/api/login`, { method: 'POST', body: JSON.stringify({ username, password }) });
     if (!login.ok) throw new Error(`登录失败 ${login.status}`);
     const cookie = login.headers.get('set-cookie')!.split(';')[0];
     const t = (await (await fetch(`http://localhost:${port}/api/ws-ticket`, { method: 'POST', headers: { cookie } })).json()) as { ticket: string };

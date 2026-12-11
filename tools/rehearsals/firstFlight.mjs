@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -19,7 +19,7 @@ const playwrightModule = process.env.XJ_M8_PLAYWRIGHT_MODULE;
 const { chromium } = await import(playwrightModule ? pathToFileURL(resolve(playwrightModule)).href : 'playwright');
 const map = loadStarMap();
 const pack = loadConfigPack();
-const gmEmail='m8-admin@rehearsal.invalid';
+const gmUsername='m8-admin@rehearsal.invalid';
 const gmPassword=randomBytes(20).toString('hex');
 const db = await openDb({ kind: 'postgres', url: databaseUrl });
 let game, browser, vite, lagProxy;
@@ -28,13 +28,12 @@ const errors=[];
 try{
   const [before] = await db.query("select count(*)::int as count from information_schema.tables where table_schema='public'");
   assert.equal(before.count, 0, 'Expected a fresh database');
-  const seed=await initWorld(db,map,{gmEmail,gmPassword});
+  const seed=await initWorld(db,map,{gmUsername,gmPassword});
   assert.equal(seed.systems,Object.keys(map.systems).length);
-  const repeated=await initWorld(db,map,{gmEmail,gmPassword});
+  const repeated=await initWorld(db,map,{gmUsername,gmPassword});
   assert.equal(repeated.systems,0);
   assert.equal(repeated.regions,0);
   assert.equal(repeated.gmCreated,false);
-  assert.deepEqual(await db.query('select count(*)::int as count from invite_code'),[{count:0}]);
   game=new GameServer({db,pack,map,port:0,host:'127.0.0.1',prepareWorld:true,tickMs:1000,log:line=>{
     if(/(出错|错误|失败)/.test(line))console.log('Game log',line);
   }});
@@ -75,15 +74,8 @@ try{
     });
     console.log('WebSocket test proxy configured',rtt,'ms round trip');
   }
-  const admin=await fetch(base+'/api/gm/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:gmEmail,password:gmPassword})});
+  const admin=await fetch(base+'/api/gm/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:gmUsername,password:gmPassword})});
   assert.equal(admin.status,200);
-  const cookie=admin.headers.get('set-cookie').split(';')[0];
-  const act=async(action)=>{
-    const r=await fetch(base+'/api/gm/action',{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify({action,requestKey:randomUUID().replaceAll('-','')})});
-    const value=await r.json();
-    assert.equal(r.status,200,action.kind+' returned '+r.status+' '+String(value.code??''));
-    return value;
-  };
   vite=await preview({root:resolve('client'),configFile:resolve('client/vite.config.ts'),logLevel:'error',
     preview:{host:'127.0.0.1',port:0,proxy:{'/api':{target:base},'/status':base,'/ws':{target:lagProxy?'ws://127.0.0.1:'+lagProxy.address().port:wsUrl,ws:true}}}});
   const url='http://127.0.0.1:'+vite.httpServer.address().port;
@@ -93,9 +85,7 @@ try{
   browser=await chromium.launch({channel:'chrome',headless:true,args:chromeArgs});
   const pilots=[];
   for(const [index,name] of ['启星领航员','启星僚舰长'].entries()){
-    const email='pilot'+index+'@rehearsal.invalid',password=randomBytes(16).toString('hex');
-    const code=(await act({kind:'issueInvite'})).oneTimeValue;
-    assert.ok(code);
+    const username='first-flight-'+index,password=randomBytes(16).toString('hex');
     const page=await browser.newPage({viewport:{width:1540,height:1080}});
     if (forceWebGL) await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { value: undefined }));
     observed.push(page);
@@ -106,14 +96,8 @@ try{
     });
     await page.goto(url);
     await page.getByRole('button',{name:'注册',exact:true}).click();
-    await page.getByPlaceholder('邮箱').fill(email);
-    await page.getByPlaceholder('密码（至少 10 位）').fill(password);
-    await page.getByPlaceholder('邀请码').fill(code);
-    await page.getByPlaceholder('邀请码').press('Enter');
-    await page.getByText('注册成功，等待管理员激活后即可登录').waitFor();
-    const [account]=await db.query('select id,status from account where email=$1',[email]);
-    assert.equal(account.status,'pending');
-    await act({kind:'activate',accountId:account.id});
+    await page.getByPlaceholder('用户名').fill(username);
+    await page.getByPlaceholder('密码',{exact:true}).fill(password);
     await page.getByPlaceholder('密码',{exact:true}).press('Enter');
     await page.getByRole('heading',{name:'创建角色'}).waitFor();
     await page.locator('.login-box input[maxlength="12"]').fill(name);
@@ -122,7 +106,7 @@ try{
     await menu.getByText(name,{exact:true}).waitFor();
     const [character]=await db.query('select id from character where name=$1',[name]);
     pilots.push({page,menu,id:character.id,name});
-    console.log('Player registered, activated, created and loaded',index+1);
+    console.log('Player registered, created and loaded',index+1);
   }
   const [a,b]=pilots;
   const renderBackend = await a.page.locator('canvas[data-renderer]').getAttribute('data-renderer');

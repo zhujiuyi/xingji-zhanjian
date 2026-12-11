@@ -145,7 +145,7 @@ describe('M3 结算与实时交接', () => {
     const before = strengthOf(b.id);
 
     // 玩家上线离站：下一次推进切到实时，双方存活和血量原样带入
-    const c = await TestClient.connect(port, p.email, p.password);
+    const c = await TestClient.connect(port, p.username, p.password);
     await c.waitFor((fr) => fr.type === MsgType.Welcome);
     expect((await c.request(MsgType.Undock)).type).toBe(MsgType.Ok);
     await tickN(game, 1);
@@ -179,7 +179,7 @@ describe('M3 结算与实时交接', () => {
     ok(await socialOf(game).edit(p.characterId, { owner: 'self', targetType: 'character', targetId: delegate.characterId, tag: 'friendly' }));
     ok(await socialOf(game).edit(delegate.characterId, { owner: 'self', targetType: 'character', targetId: p.characterId, tag: 'friendly' }));
     ok(await militaryOf(game).delegation.grant(p.characterId, { granteeName: '交接代将', preset: 'guard', fleetIds: [f.id] }));
-    const deputy = await TestClient.connect(port, delegate.email, delegate.password);
+    const deputy = await TestClient.connect(port, delegate.username, delegate.password);
     try {
       await deputy.waitFor((frame) => frame.type === MsgType.Welcome);
       expect((await deputy.request(MsgType.Undock)).type).toBe(MsgType.Ok);

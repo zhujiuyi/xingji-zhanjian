@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { setTimeout } from 'node:timers/promises';
@@ -23,16 +23,13 @@ const configVersion = JSON.parse(readFileSync(new URL('../../shared/generated/co
 const maxStepBudget = 600;
 const startedAt = new Date().toISOString();
 const password = () => randomBytes(24).toString('base64url');
-const admin = { email: 'combat-capacity@rehearsal.invalid', password: password() };
+const admin = { username: 'combat-capacity@rehearsal.invalid', password: password() };
 const clients = new Set(), measurements = [], samples = [];
 const roles = [];
-const hostEnvironment = { ...process.env, GM_EMAIL: admin.email, GM_INITIAL_PASSWORD: admin.password };
-const out = execFileSync(docker, ['exec','-e','GM_EMAIL','-e','GM_INITIAL_PASSWORD',stem+'-game-1',
+const hostEnvironment = { ...process.env, GM_USERNAME: admin.username, GM_INITIAL_PASSWORD: admin.password };
+const out = execFileSync(docker, ['exec','-e','GM_USERNAME','-e','GM_INITIAL_PASSWORD',stem+'-game-1',
   'node','--import','tsx','server/src/tools/gm.ts','init-world'], { env: hostEnvironment, encoding:'utf8' });
 assert.match(out,/已创建 GM 账号/);
-function sql(query){
-  return execFileSync(docker,['exec',stem+'-db-1','psql','-U','xj','-d','xj','-At','-c',query],{ encoding:'utf8' }).trim();
-}
 async function post(path, body, cookie){
   const res = await fetch(root+path, {method:'POST',headers:{'Content-Type':'application/json',...(cookie ? {cookie} : {})},body:JSON.stringify(body??{}),signal:AbortSignal.timeout(10000)});
   if(res.status===429) {
@@ -43,8 +40,7 @@ async function post(path, body, cookie){
   assert.equal(res.status,200,path);
   return { body:await res.json(),cookie:res.headers.get('set-cookie')?.split(';')[0] };
 }
-const gmCookie=(await post('/api/gm/login',admin)).cookie;
-const gmAction = (action) => post('/api/gm/action',{action,requestKey:randomUUID().replaceAll('-','')},gmCookie).then(r=>r.body);
+assert.ok((await post('/api/gm/login',admin)).cookie,'GM login');
 async function sample(){
   const v = await fetch(root+'/status',{signal:AbortSignal.timeout(6000)}).then(r=>r.json());
   assert.ok(v.ready && v.failedSteps===0, 'release status');
@@ -105,15 +101,10 @@ const setTimeoutNative=globalThis.setTimeout;
 try{
   for(let index=0;index<accounts;index++){
     const name='实战并发'+(index+1);
-    const email=playwrightCampaign+'-pilot-'+(index+1)+'@rehearsal.invalid';
+    const username=playwrightCampaign+'-pilot-'+(index+1);
     const secret=password();
-    const invite=(await gmAction({kind:'issueInvite'})).oneTimeValue;
-    assert.ok(invite,'normal invitation');
-    await post('/api/register',{email,password:secret,invite});
-    const accountId=Number(sql("select id from account where email='"+email+"' and status='pending'"));
-    assert.ok(accountId);
-    await gmAction({kind:'activate',accountId});
-    const cookie=(await post('/api/login',{email,password:secret})).cookie;
+    await post('/api/register',{username,password:secret});
+    const cookie=(await post('/api/login',{username,password:secret})).cookie;
     assert.ok(cookie);
     await post('/api/character',{name,faction:'xuanqiong',background:'military',portrait:'male-1'},cookie);
     roles.push({name,cookie});

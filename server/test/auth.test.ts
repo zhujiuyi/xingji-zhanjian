@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { AuthService } from '../src/auth/authService';
 import { openDb, type Db } from '../src/db/db';
 import { runMigrations } from '../src/db/migrate';
-import { findAccountByEmail, insertInvite, updateAccount } from '../src/db/repos/accountRepo';
+import { findAccountByUsername } from '../src/db/repos/accountRepo';
 
 const dbs: Db[] = [];
 afterEach(async () => {
@@ -21,62 +21,49 @@ export async function testDb(): Promise<Db> {
 async function setup(now: () => number = Date.now) {
   const db = await testDb();
   const auth = new AuthService(db, now);
-  await insertInvite(db, 'INV-1', null, Date.now() + 86_400_000);
-  await insertInvite(db, 'INV-2', null, Date.now() + 86_400_000);
   return { db, auth };
 }
 
-async function activeAccount(db: Db, auth: AuthService, email = 'a@x.com', invite = 'INV-1') {
-  const r = await auth.register(email, 'password123', invite);
+async function activeAccount(auth: AuthService, username = 'pilot-a') {
+  const r = await auth.register(username, 'password123', '127.0.0.1');
   if ('code' in r) throw new Error(r.code);
-  await updateAccount(db, r.accountId, { status: 'active' });
   return r.accountId;
 }
 
 describe('auth', () => {
-  it('register consumes invite once', async () => {
+  it('registers with username and any password, then logs in right away', async () => {
     const { auth } = await setup();
-    expect('accountId' in (await auth.register('A@X.com', 'password123', 'INV-1'))).toBe(true);
-    const again = await auth.register('b@x.com', 'password123', 'INV-1');
-    expect(again).toMatchObject({ code: 'INVALID_INPUT', params: { field: 'invite' } });
-    expect(await auth.register('c@x.com', 'short', 'INV-2')).toMatchObject({ params: { field: 'password' } });
-  });
-
-  it('email is normalized to lower case', async () => {
-    const { db, auth } = await setup();
-    await auth.register('  MiXed@X.COM ', 'password123', 'INV-1');
-    expect(await findAccountByEmail(db, 'mixed@x.com')).not.toBeNull();
-  });
-
-  it('pending account cannot login until activated', async () => {
-    const { db, auth } = await setup();
-    const r = await auth.register('a@x.com', 'password123', 'INV-1');
-    expect(await auth.login('a@x.com', 'password123', '1.1.1.1')).toMatchObject({ params: { reason: 'pending' } });
-    await updateAccount(db, (r as { accountId: number }).accountId, { status: 'active' });
-    const ok = await auth.login('a@x.com', 'password123', '1.1.1.1');
+    expect('accountId' in (await auth.register('星海旅人', '1', '1.1.1.1'))).toBe(true);
+    const ok = await auth.login('星海旅人', '1', '1.1.1.1');
     expect('token' in ok).toBe(true);
     const s = await auth.verifySession((ok as { token: string }).token);
     expect(s?.role).toBe('player');
   });
 
+  it('username is normalized to lower case', async () => {
+    const { db, auth } = await setup();
+    await auth.register('  MiXed_Pilot ', 'password123', '1.1.1.1');
+    expect(await findAccountByUsername(db, 'mixed_pilot')).not.toBeNull();
+  });
+
   it('five wrong passwords lock for 15 minutes', async () => {
     let t = Date.now();
-    const { db, auth } = await setup(() => t);
-    await activeAccount(db, auth);
-    for (let i = 0; i < 5; i++) await auth.login('a@x.com', 'wrong-password', `10.0.0.${i}`);
-    expect(await auth.login('a@x.com', 'password123', '10.0.1.1')).toMatchObject({ params: { reason: 'locked' } });
+    const { auth } = await setup(() => t);
+    await activeAccount(auth);
+    for (let i = 0; i < 5; i++) await auth.login('pilot-a', 'wrong-password', `10.0.0.${i}`);
+    expect(await auth.login('pilot-a', 'password123', '10.0.1.1')).toMatchObject({ params: { reason: 'locked' } });
     t += 15 * 60_000 + 1;
-    expect('token' in (await auth.login('a@x.com', 'password123', '10.0.1.2'))).toBe(true);
+    expect('token' in (await auth.login('pilot-a', 'password123', '10.0.1.2'))).toBe(true);
   });
 
   it('ip limited to 10 attempts per minute', async () => {
     let t = Date.now();
-    const { db, auth } = await setup(() => t);
-    await activeAccount(db, auth);
+    const { auth } = await setup(() => t);
+    await activeAccount(auth);
     for (let i = 0; i < 10; i++) await auth.login('nobody@x.com', 'password123', '9.9.9.9');
-    expect(await auth.login('a@x.com', 'password123', '9.9.9.9')).toMatchObject({ code: 'RATE_LIMITED' });
+    expect(await auth.login('pilot-a', 'password123', '9.9.9.9')).toMatchObject({ code: 'RATE_LIMITED' });
     t += 60_001;
-    expect('token' in (await auth.login('a@x.com', 'password123', '9.9.9.9'))).toBe(true);
+    expect('token' in (await auth.login('pilot-a', 'password123', '9.9.9.9'))).toBe(true);
   });
 
   it('ticket is single use and expires after 30 s', async () => {
@@ -91,9 +78,9 @@ describe('auth', () => {
   });
 
   it('logout invalidates session', async () => {
-    const { db, auth } = await setup();
-    await activeAccount(db, auth);
-    const ok = (await auth.login('a@x.com', 'password123', '1.2.3.4')) as { token: string };
+    const { auth } = await setup();
+    await activeAccount(auth);
+    const ok = (await auth.login('pilot-a', 'password123', '1.2.3.4')) as { token: string };
     await auth.logout(ok.token);
     expect(await auth.verifySession(ok.token)).toBeNull();
   });

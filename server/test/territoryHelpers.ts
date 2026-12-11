@@ -22,7 +22,7 @@ const okOf = <R>(r: R | Fail): R => {
 
 export interface BaronCorp {
   leader: number;
-  email: string;
+  username: string;
   password: string;
   corpId: number;
   faction: FactionKey;
@@ -55,7 +55,7 @@ export async function baronCorp(
   okOf(await T.updateSettings(p.characterId, { warehouse: { stationId: station, division: o.division ?? 1 } }));
   const wh = await T.warehouseOf(game.db, corpId);
   if (!wh) throw new Error('领地仓库没有设好');
-  return { leader: p.characterId, email: p.email, password: p.password, corpId, faction, station, hid: wh.hangarDivisionId };
+  return { leader: p.characterId, username: p.username, password: p.password, corpId, faction, station, hid: wh.hangarDivisionId };
 }
 
 /**

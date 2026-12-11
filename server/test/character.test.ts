@@ -19,8 +19,8 @@ async function setup() {
   dbs.push(db);
   const spawn = () => ({ systemId: 30_000_008, stationId: 60_000_001 });
   const svc = new CharacterService(db, pack, spawn, new Set(['砺锋', '玄京']));
-  const acc = await insertAccount(db, { email: 'a@x.com', passwordHash: 'x', status: 'active', role: 'player' });
-  const acc2 = await insertAccount(db, { email: 'b@x.com', passwordHash: 'x', status: 'active', role: 'player' });
+  const acc = await insertAccount(db, { username: 'a@x.com', passwordHash: 'x', status: 'active', role: 'player' });
+  const acc2 = await insertAccount(db, { username: 'b@x.com', passwordHash: 'x', status: 'active', role: 'player' });
   return { db, svc, acc, acc2 };
 }
 

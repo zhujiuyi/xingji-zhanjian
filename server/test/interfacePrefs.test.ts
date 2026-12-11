@@ -9,7 +9,7 @@ it('restores a pilot’s layout, automatic scene selection and independent overv
   try {
     const p = await makePlayer(g.game, '星图制图员');
     const connect = async () => {
-      const c = await TestClient.connect(g.port, p.email, p.password);
+      const c = await TestClient.connect(g.port, p.username, p.password);
       await c.waitFor((frame) => frame.type === MsgType.Welcome);
       return c;
     };

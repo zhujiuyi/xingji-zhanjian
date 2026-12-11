@@ -20,7 +20,7 @@ beforeEach(async () => { state = await startGame({ tickMs: 0 }); });
 afterEach(async () => { if (state) await stopGame(state); });
 
 async function staff(role: AccountRole, name: string) {
-  return insertAccount(state.db, { email: `${name}@test.local`, role, status: 'active', passwordHash: await hashPassword(password) });
+  return insertAccount(state.db, { username: `${name}@test.local`, role, status: 'active', passwordHash: await hashPassword(password) });
 }
 
 async function http<T>(path: string, options: { cookie?: string; body?: object; origin?: string } = {}) {
@@ -32,8 +32,8 @@ async function http<T>(path: string, options: { cookie?: string; body?: object; 
   return { status: res.status, value: await res.json() as T, cookie: res.headers.get('set-cookie') ?? '', headers: res.headers };
 }
 
-async function login(email: string) {
-  const response = await http<GmIdentity>('/api/gm/login', { body: { email, password } });
+async function login(username: string) {
+  const response = await http<GmIdentity>('/api/gm/login', { body: { username, password } });
   expect(response.status, JSON.stringify(response.value)).toBe(200);
   expect(response.cookie).toMatch(/xj_gm_session=[a-f0-9]+; Path=\/api\/gm; HttpOnly; SameSite=Strict/);
   return response.cookie.split(';')[0];
@@ -56,36 +56,34 @@ describe('web GM console', () => {
     process.env.BACKUP_DIR=temp;
     try{
       const admin=await staff('gmAdmin','archive-admin');
-      const cookie=await login(admin.email);
+      const cookie=await login(admin.username);
       const job=await done(cookie,{kind:'backup'});
       await state.game.scheduler.runDue(state.game.now()+11_000);
       const [row]=await state.db.query<{result:{status:string;file:string}}>('select result from audit_gm where id=$1',[job.auditId]);
       expect(row.result.status).toBe('ready');
       const bytes=await readFile(join(temp,'manual',row.result.file));
       const restored=new PGlite({loadDataDir:new Blob([new Uint8Array(bytes)])});
-      try{expect((await restored.query('select id from account where email=$1',[admin.email])).rows).toHaveLength(1);}
+      try{expect((await restored.query('select id from account where username=$1',[admin.username])).rows).toHaveLength(1);}
       finally{await restored.close();}
     }finally{
       if(previous===undefined)delete process.env.BACKUP_DIR;else process.env.BACKUP_DIR=previous;
       await rm(temp,{recursive:true,force:true});
     }
   });
-  it('issues an invite, activates and resets its account, renames and recovers an undocked pilot',async()=>{
+  it('resets a freely registered account, renames and recovers an undocked pilot',async()=>{
     const gm=await staff('gmAdmin','support-admin');
-    const cookie=await login(gm.email);
-    const invite=await done(cookie,{kind:'issueInvite'});
-    const email='invited-support@test.local';
-    const registration=await http('/api/register',{body:{email,password,invite:invite.oneTimeValue}});
+    const cookie=await login(gm.username);
+    const username='support-pilot';
+    const registration=await http('/api/register',{body:{username,password:'p'}});
     expect(registration.status).toBe(200);
-    const [account]=await state.db.query<{id:number}>('select id from account where email=$1',[email]);
-    await done(cookie,{kind:'activate',accountId:account.id});
+    const [account]=await state.db.query<{id:number}>('select id from account where username=$1',[username]);
     const reset=await done(cookie,{kind:'resetPassword',accountId:account.id});
-    expect((await http('/api/login',{body:{email,password:reset.oneTimeValue}})).status).toBe(200);
+    expect((await http('/api/login',{body:{username,password:reset.oneTimeValue}})).status).toBe(200);
     const [audit]=await state.db.query<{result:{reset:boolean}}>('select result from audit_gm where id=$1',[reset.auditId]);
     expect(audit.result).toEqual({reset:true});
     const pilot=await makePlayer(state.game,'救援测试员');
     await done(cookie,{kind:'renameCharacter',charId:pilot.characterId,name:'救援试航员'});
-    const client=await TestClient.connect(state.port,pilot.email,pilot.password);
+    const client=await TestClient.connect(state.port,pilot.username,pilot.password);
     try{
       await client.waitFor(f=>f.type===MsgType.Welcome);
       expect((await client.request(MsgType.Undock)).type).toBe(MsgType.Ok);
@@ -96,7 +94,7 @@ describe('web GM console', () => {
   });
   it('shows a filtered strategic log and economy totals to an observer', async () => {
     const observer = await staff('gmObserver', 'simulation-observer');
-    const cookie = await login(observer.email);
+    const cookie = await login(observer.username);
     const now = state.game.now();
     await state.db.query(`insert into ai_log(faction_key,round,kind,text,data,at) values
       ('xuanqiong',12,'round','验收战略记录','{"candidates":[{"score":4}]}',$1),
@@ -110,15 +108,15 @@ describe('web GM console', () => {
     const admin = await staff('gmAdmin', 'audit-admin');
     const observer = await staff('gmObserver', 'audit-observer');
     const profile = await makePlayer(state.game, '管理验收甲', 'xuanqiong', { skills: 'starter' });
-    const player = await http('/api/login', { body: { email: profile.email, password: profile.password } });
+    const player = await http('/api/login', { body: { username: profile.username, password: profile.password } });
     const playerCookie = player.cookie.split(';')[0];
     const [account] = await state.db.query<{ id: number }>('select account_id as id from character where id = $1', [profile.characterId]);
     expect((await http('/api/gm/accounts')).status).toBe(401);
     expect((await http('/api/gm/accounts', { cookie: playerCookie })).status).toBe(401);
     expect((await http('/api/gm/accounts', { cookie: playerCookie.replace('xj_session=', 'xj_gm_session=') })).status).toBe(401);
-    expect((await http('/api/gm/login', { body: { email: profile.email, password: profile.password } })).status).toBe(403);
-    const readOnly = await login(observer.email);
-    const adminCookie = await login(admin.email);
+    expect((await http('/api/gm/login', { body: { username: profile.username, password: profile.password } })).status).toBe(403);
+    const readOnly = await login(observer.username);
+    const adminCookie = await login(admin.username);
     expect((await http('/api/me', { cookie: adminCookie.replace('xj_gm_session=', 'xj_session=') })).status).toBe(401);
     const list = await http<GmAccountSearch>(`/api/gm/accounts?q=${encodeURIComponent('管理验收甲')}`, { cookie: readOnly });
     expect(list.value.accounts).toMatchObject([{ id: account.id, character: { id: profile.characterId, name: '管理验收甲' } }]);
@@ -148,7 +146,7 @@ describe('web GM console', () => {
     expect(reclaim.result).toMatchObject({ itemId, remaining: 1 });
     expect(await state.db.query('select code, delta from item_ledger where item_id = $1 order by id', [itemId])).toEqual([{ code: 'GM', delta: 3 }, { code: 'GM', delta: -2 }]);
 
-    const client = await TestClient.connect(state.port, profile.email, profile.password);
+    const client = await TestClient.connect(state.port, profile.username, profile.password);
     await client.waitFor((f) => f.type === MsgType.SystemEnter);
     const announce = await done(adminCookie, { kind: 'announce', title: '运维公告', text: '站内验收公告', level: 'important' });
     const systemMail=await done(adminCookie,{kind:'systemMail',title:'维护后说明',text:'新一轮航线现已开放'});
@@ -182,7 +180,7 @@ describe('web GM console', () => {
 
   it('exports a validated static map draft and records manual league results', async () => {
     const admin = await staff('gmAdmin', 'editor-admin');
-    const cookie = await login(admin.email);
+    const cookie = await login(admin.username);
     const original = await http<GmMapView>('/api/gm/map', { cookie });
     expect(original.status).toBe(200);
     const [first, second] = Object.values(original.value.map.systems);

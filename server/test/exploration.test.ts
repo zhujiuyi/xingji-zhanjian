@@ -48,7 +48,7 @@ const ok = <T>(r: T | Fail): T => {
 /** 在太空里、装好探索模块的玩家 */
 async function explorer(name: string) {
   const p = await makePlayer(game, name);
-  const c = await TestClient.connect(port, p.email, p.password);
+  const c = await TestClient.connect(port, p.username, p.password);
   await c.waitFor((f) => f.type === MsgType.Welcome);
   expect((await c.request(MsgType.Undock, {})).type).toBe(MsgType.Ok);
   const s = game.sessions.get(p.characterId)!;

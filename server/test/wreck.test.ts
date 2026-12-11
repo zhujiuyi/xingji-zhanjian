@@ -33,7 +33,7 @@ async function pilot(name: string) {
     return createFittedShip(q, tuned, { typeKey: 'shihuang', skin: 'xuanqiong', ownerId: p.characterId, pilotId: p.characterId,
       systemId: old.system_id, stationId: old.station_id, fittingKey: 'fit_shihuang_std', code: 'GM', at: clock });
   });
-  const conn = await TestClient.connect(port, p.email, p.password);
+  const conn = await TestClient.connect(port, p.username, p.password);
   await conn.waitFor((f) => f.type === MsgType.Welcome);
   expect((await conn.request(MsgType.Undock)).type).toBe(MsgType.Ok);
   await conn.waitFor((f) => f.type === MsgType.SystemEnter);

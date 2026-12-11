@@ -65,7 +65,7 @@ describe('M4 任务模板', () => {
     // 任务地点放到本星系，方便测试
     const here = map.stations[(await game.characterOf(p.characterId)).clone_base_station_id].systemId;
     await db.query(`update task_instance set location = $2::jsonb where id = $1`, [m.id, JSON.stringify({ systemId: here })]);
-    const c = await TestClient.connect(port, p.email, p.password);
+    const c = await TestClient.connect(port, p.username, p.password);
     await c.waitFor((f) => f.type === MsgType.Welcome);
     expect((await c.request(MsgType.Undock, {})).type).toBe(MsgType.Ok);
     await M().watch!.tick();
@@ -105,7 +105,7 @@ describe('M4 任务模板', () => {
     const systemId = Number(clear.location!.systemId);
     const pos = layoutFromMap(map, pack, systemId).spawn;
     await db.query(`update ship set station_id = null, space_state = 'active', system_id = $2, pos_x = $3, pos_y = $4, pos_z = $5 where pilot_character_id = $1`, [p.characterId, systemId, pos.x, pos.y, pos.z]);
-    const client = await TestClient.connect(port, p.email, p.password);
+    const client = await TestClient.connect(port, p.username, p.password);
     try {
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       const { sys, ship } = game.universe.locate(game.sessions.get(p.characterId)!.shipId!)!;
@@ -279,7 +279,7 @@ describe('M4 任务模板', () => {
   it('曜光首章从初光附近的高安星系选齐两处扫描目标', async () => {
     const pilot = await player('yaoguang');
     await giveRank(game, pilot.characterId, 1);
-    const client = await TestClient.connect(port, pilot.email, pilot.password);
+    const client = await TestClient.connect(port, pilot.username, pilot.password);
     try {
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       const accepted = await client.request(MsgType.MissionAccept, { storyChapter: 1 });

@@ -30,7 +30,7 @@ it('reaction recipe produces once after its deadline and cancellation restores u
       await createItem(db, { typeKey, quantity, ownerId: charId, locationType: 'hangar', locationId: stationId,
         bound: typeKey === 'gas_ink_cloud' }, 'GM', now);
     }
-    client = await TestClient.connect(port, player.email, player.password, pack.version);
+    client = await TestClient.connect(port, player.username, player.password, pack.version);
     await client.waitFor((frame) => frame.type === MsgType.SystemEnter);
     const request = async <T>(message: MsgType, payload?: unknown): Promise<T> => {
       const result = await client!.request(message, payload);

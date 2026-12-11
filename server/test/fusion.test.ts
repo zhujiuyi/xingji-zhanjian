@@ -75,7 +75,7 @@ it('fusion needs two replicas', async () => {
   await put('void_resonator', 1);
   const outsider = (await makePlayer(game, '融合外人', 'xuanqiong', { skills: 'starter' })).characterId;
   expect(await fusion.research(outsider, { hull: ship, originalIds: [first, second] })).toMatchObject({ code: 'NO_PERMISSION' });
-  const client = await TestClient.connect(port, nation.corp.email, nation.corp.password, configPack.version);
+  const client = await TestClient.connect(port, nation.corp.username, nation.corp.password, configPack.version);
   const committed = await client.request(MsgType.PlayerFactionAction, { action: 'fusionResearch', hull: ship, originalIds: [second, first] });
   client.close();
   expect(committed.type).toBe(MsgType.Ok);

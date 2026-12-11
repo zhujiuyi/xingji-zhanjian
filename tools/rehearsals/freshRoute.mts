@@ -28,9 +28,9 @@ const START = Date.UTC(2026, 11, 18, 4);
 let clock = START;
 const simErrors: string[] = [];
 const db = await openDb({ kind: 'pglite', dataDir: null });
-const gmEmail = 'fresh-route-gm@rehearsal.invalid';
+const gmUsername = 'fresh-route-gm@rehearsal.invalid';
 const gmPassword = randomBytes(16).toString('hex');
-await initWorld(db, map, { gmEmail, gmPassword });
+await initWorld(db, map, { gmUsername, gmPassword });
 const game = new GameServer({
   db, pack, map, port: 0, host: '127.0.0.1', prepareWorld: true, tickMs: 0, now: () => clock, rng: seeded(Number(process.env.XJ_SEED ?? 8)),
   log: (line) => { if (/出错|失败/.test(line)) simErrors.push(line.slice(0, 400)); },
@@ -68,26 +68,14 @@ async function jumpClock(toMs: number): Promise<void> {
   await setImmediate();
 }
 
-// ———— 账号流程：GM 发邀请码 → 注册 → GM 激活 → 登录 → 建角 ————
-const gmLogin = await fetch(`${base}/api/gm/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: gmEmail, password: gmPassword }) });
-if (gmLogin.status !== 200) throw new Error(`GM 登录失败 ${gmLogin.status}`);
-const gmCookie = gmLogin.headers.get('set-cookie')!.split(';')[0];
-async function gmAct(action: Record<string, unknown>) {
-  const r = await fetch(`${base}/api/gm/action`, { method: 'POST', headers: { cookie: gmCookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ action, requestKey: randomUUID().replaceAll('-', '') }) });
-  const v = await r.json() as { oneTimeValue?: string; code?: string };
-  if (r.status !== 200) throw new Error(`GM ${String(action.kind)} 失败 ${r.status} ${v.code ?? ''}`);
-  return v;
-}
-const email = 'fresh-route@rehearsal.invalid';
+// ———— 账号流程：开放注册（用户名＋密码）→ 登录 → 建角 ————
+const username = 'fresh-route';
 const password = randomBytes(12).toString('hex');
 const FACTION = 'xuanqiong';
 const BACKGROUND = process.env.XJ_BACKGROUND ?? 'wanderer';
-const invite = (await gmAct({ kind: 'issueInvite' })).oneTimeValue!;
-const reg = await fetch(`${base}/api/register`, { method: 'POST', body: JSON.stringify({ email, password, invite }) });
+const reg = await fetch(`${base}/api/register`, { method: 'POST', body: JSON.stringify({ username, password }) });
 if (reg.status !== 200) throw new Error(`注册失败 ${reg.status} ${await reg.text()}`);
-const [account] = await db.query<{ id: number; status: string }>(`select id, status from account where email = $1`, [email]);
-await gmAct({ kind: 'activate', accountId: account.id });
-const login = await fetch(`${base}/api/login`, { method: 'POST', body: JSON.stringify({ email, password }) });
+const login = await fetch(`${base}/api/login`, { method: 'POST', body: JSON.stringify({ username, password }) });
 if (login.status !== 200) throw new Error(`登录失败 ${login.status}`);
 const cookie = login.headers.get('set-cookie')!.split(';')[0];
 const created = await fetch(`${base}/api/character`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ name: '新航试炼生', faction: FACTION, background: BACKGROUND }) });

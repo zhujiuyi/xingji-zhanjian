@@ -18,7 +18,7 @@ afterAll(async () => {
 
 it('keybinds save and query round trip per account, reserved key rejected', async () => {
   const p = await makePlayer(g.game, '键位试飞员', 'xuanqiong', { skills: 'starter' });
-  const a = await TestClient.connect(g.port, p.email, p.password);
+  const a = await TestClient.connect(g.port, p.username, p.password);
   clients.push(a);
   await a.waitFor((f) => f.type === MsgType.SystemEnter);
 
@@ -37,7 +37,7 @@ it('keybinds save and query round trip per account, reserved key rejected', asyn
 
   // 被拒绝的保存不影响已存的键位；重新连接后仍在（按账号保存）
   a.ws.close();
-  const b = await TestClient.connect(g.port, p.email, p.password);
+  const b = await TestClient.connect(g.port, p.username, p.password);
   clients.push(b);
   await b.waitFor((f) => f.type === MsgType.SystemEnter);
   const again = await b.request(MsgType.KeybindsQuery);

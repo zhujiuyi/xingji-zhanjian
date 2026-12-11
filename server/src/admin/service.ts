@@ -5,9 +5,8 @@ import { CRATE_KEY } from '../asset/assetService';
 import { econReport, itemReport } from '../audit/index';
 import { lastAuditRun, openAlerts } from '../audit/auditRepo';
 import type { Queryable } from '../db/db';
-import { inviteDigest, updateAccount } from '../db/repos/accountRepo';
+import { updateAccount } from '../db/repos/accountRepo';
 import { hashPassword } from '../auth/passwords';
-import { INVITE_TTL_MS } from '../world/initWorld';
 import { systemMailOf } from '../social/communications';
 import { pilotedShip, shipById, updateShip } from '../db/repos/shipRepo';
 import { saveShipState } from '../universe/shipPersistence';
@@ -55,8 +54,8 @@ export class GmService {
 
   constructor(private readonly game: GameServer) { this.maps = new GmStarMap(game.map); }
 
-  async login(email: string, password: string, ip: string): Promise<{ actor: GmIdentity; token: string }> {
-    const account = await this.game.auth.checkCredentials(email, password, ip);
+  async login(username: string, password: string, ip: string): Promise<{ actor: GmIdentity; token: string }> {
+    const account = await this.game.auth.checkCredentials(username, password, ip);
     if ('code' in account) throw new GmError(account.code === 'RATE_LIMITED' ? 429 : 401, account.code);
     if (account.role === 'player') return forbidden();
     return this.game.db.tx(async (q) => {
@@ -154,11 +153,6 @@ export class GmService {
     return this.read(actor, 'leagueRead', { before }, (q) => leagueList(q, before, 20));
   }
 
-  async invites(actor:GmIdentity){
-    return this.read(actor,'inviteRead',{},q=>q.query<{id:number;expires:number;used:boolean}>(
-      'select id,expires_at as expires,used_by is not null as used from invite_code order by id desc limit 100'));
-  }
-
   async action(actor: GmIdentity, action: GmAction, requestKey: string): Promise<GmActionResult> {
     const entry = { actorId: actor.id, action: action.kind, at: this.game.now(), params: action, ...targetOf(action) };
     let done: ActionOutcome & { auditId: number };
@@ -242,14 +236,9 @@ export class GmService {
           }
         } };
       }
-      case 'activate': case 'resetPassword': {
+      case 'resetPassword': {
         const target=await R.lockBanTarget(q,action.accountId);
         if(!target)return missing('账号不存在');
-        if(action.kind==='activate'){
-          if(target.status!=='pending')return invalid('账号当前没有等待激活');
-          await updateAccount(q,action.accountId,{status:'active'});
-          return {result:{status:'active'}};
-        }
         const password=randomBytes(18).toString('base64url');
         await updateAccount(q,action.accountId,{password_hash:await hashPassword(password),locked_until:null,failed_logins:0});
         await R.revokeSessions(q,action.accountId);
@@ -258,22 +247,11 @@ export class GmService {
           if(target.char_id!=null)this.game.sessions.get(target.char_id)?.ws.close(4006,'password changed');
         }};
       }
-      case 'issueInvite': {
-        const code=randomBytes(15).toString('base64url');
-        const [row]=await q.query<{id:number}>(`insert into invite_code(code,created_by,expires_at,created_at) values($1,$2,$3,$4) returning id`,
-          [inviteDigest(code),actor.id,now+INVITE_TTL_MS,now]);
-        return {result:{inviteId:row.id,expiresAt:now+INVITE_TTL_MS},oneTimeValue:code};
-      }
       case 'backup': return {result:{status:'queued'}};
       case 'systemMail': {
         const mail=systemMailOf(this.game);
         const {delivery,full}=await mail.systemMail(q,action.title,action.text,now);
         return {result:{id:delivery.id,recipients:delivery.recipients.length,full},afterCommit:()=>mail.publish(delivery)};
-      }
-      case 'revokeInvite': {
-        const canceled=await q.query('update invite_code set expires_at=$1 where id=$2 and used_by is null and expires_at>$1 returning id',[now,action.inviteId]);
-        if(!canceled.length)return invalid('邀请码已使用、已过期或不存在');
-        return {result:{revoked:true}};
       }
       case 'renameCharacter': {
         const name=action.name;

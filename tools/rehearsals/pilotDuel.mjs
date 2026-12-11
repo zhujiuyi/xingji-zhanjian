@@ -31,7 +31,7 @@ const pilots = ['A', 'B'].map((seat) => {
   assert.ok(password?.length >= 10, `Supply pilot ${seat}'s disposable password in XJ_M8_PVP_PASSWORD_${seat}`);
   const modules = [...fitting.modules, ...(fitting.rigs ?? [])].map((key) => pack.modules[key]);
   const cost = hull.basePrice + modules.reduce((sum, module) => sum + pack.items[module.key].basePrice, 0);
-  return { seat, name: seat === 'A' ? '苍隼试航' : '赤隼试航', email: `pilot-${seat.toLowerCase()}@rehearsal.invalid`, password,
+  return { seat, name: seat === 'A' ? '苍隼试航' : '赤隼试航', username: `pilot-${seat.toLowerCase()}@rehearsal.invalid`, password,
     fitting, hull, modules, cost, faction: hull.faction ?? 'xuanqiong' };
 });
 const training = {};
@@ -43,7 +43,7 @@ for (const pilot of pilots) {
 
 async function preparePilot(db, game, pilot, index) {
   const account = await insertAccount(db, {
-    email: pilot.email, passwordHash: await hashPassword(pilot.password), status: 'active', role: 'player',
+    username: pilot.username, passwordHash: await hashPassword(pilot.password), status: 'active', role: 'player',
   });
   const character = await game.characters.create(account.id, { name: pilot.name, faction: pilot.faction, background: 'military' });
   assert.ok(!('code' in character), 'Fixture character creation failed');
@@ -99,8 +99,8 @@ try {
   for (const [index, pilot] of pilots.entries()) seats.push(await preparePilot(db, game, pilot, index));
   log('fixture', { mode: manual ? 'manual-fixture' : 'automated-browsers', exchangeOnly, url, pack: pack.version,
     system: { id: system.id, name: system.name }, startingDistanceM, training,
-    seats: seats.map(({ seat, name, email, characterId, shipId, fitting, cost }) =>
-      ({ seat, name, email, characterId, shipId, fitting: fitting.key, cost })) });
+    seats: seats.map(({ seat, name, username, characterId, shipId, fitting, cost }) =>
+      ({ seat, name, username, characterId, shipId, fitting: fitting.key, cost })) });
   const losses = [];
   game.events.on('shipDestroyed', ({ shipId, attackers }) => {
     if (!seats.some((seat) => seat.shipId === shipId)) return;

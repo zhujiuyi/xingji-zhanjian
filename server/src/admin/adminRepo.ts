@@ -21,15 +21,15 @@ const characterView = (r: CharacterReadRow): GmCharacterSummary => ({
 });
 
 export async function accountSearch(q: Queryable, opts: { query: string; before: number | null; limit: number; accountId: number | null; status: GmAccountStatus | null }): Promise<GmAccountView[]> {
-  const rows = await q.query<CharacterReadRow & { id: number; email: string; role: AccountRole; status: GmAccountStatus; created_at: number }>(
-    `select a.id, a.email, a.role, a.status, a.created_at, ${CHARACTER_COLUMNS}
+  const rows = await q.query<CharacterReadRow & { id: number; username: string; role: AccountRole; status: GmAccountStatus; created_at: number }>(
+    `select a.id, a.username, a.role, a.status, a.created_at, ${CHARACTER_COLUMNS}
      from account a left join character c on c.account_id = a.id
-     where ($1::text = '' or strpos(lower(a.email), lower($1)) > 0 or strpos(lower(c.name), lower($1)) > 0
+     where ($1::text = '' or strpos(lower(a.username), lower($1)) > 0 or strpos(lower(c.name), lower($1)) > 0
        or a.id::text = $1 or c.id::text = $1)
        and ($2::bigint is null or a.id < $2) and ($3::bigint is null or a.id = $3) and ($4::text is null or a.status = $4)
      order by a.id desc limit $5`, [opts.query, opts.before, opts.accountId, opts.status, opts.limit],
   );
-  return rows.map((r) => ({ id: r.id, email: r.email, role: r.role, status: r.status, createdAt: r.created_at, character: r.char_id == null ? null : characterView(r) }));
+  return rows.map((r) => ({ id: r.id, username: r.username, role: r.role, status: r.status, createdAt: r.created_at, character: r.char_id == null ? null : characterView(r) }));
 }
 
 export async function characterDetail(q: Queryable, id: number): Promise<{
@@ -55,7 +55,7 @@ export async function lockCharacter(q: Queryable, id: number): Promise<{ id: num
 }
 
 export async function activeGm(q: Queryable, id: number, lock = false): Promise<GmIdentity | null> {
-  const [r] = await q.query<GmIdentity>(`select id, email, role from account where id = $1 and status = 'active' and role in ('gmAdmin', 'gmObserver')${lock ? ' for update' : ''}`, [id]);
+  const [r] = await q.query<GmIdentity>(`select id, username, role from account where id = $1 and status = 'active' and role in ('gmAdmin', 'gmObserver')${lock ? ' for update' : ''}`, [id]);
   return r ?? null;
 }
 
@@ -66,7 +66,7 @@ export async function issueSession(q: Queryable, id: number, tokenHash: string, 
 
 export async function validSession(q: Queryable, tokenHash: string, now: number): Promise<GmIdentity | null> {
   const [r] = await q.query<GmIdentity>(
-    `select a.id, a.email, a.role from gm_session s join account a on a.id = s.account_id
+    `select a.id, a.username, a.role from gm_session s join account a on a.id = s.account_id
      where s.token_hash = $1 and s.expires_at > $2 and a.status = 'active' and a.role in ('gmAdmin', 'gmObserver')`, [tokenHash, now],
   );
   return r ?? null;

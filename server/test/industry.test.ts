@@ -243,7 +243,7 @@ describe('制造', () => {
   it('manufactures the twelve computing cores required for the Nomos story', async () => {
     const { game, db, port, p, charId, home } = await setup();
     const blueprint = await stock(game, charId, home, 'story_computing_core', 12);
-    const client = await TestClient.connect(port, p.email, p.password);
+    const client = await TestClient.connect(port, p.username, p.password);
     try {
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       const reply = await client.request(MsgType.IndustryStart, { blueprintItemId: blueprint, runs: 12 });
@@ -262,7 +262,7 @@ describe('制造', () => {
   it('manufactures one standard ammo box batch for the tutorial', async () => {
     const { game, db, port, p, charId, home } = await setup();
     const blueprint = await stock(game, charId, home, 'standard_ammo_box', 1);
-    const client = await TestClient.connect(port, p.email, p.password);
+    const client = await TestClient.connect(port, p.username, p.password);
     try {
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       const reply = await client.request(MsgType.IndustryStart, { blueprintItemId: blueprint, runs: 1 });
@@ -278,7 +278,7 @@ describe('制造', () => {
 
   it('job completes at endsAt and delivers product to station hangar', async () => {
     const { game, db, port, p, charId, home } = await setup();
-    const c = await TestClient.connect(port, p.email, p.password);
+    const c = await TestClient.connect(port, p.username, p.password);
     await c.waitFor((f) => f.type === MsgType.Welcome);
     const bp = await stock(game, charId, home, 'shuttle_spear', 2);
 
@@ -394,7 +394,7 @@ describe('制造', () => {
 describe('精炼与制造的消息', () => {
   it('refine handler pushes inventory and wallet', async () => {
     const { game, port, p, charId, home } = await setup();
-    const c = await TestClient.connect(port, p.email, p.password);
+    const c = await TestClient.connect(port, p.username, p.password);
     await c.waitFor((f) => f.type === MsgType.Welcome);
     const ore = await game.assets.grant(charId, 'ore_greyrock', 100, home, 'GM');
     const q = await c.request(MsgType.RefineQuote, { itemIds: [ore] });

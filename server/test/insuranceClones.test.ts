@@ -77,7 +77,7 @@ describe('M7b insurance and clones', () => {
       await updateShip(q, starter.id, { pilot_character_id: null });
       await updateShip(q, insured.id, { pilot_character_id: p.characterId });
     });
-    const client = await TestClient.connect(port, p.email, p.password);
+    const client = await TestClient.connect(port, p.username, p.password);
     try {
       await client.waitFor((frame) => frame.type === MsgType.Welcome);
       expect((await client.request(MsgType.Undock)).type).toBe(MsgType.Ok);
@@ -141,7 +141,7 @@ describe('M7b insurance and clones', () => {
 
     await expect(db.tx((q) => clones.switchBody(q, p.characterId, body.id, now, true)))
       .rejects.toMatchObject({ fail: { code: 'COMBAT_TIMER' } });
-    const client = await TestClient.connect(port, p.email, p.password);
+    const client = await TestClient.connect(port, p.username, p.password);
     let jumped: JumpCloneSwitchResult;
     try {
       await client.waitFor((frame) => frame.type === MsgType.SystemEnter);
@@ -190,7 +190,7 @@ describe('M7b insurance and clones', () => {
       return clones.eject(q, ship, pos);
     });
     expect(ejected).toMatchObject({ invulnerabilityS: 3, ship: { pilot_character_id: p.characterId, type_key: 'escape_pod', station_id: null, pos_x: pos.x } });
-    const client = await TestClient.connect(port, p.email, p.password);
+    const client = await TestClient.connect(port, p.username, p.password);
     try {
       const enter = (await client.waitFor((frame) => frame.type === MsgType.SystemEnter)).payload as SystemEnterPayload;
       expect(enter.shipId).toBe(ejected!.ship.id);

@@ -37,7 +37,7 @@ async function pilot(name: string, veteran = true) {
     return createFittedShip(q, pack, { typeKey: 'shuttle_spear', fittingKey: 'fit_spear_std', ownerId: p.characterId,
       pilotId: p.characterId, systemId: old.system_id, stationId: old.station_id, skin: 'xuanqiong', code: 'GM', at: now });
   });
-  const conn = await TestClient.connect(port, p.email, p.password);
+  const conn = await TestClient.connect(port, p.username, p.password);
   await conn.waitFor((frame) => frame.type === MsgType.Welcome);
   return { id: p.characterId, row, conn };
 }

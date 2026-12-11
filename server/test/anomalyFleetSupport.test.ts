@@ -24,7 +24,7 @@ it('deploys leased ships to a public anomaly, charges only survivors and returns
     const pilot = await makePlayer(game, '公开异常舰队验收', 'nomos', { skills: 'starter', background: 'wanderer' });
     const charId = pilot.characterId;
     await db.tx((q) => addBalance(q, 'character', charId, 90_000, 'F10', undefined, now));
-    client = await TestClient.connect(port, pilot.email, pilot.password);
+    client = await TestClient.connect(port, pilot.username, pilot.password);
     await client.waitFor((frame) => frame.type === MsgType.Welcome);
     const request = async <T>(type: MsgType, payload?: object): Promise<T> => {
       const frame = await client!.request(type, payload);

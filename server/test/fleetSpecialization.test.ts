@@ -30,12 +30,12 @@ it('keeps a named fleet group after reconnecting and selects its fleets for the 
       }
       return ids;
     });
-    client = await TestClient.connect(g.port, player.email, player.password);
+    client = await TestClient.connect(g.port, player.username, player.password);
     await client.waitFor((f) => f.type === MsgType.Welcome);
     const saved = await client.request(MsgType.FleetGroupEdit, { action: 'save', name: '星路联队', fleetIds });
     expect(saved.type, JSON.stringify(saved.payload)).toBe(MsgType.Ok);
     client.close();
-    client = await TestClient.connect(g.port, player.email, player.password);
+    client = await TestClient.connect(g.port, player.username, player.password);
     await client.waitFor((f) => f.type === MsgType.Welcome);
     const { groups } = (await client.request(MsgType.FleetGroupsQuery)).payload as {
       groups: { id: number; name: string; fleetIds: number[] }[];
