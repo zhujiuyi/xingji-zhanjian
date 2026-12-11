@@ -3,7 +3,7 @@ import { len, norm, sub, type Vec3 } from '@xj/shared/math/vec3';
 import { renderPos } from '../net/prediction';
 import type { World, WorldEntity } from '../state/world';
 import { AsteroidField } from './asteroids';
-import { instantiate, loadModel, loadTexture } from './assets';
+import { instantiate, loadModel, loadTexture, setupLoaders } from './assets';
 import { Effects } from './effects';
 import { structurePlaceholder } from './structures';
 
@@ -59,6 +59,7 @@ export class SpaceScene {
 
   async init(): Promise<void> {
     await this.renderer.init();
+    setupLoaders(this.renderer);
     const b = (this.renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend;
     this.backend = b?.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
     this.canvas.dataset.renderer = this.backend;
