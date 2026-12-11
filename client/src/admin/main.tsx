@@ -60,6 +60,7 @@ function AdminApp() {
 
   if (loading) return <div className="gm-loading">正在验证会话…</div>;
   if (!actor) return <Login error={status?.text} onLogin={(identity) => { retries.current.clear(); setStatus(null); setActor(identity); setTab('accounts'); }} />;
+  if (actor.mustChangePassword) return <ChangePassword actor={actor} onDone={setActor} onLogout={() => { void request('logout', {}).finally(() => setActor(null)); }} />;
 
   return (
     <main className="gm-shell">
@@ -112,6 +113,39 @@ function Login({ error, onLogin }: { error?: string; onLogin: (identity: GmIdent
         <label>密码<input autoComplete="current-password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         {(failure || error) && <p className="gm-error" role="alert">{failure || error}</p>}
         <button type="submit" disabled={pending}>{pending ? '正在登录…' : '登录'}</button>
+      </form>
+    </main>
+  );
+}
+
+/** 首次登录（或密码被重置后）必须修改密码，改完才能进入后台。 */
+function ChangePassword({ actor, onDone, onLogout }: { actor: GmIdentity; onDone: (identity: GmIdentity) => void; onLogout: () => void }) {
+  const [pending, setPending] = useState(false);
+  const [oldPassword, setOldPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [repeat, setRepeat] = useState('');
+  const [failure, setFailure] = useState('');
+  return (
+    <main className="gm-login">
+      <form className="gm-card gm-form" onSubmit={async (e) => {
+        e.preventDefault();
+        if (pending) return;
+        if (newPassword !== repeat) return setFailure('两次输入的新密码不一致');
+        setPending(true);
+        setFailure('');
+        try { onDone(await request('password', { oldPassword, newPassword })); }
+        catch (e) { setFailure((e as Error).message); }
+        finally { setPending(false); }
+      }}>
+        <h1>修改初始密码</h1>
+        <p className="gm-muted">{actor.username}：首次登录或密码被重置后，须先设置新密码（至少 10 位）。</p>
+        <input type="text" autoComplete="username" value={actor.username} readOnly hidden />
+        <label>当前密码<input autoComplete="current-password" type="password" required value={oldPassword} onChange={(e) => setOldPassword(e.target.value)} /></label>
+        <label>新密码<input autoComplete="new-password" type="password" required minLength={10} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} /></label>
+        <label>再次输入新密码<input autoComplete="new-password" type="password" required minLength={10} value={repeat} onChange={(e) => setRepeat(e.target.value)} /></label>
+        {failure && <p className="gm-error" role="alert">{failure}</p>}
+        <button type="submit" disabled={pending}>{pending ? '正在保存…' : '保存新密码'}</button>
+        <button type="button" onClick={onLogout}>登出</button>
       </form>
     </main>
   );

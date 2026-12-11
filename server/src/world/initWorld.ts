@@ -48,7 +48,7 @@ export async function initWorld(
       const username = normalizeUsername(o.gmUsername);
       if (!await findAccountByUsername(q, username)) {
         if (!o.gmPassword || o.gmPassword.length < GM_MIN_PASSWORD) throw new Error(`GM 初始密码至少 ${GM_MIN_PASSWORD} 位（环境变量 GM_INITIAL_PASSWORD）`);
-        await insertAccount(q, { username, passwordHash: await hashPassword(o.gmPassword), status: 'active', role: 'gmAdmin' });
+        await insertAccount(q, { username, passwordHash: await hashPassword(o.gmPassword), status: 'active', role: 'gmAdmin', mustChangePassword: true });
         gmCreated = true;
       }
     }

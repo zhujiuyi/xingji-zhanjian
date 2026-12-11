@@ -1,12 +1,14 @@
 import type { StarMap } from '../world/starMap';
 
 export type GmRole = 'gmObserver' | 'gmAdmin';
-export type GmAccountStatus = 'active' | 'banned' | 'deleting';
+export type GmAccountStatus = 'active' | 'banned' | 'deleted';
 
 export interface GmIdentity {
   id: number;
   username: string;
   role: GmRole;
+  /** 初始密码或被重置的密码尚未修改；为 true 时后台只允许改密和登出。 */
+  mustChangePassword: boolean;
 }
 
 export interface GmCharacterSummary {

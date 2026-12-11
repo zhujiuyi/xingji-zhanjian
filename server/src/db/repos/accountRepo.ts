@@ -13,13 +13,13 @@ export async function findAccountById(q: Queryable, id: number): Promise<Account
 
 export async function insertAccount(
   q: Queryable,
-  a: { username: string; passwordHash: string; status: AccountStatus; role: AccountRole },
+  a: { username: string; passwordHash: string; status: AccountStatus; role: AccountRole; mustChangePassword?: boolean },
 ): Promise<AccountRow> {
   const now = Date.now();
   const [r] = await q.query<AccountRow>(
-    `insert into account (username, password_hash, status, role, created_at, updated_at)
-     values ($1, $2, $3, $4, $5, $5) returning *`,
-    [a.username, a.passwordHash, a.status, a.role, now],
+    `insert into account (username, password_hash, status, role, must_change_password, created_at, updated_at)
+     values ($1, $2, $3, $4, $6, $5, $5) returning *`,
+    [a.username, a.passwordHash, a.status, a.role, now, a.mustChangePassword ?? false],
   );
   return r;
 }
@@ -27,7 +27,7 @@ export async function insertAccount(
 export async function updateAccount(
   q: Queryable,
   id: number,
-  patch: Partial<Pick<AccountRow, 'status' | 'role' | 'failed_logins' | 'locked_until' | 'password_hash'>>,
+  patch: Partial<Pick<AccountRow, 'status' | 'role' | 'failed_logins' | 'locked_until' | 'password_hash' | 'must_change_password'>>,
 ): Promise<void> {
   const keys = Object.keys(patch) as (keyof typeof patch)[];
   if (!keys.length) return;

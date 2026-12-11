@@ -91,6 +91,28 @@ export class AuthService {
     return { id: acc.id, role: acc.role };
   }
 
+  /** 敏感操作前再次确认密码（删除角色、修改密码），与登录共用 IP 限速和错误锁定。 */
+  async confirmPassword(accountId: number, password: string, ip: string): Promise<true | Fail> {
+    const acc = await findAccountById(this.db, accountId);
+    if (!acc) return { code: 'NO_PERMISSION' };
+    const r = await this.checkCredentials(acc.username, password, ip);
+    return 'code' in r ? r : true;
+  }
+
+  /** 改密：核对旧密码后写入新密码。GM 新密码至少 GM_MIN_PASSWORD 位且不能与旧密码相同；成功后清除强制改密标记。 */
+  async changePassword(accountId: number, oldPassword: string, newPassword: string, ip: string): Promise<true | Fail> {
+    const acc = await findAccountById(this.db, accountId);
+    if (!acc) return { code: 'NO_PERMISSION' };
+    const min = acc.role === 'player' ? 1 : GM_MIN_PASSWORD;
+    if (typeof newPassword !== 'string' || newPassword.length < min || newPassword.length > PASSWORD_MAX || newPassword === oldPassword) {
+      return { code: 'INVALID_INPUT', params: { field: 'newPassword', min, max: PASSWORD_MAX } };
+    }
+    const ok = await this.confirmPassword(accountId, oldPassword, ip);
+    if (ok !== true) return ok;
+    await updateAccount(this.db, accountId, { password_hash: await hashPassword(newPassword), must_change_password: false });
+    return true;
+  }
+
   async accountIsActive(id: number): Promise<boolean> {
     return (await findAccountById(this.db, id))?.status === 'active';
   }

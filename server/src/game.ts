@@ -42,6 +42,7 @@ import type { CharacterRow, ItemRow, ShipRow } from './db/rows';
 import { FittingService } from './fitting/fittingService';
 import { insuranceOf } from './insurance/index';
 import { makeApiHandler } from './net/api';
+import { AccountLifecycle, registerAccountLifecycle } from './account/lifecycle';
 import { PlayerSession } from './net/session';
 import { protectedPilot } from './security/authorization';
 import { registerSecurity } from './security/index';
@@ -195,6 +196,7 @@ export class GameServer {
   /** M2：定时任务（真实运行时每秒 runDue；tickMs = 0 时由测试手动调用） */
   readonly scheduler: Scheduler;
   readonly maintenance: Maintenance;
+  readonly lifecycle: AccountLifecycle;
   readonly security: SecurityRuntime;
   private schedTimer: NodeJS.Timeout | null = null;
   /** 本次开服读到的上次存活时间（UTC 毫秒） */
@@ -221,6 +223,7 @@ export class GameServer {
     this.events = new EventBus<GameEvents>((p) => this.track(p), this.log);
     this.scheduler = new Scheduler(() => this.now(), this.log);
     this.maintenance=new Maintenance(this);
+    this.lifecycle = registerAccountLifecycle(this);
     registerEconomy(this);
     registerFleetCommand(this);
     registerFactionContent(this);
@@ -325,7 +328,7 @@ export class GameServer {
     this.bootComplete = true;
     this.http = createServer(
       makeApiHandler({
-        db: this.db, auth: this.auth, characters: this.characters, status: () => this.status(),
+        db: this.db, auth: this.auth, characters: this.characters, lifecycle: this.lifecycle, status: () => this.status(),
         secureCookie: this.opts.secureCookie, trustProxy: this.opts.trustProxy,
         gm: makeGmRouter(this, !!this.opts.secureCookie, this.opts.trustProxy),
         publicData: publicDataRouter(this),

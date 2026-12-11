@@ -55,7 +55,7 @@ export async function lockCharacter(q: Queryable, id: number): Promise<{ id: num
 }
 
 export async function activeGm(q: Queryable, id: number, lock = false): Promise<GmIdentity | null> {
-  const [r] = await q.query<GmIdentity>(`select id, username, role from account where id = $1 and status = 'active' and role in ('gmAdmin', 'gmObserver')${lock ? ' for update' : ''}`, [id]);
+  const [r] = await q.query<GmIdentity>(`select id, username, role, must_change_password as "mustChangePassword" from account where id = $1 and status = 'active' and role in ('gmAdmin', 'gmObserver')${lock ? ' for update' : ''}`, [id]);
   return r ?? null;
 }
 
@@ -66,7 +66,7 @@ export async function issueSession(q: Queryable, id: number, tokenHash: string, 
 
 export async function validSession(q: Queryable, tokenHash: string, now: number): Promise<GmIdentity | null> {
   const [r] = await q.query<GmIdentity>(
-    `select a.id, a.username, a.role from gm_session s join account a on a.id = s.account_id
+    `select a.id, a.username, a.role, a.must_change_password as "mustChangePassword" from gm_session s join account a on a.id = s.account_id
      where s.token_hash = $1 and s.expires_at > $2 and a.status = 'active' and a.role in ('gmAdmin', 'gmObserver')`, [tokenHash, now],
   );
   return r ?? null;

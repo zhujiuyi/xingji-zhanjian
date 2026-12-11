@@ -6,6 +6,7 @@ import type { AuthService } from '../auth/authService';
 import { SESSION_TTL_MS } from '../auth/authService';
 import type { BackgroundKey, CharacterService } from '../character/characterService';
 import { BACKGROUND_NAME } from '../character/characterService';
+import type { AccountLifecycle } from '../account/lifecycle';
 import type { Db } from '../db/db';
 import { findAccountById } from '../db/repos/accountRepo';
 
@@ -49,6 +50,7 @@ export interface ApiDeps {
   db: Db;
   auth: AuthService;
   characters: CharacterService;
+  lifecycle?: AccountLifecycle;
   status: () => Promise<{ ready: boolean }>;
   gm?: GmRoute;
   publicData?: (req:IncomingMessage,res:ServerResponse,url:URL)=>Promise<void>;
@@ -105,6 +107,7 @@ export function makeApiHandler(d: ApiDeps) {
         return json(res, 200, {
           account: { id: acc!.id, username: acc!.username, role: acc!.role },
           fallenFactions: fallen.map((row) => row.faction_key),
+          deletion: c && d.lifecycle ? await d.lifecycle.state(s.accountId) : null,
           character: c
             ? {
                 id: c.id,
@@ -126,6 +129,15 @@ export function makeApiHandler(d: ApiDeps) {
           portrait: b.portrait,
         });
         return 'code' in r ? json(res, 400, r) : json(res, 200, { ok: true, id: r.id });
+      }
+      if (req.method === 'POST' && path === '/api/character/delete' && d.lifecycle) {
+        const b = await readJson(req);
+        const r = await d.lifecycle.request(s.accountId, String(b.password ?? ''), b.withAccount === true, clientIp(req, d.trustProxy));
+        if ('code' in r) return json(res, r.code === 'RATE_LIMITED' ? 429 : 400, r);
+        return json(res, 200, r);
+      }
+      if (req.method === 'POST' && path === '/api/character/delete/cancel' && d.lifecycle) {
+        return (await d.lifecycle.cancel(s.accountId)) ? json(res, 200, { ok: true }) : json(res, 400, { code: 'INVALID_INPUT' });
       }
       if (req.method === 'POST' && path === '/api/ws-ticket') {
         return json(res, 200, { ticket: d.auth.issueTicket(s.accountId) });

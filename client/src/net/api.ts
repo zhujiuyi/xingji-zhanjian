@@ -7,6 +7,14 @@ export interface Me {
   account: { id: number; username: string; role: string };
   character: { id: number; name: string; faction: FactionKey; background: string; backgroundName: string; portrait?: PortraitKey } | null;
   fallenFactions?: FactionKey[];
+  /** 删除角色冷静期中：申请时刻、执行时刻、是否同时注销账号。 */
+  deletion?: CharacterDeletion | null;
+}
+
+export interface CharacterDeletion {
+  requestedAt: number;
+  executeAt: number;
+  withAccount: boolean;
 }
 
 export interface ApiError {
@@ -46,6 +54,15 @@ export async function register(username: string, password: string): Promise<ApiE
   return r.ok ? null : (r.data as unknown as ApiError);
 }
 
+export async function requestDeletion(password: string, withAccount: boolean): Promise<ApiError | CharacterDeletion> {
+  const r = await post('/api/character/delete', { password, withAccount });
+  return r.data as unknown as ApiError | CharacterDeletion;
+}
+
+export async function cancelDeletion(): Promise<boolean> {
+  return (await post('/api/character/delete/cancel', {})).ok;
+}
+
 export async function logout(): Promise<void> {
   await post('/api/logout', {});
 }
@@ -69,6 +86,9 @@ export function apiErrorText(e: ApiError): string {
     if (p.field === 'username') return '用户名须为 2～32 个字符，不能含空格';
     if (p.field === 'name') return '名字须为 2～12 个字（中文、字母、数字）';
     if (p.field === 'portrait') return '请选择一个角色头像';
+    if (p.reason === 'corpLeader') return '军团长须先移交职位或解散军团';
+    if (p.reason === 'factionLeader') return '势力领袖须先让位';
+    if (p.reason === 'alreadyDeleting') return '角色已在删除冷静期中';
   }
   return '操作失败';
 }

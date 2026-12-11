@@ -8,7 +8,7 @@ const ACTIONS: Record<string, string> = {
   login: '登录', logout: '登出', accountSearch: '查询账号', characterRead: '查看角色', currency: '调整游戏币',
   grant: '发放物品', reclaim: '回收物品', ban: '调整封禁状态', announce: '发布公告', maintenance:'计划维护',mapEdit: '保存星图草稿',
   mapExport: '导出星图', leagueCreate: '创建联赛', leagueEnter: '登记报名', leaguePair: '安排对阵', leagueResult: '录入比分', leagueClose: '关闭联赛',
-  auditRead: '读取审计', mapRead: '查看星图', leagueRead: '查看联赛', sessionRead: '查看会话', catalogRead: '查找物品',
+  auditRead: '读取审计', mapRead: '查看星图', leagueRead: '查看联赛', sessionRead: '查看会话', passwordChange: '修改密码', catalogRead: '查找物品',
 };
 const utcDay = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
 

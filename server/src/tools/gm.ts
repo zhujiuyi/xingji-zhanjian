@@ -106,7 +106,7 @@ async function main(): Promise<void> {
         if (!args[0] || !pw || pw.length < GM_MIN_PASSWORD) throw new Error(`用法：GM_INITIAL_PASSWORD=<至少${GM_MIN_PASSWORD}位> npm run gm -- create-gm <用户名>`);
         const username = normalizeUsername(args[0]);
         if (await findAccountByUsername(db, username)) throw new Error('该用户名已注册');
-        await insertAccount(db, { username, passwordHash: await hashPassword(pw), status: 'active', role: 'gmAdmin' });
+        await insertAccount(db, { username, passwordHash: await hashPassword(pw), status: 'active', role: 'gmAdmin', mustChangePassword: true });
         console.log(`已创建 GM：${username}`);
         break;
       }

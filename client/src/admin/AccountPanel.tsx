@@ -3,7 +3,7 @@ import type { GmAccountSearch, GmAccountStatus, GmAccountView, GmCharacterDetail
 import { dateText, request } from './api';
 import type { Mutate } from './main';
 
-const STATUS: Record<GmAccountStatus, string> = { active: '正常', banned: '已封禁', deleting: '删除中' };
+const STATUS: Record<GmAccountStatus, string> = { active: '正常', banned: '已封禁', deleted: '已注销' };
 const ROLE = { player: '玩家', gmAdmin: '管理员', gmObserver: '观察员' };
 
 export function AccountPanel({ editable, pending, mutate, reportError }: {

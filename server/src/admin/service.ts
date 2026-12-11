@@ -7,6 +7,7 @@ import { lastAuditRun, openAlerts } from '../audit/auditRepo';
 import type { Queryable } from '../db/db';
 import { updateAccount } from '../db/repos/accountRepo';
 import { hashPassword } from '../auth/passwords';
+import { GM_MIN_PASSWORD } from '../auth/authService';
 import { systemMailOf } from '../social/communications';
 import { pilotedShip, shipById, updateShip } from '../db/repos/shipRepo';
 import { saveShipState } from '../universe/shipPersistence';
@@ -67,6 +68,17 @@ export class GmService {
       await R.writeAudit(q, { actorId: actor.id, action: 'login', at: this.game.now() });
       return { actor, token };
     });
+  }
+
+  async changePassword(actor: GmIdentity, oldPassword: string, newPassword: string, ip: string): Promise<GmIdentity> {
+    const r = await this.game.auth.changePassword(actor.id, oldPassword, newPassword, ip);
+    if (r !== true) {
+      if (r.code === 'RATE_LIMITED') throw new GmError(429, r.code);
+      if (r.code === 'INVALID_INPUT') invalid(`新密码至少 ${GM_MIN_PASSWORD} 位，且不能与原密码相同`);
+      throw new GmError(401, r.code, '原密码不对');
+    }
+    await this.game.db.tx((q) => R.writeAudit(q, { actorId: actor.id, action: 'passwordChange', at: this.game.now() }));
+    return { ...actor, mustChangePassword: false };
   }
 
   verify(token: string | undefined): Promise<GmIdentity | null> {
@@ -241,6 +253,8 @@ export class GmService {
         if(!target)return missing('账号不存在');
         const password=randomBytes(18).toString('base64url');
         await updateAccount(q,action.accountId,{password_hash:await hashPassword(password),locked_until:null,failed_logins:0});
+        // GM 账号被重置后下次登录必须改密；玩家没有自助改密入口，沿用 GM 告知的新密码。
+        await q.query(`update account set must_change_password = role <> 'player' where id = $1`,[action.accountId]);
         await R.revokeSessions(q,action.accountId);
         return {result:{reset:true},oneTimeValue:password,afterCommit:()=>{
           this.game.auth.revokeAccountTickets(action.accountId);

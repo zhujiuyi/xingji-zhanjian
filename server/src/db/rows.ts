@@ -2,7 +2,7 @@
 
 export const toNum = (v: bigint | string | number | null | undefined): number => (v == null ? 0 : Number(v));
 
-export type AccountStatus = 'pending' | 'active' | 'banned' | 'deleting';
+export type AccountStatus = 'active' | 'banned' | 'deleted';
 export type AccountRole = 'player' | 'gmObserver' | 'gmAdmin';
 
 export interface AccountRow {
@@ -13,6 +13,7 @@ export interface AccountRow {
   role: AccountRole;
   failed_logins: number;
   locked_until: number | null;
+  must_change_password: boolean;
   created_at: number;
   updated_at: number;
 }
@@ -28,6 +29,8 @@ export interface CharacterRow {
   security_status: number;
   last_free_ship_at: number | null;
   delete_requested_at: number | null;
+  delete_account: boolean;
+  deleted_at: number | null;
   /** 审计冻结市场、合同操作的时间（M2 工程决定 25；null = 未冻结） */
   trade_frozen_at?: number | null;
   created_at: number;

@@ -10,7 +10,7 @@ export const GM_COOKIE = 'xj_gm_session';
 export type GmRoute = (req: IncomingMessage, res: ServerResponse, url: URL) => Promise<void>;
 
 const DAY = 86_400_000;
-const statuses: readonly GmAccountStatus[] = ['active', 'banned', 'deleting'];
+const statuses: readonly GmAccountStatus[] = ['active', 'banned', 'deleted'];
 
 function checkPost(req: IncomingMessage): void {
   const origin = req.headers.origin;
@@ -47,6 +47,12 @@ export function makeGmRouter(game: GameServer, secureCookie: boolean, trustProxy
         return json(res, 200, { ok: true }, { 'set-cookie': cookie('', 0) });
       }
       if (!actor) throw new GmError(401, 'NO_PERMISSION');
+      if (method === 'POST' && path === '/api/gm/password') {
+        const body = await readJson(req);
+        return json(res, 200, await service.changePassword(actor, String(body.oldPassword ?? ''), String(body.newPassword ?? ''), clientIp(req, trustProxy)));
+      }
+      // 首次登录（或被重置密码后）必须先改密，其余接口一律拒绝。
+      if (actor.mustChangePassword && !(method === 'GET' && path === '/api/gm/me')) throw new GmError(403, 'NO_PERMISSION', '请先修改初始密码');
       if (method === 'GET') {
         if (path === '/api/gm/me') return json(res, 200, await service.me(actor));
         if (path === '/api/gm/sensitive-words') return json(res, 200, await service.sensitiveWords(actor));
