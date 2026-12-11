@@ -67,8 +67,8 @@ export async function run(x: any): Promise<void> {
   await until('跃迁到小行星带', idleNear(belt, 150_000), 600);
   await req(MsgType.WarpTo, { target: home.id, landing: 10_000 });
   await until('跃迁到空间站 10 km', idleNear(home, 30_000), 600);
-  if (!(await tut('warp'))) throw new Error('跃迁未推进');
-  await record('tutorial', 4, 'warp', `WarpTo ${belt.name} → WarpTo 空间站 landing 10 km → TutorialEvent warp（服务器核对在太空）`, { landedAt: Math.round(dist(myShip().pos, home.pos)) });
+  await expectStep(5);
+  await record('tutorial', 4, 'warp', `WarpTo ${belt.name} → WarpTo 空间站 landing 10 km（跃迁落地由服务器 warpLanded 事件推进）`, { landedAt: Math.round(dist(myShip().pos, home.pos)) });
 
   // 第 5 步：规划路线到相邻核心区星系并返回（自动驾驶）
   await begin();

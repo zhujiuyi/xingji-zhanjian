@@ -126,6 +126,8 @@ export interface M4Events {
     firstTime: boolean;
   };
   scanPerformed: { charId: number; systemId: number; kind: 'system' | 'directional' | 'probes' };
+  /** 玩家座舰跃迁正常落地（教程「跃迁」步骤） */
+  warpLanded: { charId: number; systemId: number };
   signalResolved: { charId: number; signalId: number; systemId: number };
   siteCompleted: { charId: number; siteId: number; systemId: number; kind: SiteKind; tier: number };
   containerOpened: { charId: number; siteId: number; containerId: number; success: boolean };

@@ -2,7 +2,7 @@ import { BoardTab } from './BoardTab';
 import { useEffect, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { AGENT_DEPT_NAME } from '@xj/shared/faction/types';
-import { TUTORIAL_EXERCISES, type LearningExercise } from '@xj/shared/missions/learning';
+import { TUTORIAL_EXERCISES, TUTORIAL_SERVER_KEYS, type LearningExercise } from '@xj/shared/missions/learning';
 import { MISSION_TEMPLATE_NAME, type AgentsView, type MissionFleetRequest, type MissionRewards, type MissionView, type StorylineView } from '@xj/shared/missions/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { loadStarMap } from '@xj/shared/world/starMap';
@@ -383,7 +383,7 @@ function TutorialTab() {
       {step && <div className="dim">学到：{step.learn} · 奖励贡献 {step.contribution}、训练点 {step.trainingPoints.toLocaleString()}</div>}
       <div className="row">
         {step?.key === 'wingmen' && <button type="button" onClick={() => openWindowIntent('military', { tab: 'hire' })}>打开船坞雇佣</button>}
-        {exercise ? <ExerciseButton exercise={exercise} /> : <button
+        {exercise ? <ExerciseButton exercise={exercise} /> : step && TUTORIAL_SERVER_KEYS.includes(step.key) ? <span className="dim">完成上述操作后自动推进，无需手动确认。</span> : <button
           className="primary"
           onClick={async () => {
             const r = await act.req(MsgType.TutorialEvent, { event: step?.key });

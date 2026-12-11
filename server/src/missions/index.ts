@@ -140,6 +140,9 @@ export function register(game: GameServer): void {
       if (explorationOutcome(t, e)) await s.runTemplate(charId, t.id, (q, current) => applyExplorationEvent(game, q, current, e));
     }
   };
+  game.events.on('warpLanded', async ({ charId }) => {
+    await tutorialEvent(charId, 'warp');
+  });
   game.events.on('scanPerformed', async ({ charId, systemId, kind }) => {
     if (kind !== 'system') return;
     await onExplore(charId, { kind: 'scan', systemId });

@@ -21,7 +21,7 @@ export function MissionTracker() {
   useEffect(() => {
     if (phase === 'game') void refreshMissions();
   }, [phase, ver]);
-  // 新手教程：离站、停靠由服务器核对，这里在状态变化时自动报告（其余步骤在任务窗口点“我做完了”）
+  // 新手教程：离站、停靠由服务器核对，这里在状态变化时自动报告（跃迁和探索类步骤由服务器事件推进，其余在任务窗口点“我做完了”）
   const stationId = useUi((s) => s.location?.stationId ?? null);
   const prev = useRef<number | null | undefined>(undefined);
   useEffect(() => {

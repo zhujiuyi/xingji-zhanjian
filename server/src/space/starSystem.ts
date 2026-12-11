@@ -72,7 +72,9 @@ export interface SpawnShipOptions {
 export type TransitEvent =
   | { kind: 'jump'; shipId: number; gateStaticId: number; destSystemId: number; destGateId: number }
   | { kind: 'dockStart'; shipId: number; stationStaticId: number }
-  | { kind: 'dock'; shipId: number; stationStaticId: number };
+  | { kind: 'dock'; shipId: number; stationStaticId: number }
+  /** 跃迁正常落地（未被拦截），用于教程「跃迁」步骤 */
+  | { kind: 'warpLanded'; shipId: number };
 
 /** 一次采矿循环的产出（M2）：由 mining 模块在步后写库（矿舱或货舱，流水 MINE）。 */
 export interface HarvestEvent {

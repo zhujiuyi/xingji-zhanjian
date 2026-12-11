@@ -21,6 +21,9 @@ export const LEARNING_EXERCISES = {
 
 export type LearningExercise = keyof typeof LEARNING_EXERCISES;
 
+/** 只认服务器游戏事件推进的教程步骤：教程窗口不显示「我做完了」，客户端的 TutorialEvent 也不能完成 */
+export const TUTORIAL_SERVER_KEYS: readonly string[] = ['warp', 'scan', 'probe', 'decode', 'restore'];
+
 export const TUTORIAL_EXERCISES: Readonly<Partial<Record<LearningExercise, string>>> = {
   rangeLesson: 'range',
   firstFight: 'firstFight',

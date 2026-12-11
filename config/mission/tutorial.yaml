@@ -5,7 +5,7 @@
 # 第 18 步发第 19～21 步要用的探针发射器、破译模块、遗迹勘测模块、数据破译 / 遗迹复原技能书，
 # 并在克隆基地所在星系放教程数据站点、遗迹站点各一个私有信号（params.sites）；三件模块都能装在启程上。
 # 第 20 步通用研究数据 20 点、第 21 步残损遗物（任务 4 物品）。
-# 完成方式：wake 上线自动；range / firstFight / courier 由练习任务完成；scan / probe / decode / restore 只认服务器探索事件；
+# 完成方式：wake 上线自动；range / firstFight / courier 由练习任务完成；warp 只认服务器跃迁落地事件，scan / probe / decode / restore 只认服务器探索事件（这些步骤教程窗口不显示「我做完了」）；
 # 其余步骤由客户端报告，服务器按 server/src/missions/tutorial.ts check() 核对。
 # 第 14 步制造：第 13 步奖励一份绑定的标准弹药箱蓝图拷贝（runs = 拷贝次数 1）和一批用量的推进剂、合金构件（灰铁 300 来自精炼）；
 # 第 14 步服务器核对开工过 params.runs 次该产品的制造（教程 key manufacture）。

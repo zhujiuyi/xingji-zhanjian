@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { MsgType, type SystemEnterPayload } from '@xj/shared/protocol/messages';
 import type { MissionsView } from '@xj/shared/missions/types';
 import type { Fail } from '@xj/shared/protocol/errors';
 import { openDb, type Db } from '../src/db/db';
@@ -11,15 +12,16 @@ import { addBalance, balanceOf } from '../src/db/repos/walletRepo';
 import { savePeriodic, taskById } from '../src/missions/repo';
 import { seedTutorialEvidence, whileOrbiting } from './tutorialHelpers';
 import { type MissionView } from '@xj/shared/missions/types';
-import { makePlayer, map } from './gameHelpers';
+import { makePlayer, map, TestClient, tickUntil } from './gameHelpers';
 import { pack, seededRng } from './helpers';
 
 let game: GameServer;
 let db: Db;
+let port: number;
 beforeAll(async () => {
   db = await openDb({ kind: 'pglite', dataDir: null });
   game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(6), log: () => {}, now: () => Date.UTC(2026, 11, 18, 12) });
-  await game.start();
+  port = await game.start();
 });
 afterAll(async () => {
   await game.shutdown();
@@ -96,6 +98,29 @@ describe('M4 新手教程链', () => {
   const atStep = async (id: number, step: number) => {
     await db.tx((q) => savePeriodic(q, { character_id: id, kind: 'tutorial', period_start: 0, data: { step, done: false }, count: step - 1, claimed_at: null }, 0));
   };
+
+  it('warp step advances when the pilot actually lands a warp', async () => {
+    const p = await makePlayer(game, '跃迁学员', undefined, { skills: 'starter' });
+    const id = p.characterId;
+    await atStep(id, 4);
+    const client = await TestClient.connect(port, p.email, p.password);
+    try {
+      await client.waitFor((f) => f.type === MsgType.Welcome);
+      await client.request(MsgType.Undock);
+      const enter = (await client.waitFor((f) => f.type === MsgType.SystemEnter && (f.payload as SystemEnterPayload).dockedStationId == null)).payload as SystemEnterPayload;
+      const shipId = enter.entities.find((e) => e.standing === 'self')!.id;
+      const place = game.universe.locate(shipId)!;
+      const planet = [...place.sys.entities.values()].filter((e) => e.kind === 'celestial' && e.celestial === 'planet').at(-1)!;
+      // 客户端自报跃迁不被接受
+      expect((await client.request(MsgType.TutorialEvent, { event: 'warp' })).payload).toMatchObject({ advanced: false });
+      expect((await client.request(MsgType.WarpTo, { target: planet.id, landing: 0 })).type).toBe(MsgType.Ok);
+      await tickUntil(game, () => !!game.universe.locate(shipId)?.ship.warp, 120);
+      await tickUntil(game, () => !game.universe.locate(shipId)?.ship.warp, 400);
+      await vi.waitFor(async () => expect(ok<MissionsView>(await missionsOf(game).missions(id)).tutorial).toMatchObject({ step: 5 }));
+    } finally {
+      client.close();
+    }
+  });
 
   it('range lesson spawns three passive targets near the station and completes step 8', async () => {
     const p = await makePlayer(game, '靶场学员', undefined, { skills: 'starter' });

@@ -159,6 +159,7 @@ export function moveShips(sys: StarSystem, dt: number): void {
         ship.pos = { ...w.to };
         ship.vel = v3();
         ship.warp = null;
+        if (ship.isPlayerShip) sys.transits.push({ kind: 'warpLanded', shipId: ship.id });
         ship.cmd = { kind: 'stop' };
         ship.state = 'idle';
         if (ship.afterWarp) {

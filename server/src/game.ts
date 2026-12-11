@@ -1221,6 +1221,11 @@ export class GameServer {
 
   /** 过境：开始停靠时写库为已停靠；停靠完成移出模拟；跳门换星系（《操作与界面设计》1.4、1.5）。 */
   async handleTransit(systemId: number, t: TransitEvent): Promise<void> {
+    if (t.kind === 'warpLanded') {
+      const session = this.sessionByShip(t.shipId);
+      if (session) void this.events.emit('warpLanded', { charId: session.characterId, systemId });
+      return;
+    }
     const pilot = this.universe.locate(t.shipId)?.ship.owner;
     if (pilot != null && pilot > 0) {
       await this.flightTransitions.run(pilot, () => this.applyTransit(systemId, t));
@@ -1228,6 +1233,7 @@ export class GameServer {
   }
 
   private async applyTransit(systemId: number, t: TransitEvent): Promise<void> {
+    if (t.kind === 'warpLanded') return; // 已在 handleTransit 处理
     if ('stationStaticId' in t && !this.map.stations[t.stationStaticId]) {
       const ship = this.universe.locate(t.shipId)?.ship;
       if (ship) {

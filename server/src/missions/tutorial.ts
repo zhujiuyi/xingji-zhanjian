@@ -1,5 +1,5 @@
 import type { TutorialStepDef } from '@xj/shared/config/types';
-import { TUTORIAL_EXERCISES } from '@xj/shared/missions/learning';
+import { TUTORIAL_EXERCISES, TUTORIAL_SERVER_KEYS } from '@xj/shared/missions/learning';
 import type { TutorialView } from '@xj/shared/missions/types';
 import { whereIs } from '../asset/assetService';
 import type { Effects } from '../contract/common';
@@ -14,8 +14,7 @@ import { cloneStationOf, periodic, savePeriodic, type PeriodicRow } from './repo
 /** 走到时自动完成的步骤（M4a 时是依赖探索的第 18～21 步；M4b 探索开放后改为正式判定，列表为空） */
 export const TUTORIAL_LATER_KEYS: string[] = [];
 
-/** 只认服务器探索事件的步骤：客户端的 TutorialEvent（教程窗口“我做完了”）不能完成 */
-export const TUTORIAL_SERVER_KEYS = ['scan', 'probe', 'decode', 'restore'];
+export { TUTORIAL_SERVER_KEYS };
 
 /** 教程事件来源：client = 客户端 TutorialEvent；server = 服务器游戏事件（上线、扫描、探针定位、开容器）；exercise = 教程练习任务完成 */
 export type TutorialEventOrigin = 'client' | 'server' | 'exercise';
@@ -81,7 +80,7 @@ export class Tutorial {
   /** 服务器能核对的完成条件 */
   private async check(q: Queryable, charId: number, key: string): Promise<boolean> {
     const params = this.steps.find((s) => s.key === key)?.params ?? {};
-    if (key === 'undock' || key === 'warp') return (await whereIs(q, charId)).docked == null;
+    if (key === 'undock') return (await whereIs(q, charId)).docked == null;
     if (key === 'dock') return (await whereIs(q, charId)).docked != null;
     if (key === 'orbit') {
       // 正在环绕，或环绕后已对准另一个目标
