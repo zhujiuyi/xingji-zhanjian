@@ -1305,33 +1305,33 @@
   outputQuantity: 1
   timeS: 1800
 
-# 重型炮台部署件：目标 1500000 → 基准价 1508980
+# 重型炮台部署件：目标 340000 → 基准价 336545
 - key: deploy_heavy_turret
   product: deploy_heavy_turret
   inputs:
-    cobalt_silver: 2500
-    silicon_crystal: 12000
-    superconducting_coil: 550
-    precision_instrument: 36
-    xuantie_ingot: 1400
-    huineng_grain: 270
-    iridium_tungsten: 140
-    dense_tungsten: 240
+    cobalt_silver: 570
+    silicon_crystal: 2700
+    superconducting_coil: 120
+    precision_instrument: 8
+    xuantie_ingot: 310
+    huineng_grain: 62
+    iridium_tungsten: 31
+    dense_tungsten: 55
   outputQuantity: 1
   timeS: 1800
 
-# 轻型炮台部署件：目标 300000 → 基准价 297286
+# 轻型炮台部署件：目标 67500 → 基准价 69817
 - key: deploy_light_turret
   product: deploy_light_turret
   inputs:
-    cobalt_silver: 500
-    silicon_crystal: 2400
-    superconducting_coil: 110
-    precision_instrument: 7
-    xuantie_ingot: 270
-    huineng_grain: 55
-    iridium_tungsten: 27
-    dense_tungsten: 48
+    cobalt_silver: 110
+    silicon_crystal: 550
+    superconducting_coil: 25
+    precision_instrument: 2
+    xuantie_ingot: 61
+    huineng_grain: 12
+    iridium_tungsten: 6
+    dense_tungsten: 11
   outputQuantity: 1
   timeS: 1800
 

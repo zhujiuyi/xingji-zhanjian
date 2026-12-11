@@ -125,7 +125,7 @@
   size: U
   slotType: bay
   grade: std
-  targetPrice: 300000
+  targetPrice: 67500
   cpu: 0
   power: 0
   requiredSkills:
@@ -157,7 +157,7 @@
   size: U
   slotType: bay
   grade: std
-  targetPrice: 1500000
+  targetPrice: 340000
   cpu: 0
   power: 0
   requiredSkills:
