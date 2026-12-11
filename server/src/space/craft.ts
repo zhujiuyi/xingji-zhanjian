@@ -386,13 +386,15 @@ function equipmentSpec(sys: StarSystem, parent: ShipEntity, typeKey: string): Cr
   const fighter = type.family === 'fighter';
   const deploy = type.family === 'deployable';
   const classHp = deploy ? shipBonusMultiplier(parent, 'deployHp') : fighter ? shipBonusMultiplier(parent, 'fighterHp') : 1;
-  const damage = deploy && p.dps != null ? { kin: p.dps * (p.cycleS ?? 1), therm: 0, exp: 0, cor: 0 } : type.damage;
   const pd = pointDefenseSpec(type);
+  const cycle = pd?.cycleS ?? type.cycleTime ?? p.cycleS ?? 5;
+  // 部署炮台配置的是每秒伤害：单发伤害 = 每秒伤害 × 射击周期（与数值结算按每秒伤害折算一致）
+  const damage = deploy && p.dps != null ? { kin: p.dps * cycle, therm: 0, exp: 0, cor: 0 } : type.damage;
   return {
     kind: type.family, typeKey, name: sys.pack.names[typeKey] ?? typeKey, visual: aircraftVisual(parent, type),
     sizeM: p.signature ?? type.weaponSig ?? (fighter ? 300 : deploy ? 125 : 40), speed: p.speed ?? 0,
     shield: (p.shield ?? 0) * classHp, armor: (p.armor ?? 0) * classHp, structure: (p.structure ?? hp) * classHp,
-    band: p.bandwidth ?? 0, cycle: pd?.cycleS ?? type.cycleTime ?? p.cycleS ?? 5, reach: pd?.radius ?? type.optimal ?? p.optimal ?? p.range ?? 1_500,
+    band: p.bandwidth ?? 0, cycle, reach: pd?.radius ?? type.optimal ?? p.optimal ?? p.range ?? 1_500,
     tracking: type.tracking ?? p.tracking ?? 0.25, weaponSig: type.weaponSig ?? p.weaponSig ?? 40,
     damage, repair: p.repair ?? p.armorRepair, jam: p.jamStrength,
     deployS: (p.deployS ?? 0) * shipBonusMultiplier(parent, 'deployTime'),

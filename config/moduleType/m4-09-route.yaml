@@ -145,7 +145,7 @@
     shield: 2000
     armor: 4000
     structure: 4000
-    dps: 80
+    dps: 18
     optimal: 20000
     tracking: 0.1
     weaponSig: 125
@@ -177,7 +177,7 @@
     shield: 8000
     armor: 16000
     structure: 16000
-    dps: 300
+    dps: 68
     optimal: 60000
     tracking: 0.03
     weaponSig: 400

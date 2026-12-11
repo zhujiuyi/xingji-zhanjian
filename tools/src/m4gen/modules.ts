@@ -1244,8 +1244,8 @@ export function routeEquipment(): ModDef[] {
   }
   // 营垒：部署件（放部署舱，4.2.2）
   const DEP: { key: string; name: string; icon: string; vol: number; t: number; hp: number[]; p: Record<string, number>; rank: number; price: number }[] = [
-    { key: 'deploy_light_turret', name: '轻型炮台部署件', icon: '轻型炮台', vol: 500, t: 30, hp: [2000, 4000, 4000], p: { dps: 80, optimal: 20_000, tracking: 0.1, weaponSig: 125 }, rank: 1, price: 300_000 },
-    { key: 'deploy_heavy_turret', name: '重型炮台部署件', icon: '重型炮台', vol: 2000, t: 60, hp: [8000, 16_000, 16_000], p: { dps: 300, optimal: 60_000, tracking: 0.03, weaponSig: 400 }, rank: 3, price: 1_500_000 },
+    { key: 'deploy_light_turret', name: '轻型炮台部署件', icon: '轻型炮台', vol: 500, t: 30, hp: [2000, 4000, 4000], p: { dps: 18, optimal: 20_000, tracking: 0.1, weaponSig: 125 }, rank: 1, price: 300_000 },
+    { key: 'deploy_heavy_turret', name: '重型炮台部署件', icon: '重型炮台', vol: 2000, t: 60, hp: [8000, 16_000, 16_000], p: { dps: 68, optimal: 60_000, tracking: 0.03, weaponSig: 400 }, rank: 3, price: 1_500_000 },
     { key: 'deploy_point_defense', name: '点防御塔部署件', icon: '点防御塔', vol: 800, t: 30, hp: [3000, 6000, 6000], p: { range: 15_000, missilesPerCycle: 4, aoeDamage: 60, maxSignature: 60, cycleS: 2 }, rank: 1, price: 500_000 },
     { key: 'deploy_repair_platform', name: '维修平台部署件', icon: '维修平台', vol: 1500, t: 60, hp: [5000, 10_000, 10_000], p: { range: 40_000, targets: 5, armorRepair: 300, cycleS: 6 }, rank: 3, price: 1_000_000 },
     { key: 'deploy_phase_anchor', name: '相位锚定塔部署件', icon: '相位锚定塔', vol: 1000, t: 45, hp: [4000, 8000, 8000], p: { range: 30_000 }, rank: 4, price: 800_000 },
