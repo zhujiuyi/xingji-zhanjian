@@ -109,6 +109,8 @@ export class AsteroidField {
   private readonly tmp = new THREE.Matrix4();
   private readonly pos = new THREE.Vector3();
   private readonly scl = new THREE.Vector3();
+  /** 最远绘制距离（m），随画质档位变化 */
+  drawDist = DRAW_DIST;
 
   constructor(
     scene: THREE.Scene,
@@ -191,7 +193,7 @@ export class AsteroidField {
   private compose(mem: Member, camWorld: Vec3, scaleK = 1): boolean {
     const p = mem.entity.snap.motion.pos;
     this.pos.set(p.x - camWorld.x, p.y - camWorld.y, p.z - camWorld.z);
-    if (this.pos.length() > DRAW_DIST) return false;
+    if (this.pos.length() > this.drawDist) return false;
     this.m.compose(this.pos, mem.rot, this.scl.setScalar(mem.entity.snap.radius * scaleK));
     return true;
   }

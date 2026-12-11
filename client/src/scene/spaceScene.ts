@@ -1,18 +1,17 @@
 import * as THREE from 'three/webgpu';
 import { len, norm, sub, type Vec3 } from '@xj/shared/math/vec3';
-import { renderPos } from '../net/prediction';
 import type { World, WorldEntity } from '../state/world';
 import { AsteroidField } from './asteroids';
 import { instantiate, loadModel, loadTexture, setupLoaders } from './assets';
 import { Effects } from './effects';
+import { currentQuality, pixelRatioFor, useGraphics, TIER_SETTINGS, type QualitySettings } from './graphicsQuality';
+import { ShipInstances } from './shipInstances';
 import { structurePlaceholder } from './structures';
 
 /** 相机近平面和远平面（m）。超过 IMPOSTOR_DIST 的天体按比例缩近，保持视角大小不变。 */
 export const NEAR = 1;
 export const FAR = 4e7;
 const IMPOSTOR_DIST = 1.5e7;
-/** 超过这个距离的舰船不画模型（只画标记）。 */
-const SHIP_DRAW_DIST = 250_000;
 
 interface SceneObj {
   root: THREE.Object3D;
@@ -20,7 +19,6 @@ interface SceneObj {
   /** 天体的实际半径（缩放用） */
   radius: number;
   isCelestial: boolean;
-  heading: THREE.Quaternion;
 }
 
 /**
@@ -35,6 +33,11 @@ export class SpaceScene {
   readonly effects: Effects;
   /** 小行星（M2）：按模型 + 矿种合批的实例化渲染，不进 objects */
   readonly asteroids: AsteroidField;
+  /** 舰船和残骸：按模型 + LOD 级别合批的实例化渲染，不进 objects */
+  readonly ships: ShipInstances;
+  private readonly starGlows: THREE.Mesh[] = [];
+  private quality: QualitySettings = currentQuality();
+  private stopQuality: () => void = () => {};
   private readonly sun = new THREE.DirectionalLight(0xfff2dd, 2.6);
   private readonly sphere = new THREE.SphereGeometry(1, 64, 32);
   private readonly interdictionMaterial = new THREE.MeshBasicMaterial({
@@ -48,13 +51,33 @@ export class SpaceScene {
     readonly canvas: HTMLCanvasElement,
     private readonly world: World,
   ) {
-    this.renderer = new THREE.WebGPURenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+    // 抗锯齿只能在创建渲染器时指定：画质切换后下次进入游戏生效
+    this.renderer = new THREE.WebGPURenderer({ canvas, antialias: this.quality.antialias });
     this.scene.add(new THREE.AmbientLight(0x8090a8, 0.6));
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
     this.effects = new Effects(this.scene, world);
     this.asteroids = new AsteroidField(this.scene, world);
+    this.ships = new ShipInstances(this.scene);
+    this.applyQuality(this.quality);
+    this.stopQuality = useGraphics.subscribe((s, prev) => {
+      if (s.tier !== prev.tier) this.applyQuality(TIER_SETTINGS[s.tier]);
+    });
+  }
+
+  /** 应用画质档位：像素比、LOD 阈值、绘制距离、特效数量、恒星光晕。 */
+  applyQuality(q: QualitySettings): void {
+    this.quality = q;
+    this.renderer.setPixelRatio(pixelRatioFor(useGraphics.getState().tier, window.devicePixelRatio));
+    this.ships.options = { lodScale: q.lodScale, drawDist: q.shipDrawDist };
+    this.asteroids.drawDist = q.asteroidDrawDist;
+    this.effects.quality = q;
+    for (const g of this.starGlows) g.visible = q.starGlow;
+    if (this.canvas.clientWidth) this.resize(this.canvas.clientWidth, this.canvas.clientHeight);
+  }
+
+  dispose(): void {
+    this.stopQuality();
   }
 
   async init(): Promise<void> {
@@ -86,8 +109,12 @@ export class SpaceScene {
       this.asteroids.add(e);
       return;
     }
+    if (s.kind === 'ship' || s.kind === 'wreck') {
+      this.ships.add(e);
+      return;
+    }
     const root = new THREE.Group();
-    const obj: SceneObj = { root, entity: e, radius: s.radius, isCelestial: false, heading: new THREE.Quaternion() };
+    const obj: SceneObj = { root, entity: e, radius: s.radius, isCelestial: false };
     if (s.kind === 'celestial' && (s.celestial === 'star' || s.celestial === 'planet')) {
       obj.isCelestial = true;
       const tex = loadTexture(s.visual);
@@ -102,6 +129,8 @@ export class SpaceScene {
           new THREE.MeshBasicMaterial({ color: 0xffd89a, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false }),
         );
         glow.scale.setScalar(1.6);
+        glow.visible = this.quality.starGlow;
+        this.starGlows.push(glow);
         root.add(glow);
       }
     } else if (s.typeKey === 'interdictionField') {
@@ -109,16 +138,13 @@ export class SpaceScene {
       field.scale.setScalar(s.radius);
       root.add(field);
     } else {
-      // 舰船和场景物体：加载模型，缺失时用占位几何体
-      const length = s.kind === 'ship' ? s.radius * 2 : s.radius * 2;
+      // 场景物体：加载模型，缺失时用占位几何体
+      const length = s.radius * 2;
       // M5：玩家建筑（模型 <model>_<势力中文名>，缺失时用建筑占位几何体）
       const placeholder: THREE.Object3D =
         s.kind === 'structure'
           ? structurePlaceholder(s)
-          : new THREE.Mesh(
-              s.kind === 'ship' ? new THREE.ConeGeometry(length * 0.25, length, 6).rotateX(Math.PI / 2) : new THREE.OctahedronGeometry(length / 2),
-              new THREE.MeshStandardMaterial({ color: 0x8a96a8, metalness: 0.3, roughness: 0.6 }),
-            );
+          : new THREE.Mesh(new THREE.OctahedronGeometry(length / 2), new THREE.MeshStandardMaterial({ color: 0x8a96a8, metalness: 0.3, roughness: 0.6 }));
       root.add(placeholder);
       void loadModel(s.visual).then((g) => {
         if (!g || !this.objects.has(s.id)) return;
@@ -135,10 +161,16 @@ export class SpaceScene {
       this.asteroids.remove(id);
       return;
     }
+    if (this.ships.has(id)) {
+      this.ships.remove(id);
+      return;
+    }
     const o = this.objects.get(id);
     if (!o) return;
     this.scene.remove(o.root);
     this.objects.delete(id);
+    const glow = this.starGlows.findIndex((g) => g.parent === o.root);
+    if (glow >= 0) this.starGlows.splice(glow, 1);
   }
 
   /** 每帧：按相机原点摆放物体、更新光照和特效，然后渲染。 */
@@ -152,7 +184,7 @@ export class SpaceScene {
     let starRel: Vec3 | null = null;
     for (const o of this.objects.values()) {
       const s = o.entity.snap;
-      const wp = s.kind === 'ship' || s.kind === 'wreck' ? renderPos(o.entity.pred) : s.motion.pos;
+      const wp = s.motion.pos;
       const rel = sub(wp, camWorld);
       const d = len(rel);
       if (s.celestial === 'star') starRel = rel;
@@ -167,23 +199,15 @@ export class SpaceScene {
         o.root.visible = false;
         continue;
       }
-      o.root.visible = s.kind !== 'ship' || d < SHIP_DRAW_DIST;
+      o.root.visible = true;
       o.root.position.set(rel.x, rel.y, rel.z);
-      if (s.kind === 'ship') {
-        const v = o.entity.pred.vel;
-        if (len(v) > 2) {
-          const dir = norm(v);
-          const target = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(dir.x, dir.y, dir.z));
-          o.heading.slerp(target, Math.min(1, frameDt * 3));
-        }
-        o.root.quaternion.copy(o.heading);
-      }
     }
     if (starRel) {
       const d = norm(starRel);
       this.sun.position.set(d.x * 1000, d.y * 1000, d.z * 1000);
       this.sun.target.position.set(0, 0, 0);
     }
+    this.ships.update(camWorld, this.camera, this.canvas.clientHeight || 1, frameDt);
     this.asteroids.update(camWorld, performance.now() / 1000);
     this.effects.update(camWorld, frameDt);
     this.renderer.render(this.scene, this.camera);
