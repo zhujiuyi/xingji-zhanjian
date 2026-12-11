@@ -5,7 +5,7 @@ import { TACTIC_SKILL_ORDER, type Formation, type TacticSkill } from '@xj/shared
 import type { Fail } from '@xj/shared/protocol/errors';
 import type { CrewGrade } from '@xj/shared/config/types';
 import type { Layer } from '@xj/shared/formulas/combat';
-import { CREW_LEVEL, crewGradeOf, crewModules, samplePilotRangeError, type BattlePilotKey } from '@xj/shared/formulas/crew';
+import { CREW_LEVEL, crewGradeOf, crewModules, pilotPerformance, samplePilotRangeError, type BattlePilotKey } from '@xj/shared/formulas/crew';
 import { slotsFromModules, validateFitting } from '@xj/shared/formulas/fitting';
 import { AMBUSH_APPROACH_RANGE, AMBUSH_REVEAL_RANGE, ENGAGE_RADIUS } from '@xj/shared/formulas/tacticalSystems';
 import { canSeeEntity, isShip, type ShipEntity, type Side, type StructureEntity } from '../space/entity';
@@ -229,9 +229,11 @@ export class NpcAi implements AiHooks {
       s.crewService = service;
       sq.shipIds.push(s.id);
       configureNpcCraft(sys.pack, s, fit.bays);
-      const rangeError = o.rangeErrors?.[i] ?? samplePilotRangeError(sys.rng, o.battlePilots?.grades?.[i] ?? grade ?? 'regular',
-        o.battlePilots, o.battlePilots?.slots?.[i] ?? i);
+      const pilotGrade = o.battlePilots?.grades?.[i] ?? grade ?? 'regular';
+      const pilotSlot = o.battlePilots?.slots?.[i] ?? i;
+      const rangeError = o.rangeErrors?.[i] ?? samplePilotRangeError(sys.rng, pilotGrade, o.battlePilots, pilotSlot);
       this.errorK.set(s.id, 1 + rangeError);
+      if (o.battlePilots) s.pilotPerformance = pilotPerformance(pilotGrade, o.battlePilots, pilotSlot);
     }
     this.squadrons.set(id, sq);
     return sq;

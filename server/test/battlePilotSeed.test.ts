@@ -1,4 +1,5 @@
-import { ROUND_S, type BState } from '@xj/shared/formulas/battle';
+import { battleCrewGrade, ROUND_S, type BState } from '@xj/shared/formulas/battle';
+import { CREW_PERFORMANCE, pilotPerformance } from '@xj/shared/formulas/crew';
 import { expect, it } from 'vitest';
 import { battlesOf, handoffOf, NO_PLAYER_MS } from '../src/battle/index';
 import { openDb } from '../src/db/db';
@@ -7,7 +8,7 @@ import { insertFleet, insertSquadron } from '../src/military/fleetRepo';
 import { makePlayer, map } from './gameHelpers';
 import { pack, seededRng } from './helpers';
 
-it('starts the same battle with the same pilot range errors in both combat modes', async () => {
+it('starts the same battle with the same pilot range errors and performance in both combat modes', async () => {
   let clock = Date.UTC(2026, 11, 13, 12);
   const db = await openDb({ kind: 'pglite', dataDir: null });
   const game = new GameServer({ port: 0, pack, map, db, tickMs: 0, rng: seededRng(421), log: () => {}, now: () => clock });
@@ -37,6 +38,8 @@ it('starts the same battle with the same pilot range errors in both combat modes
     const numeric = battle.saved.state.sides.map((side) => side.squads.flatMap((squad) => squad.ships.map((ship) => ship.rangeError!)));
     expect(numeric.map((values) => values.length)).toEqual([4, 2]);
     expect(new Set(numeric.flat()).size).toBe(6);
+    const performance = battle.saved.state.sides.map((side) => side.squads.flatMap((squad) => squad.ships.map((ship) =>
+      pilotPerformance(battleCrewGrade(squad, ship), { battleId: id, squadId: squad.id }, ship.battleSlot))));
 
     battle.saved.state = start;
     await battles.switchTo(battle, 'realtime');
@@ -45,6 +48,15 @@ it('starts the same battle with the same pilot range errors in both combat modes
     for (const [side, values] of live.entries()) {
       for (const [slot, value] of values.entries()) expect(value).toBeCloseTo(numeric[side][slot], 12);
     }
+    // 单场发挥：实时舰船沿用数值结算按同一战斗、中队和舰槽得到的系数
+    const livePerformance = [attacking, defending].map((fleet) => handoffOf(game).shipsOf(id, fleet.id).map((shipId) => system.ship(shipId)!.pilotPerformance!));
+    for (const [side, values] of livePerformance.entries()) {
+      for (const [slot, value] of values.entries()) {
+        expect(value).toBeCloseTo(performance[side][slot], 12);
+        expect(Math.abs(value - 1)).toBeLessThanOrEqual(CREW_PERFORMANCE.regular);
+      }
+    }
+    expect(new Set(livePerformance.flat()).size).toBe(6);
 
     clock += NO_PLAYER_MS + 1;
     await battles.tick();

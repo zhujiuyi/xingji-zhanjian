@@ -229,7 +229,7 @@ function runCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, damaged: 
   if (applyUtility(sys, ship, m, t, target, damaged)) return;
   if (!target) return;
   // 齐射（5.12）：武器进入超载 10 s，伤害 +15%（5.8），不产生热量
-  const mult = Math.max(volleyMultiplier(ship, sys.time), overloadMultiplier(m, 'weapon'));
+  const mult = Math.max(volleyMultiplier(ship, sys.time), overloadMultiplier(m, 'weapon')) * (ship.pilotPerformance ?? 1);
   if (t.family === 'turret') {
     const d = dist(ship.pos, target.pos);
     const p = turretHitChance({
@@ -309,7 +309,7 @@ function structureCycle(sys: StarSystem, ship: ShipEntity, m: ModuleRuntime, st:
     return;
   }
   if (ship.owner != null) ship.combatTimerUntil = sys.time + 60;
-  const mult = Math.max(volleyMultiplier(ship, sys.time), overloadMultiplier(m, 'weapon'));
+  const mult = Math.max(volleyMultiplier(ship, sys.time), overloadMultiplier(m, 'weapon')) * (ship.pilotPerformance ?? 1);
   if (t.family === 'turret') {
     const los = sub(st.pos, ship.pos);
     const dl = len(los);

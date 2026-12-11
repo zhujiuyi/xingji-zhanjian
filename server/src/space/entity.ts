@@ -133,6 +133,8 @@ export interface PendingMissile {
 
 export interface ShipEntity extends BaseEntity {
   battleSquadId?:number;
+  /** 正式战斗中 NPC 驾驶员的单场发挥系数，乘在舰载武器伤害上（见 pilotPerformance） */
+  pilotPerformance?: number;
   selfDestructAt?:number;
   kind: 'ship';
   side: Side;

@@ -10,6 +10,22 @@ const CREW_RANGE_ERROR: Record<CrewGrade, number> = { recruit: 0.2, regular: 0.1
 
 export interface BattlePilotKey { battleId: number; squadId: number }
 
+/**
+ * 驾驶员单场发挥的波动半宽：本场舰载武器伤害在 [1 − w, 1 + w] 内取三角分布。
+ * 让同造价对局保留胜负悬念（克制目标 60%～65%），老练船员更稳定。
+ */
+export const CREW_PERFORMANCE: Record<CrewGrade, number> = { recruit: 0.25, regular: 0.2, veteran: 0.15, elite: 0.1 };
+
+/** 驾驶员单场发挥系数：同一场战斗、中队和舰槽在实时与数值结算中取同一值；不在正式战斗中时为 1。 */
+export function pilotPerformance(grade: string, key?: BattlePilotKey, slot = 0): number {
+  if (!key) return 1;
+  const width = CREW_PERFORMANCE[grade as CrewGrade] ?? CREW_PERFORMANCE.regular;
+  let seed = 0x9e3779b9;
+  for (const char of key.battleId + ':' + key.squadId + ':' + slot + ':perf') seed = Math.imul(seed ^ char.charCodeAt(0), 0x01000193);
+  const rand = mulberry32(seed);
+  return 1 + width * (rand() + rand() - 1);
+}
+
 export function samplePilotRangeError(rand: () => number, grade: string, key?: BattlePilotKey, slot = 0): number {
   // 保留新驾驶员使用的原随机流位置，让开火与其他行为继续使用各自原有的随机次序。
   const sampled = rand();

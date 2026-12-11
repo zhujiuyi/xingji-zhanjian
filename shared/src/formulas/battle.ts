@@ -2,7 +2,7 @@ import type { ConfigPack, DamageVector, NpcBehavior } from '../config/types';
 import type { Formation, Stance } from '../military/types';
 import { add, len, type Vec3 } from '../math/vec3';
 import { advanceBattleAircraft } from './aircraft';
-import { CREW_OFFENSE, crewGradeOf, samplePilotRangeError, trainedCrew } from './crew';
+import { CREW_OFFENSE, crewGradeOf, pilotPerformance, samplePilotRangeError, trainedCrew } from './crew';
 import { MAX_DEPLOYMENTS_PER_ENGAGEMENT, type BattleDroneStock, type DroneStock } from '../combatSystems/types';
 import { commandEffect, strongestLinks } from './commandLinks';
 import { BASE_RESISTS, damageTotal, effectiveHp } from './combat';
@@ -557,9 +557,9 @@ function engagementSquads(st: BState, start: number, rand: () => number, battleI
             ship.position = add(squad.position!, { x: radius * Math.cos(angle), y: 0, z: radius * Math.sin(angle) });
           }
           const grade = battleCrewGrade(squad, ship);
-          if (squad.tactics) ship.rangeError ??= samplePilotRangeError(rand, grade,
-            battleId == null ? undefined : { battleId, squadId: squad.id }, ship.battleSlot);
-          unit.crew += CREW_OFFENSE[grade];
+          const pilotKey = battleId == null ? undefined : { battleId, squadId: squad.id };
+          if (squad.tactics) ship.rangeError ??= samplePilotRangeError(rand, grade, pilotKey, ship.battleSlot);
+          unit.crew += CREW_OFFENSE[grade] * (squad.tactics ? pilotPerformance(grade, pilotKey, ship.battleSlot) : 1);
           if (grade === 'elite') unit.elite++;
         }
         if (unit.count) {
