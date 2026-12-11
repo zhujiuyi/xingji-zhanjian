@@ -12,14 +12,14 @@ const routes = Object.keys(ROOKIE_ROUTES) as RookieRoute[];
 const dateText = (at: number) => `${new Date(at).toLocaleString('zh-CN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC' })} UTC`;
 const routeHelp: Record<RookieActivity, { hint: string; button: string; go: () => void }> = {
   anomaly: { hint: '在 PvE 活动的异常空间中找二级信标，跃迁到现场，出力并清场。', button: '查看异常空间', go: () => openWindowIntent('pve', { tab: 'anomaly' }) },
-  bounty: { hint: '领取清剿练习并击毁来袭舰船。合同窗口中接受已有的角色悬赏也可计入。', button: '查看玩家悬赏', go: () => openWindowIntent('contracts', { tab: 'bounty' }) },
-  border: { hint: '在高安领取巡逻练习并守住信标。边境战役结算时，取得战功也可计入。', button: '查看势力任务板', go: () => openWindowIntent('missions', { tab: 'board' }) },
+  bounty: { hint: '领取清剿练习并击毁来袭舰船。合同窗口中接受已有的角色悬赏也可计入。', button: '进阶：查看玩家悬赏', go: () => openWindowIntent('contracts', { tab: 'bounty' }) },
+  border: { hint: '在高安领取巡逻练习并守住信标。边境战役结算时，取得战功也可计入。', button: '进阶：查看势力任务板', go: () => openWindowIntent('missions', { tab: 'board' }) },
   refine: { hint: '在有精炼服务的空间站，将采到或买到的紫晶簇、噬星矿或虚空结晶放进站内机库后精炼。', button: '打开精炼', go: () => openWindowIntent('industry', { tab: 'refine' }) },
   frigate: { hint: '准备护卫舰蓝图和所需材料，在工业窗口开工并等候交付。', button: '打开生产', go: () => openWindowIntent('industry', { tab: 'manufacture' }) },
   colony: { hint: '进入一颗有行星资源的星球所在星系，在殖民地页选择该星球并建立殖民地。', button: '打开殖民地', go: () => openWindowIntent('industry', { tab: 'colony' }) },
   resale: { hint: '买一件有求购单的商品，装船运至另一星系并实际售出。练习计成交，可以先运一件低价商品。', button: '打开市场', go: () => openWindowIntent('market') },
   remoteOrder: { hint: '挂单时选择同星域的另一星系，报价要留在订单簿上。例如挂一张低价买单。', button: '打开市场', go: () => openWindowIntent('market') },
-  courier: { hint: '在高安停靠后领取补给运输，亲自运送并交付货箱。承运已发布的玩家运输合同也可计入。', button: '查看玩家合同', go: () => openWindowIntent('contracts', { tab: 'available' }) },
+  courier: { hint: '在高安停靠后领取补给运输，亲自运送并交付货箱。承运已发布的玩家运输合同也可计入。', button: '进阶：查看玩家合同', go: () => openWindowIntent('contracts', { tab: 'available' }) },
   site: { hint: '用探针定位二级探索站点并完成站点目标。', button: '打开探索', go: () => openWindowIntent('exploration') },
   lowsec: { hint: '星图上的低安星系用黄色标记。首次跨入时会询问是否继续。', button: '打开星图', go: () => useUi.setState((s) => ({ windows: { ...s.windows, map: 'nav' } })) },
   identify: { hint: '将探索获得的遗物放入有工业服务的机库，通过遗物逆向页的“鉴定”开工。', button: '打开遗物逆向', go: () => openWindowIntent('industry', { tab: 'relic' }) },
@@ -117,6 +117,9 @@ export function LearningPanel() {
         <div className="dim">{definition.steps.map(([, text, goal = 1], index) =>
           `${text}${index < step ? ' ✓' : index === step && goal > 1 ? ` ${status?.stepCount ?? 0}/${goal}` : ''}`).join(' → ')}</div>
         <div className="dim">结业奖励 {reward}</div>
+        {locked && !status?.completed && <div className="dim">
+          需要累计贡献 {(pack.faction.rankThresholds[definition.minRank] ?? 0).toLocaleString('zh-CN')}（当前 {data.contribution.toLocaleString('zh-CN')}）。势力任务、清剿和巡逻练习、边境战役都能获得贡献。
+        </div>}
         {!locked && !status?.completed && help && <>
           <div>{help.hint}</div>
           {activity === 'border' && data.borderAvailableFrom != null && <div className="dim">

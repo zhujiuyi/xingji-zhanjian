@@ -105,6 +105,10 @@ export { STEP_BUDGET_MS } from './universe/universe';
 /** 抵达、离站保护 30 s（《操作与界面设计》1.4、1.5）。 */
 export const PROTECTION_S = 30;
 export const DISCONNECT_GRACE_MS = 30_000;
+/** 断线重发指令的结果保留时长：覆盖 30 秒重连宽限和客户端的重连退避。 */
+export const REPLAY_KEEP_MS = 120_000;
+/** 进入 30 秒重连宽限的关闭码：链路异常、服务端错误、心跳超时，以及刷新或关闭页面（1001）。 */
+const GRACE_CLOSE_CODES = new Set([1001, 1006, 1011, 4004]);
 /** 快照间隔（步）。 */
 export const SNAPSHOT_EVERY = 60;
 /** 免费「启程」补发间隔：平时 24 h；创建后 14 天内 1 h（《成长、探索与 PvE 设计》6.4）。 */
@@ -154,6 +158,8 @@ export class GameServer {
   readonly fitting: FittingService;
   readonly linger = new LingerManager();
   private readonly reconnecting = new Map<number, { shipId: number; timer: ReturnType<typeof setTimeout> }>();
+  /** 操作指令的结果，按 角色:页面:序号 保存，断线重发时直接返回原结果，避免重复落库。 */
+  private readonly replies = new Map<string, { at: number; reply: Promise<Reply> }>();
   private readonly flightTransitions = new KeyedQueue();
   readonly snapshotter: Snapshotter;
   readonly autopilot: Autopilot;
@@ -452,7 +458,7 @@ export class GameServer {
           this.sessions.delete(c.id);
           if (!this.stopped) {
             void this.events.emit('chatLocationChanged', { session, from: session.systemId, to: 0 });
-            this.onDisconnect(session, code);
+            this.onDisconnect(session, session.heartbeatTimedOut ? 4004 : code);
           }
         }
       });
@@ -486,6 +492,7 @@ export class GameServer {
         return;
       }
       s.helloDone = true;
+      if (typeof hello.clientId === 'string' && hello.clientId.length > 0 && hello.clientId.length <= 64) s.clientId = hello.clientId;
       try {
         await this.flightTransitions.run(s.characterId, () => this.join(s, seq));
       } catch (e) {
@@ -499,16 +506,34 @@ export class GameServer {
     const readOnly =
       type === MsgType.InventoryQuery || type === MsgType.AssetsQuery || type === MsgType.FittingsQuery || !!this.handlers.get(type)?.readOnly;
     if (!readOnly && !s.allow()) return s.send(MsgType.Error, { code: 'RATE_LIMITED' }, seq);
-    let r: Reply;
-    try {
-      r = await this.dispatch(s, type, p);
-    } catch (e) {
-      const traceId=randomUUID();
-      this.log(`指令处理出错 [${traceId}] ${(e as Error).stack}`);
-      r = { err: { code: 'INTERNAL',params:{traceId} } };
-    }
+    const r = await this.dispatchOnce(s, type, seq, p, readOnly);
     if (r.err) s.send(MsgType.Error, r.err, seq);
     else s.send(MsgType.Ok, r.payload, seq);
+  }
+
+  /** 同一页面断线后重发的操作指令（同角色、同页面、同序号）只执行一次，重发时返回第一次的结果。 */
+  private dispatchOnce(s: PlayerSession, type: MsgType, seq: number, p: Record<string, unknown>, readOnly: boolean): Promise<Reply> {
+    const run = async (): Promise<Reply> => {
+      try {
+        return await this.dispatch(s, type, p);
+      } catch (e) {
+        const traceId=randomUUID();
+        this.log(`指令处理出错 [${traceId}] ${(e as Error).stack}`);
+        return { err: { code: 'INTERNAL',params:{traceId} } };
+      }
+    };
+    if (readOnly || s.clientId == null || !seq) return run();
+    const now = Date.now();
+    for (const [key, entry] of this.replies) {
+      if (now - entry.at < REPLAY_KEEP_MS) break;
+      this.replies.delete(key);
+    }
+    const key = `${s.characterId}:${s.clientId}:${seq}`;
+    const known = this.replies.get(key);
+    if (known) return known.reply;
+    const reply = run();
+    this.replies.set(key, { at: now, reply });
+    return reply;
   }
 
   async characterOf(id: number): Promise<CharacterRow> {
@@ -672,7 +697,7 @@ export class GameServer {
   private onDisconnect(s: PlayerSession, code: number): void {
     if (s.dockedStationId != null || s.shipId == null) return;
     const shipId = s.shipId;
-    if (code !== 1006 && code !== 1011 && code !== 4004) {
+    if (!GRACE_CLOSE_CODES.has(code)) {
       this.cancelReconnectGrace(s.characterId);
       void this.track(this.flightTransitions.run(s.characterId, () => this.beginLinger(s.characterId, shipId)));
       return;
@@ -965,7 +990,7 @@ export class GameServer {
     try {
       const nowWall=Date.now();
       for(const session of this.sessions.values()){
-        if(session.ws.readyState===session.ws.OPEN&&nowWall-session.lastHeartbeat>20_000)session.ws.close(4004,'heartbeat timeout');
+        if(session.ws.readyState===session.ws.OPEN&&nowWall-session.lastHeartbeat>20_000){session.heartbeatTimedOut=true;session.ws.terminate();}
       }
       await this.security.beforeStep().catch((err) => this.log(`治安响应待重试：${String(err)}`));
       this.autopilot.beforeStep();

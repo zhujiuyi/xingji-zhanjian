@@ -107,7 +107,7 @@ export class TestClient {
   closeCode = 0;
   private seq = 1;
 
-  static async connect(port: number, email: string, password: string, configVersion = pack.version): Promise<TestClient> {
+  static async connect(port: number, email: string, password: string, configVersion = pack.version, clientId?: string): Promise<TestClient> {
     const c = new TestClient();
     const login = await fetch(`http://localhost:${port}/api/login`, { method: 'POST', body: JSON.stringify({ email, password }) });
     if (!login.ok) throw new Error(`登录失败 ${login.status}`);
@@ -124,7 +124,7 @@ export class TestClient {
     const heartbeat=setInterval(()=>{if(c.ws.readyState===WebSocket.OPEN)c.send(MsgType.Ping);},5000);
     heartbeat.unref();
     c.ws.once('close',()=>clearInterval(heartbeat));
-    c.send(MsgType.Hello, { protocol: PROTOCOL_VERSION, configVersion });
+    c.send(MsgType.Hello, { protocol: PROTOCOL_VERSION, configVersion, ...(clientId ? { clientId } : {}) });
     return c;
   }
 
@@ -132,6 +132,12 @@ export class TestClient {
     const seq = this.seq++;
     this.ws.send(encodeFrame(type, seq, payload));
     return seq;
+  }
+
+  /** 用指定序号发送（模拟断线后按原序号重发）并等回应。 */
+  async requestAt(seq: number, type: MsgType, payload?: unknown): Promise<Frame> {
+    this.ws.send(encodeFrame(type, seq, payload));
+    return this.waitFor((f) => f.seq === seq && (f.type === MsgType.Ok || f.type === MsgType.Error));
   }
 
   /** 发送并等回应（Ok 或 Error）。 */

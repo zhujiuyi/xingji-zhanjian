@@ -637,6 +637,8 @@ export interface SquadronStatePayload {
 export interface HelloPayload {
   protocol: number;
   configVersion: string;
+  /** 同一页面跨重连保持不变；与指令序号一起识别断线后重发的同一条指令 */
+  clientId?: string;
 }
 export interface WelcomePayload {
   characterId: number;

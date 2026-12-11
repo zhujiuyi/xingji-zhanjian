@@ -12,6 +12,11 @@ export interface Reply {
 }
 
 type Handler = (payload: unknown) => void;
+interface Pending { type: MsgType; payload: unknown; resolve: (r: Reply) => void; timer: number | null }
+/** 服务端保留 30 秒重连宽限的关闭码，期间挂起未完成的请求，重连后按原序号重发 */
+const RESUMABLE_CLOSE = new Set([1006, 1011, 4004]);
+const REQUEST_TIMEOUT_MS = 10_000;
+const RESUME_WINDOW_MS = 35_000;
 
 /**
  * WebSocket 连接（《数据与协议规格》2.1）：登录 → 换票据 → 连接 → Hello → Welcome；每 5 秒心跳。
@@ -19,7 +24,10 @@ type Handler = (payload: unknown) => void;
 export class Connection {
   private ws: WebSocket | null = null;
   private seq = 1;
-  private readonly pending = new Map<number, (r: Reply) => void>();
+  private readonly pending = new Map<number, Pending>();
+  /** 页面标识：与序号一起让服务端识别断线后重发的同一条指令，只执行一次 */
+  private readonly clientId = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  private resumeTimer: number | null = null;
   private readonly handlers = new Map<MsgType, Handler[]>();
   private ping: number | null = null;
   onClose: ((reason: string, code:number) => void) | null = null;
@@ -53,7 +61,8 @@ export class Connection {
     ws.onclose = (ev) => {
       if (this.ws !== ws) return; // 旧连接（已被新连接取代）的关闭不算断线
       if (this.ping) clearInterval(this.ping);
-      for(const [seq,resolve] of this.pending){this.pending.delete(seq);resolve({ok:false,code:'INTERNAL',params:{reason:'disconnected'}});}
+      if (RESUMABLE_CLOSE.has(ev.code)) this.suspendPending();
+      else this.failPending();
       this.onClose?.(
         ev.code === 4000
           ? '账号在别处登录，本页面已断开'
@@ -67,16 +76,19 @@ export class Connection {
                 : ev.code===4006?'账号资料已更新，请重新登录':'与服务器的连接已断开',ev.code,
       );
     };
-    const reply = await this.request(MsgType.Hello, { protocol: PROTOCOL_VERSION, configVersion: loadConfigPack().version });
+    const reply = await this.request(MsgType.Hello, { protocol: PROTOCOL_VERSION, configVersion: loadConfigPack().version, clientId: this.clientId });
     if (!reply.ok) throw new Error(reply.code === 'VERSION_MISMATCH' ? '客户端版本过旧，请刷新页面' : '进入游戏失败');
+    this.resumePending(ws);
     this.ping = window.setInterval(() => this.send(MsgType.Ping), 5_000);
   }
 
   private onFrame(buf: Uint8Array): void {
     const f = decodeFrame(buf);
     if (f.seq && this.pending.has(f.seq)) {
-      const cb = this.pending.get(f.seq)!;
+      const entry = this.pending.get(f.seq)!;
       this.pending.delete(f.seq);
+      if (entry.timer != null) clearTimeout(entry.timer);
+      const cb = entry.resolve;
       if (f.type === MsgType.Error) {
         const e = f.payload as { code: ErrorCode; params?: Record<string, unknown> };
         cb({ ok: false, code: e.code, params: e.params });
@@ -93,14 +105,59 @@ export class Connection {
     return seq;
   }
 
-  /** 发送并等待 Ok / Error。 */
+  /** 发送并等待 Ok / Error。链路短断时请求挂起，重连成功后按原序号重发，服务端返回第一次执行的结果。 */
   request(type: MsgType, payload?: unknown): Promise<Reply> {
     return new Promise((resolve) => {
       const seq = this.send(type, payload);
-      this.pending.set(seq, resolve);
-      setTimeout(() => {
-        if (this.pending.delete(seq)) resolve({ ok: false, code: 'INTERNAL', params: { reason: 'timeout' } });
-      }, 10_000);
+      const entry: Pending = { type, payload, resolve, timer: null };
+      this.pending.set(seq, entry);
+      if (this.ws?.readyState === WebSocket.OPEN) this.armTimeout(seq, entry);
     });
+  }
+
+  private armTimeout(seq: number, entry: Pending): void {
+    if (entry.timer != null) clearTimeout(entry.timer);
+    entry.timer = window.setTimeout(() => {
+      if (this.pending.get(seq) === entry) {
+        this.pending.delete(seq);
+        entry.resolve({ ok: false, code: 'INTERNAL', params: { reason: 'timeout' } });
+      }
+    }, REQUEST_TIMEOUT_MS);
+  }
+
+  private suspendPending(): void {
+    for (const [seq, entry] of this.pending) {
+      if (entry.type === MsgType.Hello) {
+        this.pending.delete(seq);
+        if (entry.timer != null) clearTimeout(entry.timer);
+        entry.resolve({ ok: false, code: 'INTERNAL', params: { reason: 'disconnected' } });
+        continue;
+      }
+      if (entry.timer != null) clearTimeout(entry.timer);
+      entry.timer = null;
+    }
+    if (this.resumeTimer != null) clearTimeout(this.resumeTimer);
+    this.resumeTimer = window.setTimeout(() => this.failPending(), RESUME_WINDOW_MS);
+  }
+
+  private resumePending(ws: WebSocket): void {
+    if (this.resumeTimer != null) clearTimeout(this.resumeTimer);
+    this.resumeTimer = null;
+    for (const [seq, entry] of this.pending) {
+      if (entry.type === MsgType.Hello || entry.timer != null) continue;
+      if (ws.readyState === WebSocket.OPEN) ws.send(encodeFrame(entry.type, seq, entry.payload));
+      this.armTimeout(seq, entry);
+    }
+  }
+
+  /** 放弃所有未完成请求（不可恢复的断开或超出重连窗口） */
+  failPending(): void {
+    if (this.resumeTimer != null) clearTimeout(this.resumeTimer);
+    this.resumeTimer = null;
+    for (const [seq, entry] of this.pending) {
+      this.pending.delete(seq);
+      if (entry.timer != null) clearTimeout(entry.timer);
+      entry.resolve({ ok: false, code: 'INTERNAL', params: { reason: 'disconnected' } });
+    }
   }
 }

@@ -6,16 +6,31 @@ import { tradeHubs } from '../market/regions';
 import { OPENED_AT_KEY } from '../skills/skillService';
 
 const VERIFIED_AT_KEY = 'world_seed_verified_at';
+const MAP_VERSION_KEY = 'world_map_version';
+
+/** 星图版本是十六进制哈希，按整数存入 server_state（bigint）。 */
+function mapVersionCode(map: StarMap): number | null {
+  return /^[0-9a-f]{1,12}$/i.test(map.version) ? Number.parseInt(map.version, 16) : null;
+}
 
 /** 核对持久化的星图与开服时钟，首次再核对会随游玩变化的初始数据。 */
 export function verifyWorldSeed(db: Db, map: StarMap, pack: ConfigPack, now: number) {
   return db.tx(async (q) => {
     const clock = await q.query<{ key: string; value: number }>(
-      'select key, value from server_state where key = any($1::text[])', [[OPENED_AT_KEY, VERIFIED_AT_KEY]],
+      'select key, value from server_state where key = any($1::text[])', [[OPENED_AT_KEY, VERIFIED_AT_KEY, MAP_VERSION_KEY]],
     );
     const openedAt = clock.find((row) => row.key === OPENED_AT_KEY)?.value;
     const verifiedAt = clock.find((row) => row.key === VERIFIED_AT_KEY)?.value;
     if (!openedAt || openedAt > now) throw new Error('开服数据不完整：开局时钟');
+    const storedMap = clock.find((row) => row.key === MAP_VERSION_KEY)?.value;
+    const mapCode = mapVersionCode(map);
+    if (storedMap != null && mapCode != null && Number(storedMap) !== mapCode) {
+      throw new Error(`星图版本与开服时不一致：数据库 ${Number(storedMap).toString(16)}，当前 ${map.version}`);
+    }
+    // 首次校验时记录；早于本项校验开服的世界在下次启动时补记
+    if (storedMap == null && mapCode != null) {
+      await q.query('insert into server_state (key, value) values ($1, $2) on conflict (key) do nothing', [MAP_VERSION_KEY, mapCode]);
+    }
     const systemIds = Object.values(map.systems).map((system) => system.id);
     const regionIds = Object.values(map.regions).map((region) => region.id);
     const planetIds = Object.values(map.planets).map((planet) => planet.id);
@@ -28,7 +43,7 @@ export function verifyWorldSeed(db: Db, map: StarMap, pack: ConfigPack, now: num
     if (base.systems !== systemIds.length || base.regions !== regionIds.length || base.planets !== planetIds.length) {
       throw new Error(`开服数据不完整：星图 ${base.systems}/${systemIds.length} 星系、${base.regions}/${regionIds.length} 星域、${base.planets}/${planetIds.length} 星球`);
     }
-    if (verifiedAt) return { ...base, openedAt, verifiedAt };
+    if (verifiedAt) return { ...base, openedAt, verifiedAt, mapVersion: map.version };
 
     const factions = await q.query<{
       faction_key: FactionKey;
@@ -75,6 +90,6 @@ export function verifyWorldSeed(db: Db, map: StarMap, pack: ConfigPack, now: num
     );
     if (!hubs.length || !merchant.depots) throw new Error('开服数据不完整：商行或万象物资库');
     await q.query('insert into server_state (key, value) values ($1, $2) on conflict (key) do nothing', [VERIFIED_AT_KEY, now]);
-    return { ...base, openedAt, verifiedAt: now, factions, marketHubs: hubs.length, merchantDepots: merchant.depots };
+    return { ...base, openedAt, verifiedAt: now, mapVersion: map.version, factions, marketHubs: hubs.length, merchantDepots: merchant.depots };
   });
 }

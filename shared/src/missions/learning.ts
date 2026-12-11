@@ -44,6 +44,8 @@ export interface MentorLink {
 
 export interface LearningView {
   rank: number;
+  /** 当前效忠势力的累计贡献，用于展示爵位解锁进度 */
+  contribution: number;
   afterTutorial: boolean;
   recommended: RookieRoute[];
   progress: RookieProgress[];

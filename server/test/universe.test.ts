@@ -95,6 +95,56 @@ describe('universe', () => {
     } finally { resumed.close(); }
   });
 
+  it('heartbeat timeout keeps the ship in the 30 s reconnect grace', async () => {
+    const { p, shipId } = await inSpace('心跳试航');
+    g!.game.sessions.get(p.characterId)!.lastHeartbeat = Date.now() - 21_000;
+    await g!.game.tick();
+    await vi.waitFor(() => expect(g!.game.sessions.has(p.characterId)).toBe(false));
+    await tickN(g!.game, 3);
+    expect(g!.game.linger.has(shipId)).toBe(false);
+    expect((await shipById(g!.db, shipId))?.space_state).toBe('active');
+    const resumed = await TestClient.connect(g!.port, p.email, p.password);
+    try {
+      const enter = (await resumed.waitFor(isSpaceEnter)).payload as SystemEnterPayload;
+      expect(enter.entities.find((entity) => entity.standing === 'self')?.id).toBe(shipId);
+    } finally { resumed.close(); }
+  });
+
+  it('page reload (close 1001) keeps the ship in the reconnect grace', async () => {
+    const { c, p, shipId } = await inSpace('刷新试航');
+    c.ws.close(1001);
+    await vi.waitFor(() => expect(g!.game.sessions.has(p.characterId)).toBe(false));
+    await tickN(g!.game, 3);
+    expect(g!.game.linger.has(shipId)).toBe(false);
+    expect((await shipById(g!.db, shipId))?.space_state).toBe('active');
+    const resumed = await TestClient.connect(g!.port, p.email, p.password);
+    try {
+      const enter = (await resumed.waitFor(isSpaceEnter)).payload as SystemEnterPayload;
+      expect(enter.entities.find((entity) => entity.standing === 'self')?.id).toBe(shipId);
+    } finally { resumed.close(); }
+  });
+
+  it('a command resent after reconnect runs once and returns the first result', async () => {
+    g = g ?? (await startGame({ tickMs: 0 }));
+    const p = await makePlayer(g.game, '重发试航');
+    const first = await TestClient.connect(g.port, p.email, p.password, undefined, 'page-replay');
+    await first.waitFor((f) => f.type === MsgType.Welcome);
+    await first.request(MsgType.Undock);
+    await first.waitFor(isSpaceEnter);
+    const original = await first.requestAt(900, MsgType.BookmarkSave, { action: 'create' });
+    expect(original.type).toBe(MsgType.Ok);
+    g.game.sessions.get(p.characterId)!.ws.terminate();
+    await vi.waitFor(() => expect(g!.game.sessions.has(p.characterId)).toBe(false));
+    const second = await TestClient.connect(g.port, p.email, p.password, undefined, 'page-replay');
+    try {
+      await second.waitFor((f) => f.type === MsgType.Welcome);
+      const replay = await second.requestAt(900, MsgType.BookmarkSave, { action: 'create' });
+      expect(replay.type).toBe(MsgType.Ok);
+      expect(replay.payload).toEqual(original.payload);
+      expect((await second.request(MsgType.BookmarkQuery)).payload).toHaveLength(1);
+    } finally { second.close(); }
+  });
+
   it('disconnected ship lingers then warps then disappears', async () => {
     const { c, shipId, loc } = await inSpace('宇宙丁');
     c.close();

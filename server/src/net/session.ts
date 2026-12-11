@@ -14,6 +14,10 @@ export class PlayerSession {
   private excessSince = 0;
   private sendChain = 0;
   helloDone = false;
+  /** Hello 携带的页面标识（见 HelloPayload.clientId） */
+  clientId: string | null = null;
+  /** 心跳超时由服务端直接断开（terminate），关闭事件按 4004 处理 */
+  heartbeatTimedOut = false;
   closed = false;
   /** 查库后才执行的飞行指令须等同于收到该请求时的顺序。 */
   manualMoveRequested = 0;

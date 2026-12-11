@@ -50,7 +50,8 @@ export class LearningService {
     const [opened] = await q.query<{ value: number }>(`select value from server_state where key=$1`, [OPENED_AT_KEY]);
     const mentors: MentorLink[] = rows.map((row) => ({ trainee: row.mentor_id === charId,
       characterId: row.mentor_id === charId ? row.student_id : row.mentor_id, name: row.name, accepted: row.accepted_at != null, milestones: row.milestones }));
-    return { rank, recommended, afterTutorial: tutorial?.data.done === true, progress: await routesOf(q, charId), mentors,
+    const contribution = (await factionOf(this.game).contributionOf(charId, q)).cumulative;
+    return { rank, contribution, recommended, afterTutorial: tutorial?.data.done === true, progress: await routesOf(q, charId), mentors,
       canMentor: age >= MENTOR_RULES.minDays && rank >= MENTOR_RULES.minRank, canLearn: age < this.game.pack.security.rookieDays,
       mentorMilestones: achievements.total, mentorEligibleFrom: createdAt + MENTOR_RULES.minDays * DAY_MS,
       borderAvailableFrom: opened ? Number(opened.value) + (this.game.pack.strategyAi.borderCampaign.firstCampaignDay - 1) * DAY_MS : null };
