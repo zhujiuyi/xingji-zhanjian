@@ -200,7 +200,7 @@ function AgentsTab() {
   const load = () => void act.conn.request(MsgType.AgentsQuery, {}).then((r) => setV(r.ok ? (r.payload as AgentsView) : null));
   useEffect(load, [stationId, ver]);
   if (stationId == null) return <div className="ms-msg">停靠在空间站才能和代理人对话。</div>;
-  if (!v?.agents.length) return <div className="ms-msg">这座空间站没有代理人（无主区、万象星域没有势力代理人）。</div>;
+  if (!v?.agents.length) return <div className="ms-msg">这座空间站没有代理人（无主区没有代理人；万象港只有商会的中立代理人）。</div>;
   const run = async (type: MsgType, missionId: number, okText: string) => {
     if ((await act.req(type, { missionId })).ok) {
       useUi.getState().toast(okText, 'info');

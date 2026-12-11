@@ -140,7 +140,8 @@ export interface MissionView {
   source: MissionSource;
   /** “动作：对象”（4.5） */
   title: string;
-  faction: FactionKey;
+  /** 发任务的一方；万象港中立代理人的任务为 wanxiang */
+  faction: FactionKey | 'wanxiang';
   agentId: number | null;
   agentName: string | null;
   /** 剧情原文中的开场对白。 */
@@ -175,7 +176,7 @@ export interface MissionView {
 export interface AgentView {
   id: number;
   name: string;
-  faction: FactionKey;
+  faction: FactionKey | 'wanxiang';
   dept: AgentDept;
   tier: MissionTier;
   stationId: number;

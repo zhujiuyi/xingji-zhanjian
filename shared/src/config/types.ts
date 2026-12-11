@@ -875,6 +875,15 @@ export interface AgentRules {
   /** 按势力的取名规则、开场白口吻模板（4.5，≤ 3 句） */
   names: Record<FactionKey, NameRule>;
   intros: Record<FactionKey, string[]>;
+  /** 万象港中立代理人（5.7、5.9）：所有人可接；standingByTier[阶 − 1] = 接该阶需要的万象商会声望 */
+  wanxiang: {
+    tiers: MissionTier[];
+    standingByTier: number[];
+    deptWeights: Partial<Record<AgentDept, number>>;
+    deptTemplates: Partial<Record<AgentDept, MissionTemplateKey[]>>;
+    names: NameRule;
+    intros: string[];
+  };
 }
 
 /** 势力商店的一项（`config/factionShop/`，任务 3；《经济与产业设计》9.3、9.8） */

@@ -131,8 +131,15 @@ export class MissionService {
 
   // ———————————————— 代理人 ————————————————
 
-  /** 空间站所在地的代理人阶（新手星系、首都、核心区、封地区；无主区和万象没有代理人；星系不归 NPC 势力控制时没有代理人） */
+  /** 万象港的空间站（中枢站、外关站）：只有万象商会的中立代理人 */
+  private isWanxiangStation(stationId: number): boolean {
+    const st = this.game.map.stations[stationId];
+    return !!st && this.game.pack.stations[st.stationType]?.owner === 'wanxiang';
+  }
+
+  /** 空间站所在地的代理人阶（新手星系、首都、核心区、封地区；万象港为中立代理人的阶；无主区没有代理人；星系不归 NPC 势力控制时没有代理人） */
   areaTiers(stationId: number): MissionTier[] {
+    if (this.isWanxiangStation(stationId)) return this.game.pack.agentRules.wanxiang.tiers;
     const st = this.game.map.stations[stationId];
     const sys = st ? this.game.map.systems[st.systemId] : null;
     if (!sys?.faction || !controlOf(this.game).npcControllerOfSystem(sys.id)) return [];
@@ -150,15 +157,16 @@ export class MissionService {
     const tiers = this.areaTiers(stationId);
     if (!tiers.length) return [];
     const st = this.game.map.stations[stationId];
+    const wanxiang = this.isWanxiangStation(stationId);
     // 代理人属于星系的当前控制者（M6 领土控制层）；易主后原势力的代理人不再出现，新控制者的代理人按需生成
-    const faction = controlOf(this.game).npcControllerOfSystem(st.systemId)!;
+    const faction: FactionKey | 'wanxiang' = wanxiang ? 'wanxiang' : controlOf(this.game).npcControllerOfSystem(st.systemId)!;
     const have = (await agentsAt(q, stationId)).filter((a) => a.faction_key === faction);
     if (have.length) return have;
     const r = this.game.pack.agentRules;
     const rng = rngOf(stationId * 7919 + 17);
     const n = r.perStation.min + Math.floor(rng() * (r.perStation.max - r.perStation.min + 1));
     const used = new Set((await q.query<{ name: string }>(`select name from agent`)).map((x) => x.name));
-    const depts = Object.entries(r.deptWeights) as [AgentDept, number][];
+    const depts = Object.entries(wanxiang ? r.wanxiang.deptWeights : r.deptWeights) as [AgentDept, number][];
     const total = depts.reduce((s, [, w]) => s + w, 0);
     const out: AgentRow[] = [];
     for (let i = 0; i < n; i++) {
@@ -170,14 +178,16 @@ export class MissionService {
       if (used.has(name)) name = `${name}·${stationId}${i}`;
       used.add(name);
       out.push(
-        await insertAgent(q, { station_id: stationId, faction_key: faction, dept, tier, name, intro: pick(r.intros[faction] ?? [''], rng), story_key: null, created_at: this.game.now() }),
+        await insertAgent(q, { station_id: stationId, faction_key: faction, dept, tier, name,
+          intro: pick((faction === 'wanxiang' ? r.wanxiang.intros : r.intros[faction]) ?? [''], rng), story_key: null, created_at: this.game.now() }),
       );
     }
     return out;
   }
 
-  private agentName(faction: FactionKey, rng: () => number): string {
-    const rule = this.game.pack.agentRules.names[faction];
+  private agentName(faction: FactionKey | 'wanxiang', rng: () => number): string {
+    const rules = this.game.pack.agentRules;
+    const rule = faction === 'wanxiang' ? rules.wanxiang.names : rules.names[faction];
     const vars: Record<string, string> = {
       title: rule.titles?.length ? pick(rule.titles, rng) : '',
       family: rule.family?.length ? pick(rule.family, rng) : '',
@@ -209,7 +219,10 @@ export class MissionService {
         const ap = await agentPlayer(q, a.id, charId);
         const cooling = ap?.cooldown_until != null && ap.cooldown_until > now;
         let blocked: string | null = null;
-        if (!me.faction) blocked = '自由人不能接势力任务';
+        if (a.faction_key === 'wanxiang') {
+          const need = this.wanxiangStandingFor(a.tier as MissionTier);
+          if (await factionOf(this.game).factionStandingOf(charId, 'wanxiang', q) < need) blocked = `需要万象商会声望 ${need}`;
+        } else if (!me.faction) blocked = '自由人不能接势力任务';
         else if (me.faction !== a.faction_key) blocked = '不是本势力的代理人';
         else if (!me.tiers.includes(a.tier as MissionTier)) blocked = '爵位不够';
         let open = await openTaskOfAgent(q, charId, a.id);
@@ -219,11 +232,11 @@ export class MissionService {
         agents.push({
           id: a.id,
           name: a.name,
-          faction: a.faction_key as FactionKey,
+          faction: a.faction_key as FactionKey | 'wanxiang',
           dept: a.dept as AgentDept,
           tier: a.tier as MissionTier,
           stationId: a.station_id,
-          minRank: this.k.tiersByRank.findIndex((t) => t.includes(a.tier as MissionTier)),
+          minRank: a.faction_key === 'wanxiang' ? 0 : this.k.tiersByRank.findIndex((t) => t.includes(a.tier as MissionTier)),
           offer: open && open.status === 'offered' ? this.offerView(open, a) : null,
           cooldownUntil: cooling ? ap!.cooldown_until : null,
           blocked,
@@ -234,9 +247,16 @@ export class MissionService {
     });
   }
 
+  /** 接万象港中立代理人某阶任务需要的万象商会声望（5.9） */
+  private wanxiangStandingFor(tier: MissionTier): number {
+    return this.game.pack.agentRules.wanxiang.standingByTier[tier - 1] ?? Infinity;
+  }
+
   /** 代理人给某角色生成一份任务（status = offered） */
   private async offer(q: Queryable, charId: number, a: AgentRow, now: number): Promise<TaskRow | null> {
-    const pool = (this.game.pack.agentRules.deptTemplates[a.dept as AgentDept] ?? []).filter((t) => {
+    const rules = this.game.pack.agentRules;
+    const templates = a.faction_key === 'wanxiang' ? rules.wanxiang.deptTemplates : rules.deptTemplates;
+    const pool = (templates[a.dept as AgentDept] ?? []).filter((t) => {
       const def = this.game.pack.missionTemplates[t];
       return def && !def.later && def.tiers.includes(a.tier as MissionTier);
     });
@@ -278,7 +298,8 @@ export class MissionService {
     if (typeof o.story?.params?.targetName === 'string') made.target = o.story.params.targetName;
     if (o.story?.params?.stayS != null) made.params.stayS = o.story.params.stayS;
     const faction = o.faction ?? ((o.agent?.faction_key as FactionKey) || ((await factionOf(this.game).loyaltyOf(o.charId, q)) as FactionKey));
-    const dept = (o.agent?.dept as AgentDept) ?? null;
+    // 万象港中立任务没有部门声望（只给游戏币、训练点和物品，5.7）
+    const dept = faction === ('wanxiang' as string) ? null : ((o.agent?.dept as AgentDept) ?? null);
     const rewards: MissionRewards = o.exercise
       ? { coins: o.template === 'supply' ? this.k.rewards[0].coins : 0, contribution: 0, trainingPoints: 0, items: [], deptStanding: 0, factionStanding: 0 }
       : await this.rewardsFor(q, o.charId, o.template, tier, faction, dept, o.story ? (made.location?.systemId ?? systemId) : systemId);
@@ -324,7 +345,8 @@ export class MissionService {
     const items = tier >= missionKey.minTier && this.game.universe.rng() < missionKey.chance ? [{ typeKey: keyItem, quantity: 1 }] : [];
     return {
       coins: Math.round(base.coins * (this.k.typeMult[cat] ?? 1) * deptMult * (nullsec ? 1 + this.k.nullsecCoinBonus : 1)),
-      contribution: Math.round(base.contribution * (nullsec ? 1 + this.k.nullsecContributionBonus : 1)),
+      // 万象港中立任务不给贡献（5.7）
+      contribution: faction === ('wanxiang' as string) ? 0 : Math.round(base.contribution * (nullsec ? 1 + this.k.nullsecContributionBonus : 1)),
       trainingPoints: base.trainingPoints,
       items,
       deptStanding: dept ? COMPLETE_STANDING : 0,
@@ -383,7 +405,11 @@ export class MissionService {
       await lockAgentTaskSlots(q, charId);
       const t = await taskById(q, missionId, true);
       if (!t || t.character_id !== charId || t.status !== 'offered') bail('INVALID_INPUT', { field: 'missionId' });
-      if (t!.source === 'agent') {
+      if (t!.source === 'agent' && t!.faction_key === 'wanxiang') {
+        const need = this.wanxiangStandingFor(t!.tier as MissionTier);
+        if (!t!.first_time && await factionOf(this.game).factionStandingOf(charId, 'wanxiang', q) < need) bail('NO_PERMISSION', { reason: 'wanxiangStanding', need });
+        if ((await countActiveAgentTasks(q, charId, now)) >= this.k.maxAgentMissions) bail('INVALID_INPUT', { reason: 'agentLimit', max: this.k.maxAgentMissions });
+      } else if (t!.source === 'agent') {
         const me = await this.tiersFor(q, charId);
         if (!me.tiers.includes(t!.tier as MissionTier) && !t!.first_time) bail('NO_PERMISSION', { reason: 'rank' });
         if ((await countActiveAgentTasks(q, charId, now)) >= this.k.maxAgentMissions) bail('INVALID_INPUT', { reason: 'agentLimit', max: this.k.maxAgentMissions });

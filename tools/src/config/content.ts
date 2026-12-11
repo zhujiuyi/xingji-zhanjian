@@ -558,7 +558,7 @@ export function nameCapacity(rule: NameRule): number {
 
 function checkAgentRules(a: AgentRules, starMap: StarMap | undefined, templates: Record<string, MissionTemplateDef>): AgentRules {
   const c: Checker = new Checker('agent/rules.yaml');
-  c.keys('-', a, ['perStation', 'tiersByArea', 'deptWeights', 'deptTemplates', 'names', 'intros']);
+  c.keys('-', a, ['perStation', 'tiersByArea', 'deptWeights', 'deptTemplates', 'names', 'intros', 'wanxiang']);
   c.range('perStation', a.perStation, 1, 20, { int: true });
   const areas = ['newbie', 'core', 'fief', 'capital', 'border'] as const;
   c.exactKeys('tiersByArea', a.tiersByArea, areas);
@@ -606,6 +606,23 @@ function checkAgentRules(a: AgentRules, starMap: StarMap | undefined, templates:
     }
     c.strs(`intros.${f}`, a.intros[f], 3).forEach((s, i) => c.placeholders(`intros.${f}[${i}]`, s, MISSION_PLACEHOLDERS));
   }
+  const w = a.wanxiang;
+  c.keys('wanxiang', w, ['tiers', 'standingByTier', 'deptWeights', 'deptTemplates', 'names', 'intros']);
+  tierList(c, 'wanxiang.tiers', w.tiers);
+  if (!Array.isArray(w.standingByTier) || w.standingByTier.length < Math.max(...w.tiers)) c.fail('wanxiang.standingByTier', '每个可接的阶都要有声望门槛');
+  w.standingByTier.forEach((v, i) => c.num(`wanxiang.standingByTier[${i}]`, v, -10, 10));
+  for (const [d, list] of Object.entries(w.deptTemplates)) {
+    c.oneOf(`wanxiang.deptTemplates.${d}`, d, AGENT_DEPTS);
+    if (!(w.deptWeights[d as keyof typeof w.deptWeights]! > 0)) c.fail(`wanxiang.deptWeights.${d}`, '有模板的部门要有正权重');
+    (list ?? []).forEach((t, i) => {
+      c.oneOf(`wanxiang.deptTemplates.${d}[${i}]`, t, MISSION_TEMPLATES);
+      if (t === 'story') c.fail(`wanxiang.deptTemplates.${d}[${i}]`, '代理人不发故事线模板');
+    });
+  }
+  for (const d of Object.keys(w.deptWeights)) if (!w.deptTemplates[d as keyof typeof w.deptTemplates]?.length) c.fail(`wanxiang.deptTemplates.${d}`, '有权重的部门至少一种模板');
+  c.keys('wanxiang.names', w.names, ['format'], ['family', 'given', 'titles', 'extra']);
+  if (!/\{(given|node)\}/.test(w.names.format)) c.fail('wanxiang.names.format', '必须含 {given} 或 {node}');
+  c.strs('wanxiang.intros', w.intros, 3).forEach((s, i) => c.placeholders(`wanxiang.intros[${i}]`, s, MISSION_PLACEHOLDERS));
   return a;
 }
 
