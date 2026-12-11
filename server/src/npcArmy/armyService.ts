@@ -273,11 +273,15 @@ export class NpcArmyService {
     await add('guard', '近卫舰队', { systemId: capital.id, stationId: capital.stationIds[0] ?? null });
     for (let i = 0; i < this.cfg.mobile.main; i++) await add('main', `第 ${i + 1} 主力舰队`, stationOf(i));
     for (let i = 0; i < this.cfg.mobile.standard; i++) await add('standard', `第 ${i + 1} 舰队`, stationOf(i + this.cfg.mobile.main));
-    // 指挥官：按等级权重轮流取等级；每级 3 点属性依次分到攻防机动后勤
+    // 指挥官：按等级权重轮流取等级；每级 3 点属性依次分到攻防机动后勤。
+    // 等级最高的一名交给首都近卫舰队（fleets[0]，设计要求 8～10 级，2026-12-11 拍板第 5 项），其余顺序不变。
     const levels = this.cfg.commanders.levels.flatMap((l) => Array.from({ length: l.weight }, () => l.level));
+    const picks = Array.from({ length: this.cfg.commanders.perFaction }, (_, i) => levels[(i * 7) % levels.length]);
+    const top = picks.indexOf(Math.max(...picks));
+    if (top > 0) [picks[0], picks[top]] = [picks[top], picks[0]];
     let commanders = 0;
-    for (let i = 0; i < this.cfg.commanders.perFaction; i++) {
-      const level = levels[(i * 7) % levels.length];
+    for (let i = 0; i < picks.length; i++) {
+      const level = picks[i];
       const pts = level * 3;
       const stats = { attack: Math.ceil(pts / 4), defense: Math.ceil((pts - 1) / 4), mobility: Math.ceil((pts - 2) / 4), logistics: Math.max(0, Math.ceil((pts - 3) / 4)) };
       await R.insertNpcCommander(q, { ownerId: owner, name: `${name}将领 ${i + 1}`, level, stats, traits: [], wagePaidUntil: NEVER_DUE, fleetId: fleets[i]?.id ?? null, at: now });

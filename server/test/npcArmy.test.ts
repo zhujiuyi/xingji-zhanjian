@@ -54,6 +54,10 @@ describe('M6 NPC 势力军队（任务 16）', () => {
     expect(Number(fleets.n)).toBe(FACTIONS.length * 9);
     const [cmd] = await db.query<{ n: number }>(`select count(*)::int as n from npc_commander where owner_type = 'npcFaction'`);
     expect(Number(cmd.n)).toBe(FACTIONS.length * 20);
+    // 首都近卫舰队拿到 8～10 级指挥官
+    const guards = await db.query<{ level: number }>(`select c.level from fleet f join npc_commander c on c.id = f.commander_id where f.owner_type = 'npcFaction' and f.name like '%近卫舰队'`);
+    expect(guards).toHaveLength(FACTIONS.length);
+    for (const g of guards) expect(Number(g.level)).toBeGreaterThanOrEqual(8);
     const [op] = await db.query<{ n: number }>(`select count(*)::int as n from npc_outpost`);
     expect(Number(op.n)).toBeGreaterThan(0);
     // 再跑一次不会重复生成
