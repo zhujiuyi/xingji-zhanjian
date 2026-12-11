@@ -11,6 +11,7 @@ import { useUi } from '../state/store';
 import { usePlayerGroup } from '../state/playerGroup';
 import { formatDistance, type OverviewRow } from './overviewRows';
 import { formatReserve } from './mining';
+import { useVirtualRows, VirtualPad } from './virtualRows';
 
 const pack = loadConfigPack();
 interface Presented {
@@ -132,8 +133,12 @@ export function OverviewTable({ rows, filter, onClick, onDoubleClick, onMenu }: 
       </span>
     );
   };
+  // 虚拟滚动：只渲染可见的行（总览可能上千行）
+  const virtual = useVirtualRows(shown.length);
+  const colCount = columns.length + (filter.mode === 'mining' ? 1 : 0);
   return (
     <table
+      ref={virtual.ref}
       className="grid"
       onMouseEnter={() => {
         hover.current = true;
@@ -160,7 +165,8 @@ export function OverviewTable({ rows, filter, onClick, onDoubleClick, onMenu }: 
         </tr>
       </thead>
       <tbody>
-        {shown.slice(0, 300).map((entry) => (
+        <VirtualPad height={virtual.padTop} cols={colCount} />
+        {shown.slice(virtual.start, virtual.end).map((entry) => (
           <tr
             key={entry.key}
             data-entity-id={entry.row.kind === 'bookmark' ? undefined : entry.row.id}
@@ -175,6 +181,7 @@ export function OverviewTable({ rows, filter, onClick, onDoubleClick, onMenu }: 
             {filter.mode === 'mining' && <td>{formatReserve(entry.row.remaining)}</td>}
           </tr>
         ))}
+        <VirtualPad height={virtual.padBottom} cols={colCount} />
       </tbody>
     </table>
   );

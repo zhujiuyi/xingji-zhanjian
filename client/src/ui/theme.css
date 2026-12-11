@@ -50,6 +50,7 @@ table.grid th { position: sticky; top: 0; background: #12161c; color: var(--text
 table.grid td { padding: 0 6px; height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 table.grid tr.sel td { background: rgba(230, 234, 240, 0.08); }
 table.grid tr:hover td { background: rgba(230, 234, 240, 0.05); }
+table.grid tr.vpad td { background: none; }
 .tabs { display: flex; gap: 2px; padding: 4px; }
 .tabs button { height: 22px; font-size: 12px; }
 
