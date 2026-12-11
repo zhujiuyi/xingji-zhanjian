@@ -26,6 +26,8 @@ async function main(): Promise<void> {
     trustProxy: process.env.TRUST_PROXY === '1',
     prepareWorld: true,
     tickMs,
+    // 开发面板指令只在本机开发启动（npm run dev）时开放
+    devCommands: process.argv.includes('--dev-commands') || process.env.XJ_DEV_COMMANDS === '1',
   });
   let stopping:Promise<void>|undefined,terminating=false;
   const stop=()=>stopping??=(async()=>{

@@ -14,7 +14,7 @@ interface Status {
 
 /** 开发面板（F10）：换船、刷异常空间、刷 NPC 混战、帧率和服务器单步耗时。 */
 export function DevPanel() {
-  const open = useUi((s) => s.devOpen);
+  const open = useUi((s) => s.devOpen) && import.meta.env.DEV;
   const fps = useUi((s) => s.fps);
   const [status, setStatus] = useState<Status | null>(null);
   const [per, setPer] = useState(50);

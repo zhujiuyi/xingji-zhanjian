@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/main.ts",
+    "dev": "tsx watch src/main.ts --dev-commands",
     "start": "tsx src/main.ts",
     "start:lag": "set SIM_LATENCY_MS=200&& tsx src/main.ts"
   },

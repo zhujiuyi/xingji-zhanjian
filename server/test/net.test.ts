@@ -121,6 +121,19 @@ describe('network (M1)', () => {
     b.close();
   });
 
+  it('rejects developer panel commands on a normal server', async () => {
+    g = await startGame({ tickMs: 0 });
+    const p = await makePlayer(g.game, '网络辛');
+    const c = await TestClient.connect(g.port, p.email, p.password);
+    const enter = await undocked(c);
+    const before = g.game.universe.systems.get(enter.systemId)!.ships().length;
+    const r = await c.request(MsgType.DevCommand, { kind: 'spawnWingmen' });
+    expect(r.type).toBe(MsgType.Error);
+    expect(r.payload).toMatchObject({ code: 'NO_PERMISSION', params: { reason: 'devCommands' } });
+    expect(g.game.universe.systems.get(enter.systemId)!.ships().length).toBe(before);
+    c.close();
+  });
+
   it('rate limits more than 20 commands per second', async () => {
     g = await startGame();
     const p = await makePlayer(g.game, '网络庚');

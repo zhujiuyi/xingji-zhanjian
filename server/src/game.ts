@@ -133,6 +133,8 @@ export interface GameOptions {
   prepareWorld?: boolean;
   /** 经济时钟（UTC 毫秒），测试注入以快进；默认 Date.now（M2） */
   now?: () => number;
+  /** 允许开发面板指令（刷异常、刷混战、清 NPC、刷僚舰）。只在本机开发启动时打开，正式服务默认拒绝。 */
+  devCommands?: boolean;
 }
 
 export type Reply = { err: Fail | null; payload?: unknown };
@@ -937,6 +939,7 @@ export class GameServer {
 
   /** 开发面板指令（M1：刷异常空间、刷混战、清 NPC、刷僚舰；物品用 GM 命令行发放）。 */
   private async dev(s: PlayerSession, sys: StarSystem | undefined, ship: ShipEntity | undefined, c: DevCommandPayload): Promise<Fail | null> {
+    if (!this.opts.devCommands) return { code: 'NO_PERMISSION', params: { reason: 'devCommands' } };
     if (!sys || !ship) return { code: 'MUST_BE_IN_SPACE' };
     switch (c.kind) {
       case 'spawnSite':
