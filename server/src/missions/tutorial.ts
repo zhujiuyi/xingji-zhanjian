@@ -150,6 +150,15 @@ export class Tutorial {
     if (s.contribution > 0) await factionOf(this.game).grantContribution(q, charId, s.contribution, 'tutorial', ref);
     if (s.trainingPoints > 0) await skillsOf(this.game).grantPoints(q, charId, s.trainingPoints, 'tutorial', ref);
     if (s.coins) await addBalance(q, 'character', charId, s.coins, 'F02', ref, now);
+    // 第 10 步返还投保保费：按最近一张保单实付，最多为教程发的斧钺同档保费，避免借教程白拿贵重舰船的保险。
+    const refundShip = typeof s.params?.refundPremiumShip === 'string' ? this.game.pack.ships[s.params.refundPremiumShip] : undefined;
+    if (refundShip) {
+      const [policy] = await q.query<{ premium: number; tier: 'standard' | 'advanced' }>(
+        `select premium, tier from ship_insurance where character_id = $1 order by id desc limit 1`, [charId]);
+      const rate = policy ? this.game.pack.insurance.tiers[policy.tier]?.premiumRate : undefined;
+      const refund = policy && rate != null ? Math.min(Number(policy.premium), Math.ceil(refundShip.basePrice * rate)) : 0;
+      if (refund > 0) await addBalance(q, 'character', charId, refund, 'F02', ref, now);
+    }
     const station = s.items?.length ? await cloneStationOf(q, charId) : 0;
     for (const it of s.items ?? []) {
       const isShip = !!this.game.pack.ships[it.typeKey];

@@ -7,7 +7,7 @@ import { GameServer } from '../src/game';
 import { missionsOf } from '../src/missions/index';
 import { TUTORIAL_LATER_KEYS, TUTORIAL_SERVER_KEYS } from '../src/missions/tutorial';
 import { insuranceOf } from '../src/insurance/index';
-import { addBalance } from '../src/db/repos/walletRepo';
+import { addBalance, balanceOf } from '../src/db/repos/walletRepo';
 import { savePeriodic, taskById } from '../src/missions/repo';
 import { seedTutorialEvidence, whileOrbiting } from './tutorialHelpers';
 import { type MissionView } from '@xj/shared/missions/types';
@@ -127,7 +127,11 @@ describe('M4 新手教程链', () => {
     const { shipId } = ok(await game.assets.assemble(id, Number(hull.id)));
     await db.tx((q) => addBalance(q, 'character', id, 20_000, 'F10'));
     ok(await insuranceOf(game).buy(id, { shipId, tier: 'standard' }));
+    const [policy] = await db.query<{ premium: number }>(`select premium from ship_insurance where character_id = $1`, [id]);
+    const before = await balanceOf(db, 'character', id);
     expect(ok(await ev())).toBe(true);
     expect(ok<MissionsView>(await M.missions(id)).tutorial).toMatchObject({ step: 11 });
+    // 完成本步返还刚交的保费
+    expect(await balanceOf(db, 'character', id) - before).toBe(Number(policy.premium) + (pack.tutorial![9].coins ?? 0));
   });
 });
