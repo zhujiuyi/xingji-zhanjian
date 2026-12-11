@@ -191,8 +191,6 @@
   sect: 瑟娜赫母巢
   mechanics:
     - corrosion
-  params:
-    biomassPerShot: 1
   icon: 瑟娜赫型孢酸喷射器
 
 # 欧鲁型中型远程装甲修复器：欧鲁母巢派系变体：只限效忠oseria的角色使用，势力商店出售（不制造）

@@ -39,12 +39,6 @@ export function routeHasAdvantage(attacker: RouteKey | undefined, target: RouteK
   return attacker != null && target != null && COUNTERS[attacker].includes(target);
 }
 
-/** 4.3 和 7.3：数值回合的路线克制折算。 */
-export function routeCounterMultiplier(attacker: RouteKey | undefined, target: RouteKey | undefined): number {
-  if (routeHasAdvantage(attacker, target)) return 1.1;
-  return routeHasAdvantage(target, attacker) ? 0.91 : 1;
-}
-
 /** 4.2.7：入侵基准时长及舰体抗入侵修正。 */
 export function intrusionDuration(target: ShipType, scanStrength: number, intrusionStrength: number): number {
   const base = Math.max(8, Math.min(40, (20 * scanStrength) / Math.max(1, intrusionStrength)));

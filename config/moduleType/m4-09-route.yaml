@@ -665,8 +665,6 @@
   rankRequired: 1
   mechanics:
     - corrosion
-  params:
-    biomassPerShot: 1
   icon: 孢酸喷射器_小型
 
 # 小型棘刺发射器
@@ -699,8 +697,6 @@
   rankRequired: 1
   mechanics:
     - corrosion
-  params:
-    biomassPerShot: 1
   icon: 棘刺发射器_小型
 
 # 中型孢酸喷射器：腐蚀：命中 60% 立即结算，40% 在 8 s 内分 8 跳；护盾为 0 时叠蚀损（5.4）
@@ -733,8 +729,6 @@
   rankRequired: 3
   mechanics:
     - corrosion
-  params:
-    biomassPerShot: 1
   icon: 孢酸喷射器_中型
 
 # 中型棘刺发射器
@@ -767,8 +761,6 @@
   rankRequired: 3
   mechanics:
     - corrosion
-  params:
-    biomassPerShot: 1
   icon: 棘刺发射器_中型
 
 # 大型孢酸喷射器：腐蚀：命中 60% 立即结算，40% 在 8 s 内分 8 跳；护盾为 0 时叠蚀损（5.4）
@@ -801,8 +793,6 @@
   rankRequired: 4
   mechanics:
     - corrosion
-  params:
-    biomassPerShot: 1
   icon: 孢酸喷射器_大型
 
 # 大型棘刺发射器
@@ -835,8 +825,6 @@
   rankRequired: 4
   mechanics:
     - corrosion
-  params:
-    biomassPerShot: 1
   icon: 棘刺发射器_大型
 
 # 中型吞噬器：对 5 km 内残骸使用，20 s 吞噬一个：恢复装甲最大值 15%，获得生物质；残骸物品销毁
