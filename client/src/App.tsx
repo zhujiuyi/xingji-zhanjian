@@ -55,6 +55,8 @@ const StructureWindow = lazy(() => import('./ui/structure/StructureWindow').then
 const NotificationCenter = lazy(() => import('./ui/notify/NotificationCenter').then((m) => ({ default: m.NotificationCenter })));
 const KeybindsWindow = lazy(() => import('./ui/settings/KeybindsWindow').then((m) => ({ default: m.KeybindsWindow })));
 const KeyTest = lazy(() => import('./dev/KeyTest').then((m) => ({ default: m.KeyTest })));
+// 开发用场景压测（?bench=100&quality=low，不连服务器），见 dev/SceneBench
+const SceneBench = lazy(() => import('./dev/SceneBench').then((m) => ({ default: m.SceneBench })));
 
 function Game() {
   const interfaceScale = useDesktop((s) => s.prefs.scale);
@@ -245,10 +247,16 @@ export function App() {
   };
   useEffect(() => {
     // 只在页面首次加载时执行（开发时热更新会重新挂载组件，不能再连一次）
-    if (location.search.includes('keytest') || (window as unknown as { __xjBooted?: boolean }).__xjBooted) return;
+    if (location.search.includes('keytest') || location.search.includes('bench=') || (window as unknown as { __xjBooted?: boolean }).__xjBooted) return;
     (window as unknown as { __xjBooted?: boolean }).__xjBooted = true;
     void boot();
   }, []);
+  if (location.search.includes('bench='))
+    return (
+      <Suspense fallback={null}>
+        <SceneBench />
+      </Suspense>
+    );
   if (location.search.includes('keytest'))
     return (
       <Suspense fallback={null}>
