@@ -16,7 +16,9 @@ const DAY = 86_400_000;
 let clock = Date.UTC(2026, 11, 22, 12, 0, 0);
 let seed = 53;
 const rng = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
-const db = await openDb({ kind: 'pglite', dataDir: null });
+const db = process.env.DATABASE_URL
+  ? await openDb({ kind: 'postgres', url: process.env.DATABASE_URL })
+  : await openDb({ kind: 'pglite', dataDir: null });
 const game = new GameServer({ port: 0, pack: loadConfigPack(), map: loadStarMap(), db, tickMs: 0, rng, log: () => {}, now: () => clock });
 await game.start();
 await territoryOf(game).ensureInitialized();

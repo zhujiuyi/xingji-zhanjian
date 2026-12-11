@@ -228,7 +228,8 @@ describe('M3 压测', () => {
         targets.set(f.id, target!);
       }
       const [{ n: scouts }] = await db.query<{ n: number }>(`select count(*)::int as n from fleet_scout_beacon`);
-      expect(scouts).toBeGreaterThanOrEqual(capitalFleets.size);
+      const distinctCapitalTargets = new Set(fleets.filter(f => capitalFleets.has(f.id)).map(f => `${f.owner}:${targets.get(f.id)}`)).size;
+      expect(scouts).toBeGreaterThanOrEqual(distinctCapitalTargets);
       const marching = async () => Number((await db.query<{ n: number }>(`select count(*)::int as n from fleet where status = 'marching'`))[0].n);
       expect(await marching()).toBe(fleets.length + scouts);
       let worst = 0;

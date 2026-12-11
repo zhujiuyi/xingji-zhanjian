@@ -24,6 +24,8 @@ type MarchOwner = Pick<FleetRow, 'id' | 'owner_type' | 'owner_id' | 'quota_corp_
 type MarchSquad = Pick<SquadronRow, 'type_key' | 'count'>;
 
 const track = (legs: MarchLeg[]): M.MarchTrack => ({ legs, next: 0, departed: false });
+const shiftLegs = (legs: MarchLeg[], delta: number): MarchLeg[] =>
+  delta > 0 ? legs.map((l) => ({ ...l, departAt: l.departAt + delta, arriveAt: l.arriveAt + delta })) : legs;
 const nextAt = (t: M.MarchTrack): number => (t.departed ? t.legs[t.next]?.arriveAt : t.legs[t.next]?.departAt) ?? Infinity;
 const eta = (p: M.FleetMarch): number => Math.max(p.requestedAt, p.gates.legs.at(-1)?.arriveAt ?? 0, p.capitals.legs.at(-1)?.arriveAt ?? 0);
 const noActor: JumpActor = { charId: null, corpId: null, faction: null, manage: false };
@@ -173,11 +175,15 @@ export class StrategicMarch {
     const links = gates.length && canBridge ? await this.jump.structures.links(q, actor, undefined, await this.bridges(q)) : [];
     const edges = links.filter(l => l.view.canCross && l.view.from.fuel >= cost).map(l => ({ id: l.from.id, from: l.from.system_id, to: l.to.system_id }));
     if (!capitals.length && !edges.length) return { kind: 'normal' };
-    const gateLegs = gates.length
+    let gateLegs = gates.length
       ? gateMarch(this.game.map, from, target, now, hopMs, order.route ?? 'fastest', edges, id => controlOf(this.game).securityInfo(id).band)
       : [];
     if (!gateLegs) return { kind: 'blocked' };
     if (!capitals.length && !gateLegs.some(l => l.kind === 'bridge')) return { kind: 'normal' };
+    if (order.arriveAt != null && gateLegs.length) {
+      const gateDelay = order.arriveAt - gateLegs.at(-1)!.arriveAt;
+      if (gateDelay > 0) gateLegs = shiftLegs(gateLegs, gateDelay);
+    }
     const scouts = new Set<number>();
     let jumpLegs: MarchLeg[] = [];
     if (capitals.length) {
@@ -200,6 +206,14 @@ export class StrategicMarch {
       const path = jumpMarch(this.game.map, from, target, start, range, windows);
       if (!path) return { kind: 'blocked' };
       jumpLegs = path;
+      if (order.arriveAt != null && jumpLegs.length) {
+        const jumpDelay = order.arriveAt - jumpLegs.at(-1)!.arriveAt;
+        if (jumpDelay > 0) {
+          const shifted = shiftLegs(jumpLegs, jumpDelay);
+          const valid = shifted.every((leg) => (windows.get(leg.to) ?? []).some((w) => w.opensAt <= leg.departAt && leg.departAt < w.expiresAt));
+          if (valid) jumpLegs = shifted;
+        }
+      }
       for (const leg of jumpLegs) {
         if (!planned.has(leg.to)) continue;
         const known = windows.get(leg.to)!.some(w => w !== planned.get(leg.to) && w.opensAt <= leg.departAt && leg.departAt < w.expiresAt);
@@ -214,6 +228,7 @@ export class StrategicMarch {
   private async dispatchScout(q: Queryable, parent: FleetRow, systemId: number, needAt: number, now: number): Promise<boolean> {
     const owner = decodeFleetOwner(parent.owner_type, parent.owner_id);
     if (owner?.type !== 'npcFaction') return false;
+    if (await M.activeScoutFor(q, parent.owner_id, systemId, needAt)) return true;
     const path = strategicRoute(this.game.map, parent.system_id, systemId);
     const ships = this.game.pack.npcArmy.formations[owner.faction].patrol;
     const typeKey = ships.find(s => this.game.pack.ships[s.typeKey]?.class === 'frigate')?.typeKey;
@@ -290,11 +305,11 @@ export class StrategicMarch {
   private async canJump(q: Queryable, fleet: FleetRow, actor: JumpActor, leg: MarchLeg, now: number): Promise<boolean> {
     if ((await this.realBeacons(q, actor, leg.departAt, leg.to)).has(leg.to)) return true;
     if (fleet.owner_type !== 'npcFaction' || !this.jump.destinationAllowed(leg.to, await this.fullWar(q))) return false;
+    if ((await M.liveScouts(q, leg.departAt)).some(s => s.system_id === leg.to && s.owner_id === fleet.owner_id)) return true;
     const scout = (await M.scoutsOf(q, fleet.id)).find(s => s.system_id === leg.to);
-    if (scout && (await M.liveScouts(q, leg.departAt)).some(s => s.fleet_id === scout.fleet_id)) return true;
     if (scout) {
       const crew = await fleetById(q, scout.fleet_id, true);
-      if (crew?.status === 'garrison' && crew.system_id === leg.to && (await squadronsOf(q, [crew.id])).some(s => s.count > 0)) {
+      if ((crew?.status === 'garrison' || crew?.status === 'combat') && crew.system_id === leg.to && (await squadronsOf(q, [crew.id])).some(s => s.count > 0)) {
         await M.putScout(q, { ...scout, deploy_at: now, expires_at: now + JUMP_BEACON_MS });
         return true;
       }
@@ -302,6 +317,7 @@ export class StrategicMarch {
       if (crew && crew.status !== 'combat') await deleteFleet(q, crew.id);
       else if (crew) return false;
     }
+    if (await M.activeScoutFor(q, fleet.owner_id, leg.to, now)) return false;
     await this.dispatchScout(q, fleet, leg.to, now, now);
     return false;
   }

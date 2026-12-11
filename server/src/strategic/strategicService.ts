@@ -436,42 +436,56 @@ export class StrategicService {
     const punitiveArrivals = new Map<string, M3Events['fleetArrived'][]>();
     await this.hooks.capital?.advanceDue(now);
     if (this.polity.enabled) await this.polity.refresh(await allFleets(this.game.db));
-    for (const f0 of await fleetsArriving(this.game.db, now)) {
-      const arrivals: number[] = [];
-      const r = await this.op(f0.owner_id, async (q, fx) => {
-        let f = await fleetById(q, f0.id, true);
-        for (let i = 0; f && f.status === 'marching' && f.next_arrive_at != null && f.next_arrive_at <= now && i < MAX_CATCHUP_HOPS; i++) {
-          if (await this.hooks.capital?.pending(q, f.id)) break;
-          const at = f.next_arrive_at;
-          const arrived: FleetRow = { ...f, system_id: f.next_system_id!, next_system_id: null, next_arrive_at: null };
-          arrivals.push(arrived.system_id);
-          const patch = await this.plan(q, arrived, at);
-          await updateFleet(q, f.id, { system_id: arrived.system_id, next_system_id: null, next_arrive_at: null, ...patch }, now);
-          f = await fleetById(q, f.id, true);
+    const arriving = await fleetsArriving(this.game.db, now);
+    const byOwner = new Map<number, FleetRow[]>();
+    for (const f0 of arriving) {
+      const group = byOwner.get(f0.owner_id);
+      if (group) group.push(f0);
+      else byOwner.set(f0.owner_id, [f0]);
+    }
+    for (const [ownerId, group] of byOwner) {
+      const done = await this.op(ownerId, async (q, fx) => {
+        const list: { f0: FleetRow; arrivals: number[] }[] = [];
+        for (const f0 of group) {
+          const arrivals: number[] = [];
+          let f = await fleetById(q, f0.id, true);
+          for (let i = 0; f && f.status === 'marching' && f.next_arrive_at != null && f.next_arrive_at <= now && i < MAX_CATCHUP_HOPS; i++) {
+            if (await this.hooks.capital?.pending(q, f.id)) break;
+            const at = f.next_arrive_at;
+            const arrived: FleetRow = { ...f, system_id: f.next_system_id!, next_system_id: null, next_arrive_at: null };
+            arrivals.push(arrived.system_id);
+            const patch = await this.plan(q, arrived, at);
+            await updateFleet(q, f.id, { system_id: arrived.system_id, next_system_id: null, next_arrive_at: null, ...patch }, now);
+            f = await fleetById(q, f.id, true);
+          }
+          list.push({ f0, arrivals });
         }
-        fx.push(f0.owner_id, 'military');
-        return arrivals.length;
+        fx.push(ownerId, 'military');
+        return list;
       });
-      if (typeof r === 'number') hops += r;
-      let fromSystemId = f0.system_id;
-      const order = f0.orders[0];
-      let batchEncounter = false;
-      for (const systemId of arrivals) {
-        const arrival = { fleetId: f0.id, systemId, fromSystemId };
-        if (f0.punitive_wave != null && (order?.kind === 'attack' || order?.kind === 'siege') && order.systemId === systemId) {
-          const key = `${f0.owner_id}:${f0.punitive_wave}:${systemId}:${order.arriveAt}`;
-          const batch = punitiveArrivals.get(key) ?? [];
-          batch.push(arrival);
-          punitiveArrivals.set(key, batch);
-          batchEncounter = true;
-        } else {
-          await this.game.events.emit('fleetArrived', arrival);
+      if (!Array.isArray(done)) continue;
+      for (const { f0, arrivals } of done) {
+        hops += arrivals.length;
+        let fromSystemId = f0.system_id;
+        const order = f0.orders[0];
+        let batchEncounter = false;
+        for (const systemId of arrivals) {
+          const arrival = { fleetId: f0.id, systemId, fromSystemId };
+          if (f0.punitive_wave != null && (order?.kind === 'attack' || order?.kind === 'siege') && order.systemId === systemId) {
+            const key = `${f0.owner_id}:${f0.punitive_wave}:${systemId}:${order.arriveAt}`;
+            const batch = punitiveArrivals.get(key) ?? [];
+            batch.push(arrival);
+            punitiveArrivals.set(key, batch);
+            batchEncounter = true;
+          } else {
+            await this.game.events.emit('fleetArrived', arrival);
+          }
+          fromSystemId = systemId;
         }
-        fromSystemId = systemId;
-      }
-      if (arrivals.length) {
-        await this.game.events.emit('fleetChanged', { ownerId: f0.owner_id, fleetId: f0.id });
-        if (!batchEncounter) await this.emitEncounterIfHere(f0.id);
+        if (arrivals.length) {
+          await this.game.events.emit('fleetChanged', { ownerId: f0.owner_id, fleetId: f0.id });
+          if (!batchEncounter) await this.emitEncounterIfHere(f0.id);
+        }
       }
     }
     for (const batch of punitiveArrivals.values()) {

@@ -60,14 +60,35 @@ export async function scoutsOf(q: Queryable, parentFleetId: number): Promise<Sco
   return q.query<ScoutBeacon>('select * from fleet_scout_beacon where march_fleet_id = $1 order by fleet_id', [parentFleetId]);
 }
 
-export async function liveScouts(q: Queryable, now: number): Promise<ScoutBeacon[]> {
-  return q.query<ScoutBeacon>(
-    `select b.* from fleet_scout_beacon b join fleet f on f.id = b.fleet_id
-     where b.deploy_at <= $1 and b.expires_at > $1 and f.status = 'garrison' and f.system_id = b.system_id
+export interface LiveScout extends ScoutBeacon {
+  owner_id: number;
+}
+
+export async function liveScouts(q: Queryable, now: number): Promise<LiveScout[]> {
+  return q.query<LiveScout>(
+    `select b.*, f.owner_id from fleet_scout_beacon b join fleet f on f.id = b.fleet_id
+     where b.deploy_at <= $1 and b.expires_at > $1 and f.status in ('garrison', 'combat') and f.system_id = b.system_id
        and exists (select 1 from squadron s where s.fleet_id = f.id and s.count > 0)
      order by b.fleet_id`,
     [now],
   );
+}
+
+/** 同势力在目标星系已有未过期的在途或就位侦察舰时直接复用，避免多支旗舰重复派送。 */
+export async function activeScoutFor(q: Queryable, ownerId: number, systemId: number, needAt: number): Promise<ScoutBeacon | null> {
+  const [row] = await q.query<ScoutBeacon>(
+    `select b.* from fleet_scout_beacon b join fleet f on f.id = b.fleet_id
+     where f.owner_id = $1 and b.system_id = $2 and b.expires_at > $3
+       and (
+         (f.status = 'marching' and b.deploy_at <= $3)
+         or (f.status in ('garrison', 'combat') and f.system_id = b.system_id
+             and exists (select 1 from squadron s where s.fleet_id = f.id and s.count > 0))
+       )
+     order by b.deploy_at, b.fleet_id
+     limit 1`,
+    [ownerId, systemId, needAt],
+  );
+  return row ?? null;
 }
 
 export async function putScout(q: Queryable, scout: ScoutBeacon): Promise<void> {
