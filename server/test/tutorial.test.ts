@@ -87,6 +87,8 @@ describe('M4 新手教程链', () => {
     expect(v.tutorial).toMatchObject({ done: true, total: pack.tutorial!.length });
     expect(await factionOf(game).rankOf(id)).toBe(1);
     expect((await db.query(`select id from item where owner_id = $1 and type_key = 'mining_ant' and bound`, [id])).length).toBe(1);
+    // 探索护卫舰罗盘随毕业发放（绑定）
+    expect((await db.query(`select id from item where owner_id = $1 and type_key = 'luopan' and bound`, [id])).length).toBe(1);
     // 已毕业：再发事件不再给奖励
     expect(ok(await ev('wake'))).toBe(false);
   });
