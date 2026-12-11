@@ -43,6 +43,7 @@ import { readReactionConfig, readResourceCatalog } from './config/resources';
 import { readRelicConfig } from './config/relic';
 import { readWreckConfig } from './config/wreck';
 import { readSecurityConfig } from './config/security';
+import { readRealtimeConfig } from './config/realtime';
 import { readCloneConfig, readInsuranceConfig } from './config/medical';
 import { readFusionConfig } from './config/fusion';
 import { readItemDescriptions } from './config/itemInfo';
@@ -599,6 +600,7 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   const raid = readRaidConfig(configDir, { npcs, items, ships });
   const wreck = readWreckConfig(configDir, { items }, opts.assetDir);
   const security = readSecurityConfig(configDir);
+  const realtime = readRealtimeConfig(configDir);
   const insurance = readInsuranceConfig(configDir);
   const clones = readCloneConfig(configDir, { ships });
 
@@ -691,6 +693,7 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
     ...(relic ? { relic } : {}),
     wreck,
     security,
+    realtime,
     insurance,
     clones,
     items,

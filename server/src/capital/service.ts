@@ -179,7 +179,7 @@ export class JumpService {
     this.game.universe.removeShip(row.id);
     const ent = this.game.placeInSpace(row);
     ent.energy = Math.min(ent.fitted.attrs.energyMax, energy);
-    ent.protection = { kind: 'arrival', until: this.game.universe.time + PROTECTION_S };
+    ent.protection = { kind: 'arrival', until: this.game.universe.timeOf(row.system_id) + PROTECTION_S };
     const session = this.game.sessions.get(charId);
     if (session) this.game.enterSpace(session, row.system_id, ent);
     else this.game.linger.start(row.id, this.game.universe.time, false);

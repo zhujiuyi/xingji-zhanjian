@@ -38,6 +38,7 @@ import { ThreatSim, type ThreatState, type WorldEventThreat } from './threats';
 import type { WreckDeath } from '../wreck/loss';
 import type { WreckModuleCycle } from '../wreck/sim';
 import type { CapBoosterCycle } from '../combatSystems/consumables';
+import { DEFAULT_REALTIME, ReinforcementQueue, TimeDilation, type ReinforcementTicket } from './capacity';
 
 export interface SpawnShipOptions {
   /** 配置装配方案；与 shipType + modules 二选一 */
@@ -156,6 +157,8 @@ export interface StepResult {
   capBoosterCycles?: CapBoosterCycle[];
   anomalyProgress: AnomalyProgress[];
   durationMs: number;
+  /** 本步使用的降速系数（模拟时间流速；1 = 没有降速） */
+  dilation: number;
 }
 
 /**
@@ -202,6 +205,12 @@ export class StarSystem {
   readonly structures = new StructureSim();
   /** 星球防御（护盾发生器、轨道炮台）与占领装置（M6 任务 7）：实体由 siege 模块在星系激活时摆放 */
   readonly siege = new SiegeSim();
+  /** 单场 NPC 数量上限的场外队列（《技术方案》3.5） */
+  readonly reinforcements = new ReinforcementQueue();
+  /** 战斗降速控制器：由宇宙层每步按实际耗时更新，决定下一步的步长 */
+  readonly dilation = new TimeDilation(() => this.realtimeConfig.timeDilation);
+  /** 因降速累计落后宇宙时钟的秒数（宇宙层维护；星系时钟 = 宇宙时钟 − timeLag） */
+  timeLag = 0;
 
   constructor(
     readonly layout: SystemLayout,
@@ -243,6 +252,48 @@ export class StarSystem {
     this.structures.attach(this, this.ids);
     // M6：星球防御与占领装置
     this.siege.attach(this, this.ids);
+  }
+
+  get realtimeConfig() {
+    return this.pack.realtime ?? DEFAULT_REALTIME;
+  }
+
+  /** 单场 NPC 实体上限（含子舰群、无人舰、部署件） */
+  npcCap(): number {
+    return this.realtimeConfig.npcEntityCap;
+  }
+
+  /** 场上的 NPC 实体数：所有非玩家驾驶的舰船（NPC 中队、玩家的 NPC 舰队、子舰群、无人舰、部署件） */
+  npcCount(): number {
+    let n = 0;
+    for (const e of this.entities.values()) if (isShip(e) && !e.destroyed && !e.isPlayerShip) n++;
+    return n;
+  }
+
+  /** 场上还空着的 NPC 名额 */
+  npcRoom(): number {
+    return Math.max(0, this.npcCap() - this.npcCount());
+  }
+
+  /**
+   * 请求一批 NPC 进场（《技术方案》3.5）：没人排队且放得下就立即调用 admit 并返回 null；
+   * 否则排到场外，等场上有空位时在模拟步开头按先来后到放行，返回排队票据（可 cancel）。
+   */
+  requestNpcEntry(count: number, admit: () => boolean | void, label = ''): ReinforcementTicket | null {
+    const n = Math.max(0, Math.ceil(count));
+    if (!this.reinforcements.busy && (n <= this.npcRoom() || this.npcCount() === 0)) {
+      admit();
+      return null;
+    }
+    const ticket: ReinforcementTicket = { count: n, label, admit, cancelled: false, queuedAt: this.time };
+    this.reinforcements.push(ticket);
+    return ticket;
+  }
+
+  /** 有空位时放行场外排队的增援；返回进场批数。 */
+  admitReinforcements(): number {
+    if (!this.reinforcements.busy) return 0;
+    return this.reinforcements.admit(() => this.npcRoom(), () => this.npcCount() === 0);
   }
 
   /** 放一个实体（M5 建筑等）。announce 为真时记入本步出现列表。 */
@@ -536,6 +587,8 @@ export class StarSystem {
   /** 推进一个模拟步（顺序见《服务器架构与验收》2.1）。 */
   step(dt: number): StepResult {
     const t0 = performance.now();
+    // ① 场外排队的增援：有空位就按先来后到进场，本步即参与行动
+    this.admitReinforcements();
     expireEwar(this);
     expireInterdiction(this);
     stepRoutes(this, dt);
@@ -585,6 +638,7 @@ export class StarSystem {
       spawned,
       despawned: this.despawnedIds.splice(0),
       durationMs: 0,
+      dilation: dt,
     };
     this.spawnedIds = [];
     this.factionCombat.clear();

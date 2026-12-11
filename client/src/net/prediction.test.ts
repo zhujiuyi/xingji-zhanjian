@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { dist, len, sub } from '@xj/shared/math/vec3';
 import type { EntityMotion } from '@xj/shared/protocol/messages';
 import { integrate } from '@xj/shared/sim/steering';
-import { advance, applyServerMotion, createPredicted, decayOffset, renderPos, type Predicted } from './prediction';
+import { advance, applyServerMotion, createPredicted, decayOffset, renderPos, ServerClock, type Predicted } from './prediction';
 
 const tau = 7 / (2 * Math.LN2);
 
@@ -56,5 +56,21 @@ describe('prediction', () => {
     const p = createPredicted(motion({}), 50, 0);
     applyServerMotion(p, motion({ pos: { x: 50_000, y: 0, z: 0 } }), 0, 0, () => undefined);
     expect(len(sub(renderPos(p), { x: 50_000, y: 0, z: 0 }))).toBe(0);
+  });
+});
+
+describe('server clock under time dilation', () => {
+  it('advances at the dilated rate without jumping', () => {
+    const clock = new ServerClock();
+    clock.observe(100, 10);
+    expect(clock.now(11)).toBeCloseTo(101);
+    // 星系降速 50%：从当前估计处接着按半速走
+    clock.setRate(0.5, 11);
+    expect(clock.now(11)).toBeCloseTo(101);
+    expect(clock.now(13)).toBeCloseTo(102);
+    clock.observe(102, 13);
+    expect(clock.now(15)).toBeCloseTo(103);
+    clock.setRate(1, 15);
+    expect(clock.now(16)).toBeCloseTo(104);
   });
 });

@@ -11,6 +11,7 @@ import type { PlayerSession } from '../net/session';
 import { siegeOf } from '../siege/index';
 import { canSeeEntity, type ShipEntity } from '../space/entity';
 import type { StarSystem, StepResult } from '../space/starSystem';
+import { dilationField } from '../space/capacity';
 import { playerStationAt, stationHas } from '../universe/playerStations';
 import { fleetsByIds } from './fleetRepo';
 
@@ -207,7 +208,7 @@ export async function syncStationCommand(game: GameServer, s: PlayerSession, ste
   if (step) {
     const events = step.combat.filter((e) => eventInScope(e, contacts));
     if (events.length) s.send(MsgType.CombatEvents, { time: step.time, events });
-    s.send(MsgType.MotionUpdate, { time: step.time, motions: step.motions.filter((m) => contacts.has(m.id)).map(observedMotion) });
+    s.send(MsgType.MotionUpdate, { time: step.time, motions: step.motions.filter((m) => contacts.has(m.id)).map(observedMotion), ...dilationField(step.dilation) });
   }
   const squadrons = sys.ai.info(s.characterId, squadIds).map((squad) => ({
     ...squad,

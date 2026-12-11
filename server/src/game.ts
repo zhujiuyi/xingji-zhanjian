@@ -80,6 +80,7 @@ import { completeHeatRepairs, saveModuleHeatDamage } from './combatSystems/modul
 import { heatOf } from './space/heat';
 import { siegeStance, siegeTravelBlocked } from './space/siegeWeapons';
 import { Universe } from './universe/universe';
+import { dilationField } from './space/capacity';
 import { controlOf } from './territory/control';
 import { militaryOf } from './military/index';
 import { resetStationCommand, runStationCommand, stationOffersCommand, syncStationCommand, validateStationOrder } from './military/stationCommand';
@@ -623,7 +624,8 @@ export class GameServer {
       shipId: s.shipId,
       wallet: s.wallet,
       skybox: instance?.skybox ?? sysDef.skybox,
-      time: this.universe.time,
+      time: this.universe.timeOf(systemId),
+      ...dilationField(this.universe.systems.get(systemId)?.dilation.factor),
       entities: [],
     };
   }
@@ -935,7 +937,7 @@ export class GameServer {
     await this.loadModules(row.id);
     const ent = this.placeInSpace({ ...row, station_id: null, system_id: stDef.systemId }, pos);
     ent.vel = scale(exit, ent.fitted.attrs.maxSpeed * 0.3);
-    ent.protection = { kind: 'undock', until: this.universe.time + PROTECTION_S };
+    ent.protection = { kind: 'undock', until: this.universe.timeOf(stDef.systemId) + PROTECTION_S };
     this.enterSpace(s, stDef.systemId, ent);
     return null;
   }
@@ -979,6 +981,7 @@ export class GameServer {
         sys.ai.createSquadron(sys, { name: '长戟中队', owner: s.characterId, side: 'player', fitting: 'fit_longji_std', count: 1, pos: add(ship.pos, { x: 1_500, y: 0, z: -2_000 }), order: { kind: 'follow', shipId: ship.id } });
         return null;
       case 'clearNpcs':
+        sys.reinforcements.clear();
         for (const x of sys.ships()) if (!x.isPlayerShip) sys.removeEntity(x.id);
         return null;
       default:
@@ -1197,9 +1200,11 @@ export class GameServer {
     const s = this.sessionByShip(shipId);
     if (ejection) {
       const capsule = this.universe.placeShip(ejection.ship, []);
-      capsule.protection = { kind: 'ejection', until: this.universe.time + ejection.invulnerabilityS };
+      // 保护和战斗计时都按逃生舱所在星系的模拟时间（降速星系的时钟慢于宇宙时钟）
+      const capsuleTime = this.universe.timeOf(ejection.ship.system_id);
+      capsule.protection = { kind: 'ejection', until: capsuleTime + ejection.invulnerabilityS };
       capsule.combatTimerUntil = kill?.combatTimerUntil ?? 0;
-      capsule.lastCombatAt = this.universe.time;
+      capsule.lastCombatAt = capsuleTime;
       if (s) {
         this.enterSpace(s, ejection.ship.system_id, capsule);
         this.notify(charId, 'urgent', '座舰被击毁，已乘逃生舱弹出');
@@ -1302,10 +1307,11 @@ export class GameServer {
     const row = (await shipById(this.db, t.shipId))!;
     const wasLingering = this.linger.has(t.shipId);
     const ent = this.placeInSpace(row, pos);
-    if(f.ship.selfDestructAt!=null)ent.selfDestructAt=f.ship.selfDestructAt;
+    // 自毁倒计时按剩余秒数换到目标星系的时钟（两个星系的降速历史可能不同）
+    if(f.ship.selfDestructAt!=null)ent.selfDestructAt=f.ship.selfDestructAt-f.sys.time+this.universe.timeOf(t.destSystemId);
     ent.hp = hp;
     ent.energy = energy;
-    ent.protection = { kind: 'arrival', until: this.universe.time + PROTECTION_S };
+    ent.protection = { kind: 'arrival', until: this.universe.timeOf(t.destSystemId) + PROTECTION_S };
     const s = this.sessionByShip(t.shipId);
     if (s) this.enterSpace(s, t.destSystemId, ent);
     else if (this.reconnecting.get(row.pilot_character_id ?? -1)?.shipId !== t.shipId
@@ -1415,7 +1421,7 @@ export class GameServer {
     if (events.length) s.send(MsgType.CombatEvents, { time: r.time, events });
     if (gone.length) s.send(MsgType.EntityDespawn, { ids: gone });
     for (const id of gone) s.known.delete(id);
-    s.send(MsgType.MotionUpdate, { time: r.time, motions: r.motions.filter((m) => s.known.has(m.id)).map((m) => motionForViewer(m, m.id === ship.id)) });
+    s.send(MsgType.MotionUpdate, { time: r.time, motions: r.motions.filter((m) => s.known.has(m.id)).map((m) => motionForViewer(m, m.id === ship.id)), ...dilationField(r.dilation) });
     s.send(MsgType.ShipState, this.shipState(sys, ship, s));
     s.send(MsgType.SquadronState, { squadrons: sys.ai.info(s.characterId), skills: sys.ai.skillState(sys, s.characterId), time: sys.time });
     for (const e of r.combat) {

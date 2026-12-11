@@ -671,7 +671,10 @@ export interface SystemEnterPayload {
   shipId: number | null;
   wallet: number;
   skybox: string;
+  /** 本星系的模拟时间（降速过的星系会慢于宇宙时钟） */
   time: number;
+  /** 本星系当前的降速系数（模拟时间流速，0～1）；缺省 = 1，没有降速 */
+  dilation?: number;
   entities: EntitySnapshot[];
 }
 export interface StationCommandStatePayload {
@@ -685,6 +688,11 @@ export interface StationCommandStatePayload {
 export interface MotionUpdatePayload {
   time: number;
   motions: EntityMotion[];
+  /**
+   * 战斗降速（《技术方案》3.5）：本星系的模拟时间流速（0～1），算不过来时整个星系按比例放慢。
+   * 缺省 = 1（没有降速）；客户端据此放慢本地推算，并在界面上提示「星系降速」。
+   */
+  dilation?: number;
 }
 export interface CombatEventsPayload {
   time: number;

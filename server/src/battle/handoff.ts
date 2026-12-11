@@ -20,6 +20,7 @@ import { chargeSuperweapon, superweaponTarget } from '../space/siegeWeapons';
 import { restoreActiveJams, snapshotActiveJams } from '../space/ewar';
 import { restoreCoherentCloak, snapshotCloak } from '../space/cloak';
 import type { StarSystem } from '../space/starSystem';
+import type { ReinforcementTicket } from '../space/capacity';
 import type { ShipEntity } from '../space/entity';
 import type { BattleService, LiveBattle } from './battleService';
 
@@ -47,6 +48,8 @@ interface RtBattle {
   gap: number;
   numericAt: number;
   battleId: number;
+  /** 场外排队中的中队（结算中队键 → 排队票据）：单场 NPC 上限满了，等空位进场（《技术方案》3.5） */
+  queued?: Map<string, ReinforcementTicket>;
 }
 
 const keyOf = (si: number, q: BSquad) => `${si}:${q.id}`;
@@ -93,7 +96,7 @@ export class Handoff {
     const pvp = b.saved.state.sides[1].forces.some((f) => f.fleetId != null);
     b.saved.state.sides.forEach((side, si) => {
       side.squads.forEach((q, k) => {
-        if (q.fleetId == null || !fleetIds.includes(q.fleetId) || info.ships.has(keyOf(si, q))) return;
+        if (q.fleetId == null || !fleetIds.includes(q.fleetId) || info.ships.has(keyOf(si, q)) || info.queued?.has(keyOf(si, q))) return;
         const fleet = fleets.get(q.fleetId);
         this.spawn(sys, info, si, side, q, k, pvp, fleet?.tactics.stance ?? DEFAULT_TACTICS.stance, fleet?.tactics.formation, null, fleet);
       });
@@ -152,12 +155,14 @@ export class Handoff {
     const levels = new Map(
       cmdIds.length ? (await this.game.db.query<{ id: number; level: number }>(`select id, level from npc_commander where id = any($1)`, [cmdIds])).map((r) => [Number(r.id), r.level]) : [],
     );
-    b.saved.state.sides.forEach((side, si) => {
-      side.squads.forEach((q, k) => {
-        const f = fleets.get(q.fleetId ?? -1);
-        this.spawn(sys, info, si, side, q, k, pvp, f?.tactics.stance ?? DEFAULT_TACTICS.stance, f?.tactics.formation, f?.commander_id != null ? (levels.get(f.commander_id) ?? null) : null, f);
-      });
-    });
+    const order = b.saved.state.sides.flatMap((side, si) => side.squads.map((q, k) => ({ side, si, q, k })));
+    // 放不下全部时双方交替落地：先进场的部分两边兵力相当，排在场外的增援也两边都有，避免一边全在场、一边全在排队
+    const needed = order.reduce((n, { q }) => n + (q.hasEvacuated ? q.ships.filter((ship) => !ship.evacuated) : q.ships).length, 0);
+    if (needed > sys.npcRoom()) order.sort((a, b) => a.k - b.k || a.si - b.si);
+    for (const { side, si, q, k } of order) {
+      const f = fleets.get(q.fleetId ?? -1);
+      this.spawn(sys, info, si, side, q, k, pvp, f?.tactics.stance ?? DEFAULT_TACTICS.stance, f?.tactics.formation, f?.commander_id != null ? (levels.get(f.commander_id) ?? null) : null, f);
+    }
     for (const si of [0, 1] as const) for (const q of st.sides[si].squads) this.restoreOrphanDeployments(sys, info, q, si, pvp);
     for (const si of [0, 1] as const) for (const q of st.sides[si].squads) {
       const ambush = q.engagement?.ambush;
@@ -362,7 +367,44 @@ export class Handoff {
     }
   }
 
+  /**
+   * 落地一个结算中队（《技术方案》3.5 单场 NPC 上限）：场上放得下就立即落地；放不下就排到场外，
+   * 等有空位时作为增援在战斗中的阵位进场。排队期间该中队不出现在实时里，同步时它的结算数据（存活、血量、子舰群等）原样保留，
+   * 收回为数值结算或战斗结束时排队作废，数据仍按结算状态写回，不会丢。
+   */
   private spawn(
+    sys: StarSystem,
+    info: RtBattle,
+    si: number,
+    side: BSide,
+    q: BSquad,
+    k: number,
+    pvp: boolean,
+    stance: 'aggressive' | 'balanced' | 'cautious',
+    formation?: 'line' | 'wedge' | 'sphere' | 'spread',
+    commanderLevel: number | null = null,
+    fleet?: FleetRow,
+  ): void {
+    const key = keyOf(si, q);
+    if (info.queued?.has(key)) return;
+    const count = (q.hasEvacuated ? q.ships.filter((ship) => !ship.evacuated) : q.ships).length;
+    if (!count || this.forceOf(side, q).gone) return;
+    let deferred = false;
+    const ticket = sys.requestNpcEntry(count, () => {
+      info.queued?.delete(key);
+      // 战斗已收回 / 结束，或这支舰队已撤离：这批作废
+      if (this.rt.get(info.battleId) !== info || this.forceOf(side, q).gone || info.ships.has(key)) return false;
+      this.spawnNow(sys, info, si, side, q, k, pvp, stance, formation, commanderLevel, fleet);
+      const state = deferred ? this.battles.live.get(info.battleId)?.saved.state : undefined;
+      state?.events.push({ round: state.round, text: `${side.label}增援进场` });
+    }, `${side.label} ${q.typeKey}×${count}`);
+    if (ticket) {
+      deferred = true;
+      (info.queued ??= new Map()).set(key, ticket);
+    }
+  }
+
+  private spawnNow(
     sys: StarSystem,
     info: RtBattle,
     si: number,
@@ -836,6 +878,8 @@ export class Handoff {
     detachBattleCraft(sys, ids);
     for (const id of ids) if (sys.ship(id)) sys.removeEntity(id);
     if (info.beaconId != null && sys.entities.has(info.beaconId)) sys.removeEntity(info.beaconId);
+    for (const ticket of info.queued?.values() ?? []) ticket.cancelled = true;
+    info.queued?.clear();
     this.rt.delete(battleId);
   }
 

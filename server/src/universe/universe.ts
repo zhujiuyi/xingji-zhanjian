@@ -121,6 +121,11 @@ export class Universe {
     return ship;
   }
 
+  /** 某星系的模拟时间：已激活的取星系时钟（降过速会慢于宇宙时钟），没激活的取宇宙时钟。 */
+  timeOf(systemId: number): number {
+    return this.systems.get(systemId)?.time ?? this.time;
+  }
+
   locate(shipId: number): { sys: StarSystem; ship: ShipEntity } | null {
     for (const sys of this.systems.values()) {
       const ship = sys.ship(shipId);
@@ -139,14 +144,28 @@ export class Universe {
     this.lastOccupied.delete(systemId);
   }
 
-  /** 推进一步：按星系编号升序逐个 step(1)。 */
+  /**
+   * 推进一步：按星系编号升序逐个 step。
+   * 战斗降速（《技术方案》3.5）：每个星系按自己的降速系数推进（步长 = 系数 × 1 s），所以降过速的星系时钟会慢于宇宙时钟（差值记在 timeLag）；
+   * 宇宙时钟（下线停留、战略层、经济时钟）始终按 1 s 推进，不受影响。
+   */
   tick(): UniverseStep {
     const t0 = performance.now();
     const perSystem = new Map<number, StepResult>();
     for (const id of [...this.systems.keys()].sort((a, b) => a - b)) {
       const sys = this.systems.get(id)!;
-      sys.time = this.time; // 保证所有星系时钟一致
-      perSystem.set(id, sys.step(1));
+      const before = sys.dilation.factor;
+      // 星系时钟 = 宇宙时钟 − 降速累计落后的秒数（没降过速时与宇宙时钟一致）
+      sys.time = this.time - sys.timeLag;
+      const step = sys.step(before);
+      sys.timeLag += 1 - before;
+      perSystem.set(id, step);
+      const after = sys.dilation.observe(step.durationMs);
+      // 只在跨过 10% 档位时记日志，避免每步刷屏
+      if (Math.floor(after * 10) !== Math.floor(before * 10)) {
+        this.log(after >= 1 ? `星系 ${id} 恢复正常时间流速`
+          : `星系 ${id} 降速 ${Math.round(after * 100)}%（平滑单步耗时 ${sys.dilation.averageMs.toFixed(0)} ms）`);
+      }
       if (sys.ships().some((s) => s.owner != null && s.isPlayerShip)) this.lastOccupied.set(id, this.time + 1);
     }
     this.time += 1;

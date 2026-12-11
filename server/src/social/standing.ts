@@ -12,8 +12,10 @@ export async function localMembers(game: GameServer, viewer: PlayerSession, memb
   const parties = await war.partiesOfCharacters(db, [viewer.characterId, ...members.map((member) => member.characterId)]);
   const ours = parties.get(viewer.characterId) ?? [];
   const group = playerGroupsOf(game).groupOf(viewer.characterId);
-  const ship = viewer.shipId != null ? game.universe.locate(viewer.shipId)?.ship : null;
-  const simTime = game.universe.time;
+  const located = viewer.shipId != null ? game.universe.locate(viewer.shipId) : null;
+  const ship = located?.ship ?? null;
+  // 受击时刻记在星系时钟上（降速星系慢于宇宙时钟）
+  const simTime = located?.sys.time ?? game.universe.time;
   return Promise.all(members.map(async (member) => {
     const id = member.characterId;
     if (id === viewer.characterId) return { charId: id, name: member.name };
