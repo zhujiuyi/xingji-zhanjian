@@ -259,6 +259,23 @@ describe('制造', () => {
     }
   });
 
+  it('manufactures one standard ammo box batch for the tutorial', async () => {
+    const { game, db, port, p, charId, home } = await setup();
+    const blueprint = await stock(game, charId, home, 'standard_ammo_box', 1);
+    const client = await TestClient.connect(port, p.email, p.password);
+    try {
+      await client.waitFor((frame) => frame.type === MsgType.Welcome);
+      const reply = await client.request(MsgType.IndustryStart, { blueprintItemId: blueprint, runs: 1 });
+      expect(reply.type, JSON.stringify(reply.payload)).toBe(MsgType.Ok);
+      expect(reply.payload as JobView).toMatchObject({ product: 'standard_ammo_box', runs: 1, status: 'active' });
+      clock = (reply.payload as JobView).endsAt + JOB_SCAN_MS;
+      await game.scheduler.runDue(clock);
+      expect((await hangar(db, charId, home)).standard_ammo_box).toBe(1);
+    } finally {
+      client.close();
+    }
+  });
+
   it('job completes at endsAt and delivers product to station hangar', async () => {
     const { game, db, port, p, charId, home } = await setup();
     const c = await TestClient.connect(port, p.email, p.password);

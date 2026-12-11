@@ -12,12 +12,13 @@
     prefab_module: 303
   outputQuantity: 1
   timeS: 86400
+  maxRuns: 1
   requiredSkills:
     - skill: structure_construction
       level: 1
 
 # 标准弹药箱（100 发）：推进剂 2 × 400 + 合金构件 1 × 400 + 灰铁 300 × 2 = 1,800 → 基准价 1,980（目标 2,000）。
-# 时间按 4.7「弹药（每批 100 发）5 分钟」，任意工业设施，不要求技能。
+# 时间按 4.7「弹药（每批 100 发）5 分钟」，任意工业设施，不要求技能。单次作业批数上限按模块口径 100（未填时为 0，无法开工）。
 - key: standard_ammo_box
   product: standard_ammo_box
   inputs:
@@ -26,3 +27,4 @@
     grey_iron: 300
   outputQuantity: 1
   timeS: 300
+  maxRuns: 100
