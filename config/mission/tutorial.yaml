@@ -1,7 +1,12 @@
 # 新手教程链 22 步（TutorialStepDef；《成长、探索与 PvE 设计》6.2，M4 拍板 5）。
 # 顺序：飞行 → 战斗 → 采矿 → 交易 → 探索。教程训练点不计周上限；贡献合计 1,000 = 公民门槛，毕业升公民。
 # 掘蚁和采矿器在进入「矿脉」时发放，学员可以先领取和装备。
-# 第 18 步罗盘（绑定）、第 20 步通用研究数据 20 点、第 21 步残损遗物已接上（任务 4 物品）。
+# 第 9 步发驱逐舰斧钺（不绑定，供第 10 步投保；启程是绑定舰，不能投保）。
+# 第 18 步发罗盘（绑定）和第 19～21 步要用的探针发射器、破译模块、遗迹勘测模块、数据破译 / 遗迹复原技能书，
+# 并在克隆基地所在星系放教程数据站点、遗迹站点各一个私有信号（params.sites）；三件模块都能装在启程上。
+# 第 20 步通用研究数据 20 点、第 21 步残损遗物（任务 4 物品）。
+# 完成方式：wake 上线自动；range / firstFight / courier 由练习任务完成；scan / probe / decode / restore 只认服务器探索事件；
+# 其余步骤由客户端报告，服务器按 server/src/missions/tutorial.ts check() 核对。
 # 第 14 步制造：第 13 步奖励一份绑定的标准弹药箱蓝图拷贝（runs = 拷贝次数 1）和一批用量的推进剂、合金构件（灰铁 300 来自精炼）；
 # 第 14 步服务器核对开工过 params.runs 次该产品的制造（教程 key manufacture）。
 - { step: 1, key: wake, title: 苏醒, text: '熟悉舰船 HUD、主菜单、技能队列', learn: 界面, contribution: 20, trainingPoints: 500 }
@@ -18,16 +23,15 @@
   contribution: 30
   trainingPoints: 1000
   items: [{ typeKey: rapid_gun_s, quantity: 2 }]
-- { step: 8, key: range, title: 靶场, text: '锁定并击毁 3 个靶机', learn: '锁定、开火、模块循环', contribution: 30, trainingPoints: 1000, params: { targets: 3 } }
-- { step: 9, key: firstFight, title: 初阵, text: '领取战斗练习，离站后跃迁到任务地点，依次击毁三艘劫掠艇。启程的出厂装配即可出战。', learn: '实战、赏金', contribution: 40, trainingPoints: 1000, params: { ships: 3 } }
+- { step: 8, key: range, title: 靶场, text: '领取靶场练习，离站后接近靶场信标，锁定并击毁 3 个靶机（靶机不还手）', learn: '锁定、开火、模块循环', contribution: 30, trainingPoints: 1000, params: { targets: 3 } }
+- { step: 9, key: firstFight, title: 初阵, text: '领取战斗练习，离站后跃迁到任务地点，依次击毁三艘劫掠艇。启程的出厂装配即可出战。完成后机库发一艘驱逐舰斧钺，下一步投保用。', learn: '实战、赏金', contribution: 40, trainingPoints: 1000, items: [{ typeKey: axe_halberd, quantity: 1 }], params: { ships: 3 } }
 - step: 10
   key: insurance
   title: 风险与保险
-  text: '给舰船投保；观看逃生舱、克隆复活的说明'
+  text: '在机库组装上一步发的驱逐舰斧钺，到保险服务为它投保（出厂的启程是绑定舰，不能投保）；观看逃生舱、克隆复活的说明'
   learn: 损失与保险
   contribution: 40
   trainingPoints: 1000
-  items: [{ typeKey: axe_halberd, quantity: 1 }]
 - step: 11
   key: wingmen
   title: 僚舰
@@ -56,16 +60,16 @@
   items: [{ typeKey: standard_ammo_box_bpo, quantity: 1, bound: true, runs: 1 }, { typeKey: propellant, quantity: 2 }, { typeKey: alloy_component, quantity: 1 }]
 - { step: 14, key: manufacture, title: 制造, text: '用教程发的蓝图拷贝开工制造 1 批标准弹药箱', learn: '蓝图、生产线', contribution: 60, trainingPoints: 1500, params: { product: standard_ammo_box, runs: 1 } }
 - { step: 15, key: sell, title: 出售, text: '在市场卖掉多余矿物', learn: '卖单、价格历史', contribution: 50, trainingPoints: 1500 }
-- { step: 16, key: buyOrder, title: 挂单, text: '挂一个买单（NPC 商人会成交）', learn: '买单、挂单费', contribution: 50, trainingPoints: 1500 }
+- { step: 16, key: buyOrder, title: 挂单, text: '挂一个买单。NPC 商人只按固定价挂卖单：出价不低于卖一价会立即成交，低于卖一价则挂在市场上等其他玩家卖给你；所在空间站没有卖单时，把买单范围设为全星域', learn: '买单、挂单费', contribution: 50, trainingPoints: 1500 }
 - { step: 17, key: courier, title: 运输, text: '在高安空间站领取补给运输，把站内机库的训练货箱装入座舰，到达指定空间站后交付。', learn: '货舱、航线、货物交付', contribution: 80, trainingPoints: 1500 }
-- { step: 18, key: scan, title: 星痕, text: '用舰载扫描器做一次全向扫描。完成后到克隆基地机库领取探索护卫舰罗盘。', learn: '全向扫描、定向扫描', contribution: 50, trainingPoints: 2000, items: [{ typeKey: luopan, quantity: 1, bound: true }] }
-- { step: 19, key: probe, title: 定位, text: '用探针定位一个教程数据站点', learn: '探针、半径、频段', contribution: 60, trainingPoints: 2000 }
-- { step: 20, key: decode, title: 解码, text: '完成频谱解码', learn: 数据站点小游戏, contribution: 70, trainingPoints: 2000, items: [{ typeKey: research_data, quantity: 20 }] }
-- { step: 21, key: restore, title: 复原, text: '定位并完成一个遗迹站点', learn: 遗迹站点小游戏, contribution: 80, trainingPoints: 2000, items: [{ typeKey: relic_damaged, quantity: 1 }] }
+- { step: 18, key: scan, title: 星痕, text: '用舰载扫描器做一次全向扫描。完成后到克隆基地机库领取探索护卫舰罗盘、探针发射器、破译模块、遗迹勘测模块和两本技能书；克隆基地所在星系会出现教程数据站点和遗迹站点的信号。', learn: '全向扫描、定向扫描', contribution: 50, trainingPoints: 2000, items: [{ typeKey: luopan, quantity: 1, bound: true }, { typeKey: probe_launcher, quantity: 1 }, { typeKey: hacking_module, quantity: 1 }, { typeKey: relic_analyzer, quantity: 1 }, { typeKey: skillbook_data_hacking, quantity: 1 }, { typeKey: skillbook_relic_restoration, quantity: 1 }], params: { sites: [data_t1, relic_t1] } }
+- { step: 19, key: probe, title: 定位, text: '在启程上装探针发射器（罗盘要护卫舰驾驶 4 级、天体扫描 3 级，练到前先用启程），回克隆基地所在星系发射探针，缩小半径定位教程数据站点', learn: '探针、半径、频段', contribution: 60, trainingPoints: 2000 }
+- { step: 20, key: decode, title: 解码, text: '注入数据破译技能书并学到 1 级（需天体扫描 2 级，可用储备训练点），装上破译模块，跃迁到数据站点，靠近容器 2.5 公里内完成频谱解码', learn: 数据站点小游戏, contribution: 70, trainingPoints: 2000, items: [{ typeKey: research_data, quantity: 20 }] }
+- { step: 21, key: restore, title: 复原, text: '注入遗迹复原技能书并学到 1 级，换装遗迹勘测模块，用探针定位教程遗迹站点，靠近容器完成回路复原', learn: 遗迹站点小游戏, contribution: 80, trainingPoints: 2000, items: [{ typeKey: relic_damaged, quantity: 1 }] }
 - step: 22
   key: oath
   title: 宣誓效忠
-  text: '回到代理人处完成宣誓'
+  text: '回到克隆基地空间站，在代理人处完成宣誓'
   learn: '爵位、贡献、势力商店'
   contribution: 80
   trainingPoints: 5000

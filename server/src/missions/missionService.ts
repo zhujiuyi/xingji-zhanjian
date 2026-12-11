@@ -400,7 +400,7 @@ export class MissionService {
       const existing = (await tasksOf(q, charId, ['active'])).find((task) => task.params.learningExercise === key);
       if (existing) return this.view(existing);
       const step = TUTORIAL_EXERCISES[key];
-      const eligible = key === 'firstFight' || key === 'courierLesson'
+      const eligible = key === 'rangeLesson' || key === 'firstFight' || key === 'courierLesson'
         ? step != null && await this.tutorial?.atStep(q, charId, step, now)
         : await atRookieStep(this.game, q, charId, key);
       if (!eligible) return bail('NO_PERMISSION', { reason: 'learningStep' });
@@ -505,8 +505,8 @@ export class MissionService {
     const r = { ...(t.rewards as unknown as MissionRewards) };
     const exercise = t.params.learningExercise;
     if (isLearningExercise(exercise)) {
-      const advanced = exercise === 'firstFight' || exercise === 'courierLesson'
-        ? await this.tutorial?.onEvent(q, fx, charId, TUTORIAL_EXERCISES[exercise]!, now, true)
+      const advanced = exercise === 'rangeLesson' || exercise === 'firstFight' || exercise === 'courierLesson'
+        ? await this.tutorial?.onEvent(q, fx, charId, TUTORIAL_EXERCISES[exercise]!, now, 'exercise')
         : await recordRookieActivity(this.game, q, charId, exercise, `exercise:${t.id}`);
       if (!advanced) r.coins = 0;
     }

@@ -14,10 +14,19 @@ import { cloneStationOf, periodic, savePeriodic, type PeriodicRow } from './repo
 /** 走到时自动完成的步骤（M4a 时是依赖探索的第 18～21 步；M4b 探索开放后改为正式判定，列表为空） */
 export const TUTORIAL_LATER_KEYS: string[] = [];
 
+/** 只认服务器探索事件的步骤：客户端的 TutorialEvent（教程窗口“我做完了”）不能完成 */
+export const TUTORIAL_SERVER_KEYS = ['scan', 'probe', 'decode', 'restore'];
+
+/** 教程事件来源：client = 客户端 TutorialEvent；server = 服务器游戏事件（上线、扫描、探针定位、开容器）；exercise = 教程练习任务完成 */
+export type TutorialEventOrigin = 'client' | 'server' | 'exercise';
+
+/** 教程投放的私有探索信号寿命：完成后按站点规则提前消失 */
+const TUTORIAL_SIGNAL_LIFETIME_MS = 30 * 86_400_000;
+
 /**
  * 新手教程链（M4 任务 14；《成长、探索与 PvE 设计》6.2，拍板 5）：22 步按顺序做，每步完成发贡献（教程来源）、训练点（不计周上限）、
- * 游戏币和物品；22 步的贡献合计 1,000，毕业时正好升到公民。服务器看得见的条件（离站、停靠、装配）在这里核对，
- * 其余界面动作由客户端发 TutorialEvent。
+ * 游戏币和物品；22 步的贡献合计 1,000，毕业时正好升到公民。练习类步骤只由练习任务完成，探索类步骤只认服务器事件；
+ * 客户端发 TutorialEvent 的步骤由 check() 核对服务器看得见的条件（离站、停靠、装配、投保、采矿量、成交记录等）。
  */
 export class Tutorial {
   constructor(private readonly game: GameServer) {}
@@ -44,8 +53,9 @@ export class Tutorial {
   }
 
   /** 角色完成了某个教程动作：是当前步就发奖励并前进；接下来是探索类步骤时一并自动完成 */
-  async onEvent(q: Queryable, fx: Effects, charId: number, key: string, now: number, exerciseCompleted = false): Promise<boolean> {
-    if (!exerciseCompleted && Object.values(TUTORIAL_EXERCISES).includes(key)) return false;
+  async onEvent(q: Queryable, fx: Effects, charId: number, key: string, now: number, origin: TutorialEventOrigin = 'client'): Promise<boolean> {
+    if (origin !== 'exercise' && Object.values(TUTORIAL_EXERCISES).includes(key)) return false;
+    if (origin === 'client' && TUTORIAL_SERVER_KEYS.includes(key)) return false;
     const r = await this.row(q, charId, now);
     if (r.data.done) return false;
     let step = Number(r.data.step ?? 1);
@@ -70,15 +80,61 @@ export class Tutorial {
 
   /** 服务器能核对的完成条件 */
   private async check(q: Queryable, charId: number, key: string): Promise<boolean> {
-    if (key === 'undock') return (await whereIs(q, charId)).docked == null;
+    const params = this.steps.find((s) => s.key === key)?.params ?? {};
+    if (key === 'undock' || key === 'warp') return (await whereIs(q, charId)).docked == null;
     if (key === 'dock') return (await whereIs(q, charId)).docked != null;
+    if (key === 'orbit') {
+      // 正在环绕，或环绕后已对准另一个目标
+      const s = this.game.sessions.get(charId);
+      const ship = s?.shipId != null && s.dockedStationId == null ? this.game.universe.locate(s.shipId)?.ship : undefined;
+      return ship?.cmd.kind === 'orbit' || ship?.cmd.kind === 'align';
+    }
+    if (key === 'gate') {
+      // 跳门回到了克隆基地所在星系
+      const home = this.game.map.stations[await cloneStationOf(q, charId)]?.systemId;
+      const [r] = await q.query(`select 1 from gate_passage where pilot_id = $1 and system_id = $2 and direction = 'in' limit 1`, [charId, home ?? -1]);
+      return !!r;
+    }
+    if (key === 'insurance') {
+      const [r] = await q.query(`select 1 from ship_insurance where character_id = $1 limit 1`, [charId]);
+      return !!r;
+    }
+    if (key === 'wingmen') {
+      const [r] = await q.query(`select 1 from fleet where owner_id = $1 and owner_type = 'character' limit 1`, [charId]);
+      return !!r;
+    }
+    if (key === 'mine') {
+      // 持有的矿石加已精炼掉的矿石，体积够 params.oreM3
+      const ores = Object.values(this.game.pack.items).filter((i) => i.category === 'ore');
+      const keys = ores.map((i) => i.key);
+      const rows = await q.query<{ type_key: string; n: number }>(
+        `select type_key, sum(quantity)::int as n from item where owner_type = 'character' and owner_id = $1 and type_key = any($2::text[]) group by type_key
+         union all select type_key, sum(-delta)::int as n from item_ledger where owner_id = $1 and code = 'REFINE' and delta < 0 and type_key = any($2::text[]) group by type_key`,
+        [charId, keys],
+      );
+      const m3 = rows.reduce((n, r) => n + Number(r.n) * (this.game.pack.items[r.type_key]?.volume ?? 0), 0);
+      return m3 >= (typeof params.oreM3 === 'number' ? params.oreM3 : 1000);
+    }
+    if (key === 'refine') {
+      const [r] = await q.query(`select 1 from item_ledger where owner_id = $1 and code = 'REFINE' limit 1`, [charId]);
+      return !!r;
+    }
+    if (key === 'sell') {
+      const [r] = await q.query(`select 1 from market_trade where seller_id = $1 limit 1`, [charId]);
+      return !!r;
+    }
+    if (key === 'buyOrder') {
+      const [r] = await q.query(`select 1 from market_order where character_id = $1 and is_buy limit 1`, [charId]);
+      return !!r;
+    }
+    if (key === 'oath') return (await whereIs(q, charId)).docked === (await cloneStationOf(q, charId));
     if (key === 'fit') {
       const [n] = await q.query<{ n: number }>(`select count(*)::int as n from ship_fitting f join ship s on s.id = f.ship_id where s.pilot_character_id = $1`, [charId]);
       return Number(n.n) > 0;
     }
     if (key === 'manufacture') {
       // 开工过（进行中或已交付）指定产品的制造，合计次数够 params.runs
-      const p = this.steps.find((s) => s.key === 'manufacture')?.params ?? {};
+      const p = params;
       const product = typeof p.product === 'string' ? p.product : null;
       const [r] = await q.query<{ n: number }>(
         `select coalesce(sum(runs), 0)::int as n from industry_job where character_id = $1 and activity = 'manufacture' and status <> 'cancelled' and ($2::text is null or product = $2)`,
@@ -100,6 +156,13 @@ export class Tutorial {
       const row = await createItem(q, { typeKey: it.typeKey, quantity: it.quantity, ownerId: charId, locationType: 'hangar', locationId: station, packaged: isShip, bound: !!it.bound }, 'MISSION', now);
       // 蓝图拷贝（第 13 步发给第 14 步用）：补 blueprint 行，ME = TE = 0
       if (it.runs) await q.query(`insert into blueprint (item_id, is_original, runs_left) values ($1, false, $2)`, [row.id, it.runs]);
+    }
+    // 第 18 步：在克隆基地所在星系放教程数据站点、遗迹站点的私有信号，供第 19～21 步探针定位和开容器
+    const sites = Array.isArray(s.params?.sites) ? (s.params.sites as unknown[]).filter((k): k is string => typeof k === 'string' && !!this.game.pack.explorationSites[k]) : [];
+    if (sites.length) {
+      const { explorationOf } = await import('../exploration/index');
+      const systemId = this.game.map.stations[await cloneStationOf(q, charId)].systemId;
+      for (const [i, key] of sites.entries()) await explorationOf(this.game).plantSignal(q, systemId, key, charId, now, now + TUTORIAL_SIGNAL_LIFETIME_MS, false, false, undefined, i);
     }
     fx.push(charId, 'wallet', 'faction', 'inventory', 'missions');
     fx.after(() => void skillsOf(this.game).pushUpdate(charId));

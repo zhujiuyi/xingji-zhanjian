@@ -5,3 +5,7 @@
 - key: fit_training_raider
   shipType: raider_boat
   modules: [rapid_gun_s]
+# 教程靶机：不装武器，不还手。
+- key: fit_training_target
+  shipType: raider_boat
+  modules: []

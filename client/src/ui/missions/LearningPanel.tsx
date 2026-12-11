@@ -32,7 +32,7 @@ const routeHelp: Record<RookieActivity, { hint: string; button: string; go: () =
 };
 const routeExercises: Partial<Record<RookieActivity, LearningExercise>> = { bounty: 'bounty', border: 'border', courier: 'courier' };
 const exerciseLabels: Record<LearningExercise, string> = {
-  firstFight: '领取战斗练习', courierLesson: '领取补给运输', bounty: '领取清剿练习', border: '领取巡逻练习', courier: '领取补给运输',
+  rangeLesson: '领取靶场练习', firstFight: '领取战斗练习', courierLesson: '领取补给运输', bounty: '领取清剿练习', border: '领取巡逻练习', courier: '领取补给运输',
 };
 const exerciseErrors: Record<string, string> = {
   learningHighSec: '请先前往高安星系。', NOT_DOCKED: '请先停靠在高安空间站。',

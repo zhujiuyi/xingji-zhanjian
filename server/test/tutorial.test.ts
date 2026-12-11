@@ -5,7 +5,11 @@ import { openDb, type Db } from '../src/db/db';
 import { factionOf } from '../src/faction/index';
 import { GameServer } from '../src/game';
 import { missionsOf } from '../src/missions/index';
-import { TUTORIAL_LATER_KEYS } from '../src/missions/tutorial';
+import { TUTORIAL_LATER_KEYS, TUTORIAL_SERVER_KEYS } from '../src/missions/tutorial';
+import { insuranceOf } from '../src/insurance/index';
+import { addBalance } from '../src/db/repos/walletRepo';
+import { savePeriodic, taskById } from '../src/missions/repo';
+import { seedTutorialEvidence, whileOrbiting } from './tutorialHelpers';
 import { type MissionView } from '@xj/shared/missions/types';
 import { makePlayer, map } from './gameHelpers';
 import { pack, seededRng } from './helpers';
@@ -34,13 +38,28 @@ describe('M4 新手教程链', () => {
     const M = missionsOf(game);
     // 进入采矿教程前发放掘蚁。
     expect(await db.query(`select id from item where owner_id = $1 and type_key = 'mining_ant'`, [id])).toHaveLength(0);
-    const ev = (key: string) => M.runOp(id, async (q, fx, now) => M.tutorial!.onEvent(q, fx, id, key, now));
+    const ev = (key: string, origin: 'client' | 'server' = 'client') => M.runOp(id, async (q, fx, now) => M.tutorial!.onEvent(q, fx, id, key, now, origin));
     for (const s of pack.tutorial!) {
       if (TUTORIAL_LATER_KEYS.includes(s.key)) continue;
+      // 探索类步骤只认服务器事件：客户端报告不推进
+      if (TUTORIAL_SERVER_KEYS.includes(s.key)) {
+        expect(ok(await ev(s.key))).toBe(false);
+        expect(ok(await ev(s.key, 'server'))).toBe(true);
+        continue;
+      }
+      if (s.key === 'orbit') {
+        expect(ok(await ev(s.key))).toBe(false);
+        expect(ok(await whileOrbiting(game, id, () => ev(s.key)))).toBe(true);
+        continue;
+      }
+      if (['gate', 'insurance', 'wingmen', 'mine', 'refine', 'sell', 'buyOrder'].includes(s.key)) {
+        expect(ok(await ev(s.key))).toBe(false);
+        await seedTutorialEvidence(game, id, s.key);
+      }
       if (s.key === 'undock') await db.query(`update ship set space_state = 'active', station_id = null where pilot_character_id = $1`, [id]);
       if (s.key === 'dock') await db.query(`update ship set space_state = 'docked', station_id = $2 where pilot_character_id = $1`, [id, (await game.characterOf(id)).clone_base_station_id]);
-      if (s.key === 'firstFight' || s.key === 'courier') {
-        const task = ok<MissionView>(await M.startExercise(id, s.key === 'firstFight' ? 'firstFight' : 'courierLesson'));
+      if (s.key === 'range' || s.key === 'firstFight' || s.key === 'courier') {
+        const task = ok<MissionView>(await M.startExercise(id, s.key === 'range' ? 'rangeLesson' : s.key === 'firstFight' ? 'firstFight' : 'courierLesson'));
         expect(ok(await ev(s.key))).toBe(false);
         expect(ok(await M.complete(id, task.id))).not.toBeNull();
         continue;
@@ -70,5 +89,45 @@ describe('M4 新手教程链', () => {
     expect((await db.query(`select id from item where owner_id = $1 and type_key = 'mining_ant' and bound`, [id])).length).toBe(1);
     // 已毕业：再发事件不再给奖励
     expect(ok(await ev('wake'))).toBe(false);
+  });
+
+  const atStep = async (id: number, step: number) => {
+    await db.tx((q) => savePeriodic(q, { character_id: id, kind: 'tutorial', period_start: 0, data: { step, done: false }, count: step - 1, claimed_at: null }, 0));
+  };
+
+  it('range lesson spawns three passive targets near the station and completes step 8', async () => {
+    const p = await makePlayer(game, '靶场学员', undefined, { skills: 'starter' });
+    const id = p.characterId;
+    const M = missionsOf(game);
+    await atStep(id, 8);
+    const ev = () => M.runOp(id, async (q, fx, now) => M.tutorial!.onEvent(q, fx, id, 'range', now));
+    expect(ok(await ev())).toBe(false);
+    const task = ok<MissionView>(await M.startExercise(id, 'rangeLesson'));
+    const row = (await taskById(db, task.id))!;
+    expect(row.params.exerciseWaves).toEqual([[{ npc: 'npc_training_target', count: 3 }]]);
+    expect(row.location?.pos).toBeDefined();
+    expect(pack.fittings[pack.npcs.npc_training_target.fitting].modules).toEqual([]);
+    expect(pack.npcs.npc_training_target.bounty).toBe(0);
+    expect(ok(await M.complete(id, task.id))).not.toBeNull();
+    expect(ok<MissionsView>(await M.missions(id)).tutorial).toMatchObject({ step: 9, done: false });
+  });
+
+  it('insurance step advances only after the tutorial destroyer is insured', async () => {
+    const p = await makePlayer(game, '投保学员', undefined, { skills: 'starter' });
+    const id = p.characterId;
+    const M = missionsOf(game);
+    await atStep(id, 10);
+    const ev = () => M.runOp(id, async (q, fx, now) => M.tutorial!.onEvent(q, fx, id, 'insurance', now));
+    expect(ok(await ev())).toBe(false);
+    const station = (await game.characterOf(id)).clone_base_station_id;
+    const [hull] = await db.query<{ id: number }>(
+      `insert into item (type_key, quantity, owner_type, owner_id, location_type, location_id, packaged, created_at, updated_at) values ('axe_halberd', 1, 'character', $1, 'hangar', $2, true, 0, 0) returning id`,
+      [id, station],
+    );
+    const { shipId } = ok(await game.assets.assemble(id, Number(hull.id)));
+    await db.tx((q) => addBalance(q, 'character', id, 20_000, 'F10'));
+    ok(await insuranceOf(game).buy(id, { shipId, tier: 'standard' }));
+    expect(ok(await ev())).toBe(true);
+    expect(ok<MissionsView>(await M.missions(id)).tutorial).toMatchObject({ step: 11 });
   });
 });

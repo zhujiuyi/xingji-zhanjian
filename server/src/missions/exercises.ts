@@ -47,6 +47,20 @@ export async function planExercise(game: GameServer, q: Queryable, charId: numbe
       ],
     };
   }
+  if (key === 'rangeLesson') {
+    // 教程靶场：在所在空间站离站方向 20 公里处一次刷出 3 个不还手的靶机，离站后直接飞过去
+    const targets = Number(game.pack.tutorial?.find((s) => s.key === 'range')?.params?.targets ?? 3);
+    const station = stationId != null ? game.map.stations[stationId] : null;
+    if (station) location.pos = { x: station.pos.x + station.exitDir.x * 20_000, y: station.pos.y + station.exitDir.y * 20_000, z: station.pos.z + station.exitDir.z * 20_000 };
+    return {
+      stationId: stationId ?? await cloneStationOf(q, charId),
+      task: { location, params: { waves: 1, exerciseWaves: [[{ npc: 'npc_training_target', count: targets }]], storyGuard: false, holdRadius: null }, target: title },
+      steps: [
+        '离站后接近靶场信标（不需要跃迁）',
+        `锁定并击毁 ${targets} 个靶机：Ctrl + 左键锁定，接近至 5 公里内，F1 和 F2 开火`,
+      ],
+    };
+  }
   const waves = key === 'border' ? 2 : 3;
   const guard = key === 'border';
   const exerciseWaves: SiteWaveEntry[][] = Array.from({ length: waves }, () => [{ npc: 'npc_story_training_raider', count: 1 }]);

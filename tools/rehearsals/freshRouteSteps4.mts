@@ -51,7 +51,7 @@ export async function run(x: any): Promise<void> {
   await miningOf(game).idle();
   hold = await inv({ kind: 'oreHold', shipId: antId });
   if (!(await tut('mine'))) throw new Error('采矿未推进');
-  await record('tutorial', 12, 'mine', '储备点学工业舰驾驶 I、采矿学 I → ShipAssemble 掘蚁 → FitModule 采矿器 ×2 → BoardShip → Undock → WarpTo 小行星 → Lock → ModuleActivate ×2 → Dock → TutorialEvent mine（自报，服务器不核对矿量）',
+  await record('tutorial', 12, 'mine', '储备点学工业舰驾驶 I、采矿学 I → ShipAssemble 掘蚁 → FitModule 采矿器 ×2 → BoardShip → Undock → WarpTo 小行星 → Lock → ModuleActivate ×2 → Dock → TutorialEvent mine（服务器核对矿石体积）',
     { asteroidOre: asteroid.ore, mineSeconds, oreHoldM3: hold.used, ore: hold.items.map((i: any) => `${i.typeKey}×${i.quantity}`) });
 
   // 第 13 步：精炼
@@ -62,7 +62,7 @@ export async function run(x: any): Promise<void> {
   const refined = await req(MsgType.RefineItems, { itemIds: oreItems.map((i: any) => i.id) });
   if (!(await tut('refine'))) throw new Error('精炼未推进');
   const afterRefine = await hangarItems();
-  await record('tutorial', 13, 'refine', 'ItemMove 矿石到机库 → RefineQuote → RefineItems → TutorialEvent refine（自报）',
+  await record('tutorial', 13, 'refine', 'ItemMove 矿石到机库 → RefineQuote → RefineItems → TutorialEvent refine（服务器核对精炼记录）',
     { refineFee: refined.fee ?? quote.fee, hangar: afterRefine.map((i: any) => `${i.typeKey}×${i.quantity}`), reward: '标准弹药箱蓝图拷贝（1 次，绑定）、推进剂 ×2、合金构件 ×1' });
 
   // 第 14 步：制造
@@ -92,37 +92,22 @@ export async function run(x: any): Promise<void> {
   }
   await advance(1);
   if (!(await tut('sell'))) throw new Error('出售未推进');
-  await record('tutorial', 15, 'sell', 'MarketQuery → InstantTrade 卖出精炼矿物 → TutorialEvent sell（自报）', { sales });
+  await record('tutorial', 15, 'sell', 'MarketQuery → InstantTrade 卖出精炼矿物 → TutorialEvent sell（服务器核对成交记录）', { sales });
 
-  // 第 16 步：挂买单（等 NPC 商人成交）
+  // 第 16 步：挂买单（按教程说明：NPC 只挂固定价卖单，出价到卖一价、范围全星域才与 NPC 卖单成交）
   await begin();
   const buyType = 'grey_iron';
   const book = await req(MsgType.MarketQuery, { regionId, typeKey: buyType });
   const bestBid = book.buys.sort((a: any, b: any) => b.price - a.price)[0];
   const bestAsk = book.sells.sort((a: any, b: any) => a.price - b.price)[0];
-  const price = bestBid ? bestBid.price + 1 : Math.max(1, Math.floor((bestAsk?.price ?? 100) * 0.9));
-  const placed = await req(MsgType.PlaceOrder, { stationId: homeStation, typeKey: buyType, isBuy: true, price, quantity: 100, durationDays: 1, range: 'region' });
+  if (!bestAsk) throw new Blocked('教程第 16 步 挂单', '本星域没有灰铁卖单', book);
+  if (await tut('buyOrder')) throw new Error('未挂单不应推进');
+  const placed = await req(MsgType.PlaceOrder, { stationId: homeStation, typeKey: buyType, isBuy: true, price: bestAsk.price, quantity: 100, durationDays: 1, range: 'region' });
   if (!(await tut('buyOrder'))) throw new Error('挂单未推进');
-  // 先按买一价 +0.01 挂着等 NPC 成交（20 分钟，覆盖一次 15 分钟回补）
-  const t0 = game.universe.time;
-  let left = 100;
-  for (let i = 0; i < 40 && left === 100; i++) {
-    await advance(30);
-    left = (await req(MsgType.MarketMyOrders)).orders.find((o: any) => o.id === placed.restingOrderId)?.quantityLeft ?? 0;
-  }
-  const restingWait = game.universe.time - t0;
-  const restingFilled = 100 - left;
-  // 仍未成交：改价到卖一价，改价会重新撮合，与 NPC 卖单成交
-  let modified: any = null;
-  if (left > 0 && bestAsk) {
-    await advance(180); // 改价冷却 3 分钟
-    modified = await req(MsgType.ModifyOrder, { orderId: placed.restingOrderId, price: bestAsk.price });
-    left = (await req(MsgType.MarketMyOrders)).orders.find((o: any) => o.id === placed.restingOrderId)?.quantityLeft ?? 0;
-  }
-  await record('tutorial', 16, 'buyOrder', `PlaceOrder 买 100 灰铁 @${price / PRICE_SCALE}（买一 +0.01，全星域范围）→ TutorialEvent buyOrder（自报）→ 等 ${restingWait} 秒 → ModifyOrder 改到卖一价 @${bestAsk?.price / PRICE_SCALE}`,
-    { placed: { filled: placed.filled, restingOrderId: placed.restingOrderId, fees: placed.fees }, bestBid: bestBid?.price / PRICE_SCALE, bestAsk: bestAsk?.price / PRICE_SCALE,
-      restingFilled, modified, leftAfterModify: left,
-      finding: restingFilled === 0 ? `低于卖一价挂着的买单 ${restingWait} 秒无人成交（NPC 只挂固定价订单，回补不触发撮合，见 server/src/market/npcTrader.ts 类注释）；改价到卖一价后才与 NPC 卖单成交 ${100 - left} 份。教程文案“挂一个买单（NPC 商人会成交）”只在出价不低于卖一时成立，且出生站不是商行站，买单范围须为全星域` : undefined });
+  await advance(1);
+  const left = placed.restingOrderId ? (await req(MsgType.MarketMyOrders)).orders.find((o: any) => o.id === placed.restingOrderId)?.quantityLeft ?? 0 : 0;
+  await record('tutorial', 16, 'buyOrder', `PlaceOrder 买 100 灰铁 @${bestAsk.price / PRICE_SCALE}（卖一价，全星域范围）→ TutorialEvent buyOrder（服务器核对有买单）`,
+    { placed: { filled: placed.filled, restingOrderId: placed.restingOrderId, fees: placed.fees }, bestBid: bestBid?.price / PRICE_SCALE, bestAsk: bestAsk.price / PRICE_SCALE, left });
 
   // 第 17 步：运输（教程补给运输练习）
   await begin();

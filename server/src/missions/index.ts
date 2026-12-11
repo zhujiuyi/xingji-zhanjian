@@ -19,7 +19,7 @@ import { LearningService } from './learning';
 import { MissionService } from './missionService';
 import { allActiveTasks } from './repo';
 import { Storyline } from './storyline';
-import { Tutorial } from './tutorial';
+import { Tutorial, type TutorialEventOrigin } from './tutorial';
 import { applyExplorationEvent, deployKit, explorationOutcome, MissionWatch } from './templates/impls';
 
 export { MissionService } from './missionService';
@@ -66,13 +66,13 @@ export function register(game: GameServer): void {
   s.story = story;
   const tutorial = new Tutorial(game);
   s.tutorial = tutorial;
-  const tutorialEvent = (charId: number, key: string) =>
+  const tutorialEvent = (charId: number, key: string, origin: TutorialEventOrigin = 'server') =>
     s.runOp(charId, async (q, fx, now) => {
-      const moved = await tutorial.onEvent(q, fx, charId, key, now);
+      const moved = await tutorial.onEvent(q, fx, charId, key, now, origin);
       if (moved) s.notifyChanged(fx, charId);
       return { advanced: moved };
     });
-  game.registerHandler(MsgType.TutorialEvent, async (ss, p) => reply(await tutorialEvent(ss.characterId, String((p as { event?: string })?.event ?? ''))));
+  game.registerHandler(MsgType.TutorialEvent, async (ss, p) => reply(await tutorialEvent(ss.characterId, String((p as { event?: string })?.event ?? ''), 'client')));
   // 上线即完成第 1 步“苏醒”
   game.events.on('characterOnline', async ({ charId }) => {
     await tutorialEvent(charId, 'wake');

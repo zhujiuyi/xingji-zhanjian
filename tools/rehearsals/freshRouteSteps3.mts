@@ -38,9 +38,11 @@ export async function run(x: any): Promise<void> {
     const g = await tryReq(MsgType.FleetQuickOrder, { kind: 'focusMyTarget' });
     if (g.type === MsgType.Ok) focus++;
     for (const w of ship.modules.filter((m: any) => m.type.slotType === 'weapon')) if (!w.active) await req(MsgType.ModuleActivate, { slot: w.slot });
-    await until('击毁敌舰', () => !mySys().ship(npc.id) || !located(), 300).catch(() => undefined);
+    await until('击毁敌舰', () => !mySys().ship(npc.id) || !located() || ship.hp.shield + ship.hp.armor < 350, 300).catch(() => undefined);
     if (!mySys().ship(npc.id)) kills++;
-    if (located() && ship.hp.shield + ship.hp.armor < 200) { out({ retreat: ship.hp }); break; }
+    if (located() && ship.hp.shield + ship.hp.armor < 350) { out({ retreat: ship.hp }); break; }
+    // 教程只要求带队集火：练习波（3 艘劫掠艇）清完、下一波未到时撤离，避开带跃迁扰断器的后续波次
+    if (kills >= 3 && focus > 0 && !enemies().length) { out({ withdraw: { kills, hp: { ...ship.hp } } }); break; }
   }
   if (!located()) throw new Blocked('教程第 11 步 僚舰', '座舰在异常空间被击毁', { kills });
   const hpAfter = { ...ship.hp };
@@ -50,7 +52,7 @@ export async function run(x: any): Promise<void> {
   if (session().shipId !== ship.id) throw new Blocked('教程第 11 步 僚舰', '座舰在撤离时被击毁', { kills });
   const repaired = await x.repair();
   if (!(await tut('wingmen'))) throw new Error('僚舰未推进');
-  await record('tutorial', 11, 'wingmen', 'FleetRecruit{shuttle_spear×2,payWith:contribution} → StrategicOrderSet follow → Undock → WarpTo 一级异常 → AnomalyFleet deploy → Lock/SetActiveTarget/FleetQuickOrder focusMyTarget/ModuleActivate → AnomalyFleet recall → Dock → TutorialEvent wingmen（自报）',
+  await record('tutorial', 11, 'wingmen', 'FleetRecruit{shuttle_spear×2,payWith:contribution} → StrategicOrderSet follow → Undock → WarpTo 一级异常 → AnomalyFleet deploy → Lock/SetActiveTarget/FleetQuickOrder focusMyTarget/ModuleActivate → AnomalyFleet recall → Dock → TutorialEvent wingmen（服务器核对雇过僚舰舰队）',
     { site: site.name, repair: repaired?.quote, kills, focusOrders: focus, cleared, hpAfterFight: hpAfter, reward: 'mining_ant ×1（绑定）、miner_std ×2' });
 
   // 僚舰按天收贡献租金：教程用完就解散

@@ -11,6 +11,7 @@ export type RookieRoute = keyof typeof ROOKIE_ROUTES;
 export type RookieActivity = typeof ROOKIE_ROUTES[RookieRoute]['steps'][number][0];
 
 export const LEARNING_EXERCISES = {
+  rangeLesson: { name: '新手教程 · 靶场', template: 'clear' },
   firstFight: { name: '新手教程 · 初阵', template: 'clear' },
   courierLesson: { name: '新手教程 · 补给运输', template: 'supply' },
   bounty: { name: '战斗入门 · 清剿练习', template: 'clear' },
@@ -21,6 +22,7 @@ export const LEARNING_EXERCISES = {
 export type LearningExercise = keyof typeof LEARNING_EXERCISES;
 
 export const TUTORIAL_EXERCISES: Readonly<Partial<Record<LearningExercise, string>>> = {
+  rangeLesson: 'range',
   firstFight: 'firstFight',
   courierLesson: 'courier',
 };

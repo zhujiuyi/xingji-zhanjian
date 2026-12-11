@@ -12,7 +12,9 @@ import { openDb } from '../src/db/db';
 import { balanceOf } from '../src/db/repos/walletRepo';
 import { GameServer } from '../src/game';
 import { miningOf } from '../src/mining/index';
+import { missionsOf } from '../src/missions/index';
 import { savePeriodic } from '../src/missions/repo';
+import { seedTutorialEvidence } from './tutorialHelpers';
 import { makePlayer, map, TestClient } from './gameHelpers';
 import { pack, seededRng } from './helpers';
 
@@ -71,16 +73,25 @@ it('starter mining acceptance: undock, mine, return and sell at an actual NPC bi
     await tutorial('wake');
     const prepFrom = client.frames.length;
     await request(MsgType.Undock);
-    for (const event of ['undock', 'orbit', 'warp', 'gate']) expect(await tutorial(event)).toEqual({ advanced: true });
     const prepStation = await stationEntity(prepFrom);
+    await request(MsgType.Orbit, { target: prepStation.target.id, radius: 5_000 });
+    await seedTutorialEvidence(game, id, 'gate');
+    for (const event of ['undock', 'orbit', 'warp', 'gate']) expect(await tutorial(event)).toEqual({ advanced: true });
     await request(MsgType.Dock, { station: prepStation.target.id });
     await until('教程停靠', dockedHere, 300);
-    for (const event of ['dock', 'fit', 'range']) {
+    for (const event of ['dock', 'fit']) {
       expect(await tutorial(event)).toEqual({ advanced: true });
     }
+    // 靶场由练习任务完成（真实战斗见 tutorial.test.ts 与 freshRoute 演练），这里走结算入口
+    const range = await missionsOf(game).startExercise(id, 'rangeLesson');
+    if ('code' in range) throw new Error(range.code);
+    expect(await missionsOf(game).complete(id, range.id)).not.toBeNull();
     await db.tx((q) => savePeriodic(q, { character_id: id, kind: 'tutorial', data: { done: false, step: 10 }, count: 9,
       period_start: 0, claimed_at: null }, clock));
-    for (const event of ['insurance', 'wingmen']) expect(await tutorial(event)).toEqual({ advanced: true });
+    for (const event of ['insurance', 'wingmen']) {
+      await seedTutorialEvidence(game, id, event, clock);
+      expect(await tutorial(event)).toEqual({ advanced: true });
+    }
     expect((await request<MissionsView>(MsgType.MissionsQuery)).tutorial?.step).toBe(12);
     await request(MsgType.SkillQueueEdit, { entries: [{ skillKey: 'industrial_piloting', targetLevel: 1 }] });
     const training = (await request<SkillsView>(MsgType.SkillsQuery)).queue[0];

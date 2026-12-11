@@ -10,7 +10,8 @@ import { factionOf } from '../src/faction/index';
 import { GameServer } from '../src/game';
 import { missionsOf } from '../src/missions/index';
 import { taskById } from '../src/missions/repo';
-import { TUTORIAL_LATER_KEYS } from '../src/missions/tutorial';
+import { TUTORIAL_LATER_KEYS, TUTORIAL_SERVER_KEYS } from '../src/missions/tutorial';
+import { seedTutorialEvidence, whileOrbiting } from './tutorialHelpers';
 import { skillsOf } from '../src/skills/index';
 import { makePlayer, map } from './gameHelpers';
 import { pack, seededRng } from './helpers';
@@ -48,9 +49,9 @@ describe('M4a 验收', () => {
       if (TUTORIAL_LATER_KEYS.includes(s.key)) continue;
       if (s.key === 'undock') await db.query(`update ship set space_state = 'active', station_id = null where pilot_character_id = $1`, [id]);
       if (s.key === 'dock') await db.query(`update ship set space_state = 'docked', station_id = $2 where pilot_character_id = $1`, [id, (await game.characterOf(id)).clone_base_station_id]);
-      if (s.key === 'firstFight') {
-        // 真实战斗由 learning.test.ts 验收，这里复用战斗任务的结算入口推进教程。
-        const exercise = ok(await M.startExercise(id, 'firstFight'));
+      if (s.key === 'range' || s.key === 'firstFight') {
+        // 真实战斗由 learning.test.ts 和 freshRoute 演练验收，这里复用战斗任务的结算入口推进教程。
+        const exercise = ok(await M.startExercise(id, s.key === 'range' ? 'rangeLesson' : 'firstFight'));
         expect(ok(await M.complete(id, exercise.id))).not.toBeNull();
         continue;
       }
@@ -72,7 +73,10 @@ describe('M4a 验收', () => {
            select $1, i.location_id, i.id, 'standard_ammo_box', 1, '{}', 0, 0, 1 from item i where i.owner_id = $1 and i.type_key = 'standard_ammo_box_bpo'`,
           [id],
         );
-      expect(ok(await M.runOp(id, (q, fx, now) => M.tutorial!.onEvent(q, fx, id, s.key, now)))).toBe(true);
+      await seedTutorialEvidence(game, id, s.key);
+      const origin = TUTORIAL_SERVER_KEYS.includes(s.key) ? 'server' : 'client';
+      const report = () => M.runOp(id, (q, fx, now) => M.tutorial!.onEvent(q, fx, id, s.key, now, origin));
+      expect(ok(await (s.key === 'orbit' ? whileOrbiting(game, id, report) : report()))).toBe(true);
     }
     const fv = ok<FactionView>(await F.service.view(id));
     expect(fv.rank).toBe(1);

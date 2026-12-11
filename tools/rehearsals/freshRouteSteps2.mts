@@ -69,17 +69,43 @@ export async function run(x: any): Promise<void> {
   }
   x.combatExercise = combatExercise;
 
-  // 第 8 步：靶场（游戏里没有靶机实体，教程窗口只有“我做完了”）
+  // 第 8 步：靶场（靶场练习：空间站离站方向 20 km 处一次刷出 3 个不还手的靶机）
   await begin();
   await expectStep(8);
-  x.softBlock('教程第 8 步 靶场', '游戏里没有靶机实体，无法真实“锁定并击毁 3 个靶机”，只能点“我做完了”', { yaml: 'config/mission/tutorial.yaml:21 params.targets=3', server: 'server/src/missions/tutorial.ts check() 对 range 直接返回 true；grep 靶机 在 server/src 无结果' });
-  if (!(await tut('range'))) throw new Error('靶场未推进');
-  await record('tutorial', 8, 'range', '无靶机内容：只能在教程窗口点“我做完了”（TutorialEvent range，服务器不核对）', { finding: 'config/mission/tutorial.yaml:21 要求击毁 3 个靶机，但服务端没有靶机实体，Tutorial.check 对 range 直接返回 true' });
+  // 行者背景没有小型武器学，出厂速射炮要求小型武器 I：用储备训练点学
+  await learn('small_weapons', 1);
+  if (await tut('range')) throw new Error('靶场不应接受“我做完了”');
+  const range = await req(MsgType.MissionAccept, { learningExercise: 'rangeLesson' });
+  if (H.docked()) await req(MsgType.Undock);
+  let rangeMission: any;
+  await until('靶场信标刷出', async () => {
+    rangeMission = (await req(MsgType.MissionsQuery)).missions.find((m: any) => m.id === range.id);
+    return rangeMission?.location?.entityId != null && !!mySys().get(rangeMission.location.entityId);
+  }, 120);
+  const targets = () => mySys().ships().filter((e: any) => e.privateTo === charId && e.npcKey === 'npc_training_target');
+  await until('靶机刷出', () => targets().length >= 3, 60);
+  const rangeShip = myShip();
+  const hpBefore = { ...rangeShip.hp };
+  let targetKills = 0;
+  while (targets().length) {
+    const npc = targets().sort((a: any, b: any) => dist(a.pos, rangeShip.pos) - dist(b.pos, rangeShip.pos))[0];
+    await req(MsgType.KeepRange, { target: npc.id, range: 3_000 });
+    await until('接近靶机', () => !mySys().ship(npc.id) || dist(rangeShip.pos, npc.pos) < 9_000, 300);
+    if (!mySys().ship(npc.id)) continue;
+    await req(MsgType.Lock, { target: npc.id });
+    await until('锁定靶机', () => isLocked(mySys(), rangeShip, npc.id), 30);
+    await req(MsgType.SetActiveTarget, { target: npc.id });
+    for (const w of rangeShip.modules.filter((m: any) => m.type.slotType === 'weapon')) if (!w.active) await req(MsgType.ModuleActivate, { slot: w.slot });
+    await until('击毁靶机', () => !mySys().ship(npc.id), 400);
+    targetKills++;
+  }
+  await until('靶场完成', () => frames.some((f: any) => f.type === MsgType.MissionUpdate && (f.payload?.ended ?? []).some((e: any) => e.missionId === range.id && e.result === 'completed')), 60);
+  await expectStep(9);
+  await record('tutorial', 8, 'range', 'SkillQueueEdit+TrainingPointsApply 小型武器 I → TutorialEvent range（被拒）→ MissionAccept{learningExercise:rangeLesson} → Undock → KeepRange/Lock/SetActiveTarget/ModuleActivate ×3 靶机 → 练习完成推进',
+    { missionId: range.id, kills: targetKills, hpBefore, hpAfter: { ...rangeShip.hp } });
 
   // 第 9 步：初阵（战斗练习，出厂装配）
   await begin();
-  // 行者背景没有小型武器学，出厂速射炮要求小型武器 I：用储备训练点学
-  await learn('small_weapons', 1);
   const fight = await combatExercise('firstFight', 3);
   await H.dockAt(homeStation);
   const repaired = await repair();
@@ -87,21 +113,21 @@ export async function run(x: any): Promise<void> {
   await expectStep(10);
   await record('tutorial', 9, 'firstFight', 'SkillQueueEdit+TrainingPointsApply 小型武器 I → MissionAccept{learningExercise:firstFight} → Undock → WarpTo 私有信标 → Approach/Lock/KeepRange/SetActiveTarget/ModuleActivate ×3 波 → Dock → RepairQuote/RepairShip', { ...fight, repair: repaired?.quote });
 
-  // 第 10 步：风险与保险
+  // 第 10 步：风险与保险（第 9 步发的驱逐舰斧钺不绑定，组装后投保）
   await begin();
+  await expectStep(10);
+  if (await tut('insurance')) throw new Error('未投保不应推进');
+  const axe = (await x.hangarItems()).find((i: any) => i.typeKey === 'axe_halberd');
+  if (!axe) throw new Blocked('教程第 10 步 风险与保险', '机库没有第 9 步发的驱逐舰', await x.hangarItems());
+  const { shipId: axeId } = await req(MsgType.ShipAssemble, { itemId: axe.id });
   const ins = await req(MsgType.InsuranceQuery);
-  const mine = ins.ships.find((s: any) => s.shipId === session().shipId);
-  out({ insurance: mine });
-  if (!mine) x.softBlock('教程第 10 步 风险与保险', '唯一的舰船是绑定的出厂「启程」，绑定舰不可投保；教程此前没发过可投保的船（驱逐舰是本步完成后的奖励）', { insurableShips: ins.ships.length, rule: 'server/src/insurance/service.ts:37 ship.bound → 不可投保' });
-  if (mine) {
-    const quote = [...mine.quotes].sort((a: any, b: any) => a.premium - b.premium)[0];
-    await req(MsgType.InsuranceBuy, { shipId: session().shipId, tier: quote.tier });
-  }
+  const mine = ins.ships.find((s: any) => s.shipId === axeId);
+  if (!mine) throw new Blocked('教程第 10 步 风险与保险', '组装后的驱逐舰不在可投保列表', ins);
+  const quote = [...mine.quotes].sort((a: any, b: any) => a.premium - b.premium)[0];
+  const policy = await req(MsgType.InsuranceBuy, { shipId: axeId, tier: quote.tier });
   if (!(await tut('insurance'))) throw new Error('保险未推进');
-  await record('tutorial', 10, 'insurance', mine ? 'InsuranceQuery → InsuranceBuy → TutorialEvent insurance' : 'InsuranceQuery（可投保舰船为空）→ TutorialEvent insurance（自报）', {
-    insurableShips: ins.ships.length,
-    finding: mine ? undefined : '此时唯一的舰船是绑定的出厂「启程」，绑定舰不可投保（server/src/insurance/service.ts:37 ship.bound → null），第 10 步的驱逐舰奖励在完成后才发；不另花钱买船就无法真实投保，只能自报完成',
-    reward: 'axe_halberd ×1',
+  await record('tutorial', 10, 'insurance', 'ShipAssemble 斧钺 → InsuranceQuery → InsuranceBuy（标准档）→ TutorialEvent insurance（服务器核对保单）', {
+    insurableShips: ins.ships.length, premium: policy.premium, payout: policy.payout,
   });
 
   const next = await import('./freshRouteSteps3.mts');

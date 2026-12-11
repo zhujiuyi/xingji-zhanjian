@@ -58,7 +58,7 @@ export async function run(x: any): Promise<void> {
   await req(MsgType.Align, { target: planet.id });
   await advance(5);
   if (!(await tut('orbit'))) throw new Error('绕行未推进');
-  await record('tutorial', 3, 'orbit', 'Orbit 5 km（空间站）→ Align（行星）→ TutorialEvent orbit（自报）', { orbitDistance: Math.round(dist(myShip().pos, home.pos)) });
+  await record('tutorial', 3, 'orbit', 'Orbit 5 km（空间站）→ Align（行星）→ TutorialEvent orbit（服务器核对正在环绕或对准）', { orbitDistance: Math.round(dist(myShip().pos, home.pos)) });
 
   // 第 4 步：跃迁到小行星带，再跃迁到 10 km 外
   await begin();
@@ -68,7 +68,7 @@ export async function run(x: any): Promise<void> {
   await req(MsgType.WarpTo, { target: home.id, landing: 10_000 });
   await until('跃迁到空间站 10 km', idleNear(home, 30_000), 600);
   if (!(await tut('warp'))) throw new Error('跃迁未推进');
-  await record('tutorial', 4, 'warp', `WarpTo ${belt.name} → WarpTo 空间站 landing 10 km → TutorialEvent warp（自报）`, { landedAt: Math.round(dist(myShip().pos, home.pos)) });
+  await record('tutorial', 4, 'warp', `WarpTo ${belt.name} → WarpTo 空间站 landing 10 km → TutorialEvent warp（服务器核对在太空）`, { landedAt: Math.round(dist(myShip().pos, home.pos)) });
 
   // 第 5 步：规划路线到相邻核心区星系并返回（自动驾驶）
   await begin();
@@ -77,7 +77,7 @@ export async function run(x: any): Promise<void> {
   await travel(core);
   await travel(homeSystem);
   if (!(await tut('gate'))) throw new Error('星门步未推进');
-  await record('tutorial', 5, 'gate', `SetDestination ${map.systems[core].name}（${map.regions[map.systems[core].regionId].zone}）+ AutopilotToggle → 返回 → TutorialEvent gate（自报）`);
+  await record('tutorial', 5, 'gate', `SetDestination ${map.systems[core].name}（${map.regions[map.systems[core].regionId].zone}）+ AutopilotToggle → 返回 → TutorialEvent gate（服务器核对跳门回到克隆基地星系）`);
 
   // 第 6 步：归港
   await begin();
