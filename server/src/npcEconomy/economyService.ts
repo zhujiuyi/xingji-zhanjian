@@ -3,10 +3,11 @@ import { systemGraph } from '@xj/shared/world/starMap';
 import type { Queryable } from '../db/db';
 import type { GameServer } from '../game';
 import { tradeHubs } from '../market/regions';
-import { garrisonsOf, nobleReplenishmentIn } from '../npcArmy/armyRepo';
+import { garrisonsOf, nobleReplenishmentIn, outposts } from '../npcArmy/armyRepo';
 import type { NpcConvoyService } from '../npcTrade/service';
 import { controlOf } from '../territory/control';
 import { devStates } from '../territory/planetDevRepo';
+import { defenseStatsOf } from '../territory/planetDevCalc';
 import { warOf } from '../war/index';
 import * as R from './depotRepo';
 
@@ -28,7 +29,8 @@ interface Demand {
 /**
  * NPC 经济（M6 任务 17，工程决定 19、拍板 7；《经济与产业设计》第 8 章、5.6、11.4）：
  * - 物资库：每个 NPC 势力在它控制的每个星域（星域首府星系的控制者）一个，万象星域归万象商会；每个大类有库存和目标（= 平时日需求 × 30）。
- * - 需求：驻军（每兵力点燃料棒 2、中型弹药 10 发；交战且在前线 6、200）、人口（每级口粮 50、医疗包 20）、民用基线（每星域）。
+ * - 需求：驻军（每兵力点燃料棒 2、中型弹药 10 发；交战且在前线 6、200）、人口（每级口粮 50、医疗包 20）、
+ *   NPC 建筑（空间站、炮台按规模，见 structureCounts）、民用基线（每星域）。
  * - 每小时结算（8.4）：① 矿业 ② 工厂（产能 = 平时需求 × 1.1；前线或海盗封锁时矿业 × 0.5）③ 消耗（当前需求）④ 物流（同一所有者
  *   s < −0.2 的星域把过剩运给 s > 0.3 的，单次不超过商船队运量）⑤ 短缺率 s = 1 − 库存 ÷ 目标（−0.5～0.8）⑥ 军需大类 s > 0.4 发采购合同（× 1.15）；
  *   之后记物价指数（11.4 篮子，按 1 + 0.6 × s 的常态价加权，基期 100）。按整点幂等。
@@ -107,8 +109,18 @@ export class NpcEconomyService {
       }
       const ctl = controlOf(this.game);
       const mine = planetIds.filter((pid) => ctl.planetController(pid) === owner);
-      const pop = (await devStates(q, mine)).reduce((a, s) => a + s.levels.pop, 0);
+      const dev = await devStates(q, mine);
+      const pop = dev.reduce((a, s) => a + s.levels.pop, 0);
       for (const [c, n] of Object.entries(this.cfg.consumption.perPopLevel)) add(c, n * pop, n * pop);
+      const sizes = await this.structureCounts(q, owner, regionId, dev);
+      for (const size of ['S', 'M', 'L'] as const) {
+        for (const [c, n] of Object.entries(this.cfg.consumption.structure[size] ?? {})) add(c, n * sizes[size], n * sizes[size]);
+      }
+    } else {
+      const sizes = await this.structureCounts(q, owner, regionId, []);
+      for (const size of ['S', 'M', 'L'] as const) {
+        for (const [c, n] of Object.entries(this.cfg.consumption.structure[size] ?? {})) add(c, n * sizes[size], n * sizes[size]);
+      }
     }
     for (const [c, n] of Object.entries(this.cfg.consumption.civilPerRegion)) add(c, n, n);
     for (const [category, units] of this.merchantTargets?.(regionId) ?? []) {
@@ -117,6 +129,33 @@ export class NpcEconomyService {
       add(category, daily, daily);
     }
     return { peace, now, frontline };
+  }
+
+  /**
+   * 星域里由该物资库供养的 NPC 建筑数量（按小 / 中 / 大，《经济与产业设计》8.3 NPC 建筑消耗）：
+   * - 空间站：势力空间站和万象港中枢站算大型，万象港外关站算中型（只计该所有者仍控制星系里的本方空间站）；
+   * - 炮台：本方星球按防御开发等级算出的重炮台和防空炮台各算一座小型；边境据点的两座防空炮台各算一座小型（被毁重建期间不计）。
+   * NPC 势力没有独立的监听站实体，不计。
+   */
+  async structureCounts(q: Queryable, owner: DepotOwnerKey, regionId: number, dev: { planet_id: number; levels: { def: number } }[]): Promise<Record<'S' | 'M' | 'L', number>> {
+    const out = { S: 0, M: 0, L: 0 };
+    const region = this.map.regions[regionId];
+    const systems = new Set(region.systemIds);
+    const ctl = controlOf(this.game);
+    for (const st of Object.values(this.map.stations)) {
+      if (!systems.has(st.systemId)) continue;
+      if (owner === 'wanxiang') {
+        if (st.stationType === 'station_wanxiang_hub') out.L++;
+        else if (st.stationType === 'station_wanxiang_gate') out.M++;
+      } else if (st.ownerFaction === owner && ctl.systemController(st.systemId) === owner) out.L++;
+    }
+    if (owner === 'wanxiang') return out;
+    for (const d of dev) {
+      const stats = defenseStatsOf(this.map, this.game.pack.defenseDev, d.planet_id, d.levels.def);
+      out.S += stats.heavyTurrets + stats.aaTurrets;
+    }
+    for (const o of await outposts(q, owner)) if (o.destroyed_at == null && systems.has(o.system_id)) out.S += 2;
+    return out;
   }
 
   // ———————————————— 开服补生成与每小时结算 ————————————————
