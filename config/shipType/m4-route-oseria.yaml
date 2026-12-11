@@ -405,10 +405,10 @@
     passive: 8
     rig: 3
   attributes:
-    shieldHp: 1080000
+    shieldHp: 490000
     shieldRechargeTime: 3600
-    armorHp: 3160000
-    structureHp: 2760000
+    armorHp: 1420000
+    structureHp: 1240000
     energyMax: 160000
     energyRegen: 500
     maxSpeed: 50
@@ -434,6 +434,10 @@
     - attr: regenRate
       op: pct
       value: 5
+      perLevel: true
+    - attr: missileDamage
+      op: pct
+      value: 120
       perLevel: true
   model: 雅丝蒂娜
   lengthM: 9450
@@ -860,10 +864,10 @@
     passive: 7
     rig: 3
   attributes:
-    shieldHp: 2170000
+    shieldHp: 980000
     shieldRechargeTime: 3600
-    armorHp: 2660000
-    structureHp: 2300000
+    armorHp: 1200000
+    structureHp: 1040000
     energyMax: 160000
     energyRegen: 500
     maxSpeed: 50

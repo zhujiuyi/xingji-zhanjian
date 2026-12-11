@@ -378,10 +378,10 @@
     passive: 8
     rig: 3
   attributes:
-    shieldHp: 1970000
+    shieldHp: 890000
     shieldRechargeTime: 3600
-    armorHp: 3160000
-    structureHp: 2300000
+    armorHp: 1420000
+    structureHp: 1040000
     energyMax: 160000
     energyRegen: 500
     maxSpeed: 42.5
@@ -407,6 +407,10 @@
     - attr: armorHp
       op: pct
       value: 4
+      perLevel: true
+    - attr: missileDamage
+      op: pct
+      value: 120
       perLevel: true
   model: 擎天
   lengthM: 9450
@@ -807,10 +811,10 @@
     passive: 7
     rig: 3
   attributes:
-    shieldHp: 2280000
+    shieldHp: 1030000
     shieldRechargeTime: 3600
-    armorHp: 2780000
-    structureHp: 2300000
+    armorHp: 1250000
+    structureHp: 1040000
     energyMax: 160000
     energyRegen: 500
     maxSpeed: 50

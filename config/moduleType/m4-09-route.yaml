@@ -349,7 +349,7 @@
   cpu: 53
   power: 1375
   cycleTime: 12
-  energyCost: 300
+  energyCost: 180
   damage:
     kin: 0
     therm: 960

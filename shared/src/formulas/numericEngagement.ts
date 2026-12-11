@@ -203,12 +203,15 @@ function intent(unit: NumericCombatant, foe: NumericCombatant, at: number) {
   if (weapon && !swarmKites && utilityRange == null) range = Math.min(range, weapon.range * rangeK * 0.95, own!.attrs.lockRange * 0.95);
   const d = targetGap(unit, foe);
   const threatened = controlCarrier && d < Math.max(25_000, hostile?.range ?? 0);
-  const needGap = (swarmKites || outranges || threatened) && d < range - 2_000;
+  const retreating = swarmKites || outranges || threatened;
+  const needGap = retreating && d < range - 2_000;
+  const weaponReach = weapon ? Math.min(weapon.range * rangeK, own!.attrs.lockRange) : Infinity;
+  const outOfRange = !retreating && !controlCarrier && Number.isFinite(weaponReach) && d > Math.max(weaponReach, 52_000);
   const propulsionRange = utilityRange == null ? range * 2.5 : Math.min(range * 2.5, utilityRange * 0.98);
   return {
     range: Math.max(800, range), phaseClose, outranges, optimal,
     pilotRange: utilityRange == null && !swarm && !controlCarrier && phaseClose == null && (q.npcAttackRange == null || q.npcKey === 'npc_raider'),
-    boost: needGap || evadeMissiles || d > propulsionRange,
+    boost: needGap || evadeMissiles || outOfRange || d > propulsionRange,
     keepRange: staticStructure(foe) || swarmTurret || controlCarrier || outranges || evadeMissiles || utilityRange != null
       || q.npcBehavior === 'ranged' || q.npcBehavior === 'electronic' || q.npcBehavior === 'guard',
   };

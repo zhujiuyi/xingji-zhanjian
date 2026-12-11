@@ -1355,7 +1355,7 @@
     - superweapon
     - hullDamageType
   params:
-    alpha: 800000
+    alpha: 2400000
     chargeS: 30
     cooldownS: 900
     minTargetClass: 6

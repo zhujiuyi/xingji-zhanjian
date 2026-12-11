@@ -374,10 +374,10 @@
     passive: 7
     rig: 3
   attributes:
-    shieldHp: 1610000
+    shieldHp: 720000
     shieldRechargeTime: 3600
-    armorHp: 1970000
-    structureHp: 1790000
+    armorHp: 890000
+    structureHp: 810000
     energyMax: 192000
     energyRegen: 500
     maxSpeed: 50
@@ -404,6 +404,10 @@
     - attr: intrusionStrength
       op: pct
       value: 5
+      perLevel: true
+    - attr: missileDamage
+      op: pct
+      value: 120
       perLevel: true
   model: NS-20
   lengthM: 9450
@@ -819,10 +823,10 @@
     passive: 7
     rig: 3
   attributes:
-    shieldHp: 1610000
+    shieldHp: 720000
     shieldRechargeTime: 3600
-    armorHp: 1970000
-    structureHp: 1790000
+    armorHp: 890000
+    structureHp: 810000
     energyMax: 160000
     energyRegen: 500
     maxSpeed: 50

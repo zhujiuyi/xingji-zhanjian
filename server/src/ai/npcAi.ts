@@ -638,7 +638,9 @@ export class NpcAi implements AiHooks {
     const d = dist(s.pos, steeringTarget.pos);
     const outranges = !!foe && outrangesCloseTurret(s, foe);
     const evadeMissiles = s.shipType.route === 'xiangwei' && hostile?.family === 'missile';
-    const preferRange = target.kind === 'structure' || swarmKite || controlCarrier || outranges || evadeMissiles || utilityRange != null
+    const preferRange = target.kind === 'structure'
+      || (!sq.battleAnchor && (swarmKite || controlCarrier))
+      || outranges || evadeMissiles || utilityRange != null
       || threat?.npc.behavior === 'ranged' || threat?.npc.behavior === 'electronic' || threat?.npc.behavior === 'guard';
     if (preferRange) {
       if (s.cmd.kind !== 'keepRange' || s.cmd.target !== steeringTarget.id || Math.abs(s.cmd.range - range) > 1) {
@@ -651,7 +653,8 @@ export class NpcAi implements AiHooks {
     const threatened = controlCarrier && d < Math.max(25_000, hostileRange);
     const retreating = swarmKite || outranges || threatened;
     const makeDistance = retreating && d < range - 2_000 && !braceBlocksTravel(s);
-    this.setAfterburner(sys, s, (makeDistance || evadeMissiles || d > propulsionRange) && s.energy > s.fitted.attrs.energyMax * 0.3);
+    const outOfRange = !retreating && !controlCarrier && Number.isFinite(firingRange) && d > Math.max(firingRange, 52_000);
+    this.setAfterburner(sys, s, (makeDistance || evadeMissiles || outOfRange || d > propulsionRange) && s.energy > s.fitted.attrs.energyMax * 0.3);
     // 开火
     const locked = isLocked(sys, s, target.id);
     if (locked && s.activeTarget !== target.id) sys.setActiveTarget(s.id, target.id);

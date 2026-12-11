@@ -988,10 +988,10 @@
     passive: 7
     rig: 3
   attributes:
-    shieldHp: 1800000
+    shieldHp: 810000
     shieldRechargeTime: 3600
-    armorHp: 2200000
-    structureHp: 2000000
+    armorHp: 990000
+    structureHp: 900000
     energyMax: 160000
     energyRegen: 500
     maxSpeed: 50
@@ -1055,10 +1055,10 @@
     passive: 8
     rig: 3
   attributes:
-    shieldHp: 1800000
+    shieldHp: 810000
     shieldRechargeTime: 3600
-    armorHp: 2200000
-    structureHp: 2000000
+    armorHp: 990000
+    structureHp: 900000
     energyMax: 160000
     energyRegen: 500
     maxSpeed: 50
@@ -1084,6 +1084,10 @@
     - attr: hpAll
       op: pct
       value: 4
+      perLevel: true
+    - attr: missileDamage
+      op: pct
+      value: 120
       perLevel: true
   model: 开天_玄穹
   lengthM: 9000

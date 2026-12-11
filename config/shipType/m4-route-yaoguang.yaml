@@ -375,10 +375,10 @@
     passive: 7
     rig: 3
   attributes:
-    shieldHp: 2690000
+    shieldHp: 1210000
     shieldRechargeTime: 3600
-    armorHp: 2400000
-    structureHp: 2300000
+    armorHp: 1080000
+    structureHp: 1040000
     energyMax: 184000
     energyRegen: 575
     maxSpeed: 50
@@ -404,6 +404,10 @@
     - attr: energyWeaponCost
       op: pct
       value: -8
+      perLevel: true
+    - attr: missileDamage
+      op: pct
+      value: 120
       perLevel: true
   model: 永昼
   lengthM: 9450
@@ -792,10 +796,10 @@
     passive: 7
     rig: 3
   attributes:
-    shieldHp: 1530000
+    shieldHp: 690000
     shieldRechargeTime: 3600
-    armorHp: 1870000
-    structureHp: 1700000
+    armorHp: 840000
+    structureHp: 770000
     energyMax: 160000
     energyRegen: 500
     maxSpeed: 55
