@@ -14,6 +14,7 @@ import { installAsteroidUpdates } from './asteroids';
 import { CameraController, warpArrivedAtBelt } from './cameraController';
 import { Overlay } from './overlay';
 import { SpaceScene } from './spaceScene';
+import { FpsProbe, useGraphics } from './graphicsQuality';
 import { hangar } from '../ui/station/hangarScene';
 import { mapRuntime } from '../map/mapScene';
 
@@ -68,6 +69,8 @@ export function GameView() {
     // 跃迁到小行星带后镜头转向带中心（M2 观察）
     let wasWarping = false;
     let warpTarget: number | null = null;
+    // 自动画质：进入太空后实测帧率，太低时降一档
+    const probe = new FpsProbe();
 
     // 鼠标状态
     let drag: { button: number; x: number; y: number; moved: boolean } | null = null;
@@ -128,6 +131,7 @@ export function GameView() {
       if (mapOpen && mapRuntime.isFullscreen()) {
         mapRuntime.render(scene.renderer, gl, dt);
         overlay.clear();
+        probe.reset();
         countFrame(now, ui);
         raf = requestAnimationFrame(frame);
         return;
@@ -136,6 +140,7 @@ export function GameView() {
       if (inHangar()) {
         hangar.render(scene.renderer, gl.clientWidth, gl.clientHeight);
         overlay.clear();
+        probe.reset();
         if (mapOpen) mapRuntime.render(scene.renderer, gl, dt);
         countFrame(now, ui);
         raf = requestAnimationFrame(frame);
@@ -161,6 +166,10 @@ export function GameView() {
         myCharId: world.myCharId,
       });
       if (mapOpen) mapRuntime.render(scene.renderer, gl, dt);
+      if (!useGraphics.getState().probed && document.visibilityState === 'visible') {
+        const fps = probe.sample(now);
+        if (fps != null) useGraphics.getState().reportFps(fps);
+      }
       countFrame(now, ui);
       raf = requestAnimationFrame(frame);
     };
@@ -362,6 +371,7 @@ export function GameView() {
       ov.removeEventListener('dblclick', onDbl);
       ov.removeEventListener('wheel', onWheel);
       ov.removeEventListener('contextmenu', onCtx);
+      scene.dispose();
       try {
         scene.renderer.dispose();
       } catch {
