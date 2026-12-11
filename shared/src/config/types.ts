@@ -1773,6 +1773,27 @@ export interface ConfigPack {
   npcEconomy: NpcEconomyConfig;
   /** 查看信息里的物品功能说明，按物品 key 索引。 */
   itemDescriptions?: Record<string, string>;
+  /** 实时战斗容量：单场 NPC 上限、场外排队与战斗降速（《技术方案》3.5） */
+  realtime: RealtimeConfig;
   /** 星图版本（星图数据包单独输出，客户端握手时一起比对） */
   mapVersion: string;
+}
+
+/** 实时战斗容量（config/realtime/constants.yaml，《技术方案》3.5）。只影响实时模拟的节奏，不改伤害规则。 */
+export interface RealtimeConfig {
+  /** 单个星系实时模拟里同时在场的 NPC 实体上限（含子舰群、无人舰、部署件）；超出的中队在场外排队 */
+  npcEntityCap: number;
+  /** 战斗降速（时间膨胀） */
+  timeDilation: {
+    /** 单个星系单步模拟的耗时预算（毫秒）；平滑后的耗时超过它就降速 */
+    stepBudgetMs: number;
+    /** 降速下限（模拟时间流速的最小比例） */
+    minFactor: number;
+    /** 负载回落后每步回升的比例（加到当前系数上，直到 1.0） */
+    recoverPerStep: number;
+    /** 耗时低于预算的这个比例时才开始回升（防止在预算附近来回抖动） */
+    recoverBelow: number;
+    /** 单步耗时的指数平滑系数（0～1，越大越跟手） */
+    smoothing: number;
+  };
 }
