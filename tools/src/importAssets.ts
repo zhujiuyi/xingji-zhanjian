@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 import { parse as parseYaml } from 'yaml';
 import type { AssetManifest } from '@xj/shared/assetManifest';
 import { PORTRAIT_NUMBERS, PORTRAIT_STYLES, portraitAssetName } from '@xj/shared/appearance/types';
@@ -28,7 +29,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const src = process.env.XJ_ASSET_SRC ? resolve(process.env.XJ_ASSET_SRC) : join(root, '素材');
 const out = join(root, 'client/public/assets');
 const args = process.argv.slice(2);
-const pipelineOptions = { ktx2: !args.includes('--no-ktx2'), meshopt: !args.includes('--no-meshopt') };
+const pipelineOptions = { ktx2: !args.includes('--no-ktx2'), meshopt: !args.includes('--no-meshopt'), webp: !args.includes('--no-webp') };
 
 const manifest: Required<AssetManifest> = { models: {}, textures: {}, icons: {}, missing: [], lods: {}, attachPoints: {} };
 
@@ -181,10 +182,30 @@ for (const name of buildingIcons) {
   if (copy(join(src, '图标/建筑', `${name}.png`), rel)) manifest.icons[`建筑/${name}`] = rel;
   else manifest.missing.push(`图标/建筑/${name}.png`);
 }
+rmSync(join(out, 'textures'), { recursive: true, force: true });
+mkdirSync(join(out, 'textures'), { recursive: true });
+let texSrcBytes = 0;
+let texOutBytes = 0;
 for (const t of textures) {
-  const rel = `textures/${t}.png`;
-  if (copy(join(src, '贴图', `${t}.png`), rel)) manifest.textures[t] = rel;
-  else manifest.missing.push(`贴图/${t}.png`);
+  const from = join(src, '贴图', `${t}.png`);
+  if (!existsSync(from)) {
+    manifest.missing.push(`贴图/${t}.png`);
+    continue;
+  }
+  assertNotLfsPointer(from);
+  texSrcBytes += statSync(from).size;
+  if (pipelineOptions.webp) {
+    const rel = `textures/${t}.webp`;
+    const to = join(out, rel);
+    await sharp(from).webp({ quality: 88 }).toFile(to);
+    texOutBytes += statSync(to).size;
+    manifest.textures[t] = rel;
+  } else {
+    const rel = `textures/${t}.png`;
+    copy(from, rel);
+    texOutBytes += statSync(join(out, rel)).size;
+    manifest.textures[t] = rel;
+  }
 }
 
 // 装备 PNG 图标：文件名由构建工具写进 ItemType.icon（“小型速射炮” → `速射炮_小型`，《技术方案》3.10）
