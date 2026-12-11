@@ -53,6 +53,15 @@ describe('M6 NPC 经济（任务 17）', () => {
     expect(await E().settle(clock)).toBe(0);
   });
 
+  it('NPC stations and turrets burn fuel rods by size', async () => {
+    const capital = Object.values(map.systems).find((s) => s.faction === 'xuanqiong' && s.isCapital)!;
+    const sizes = await E().structureCounts(db, 'xuanqiong', capital.regionId, []);
+    expect(sizes.L).toBeGreaterThan(0);
+    const demand = await E().demandOf(db, 'xuanqiong', capital.regionId);
+    const { L } = pack.npcEconomy.consumption.structure;
+    expect(demand.peace.fuel_rod).toBeGreaterThanOrEqual(sizes.L * L.fuel_rod! + pack.npcEconomy.consumption.civilPerRegion.fuel_rod);
+  });
+
   it('shortage bounds -0.5 to 0.8', () => {
     expect(E().s({ stock: 0, target: 100 })).toBe(0.8);
     expect(E().s({ stock: 1000, target: 100 })).toBe(-0.5);

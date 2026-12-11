@@ -28,7 +28,7 @@ import { captureRow } from '../siege/repo';
 import { initialBattleLoot } from '../wreck/repo';
 import type { CommanderService } from '../military/commanderService';
 import { organizationAuthority } from '../military/delegationScope';
-import { deleteFleet, deleteSquadron, fleetById, fleetsByIds, fleetsInSystem, saveSquadronBattleResults, squadronsOf, updateFleet, type FleetRow, type SquadronBattleUpdate } from '../military/fleetRepo';
+import { deleteFleet, deleteSquadron, fleetById, fleetsByIds, fleetsInSystem, saveSquadronBattleResults, squadronsOf, updateFleet, type FleetRow, type SquadronBattleUpdate, type SquadronRow } from '../military/fleetRepo';
 import { recordNobleFleetLoss } from '../npcArmy/nobleFleet';
 import { RESPAWN_DELAY } from '../space/site';
 import { controlOf } from '../territory/control';
@@ -111,7 +111,7 @@ export class BattleService {
   // —— 组建双方 ——
 
   /** 一支舰队在结算里的部队和中队。 */
-  async forceOf(q: Queryable, f: FleetRow): Promise<{ force: BForce; squads: BSquad[] }> {
+  async forceOf(q: Queryable, f: FleetRow, preloadedSquads?: SquadronRow[]): Promise<{ force: BForce; squads: BSquad[] }> {
     const mods = await this.commanders.modsOf(q, f);
     const tactics = { ...DEFAULT_TACTICS, ...f.tactics };
     const stanceAdj = tactics.stance === 'aggressive' ? 0.1 : tactics.stance === 'cautious' ? -0.1 : 0;
@@ -119,7 +119,7 @@ export class BattleService {
     if (override != null) tactics.retreatAt = override;
     const sm = this.hooks.supplyMods?.(f) ?? null;
     const squads: BSquad[] = [];
-    for (const s of await squadronsOf(q, [f.id])) {
+    for (const s of preloadedSquads ?? await squadronsOf(q, [f.id])) {
       if (s.count <= 0) continue;
       const crewService = crewRoster(s.crew_service,s.count,s.crew_grade);
       const sq = this.squad({ id: s.id, fleetId: f.id, ownerId: f.owner_id, typeKey: s.type_key, count: s.count, hpK: mods.hp, pool: s.hp_pool, bounty: 0, crewService, droneStock: s.drone_stock });
@@ -174,15 +174,38 @@ export class BattleService {
     return { label, forces: [], squads: [], waves: [] };
   }
 
-  private async addFleet(q: Queryable, side: BSide, f: FleetRow): Promise<boolean> {
+  private async addFleet(
+    q: Queryable,
+    side: BSide,
+    f: FleetRow,
+    cache?: { fleets: Map<number, FleetRow>; squads: Map<number, SquadronRow[]>; anomaly: Set<number> },
+  ): Promise<boolean> {
     if (side.forces.some((x) => x.fleetId === f.id)) return false;
-    const fleet = await fleetById(q, f.id, true);
-    if (!fleet || await hasAnomalyFleet(q, fleet.id)) return false;
-    const { force, squads } = await this.forceOf(q, fleet);
+    const fleet = cache ? cache.fleets.get(f.id) ?? null : await fleetById(q, f.id, true);
+    if (!fleet || (cache ? cache.anomaly.has(fleet.id) : await hasAnomalyFleet(q, fleet.id))) return false;
+    const { force, squads } = await this.forceOf(q, fleet, cache ? (cache.squads.get(fleet.id) ?? []) : undefined);
     if (!squads.length) return false;
     side.forces.push(force);
     side.squads.push(...squads);
     return true;
+  }
+
+  private async preloadAddCache(q: Queryable, ids: number[]): Promise<{ fleets: Map<number, FleetRow>; squads: Map<number, SquadronRow[]>; anomaly: Set<number> }> {
+    if (!ids.length) return { fleets: new Map(), squads: new Map(), anomaly: new Set() };
+    const fleetRows = await fleetsByIds(q, ids);
+    const squadRows = await squadronsOf(q, ids);
+    const anomalyRows = await q.query<{ fleet_id: number }>('select fleet_id from anomaly_fleet_deployment where fleet_id = any($1)', [ids]);
+    const squads = new Map<number, SquadronRow[]>();
+    for (const s of squadRows) {
+      const list = squads.get(s.fleet_id);
+      if (list) list.push(s);
+      else squads.set(s.fleet_id, [s]);
+    }
+    return {
+      fleets: new Map(fleetRows.map((f) => [f.id, f])),
+      squads,
+      anomaly: new Set(anomalyRows.map((r) => Number(r.fleet_id))),
+    };
   }
 
   /**
@@ -208,19 +231,22 @@ export class BattleService {
     const now = this.game.now();
     return this.game.db.tx(async (q) => {
       const a = this.emptySide('进攻方');
-      await this.addFleet(q, a, init);
-      for (const fellow of fellowAttackers) await this.addFleet(q, a, fellow);
+      const attackCache = fellowAttackers.length ? await this.preloadAddCache(q, [init.id, ...fellowAttackers.map((f) => f.id)]) : undefined;
+      await this.addFleet(q, a, init, attackCache);
+      for (const fellow of fellowAttackers) await this.addFleet(q, a, fellow, attackCache);
       let b: BSide;
       let siteSystemId: number | null = null;
       if (targets.length) {
         b = this.emptySide('防守方');
         const owners = new Set(targets.map((t) => t.owner_id));
-        for (const t of targets) await this.addFleet(q, b, t);
-        for (const g of await fleetsInSystem(q, e.systemId)) {
+        const extraDefenders = (await fleetsInSystem(q, e.systemId)).filter((g) => {
           const order = g.orders[0];
           const escort = order?.kind === 'escort' && targets.some((target) => target.id === order.targetFleetId);
-          if (g.id !== init.id && g.status === 'garrison' && (owners.has(g.owner_id) || escort)) await this.addFleet(q, b, g);
-        }
+          return g.id !== init.id && g.status === 'garrison' && (owners.has(g.owner_id) || escort);
+        });
+        const defList = [...targets, ...extraDefenders];
+        const defCache = defList.length > 1 ? await this.preloadAddCache(q, defList.map((f) => f.id)) : undefined;
+        for (const t of defList) await this.addFleet(q, b, t, defCache);
       } else {
         if (!this.siteAvailable(e.systemId) || !this.game.pack.sites[SYSTEM_SITE]) return null;
         b = this.siteSide('无旗者');
@@ -231,7 +257,10 @@ export class BattleService {
       state.startDistance = battleStartDistance(state);
       const saved: BattleSaved = { state, nextRoundAt: now + ROUND_MS, switches: [{ at: now, mode: 'numeric' }], siteSystemId };
       const id = await insertBattle(q, { systemId: e.systemId, mode: 'numeric', state: saved, at: now });
-      for (const side of state.sides) for (const f of side.forces) if (f.fleetId != null) await updateFleet(q, f.fleetId, { status: 'combat', next_system_id: null, next_arrive_at: null }, now);
+      const combatIds = state.sides.flatMap((side) => side.forces.map((f) => f.fleetId)).filter((fid): fid is number => fid != null);
+      if (combatIds.length) {
+        await q.query(`update fleet set status = 'combat', next_system_id = null, next_arrive_at = null, updated_at = $2 where id = any($1)`, [combatIds, now]);
+      }
       const b0: LiveBattle = { id, systemId: e.systemId, mode: 'numeric', startedAt: now, saved };
       this.live.set(id, b0);
       return id;
@@ -309,15 +338,15 @@ export class BattleService {
     await this.game.db.tx(async (q) => {
       const inBattle = new Set(st.sides.flatMap((s) => s.forces.map((f) => f.fleetId)));
       const rows = new Map((await fleetsByIds(q, [...inBattle].filter((x): x is number => x != null))).map((f) => [f.id, f]));
-      for (const f of fleets) {
-        if (inBattle.has(f.id) || f.status === 'combat') continue;
+      const candidates = fleets.filter((f) => !inBattle.has(f.id) && f.status !== 'combat');
+      const cache = candidates.length > 1 ? await this.preloadAddCache(q, candidates.map((f) => f.id)) : undefined;
+      for (const f of candidates) {
         // M6 任务 7：星球攻防战按势力分边
         const forced = await this.hooks.sideFor?.(b, f);
         if (forced === -1) continue;
         if (forced === 0 || forced === 1) {
           const side = st.sides[forced];
-          if (!await this.addFleet(q, side, f)) continue;
-          await updateFleet(q, f.id, { status: 'combat', next_system_id: null, next_arrive_at: null }, now);
+          if (!await this.addFleet(q, side, f, cache)) continue;
           st.events.push({ round: st.round, text: `舰队 #${f.id} 加入${side.label}` });
           joined.push(f.id);
           continue;
@@ -328,10 +357,12 @@ export class BattleService {
         const guarded = escort == null ? undefined : st.sides.find((side) => side.forces.some((force) => force.fleetId === escort));
         const target = guarded ?? (hostileTo(st.sides[1]) || sameOwner(st.sides[0]) ? st.sides[0] : hostileTo(st.sides[0]) || sameOwner(st.sides[1]) ? st.sides[1] : null);
         if (!target) continue;
-        if (!await this.addFleet(q, target, f)) continue;
-        await updateFleet(q, f.id, { status: 'combat', next_system_id: null, next_arrive_at: null }, now);
+        if (!await this.addFleet(q, target, f, cache)) continue;
         st.events.push({ round: st.round, text: `舰队 #${f.id} 加入${target.label}` });
         joined.push(f.id);
+      }
+      if (joined.length) {
+        await q.query(`update fleet set status = 'combat', next_system_id = null, next_arrive_at = null, updated_at = $2 where id = any($1)`, [joined, now]);
       }
       await saveBattle(q, b.id, b.mode, b.saved);
     });
@@ -360,8 +391,10 @@ export class BattleService {
         continue;
       }
       let ended = false;
+      let progressed = false;
       b.saved.state.allowFields = controlOf(this.game).securityInfo(b.systemId, now).band !== 'high';
       for (let i = 0; i < MAX_CATCHUP_ROUNDS && b.saved.nextRoundAt <= now && !ended; i++) {
+        progressed = true;
         await this.hooks.beforeRound?.(b);
         ended = resolveRound(b.saved.state, battleRoundRng(b.id, b.saved.state.round), b.id);
         await this.hooks.afterRound?.(b);
@@ -369,7 +402,7 @@ export class BattleService {
         await this.releaseWithdrawn(b);
       }
       if (ended) await this.finish(b);
-      else {
+      else if (progressed) {
         await saveBattle(this.game.db, b.id, b.mode, b.saved);
         this.pushProgress(b);
       }
@@ -406,20 +439,27 @@ export class BattleService {
   private lostFleets: { ownerId: number; name: string; systemId: number; fleetId: number }[] = [];
 
   /** 把结算结果写回舰队：中队数量和血量（除掉指挥官防御倍率），打光的中队删除，打光的舰队解散。 */
-  private async writeBack(q: Queryable, side: BSide, f: BForce, retreat: boolean, results?: SquadronBattleUpdate[]): Promise<void> {
+  private async writeBack(
+    q: Queryable,
+    side: BSide,
+    f: BForce,
+    retreat: boolean,
+    batch?: { fleets: Map<number, FleetRow>; results: SquadronBattleUpdate[]; deleteSquadIds: number[]; garrisonIds: number[] },
+  ): Promise<void> {
     const now = this.game.now();
-    const fleet = await fleetById(q, f.fleetId!, true);
+    const fleet = batch ? (batch.fleets.get(f.fleetId!) ?? null) : await fleetById(q, f.fleetId!, true);
     if (!fleet) return;
     // 撤退写回可在战报结算前完成，重试时按仍在册的舰数登记战损。
     const beforeCounts = fleet.noble_private_id == null ? undefined : new Map((await squadronsOf(q, [fleet.id])).map((squad) => [squad.id, squad.count]));
-    const updates = results ?? [];
+    const updates = batch?.results ?? [];
     let left = 0;
     for (const sq of side.squads.filter((x) => x.fleetId === f.fleetId)) {
       const n = alive(sq);
       left += n;
       if (beforeCounts) await recordNobleFleetLoss(q, fleet, sq.typeKey, (beforeCounts.get(sq.id) ?? 0) - n, now);
       if (n === 0) {
-        await deleteSquadron(q, sq.id);
+        if (batch) batch.deleteSquadIds.push(sq.id);
+        else await deleteSquadron(q, sq.id);
         continue;
       }
       const sum = sq.ships.reduce((acc, h) => ({ s: acc.s + h.s, a: acc.a + h.a, h: acc.h + h.h }), { s: 0, a: 0, h: 0 });
@@ -429,11 +469,15 @@ export class BattleService {
       updates.push({ id: sq.id, count: n, crew_service: crewService, drone_stock: droneStock,
         hp_pool: full ? {} : { shield: Math.round(sum.s / f.hpK), armor: Math.round(sum.a / f.hpK), hull: Math.round(sum.h / f.hpK) } });
     }
-    if (!results) await saveSquadronBattleResults(q, updates, now);
+    if (!batch) await saveSquadronBattleResults(q, updates, now);
     if (left === 0) {
       if (fleet.noble_private_id != null) await updateFleet(q, fleet.id, { status: 'garrison', orders: [] }, now);
       else await deleteFleet(q, fleet.id);
       this.lostFleets.push({ ownerId: fleet.owner_id, name: fleet.name, systemId: fleet.system_id, fleetId: fleet.id });
+      return;
+    }
+    if (batch && !retreat) {
+      batch.garrisonIds.push(fleet.id);
       return;
     }
     const orders = retreat ? [{ kind: 'retreat' as const }] : fleet.orders;
@@ -453,14 +497,22 @@ export class BattleService {
       await this.hooks.settleSecurity?.(q, b, now);
       // M6 任务 8：指挥官命运（写回之前：舰队还在、指挥官还挂在舰队上）
       await this.hooks.onFinish?.(q, b);
-      const squadronResults: SquadronBattleUpdate[] = [];
+      const pendingIds = st.sides.flatMap((s) => s.forces.filter((f) => f.fleetId != null && !f.released).map((f) => f.fleetId!));
+      const batch = {
+        fleets: new Map((await fleetsByIds(q, pendingIds)).map((fl) => [fl.id, fl])),
+        results: [] as SquadronBattleUpdate[],
+        deleteSquadIds: [] as number[],
+        garrisonIds: [] as number[],
+      };
       for (const side of st.sides) {
         for (const f of side.forces) {
           if (f.fleetId == null || f.released) continue;
-          await this.writeBack(q, side, f, f.gone || f.trapped === true || f.withdrawing != null, squadronResults);
+          await this.writeBack(q, side, f, f.gone || f.trapped === true || f.withdrawing != null, batch);
         }
       }
-      await saveSquadronBattleResults(q, squadronResults, now);
+      if (batch.deleteSquadIds.length) await q.query(`delete from squadron where id = any($1)`, [batch.deleteSquadIds]);
+      await saveSquadronBattleResults(q, batch.results, now);
+      if (batch.garrisonIds.length) await q.query(`update fleet set status = 'garrison', updated_at = $2 where id = any($1)`, [batch.garrisonIds, now]);
       // 赏金按对 NPC 造成的伤害分给各所有者（F01）
       const dmgSum = Object.values(st.damageByOwner).reduce((x, y) => x + y, 0);
       if (bountyTotal > 0 && dmgSum > 0) {
