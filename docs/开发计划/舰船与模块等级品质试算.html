@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>万象 · 舰船与模块等级试算</title>
+<style>
+:root{color-scheme:dark;--bg:#050c16;--ink:#e0ecf7;--muted:#95abc2;--line:#254057;--a:#65dcff;--panel:#0a1624;--mono:Consolas,"Cascadia Mono",monospace}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 65% 0%,#12314c66,transparent 59%),linear-gradient(#3974ae09 1px,transparent 1px),linear-gradient(90deg,#3974ae09 1px,transparent 1px),var(--bg);background-size:auto,36px 36px,36px 36px,auto;color:var(--ink);font:14px/1.55 "Microsoft YaHei","PingFang SC",sans-serif}
+main{max-width:1176px;margin:auto;padding:0 30px 45px}
+header,.row,.top,.bar,.line,.controls,nav,.statrow,.hero{display:flex;gap:12px;align-items:center}
+header,.top,.line,.statrow,.hero{justify-content:space-between}
+header{padding:18px 0;border-bottom:1px solid var(--line);color:var(--muted)}
+header strong{font-size:16px;letter-spacing:.15em;color:var(--ink)}
+header svg{color:var(--a)}
+nav{gap:6px}
+button,select,input{font:inherit;outline-offset:3px}
+button,select,input[type=search]{background:#0a192a;color:var(--ink);border:1px solid #355270;padding:7px 12px;border-radius:3px;cursor:pointer;max-width:100%;min-width:0}
+input[type=search]{cursor:text}
+button:hover,select:hover,button[aria-pressed=true]{background:#15364b;border-color:#4eacc9;color:var(--a)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--a)}
+nav button{border-color:transparent;background:transparent}
+h1,h2,p{margin:0}
+h1{font-size:27px;letter-spacing:.04em;margin:4px 0}
+h2{font-size:16px;letter-spacing:.065em}
+.small,.sub,small{font-size:12px;color:var(--muted)}
+.tag{font:12px var(--mono);color:var(--a);letter-spacing:.12em}
+.hero{margin:24px 0 19px;align-items:flex-end}
+.hero p{color:var(--muted)}
+.controls{flex-wrap:wrap}
+.controls button,.ac{color:var(--a)}
+.comparisons{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.pane{background:linear-gradient(122deg,#102237d9,#091421e8 70%);padding:17px 20px;border:1px solid var(--line);border-radius:4px;margin:0 0 14px}
+.part{border-top:2px solid var(--q);padding:17px 20px 14px;margin:0;background:linear-gradient(120deg,color-mix(in srgb,var(--q) 8%,var(--panel)),var(--panel) 70%)}
+.part .main{flex:1;min-width:0}
+.icon{width:75px;height:75px;flex-shrink:0;border-radius:4px;border:1px solid var(--q);color:var(--q);background:linear-gradient(135deg,#172d40,#071321);display:grid;place-items:center;position:relative}
+.icon svg{width:52px;opacity:.97}
+.icon b{position:absolute;right:0;top:0;margin:-1px;background:#09111f;color:#f5faff;border:1px solid #abc6de8c;padding:1px 6px;font:bold 15px var(--mono);border-radius:0 3px 0 4px}
+.icon i{position:absolute;bottom:5px;display:flex;gap:3px}
+.icon i span{width:9px;height:3px;background:currentColor;transform:skewX(-25deg)}
+.part .num{font:bold 32px var(--mono);color:var(--q);font-variant-numeric:tabular-nums}
+.part select{padding:4px 8px;font-size:13px}
+.part .statrow{margin:14px 0 5px}
+.part .line{flex-wrap:wrap}
+input[type=range]{flex:1;min-width:70px;accent-color:var(--q);cursor:pointer;margin:0}
+.foot{margin-top:11px;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12px}
+.foot span:last-child{margin-left:auto}
+.summary{border:1px solid #234661;background:#10294288;padding:10px 16px;margin:12px 0 15px;display:flex;align-items:center;gap:14px;font-size:14px}
+.summary b{color:var(--a);font:700 22px var(--mono);white-space:nowrap}
+.chartgrid{display:grid;grid-template-columns:1.04fr 1fr;gap:16px}
+.barbox{margin:10px 0 2px}
+.bar{display:grid;grid-template-columns:53px 1fr 128px;gap:9px;font:13px var(--mono);padding:7px 0}
+.bar>span{text-align:right}
+.bar b{color:var(--q)}
+.rail{height:12px;background:repeating-linear-gradient(90deg,#27445e 0 1px,transparent 1px 20%),#06111e;position:relative}
+.rail i{position:absolute;height:100%;background:linear-gradient(90deg,color-mix(in srgb,var(--q) 54%,transparent),var(--q));border-left:1px solid var(--q);border-radius:1px}
+.rail i:after{content:"";position:absolute;top:-3px;bottom:-3px;left:50%;width:2px;background:#fff}
+.chartgrid .pane{min-width:0}
+.tablebox{overflow:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;text-align:left;margin-top:12px}
+th,td{border-bottom:1px solid #203649;padding:8px;color:#cbdceb}
+th{font-weight:500;font-size:12px;color:var(--muted)}
+td:first-child{color:var(--ink);white-space:nowrap}
+.matrix td,.matrix th{font:13px var(--mono);text-align:center;white-space:nowrap;padding:6px 4px}
+.matrix th{color:var(--q,var(--muted))}
+.matrix td[data-pos]{background:color-mix(in srgb,var(--q) 7%,transparent);color:var(--q);border:2px solid #0b1726}
+.matrix td.mark{box-shadow:inset 0 0 0 1px var(--q)}
+.shiprow{display:grid;grid-template-columns:2fr 1fr 1.4fr 2fr;gap:16px;align-items:end;margin:14px 0}
+.shiprow label{display:flex;flex-direction:column;gap:6px;min-width:0;color:var(--muted);font-size:13px}
+.shiprow select{width:100%;padding:8px}
+.shiprow input{margin:9px 0}
+.shipout{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:12px;border-top:1px solid var(--line);padding:14px 0 10px}
+.shipout strong{display:block;color:#eaf7ff;font-size:18px;font-variant-numeric:tabular-nums}
+.ok{color:#62e5bd}.warn{color:#ffbd7b}
+.status{padding:7px 10px;background:#071320;flex:1;font-size:13px}
+#catalog table{min-width:790px}
+#catalog tbody tr:hover{background:#19344a}
+#catalog .tablebox{max-height:620px}
+#catalog thead{position:sticky;top:0;background:#112439}
+#catalog td{font-size:13px;max-width:290px}
+#catalog td small{display:block;font:11px var(--mono);color:var(--muted);overflow-wrap:anywhere;margin-top:3px}
+footer{font-size:12px;display:flex;justify-content:space-between;gap:10px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px;margin-top:9px;flex-wrap:wrap}
+footer a{color:var(--a)}
+#catalog[hidden],#compare[hidden]{display:none}
+@media(max-width:980px){.chartgrid{grid-template-columns:1fr}.hero{display:block}.hero .controls{margin-top:14px}.shiprow{grid-template-columns:2fr 1fr}.icon{width:62px;height:66px}.part .line{gap:5px}.part .num{font-size:25px}.part .top{gap:5px}}
+@media(max-width:780px){main{padding:0 13px 26px}header{flex-wrap:wrap;gap:8px}header .sub{display:none}.comparisons{grid-template-columns:1fr}.pane{padding:13px}.shipout{grid-template-columns:1fr 1fr}.shipout strong{font-size:16px}h1{font-size:22px}.bar{grid-template-columns:52px 1fr 110px;font-size:12px}.top{flex-wrap:wrap}.matrix td,.matrix th{font-size:12px}.summary{align-items:flex-start;flex-direction:column;gap:5px}.hero{margin:16px 0}.row,.controls{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="row">
+<svg width="33" height="33" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M18 2 34 12 18 22 2 12Z M2 18 18 28 34 18 M2 24 18 34 34 24"/><path fill="currentColor" d="m18 8 7 4-7 4-7-4Z"/></svg>
+<strong>星际战舰</strong><span class="sub">装备与舰船设计 · 离线试算</span>
+</div>
+<nav aria-label="页面"><button id="toCompare" aria-pressed="true">数值试算</button><button id="toCatalog" aria-pressed="false">型号目录 · 388</button></nav>
+</header>
+<section id="compare">
+<div class="hero">
+<div><span class="tag">01　/　模块对比</span><h1>换一件，能提升多少？</h1><p>同系列低一级金色与高一级绿色等值。拖动滑杆，比较到手数值。</p></div>
+<div class="controls"><select aria-label="选择模块" id="module"></select><button id="equal">金对绿</button><button id="upgrade">金对蓝</button></div>
+</div>
+<div class="comparisons" id="duo"></div>
+<div class="summary" aria-live="polite"><b id="delta"></b><span id="verdict"></span></div>
+<div class="chartgrid">
+<section class="pane">
+<div class="top"><h2>相邻等级的交叠</h2><select id="pair" aria-label="对比等级组"></select></div>
+<div class="barbox" id="bars"></div><p class="small">色条表示该品质的取值范围，白线标记均值。图中各行使用同一横轴。</p>
+</section>
+<section class="pane">
+<div class="top"><h2>五级五色区间</h2><span class="sub" id="matrixUnit"></span></div>
+<div class="tablebox"><table class="matrix" id="matrix"></table></div>
+<p class="small" style="margin-top:12px">描边标出正在比较的组合。数值为基础属性，未计入技能和舰型专长。</p>
+</section>
+</div>
+<section class="pane">
+<div class="top"><h2>舰船装配门槛</h2><span class="tag">02　/　空船试装</span></div>
+<div class="shiprow">
+<label>舰船系列<select id="hull"></select></label>
+<label>舰船等级<select id="shipLevel"></select></label>
+<label>舰船品质<select id="shipColor"></select></label>
+<label id="hrLabel"><span>舰体 roll　<output id="srVal">50%</output></span><input id="shipRoll" aria-label="舰船 roll" type="range" min="0" max="100" step="1" value="50"></label>
+</div>
+<div id="hStats" class="shipout"></div>
+<div class="row"><div class="status" id="fitA"></div><div class="status" id="fitB"></div></div>
+<p class="small" style="margin-top:9px">A、B 分别单件试装，只校验 T 级、尺寸、槽位和空船资源。角色技能、势力、职能及特殊挂点须在正式装配系统另验。</p>
+</section>
+<section class="pane">
+<div class="top"><h2>小型护盾回充器 · 工业成本</h2><span class="sub">每件材料基准成本，单位为币</span></div>
+<div class="tablebox"><table id="cost"></table></div>
+<p class="sub" style="margin-top:10px">基准材料 4,600 币，每级成本目标翻倍。此表独立展示设计预算，不含税费、材料效率、工时与市场波动。</p>
+</section>
+</section>
+<section id="catalog" hidden>
+<div class="hero"><div><span class="tag">03　/　系列规划</span><h1>291 个模块系列 · 97 个舰船系列</h1><p>每个系列规划五级、每级五色。按型号、内部编号或技术来源查找。</p></div><button id="export">导出筛选结果 CSV</button></div>
+<section class="pane">
+<div class="controls"><input id="find" type="search" style="flex:1;min-width:160px" placeholder="查找斧钺、护盾回充器、派系…" aria-label="查找型号"><select id="kind" aria-label="类型"><option value="">全部类型</option><option>模块</option><option>舰船</option></select><select id="origin" aria-label="来源"><option value="">全部来源</option></select><span class="ac" id="cnt"></span></div>
+<div class="tablebox"><table><thead><tr><th>系列与编号</th><th>类别</th><th>来源</th><th>技术路线与资格</th><th>设计参考</th></tr></thead><tbody id="results"></tbody></table></div>
+</section>
+<section class="pane"><h2>单独处理的 9 个定义</h2><p id="exceptions" style="color:var(--muted);margin-top:9px"></p></section>
+</section>
+<footer><span>提案试算　/　版本 e1ed09b1　/　无存档读写　/　非线上数值</span><a href="舰船与模块等级品质方案.md">阅读方案全文</a></footer>
+</main>
+<script>
+const $=s=>document.getElementById(s);
+const Q=['普通','优良','精制','卓越','传奇'], C=['灰','绿','蓝','紫','金'],colors=['#abb8c6','#41d69b','#50a4ff','#b58aff','#f2b64f'];
+const grades=[[1,1.08],[1.05,1.15],[1.14,1.34],[1.30,1.46],[1.4175,1.5525]];
+const levels=[1,2,3,4,5];
+const units=[
+ ['shield_booster_s',40,'每轮回盾'],['shield_booster_m',160,'每轮回盾'],['rapid_gun_s',40,'单次基础伤害'],['armor_repairer_s',80,'每轮修复'],['shield_extender_s',300,'额外护盾']
+];
+const classes={frigate:'护卫舰',destroyer:'驱逐舰',cruiser:'巡洋舰',battlecruiser:'战列巡洋舰',battleship:'战列舰',carrier:'航母',dreadnought:'无畏舰',supercarrier:'超级航母',titan:'超级无畏舰',mining:'采矿舰',industrial:'工业舰',miningCapital:'工业旗舰',freighter:'货舰',transport:'运输舰'};
+const sizes={frigate:'S',destroyer:'S',cruiser:'M',battlecruiser:'M',battleship:'L',carrier:'XL',dreadnought:'XL',supercarrier:'XL',titan:'XL',mining:'M',industrial:'M',miningCapital:'XL',freighter:'L',transport:'M'};
+const origins={xuanqiong:'玄穹',yaoguang:'曜光',nomos:'诺摩斯',oseria:'奥瑟里亚'};
+const slots={weapon:'武器槽',passive:'被动槽',active:'主动槽',rig:'改装件',bay:'舱位'};
+const axe=['斧钺','逐锋','截潮','贯星','天衡'];
+const db={"version":"e1ed09b1","modules":[["hull_reinforcer_m_anc","远古科技型中型结构加固","M","passive","远古","hullReinforcer","","","",0,"",24,6],
+["afterburner_m_anc","远古科技型中型推进加力器","M","active","远古","afterburner","","","",0,"",32,78],
+["sensor_booster_anc","远古科技型传感器增幅器","U","active","远古","sensorBooster","","","",0,"",32,1],
+["command_link_mobility_anc","远古科技型机动协同指挥链路","U","active","远古","commandLink","","","",0,"",52,14],
+["rapid_gun_s","小型速射炮","S","weapon","通用","turret","rapid_gun_s_imp","rapid_gun_s_adv","",0,"",10,8],
+["rapid_gun_m","中型速射炮","M","weapon","通用","turret","rapid_gun_m_imp","rapid_gun_m_adv","",0,"",25,110],
+["missile_light","轻型导弹发射器","S","weapon","通用","missile","missile_light_imp","missile_light_adv","",0,"",20,6],
+["missile_standard","标准导弹发射器","M","weapon","通用","missile","missile_standard_imp","missile_standard_adv","",0,"",40,90],
+["shield_extender_s","小型护盾扩展器","S","passive","通用","shieldExtender","shield_extender_s_imp","shield_extender_s_adv","",0,"",15,10],
+["shield_extender_m","中型护盾扩展器","M","passive","通用","shieldExtender","shield_extender_m_imp","shield_extender_m_adv","",0,"",30,80],
+["armor_plate_s","小型装甲板","S","passive","通用","armorPlate","armor_plate_s_imp","armor_plate_s_adv","",0,"",10,10],
+["armor_plate_m","中型装甲板","M","passive","通用","armorPlate","armor_plate_m_imp","armor_plate_m_adv","",0,"",20,100],
+["afterburner_s","小型推进加力器","S","active","通用","afterburner","afterburner_s_imp","afterburner_s_adv","",0,"",15,10],
+["afterburner_m","中型推进加力器","M","active","通用","afterburner","afterburner_m_imp","afterburner_m_adv","",0,"",25,60],
+["miner_std","采矿器","U","weapon","通用","miner","miner_imp","miner_adv","",0,"",25,2],
+["rapid_gun_l","大型速射炮","L","weapon","通用","turret","rapid_gun_l_imp","rapid_gun_l_adv","",0,"",45,1100],
+["long_gun_s","小型长管炮","S","weapon","通用","turret","long_gun_s_imp","long_gun_s_adv","",0,"",12,9],
+["long_gun_m","中型长管炮","M","weapon","通用","turret","long_gun_m_imp","long_gun_m_adv","",0,"",27,126],
+["long_gun_l","大型长管炮","L","weapon","通用","turret","long_gun_l_imp","long_gun_l_adv","",0,"",47,1265],
+["pulse_laser_s","小型脉冲光炮","S","weapon","通用","turret","pulse_laser_s_imp","pulse_laser_s_adv","",0,"",11,8],
+["pulse_laser_m","中型脉冲光炮","M","weapon","通用","turret","pulse_laser_m_imp","pulse_laser_m_adv","",0,"",26,116],
+["pulse_laser_l","大型脉冲光炮","L","weapon","通用","turret","pulse_laser_l_imp","pulse_laser_l_adv","",0,"",46,1155],
+["beam_laser_s","小型射线光炮","S","weapon","通用","turret","beam_laser_s_imp","beam_laser_s_adv","",0,"",13,10],
+["beam_laser_m","中型射线光炮","M","weapon","通用","turret","beam_laser_m_imp","beam_laser_m_adv","",0,"",28,138],
+["beam_laser_l","大型射线光炮","L","weapon","通用","turret","beam_laser_l_imp","beam_laser_l_adv","",0,"",48,1375],
+["missile_cruise","巡航导弹发射器","L","weapon","通用","missile","missile_cruise_imp","missile_cruise_adv","",0,"",60,1000],
+["missile_torpedo","重型鱼雷发射器","L","weapon","通用","missile","missile_torpedo_imp","missile_torpedo_adv","",0,"",60,1150],
+["missile_capital","旗舰鱼雷发射器","XL","weapon","通用","missile","missile_capital_imp","","",0,"",100,100000],
+["siege_cannon","攻城主炮","XL","weapon","通用","turret","siege_cannon_imp","","",0,"",100,100000],
+["superweapon","超级主炮","XXL","weapon","通用","superweapon","","","",0,"",200,800000],
+["drone_light","轻型无人机","S","bay","通用","drone","drone_light_imp","drone_light_adv","",0,"",0,0],
+["drone_medium","中型无人机","M","bay","通用","drone","drone_medium_imp","drone_medium_adv","",0,"",0,0],
+["drone_heavy","重型无人机","L","bay","通用","drone","drone_heavy_imp","drone_heavy_adv","",0,"",0,0],
+["drone_sentry","驻停型无人机","L","bay","通用","drone","drone_sentry_imp","drone_sentry_adv","",0,"",0,0],
+["drone_logistics","后勤无人机","M","bay","通用","drone","drone_logistics_imp","drone_logistics_adv","",0,"",0,0],
+["drone_ewar","电子战无人机","M","bay","通用","drone","drone_ewar_imp","drone_ewar_adv","",0,"",0,0],
+["fighter","舰载机","XL","bay","通用","fighter","fighter_imp","","",0,"",0,0],
+["hull_reinforcer_s","小型结构加固","S","passive","通用","hullReinforcer","hull_reinforcer_s_imp","hull_reinforcer_s_adv","",0,"",8,1],
+["hull_reinforcer_m","中型结构加固","M","passive","通用","hullReinforcer","hull_reinforcer_m_imp","hull_reinforcer_m_adv","",0,"",18,5],
+["shield_extender_l","大型护盾扩展器","L","passive","通用","shieldExtender","shield_extender_l_imp","shield_extender_l_adv","",0,"",50,450],
+["armor_plate_l","大型装甲板","L","passive","通用","armorPlate","armor_plate_l_imp","armor_plate_l_adv","",0,"",35,500],
+["hull_reinforcer_l","大型结构加固","L","passive","通用","hullReinforcer","hull_reinforcer_l_imp","hull_reinforcer_l_adv","",0,"",30,50],
+["shield_extender_xl","旗舰护盾扩展器","XL","passive","通用","shieldExtender","shield_extender_xl_imp","","",0,"",60,40000],
+["armor_plate_xl","旗舰装甲板","XL","passive","通用","armorPlate","armor_plate_xl_imp","","",0,"",50,45000],
+["hull_reinforcer_xl","旗舰结构加固","XL","passive","通用","hullReinforcer","hull_reinforcer_xl_imp","","",0,"",40,2000],
+["resist_coating_kin","动能抗性涂层","U","passive","通用","resistCoating","resist_coating_kin_imp","resist_coating_kin_adv","",0,"",10,1],
+["resist_coating_therm","热能抗性涂层","U","passive","通用","resistCoating","resist_coating_therm_imp","resist_coating_therm_adv","",0,"",10,1],
+["resist_coating_exp","爆破抗性涂层","U","passive","通用","resistCoating","resist_coating_exp_imp","resist_coating_exp_adv","",0,"",10,1],
+["resist_coating_cor","腐蚀抗性涂层","U","passive","通用","resistCoating","resist_coating_cor_imp","resist_coating_cor_adv","",0,"",10,1],
+["shield_booster_s","小型护盾回充器","S","active","通用","shieldBooster","shield_booster_s_imp","shield_booster_s_adv","",0,"",20,8],
+["armor_repairer_s","小型装甲修复器","S","active","通用","armorRepairer","armor_repairer_s_imp","armor_repairer_s_adv","",0,"",15,8],
+["shield_booster_m","中型护盾回充器","M","active","通用","shieldBooster","shield_booster_m_imp","shield_booster_m_adv","",0,"",35,60],
+["armor_repairer_m","中型装甲修复器","M","active","通用","armorRepairer","armor_repairer_m_imp","armor_repairer_m_adv","",0,"",30,90],
+["shield_booster_l","大型护盾回充器","L","active","通用","shieldBooster","shield_booster_l_imp","shield_booster_l_adv","",0,"",55,500],
+["armor_repairer_l","大型装甲修复器","L","active","通用","armorRepairer","armor_repairer_l_imp","armor_repairer_l_adv","",0,"",50,600],
+["shield_booster_xl","旗舰护盾回充器","XL","active","通用","shieldBooster","shield_booster_xl_imp","","",0,"",80,30000],
+["armor_repairer_xl","旗舰装甲修复器","XL","active","通用","armorRepairer","armor_repairer_xl_imp","","",0,"",75,32000],
+["adaptive_hardener","自适应抗性增幅器","U","active","通用","adaptiveHardener","adaptive_hardener_imp","adaptive_hardener_adv","",0,"",30,1],
+["damage_control","损管单元","U","active","通用","damageControl","damage_control_imp","damage_control_adv","",0,"",25,1],
+["microwarp_s","小型高能冲刺器","S","active","通用","microwarpdrive","microwarp_s_imp","microwarp_s_adv","",0,"",20,12],
+["microwarp_m","中型高能冲刺器","M","active","通用","microwarpdrive","microwarp_m_imp","microwarp_m_adv","",0,"",40,150],
+["afterburner_l","大型推进加力器","L","active","通用","afterburner","afterburner_l_imp","afterburner_l_adv","",0,"",45,1000],
+["microwarp_l","大型高能冲刺器","L","active","通用","microwarpdrive","microwarp_l_imp","microwarp_l_adv","",0,"",60,1200],
+["inertial_stabilizer","惯性稳定器","U","passive","通用","inertialStabilizer","inertial_stabilizer_imp","inertial_stabilizer_adv","",0,"",15,1],
+["ecm_s","小型锁定干扰器","S","active","通用","ecm","ecm_s_imp","ecm_s_adv","",0,"",30,1],
+["energy_neutralizer_s","小型能量瓦解器","S","active","通用","energyNeutralizer","energy_neutralizer_s_imp","energy_neutralizer_s_adv","",0,"",30,1],
+["energy_vampire_s","小型能量吸取器","S","active","通用","energyVampire","energy_vampire_s_imp","energy_vampire_s_adv","",0,"",30,1],
+["ecm_m","中型锁定干扰器","M","active","通用","ecm","ecm_m_imp","ecm_m_adv","",0,"",35,3],
+["energy_neutralizer_m","中型能量瓦解器","M","active","通用","energyNeutralizer","energy_neutralizer_m_imp","energy_neutralizer_m_adv","",0,"",35,3],
+["energy_vampire_m","中型能量吸取器","M","active","通用","energyVampire","energy_vampire_m_imp","energy_vampire_m_adv","",0,"",35,3],
+["ecm_l","大型锁定干扰器","L","active","通用","ecm","ecm_l_imp","ecm_l_adv","",0,"",40,5],
+["energy_neutralizer_l","大型能量瓦解器","L","active","通用","energyNeutralizer","energy_neutralizer_l_imp","energy_neutralizer_l_adv","",0,"",40,5],
+["energy_vampire_l","大型能量吸取器","L","active","通用","energyVampire","energy_vampire_l_imp","energy_vampire_l_adv","",0,"",40,5],
+["sensor_dampener","传感器抑制器","U","active","通用","sensorDampener","sensor_dampener_imp","sensor_dampener_adv","",0,"",32,2],
+["tracking_disruptor","火控干扰器","U","active","通用","trackingDisruptor","tracking_disruptor_imp","tracking_disruptor_adv","",0,"",32,2],
+["target_painter","目标标记器","U","active","通用","targetPainter","target_painter_imp","target_painter_adv","",0,"",30,2],
+["webifier","减速力场","U","active","通用","webifier","webifier_imp","webifier_adv","",0,"",30,2],
+["warp_scrambler","短程跃迁抑制器","U","active","通用","warpScrambler","warp_scrambler_imp","warp_scrambler_adv","",0,"",30,1],
+["warp_disruptor","远程跃迁抑制器","U","active","通用","warpDisruptor","warp_disruptor_imp","warp_disruptor_adv","",0,"",32,2],
+["interdiction_field","抑制场发射器","U","weapon","通用","interdictionField","interdiction_field_imp","interdiction_field_adv","",0,"",40,5],
+["sensor_booster","传感器增幅器","U","active","通用","sensorBooster","sensor_booster_imp","sensor_booster_adv","",0,"",25,1],
+["tracking_computer","火控计算机","U","active","通用","trackingComputer","tracking_computer_imp","tracking_computer_adv","",0,"",25,2],
+["eccm","抗干扰模块","U","active","通用","eccm","eccm_imp","eccm_adv","",0,"",25,2],
+["warp_stabilizer","跃迁稳定器","U","passive","通用","warpStabilizer","warp_stabilizer_imp","warp_stabilizer_adv","",0,"",10,1],
+["remote_shield_s","小型远程护盾传输器","S","weapon","通用","remoteShield","remote_shield_s_imp","remote_shield_s_adv","",0,"",15,10],
+["remote_shield_m","中型远程护盾传输器","M","weapon","通用","remoteShield","remote_shield_m_imp","remote_shield_m_adv","",0,"",30,110],
+["remote_shield_l","大型远程护盾传输器","L","weapon","通用","remoteShield","remote_shield_l_imp","remote_shield_l_adv","",0,"",50,1000],
+["remote_shield_xl","旗舰远程护盾传输器","XL","weapon","通用","remoteShield","remote_shield_xl_imp","","",0,"",60,38000],
+["remote_armor_s","小型远程装甲修复器","S","weapon","通用","remoteArmor","remote_armor_s_imp","remote_armor_s_adv","",0,"",15,10],
+["remote_armor_m","中型远程装甲修复器","M","weapon","通用","remoteArmor","remote_armor_m_imp","remote_armor_m_adv","",0,"",30,110],
+["remote_armor_l","大型远程装甲修复器","L","weapon","通用","remoteArmor","remote_armor_l_imp","remote_armor_l_adv","",0,"",50,1000],
+["remote_armor_xl","旗舰远程装甲修复器","XL","weapon","通用","remoteArmor","remote_armor_xl_imp","","",0,"",60,38000],
+["remote_hull_s","小型远程结构修复器","S","weapon","通用","remoteHull","remote_hull_s_imp","remote_hull_s_adv","",0,"",15,10],
+["remote_hull_m","中型远程结构修复器","M","weapon","通用","remoteHull","remote_hull_m_imp","remote_hull_m_adv","",0,"",30,110],
+["remote_hull_l","大型远程结构修复器","L","weapon","通用","remoteHull","remote_hull_l_imp","remote_hull_l_adv","",0,"",50,1000],
+["remote_hull_xl","旗舰远程结构修复器","XL","weapon","通用","remoteHull","remote_hull_xl_imp","","",0,"",60,38000],
+["remote_energy_s","小型远程能量传输器","S","weapon","通用","remoteEnergy","remote_energy_s_imp","remote_energy_s_adv","",0,"",15,10],
+["remote_energy_m","中型远程能量传输器","M","weapon","通用","remoteEnergy","remote_energy_m_imp","remote_energy_m_adv","",0,"",30,110],
+["remote_energy_l","大型远程能量传输器","L","weapon","通用","remoteEnergy","remote_energy_l_imp","remote_energy_l_adv","",0,"",50,1000],
+["remote_energy_xl","旗舰远程能量传输器","XL","weapon","通用","remoteEnergy","remote_energy_xl_imp","","",0,"",60,38000],
+["cap_booster_s","小型能量注入器","S","active","通用","capBooster","cap_booster_s_imp","cap_booster_s_adv","",0,"",10,5],
+["cap_booster_m","中型能量注入器","M","active","通用","capBooster","cap_booster_m_imp","cap_booster_m_adv","",0,"",15,60],
+["cap_booster_l","大型能量注入器","L","active","通用","capBooster","cap_booster_l_imp","cap_booster_l_adv","",0,"",25,500],
+["command_link_offense","进攻协同指挥链路","U","active","通用","commandLink","command_link_offense_imp","command_link_offense_adv","",0,"",40,10],
+["command_link_shield","护盾协同指挥链路","U","active","通用","commandLink","command_link_shield_imp","command_link_shield_adv","",0,"",40,10],
+["command_link_armor","装甲协同指挥链路","U","active","通用","commandLink","command_link_armor_imp","command_link_armor_adv","",0,"",40,10],
+["command_link_mobility","机动协同指挥链路","U","active","通用","commandLink","command_link_mobility_imp","command_link_mobility_adv","",0,"",40,10],
+["command_link_sensor","传感协同指挥链路","U","active","通用","commandLink","command_link_sensor_imp","command_link_sensor_adv","",0,"",40,10],
+["cloak","隐身装置","U","active","通用","cloak","cloak_imp","cloak_adv","",0,"",30,1],
+["scan_pulse","广域探测脉冲","U","active","通用","scanPulse","scan_pulse_imp","scan_pulse_adv","",0,"",30,5],
+["tractor_beam","牵引光束","U","weapon","通用","tractorBeam","tractor_beam_imp","tractor_beam_adv","",0,"",20,1],
+["salvager","打捞器","U","weapon","通用","salvager","salvager_imp","salvager_adv","",0,"",20,1],
+["jump_drive_xl","旗舰跳跃引擎","XL","active","通用","jumpDrive","jump_drive_xl_imp","","",0,"",50,20000],
+["jump_drive_xxl","超级跳跃引擎","XXL","active","通用","jumpDrive","","","",0,"",80,60000],
+["jump_beacon","跳跃信标","U","active","通用","jumpBeacon","jump_beacon_imp","jump_beacon_adv","",0,"",30,1],
+["kinetic_loader","动能装填器","U","passive","通用","damageAmp","kinetic_loader_imp","kinetic_loader_adv","",0,"",20,1],
+["energy_focuser","能量聚焦器","U","passive","通用","damageAmp","energy_focuser_imp","energy_focuser_adv","",0,"",20,1],
+["missile_guidance","导弹制导计算机","U","passive","通用","damageAmp","missile_guidance_imp","missile_guidance_adv","",0,"",20,1],
+["drone_amplifier","无人机增幅器","U","passive","通用","damageAmp","drone_amplifier_imp","drone_amplifier_adv","",0,"",20,1],
+["deep_miner","深层采矿器","U","weapon","通用","miner","deep_miner_imp","deep_miner_adv","",0,"",30,3],
+["ice_harvester","采冰器","U","weapon","通用","miner","ice_harvester_imp","ice_harvester_adv","",0,"",30,3],
+["gas_harvester","采气器","U","weapon","通用","miner","gas_harvester_imp","gas_harvester_adv","",0,"",20,2],
+["mining_upgrade","采矿强化器","U","passive","通用","miningUpgrade","mining_upgrade_imp","mining_upgrade_adv","",0,"",20,1],
+["probe_launcher","探针发射器","U","weapon","通用","probeLauncher","probe_launcher_imp","probe_launcher_adv","",0,"",20,1],
+["onboard_scanner","舰载扫描器","U","active","通用","onboardScanner","onboard_scanner_imp","onboard_scanner_adv","",0,"",10,1],
+["cargo_scanner","货舱扫描器","U","active","通用","cargoScanner","cargo_scanner_imp","cargo_scanner_adv","",0,"",20,1],
+["ship_scanner","舰船扫描器","U","active","通用","shipScanner","ship_scanner_imp","ship_scanner_adv","",0,"",20,1],
+["hacking_module","破译模块","U","active","通用","hackingModule","hacking_module_imp","hacking_module_adv","",0,"",20,1],
+["relic_analyzer","遗迹勘测模块","U","active","通用","relicAnalyzer","relic_analyzer_imp","relic_analyzer_adv","",0,"",20,1],
+["rig_armor_armor_layering_s","小型装甲层叠件","S","rig","通用","rig","","","",0,"",0,0],
+["rig_armor_armor_layering_m","中型装甲层叠件","M","rig","通用","rig","","","",0,"",0,0],
+["rig_armor_armor_layering_l","大型装甲层叠件","L","rig","通用","rig","","","",0,"",0,0],
+["rig_armor_impact_lining_s","小型抗冲击衬层","S","rig","通用","rig","","","",0,"",0,0],
+["rig_armor_impact_lining_m","中型抗冲击衬层","M","rig","通用","rig","","","",0,"",0,0],
+["rig_armor_impact_lining_l","大型抗冲击衬层","L","rig","通用","rig","","","",0,"",0,0],
+["rig_armor_thermal_lining_s","小型抗热衬层","S","rig","通用","rig","","","",0,"",0,0],
+["rig_armor_thermal_lining_m","中型抗热衬层","M","rig","通用","rig","","","",0,"",0,0],
+["rig_armor_thermal_lining_l","大型抗热衬层","L","rig","通用","rig","","","",0,"",0,0],
+["rig_shield_shield_capacity_s","小型护盾扩容件","S","rig","通用","rig","","","",0,"",0,0],
+["rig_shield_shield_capacity_m","中型护盾扩容件","M","rig","通用","rig","","","",0,"",0,0],
+["rig_shield_shield_capacity_l","大型护盾扩容件","L","rig","通用","rig","","","",0,"",0,0],
+["rig_shield_shield_recharge_s","小型护盾回充调谐件","S","rig","通用","rig","","","",0,"",0,0],
+["rig_shield_shield_recharge_m","中型护盾回充调谐件","M","rig","通用","rig","","","",0,"",0,0],
+["rig_shield_shield_recharge_l","大型护盾回充调谐件","L","rig","通用","rig","","","",0,"",0,0],
+["rig_shield_shield_resist_s","小型抗性场调谐件","S","rig","通用","rig","","","",0,"",0,0],
+["rig_shield_shield_resist_m","中型抗性场调谐件","M","rig","通用","rig","","","",0,"",0,0],
+["rig_shield_shield_resist_l","大型抗性场调谐件","L","rig","通用","rig","","","",0,"",0,0],
+["rig_weapon_barrel_calibration_s","小型炮管校准件","S","rig","通用","rig","","","",0,"",0,0],
+["rig_weapon_barrel_calibration_m","中型炮管校准件","M","rig","通用","rig","","","",0,"",0,0],
+["rig_weapon_barrel_calibration_l","大型炮管校准件","L","rig","通用","rig","","","",0,"",0,0],
+["rig_weapon_range_extension_s","小型射程延伸件","S","rig","通用","rig","","","",0,"",0,0],
+["rig_weapon_range_extension_m","中型射程延伸件","M","rig","通用","rig","","","",0,"",0,0],
+["rig_weapon_range_extension_l","大型射程延伸件","L","rig","通用","rig","","","",0,"",0,0],
+["rig_weapon_tracking_tuning_s","小型追踪调谐件","S","rig","通用","rig","","","",0,"",0,0],
+["rig_weapon_tracking_tuning_m","中型追踪调谐件","M","rig","通用","rig","","","",0,"",0,0],
+["rig_weapon_tracking_tuning_l","大型追踪调谐件","L","rig","通用","rig","","","",0,"",0,0],
+["rig_mobility_thruster_nozzle_s","小型推进喷口改装件","S","rig","通用","rig","","","",0,"",0,0],
+["rig_mobility_thruster_nozzle_m","中型推进喷口改装件","M","rig","通用","rig","","","",0,"",0,0],
+["rig_mobility_thruster_nozzle_l","大型推进喷口改装件","L","rig","通用","rig","","","",0,"",0,0],
+["rig_mobility_light_frame_s","小型轻量化骨架","S","rig","通用","rig","","","",0,"",0,0],
+["rig_mobility_light_frame_m","中型轻量化骨架","M","rig","通用","rig","","","",0,"",0,0],
+["rig_mobility_light_frame_l","大型轻量化骨架","L","rig","通用","rig","","","",0,"",0,0],
+["rig_mobility_inertia_buffer_s","小型惯性缓冲件","S","rig","通用","rig","","","",0,"",0,0],
+["rig_mobility_inertia_buffer_m","中型惯性缓冲件","M","rig","通用","rig","","","",0,"",0,0],
+["rig_mobility_inertia_buffer_l","大型惯性缓冲件","L","rig","通用","rig","","","",0,"",0,0],
+["rig_electronic_lock_extender_s","小型锁定增程件","S","rig","通用","rig","","","",0,"",0,0],
+["rig_electronic_lock_extender_m","中型锁定增程件","M","rig","通用","rig","","","",0,"",0,0],
+["rig_electronic_lock_extender_l","大型锁定增程件","L","rig","通用","rig","","","",0,"",0,0],
+["rig_electronic_scan_amplifier_s","小型扫描增幅件","S","rig","通用","rig","","","",0,"",0,0],
+["rig_electronic_scan_amplifier_m","中型扫描增幅件","M","rig","通用","rig","","","",0,"",0,0],
+["rig_electronic_scan_amplifier_l","大型扫描增幅件","L","rig","通用","rig","","","",0,"",0,0],
+["rig_electronic_signal_compressor_s","小型信号压缩件","S","rig","通用","rig","","","",0,"",0,0],
+["rig_electronic_signal_compressor_m","中型信号压缩件","M","rig","通用","rig","","","",0,"",0,0],
+["rig_electronic_signal_compressor_l","大型信号压缩件","L","rig","通用","rig","","","",0,"",0,0],
+["rig_engineering_energy_circuit_s","小型能量回路改装件","S","rig","通用","rig","","","",0,"",0,0],
+["rig_engineering_energy_circuit_m","中型能量回路改装件","M","rig","通用","rig","","","",0,"",0,0],
+["rig_engineering_energy_circuit_l","大型能量回路改装件","L","rig","通用","rig","","","",0,"",0,0],
+["rig_engineering_cpu_expansion_s","小型处理器扩容件","S","rig","通用","rig","","","",0,"",0,0],
+["rig_engineering_cpu_expansion_m","中型处理器扩容件","M","rig","通用","rig","","","",0,"",0,0],
+["rig_engineering_cpu_expansion_l","大型处理器扩容件","L","rig","通用","rig","","","",0,"",0,0],
+["rig_engineering_cargo_expansion_s","小型货舱扩展件","S","rig","通用","rig","","","",0,"",0,0],
+["rig_engineering_cargo_expansion_m","中型货舱扩展件","M","rig","通用","rig","","","",0,"",0,0],
+["rig_engineering_cargo_expansion_l","大型货舱扩展件","L","rig","通用","rig","","","",0,"",0,0],
+["mega_gun_m","中型巨炮","M","weapon","势力","turret","","","xuanqiong",3,"",32,139],
+["anchor_brace_m","中型锚定支架","M","active","势力","anchorBrace","","","xuanqiong",3,"",30,50],
+["mega_gun_l","大型巨炮","L","weapon","势力","turret","","","xuanqiong",4,"",52,1392],
+["anchor_brace_l","大型锚定支架","L","active","势力","anchorBrace","","","xuanqiong",4,"",50,400],
+["deploy_light_turret","轻型炮台部署件","U","bay","势力","deployable","","","xuanqiong",1,"",0,0],
+["deploy_heavy_turret","重型炮台部署件","U","bay","势力","deployable","","","xuanqiong",3,"",0,0],
+["deploy_point_defense","点防御塔部署件","U","bay","势力","deployable","","","xuanqiong",1,"",0,0],
+["deploy_repair_platform","维修平台部署件","U","bay","势力","deployable","","","xuanqiong",3,"",0,0],
+["deploy_phase_anchor","相位锚定塔部署件","U","bay","势力","deployable","","","xuanqiong",4,"",0,0],
+["deploy_forward_dock","前线船坞部署件","U","bay","势力","deployable","","","xuanqiong",6,"",0,0],
+["lance_beam_m","中型高能光束","M","weapon","势力","turret","","","yaoguang",3,"",33,138],
+["lance_beam_l","大型高能光束","L","weapon","势力","turret","","","yaoguang",4,"",53,1375],
+["shield_overcharger_s","小型护盾超充器","S","active","势力","shieldOvercharger","","","yaoguang",1,"",20,10],
+["shield_overcharger_m","中型护盾超充器","M","active","势力","shieldOvercharger","","","yaoguang",3,"",35,80],
+["shield_overcharger_l","大型护盾超充器","L","active","势力","shieldOvercharger","","","yaoguang",4,"",55,500],
+["shield_overcharger_xl","旗舰护盾超充器","XL","active","势力","shieldOvercharger","","","yaoguang",6,"",80,35000],
+["phase_blink_s","小型相位瞬移器","S","active","势力","phaseBlink","","","yaoguang",1,"",25,10],
+["phase_evade_s","小型相位规避器","S","active","势力","phaseEvade","","","yaoguang",1,"",20,10],
+["phase_blink_m","中型相位瞬移器","M","active","势力","phaseBlink","","","yaoguang",3,"",40,100],
+["phase_evade_m","中型相位规避器","M","active","势力","phaseEvade","","","yaoguang",3,"",35,100],
+["phase_blink_l","大型相位瞬移器","L","active","势力","phaseBlink","","","yaoguang",4,"",55,600],
+["phase_evade_l","大型相位规避器","L","active","势力","phaseEvade","","","yaoguang",4,"",50,600],
+["spore_sprayer_s","小型孢酸喷射器","S","weapon","势力","turret","","","oseria",1,"",10,8],
+["spine_launcher_s","小型棘刺发射器","S","weapon","势力","turret","","","oseria",1,"",12,9],
+["spore_sprayer_m","中型孢酸喷射器","M","weapon","势力","turret","","","oseria",3,"",25,110],
+["spine_launcher_m","中型棘刺发射器","M","weapon","势力","turret","","","oseria",3,"",27,126],
+["spore_sprayer_l","大型孢酸喷射器","L","weapon","势力","turret","","","oseria",4,"",45,1100],
+["spine_launcher_l","大型棘刺发射器","L","weapon","势力","turret","","","oseria",4,"",47,1265],
+["devourer_m","中型吞噬器","M","active","势力","devourer","","","oseria",3,"",30,60],
+["resonance_gland_m","中型共鸣腺","M","active","势力","resonanceGland","","","oseria",3,"",30,50],
+["devourer_l","大型吞噬器","L","active","势力","devourer","","","oseria",4,"",45,400],
+["resonance_gland_l","大型共鸣腺","L","active","势力","resonanceGland","","","oseria",4,"",45,300],
+["coherent_cloak_s","小型相干隐身装置","S","active","势力","coherentCloak","","","nomos",1,"",30,5],
+["intrusion_link_s","小型入侵链路","S","weapon","势力","intrusionLink","","","nomos",1,"",25,5],
+["coherent_cloak_m","中型相干隐身装置","M","active","势力","coherentCloak","","","nomos",3,"",40,50],
+["intrusion_link_m","中型入侵链路","M","weapon","势力","intrusionLink","","","nomos",3,"",40,60],
+["coherent_cloak_l","大型相干隐身装置","L","active","势力","coherentCloak","","","nomos",4,"",55,300],
+["intrusion_link_l","大型入侵链路","L","weapon","势力","intrusionLink","","","nomos",4,"",55,400],
+["long_cruise_l","大型长程巡航导弹发射器","L","weapon","势力","missile","","","nomos",4,"",65,1100],
+["long_cruise_xl","旗舰长程巡航导弹发射器","XL","weapon","势力","missile","","","nomos",6,"",110,100000],
+["tieguan_long_gun_l","铁冠型大型长管炮","L","weapon","派系","turret","","","xuanqiong",0,"铁冠派",47,1265],
+["shoucheng_armor_plate_m","守成型中型装甲板","M","passive","派系","armorPlate","","","xuanqiong",0,"守成派",20,100],
+["suyuan_hacking_module","溯源型破译模块","U","active","派系","hackingModule","","","xuanqiong",0,"溯源派",20,1],
+["shenghui_beam_laser_m","圣辉型中型射线光炮","M","weapon","派系","turret","","","yaoguang",0,"圣辉学派",28,138],
+["gonghe_shield_extender_m","共和型中型护盾扩展器","M","passive","派系","shieldExtender","","","yaoguang",0,"共和派",30,80],
+["shijia_tracking_computer","世家型火控计算机","U","active","派系","trackingComputer","","","yaoguang",0,"世家派",25,2],
+["senach_spore_sprayer_m","瑟娜赫型中型孢酸喷射器","M","weapon","派系","turret","","","oseria",0,"瑟娜赫母巢",25,110],
+["oulu_remote_armor_m","欧鲁型中型远程装甲修复器","M","weapon","派系","remoteArmor","","","oseria",0,"欧鲁母巢",30,110],
+["kamos_afterburner_m","卡莫斯型中型推进加力器","M","active","派系","afterburner","","","oseria",0,"卡莫斯母巢",25,60],
+["guardian_adaptive_hardener","守护型自适应抗性增幅器","U","active","派系","adaptiveHardener","","","nomos",0,"守护协议",30,1],
+["reweave_warp_scrambler","重织型短程跃迁抑制器","U","active","派系","warpScrambler","","","nomos",0,"重织协议",30,1],
+["inquiry_probe_launcher","追问型探针发射器","U","weapon","派系","probeLauncher","","","nomos",0,"追问协议",20,1],
+["shield_booster_m_anc","远古科技型中型护盾回充器","M","active","远古","shieldBooster","","","",0,"",44,75],
+["armor_repairer_m_anc","远古科技型中型装甲修复器","M","active","远古","armorRepairer","","","",0,"",38,113],
+["rapid_gun_m_anc","远古科技型中型速射炮","M","weapon","远古","turret","","","",0,"",31,138],
+["pulse_laser_m_anc","远古科技型中型脉冲光炮","M","weapon","远古","turret","","","",0,"",33,145],
+["political_tieguan","铁冠派·小型速射炮","S","weapon","派系","turret","","","xuanqiong",0,"铁冠派",10,8],
+["political_shoucheng","守成派·小型护盾回充器","S","active","派系","shieldBooster","","","xuanqiong",0,"守成派",20,8],
+["political_suyuan","溯源派·小型推进加力器","S","active","派系","afterburner","","","xuanqiong",0,"溯源派",15,10],
+["political_shenghui","圣辉学派·小型速射炮","S","weapon","派系","turret","","","yaoguang",0,"圣辉学派",10,8],
+["political_gonghe","共和派·小型推进加力器","S","active","派系","afterburner","","","yaoguang",0,"共和派",15,10],
+["political_shijia","世家派·小型护盾回充器","S","active","派系","shieldBooster","","","yaoguang",0,"世家派",20,8],
+["political_sernah","瑟娜赫母巢·小型护盾回充器","S","active","派系","shieldBooster","","","oseria",0,"瑟娜赫母巢",20,8],
+["political_oulu","欧鲁母巢·小型推进加力器","S","active","派系","afterburner","","","oseria",0,"欧鲁母巢",15,10],
+["political_kamos","卡莫斯母巢·小型速射炮","S","weapon","派系","turret","","","oseria",0,"卡莫斯母巢",10,8],
+["political_shouhu","守护协议·小型护盾回充器","S","active","派系","shieldBooster","","","nomos",0,"守护协议",20,8],
+["political_chongzhi","重织协议·小型速射炮","S","weapon","派系","turret","","","nomos",0,"重织协议",10,8],
+["political_zhuiwen","追问协议·小型推进加力器","S","active","派系","afterburner","","","nomos",0,"追问协议",15,10],
+["replica_mega_gun_m","仿制型中型巨炮","M","weapon","仿制","turret","","","",3,"",32,139],
+["replica_anchor_brace_m","仿制型中型锚定支架","M","active","仿制","anchorBrace","","","",3,"",30,50],
+["replica_mega_gun_l","仿制型大型巨炮","L","weapon","仿制","turret","","","",4,"",52,1392],
+["replica_anchor_brace_l","仿制型大型锚定支架","L","active","仿制","anchorBrace","","","",4,"",50,400],
+["replica_deploy_light_turret","仿制型轻型炮台部署件","U","bay","仿制","deployable","","","",1,"",0,0],
+["replica_deploy_heavy_turret","仿制型重型炮台部署件","U","bay","仿制","deployable","","","",3,"",0,0],
+["replica_deploy_point_defense","仿制型点防御塔部署件","U","bay","仿制","deployable","","","",1,"",0,0],
+["replica_deploy_repair_platform","仿制型维修平台部署件","U","bay","仿制","deployable","","","",3,"",0,0],
+["replica_deploy_phase_anchor","仿制型相位锚定塔部署件","U","bay","仿制","deployable","","","",4,"",0,0],
+["replica_deploy_forward_dock","仿制型前线船坞部署件","U","bay","仿制","deployable","","","",6,"",0,0],
+["replica_lance_beam_m","仿制型中型高能光束","M","weapon","仿制","turret","","","",3,"",33,138],
+["replica_lance_beam_l","仿制型大型高能光束","L","weapon","仿制","turret","","","",4,"",53,1375],
+["replica_shield_overcharger_s","仿制型小型护盾超充器","S","active","仿制","shieldOvercharger","","","",1,"",20,10],
+["replica_shield_overcharger_m","仿制型中型护盾超充器","M","active","仿制","shieldOvercharger","","","",3,"",35,80],
+["replica_shield_overcharger_l","仿制型大型护盾超充器","L","active","仿制","shieldOvercharger","","","",4,"",55,500],
+["replica_shield_overcharger_xl","仿制型旗舰护盾超充器","XL","active","仿制","shieldOvercharger","","","",6,"",80,35000],
+["replica_phase_blink_s","仿制型小型相位瞬移器","S","active","仿制","phaseBlink","","","",1,"",25,10],
+["replica_phase_evade_s","仿制型小型相位规避器","S","active","仿制","phaseEvade","","","",1,"",20,10],
+["replica_phase_blink_m","仿制型中型相位瞬移器","M","active","仿制","phaseBlink","","","",3,"",40,100],
+["replica_phase_evade_m","仿制型中型相位规避器","M","active","仿制","phaseEvade","","","",3,"",35,100],
+["replica_phase_blink_l","仿制型大型相位瞬移器","L","active","仿制","phaseBlink","","","",4,"",55,600],
+["replica_phase_evade_l","仿制型大型相位规避器","L","active","仿制","phaseEvade","","","",4,"",50,600],
+["replica_spore_sprayer_s","仿制型小型孢酸喷射器","S","weapon","仿制","turret","","","",1,"",10,8],
+["replica_spine_launcher_s","仿制型小型棘刺发射器","S","weapon","仿制","turret","","","",1,"",12,9],
+["replica_spore_sprayer_m","仿制型中型孢酸喷射器","M","weapon","仿制","turret","","","",3,"",25,110],
+["replica_spine_launcher_m","仿制型中型棘刺发射器","M","weapon","仿制","turret","","","",3,"",27,126],
+["replica_spore_sprayer_l","仿制型大型孢酸喷射器","L","weapon","仿制","turret","","","",4,"",45,1100],
+["replica_spine_launcher_l","仿制型大型棘刺发射器","L","weapon","仿制","turret","","","",4,"",47,1265],
+["replica_devourer_m","仿制型中型吞噬器","M","active","仿制","devourer","","","",3,"",30,60],
+["replica_resonance_gland_m","仿制型中型共鸣腺","M","active","仿制","resonanceGland","","","",3,"",30,50],
+["replica_devourer_l","仿制型大型吞噬器","L","active","仿制","devourer","","","",4,"",45,400],
+["replica_resonance_gland_l","仿制型大型共鸣腺","L","active","仿制","resonanceGland","","","",4,"",45,300],
+["replica_coherent_cloak_s","仿制型小型相干隐身装置","S","active","仿制","coherentCloak","","","",1,"",30,5],
+["replica_intrusion_link_s","仿制型小型入侵链路","S","weapon","仿制","intrusionLink","","","",1,"",25,5],
+["replica_coherent_cloak_m","仿制型中型相干隐身装置","M","active","仿制","coherentCloak","","","",3,"",40,50],
+["replica_intrusion_link_m","仿制型中型入侵链路","M","weapon","仿制","intrusionLink","","","",3,"",40,60],
+["replica_coherent_cloak_l","仿制型大型相干隐身装置","L","active","仿制","coherentCloak","","","",4,"",55,300],
+["replica_intrusion_link_l","仿制型大型入侵链路","L","weapon","仿制","intrusionLink","","","",4,"",55,400],
+["replica_long_cruise_l","仿制型大型长程巡航导弹发射器","L","weapon","仿制","missile","","","",4,"",65,1100],
+["replica_long_cruise_xl","仿制型旗舰长程巡航导弹发射器","XL","weapon","仿制","missile","","","",6,"",110,100000]],"ships":[["shuttle_spear","梭镖","frigate","",0,520,480,420,150,55,225,3,3,2,2,[]],
+["axe_halberd","斧钺","destroyer","",0,1100,1100,1000,215,90,375,6,2,2,2,[]],
+["long_ji","长戟","cruiser","",0,3500,3500,3000,375,850,500,4,4,4,3,[]],
+["mining_ant","掘蚁","frigate","",0,350,350,350,60,23,150,2,2,2,2,[]],
+["deep_plow","深犁","mining","",0,1500,1000,2500,150,350,450,3,3,3,3,[]],
+["pack_beast","驮兽","industrial","",0,600,600,1500,150,350,5000,1,3,4,3,[]],
+["shiwu","拾雾","frigate","",0,450,400,400,80,30,200,3,2,2,2,[]],
+["shihuang","拾荒","destroyer","",0,900,900,900,110,45,1500,4,2,3,2,[]],
+["yanxi","岩犀","mining","",0,2700,1800,3500,180,420,450,3,3,4,3,[]],
+["zaobing","凿冰","mining","",0,1500,1000,2500,150,350,450,1,3,3,3,[]],
+["bingxi","冰犀","mining","",0,2700,1800,3500,180,420,450,2,3,4,3,[]],
+["yedu","夜渡","transport","",0,2000,3000,3000,190,425,2500,0,3,4,3,["stealth","transport"]],
+["tieduo","铁驮","transport","",0,4000,5000,5000,190,425,40000,0,3,5,3,["transport"]],
+["jubo","巨舶","freighter","",0,40000,55000,100000,325,6750,600000,0,0,4,3,[]],
+["yuandu","远渡","freighter","",0,50000,65000,100000,325,6750,300000,0,0,4,3,["jump"]],
+["kuangcheng","矿城","miningCapital","",0,150000,200000,200000,450,280000,5000,0,5,6,3,["capital"]],
+["gousuo","钩索","frigate","",0,572,528,462,176,69,225,3,4,2,2,["tackle"]],
+["mizhen","迷针","frigate","",0,546,504,420,200,60,225,2,4,3,2,["ewar"]],
+["anzhu","暗烛","frigate","",0,520,480,420,176,60,225,2,4,2,2,["stealth"]],
+["luopan","罗盘","frigate","",0,520,480,420,184,60,338,2,4,3,2,["explorer"]],
+["luowang","罗网","destroyer","",0,1210,1210,1100,253,110,375,5,3,2,2,["interdictor","tackle"]],
+["haojiao","号角","destroyer","",0,1270,1270,1100,276,115,375,5,3,3,2,["command"]],
+["huichun","回春","cruiser","",0,3850,3850,3000,440,1090,500,4,4,4,3,["logistics"]],
+["biri","蔽日","cruiser","",0,3500,3500,3000,500,950,500,4,5,3,3,["ewar"]],
+["suolian","锁链","cruiser","",0,4020,4020,3300,440,1050,500,4,5,3,3,["interdictor","tackle"]],
+["wuying","无影","cruiser","",0,3500,3500,3000,440,950,500,3,5,3,3,["stealth","explorer"]],
+["chongche","冲车","cruiser","",0,4200,4200,3450,440,1190,500,5,4,4,3,[]],
+["junu","巨弩","battlecruiser","",0,6500,6500,6000,520,11500,750,6,4,4,3,[]],
+["shuaiqi","帅旗","battlecruiser","",0,7470,7470,6600,598,1820,750,5,5,4,3,["command"]],
+["dizhu","砥柱","battleship","",0,11000,11000,9500,720,15000,850,7,5,6,3,[]],
+["louchuan","楼船","carrier","",0,220000,300000,250000,900,520000,3500,4,6,6,3,["capital","carrier"]],
+["pili","霹雳","dreadnought","",0,220000,300000,250000,900,600000,3500,4,5,7,3,["capital","siege"]],
+["jukun","巨鲲","supercarrier","",0,810000,990000,900000,1350,2000000,12000,5,7,7,3,["capital","supercapital","carrier"]],
+["kaitian","开天","titan","",0,810000,990000,900000,1350,2000000,12000,6,6,8,3,["capital","supercapital","titan"]],
+["ns_01","NS-01「静针」","frigate","nomos",1,466,431,377,202,66,225,2,4,2,2,[]],
+["ns_02","NS-02「蛛丝」","destroyer","nomos",1,987,987,897,291,110,375,5,3,2,2,[]],
+["ns_03","NS-03「暗格」","cruiser","nomos",3,3140,3140,2690,506,1050,500,4,5,3,3,[]],
+["ns_05","NS-05「蔽星」","battlecruiser","nomos",4,5830,5830,5380,658,1820,750,5,5,4,3,[]],
+["ns_07","NS-07「冥网」","battleship","nomos",4,9870,9870,8520,911,16500,850,6,6,5,3,[]],
+["ns_10","NS-10「蚀界」","dreadnought","nomos",6,197000,269000,224000,1140,660000,3500,4,6,6,3,["capital","siege"]],
+["ns_20","NS-20「归寂」","titan","nomos",7,720000,890000,810000,1710,2200000,12000,5,7,7,3,["capital","supercapital","titan"]],
+["na_01","NA-01「游弋」","frigate","nomos",1,466,431,377,176,66,225,3,3,2,2,[]],
+["na_02","NA-02「蜂鸣」","destroyer","nomos",1,987,987,897,253,110,375,6,2,2,2,[]],
+["na_03","NA-03「阵列」","cruiser","nomos",3,3140,3140,2690,440,1050,500,4,4,3,3,["uavControl"]],
+["na_05","NA-05「回响」","battlecruiser","nomos",4,5830,5830,5380,572,1820,750,6,4,4,3,["uavControl"]],
+["na_07","NA-07「穹棱」","battleship","nomos",4,9870,9870,8520,792,16500,850,7,5,5,3,["uavControl"]],
+["na_10","NA-10「母机」","carrier","nomos",6,197000,269000,224000,990,572000,3500,4,6,6,3,["capital","carrier","uavControl"]],
+["na_20","NA-20「天阵」","supercarrier","nomos",7,720000,890000,810000,1490,2200000,12000,5,7,7,3,["capital","supercapital","carrier","uavControl"]],
+["ns_07x","NS-07X「夜幕」","battleship","nomos",4,9870,9870,8520,1000,16500,850,6,6,5,3,["stealth"]],
+["fulei","芙蕾","frigate","oseria",1,311,690,580,176,66,225,3,3,3,2,[]],
+["keluo","珂洛","destroyer","oseria",1,658,1580,1380,253,110,375,6,2,3,2,[]],
+["daiweina","黛薇娜","cruiser","oseria",3,2090,5030,4140,440,1050,500,4,4,5,3,[]],
+["linenta","琳恩塔","battlecruiser","oseria",4,3890,9340,8280,572,1820,750,6,4,5,3,[]],
+["weilaxi","葳拉希","battleship","oseria",4,6580,15800,13100,792,16500,850,7,5,7,3,[]],
+["suoermo","索尔莫","dreadnought","oseria",6,132000,431000,345000,990,660000,3500,4,5,7,3,["capital","siege"]],
+["yasitina","雅丝蒂娜","titan","oseria",7,490000,1420000,1240000,1490,2200000,12000,6,6,8,3,["capital","supercapital","titan"]],
+["nila","妮拉","frigate","oseria",1,628,580,483,176,66,225,2,3,2,2,[]],
+["dixi","蒂希","destroyer","oseria",1,1330,1330,1150,253,110,375,5,3,2,2,[]],
+["qianliya","茜莉亚","cruiser","oseria",3,4124,4124,3364,440,1050,500,3,4,4,3,[]],
+["ruiluoen","瑞洛恩","battlecruiser","oseria",4,7850,7850,6900,572,1820,750,5,4,4,3,[]],
+["kemona","珂莫娜","battleship","oseria",4,13300,13300,10900,792,16500,850,6,5,6,3,[]],
+["daixiya","黛希亚","carrier","oseria",6,266000,362000,288000,990,572000,3500,3,6,6,3,["capital","carrier"]],
+["futiya","芙缇娅","supercarrier","oseria",7,980000,1200000,1040000,1490,2200000,12000,4,7,7,3,["capital","supercapital","carrier"]],
+["suoweina","索薇娜","battleship","oseria",4,6580,15800,13100,871,16500,850,6,5,7,3,["logistics"]],
+["shuzu","戍卒","frigate","xuanqiong",1,568,690,483,176,66,225,3,3,3,2,[]],
+["pozhen","破阵","destroyer","xuanqiong",1,1200,1580,1150,253,110,375,6,2,3,2,[]],
+["zhenyue","镇岳","cruiser","xuanqiong",3,3820,5030,3450,440,1050,500,4,4,5,3,[]],
+["tingjun","霆钧","battlecruiser","xuanqiong",4,7100,9340,6900,572,1820,750,6,4,5,3,[]],
+["xuanjia","玄甲","battleship","xuanqiong",4,12000,15800,10900,792,16500,850,8,4,7,3,[]],
+["zhenguo","镇国","dreadnought","xuanqiong",6,240000,431000,288000,990,660000,3500,4,5,7,3,["capital","siege"]],
+["qingtian","擎天","titan","xuanqiong",7,890000,1420000,1040000,1490,2200000,12000,6,6,8,3,["capital","supercapital","titan"]],
+["chilei","斥垒","frigate","xuanqiong",1,658,607,483,176,66,225,2,4,2,2,[]],
+["yingmen","营门","destroyer","xuanqiong",1,1390,1390,1150,253,110,375,5,3,2,2,[]],
+["jianbi","坚壁","cruiser","xuanqiong",3,4430,4430,3450,440,1050,500,3,5,4,3,[]],
+["fengtai","烽台","battlecruiser","xuanqiong",4,8220,8220,6900,572,1820,750,5,4,5,3,[]],
+["jintang","金汤","battleship","xuanqiong",4,13900,13900,10900,792,16500,850,6,6,6,3,[]],
+["xingying","行营","carrier","xuanqiong",6,278000,379000,288000,990,572000,3500,3,6,6,3,["capital","carrier","dock"]],
+["dique","帝阙","supercarrier","xuanqiong",7,1030000,1250000,1040000,1490,2200000,12000,4,7,7,3,["capital","supercapital","carrier","dock"]],
+["guben","固本","battleship","xuanqiong",4,13900,13900,10900,871,16500,850,5,6,6,3,["logistics"]],
+["weiguang","微光","frigate","yaoguang",1,777,524,483,176,66,225,3,3,2,2,[]],
+["liuying","流萤","destroyer","yaoguang",1,1640,1200,1150,253,110,375,6,3,2,2,[]],
+["zhaobi","照壁","cruiser","yaoguang",3,5100,3820,3450,440,1050,500,4,5,3,3,[]],
+["chenhui","晨辉","battlecruiser","yaoguang",4,9720,7100,6900,572,1820,750,6,5,4,3,[]],
+["yaori","曜日","battleship","yaoguang",4,16400,12000,10900,792,16500,850,7,6,5,3,[]],
+["tianguang","天光","dreadnought","yaoguang",6,329000,328000,288000,990,660000,3500,4,6,6,3,["capital","siege"]],
+["yongzhou","永昼","titan","yaoguang",7,1210000,1080000,1040000,1490,2200000,12000,5,7,7,3,["capital","supercapital","titan"]],
+["jiying","霁影","frigate","yaoguang",1,443,408,357,176,66,225,3,4,2,2,[]],
+["luehong","掠虹","destroyer","yaoguang",1,936,936,851,253,110,375,5,3,2,2,[]],
+["chengxin","澄心","cruiser","yaoguang",3,2980,2980,2550,440,1050,500,4,5,3,3,[]],
+["zhuguang","逐光","battlecruiser","yaoguang",4,5530,5530,5110,572,1820,750,6,5,4,3,[]],
+["jinghu","镜湖","battleship","yaoguang",4,9360,9360,8080,792,16500,850,7,6,5,3,[]],
+["jiyue","霁月","carrier","yaoguang",6,187000,255000,213000,990,572000,3500,4,6,6,3,["capital","carrier"]],
+["haokong","皓空","supercarrier","yaoguang",7,690000,840000,770000,1490,2200000,12000,5,7,7,3,["capital","supercapital","carrier"]],
+["ciguang","慈光","battleship","yaoguang",4,16400,12000,10900,871,16500,850,6,6,5,3,["logistics"]],
+["fusion_chenjia","辰甲","cruiser","",0,3820,5030,3450,440,1050,500,4,4,5,3,[]],
+["fusion_jingluo","镜络","cruiser","",0,5100,3820,3450,440,1050,500,4,5,3,3,[]],
+["yizhou_new","驿舟","transport","",0,1100,1300,1900,160,380,12000,0,3,3,3,["transport"]]],"other":[["raider_boat","劫掠艇","frigate"],
+["waylayer","截道者","frigate"],
+["blade_tooth","刃齿","destroyer"],
+["qicheng","启程","frigate"],
+["escape_pod","逃生舱","capsule"],
+["na_u1","NA-U1「工蜂」","frigate"],
+["na_u2","NA-U2「尖兵」","destroyer"],
+["keeper_mender_hull","修补者","destroyer"],
+["swarm_spore_hull","孢虫","frigate"]]};
+const num=n=>n.toLocaleString('zh-CN',{maximumFractionDigits:2,minimumFractionDigits:2});
+const round=n=>Math.round(n+1e-8);
+const fmt=n=>round(n).toLocaleString('zh-CN');
+function factor(t,c,r){const [a,b]=grades[c];return Math.pow(1.35,t-1)*(a+(b-a)*r/100)}
+function range(b,t,c){return [factor(t,c,0)*b,factor(t,c,100)*b]}
+const list=(values)=>values.map(([value,text])=>'<option value="'+value+'">'+text+'</option>').join('');
+const tOptions=list(levels.map(t=>[t,'T'+t]));
+const cOptions=list(C.map((s,i)=>[i,s+' · '+Q[i]]));
+const glyph='<svg viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 16 28 6 46 16V37L28 49 10 37Z M16 20 28 13 40 20V34L28 42 16 34Z"/><path d="m28 19 6 9-6 9-6-9Z" fill="currentColor"/><path d="M5 28h12m22 0h12M28 1v6m0 42v6"/></svg>';
+$('module').innerHTML=list(units.map(([k],i)=>[i,db.modules.find(m=>m[0]===k)[1]]));
+$('pair').innerHTML=list([1,2,3,4].map(t=>[t,'T'+t+' / T'+(t+1)]));
+$('shipLevel').innerHTML=tOptions;
+$('shipColor').innerHTML=cOptions;
+$('hull').innerHTML=Object.entries(classes).map(([k,n])=>'<optgroup label="'+n+'">'+list(db.ships.filter(s=>s[2]===k).map(s=>[s[0],s[1]]))+'</optgroup>').join('');
+$('hull').value='axe_halberd';$('shipLevel').value='2';$('shipColor').value='1';
+for (const id of ['A','B']){
+ const cap=id==='A'?'A　现用装备':'B　候选装备';
+ $('duo').insertAdjacentHTML('beforeend','<div id="card'+id+'" class="part pane"><div class="top"><div class="icon">'+glyph+'<b id="tag'+id+'"></b><i id="marks'+id+'"></i></div><div class="main"><div class="line"><b>'+cap+'</b><div class="controls"><select id="t'+id+'" aria-label="'+cap+'等级">'+tOptions+'</select><select id="c'+id+'" aria-label="'+cap+'品质">'+cOptions+'</select></div></div><div class="line"><span class="num" id="n'+id+'"></span><span class="sub" id="src'+id+'"></span></div></div></div><div class="statrow"><label for="r'+id+'">品质内 roll　<output class="ac" id="pos'+id+'"></output></label><span class="small" id="range'+id+'"></span></div><input id="r'+id+'" type="range" min="0" max="100" value="50" style="width:100%"><div class="foot" id="foot'+id+'"></div></div>');
+}
+function read(id,m,base,stat){
+ const t=+$('t'+id).value,c=+$('c'+id).value,r=+$('r'+id).value;
+ const val=factor(t,c,r)*base, fit=1+.08*(t-1),cpu=m[11]*fit,grid=m[12]*fit;
+ $('card'+id).style.setProperty('--q',colors[c]);
+ $('tag'+id).textContent='T'+t;
+ $('marks'+id).innerHTML='<span></span>'.repeat(c+1);
+ $('pos'+id).textContent=r+'%';
+ $('n'+id).textContent=num(val);
+ $('src'+id).textContent=stat;
+ $('range'+id).textContent=range(base,t,c).map(num).join('  ～  ');
+ $('foot'+id).innerHTML='<span>CPU '+num(cpu)+'</span><span>栅格 '+num(grid)+'</span><span>'+['NPC 常备直购','NPC / 玩家卖单','工业制造 / 玩家转卖','工业制造 / 玩家转卖','工业制造 / 玩家转卖'][c]+'</span>';
+ return {t,c,val,cpu,grid};
+}
+function preview(){
+ const [k,base,stat]=units[+$('module').value], m=db.modules.find(u=>u[0]===k);
+ const a=read('A',m,base,stat), b=read('B',m,base,stat), diff=b.val-a.val;
+ const same=Math.abs(diff)<1e-7;
+ const advantage=diff/a.val*100;
+ $('delta').textContent=same?'0.00%':(advantage>0?'+':'−')+num(Math.abs(advantage))+'%';
+ $('delta').style.color=same?'#e6edf8':diff>0?'#68e4ba':'#ffc881';
+ $('verdict').textContent=(same?'两件主属性相同。':'换成 B，'+stat+(diff>0?'增加 ':'减少 ')+num(Math.abs(diff))+'。')+
+ (a.t===b.t?'同 T 级装配占用不变。':b.t>a.t?'B 需要更高舰船等级，额外占用 '+num(b.cpu-a.cpu)+' CPU 和 '+num(b.grid-a.grid)+' 栅格。':'B 的等级门槛与装配占用更低。');
+ const s=+$('pair').value;
+ const pairs=[[s,3],[s,4],[s+1,0],[s+1,1],[s+1,2]];
+ const bounds=pairs.map(([t,c])=>range(base,t,c));
+ const min=Math.min(...bounds.flat()),span=Math.max(...bounds.flat())-min;
+ $('bars').innerHTML=pairs.map(([t,c],i)=>{
+   const [l,h]=bounds[i];
+   return '<div class="bar" style="--q:'+colors[c]+'"><b>T'+t+' '+C[c]+'</b><div class="rail"><i style="left:'+((l-min)*100/span)+'%;width:'+((h-l)*100/span)+'%"></i></div><span>'+num(l)+' – '+num(h)+'</span></div>';
+ }).join('');
+ $('matrixUnit').textContent=stat+' · 基准 '+base;
+ $('matrix').innerHTML='<thead><tr><th>等级</th>'+C.map((label,i)=>'<th style="--q:'+colors[i]+'">'+label+'</th>').join('')+'</tr></thead><tbody>'+levels.map(t=>'<tr><th>T'+t+'</th>'+C.map((label,c)=>{
+ const on=[a,b].some(o=>o.t===t&&o.c===c);
+ return '<td data-pos="'+t+'-'+c+'" class="'+(on?'mark':'')+'" style="--q:'+colors[c]+'">'+range(base,t,c).map(num).join('<br>')+'</td>';
+ }).join('')+'</tr>').join('')+'</tbody>';
+ const h=db.ships.find(h=>h[0]===$('hull').value),t=+$('shipLevel').value,c=+$('shipColor').value,r=+$('shipRoll').value;
+ const hp=(h[5]+h[6]+h[7])*factor(t,c,r),fit=1+.05*(t-1),cpu=h[8]*fit,grid=h[9]*fit;
+ const name=h[0]==='axe_halberd'?axe[t-1]:h[1];
+ $('hrLabel').style.setProperty('--q',colors[c]);$('srVal').textContent=r+'%';
+ const out=[[classes[h[2]]+'　'+sizes[h[2]]+' 型','T'+t+' '+C[c]+' · '+name],['裸舰耐久',fmt(hp)],['CPU / 栅格',num(cpu)+' / '+num(grid)],['等级上限','可装 '+(t>1?'T1～':'')+'T'+t]];
+ $('hStats').innerHTML=out.map(([label,n])=>'<div><small>'+label+'</small><strong>'+n+'</strong></div>').join('');
+ for(const [id,obj] of [['A',a],['B',b]]){
+   const messages=[];
+   if(obj.t>t)messages.push('需要 T'+obj.t+' 或更高级舰船');
+   if(m[2]!==sizes[h[2]]&&m[2]!=='U'&&!(h[0]==='junu'&&m[2]==='L'))messages.push('尺寸不符');
+   if(!h[{weapon:11,active:12,passive:13,rig:14}[m[3]]])messages.push('无对应槽位');
+   if(cpu<obj.cpu||grid<obj.grid)messages.push('装配资源不足');
+   $('fit'+id).innerHTML='<b class="'+(messages.length?'warn':'ok')+'">'+id+'　'+(messages.length?'不可装':'基础校验通过')+'</b>　'+(messages.length?messages.join(' · '):'剩余 '+num(cpu-obj.cpu)+' CPU / '+num(grid-obj.grid)+' 栅格');
+ }
+}
+function preset(equal){
+ const t=+$('pair').value;
+ $('tA').value=t;$('tB').value=t+1;$('cA').value=4;$('cB').value=equal?1:2;
+ $('rA').value=$('rB').value='50';$('shipLevel').value=t+1;
+ preview();
+}
+$('equal').onclick=()=>preset(true);$('upgrade').onclick=()=>preset(false);
+$('pair').onchange=()=>preset($('cB').value==='1');
+$('compare').addEventListener('input',preview);
+$('cost').innerHTML='<thead><tr><th>等级</th><th>用量单位 U</th>'+Q.map((x,i)=>'<th style="color:'+colors[i]+'">'+C[i]+' · '+x+'</th>').join('')+'</tr></thead><tbody>'+levels.map(t=>{
+ const fixed=4600*2**(t-1),u=Math.max(1,Math.round(fixed/5000));
+ return '<tr><td>T'+t+'</td><td>'+u+'</td>'+[0,500,2000,6000,15000].map(n=>'<td>'+fmt(fixed+n*u)+'</td>').join('')+'</tr>'
+}).join('')+'</tbody>';
+preset(false);
+
+const catalog=[];
+for(const m of db.modules){
+ const [key,name,size,slot,group,kind,imp,adv,faction,rank,sect]=m;
+ const tags=[origins[faction],sect,rank?'爵位 '+rank+' 级':''].filter(Boolean).join(' · ');
+ const legacy=[imp,adv].filter(Boolean).join(' / ');
+ catalog.push(['模块',name,key,size+' · '+slots[slot],group,tags||'通用工艺',legacy||kind]);
+}
+for(const h of db.ships){
+ const [key,name,category,faction,rank]=h;
+ const group=key==='yizhou_new'?'新增':key.startsWith('fusion_')?'融合':faction?'势力':'通用';
+ const family=key==='axe_halberd'?axe.join(' / '):'T1～T5';
+ catalog.push(['舰船',name,key,classes[category],group,[origins[faction],rank?'爵位 '+rank+' 级':''].filter(Boolean).join(' · ')||'保留舰级与职能门槛',family]);
+}
+$('origin').innerHTML+=list([...new Set(catalog.map(row=>row[4]))].map(x=>[x,x]));
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+let filtered=[];
+function search(){
+ const val=$('find').value.trim().toLowerCase(),kind=$('kind').value,origin=$('origin').value;
+ filtered=catalog.filter(row=>(!kind||row[0]===kind)&&(!origin||row[4]===origin)&&row.join(' ').toLowerCase().includes(val));
+ $('cnt').textContent=filtered.length+' 个系列 · '+(filtered.length*5).toLocaleString('zh-CN')+' 个设计';
+ $('results').innerHTML=filtered.map(([type,name,key,cls,source,req,notes])=>'<tr><td>'+esc(name)+'<small>'+esc(key)+'</small></td><td>'+type+' · '+esc(cls)+'</td><td>'+source+'</td><td>'+esc(req)+'</td><td>'+esc(notes)+'</td></tr>').join('')||'<tr><td colspan="5">没有匹配的系列，请更换筛选条件。</td></tr>';
+}
+$('find').oninput=search;$('kind').onchange=search;$('origin').onchange=search;
+$('exceptions').textContent=db.other.map(x=>x[1]).join('、')+'。启程为绑定救济舰，逃生舱为特殊载具，其余由 NPC 使用。';
+function page(comp){
+ $('compare').hidden=!comp;$('catalog').hidden=comp;
+ $('toCompare').setAttribute('aria-pressed',String(comp));$('toCatalog').setAttribute('aria-pressed',String(!comp));
+ if(!comp)search();
+}
+$('toCompare').onclick=()=>page(true);$('toCatalog').onclick=()=>page(false);
+$('export').onclick=()=>{
+ const rows=[['类型','系列','配置编号','分类','来源','技术路线与资格','设计参考','科技等级','品质'],...filtered.map(r=>[...r,'T1～T5','灰 / 绿 / 蓝 / 紫 / 金'])];
+ const content=rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n');
+ const url=URL.createObjectURL(new Blob(['\ufeff'+content],{type:'text/csv;charset=utf-8'}));
+ const link=document.createElement('a');link.href=url;link.download='舰船与模块系列清单.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
+};
+</script>
+</body>
+</html>
