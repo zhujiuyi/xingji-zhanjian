@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dist } from '@xj/shared/math/vec3';
 import { MsgType, type SystemEnterPayload, type WelcomePayload } from '@xj/shared/protocol/messages';
 import type { Db } from '../src/db/db';
-import { pilotedShip, shipById } from '../src/db/repos/shipRepo';
+import { createFittedShip, fittingOf, pilotedShip, shipById, updateShip } from '../src/db/repos/shipRepo';
 import { balanceOf } from '../src/db/repos/walletRepo';
 import type { GameServer } from '../src/game';
 import { dealDamage, destroyShip } from '../src/space/combat';
@@ -183,6 +183,56 @@ describe('universe', () => {
     const [led] = await g!.db.query<{ code: string; amount: number }>(`select code, amount from wallet_ledger`);
     expect(led).toEqual({ code: 'F01', amount: 600 });
     void shipId;
+  });
+
+  it('docking in a capsule after the first loss grants a fitted starter ready to board and undock', async () => {
+    const { c, loc, p } = await inSpace('救援试航');
+    const { game, db } = g!;
+    const { sys, ship } = loc()!;
+    const stationId = lifeng.stationIds[0];
+    const station = [...sys.entities.values()].find(e => e.kind === 'celestial' && e.staticId === stationId)!;
+    destroyShip(sys, ship, null);
+    await tickN(game, 1);
+    const pod = (await pilotedShip(db, p.characterId))!;
+    expect(pod.type_key).toBe('escape_pod');
+    expect((await c.request(MsgType.Dock, { station: station.id })).type).toBe(MsgType.Ok);
+    await tickUntil(game, () => game.sessions.get(p.characterId)?.dockedStationId === stationId);
+    const [starter] = await db.query<{ id: number; bound: boolean }>(
+      "select id, bound from ship where owner_character_id=$1 and station_id=$2 and type_key='qicheng'",
+      [p.characterId, stationId],
+    );
+    expect(starter.bound).toBe(true);
+    expect((await pilotedShip(db, p.characterId))?.id).toBe(pod.id);
+    const fitted = await fittingOf(db, starter.id);
+    expect(fitted.map(m => m.type_key).sort()).toEqual([...game.pack.fittings.fit_qicheng.modules].sort());
+    const bound = await db.query("select id from item where location_type='fitted' and location_id=$1 and bound", [starter.id]);
+    expect(bound).toHaveLength(fitted.length);
+    expect(await balanceOf(db, 'character', p.characterId)).toBe(0);
+    expect((await c.request(MsgType.BoardShip, { shipId: starter.id })).type).toBe(MsgType.Ok);
+    expect((await c.request(MsgType.Undock)).type).toBe(MsgType.Ok);
+    expect(game.universe.locate(starter.id)?.ship.typeKey).toBe('qicheng');
+  });
+
+  it('an existing capsule pilot logging in at a different station receives one local starter across logins', async () => {
+    g = await startGame({ tickMs: 0 });
+    const { game, db, port } = g;
+    const p = await makePlayer(game, '外站救援', 'xuanqiong', { skills: 'starter' });
+    const homeShip = (await pilotedShip(db, p.characterId))!;
+    const destination = map.stations[lifeng.stationIds[1]];
+    await updateShip(db, homeShip.id, { pilot_character_id: null });
+    await createFittedShip(db, game.pack, {
+      typeKey: 'escape_pod', skin: 'xuanqiong', ownerId: p.characterId, pilotId: p.characterId,
+      systemId: destination.systemId, stationId: destination.id, bound: true, code: 'CREATE',
+    });
+    await db.query('update character set last_free_ship_at=created_at where id=$1', [p.characterId]);
+    for (let i = 0; i < 2; i++) {
+      const c = await TestClient.connect(port, p.username, p.password);
+      await c.waitFor(f => f.type === MsgType.SystemEnter && (f.payload as SystemEnterPayload).dockedStationId === destination.id);
+      const local = await db.query("select id from ship where owner_character_id=$1 and station_id=$2 and type_key='qicheng'",
+        [p.characterId, destination.id]);
+      expect(local).toHaveLength(1);
+      c.close();
+    }
   });
 
   it('destroyed ship ejects a protected capsule, and pod loss wakes the pilot at the clone base', async () => {

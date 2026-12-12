@@ -854,6 +854,19 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
   text-transform: uppercase;
   clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
 }
+.station-starter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid #357698;
+  border-left: 2px solid var(--accent);
+  background: linear-gradient(105deg, #133651, #0a1829);
+}
+.station-starter strong { display: block; color: #e1f6ff; font-size: 13px; }
+.station-starter span { color: #9abdd4; font-size: 11px; }
+.station-starter button { margin-left: auto; white-space: nowrap; color: #c0f3ff; border-color: #4b9bbf; background: #123b58; }
+.station-starter button:hover:not(:disabled) { background: #195476; border-color: var(--accent); }
 .station-ship-card {
   padding: 9px 10px;
   background: rgba(5, 9, 16, 0.72);

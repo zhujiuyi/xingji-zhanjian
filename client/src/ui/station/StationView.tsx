@@ -4,9 +4,10 @@ import type { InventoryView } from '@xj/shared/asset/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import * as act from '../../game/actions';
+import { gameDate } from '../../game/calendar';
 import { openWindowIntent, useUi } from '../../state/store';
 import { ConfirmDialog } from '../inventory/widgets';
-import { useContainer } from '../inventory/ItemActions';
+import { boardShip, useContainer } from '../inventory/ItemActions';
 import { ItemIcon } from '../inventory/widgets';
 import { AppearanceWindow } from '../appearance/AppearanceWindow';
 import { ArenaWindow } from '../arena/ArenaWindow';
@@ -55,6 +56,7 @@ export function StationView() {
   const player = usePlayerStation(stationId);
   const [inv, setInv] = useState<InventoryView | null>(null);
   const [busy, setBusy] = useState(false);
+  const [boarding, setBoarding] = useState(false);
   const [repairing, setRepairing] = useState(false);
   const [panel, setPanel] = useState<'clone' | 'insurance' | 'appearance' | 'arena' | null>(null);
   const [ask, setAsk] = useState<{ text: string } | null>(null);
@@ -62,12 +64,17 @@ export function StationView() {
 
   useEffect(() => {
     if (stationId == null) return;
+    let current = true;
     void act.req(MsgType.InventoryQuery, { location: { kind: 'hangar', stationId } }).then((r) => {
-      if (r.ok) setInv(r.payload as InventoryView);
+      if (current && r.ok) setInv(r.payload as InventoryView);
     });
+    return () => { current = false; };
   }, [stationId, shipId, ver]);
 
-  const active = inv?.ships.find((s) => s.active) ?? null;
+  const ships = inv?.location.kind === 'hangar' && inv.location.stationId === stationId ? inv.ships : [];
+  const active = ships.find((s) => s.active) ?? null;
+  const starter = active?.typeKey === pack.clones.capsule.typeKey
+    ? ships.find((s) => s.typeKey === 'qicheng') : null;
   const hold = useContainer(active && stationId!=null ? {kind:'cargo',shipId:active.id}:null)?.view;
   const cargoPct=hold?.capacity ? Math.min(100,100*hold.used/hold.capacity) : 0;
   useEffect(() => {
@@ -151,7 +158,7 @@ export function StationView() {
           type="button"
           data-guide="undock"
           className="btn-gold station-undock-btn"
-          disabled={!active || busy}
+          disabled={!active || busy || boarding || active.id !== shipId}
           onClick={() => {
             setBusy(true);
             void act.undock().finally(() => setBusy(false));
@@ -160,6 +167,31 @@ export function StationView() {
           <UiIcon name="undock" size={16} />
           {busy ? '正在脱离船坞…' : '离站 UNDOCK'}
         </button>
+
+        {starter && (
+          <div className="station-starter">
+            <ItemIcon typeKey={starter.typeKey} skin={starter.skin} size={36} />
+            <div><strong>启程护卫舰</strong><span>已停在本站机库</span></div>
+            <button
+              type="button"
+              disabled={boarding || busy || active?.id !== shipId}
+              onClick={() => {
+                setBoarding(true);
+                void boardShip(starter).finally(() => setBoarding(false));
+              }}
+            >
+              {boarding ? '换乘中…' : '换乘启程'}
+            </button>
+          </div>
+        )}
+        {active?.typeKey === pack.clones.capsule.typeKey && inv?.starterReadyAt != null && (
+          <div className="station-starter">
+            <div>
+              <strong>启程护卫舰 · 等待补发</strong>
+              <span>{gameDate(Math.ceil(inv.starterReadyAt / 60_000) * 60_000)} 后进站或重新登录即可领取。</span>
+            </div>
+          </div>
+        )}
 
         <div className="station-ship-card">
           <div className="station-ship-row">

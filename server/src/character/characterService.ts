@@ -108,8 +108,8 @@ export class CharacterService {
             await createItem(q, { ...hangar, typeKey: STARTER_MINER, quantity: STARTER_MINER_COUNT }, 'CREATE', this.clock());
           }
         }
-        await q.query(`update character set last_free_ship_at = $2 where id = $1`, [c.id, now]);
-        return { ...c, portrait: portrait ?? c.portrait, last_free_ship_at: now };
+        // 创建角色的配发不占用第一次救济。
+        return { ...c, portrait: portrait ?? c.portrait };
       });
     } catch (e) {
       if (e instanceof CharError) return e.fail;

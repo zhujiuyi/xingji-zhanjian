@@ -118,6 +118,13 @@ export const FREE_SHIP_COOLDOWN = 24 * 3600_000;
 export const FREE_SHIP_NEWBIE_COOLDOWN = 3600_000;
 export const NEWBIE_PERIOD = 14 * 24 * 3600_000;
 
+function freeShipReadyAt(c: CharacterRow, now: number): number {
+  // 旧版建角把初始船的发放时间也写进了补发字段，两个时间完全相同。
+  const last = c.last_free_ship_at;
+  if (last == null || last === c.created_at) return 0;
+  return last + (now - c.created_at < NEWBIE_PERIOD ? FREE_SHIP_NEWBIE_COOLDOWN : FREE_SHIP_COOLDOWN);
+}
+
 export interface GameOptions {
   port: number;
   host?: string;
@@ -547,9 +554,11 @@ export class GameServer {
     return c;
   }
 
-  /** 上线：停靠中直接进站；在太空中放回模拟并取消下线停留；没有座舰时停在克隆基地并按规则补发「启程」。 */
+  /** 上线时也检查已经进站的逃生舱，覆盖旧角色及停靠中断线的情况。 */
   private async join(s: PlayerSession, seq: number): Promise<void> {
     let ship = await pilotedShip(this.db, s.characterId);
+    const dockedPod = ship?.station_id != null && ship.type_key === this.pack.clones.capsule.typeKey;
+    const replacement = dockedPod ? await this.ensureFreeShip(s.characterId) : null;
     if (!ship) ship = await this.ensureFreeShip(s.characterId);
     s.wallet = await balanceOf(this.db, 'character', s.characterId);
     const c = await this.characterOf(s.characterId);
@@ -560,6 +569,7 @@ export class GameServer {
       s.shipId = ship?.id ?? null;
       this.sendWelcome(s, seq, this.map.stations[stationId].systemId, stationId);
       this.enterDocked(s, stationId);
+      if (replacement) this.announceFreeShip(s.characterId);
     } else {
       await this.loadModules(ship.id);
       if (s.closed || this.sessions.get(s.characterId) !== s) return;
@@ -661,23 +671,29 @@ export class GameServer {
     if (from !== systemId) void this.events.emit('chatLocationChanged', { session: s, from, to: systemId });
   }
 
-  /** 克隆基地没有自有舰体时补发「启程」，已有逃生舱时保留当前座舰。 */
+  private announceFreeShip(charId: number): void {
+    this.notify(charId, 'important', '已免费配发「启程」护卫舰，出厂装配已就绪。可在空间站面板换乘。');
+    this.push(charId, ['ships', 'inventory', 'fittings']);
+  }
+
+  /** 逃生舱在实际停靠站领取备用舰。没有座舰时仍在克隆基地补发并直接登舰。 */
   async ensureFreeShip(charId: number): Promise<ShipRow | null> {
     return this.db.tx(async (q) => {
       const [c] = await q.query<CharacterRow>('select * from character where id=$1 for update', [charId]);
       if (!c) return null;
-      const st = c.clone_base_station_id;
+      const current = await pilotedShip(q, charId);
+      const podType = this.pack.clones.capsule.typeKey;
+      if (current && (current.type_key !== podType || current.station_id == null)) return null;
+      const st = current?.station_id ?? c.clone_base_station_id;
       const station = this.map.stations[st];
       if (!station) return null;
       const [has] = await q.query(
         'select 1 from ship where owner_character_id=$1 and station_id=$2 and type_key<>$3 limit 1',
-        [charId, st, this.pack.clones.capsule.typeKey],
+        [charId, st, podType],
       );
       if (has) return null;
       const now = this.now();
-      const cooldown = now - c.created_at < NEWBIE_PERIOD ? FREE_SHIP_NEWBIE_COOLDOWN : FREE_SHIP_COOLDOWN;
-      if (c.last_free_ship_at != null && now - c.last_free_ship_at < cooldown) return null;
-      const current = await pilotedShip(q, charId);
+      if (now < freeShipReadyAt(c, now)) return null;
       const ship = await createFittedShip(q, this.pack, {
         typeKey: 'qicheng',
         skin: c.origin_faction as FactionKey,
@@ -686,10 +702,11 @@ export class GameServer {
         systemId: station.systemId,
         stationId: st,
         fittingKey: 'fit_qicheng',
+        bindFitting: true,
         code: 'FREE_SHIP',
         at: now,
       });
-      await q.query(`update character set last_free_ship_at = $2, updated_at = $2 where id = $1`, [charId, now]);
+      await q.query(`update character set last_free_ship_at = $2, updated_at = $2 where id = $1`, [charId, Math.max(now, c.created_at + 1)]);
       return ship;
     });
   }
@@ -870,7 +887,14 @@ export class GameServer {
       // 资产
       case MsgType.InventoryQuery: {
         const r = await this.assets.list(charId, p.location as LocationRef);
-        return 'code' in r ? ok(r) : ok(null, r);
+        if ('code' in r) return ok(r);
+        if (r.location.kind === 'hangar' && r.location.stationId === s.dockedStationId &&
+            r.ships.some(ship => ship.active) && r.ships.every(ship => ship.typeKey === this.pack.clones.capsule.typeKey)) {
+          const now = this.now();
+          const readyAt = freeShipReadyAt(await this.characterOf(charId), now);
+          if (readyAt > now) r.starterReadyAt = readyAt;
+        }
+        return ok(null, r);
       }
       case MsgType.AssetsQuery:
         return ok(null, await this.assets.summary(charId));
@@ -1218,12 +1242,13 @@ export class GameServer {
       return;
     }
     const base = respawn?.ship.station_id ?? (await this.characterOf(charId)).clone_base_station_id;
-    await this.ensureFreeShip(charId);
+    const replacement = await this.ensureFreeShip(charId);
     if (s) {
       s.shipId = respawn?.ship.id ?? (await pilotedShip(this.db, charId))?.id ?? null;
       this.enterDocked(s, base);
       this.notify(charId, 'urgent', `你在${this.map.stations[base].name}的医疗克隆中醒来`);
-      this.push(charId, ['ships', 'inventory', 'fittings']);
+      if (replacement && respawn) this.announceFreeShip(charId);
+      else this.push(charId, ['ships', 'inventory', 'fittings']);
     }
   }
 
@@ -1273,12 +1298,16 @@ export class GameServer {
       return;
     }
     if (t.kind === 'dock') {
+      const ship = this.universe.locate(t.shipId)?.ship;
+      const replacement = ship?.typeKey === this.pack.clones.capsule.typeKey && ship.owner != null
+        ? await this.ensureFreeShip(ship.owner) : null;
       const s = this.sessionByShip(t.shipId);
       this.universe.removeShip(t.shipId);
       this.linger.cancel(t.shipId);
       if (s) {
         this.enterDocked(s, t.stationStaticId);
-        s.send(MsgType.DataChanged, { kinds: ['inventory', 'ships'] });
+        if (replacement) this.announceFreeShip(s.characterId);
+        else s.send(MsgType.DataChanged, { kinds: ['inventory', 'ships'] });
       }
       await this.autopilot.onDocked(t.shipId, t.stationStaticId);
       return;
