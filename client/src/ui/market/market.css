@@ -89,3 +89,62 @@
 .mkt-deliver, .mkt-hint { color: var(--text3); font-size: 11px; line-height: 16px; }
 .mkt-reason { flex: 1; color: var(--warn); font-size: 12px; align-self: center; }
 .inv-dialog button:disabled { color: var(--text3); cursor: default; }
+
+.mkt{overflow:auto}
+.mkt-top, .mkt-main { min-width: 800px; }
+.mkt .mkt-top { height: 44px; padding: 0 12px; gap: 10px; background: #1c2d3f52; }
+.mkt-top select, .mkt-top button { height: 28px; }
+.mkt .mkt-tree { background: #050f1944; }
+.mkt .mkt-search { margin: 9px; height: 30px; flex: none; }
+.mkt .mkt-cat,
+.mkt-branch > button {
+  width: 100%;
+  justify-content: flex-start;
+  align-items: center;
+  letter-spacing: 0.045em;
+  border: none;
+  border-bottom: 1px solid #709db11e;
+  background: #11233383;
+  box-shadow: none;
+  border-radius: 0;
+  gap: 8px;
+  height: 33px;
+  display: flex;
+  text-align: left;
+  color: #b8d0e3;
+  padding: 0 12px;
+}
+.mkt .mkt-cat[aria-expanded='true'] { background: #163347; color: var(--accent); }
+.mkt-branch > button { padding-left: 22px; background: transparent; color: #96afc4; font-size: 12px; height: 29px; }
+.mkt-branch > button:hover { color: #c5efff; background-color: #4880ad1d; }
+.mkt-branch small { font: 11px var(--mono); margin-left: auto; }
+.mkt .mkt-leaf { padding-left: 20px; height: 37px; gap: 9px; border-left: 2px solid transparent; }
+.mkt-branch:has(> button) .mkt-leaf { padding-left: 35px; }
+.mkt .mkt-leaf.sel { background: linear-gradient(90deg, #266d9359, #1e33472b); border-left-color: var(--accent); }
+.mkt .mkt-leaf .star { font-size: 15px; }
+.mkt .mkt-main { min-height: 410px; }
+.mkt-directory { overflow: auto; flex: 1; padding: clamp(14px, 2vw, 28px); background: radial-gradient(ellipse at 85% 0, #18557433, transparent 65%); }
+.mkt-directory h3 { font-size: 20px; letter-spacing: 0.08em; margin: 0; color: #d1ebf8; font-weight: 500; }
+.mkt-directory p { color: var(--text2); margin: 6px 0 20px; }
+.mkt-directory > div { display: grid; grid-template-columns: 80px repeat(3, minmax(0, 1fr)); gap: 8px; border-top: 1px solid var(--border); padding: 9px 0; }
+.mkt-directory b { font-size: 13px; align-self: center; font-weight: 500; }
+.mkt-directory small { display: block; font: 11px var(--mono); color: var(--text3); margin-top: 4px; }
+.mkt-directory button { height: 44px; display: flex; align-items: center; gap: 8px; padding: 5px 8px; }
+.mkt-directory button > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mkt .mkt-head { height: 65px; padding: 0 16px; gap: 12px; background: linear-gradient(105deg, #15374c6b, transparent); }
+.mkt .mkt-head .t { font-size: 16px; font-weight: 600; letter-spacing: 0.05em; margin-bottom: 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mkt .mkt-head .sub { font-size: 11px; letter-spacing: 0; font-weight: 400; }
+.mkt-head .mkt-bid, .mkt-head .mkt-ask { min-width: 70px; height: 30px; }
+.mkt-head .mkt-bid { background: #1d5367; color: #c0f2ff; border-color: #5dbdd8; }
+.mkt-head .mkt-ask { background: #3a291a; color: #ffd592; border-color: #ad7945; }
+.mkt-quotes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 9px 0; border-bottom: 1px solid var(--border); background: #040b13a1; }
+.mkt-quotes span { padding: 0 12px; color: #8daac1; min-width: 0; overflow: auto; font-size: 11px; }
+.mkt-quotes span + span { border-left: 1px solid var(--border); }
+.mkt-quotes b { display: block; font: 15px var(--mono); color: #d8e8f4; margin-top: 4px; }
+.book-sell .mkt-table-title, .mkt-quotes span:first-child b, .book-sell td:first-child { color: #f2b371; }
+.book-buy .mkt-table-title, .mkt-quotes span:nth-child(2) b, .book-buy td:first-child { color: #72dece; }
+.mkt-table .mkt-table-title { height: 28px; line-height: 28px; padding-inline: 13px; background: #101e2bbe; letter-spacing: 0.04em; }
+.mkt-table .mkt-table-title .sub { margin-left: 10px; letter-spacing: 0; }
+.mkt-stack { overflow: auto; }
+.mkt-stack .mkt-book { min-height: 94px; }
+.mkt-stack .mkt-hist { min-height: 155px; }

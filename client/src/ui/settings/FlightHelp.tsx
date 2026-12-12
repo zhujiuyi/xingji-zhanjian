@@ -1,3 +1,4 @@
+import { GUIDE_TARGETS } from '../missions/guideTargets';
 import { useEffect, useRef, useState } from 'react';
 import { saveInterface } from '../../game/interfaceSettings';
 import { useMaintenanceNotice } from '../../game/actions';
@@ -153,31 +154,7 @@ export function FlightHints() {
   }, [tick, active, ready, prefs, details, ui]);
   useEffect(() => {
     if (!prefs.beginner || !tutorial || tutorial.done) return;
-    const targets = [
-      'skills',
-      'undock',
-      'overview',
-      'overview',
-      'overview',
-      'fitting',
-      'overview',
-      'overview',
-      'inventory',
-      'missions',
-      'missions',
-      'fitting',
-      'industry',
-      'industry',
-      'market',
-      'market',
-      'contracts',
-      'exploration',
-      'exploration',
-      'exploration',
-      'exploration',
-      'missions',
-    ];
-    const target = targets[tutorial.step - 1];
+    const target = GUIDE_TARGETS[tutorial.step - 1];
     const el = document.querySelector(target === 'overview' ? '[data-xj-window="overview"] .win-title' : `[data-guide="${target}"]`);
     el?.classList.add('tutorial-target');
     return () => el?.classList.remove('tutorial-target');

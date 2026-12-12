@@ -7,7 +7,7 @@ import type { IndustryListView, JobView } from '@xj/shared/econ/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import { conn } from '../../game/actions';
-import { useUi } from '../../state/store';
+import { openWindowIntent, useUi } from '../../state/store';
 import { implantEffects, implantTotal } from '@xj/shared/formulas/implants';
 import { useContainer } from '../inventory/ItemActions';
 import { ItemIcon } from '../inventory/widgets';
@@ -68,7 +68,7 @@ export function usePlayerStations(needed: boolean, dockedStationId: number | nul
 }
 
 /**
- * 新建任务面板（生产页右侧 45%）：选蓝图（本站和 10 跳内可用的蓝图原件；不可用的灰色写明原因）→ 选批数 →
+ * 新建任务面板（生产页右侧）：选蓝图（本站和 10 跳内可用的蓝图原件；不可用的灰色写明原因）→ 选批数 →
  * 材料表（需要 / 本站拥有，缺的标红）、耗时、设施费（共享公式）→ 开工。缺料时开工按钮灰色并显示缺的种类数。
  * 蓝图不在当前停靠的空间站时读不到那里的机库，“本站拥有”显示“—”，由服务器开工时核对。
  */
@@ -89,8 +89,10 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
     [props.data, systemId, dockedStationId, playerStations],
   );
   const [runsText, setRunsText] = useState('1');
+  const [blueprintSearch, setBlueprintSearch] = useState('');
+  const filtered = options.filter(o=>o.productName.toLowerCase().includes(blueprintSearch.trim().toLowerCase()));
   const [busy, setBusy] = useState(false);
-  const opt = options.find((o) => o.bp.itemId === pickedId) ?? options.find((o) => !o.disabled) ?? null;
+  const opt = filtered.find((o) => o.bp.itemId === pickedId) ?? filtered.find((o) => !o.disabled) ?? null;
 
   // 蓝图所在空间站正是当前停靠站时，读本站机库作为“本站拥有”
   const hangarLoc = useMemo<LocationRef | null>(
@@ -146,21 +148,29 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
   return (
     <div className="ind-col">
       <div className="ind-head">
-        <span>新建任务 · 制造</span>
-        <span className="sub">远程开工 10 跳内</span>
+        <span>制造蓝图 · {options.length}</span>
+        <span className="sub">可选 {options.filter(o=>!o.disabled).length} · 远程开工 10 跳内</span>
       </div>
-      <div className="ind-bplist">
+      {options.length>0 && <input className="bp-search" type="search" placeholder="按产品名查找蓝图" aria-label="查找制造蓝图" value={blueprintSearch} onChange={e=>setBlueprintSearch(e.target.value)}/>}
+      <div className={'ind-bplist'+(!options.length?' empty':'')}>
         {!options.length ? (
-          <div className="ind-msg">没有蓝图原件。可以在市场向 NPC 购买蓝图（例如梭镖蓝图），放在有工业服务的空间站机库里。</div>
+          <div className="ind-msg bp-empty">
+            <div><ItemIcon typeKey="shuttle_spear" size={68}/>
+              <div><small>制造示例</small><strong>梭镖 · 护卫舰</strong><span>需要梭镖蓝图</span></div>
+            </div>
+            <b>还没有制造蓝图</b>
+            <p>在市场购入蓝图原件，把蓝图和材料放到同一座提供工业服务的空间站。</p>
+            <button onClick={()=>openWindowIntent('market',{typeKey:'shuttle_spear_bpo'})}>在市场查看梭镖蓝图</button>
+          </div>
         ) : (
-          options.map((o) => (
+          !filtered.length ? <div className="ind-msg">没有符合条件的蓝图</div> : filtered.map((o) => (
             <div
               key={o.bp.itemId}
               className={`ind-bp${opt?.bp.itemId === o.bp.itemId ? ' sel' : ''}${o.disabled ? ' off' : ''}`}
               title={o.disabled ?? ''}
               onClick={() => !o.disabled && setPickedId(o.bp.itemId)}
             >
-              <ItemIcon typeKey={`${o.bp.product}_bpo`} size={24} />
+              <ItemIcon typeKey={`${o.bp.product}_bpo`} size={30} />
               <span className="nm">{o.productName}</span>
               <span className="sub">{o.bp.isOriginal ? '原件' : '拷贝'} ME {o.bp.me} TE {o.bp.te}</span>
               <span className="loc">{o.here ? '本站' : `${o.stationName} · ${o.jumps == null ? '?' : o.jumps} 跳`}</span>
@@ -173,7 +183,7 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
       {opt && preview && !opt.disabled && (
         <div className="ind-form">
           <div className="ind-row">
-            <ItemIcon typeKey={opt.bp.product} size={32} />
+            <ItemIcon typeKey={opt.bp.product} size={44} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div>{opt.productName}</div>
               <div className="sub">
@@ -187,6 +197,11 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
               <span className="sub">/ {preview.maxRuns}</span>
             </label>
           </div>
+          {stock!=null && <div className="bp-readiness">
+            <span>材料齐备</span><span className="meter"><i style={{width:(100*preview.rows.filter(m=>!m.missing).length/Math.max(1,preview.rows.length))+'%'}}/></span>
+            <span className="mono">{preview.rows.filter(m=>!m.missing).length} / {preview.rows.length}</span>
+          </div>}
+          <div className="bp-stock-list">
           <table className="grid ind-mats">
             <thead>
               <tr>
@@ -212,6 +227,7 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
               ))}
             </tbody>
           </table>
+          </div>
           {stock == null && <div className="ind-note">{hangarLoc ? '读取本站机库中…' : '蓝图不在当前停靠的空间站，看不到那里的库存；开工时由服务器核对材料。'}</div>}
           {preview.stationNote && <div className="ind-note">{preview.stationNote}</div>}
           <div className="ind-sum">

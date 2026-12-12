@@ -91,7 +91,7 @@ export function placeCheck(ship: ShipType, slots: FittedSlots, moduleKey: string
   if (skills?.levels && !m.skillFreeOn?.includes(ship.key)) {
     const level = skills.levels;
     const unmet = m.requiredSkills?.find((req) => (level[req.skill] ?? 0) < req.level);
-    if (unmet) return { ok: false, reason: `需要${pack.names[unmet.skill] ?? unmet.skill} ${unmet.level} 级` };
+    if (unmet) return { ok: false, reason: `需要${pack.skills[unmet.skill]?.name ?? pack.names[unmet.skill] ?? unmet.skill} ${unmet.level} 级` };
   }
   const next = withSlot(slots, slot, moduleKey);
   const online = (entry: SlotRef) => !offline.some((stored) => stored.kind === entry.kind && stored.index === entry.index);

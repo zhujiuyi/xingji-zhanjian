@@ -21,3 +21,69 @@
 .sk-plus { color: var(--ok); }
 .sk-minus { color: var(--warn); }
 .sk-confirm { margin-top: 8px; padding: 8px; border: 1px solid var(--accent); border-radius: 4px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+.sk-root { overflow: auto; }
+.sk-root .sk { min-width: 845px; min-height: 390px; }
+.sk-left { width: 52%; background: #09131d5c; }
+.sk-root .sk-right { min-width: 0; padding: 0 15px 16px; }
+.sk .sk-cats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sk .sk-cats button { font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.sk-catalog-line { display: flex; gap: 12px; padding: 12px; align-items: center; color: var(--text3); font-size: 11px; background: #16273788; }
+.sk-catalog-line strong { font-weight: 500; font-size: 14px; color: #c8e3ef; }
+.sk-key { display: flex; align-items: center; gap: 5px; }
+.sk-key:not(.queue) { margin-left: auto; }
+.sk-key:before, .sk-level i { content: ''; display: block; width: 6px; height: 12px; background: #23394a; transform: skew(-12deg); }
+.sk-level { display: flex; align-items: center; gap: 3px; color: var(--text2); }
+.sk-key:before, .sk-level .trained { background: #61cbee; }
+.sk-key.queue:before, .sk-level .queued { background: #cf9c51; }
+.sk-level b { font: 11px var(--mono); margin-left: 4px; }
+.sk-left .grid tbody td { padding: 8px; vertical-align: middle; }
+.sk-left .grid td:first-child { font-weight: 500; font-size: 13px; }
+.sk-left .grid td .dim { font-weight: 400; font-size: 11px; line-height: 1.6; margin-top: 3px; }
+.sk-left .grid td:last-child { text-align: right; }
+.sk-left .grid td button { font-size: 11px; white-space: normal; min-height: 25px; height: auto; padding: 4px 8px; }
+.sk-right h4 { font-size: 13px; font-weight: 600; color: #c2ddea; letter-spacing: 0.055em; margin: 17px 0 10px; border-top: 1px solid var(--border); padding-top: 14px; }
+.sk-right .sk-queue-head { padding: 8px 0; gap: 8px; }
+.sk-right .sk-queue-head h4 { padding: 0; border: none; margin: 0; }
+.sk-overview {
+  display: grid;
+  grid-template-columns: 0.8fr 1.15fr 1.2fr;
+  gap: 8px;
+  padding: 12px 8px;
+  border-block: 1px solid #73aed037;
+  background: linear-gradient(100deg, #14334a87, #0b1a2969);
+}
+.sk-overview > div:not(:first-child) { border-left: 1px solid var(--border); padding-left: 10px; }
+.sk-overview small { font-size: 11px; color: var(--text3); }
+.sk-overview b { display: block; font: 13px var(--mono); margin-top: 6px; color: #d9ebf5; font-variant-numeric: tabular-nums; }
+.sk-overview > div:first-child b { color: var(--accent); }
+.sk-timeline { margin: 8px 0 0; padding: 0 2px; list-style: none; max-height: 300px; overflow-y: auto; }
+.sk-timeline li { display: flex; gap: 12px; align-items: center; position: relative; padding: 11px 0; border-bottom: 1px solid #587b962d; font-size: 12px; }
+.sk-timeline li:not(:last-child)::before { content: ''; position: absolute; top: 50%; bottom: -50%; left: 13px; width: 1px; background: #6688a650; }
+.sk-index {
+  position: relative;
+  font: 11px var(--mono);
+  display: grid;
+  place-items: center;
+  flex: 0 0 27px;
+  height: 27px;
+  color: #90abc2;
+  background: #101c29;
+  border: 1px solid #364d60;
+  border-radius: 50%;
+}
+.live .sk-index { color: #96e8ff; border-color: #54c8ef; box-shadow: 0 0 11px #43c7fb33; }
+.sk-training { flex: 1; min-width: 0; }
+.sk-training > div:not(.sk-bar) { display: flex; justify-content: space-between; gap: 6px; align-items: center; }
+.sk-training strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.sk-training time { font: 11px var(--mono); color: var(--text2); white-space: nowrap; }
+.sk-training .sk-points { font: 10px var(--mono); color: var(--text3); }
+.sk-training .sk-bar, .sk-pool { margin: 7px 0; height: 5px; background: #233444; position: relative; }
+.sk-training .sk-bar:after, .sk-pool:after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(to right, transparent 0 11px, #06101cb3 11px 12px); }
+.sk-training .sk-bar > div { background: linear-gradient(90deg, #24638a, #53d7ff); }
+.live time { color: #7cdffa; }
+.sk-order { display: flex; gap: 3px; }
+.sk-order button { width: 23px; padding: 0; height: 24px; font-size: 13px; }
+.sk-idle { margin: 20px 0 24px; color: var(--text2); }
+.sk .sk-right > .row:not(.sk-queue-head) { padding: 4px 0; line-height: 1.6; font-size: 12px; }
+.sk-right .row button { margin-left: auto; }

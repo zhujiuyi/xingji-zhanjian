@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MarketBuyDialog } from './MarketBuyDialog';
 import type { LocationRef } from '@xj/shared/asset/types';
 import { loadConfigPack } from '@xj/shared/config/pack';
+import type { FactionKey } from '@xj/shared/config/types';
 import { emptySlots, type FittedSlots, type SlotRef } from '@xj/shared/formulas/fitting';
 import { shipSkillContext } from '@xj/shared/formulas/skills';
 import { MsgType } from '@xj/shared/protocol/messages';
@@ -11,6 +12,7 @@ import { Window } from '../Window';
 import { planDrop, runDrop, useDrag } from '../inventory/dragDrop';
 import { query, send, shipLabel, useContainer } from '../inventory/ItemActions';
 import { ConfirmDialog } from '../inventory/widgets';
+import { SHIP_CLASS_NAME } from '../inventory/itemInfo';
 import {
   dropModuleOnSlot,
   fitToFirstSlot,
@@ -31,7 +33,6 @@ import '../inventory/inventory.css';
 import './fitting.css';
 
 const pack = loadConfigPack();
-const CLASS_NAME: Record<string, string> = { frigate: '护卫舰', destroyer: '驱逐舰', cruiser: '巡洋舰' };
 const toast = (text: string, kind: 'error' | 'info' = 'error') => useUi.getState().toast(text, kind);
 const shipTypeName = (k: string) => pack.names[k] ?? k;
 
@@ -58,7 +59,7 @@ function useFitData(): FitData | null {
 }
 
 /**
- * 装配窗口（《操作与界面设计》3.11，《系统流程补遗》4.4：1100×680；左槽位图 35% / 中属性面板 30% / 右物品浏览器 35%）。
+ * 左侧浏览模块，中央试装与管理方案，右侧由同一份装配计算实时属性。
  * 实际装卸只能在停靠时、对停在当前站的当前舰船进行；太空中整窗只读（可看、可模拟）。
  */
 export function FittingWindow() {
@@ -70,6 +71,7 @@ export function FittingWindow() {
   const hangarLoc = useMemo<LocationRef | null>(() => (stationId != null ? { kind: 'hangar', stationId } : null), [stationId]);
   const hangar = useContainer(hangarLoc);
   const active = hangar?.view?.ships.find((s) => s.active) ?? null;
+  const origin = useUi(s => s.originFaction);
   const cargoLoc = useMemo<LocationRef | null>(() => (active ? { kind: 'cargo', shipId: active.id } : null), [active?.id]);
   const cargo = useContainer(cargoLoc);
   const data = useFitData();
@@ -149,7 +151,7 @@ export function FittingWindow() {
     useDrag.getState().set(null);
     if (!d || !ctx) return;
     if (d.kind === 'fitted') {
-      if (!d.sim || ctx.mode !== 'sim') return toast('先把模块拖回右侧物品浏览器卸下，再装到别的槽位');
+      if (!d.sim || ctx.mode !== 'sim') return toast('先把模块拖回左侧物品浏览器卸下，再装到别的槽位');
       if (d.slot.kind === slot.kind && d.slot.index === slot.index) return;
       const r = placeCheck(ctx.ship, withSlot(ctx.slots, d.slot, null), d.typeKey, slot, pack, true, ctx.skills);
       return r.ok ? sim.setSlots(r.next) : toast(r.reason);
@@ -200,9 +202,10 @@ export function FittingWindow() {
     : '没有舰船';
 
   return (
-    <Window id="fitting-m1" title={`装配 · ${label}`} def={{ x: 160, y: 60, w: 1100, h: 680 }} extra={<button onClick={close}>×</button>}>
+    <Window id="fitting-m1" title={`装配 · ${label}`} def={{ x: 116, y: 42, w: 1160, h: 738 }} extra={<button onClick={close}>×</button>}>
       <div className="fit">
         <div className="fit-top">
+          {ctx && <div className="fit-hull-id"><b>{shipTypeName(ctx.ship.key)}</b> {SHIP_CLASS_NAME[ctx.ship.class]} <span>{ctx.ship.lengthM.toLocaleString()} m</span></div>}
           <button
             className={sim.sim.on ? 'active' : ''}
             title="打开后不发请求，只在本地试装；可选任何舰船和模块"
@@ -216,7 +219,7 @@ export function FittingWindow() {
                 .sort((a, b) => ['frigate', 'destroyer', 'cruiser'].indexOf(a.class) - ['frigate', 'destroyer', 'cruiser'].indexOf(b.class))
                 .map((s) => (
                   <option key={s.key} value={s.key}>
-                    {shipTypeName(s.key)}（{CLASS_NAME[s.class]}）
+                    {shipTypeName(s.key)}（{SHIP_CLASS_NAME[s.class]}）
                   </option>
                 ))}
             </select>
@@ -225,7 +228,7 @@ export function FittingWindow() {
           <span className="fit-note">
             {sim.sim.on
               ? '模拟中：改动不会保存到舰船，可以把结果存成方案'
-              : (readOnly ?? '拖模块到槽位装上；拖出槽位或双击槽位卸下；双击右侧模块装到第一个可用槽')}
+              : (readOnly ?? '拖放或双击模块安装，双击已装槽位卸下')}
           </span>
         </div>
         {!ctx ? (
@@ -236,7 +239,10 @@ export function FittingWindow() {
           <div className="fit-main">
             <div className="fit-left">
               <SlotMap
+                key={ctx.ship.key}
                 ctx={ctx}
+                visual={(ctx.mode === 'real' && stationId == null && shipId != null ? world.entities.get(shipId)?.snap.visual : null)
+                  || ctx.ship.skins?.[((ctx.mode === 'real' ? active?.skin : null) ?? origin ?? 'xuanqiong') as FactionKey] || ctx.ship.model}
                 selected={selected}
                 offline={offline}
                 onSelect={setSelected}
@@ -251,7 +257,7 @@ export function FittingWindow() {
               <FittingsPanel ctx={ctx} realType={realType} fittings={data?.fittings ?? []} onSimLoad={sim.load} />
             </div>
             <div className="fit-mid">
-              <StatsPanel ship={ctx.ship} slots={poweredSlots ?? ctx.slots} skills={ctx.skills} />
+              <StatsPanel ship={ctx.ship} slots={poweredSlots ?? ctx.slots} installed={ctx.slots} skills={ctx.skills} />
             </div>
             <div className="fit-right">
               <ItemBrowser

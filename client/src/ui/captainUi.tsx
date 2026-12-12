@@ -5,7 +5,8 @@ import { dist, len } from '@xj/shared/math/vec3';
 import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
 import { defaultFlightAction, warpStatus } from '../game/flightDisplay';
 import { editRack,groupFor,rackLayout,reorderRack } from '../game/moduleRack';
-import { InfoDialog } from './inventory/widgets';
+import { InfoDialog, ItemIcon } from './inventory/widgets';
+import type { FittedSlots } from '@xj/shared/formulas/fitting';
 import { isBookmarkSource } from '@xj/shared/world/bookmark';
 import type { LayerHp } from '@xj/shared/formulas/combat';
 import { renderPos } from '../net/prediction';
@@ -139,7 +140,8 @@ export function Overview() {
       if (ui.shipState?.locks.some((l) => l.targetId === row.id && l.progress >= 1)) void act.setActiveTarget(row.id);
     }
   };
-  return <Window id="overview" title="总览" def={{x:-14,y:160,w:372,h:480}}>
+  const availableHeight=window.innerHeight/useDesktop.getState().prefs.scale;
+  return <Window id="overview" title="总览" def={{x:-14,y:160,w:372,h:Math.max(180,Math.min(480,availableHeight-414))}}>
     <div className="tabs">{tabs.map((tab) => <button key={tab.id} className={tab.id===filter.id?'active':''} onClick={()=>setTab(tab.id)}>{tab.name}</button>)}</div>
     <OverviewTable rows={rows} filter={filter} onClick={click} onDoubleClick={(row)=>{
       if(row.kind==='bookmark') void (row.distance>=WARP_MIN_DISTANCE?act.warpBookmark(row.id,0):act.alignBookmark(row.id));
@@ -374,7 +376,30 @@ export function DamageAlert() {
 }
 const DAMAGE_FLASH_QUIET_MS = 8_000;
 
-export function ShipHud() {
+/** Flight state contains actionable modules only. The passive bank is informational. */
+function PassiveRack({ shipId, count, inspect }: { shipId:number; count:number; inspect:(key:string)=>void }) {
+  const version=useUi(s=>s.dataVersion.fittings);
+  const offline=useUi(s=>s.shipState?.offlineSlots);
+  const [items,setItems]=useState<FittedSlots['passive']|null>(null);
+  useEffect(()=>{
+    let current=true;
+    void act.conn.request(MsgType.FittingsQuery).then(r=>{
+      if(current && r.ok)setItems((r.payload as {slots:FittedSlots|null}).slots?.passive??[]);
+    });
+    return ()=>{current=false};
+  },[shipId,version]);
+  return <div className="rack passive-bank" aria-label="被动模块">
+    {Array.from({length:8},(_,index)=>{
+      const k=items?.[index];
+      const off=offline?.some(s=>s.kind==='passive' && s.index===index);
+      return k ? <button key={index} className={'mod passive'+(off?' offline':'')} onClick={()=>inspect(k)}
+        title={(pack.names[k]??k)+(off?' · 已离线':' · 被动生效')+' · 查看信息'}><ItemIcon typeKey={k} size={28}/></button>
+        : <span key={index} className={'rack-port'+(index>=count?' unused':'')} title={index<count?(items?'被动空槽':'读取中…'):'舰型无此槽位'}/>;
+    })}
+  </div>;
+}
+
+export function ShipHud({status}: {status?: React.ReactNode}) {
   useUi((s) => s.tick);
   const st = useUi((s) => s.shipState);
   const pending = act.useFlightPending(s=>s.command);
@@ -495,9 +520,11 @@ export function ShipHud() {
           {m.active && (
             <circle cx={26} cy={26} r={23} fill="none" stroke={m.stopping ? '#5b6472' : '#2ee59d'} strokeWidth={2.2} strokeDasharray={`${c * frac} ${c}`} transform="rotate(-90 26 26)" />
           )}
+          {damage > 0 && <circle cx="26" cy="26" r="20" fill="none"
+            stroke={burned?'#894437':'#ff8045'} strokeWidth="2.4" strokeDasharray={`${Math.PI*40*Math.min(1,damage/HEAT_MAX)} 126`} transform="rotate(-90 26 26)"/>}
         </svg>
         {repairing ? `${Math.max(0, Math.ceil(m.heatRepairAt! - now))} 秒`
-          : superCooling ? `${Math.ceil(m.superReadyAt! - now)} 秒` : (pack.names[m.key] ?? m.key).replace(/^(小型|中型)/, '')}
+          : superCooling ? `${Math.ceil(m.superReadyAt! - now)} 秒` : <ItemIcon typeKey={m.key} size={31}/>}
         {beginner&&<span className="key">{key}</span>}
         {groupSize>1&&<sup>×{groupSize}</sup>}
       </button>
@@ -505,6 +532,16 @@ export function ShipHud() {
   };
   const weaponButtons = rows.weapon.map((s, i) => modBtn(s, moduleKeyLabel('weapon', i + 1))).filter(Boolean);
   const activeButtons = rows.active.map((s, i) => modBtn(s, moduleKeyLabel('active', i + 1))).filter(Boolean);
+  const banks = pack.ships[me.snap.typeKey]?.slots;
+  const ports = (kind:'weapon'|'active',buttons:typeof weaponButtons) => {
+    const fitted=st.modules.filter(m=>pack.modules[m.key]?.slotType===kind).length;
+    const available=Math.max(0,(banks?.[kind]??fitted)-fitted);
+    return <div className="rack">{buttons}
+      {Array.from({length:Math.max(0,8-buttons.length)},(_,i)=>
+        <span key={'port'+i} className={'rack-port'+(i>=available?' unused':'')}
+          title={i<available?'空槽':'无可用槽位'}/>)}
+    </div>;
+  };
   const shdPct = Math.round((100 * st.hp.shield) / Math.max(1, st.hpMax.shield));
   const armPct = Math.round((100 * st.hp.armor) / Math.max(1, st.hpMax.armor));
   const strPct = Math.round((100 * st.hp.structure) / Math.max(1, st.hpMax.structure));
@@ -552,6 +589,7 @@ export function ShipHud() {
 
       {/* 中央悬浮 EVE 圆形主仪表盘 + 上方高亮遥测横幅 + 底部贴合油门 */}
       <div className="hud-center-cluster">
+        {status}
         <div className={`hud-flight-banner${isWarping ? ' warping' : ''}`}>
           <div className="hud-flight-main">
             <span className="hud-flight-dot" />
@@ -660,7 +698,7 @@ export function ShipHud() {
         </div>
       </div>
 
-      {/* 右侧紧凑悬浮圆形装备槽（只占实际装配槽位宽度，告别大片空黑框） */}
+      {/* 改装件仅在装配台管理。 */}
       <div className="hud-right-wing">
         {(['ore', 'ice', 'gas'] as const).map((kind) => {
           const hold = harvestHoldBar(st.holds, kind);
@@ -677,18 +715,19 @@ export function ShipHud() {
             </div>
           );
         })}
-        {weaponButtons.length > 0 && (
-          <div className="hud-rack-row">
+        {(weaponButtons.length > 0 || !!banks?.weapon) && (
+          <div className="hud-rack-row" aria-label="武器模块">
             {heatMeter('weapon', '武器排热量')}
-            <div className="rack">{weaponButtons}</div>
+            {ports('weapon',weaponButtons)}
           </div>
         )}
-        {activeButtons.length > 0 && (
-          <div className="hud-rack-row">
+        {(activeButtons.length > 0 || !!banks?.active) && (
+          <div className="hud-rack-row" aria-label="主动模块">
             {heatMeter('active', '主动排热量')}
-            <div className="rack">{activeButtons}</div>
+            {ports('active',activeButtons)}
           </div>
         )}
+        {!!banks?.passive && <PassiveRack key={st.shipId} shipId={st.shipId} count={banks.passive} inspect={setInfoModule}/>}
       </div>
     </div>
   );

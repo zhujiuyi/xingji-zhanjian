@@ -20,6 +20,12 @@ import {
 } from '../state/desktop';
 import { toggleWindowKey, useUi } from '../state/store';
 import { WindowTip } from './WindowTip';
+import { UiIcon, type UiIconName } from './icons';
+
+const instruments: Record<string, UiIconName> = {
+  'fitting-m1': 'fitting', 'inventory-m1': 'inventory', 'market-m2': 'market',
+  'industry-m2': 'industry', 'skills-m4': 'skills', overview: 'exploration',
+};
 
 export type { Rect } from '../state/desktop';
 export const clampRect = fitRect;
@@ -160,7 +166,8 @@ export function Window(props: { id: string; title: ReactNode; def: Rect; childre
         top: rect.y,
         width: rect.w,
         height: frame.collapsed ? 32 : rect.h,
-        zIndex: 3 + Math.max(0, desk.layers.indexOf(id)),
+        // Dock controls, tutorial and flight instruments occupy layers 10–15.
+        zIndex: 16 + Math.max(0, desk.layers.indexOf(id)),
         backgroundColor: `rgba(8, 13, 20, ${alpha})`,
         ...(desk.mergeHint === id ? { outline: '2px solid var(--accent)' } : {}),
       }}
@@ -191,6 +198,7 @@ export function Window(props: { id: string; title: ReactNode; def: Rect; childre
           setOptions((v) => !v);
         }}
       >
+        {instruments[id] && <span className="instrument-emblem"><UiIcon name={instruments[id]} size={17}/></span>}
         <span className="win-title-text">{props.title}</span>
         <button
           className={frame.locked ? 'win-ctrl active' : 'win-ctrl'}

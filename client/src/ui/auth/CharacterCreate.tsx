@@ -4,6 +4,10 @@ import { loadConfigPack } from '@xj/shared/config/pack';
 import { DEFAULT_PORTRAIT, type PortraitKey } from '@xj/shared/appearance/types';
 import * as api from '../../net/api';
 import { PortraitPicker } from '../appearance/PortraitPicker';
+import { iconUrl } from '../../scene/assets';
+import { OrbitalBackdrop } from './OrbitalBackdrop';
+
+const ships = {xuanqiong:'玄甲', yaoguang:'照壁', nomos:'NS-10', oseria:'芙蕾'};
 
 /** 势力简介（《世界观设定》；建角色第 1 步）。 */
 const FACTIONS: { key: FactionKey; name: string; color: string; intro: string; newbie: string }[] = [
@@ -46,8 +50,9 @@ export function CharacterCreate({ onCreated }: { onCreated: () => void }) {
   };
   const f = FACTIONS.find((x) => x.key === faction)!;
   return (
-    <div className="login">
-      <div className="login-box" style={{ width: 'min(680px, calc(100vw - 24px))', maxHeight: 'calc(100vh - 24px)', overflow: 'auto' }}>
+    <div className="login pilot-create">
+      <OrbitalBackdrop/>
+      <div className="login-box" style={{ width: 'min(874px, calc(100vw - 24px))', maxHeight: 'calc(100vh - 24px)', overflow: 'auto' }}>
         <div className="auth-kicker">PILOT REGISTRATION // CLONE INITIALIZATION</div>
         <h1>创建舰长档案</h1>
         <div style={{ color: 'var(--text2)', fontSize: 12 }}>1 · 选择出身势力（想和朋友加入同一军团，请选择同一势力）</div>
@@ -58,7 +63,9 @@ export function CharacterCreate({ onCreated }: { onCreated: () => void }) {
               className={`faction-card${faction === x.key ? ' selected active' : ''}`}
               style={{ borderColor: faction === x.key ? x.color : undefined, ['--card-color' as string]: x.color }}
               onClick={() => setFaction(x.key)}
+              aria-pressed={faction===x.key}
             >
+              <img src={iconUrl(ships[x.key])??undefined} alt="" draggable={false}/>
               <div style={{ color: x.color, fontSize: 14, fontWeight: 700 }}>{x.name}</div>
               <div style={{ color: 'var(--text2)', fontSize: 12, lineHeight: 1.45 }}>{x.intro}</div>
               <div style={{ color: 'var(--text3)', fontSize: 11 }}>出生星系：{x.newbie}</div>

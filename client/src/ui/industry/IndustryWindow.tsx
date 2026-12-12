@@ -52,9 +52,9 @@ function useIndustryList(watchInventory: boolean): { data: IndustryListView | nu
 }
 
 /**
- * 工业窗口（M2 任务 12；《操作与界面设计》3.11 工业行，《系统流程补遗》4.4：900×600）。
+ * 工业窗口（《操作与界面设计》3.11 工业行）。
  * 顶部页签 生产、研究、发明、精炼、殖民地（研究（含复制）、发明随 M4 任务 11 开放；殖民地 M5 任务 16 开放）；
- * 生产页：左任务队列 55%，右新建任务面板 45%；精炼页：左本站机库矿石 55%，右预览 45%。
+ * 生产页：左侧任务队列，右侧新建任务；精炼页：左侧本站机库矿石，右侧预览。
  * 物品右键“精炼”带 windowIntent 打开精炼页并预先勾选；意图 `{ tab: 'colony', planetId }` 打开殖民地页并选中这颗星球。
  */
 export function IndustryWindow() {
@@ -76,7 +76,7 @@ export function IndustryWindow() {
   }, [intent]);
 
   return (
-    <Window id="industry-m2" title="工业" def={{ x: 160, y: 80, w: 900, h: 600 }} extra={<button onClick={() => toggleWindowKey('industry')}>×</button>}>
+    <Window id="industry-m2" title="工业" def={{ x: 152, y: 56, w: 1050, h: 685 }} extra={<button onClick={() => toggleWindowKey('industry')}>×</button>}>
       <div className="ind">
         <div className="tabs ind-tabs">
           {TABS.map((t) => (

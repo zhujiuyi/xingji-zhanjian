@@ -484,7 +484,7 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
   left: 0;
   top: 0;
   bottom: 0;
-  width: 52px;
+  width: 48px;
   background: linear-gradient(180deg, rgba(8, 14, 22, 0.95) 0%, rgba(6, 10, 17, 0.94) 100%);
   backdrop-filter: var(--blur);
   border-right: 1px solid var(--border);
@@ -494,7 +494,7 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
   align-items: center;
   gap: 3px;
   padding: 6px 0 8px;
-  z-index: 20;
+  z-index: 52;
   overflow: visible;
 }
 .neocom-brand {
@@ -712,10 +712,23 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
 /* ============================================================================
  * 左上角星系遥测栏（EVE System Info Strip）
  * ============================================================================ */
+.ui-root>.flight-brief {
+  position:absolute;
+  top:12px;
+  left:64px;
+  max-width:min(428px,45%);
+  max-height:calc(100% - 194px);
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:10px;
+  pointer-events:none;
+  z-index:12;
+}
+.flight-brief > * { pointer-events: auto; max-width: 100%; }
+.flight-brief .ms-tracker { position: relative; left: auto; top: auto; min-height: 0; max-height: none; }
 .sysinfo {
-  position: absolute;
-  top: 12px;
-  left: 64px;
+  position: relative;
   min-width: 268px;
   padding: 9px 13px;
   background: linear-gradient(135deg, rgba(9, 15, 24, 0.88) 0%, rgba(7, 11, 18, 0.76) 100%);
@@ -762,7 +775,7 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
   letter-spacing: 0.03em;
 }
 .sysinfo-activity { height: 22px; margin-left: 6px; padding: 0 7px; font-size: 11px; }
-.routebar { display: flex; align-items: center; gap: 3px; margin-top: 6px; position: relative; }
+.routebar { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-top: 6px; position: relative; }
 .routebar .hop { width: 10px; height: 10px; border-radius: 1px; display: inline-block; box-shadow: 0 0 6px rgba(0, 0, 0, 0.5); }
 .hop-tip {
   position: absolute;
@@ -1223,7 +1236,7 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
   font-size: 9px;
   line-height: 13px;
 }
-.mod svg { position: absolute; inset: -2px; pointer-events: none; }
+.mod > svg { position: absolute; inset: -2px; pointer-events: none; }
 
 /* 顶部 EVE 圆形锁定目标雷达环 */
 .locks {
@@ -1607,10 +1620,7 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
   pointer-events: none !important;
 }
 .status-effects {
-  position: absolute;
-  bottom: 222px;
-  left: 50%;
-  transform: translateX(-50%);
+  position: relative;
   display: flex;
   gap: 6px;
   pointer-events: none !important;
@@ -1659,8 +1669,8 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
 }
 .flight-hint {
   position: absolute;
-  right: 14px;
-  top: 64px;
+  left: 65px;
+  bottom: 48px;
   max-width: 310px;
   padding: 12px 14px;
   background: rgba(9, 17, 28, 0.94);
@@ -1668,7 +1678,7 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
   border: 1px solid var(--border-strong);
   border-left: 3px solid var(--accent);
   pointer-events: auto;
-  z-index: 48;
+  z-index: 14;
   box-shadow: var(--shadow-win);
 }
 .flight-hint p { margin: 6px 0; line-height: 1.5; color: var(--text2); }
@@ -1711,3 +1721,161 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
 @keyframes edge-flash { 0% { box-shadow: inset 0 0 60px 14px rgba(255, 77, 90, 0.7); } 100% { box-shadow: inset 0 0 0 0 rgba(255, 77, 90, 0); } }
 @keyframes edge-pulse { 0%, 100% { box-shadow: inset 0 0 24px 4px rgba(255, 77, 90, 0.25); } 50% { box-shadow: inset 0 0 64px 14px rgba(255, 77, 90, 0.65); } }
 @keyframes edge-hold { 0%, 100% { opacity: 1; } }
+
+/* 工作窗口的层级共用同一套明度、边线与读数。 */
+.instrument-emblem { display: flex; align-items: center; color: var(--accent); margin-right: 6px; }
+.win:has(.instrument-emblem) { --text3:#8da2b5; --text2:#abc0d2; --border:rgba(119,164,193,.23);
+  background-image:linear-gradient(115deg,#28435f26,#040d160e 50%,#28435f19); }
+.win-title:has(.instrument-emblem) { flex-shrink: 0; letter-spacing: 0.075em; }
+.win:has(.instrument-emblem):not([data-xj-window='overview']) .win-body { overflow: hidden; }
+.win:has(.instrument-emblem) .tabs { background: #060e177a; gap: 0; padding: 0; }
+.win:has(.instrument-emblem) .tabs > button {
+  min-height: 32px;
+  height: auto;
+  padding: 7px 12px;
+  background: none;
+  color: var(--text2);
+  border: 0;
+  box-shadow: inset 0 -2px transparent;
+  border-radius: 0;
+  white-space: nowrap;
+}
+.win:has(.instrument-emblem) .tabs > button:hover { background: #568cb31f; color: var(--text); }
+.win:has(.instrument-emblem) .tabs > button.active { background: linear-gradient(0deg, #369ecc2d, transparent); box-shadow: inset 0 -2px var(--accent); color: #bcefff; }
+.win:has(.instrument-emblem) :is(input, select) { border-radius: 2px; background-color: #050e17; border-color: var(--border); font-variant-numeric: tabular-nums; }
+.win:has(.instrument-emblem) button:focus-visible { outline: 1px solid #94e6ff; outline-offset: -2px; }
+.win:has(.instrument-emblem) table.grid th { color: #90b1c7; background: #112131; letter-spacing: 0.04em; }
+.win:has(.instrument-emblem) table.grid td { border-color: #6da5d11a; }
+.win:has(.instrument-emblem) table.grid tbody tr:hover td { background-color: #489dca17; }
+.deck-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #b6dbea;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  font-weight: 600;
+  height: 39px;
+  flex: none;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(90deg, #36678820, transparent);
+}
+.deck-heading svg { color: #64c9ec; }
+@media(prefers-reduced-motion:reduce){.win *,.sidemenu *{animation:none!important;transition:none!important}}
+
+.neocom-avatar { border-radius: 50%; overflow: hidden; flex: none; box-shadow: 0 0 0 2px #0d2330; position: relative; }
+.neocom-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.neocom-pilot .pilot-flyout {
+  position: absolute;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  top: 0;
+  left: calc(100% + 10px);
+  width: 228px;
+  background: linear-gradient(135deg, #12283af7, #07101cf7);
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--accent);
+  padding: 14px 16px;
+  color: var(--text);
+  box-shadow: 0 12px 30px #02070eb5;
+  transition: opacity 120ms ease;
+  z-index: 15;
+}
+.neocom-pilot:is(:hover, :focus-visible) .pilot-flyout { visibility: visible; opacity: 1; }
+.pilot-flyout strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 500;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+  letter-spacing: 0.05em;
+  color: #ccedff;
+}
+.pilot-flyout span { display: flex; align-items: center; justify-content: space-between; height: 23px; color: var(--text2); font-size: 12px; }
+.pilot-flyout b { font: 13px var(--mono); color: #f2bd75; }
+.station-console { --text3: #8ea8be; --text2: #b4cada; background: linear-gradient(150deg, #101f30ea, #08111bf7 68%); border-color: #55839e6b; box-shadow: 0 12px 40px #0008; }
+.station-console .station-ship-name { flex: 1; }
+.station-console .station-ship-row { gap: 9px; }
+.station-console .station-hp-bars { gap: 9px; }
+.station-console .station-hp-item { font-size: 12px; gap: 6px; }
+.station-cargo { display: flex; align-items: center; gap: 9px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); color: #a5bdd0; font-size: 12px; }
+.station-cargo .station-hp-track { flex: 1; }
+.station-cargo .mono { font-size: 11px; color: #d0e3f6; }
+.station-console .station-sec-label { font-size: 12px; letter-spacing: 0.12em; }
+.station-console .station-hint-footer { font-size: 11px; color: #94acc2; }
+.station-console .station-undock-btn { background: linear-gradient(102deg, #643c0f, #975913 70%, #714411); box-shadow: inset 0 1px #f3c6797a; letter-spacing: 0.08em; }
+.neocom-drawer > .neocom-drawer-item { flex-shrink: 0; padding: 8px; gap: 9px; }
+.ui-root.reduced-motion .pilot-flyout, .ui-root.reduced-motion .station-hp-fill { transition: none; }
+
+.hud { display: grid; grid-template-columns: 1fr auto 1fr; width: calc(100% - 116px); --module-diameter: clamp(30px, 3.05vw, 46px); }
+.hud-left-wing { grid-column: 1; grid-row: 1; justify-self: end; }
+.hud-center-cluster { grid-column: 2; grid-row: 1; }
+.hud-right-wing { grid-column: 3; grid-row: 1; justify-self: start; gap: 13px; }
+.hud .rack { gap: clamp(3px, 0.38vw, 7px); align-items: center; }
+.hud .mod, .rack-port { width: var(--module-diameter); height: var(--module-diameter); flex: none; border-radius: 50%; }
+.hud .mod > svg { inset: -3%; width: 106%; height: 106%; z-index: 1; }
+.hud .mod .inv-icon { width: 82% !important; height: 82% !important; pointer-events: none; border-radius: 50%; box-shadow: none; }
+.hud .mod .tech-mark { display: none; }
+.hud .mod .key, .hud .mod sup { z-index: 2; }
+.hud .mod.passive { border-color: #547b8a; background: #0c1c28; }
+.hud .mod.overloaded { background: radial-gradient(circle, #0e1e2b 42%, #d35236); border-color: #ff8646; box-shadow: 0 0 12px #da5f3485, inset 0 0 7px #fe9535; }
+.hud .mod.offline { filter: grayscale(0.9); }
+.rack-port { position: relative; border: 1px dashed #5f97ac80; box-shadow: inset 0 0 12px #1f51603d; background: #05101c7a; pointer-events: none; }
+.rack-port:after { content: ''; position: absolute; width: 12%; height: 12%; top: 44%; left: 44%; border-radius: 50%; background: #82b4ca77; }
+.rack-port.unused { border: 0; background: none; box-shadow: none; }
+.rack-port.unused:after { width: 24%; left: 38%; height: 1px; top: 50%; background: #7b9ab954; }
+.hud .rack-heat { height: 3px; background: #37627a52; }
+.hud .rack-heat span { background: linear-gradient(90deg, #f1ba53, #f06344); }
+@media(max-width:1150px){.hud{--module-diameter:32px;gap:6px;width:calc(100% - 70px)}.hud .mod .key{bottom:-8px}.hud-right-wing .rack{gap:3px}}
+@media(max-width:910px){.hud{display:flex;width:max-content;left:calc(50% + 15px)}.hud-left-wing{max-width:135px}.hud-right-wing{--module-diameter:27px}.hud-right-wing .rack{gap:2px}}
+
+.login { --text3: #8ca1b7; --text2: #abc1d3; isolation: isolate; }
+.orbital-backdrop { width: 100%; height: 100%; inset: 0; position: absolute; pointer-events: none; z-index: -2; }
+.login:before { background: radial-gradient(ellipse at center, transparent 30%, #0107106b 100%), linear-gradient(#030b1933 0%, transparent 40%, #01081280); z-index: -1; }
+.login .login-box {
+  background: linear-gradient(155deg, rgba(14, 30, 47, 0.9), rgba(5, 12, 24, 0.96) 76%);
+  backdrop-filter: blur(22px);
+  border: 1px solid #6eaacf67;
+  box-shadow:
+    0 25px 90px #0009,
+    inset 0 1px #87ceea77;
+}
+.auth-terminal .login-box { gap: 19px; width: min(412px, calc(100vw - 32px)); max-height: calc(100vh - 24px); overflow: auto; padding: 33px 34px 26px; }
+.auth-terminal .login-box:before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 29%;
+  width: 42%;
+  height: 2px;
+  background: linear-gradient(90deg, #66d4ff00, #8cdfff, #66d4ff00);
+  box-shadow: 0 0 17px #4dbeff99;
+}
+.auth-brand { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 3px 0 9px; color: #94def8; }
+.auth-brand h1 { font-weight: 600; letter-spacing: 0.27em; font-size: 31px; line-height: 1.2; }
+.auth-brand .auth-kicker { letter-spacing: 0.29em; font-size: 10px; margin: 6px 0 0; color: #99c8dc; }
+.auth-terminal .auth-field { gap: 8px; }
+.auth-terminal .auth-field label { font-size: 13px; }
+.auth-terminal .auth-field input { height: 41px; padding-inline: 13px; }
+.auth-terminal .tabs button { min-height: 37px; border: none; background: transparent; border-bottom: 2px solid var(--border); box-shadow: none; color: var(--text2); }
+.auth-terminal .tabs button.active { color: #adf0ff; border-bottom-color: var(--accent); background: linear-gradient(transparent, #4098c525); }
+.auth-terminal .auth-submit { height: 43px; flex-shrink: 0; border: 0; color: #05101b; background: linear-gradient(98deg, #5aadcc, #9de8ff); font-weight: 700; letter-spacing: 0.18em; }
+.auth-terminal .auth-submit:disabled { opacity: 0.57; }
+.pilot-create .auth-kicker { margin-bottom: -6px; }
+.pilot-create .faction-card {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  min-height: 95px;
+  padding: 12px 30% 12px 13px !important;
+  background: linear-gradient(110deg, #101b29 45%, color-mix(in srgb, var(--card-color) 14%, #071320));
+  border-radius: 1px;
+}
+.pilot-create .faction-card img { position: absolute; right: 0; top: 0; height: 100%; width: 30%; object-fit: contain; z-index: -1; opacity: 0.69; }
+.pilot-create .faction-card.selected img { opacity: 1; }
+.pilot-create .faction-card:is(:hover, .selected) { background: linear-gradient(110deg, #15283e 40%, color-mix(in srgb, var(--card-color) 33%, #071320)); }
+.pilot-create .faction-card > div:first-of-type { filter: brightness(1.32); }
+.pilot-create .login-box > div:has(.faction-card) { grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr)) !important; }

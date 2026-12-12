@@ -47,24 +47,53 @@ const Row = (p: { k: string; v: ReactNode; hint?: string }) => (
 );
 
 /**
- * 属性面板（中栏）：CPU、能源占用条（超出变红）；三层血量与抗性；速度、对准时间、锁定距离和时间；DPS、EHP；能量是否可持续及能撑多久。
+ * 属性面板（右栏）：CPU、能源占用条（超出变红）；三层血量与抗性；速度、对准时间、锁定距离和时间；DPS、EHP；能量是否可持续及能撑多久。
  * 数值全部来自 shared 的 validateFitting / fittingStats（与服务端同一份代码）。
  */
-export function StatsPanel(p: { ship: ShipType; slots: FittedSlots; skills?: ShipSkillContext }) {
+export function StatsPanel(p: { ship: ShipType; slots: FittedSlots; installed?: FittedSlots; skills?: ShipSkillContext }) {
   const check = validateFitting(p.ship, p.slots, pack, p.skills);
   const st = statsOf(p.ship, p.slots, pack, p.skills);
   const a = st.attrs;
   return (
     <div className="fit-stats">
+      <div className="fit-sec">装配负载</div>
       <Bar label="CPU" used={check.cpuUsed} max={check.cpuMax} />
-      <Bar label="能源" used={check.powerUsed} max={check.powerMax} />
-      {p.ship.hardpoints && <div className="row" title="炮塔、导弹发射器分别计数，离线装备依然占用安装位">
-        {(['turret','missile'] as const).map((family,index) => <span key={family}>
-          {index === 0 ? '炮塔' : '发射器'} {p.slots.weapon.filter(key=>key && pack.modules[key] && weaponHardpoint(pack.modules[key])===family).length}/{p.ship.hardpoints![family]}
-        </span>)}
-      </div>}
+      <Bar label="能量栅格" used={check.powerUsed} max={check.powerMax} />
+      {p.ship.hardpoints && (
+        <div className="fit-hardpoints" title="炮塔、导弹发射器分别计数，离线装备依然占用安装位">
+          {(['turret', 'missile'] as const).map((family, index) => (
+            <span key={family}>
+              {index === 0 ? '炮塔' : '发射器'}{' '}
+              {
+                (p.installed ?? p.slots).weapon.filter(
+                  (key) => key && pack.modules[key] && weaponHardpoint(pack.modules[key]) === family,
+                ).length
+              }
+              /{p.ship.hardpoints![family]}
+            </span>
+          ))}
+        </div>
+      )}
 
-      <div className="fit-sec">防御</div>
+      <div className="fit-output">
+        <div title="面板火力，不含命中率。下方每格代表一个武器槽，点亮表示已装配且在线。">
+          火力 · DPS<strong>{n1(st.dps)}</strong>
+          <div className="fit-live-meter">
+            {p.slots.weapon.map((key, i) => (
+              <i key={i} style={{ background: key ? '#edb76d' : undefined }} />
+            ))}
+          </div>
+        </div>
+        <div title="三层血量按平均抗性折算。下方色条为护盾、装甲、结构的基础血量占比。">
+          有效血量 · EHP<strong>{n0(st.ehp)}</strong>
+          <div className="fit-live-meter">
+            {LAYERS.map((l) => (
+              <i key={l.key} style={{ background: l.color, flex: a[l.hp] }} />
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="fit-sec">防御与抗性</div>
       <table className="fit-hp">
         <thead>
           <tr>
@@ -86,24 +115,31 @@ export function StatsPanel(p: { ship: ShipType; slots: FittedSlots; skills?: Shi
               </td>
               {DMG.map(([k]) => (
                 <td key={k} className="mono" style={{ textAlign: 'right', color: 'var(--text2)' }}>
-                  {Math.round(st.resists[l.key][k] * 100)}%
+                  <span className="fit-resist">
+                    {Math.round(st.resists[l.key][k] * 100)}%
+                    <i
+                      style={{ width: Math.max(0, Math.min(100, st.resists[l.key][k] * 100)) + '%', background: l.color }}
+                    />
+                  </span>
                 </td>
               ))}
             </tr>
           ))}
         </tbody>
       </table>
-      <Row k="有效血量 EHP" v={n0(st.ehp)} hint="三层血量按平均抗性折算（《舰船装配与战斗设计》2.6）" />
       <Row k="护盾回充时间" v={`${n0(a.shieldRechargeTime)} s`} />
-
-      <div className="fit-sec">输出</div>
-      <Row k="面板 DPS" v={n1(st.dps)} hint="全部武器的伤害 ÷ 周期（不含命中率）" />
 
       <div className="fit-sec">能量</div>
       <Row k="容量 / 回充" v={`${n0(a.energyMax)} / ${n1(a.energyRegen)}/s`} />
       <Row
         k="武器和主动模块全开"
-        v={st.capStable ? <span style={{ color: 'var(--ok)' }}>可持续</span> : <span style={{ color: 'var(--warn)' }}>{n0(st.capDurationS ?? 0)} s 后耗尽</span>}
+        v={
+          st.capStable ? (
+            <span style={{ color: 'var(--ok)' }}>可持续</span>
+          ) : (
+            <span style={{ color: 'var(--warn)' }}>{n0(st.capDurationS ?? 0)} s 后耗尽</span>
+          )
+        }
       />
 
       <div className="fit-sec">机动与锁定</div>

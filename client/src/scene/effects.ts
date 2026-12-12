@@ -4,6 +4,7 @@ import type { CombatEvent } from '@xj/shared/protocol/messages';
 import { renderPos } from '../net/prediction';
 import type { World } from '../state/world';
 import type { QualitySettings } from './graphicsQuality';
+import { LightRibbons } from './lightRibbons';
 
 /** 武器颜色：动能炮橙黄、导弹白。 */
 const TRACER_COLOR: Record<string, number> = {
@@ -44,9 +45,13 @@ const BLAST_CAP = 300;
  * 战斗表现（客户端只负责表现，不影响结果；《舰船装配与战斗设计》0.2）：
  * 炮弹曳光、导弹弹群、命中闪光、爆炸。
  * 全部批量绘制（《技术方案》2 章“实例化渲染”）：所有曳光合成一个 LineSegments，导弹、闪光各一个 InstancedMesh，
- * 无论多少发炮弹都只有 3 次绘制。数量上限随画质档位变化。
+ * 高画质下光带另用一个绘制批次，数量上限随画质档位变化。
  */
 export class Effects {
+  private readonly streaks: LightRibbons;
+  private readonly ribbonHead = new THREE.Vector3();
+  private readonly ribbonTail = new THREE.Vector3();
+  private readonly plasma = new THREE.Color(0x69caff);
   private tracers: Tracer[] = [];
   private missiles: Missile[] = [];
   private blasts: Blast[] = [];
@@ -69,6 +74,7 @@ export class Effects {
     private readonly scene: THREE.Scene,
     private readonly world: World,
   ) {
+    this.streaks=new LightRibbons(scene,TRACER_CAP+256);
     world.onCombat((events, time) => this.onEvents(events, time));
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.tracerPos, 3).setUsage(THREE.DynamicDrawUsage));
@@ -141,7 +147,9 @@ export class Effects {
     this.blasts.push({ color: new THREE.Color(color), pos, age: 0, life, size });
   }
 
-  update(cam: Vec3, dt: number): void {
+  disposeTrails() { this.streaks.dispose(); }
+
+  update(cam: Vec3, dt: number, glow=true): void {
     const now = this.world.serverNow();
     let n = 0;
     this.tracers = this.tracers.filter((t) => {
@@ -160,7 +168,12 @@ export class Effects {
       const o = n * 6;
       this.tracerPos.set([pa.x, pa.y, pa.z, pb.x, pb.y, pb.z], o);
       const r = t.color.r * fade, g = t.color.g * fade, bl = t.color.b * fade;
-      this.tracerCol.set([r, g, bl, r, g, bl], o);
+      this.tracerCol.set([r*.22, g*.22, bl*.22, r*1.75, g*1.75, bl*1.75], o);
+      if(glow) {
+        this.ribbonHead.set(pb.x,pb.y,pb.z);
+        this.ribbonTail.set(pa.x,pa.y,pa.z);
+        this.streaks.add(this.ribbonHead,this.ribbonTail,Math.max(1.5,Math.min(48,this.ribbonHead.length()*.0016)),t.color,fade*2.3);
+      }
       n++;
       return true;
     });
@@ -187,8 +200,15 @@ export class Effects {
       const to = this.pos(m.dst)!;
       const k = (now - m.start) / Math.max(0.1, m.arrive - m.start);
       const p = sub(lerp(m.from, to, Math.max(0, k)), cam);
+      if(glow) {
+        const trail=sub(lerp(m.from,to,Math.max(0,k-.075)),cam);
+        this.ribbonHead.set(p.x,p.y,p.z);
+        this.ribbonTail.set(trail.x,trail.y,trail.z);
+        this.streaks.add(this.ribbonHead,this.ribbonTail,Math.min(39,5+this.ribbonHead.length()*.001),this.plasma,2.7);
+      }
       this.missileMesh.setMatrixAt(n++, this.m.compose(this.v.set(p.x, p.y, p.z), this.q, this.s.setScalar(6)));
     }
+    this.streaks.flush();
     this.missileMesh.count = n;
     this.missileMesh.visible = n > 0;
     if (n) this.missileMesh.instanceMatrix.needsUpdate = true;

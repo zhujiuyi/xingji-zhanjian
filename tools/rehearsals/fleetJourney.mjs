@@ -11,7 +11,7 @@ import { pilotedShip } from '../../server/src/db/repos/shipRepo';
 import { addBalance, balanceOf, walletKeyOf } from '../../server/src/db/repos/walletRepo';
 import { factionOf } from '../../server/src/faction';
 import { savePeriodic } from '../../server/src/missions/repo';
-import { launchChrome, signIn, startBrowserWorld, waitFor } from './browserWorld.mjs';
+import { launchChrome, setMenuWindow, signIn, startBrowserWorld, waitFor } from './browserWorld.mjs';
 
 const pack = loadConfigPack();
 const map = loadStarMap();
@@ -56,13 +56,11 @@ try {
   page = await signIn(browser, url, pilot, browserErrors);
   const military = () => page.locator('[data-xj-window=military-m3]');
   const openMilitary = async () => {
-    const menu = page.locator('.sidemenu [data-guide=military]');
-    if (!(await menu.getAttribute('class'))?.split(' ').includes('active')) await menu.click();
+    await setMenuWindow(page,'military');
     await military().getByRole('button', { name: '船坞雇佣', exact: true }).waitFor();
   };
   const openStrategic = async () => {
-    const menu = page.locator('.sidemenu').getByRole('button', { name: '战略', exact: true });
-    if (!(await menu.getAttribute('class'))?.split(' ').includes('active')) await menu.click();
+    await setMenuWindow(page,'strategic');
     await page.locator('.map-root').waitFor();
   };
   await openMilitary();

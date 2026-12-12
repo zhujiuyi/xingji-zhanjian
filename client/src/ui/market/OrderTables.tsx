@@ -43,7 +43,7 @@ export function OrderTable(props: {
   };
 
   return (
-    <div className="mkt-table">
+    <div className={'mkt-table book-'+props.side}>
       <div className="mkt-table-title">
         {props.side === 'sell' ? '卖单' : '买单'}
         <span className="sub">

@@ -1,5 +1,5 @@
 /* 星图与战略地图（《系统流程补遗》4.2～4.4：全屏可缩回 1280×800，右侧面板 320 px，底部指令栏 96 px） */
-.map-root { position: absolute; font-size: 13px; }
+.map-root { position: absolute; font-size: 13px; z-index: 14; }
 .map-root.full { inset: 0; }
 .map-root.windowed {
   left: max(0px, calc(50% - 640px)); top: max(0px, calc(50% - 400px));
@@ -99,3 +99,52 @@
 .map-fleet.sel { background: rgba(48, 164, 108, 0.18); }
 .map-fleet .dot { width: 8px; height: 8px; transform: rotate(45deg); flex: none; }
 .map-fleet.battle { color: var(--danger); }
+
+/* 星图标尺和玻璃侧台。缩回视图沿用同一坐标空间，画布只负责选取和投影。 */
+.map-root { --text3: #839db4; --text2: #a9bfd1; --border: #76afd438; --panel: rgba(6, 17, 28, 0.87); isolation: isolate; }
+.map-root:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 40% 48%, #14517c12, transparent 50%, #03091569),
+    linear-gradient(100deg, #36789e0c, transparent 60%);
+  box-shadow: inset 0 0 90px #01050c80;
+}
+.map-crumbs, .map-panel, .map-legend, .map-search input, .map-topright { backdrop-filter: blur(14px); }
+.map-panel { padding: 0 15px 16px; background: linear-gradient(155deg, #102539ef, #07131ff5 50%, #09121ff5); box-shadow: -8px 0 36px #02050e63; gap: 0; }
+.map-panel .map-sec { padding: 14px 0 16px; gap: 9px; flex: none; }
+.map-panel .map-sec h3 { font-size: 14px; font-weight: 600; letter-spacing: 0.1em; color: #cfe9fa; }
+.map-panel .map-sec h3:before { content: ''; width: 3px; height: 12px; background: var(--accent); box-shadow: 0 0 9px #7acfee80; }
+.map-sec .map-sub { letter-spacing: 0.055em; color: var(--text2); }
+.map-root .map-crumbs { color: var(--accent); font-size: 13px; border-radius: 1px; padding: 7px 12px; border-left: 2px solid var(--accent); letter-spacing: 0.055em; }
+.map-crumbs .cur { color: #b8e9ff; }
+.map-search input { height: 33px; background: rgba(5, 17, 30, 0.92); padding-left: 12px; }
+.map-topright { background: #091727bd; border: 1px solid var(--border); padding: 4px; align-items: center; }
+.map-legend { padding: 10px 13px; background: #081524de; border-radius: 1px; box-shadow: 0 8px 18px #02091366; }
+.map-panel .map-seg button, .map-topright button { border-radius: 0; }
+.map-panel .map-bands { justify-content: space-between; gap: 6px; }
+.map-panel .map-hops { display: flex; gap: 3px; align-items: stretch; padding: 3px 0; }
+.map-panel button.map-hop {
+  height: 11px;
+  min-width: 5px;
+  flex: 1;
+  max-width: 62px;
+  border-radius: 0;
+  transform: skewX(-15deg);
+  padding: 0;
+  border: 0;
+  box-shadow:
+    inset 0 1px #ffffff54,
+    inset 0 -3px #00121d33;
+}
+.map-panel button.map-hop:hover { outline: 1px solid white; outline-offset: 1px; filter: brightness(1.25); }
+@media(max-width:1160px){.map-topleft{width:265px}.map-topright .map-fps{display:none}.map-topright button{font-size:12px;padding-inline:7px}}
+@media(max-width:975px){.map-topright{top:101px}.map-root.full .map-topleft{left:61px}.map-topright{left:61px;right:auto;max-width:calc(100% - 385px);flex-wrap:wrap}}
+
+.map-legend { width: 215px; right: 334px; font-size: 11px; }
+.map-topright .map-fps { padding: 0 7px; color: #83a7bc; }
+.map-panel .map-sec .map-tag { white-space: nowrap; }
+.map-panel .map-sec button { font-size: 12px; }
+.map-panel .map-sec { line-height: 1.45; }

@@ -1,13 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
-import { CLASS_MODULE_SIZE, type SlotKind } from '@xj/shared/formulas/fitting';
+import { moduleSizeAllowed, type SlotKind } from '@xj/shared/formulas/fitting';
 import { useDrag } from '../inventory/dragDrop';
 import { ItemIcon } from '../inventory/widgets';
 import { SLOT_NAME, type FitContext } from './fittingLogic';
 import { MarketBuyDialog } from './MarketBuyDialog';
 
 const pack = loadConfigPack();
-const KIND_ORDER = ['weapon', 'active', 'passive'];
+const KIND_ORDER = ['weapon', 'active', 'passive', 'rig', 'bay'];
 
 export interface OwnedModule {
   count: number;
@@ -16,7 +16,7 @@ export interface OwnedModule {
 }
 
 /**
- * 物品浏览器（右栏）：已拥有 / 全部 / 市场三个页签；按左侧选中的槽位过滤。市场页签：双击或点“购买”按当前星域最低卖单买 1 件（先确认总价）。
+ * 物品浏览器（左栏）：按环形装配台选中的槽位过滤。市场页签双击或点“购买”先确认总价。
  * 拖模块到槽位 = 装上；双击 = 装到第一个可用槽；把槽位里的模块拖进来 = 卸下。
  */
 export function ItemBrowser(p: {
@@ -28,11 +28,18 @@ export function ItemBrowser(p: {
   onDrop: (e: React.DragEvent) => void;
   ownedNote: string | null;
 }) {
-  const [tab, setTab] = useState<'owned' | 'all' | 'market'>('owned');
+  const [tab, setTab] = useState<'owned' | 'all' | 'market'>(p.ctx.mode === 'sim' ? 'all' : 'owned');
+  useEffect(() => setTab(p.ctx.mode === 'sim' ? 'all' : 'owned'), [p.ctx.mode]);
   const [buy, setBuy] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [over, setOver] = useState(false);
-  const size = CLASS_MODULE_SIZE[p.ctx.ship.class];
+  const fitsHull = (m: (typeof pack.modules)[string]) =>
+    m.slotType !== 'bay' && !!p.ctx.ship.slots[m.slotType] && moduleSizeAllowed(p.ctx.ship, m);
+  const levels = p.ctx.skills?.levels;
+  const unmet = (m: (typeof pack.modules)[string]) =>
+    levels && !m.skillFreeOn?.includes(p.ctx.ship.key)
+      ? m.requiredSkills?.find((req) => (levels[req.skill] ?? 0) < req.level)
+      : undefined;
   const s = q.trim().toLowerCase();
   const keys = (tab === 'owned' ? [...p.owned.keys()] : Object.keys(pack.modules))
     .filter((k) => pack.modules[k])
@@ -42,7 +49,14 @@ export function ItemBrowser(p: {
     .sort((a, b) => {
       const ma = pack.modules[a];
       const mb = pack.modules[b];
-      return KIND_ORDER.indexOf(ma.slotType) - KIND_ORDER.indexOf(mb.slotType) || ma.size.localeCompare(mb.size) || (pack.names[a] ?? a).localeCompare(pack.names[b] ?? b, 'zh');
+      return (
+        Number(fitsHull(mb)) - Number(fitsHull(ma)) ||
+        Number(!!unmet(ma)) - Number(!!unmet(mb)) ||
+        KIND_ORDER.indexOf(ma.slotType) - KIND_ORDER.indexOf(mb.slotType) ||
+        Number(mb.grade === 'std') - Number(ma.grade === 'std') ||
+        ma.size.localeCompare(mb.size) ||
+        (pack.names[a] ?? a).localeCompare(pack.names[b] ?? b, 'zh')
+      );
     });
 
   return (
@@ -83,34 +97,57 @@ export function ItemBrowser(p: {
       <div className="fit-blist">
         {tab === 'owned' && p.ownedNote && <div className="inv-msg">{p.ownedNote}</div>}
         {!keys.length && (
-          <div className="inv-msg">
+          <div className="inv-msg fit-empty">
             {tab === 'owned' ? '本站机库和当前舰船货舱里没有符合条件的物品' : '没有符合条件的物品'}
+            {tab === 'owned' && (
+              <button type="button" onClick={() => setTab('all')}>
+                浏览全部模块
+              </button>
+            )}
           </div>
         )}
         {keys.map((k) => {
           const m = pack.modules[k];
           const own = p.owned.get(k);
-          const fits = m.size === size;
+          const fits = fitsHull(m);
+          const requirement = unmet(m);
+          const note =
+            m.slotType === 'bay'
+              ? '舱位物品，无需装入模块槽'
+              : !fits
+                ? '当前舰型没有适配槽位'
+                : requirement
+                  ? `需要${pack.skills[requirement.skill]?.name ?? pack.names[requirement.skill] ?? requirement.skill} ${requirement.level} 级`
+                  : '';
           return (
             <div
               key={k}
-              className={`fit-mod${fits ? '' : ' dim'}`}
-              draggable
-              title={`${pack.names[k] ?? k}：${SLOT_NAME[m.slotType]} · ${m.size} 型 · CPU ${m.cpu} · 能源 ${m.power}${fits ? '' : `\n尺寸不适合当前舰船（需要 ${size} 型）`}\n拖到槽位装上，双击装到第一个可用槽`}
+              className={`fit-mod${fits && !requirement ? '' : ' dim'}`}
+              draggable={m.slotType !== 'bay'}
+              title={`${pack.names[k] ?? k} · ${SLOT_NAME[m.slotType]} · ${m.size} 型 · CPU ${m.cpu} · 能源 ${m.power}\n${note || (tab === 'market' ? '双击购买' : '拖到匹配槽位，或双击自动装配')}`}
               onDragStart={(e) => {
                 useDrag.getState().set({ kind: 'module', typeKey: k, itemId: own?.itemIds[0] ?? null });
                 e.dataTransfer.effectAllowed = 'copyMove';
                 e.dataTransfer.setData('text/plain', `xj-module:${k}`);
               }}
               onDragEnd={() => useDrag.getState().set(null)}
-              onDoubleClick={() => (tab === 'market' ? setBuy(k) : p.onDoubleClick(k, own?.itemIds[0] ?? null))}
+              onDoubleClick={() =>
+                tab === 'market' ? setBuy(k) : m.slotType !== 'bay' && p.onDoubleClick(k, own?.itemIds[0] ?? null)
+              }
             >
               <ItemIcon typeKey={k} size={28} />
               <div className="info">
                 <div className="nm">{pack.names[k] ?? k}</div>
                 <div className="sub mono">
-                  {m.size} · CPU {m.cpu} · 能源 {m.power}
+                  {m.slotType === 'bay'
+                    ? '舱位物品'
+                    : `${SLOT_NAME[m.slotType]} · ${m.size} · CPU ${m.cpu} · 能源 ${m.power}`}
                 </div>
+                {fits && requirement && (
+                  <div className="sub" style={{ color: 'var(--warn)' }}>
+                    {note}
+                  </div>
+                )}
               </div>
               {own && <span className="cnt mono">×{own.count}</span>}
               {tab === 'market' && (
@@ -122,7 +159,13 @@ export function ItemBrowser(p: {
           );
         })}
       </div>
-      {buy && <MarketBuyDialog title={`购买 ${pack.names[buy] ?? buy}`} needs={[{ typeKey: buy, count: 1 }]} onClose={() => setBuy(null)} />}
+      {buy && (
+        <MarketBuyDialog
+          title={`购买 ${pack.names[buy] ?? buy}`}
+          needs={[{ typeKey: buy, count: 1 }]}
+          onClose={() => setBuy(null)}
+        />
+      )}
     </div>
   );
 }

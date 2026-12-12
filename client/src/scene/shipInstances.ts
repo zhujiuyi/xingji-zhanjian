@@ -3,12 +3,14 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { len, type Vec3 } from '@xj/shared/math/vec3';
 import { renderPos } from '../net/prediction';
 import type { WorldEntity } from '../state/world';
-import { loadModelLevel, modelLevels } from './assets';
+import { engineColor, enginePorts, loadModelLevel, modelLevels } from './assets';
+import { LightRibbons } from './lightRibbons';
 import { enhanceShipMaterials } from './environment';
 import { lodLevel, nearestLoaded } from './lod';
 
 /** 模型的一个网格：几何体、材质，以及“包围盒中心为原点、最长边 = 1”的局部变换。 */
 interface Part {
+  modelLength?: number;
   geometry: THREE.BufferGeometry;
   material: THREE.Material | THREE.Material[];
   local: THREE.Matrix4;
@@ -55,7 +57,7 @@ function partsOf(gltf: GLTF): Part[] {
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
-    parts.push({ geometry: mesh.geometry, material: mesh.material, local: norm.clone().multiply(mesh.matrixWorld) });
+    parts.push({ geometry: mesh.geometry, material: mesh.material, local: norm.clone().multiply(mesh.matrixWorld), modelLength:longest });
   });
   return parts;
 }
@@ -66,6 +68,10 @@ function partsOf(gltf: GLTF): Part[] {
  * 并做视锥剔除和 LOD 选择。选中、悬停、血条都在 2D 标记层（Overlay）按实体坐标绘制，不依赖 3D 物体。
  */
 export class ShipInstances {
+  private readonly trails: LightRibbons;
+  private readonly head = new THREE.Vector3();
+  private readonly tail = new THREE.Vector3();
+  private readonly tint = new THREE.Color();
   readonly root = new THREE.Group();
   private readonly entries = new Map<number, Entry>();
   private readonly models = new Map<string, LevelState[]>();
@@ -91,6 +97,11 @@ export class ShipInstances {
 
   constructor(scene: THREE.Scene) {
     scene.add(this.root);
+    this.trails=new LightRibbons(this.root,384);
+  }
+
+  disposeTrails(){
+    this.trails.dispose();
   }
 
   has(id: number): boolean {
@@ -156,7 +167,7 @@ export class ShipInstances {
    * 每帧：更新朝向、做视锥剔除、选 LOD、写实例矩阵。
    * camera 在原点（相对坐标）；viewportH 为画面高度（像素），用来把距离换算成屏幕大小。
    */
-  update(camWorld: Vec3, camera: THREE.PerspectiveCamera, viewportH: number, frameDt: number): void {
+  update(camWorld: Vec3, camera: THREE.PerspectiveCamera, viewportH: number, frameDt: number, glow=true): void {
     this.frustum.setFromProjectionMatrix(this.tmp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const focalPx = viewportH / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
     const { lodScale, drawDist } = this.options;
@@ -197,6 +208,20 @@ export class ShipInstances {
       if (modelLevels(s.visual)) this.request(s.visual, want);
       const use = nearestLoaded(want, st.map((x) => Array.isArray(x)));
       const parts = use >= 0 ? (st[use] as Part[]) : s.kind === 'wreck' ? this.wreckPlaceholder : this.shipPlaceholder;
+      if (glow && s.kind==='ship' && want<=1 && parts[0]?.modelLength) {
+        const speed=len(entry.entity.pred.vel);
+        const ports=enginePorts(s.visual);
+        if (ports && speed>2) {
+          const throttle=Math.min(1,speed/Math.max(75,length*.65));
+          this.tint.setHex(engineColor(s.visual));
+          this.dir.set(0,0,-length*(.05+.46*throttle)).applyQuaternion(entry.heading);
+          for (const [x,y,z] of ports) {
+            this.head.set(x,y,z).multiplyScalar(length/parts[0].modelLength).applyQuaternion(entry.heading).add(this.pos);
+            this.tail.copy(this.head).add(this.dir);
+            this.trails.add(this.head,this.tail,length*(x===0?.036:.022),this.tint,throttle*2.4);
+          }
+        }
+      }
       const key = use >= 0 ? `${s.visual}#${use}` : `#placeholder:${s.kind}`;
       const b = this.batch(key, parts);
       pending.push([b, wp, entry.heading, length]);
@@ -222,6 +247,7 @@ export class ShipInstances {
       }
       if (b.n) stats.batches += b.meshes.length;
     }
+    this.trails.flush();
     this.stats = stats;
   }
 }

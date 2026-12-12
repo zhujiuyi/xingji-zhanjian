@@ -95,7 +95,7 @@ export function ItemGrid(p: ItemGridProps) {
     <div className="inv-grid">
       {p.items.map((it) => (
         <div key={it.id} className={`inv-tile${cls(it)}`} title={`${nameOf(it.typeKey)} × ${it.quantity.toLocaleString()}（${vol(it.quantity * it.unitVolume)} m³）`} {...common(it)}>
-          <ItemIcon typeKey={it.typeKey} size={44} />
+          <ItemIcon typeKey={it.typeKey} size={53} />
           <span className="qty mono">{it.quantity.toLocaleString()}</span>
           {it.packaged && pack.ships[it.typeKey] ? <span className="pk">打包</span> : null}
           <span className="nm">{nameOf(it.typeKey)}</span>
@@ -119,7 +119,7 @@ export function ShipStrip(p: { ships: ShipView[]; onMenu: (e: React.MouseEvent, 
           onDoubleClick={() => p.onDoubleClick?.(s)}
           title={s.active ? '当前舰船（右键查看操作）' : '右键：设为当前舰船、打包等'}
         >
-          <ItemIcon typeKey={s.typeKey} skin={s.skin} size={36} />
+          <ItemIcon typeKey={s.typeKey} skin={s.skin} size={50} />
           <div className="info">
             <div className="nm">{shipLabel(s)}</div>
             <div className="sub">{s.active ? '当前舰船' : nameOf(s.typeKey)}</div>

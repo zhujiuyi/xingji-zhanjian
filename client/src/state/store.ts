@@ -208,6 +208,7 @@ export interface UiState {
   characterId: number | null;
   characterName: string;
   originFaction: FactionKey | null;
+  portrait?: import('@xj/shared/appearance/types').PortraitKey;
   location: LocationState | null;
   /** 当前座舰（停靠或太空中） */
   shipId: number | null;

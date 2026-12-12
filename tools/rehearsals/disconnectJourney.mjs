@@ -59,9 +59,9 @@ async function open(browser, url, pilot, errors, route) {
   if (route) await page.routeWebSocket(/\/ws\?/, route);
   await page.goto(url);
   await page.getByPlaceholder('用户名').fill(pilot.username);
-  await page.getByPlaceholder('密码', { exact: true }).fill(pilot.password);
-  await page.getByPlaceholder('密码', { exact: true }).press('Enter');
-  await page.locator('.sidemenu').getByText(pilot.name, { exact: true }).waitFor();
+  await page.locator('#pilot-pass').fill(pilot.password);
+  await page.locator('#pilot-pass').press('Enter');
+  await page.locator('.neocom-pilot').filter({hasText:pilot.name}).waitFor();
   return page;
 }
 

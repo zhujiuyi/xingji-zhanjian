@@ -48,8 +48,8 @@ export function PriceChart(props: {
     const { plot } = model;
     g.font = '11px Consolas, monospace';
     // 网格与刻度
-    g.strokeStyle = '#1e242d';
-    g.fillStyle = '#5b6472';
+    g.strokeStyle = '#1d3042';
+    g.fillStyle = '#869eb3';
     g.lineWidth = 1;
     g.textAlign = 'right';
     g.textBaseline = 'middle';
@@ -94,6 +94,12 @@ export function PriceChart(props: {
       g.beginPath();
       model.line.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
       g.stroke();
+      const area=g.createLinearGradient(0,plot.y,0,plot.y+plot.h);
+      area.addColorStop(0,'rgba(66,183,240,.22)');
+      area.addColorStop(1,'rgba(51,154,216,0)');
+      g.lineTo(model.line[model.line.length-1].x,plot.y+plot.h);
+      g.lineTo(model.line[0].x,plot.y+plot.h);
+      g.closePath();g.fillStyle=area;g.fill();
     }
     if (hover) {
       g.strokeStyle = 'rgba(230, 234, 240, 0.4)';

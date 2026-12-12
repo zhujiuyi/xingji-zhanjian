@@ -17,7 +17,7 @@ import { structuresOf } from '../../server/src/structure';
 import { controlOf } from '../../server/src/territory';
 import { gmNationFound } from '../../server/src/tools/gmWar';
 import { clearGuards } from '../../server/test/warHelpers';
-import { launchChrome, signIn, startBrowserWorld, waitFor } from './browserWorld.mjs';
+import { launchChrome, setMenuWindow, signIn, startBrowserWorld, waitFor } from './browserWorld.mjs';
 
 const pack = loadConfigPack();
 const map = loadStarMap();
@@ -51,8 +51,7 @@ async function openAs(actor) {
 }
 
 async function windowFor(key, id) {
-  const button = page.locator(`.sidemenu [data-guide="${key}"]`);
-  if (!(await button.getAttribute('class'))?.split(' ').includes('active')) await button.click();
+  await setMenuWindow(page,key);
   const window = page.locator(`[data-xj-window="${id}"]`);
   await window.waitFor();
   return window;

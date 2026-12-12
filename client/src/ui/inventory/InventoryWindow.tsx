@@ -3,8 +3,9 @@ import type { ItemView, LocationRef } from '@xj/shared/asset/types';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { putMessageReference } from '@xj/shared/social/references';
 import { locKey, sameLoc, useInventory } from '../../state/inventory';
-import { useUi } from '../../state/store';
+import { openWindowIntent, useUi } from '../../state/store';
 import { Window } from '../Window';
+import { UiIcon } from '../icons';
 import { CorpHangarPane, depositable, depositToCorp } from './CorpHangarPane';
 import { ContainerTree, holdCapLookup, withResourceHoldNodes, type ContainerNode } from './ContainerTree';
 import { capacityRatio, clickSelect, filterItems, ITEM_FILTERS, selectAll, useDrag, type ItemFilter, type Selection } from './dragDrop';
@@ -24,7 +25,7 @@ function loadViewMode(): 'grid' | 'list' {
 }
 
 /**
- * 仓库窗口（《操作与界面设计》3.11，《系统流程补遗》4.4：720×520，左容器树 30% / 右物品区 70%，底部容量条 24 px）。
+ * 仓库窗口（《操作与界面设计》3.11）：左侧容器树、右侧物品区、底部容量条。
  * 拖到容器树节点 = 移动；拖到同类堆叠上 = 合并；按住 Shift 拖动先问数量；右键物品看操作；Ctrl+A 全选、Ctrl/Shift+左键多选、Delete 销毁。
  */
 export function InventoryWindow() {
@@ -111,12 +112,18 @@ export function InventoryWindow() {
   const v = entry?.view;
   const ratio = v ? capacityRatio(v.used, v.capacity) : null;
   const selVol = selectedItems.reduce((s, i) => s + i.quantity * i.unitVolume, 0);
+  const here = nodes.findIndex(n => n.loc && current && sameLoc(n.loc,current));
+  const parents:ContainerNode[]=[];
+  for(let i=here-1,depth=nodes[here]?.depth??0; i>=0 && depth>0; i--) {
+    if(nodes[i].depth<depth){parents.unshift(nodes[i]);depth=nodes[i].depth;}
+  }
 
   return (
-    <Window id="inventory-m1" title={`仓库 · ${curLabel}`} def={{ x: 260, y: 80, w: 720, h: 520 }} extra={<button onClick={close}>×</button>}>
+    <Window id="inventory-m1" title="仓库" def={{ x: 195, y: 76, w: 900, h: 594 }} extra={<button onClick={close}>×</button>}>
       <div className="inv" tabIndex={-1} onKeyDown={onKey}>
         <div className="inv-main">
-          <div style={{ width: '30%', display: 'flex' }}>
+          <div className="inv-nav">
+            <div className="deck-heading"><UiIcon name="assets"/>存储位置</div>
             <ContainerTree
               nodes={nodes}
               selected={current}
@@ -142,6 +149,11 @@ export function InventoryWindow() {
             </div>
           ) : (
           <div className="inv-items">
+            <div className="inv-path">
+              {parents.map(n=><button type="button" key={n.label} onClick={()=>n.loc&&setPicked(n.loc)}>{n.label} ›</button>)}
+              <strong>{curLabel}</strong>
+              <span className="mono">{visible.length} / {all.length} 堆</span>
+            </div>
             <div className="inv-bar">
               <input placeholder="搜索物品" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 60 }} />
               <select value={filter} onChange={(e) => setFilter(e.target.value as ItemFilter)}>
@@ -196,7 +208,12 @@ export function InventoryWindow() {
               ) : !v ? (
                 <div className="inv-msg">读取中…</div>
               ) : !all.length ? (
-                <div className="inv-msg">这个容器是空的。可以把物品拖到这里。</div>
+                <div className="inv-msg inv-empty">
+                  <UiIcon name="inventory" size={36}/>
+                  <b>{current.kind==='hangar'?'本站机库还没有物品':'这个容器是空的'}</b>
+                  <span>将物品拖到左侧的目标位置，即可转移。</span>
+                  {current.kind==='hangar' && <button onClick={()=>openWindowIntent('market')}>浏览区域市场</button>}
+                </div>
               ) : !visible.length ? (
                 <div className="inv-msg">没有符合条件的物品</div>
               ) : (
@@ -214,15 +231,15 @@ export function InventoryWindow() {
           </div>
           )}
         </div>
-        <div className="inv-cap">
+        {special!=='corp' && <div className="inv-cap">
           <span>
             {v ? (v.capacity != null ? `已用 ${vol(v.used)} / ${vol(v.capacity)} m³` : `已用 ${vol(v.used)} m³（机库容量无上限）`) : '—'}
           </span>
-          <div className="bar">
+          <div className={ratio==null?'unlimited':'bar'}>
             {ratio != null && <div className={`fill${ratio >= 1 ? ' warn' : ''}`} style={{ width: `${Math.min(100, ratio * 100)}%` }} />}
           </div>
           <span style={{ color: 'var(--text2)' }}>{selectedItems.length ? `选中 ${selectedItems.length} 堆 · ${vol(selVol)} m³` : `${all.length} 堆`}</span>
-        </div>
+        </div>}
         {actions.elements}
       </div>
     </Window>

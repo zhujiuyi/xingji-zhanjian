@@ -4,6 +4,7 @@ import { useUi } from '../state/store';
 import { BAND_COLORS, BAND_LABEL, bandOf, destinationSystem, jumpsPerBand, PREFERENCE_LABEL, type BandKey, type RoutePreference } from './mapLogic';
 import { useMapUi } from './mapState';
 import { focusSystem } from './mapNav';
+import { securityText } from '../ui/shellLogic';
 import {
   clearDestination,
   prunePassedWaypoints,
@@ -148,7 +149,8 @@ export function RoutePanel() {
           </div>
           <div className="map-hops">
             {route.systems.slice(1).map((id, i) => (
-              <span key={`${id}-${i}`} className="map-hop" style={{ background: BAND_COLORS[bandOf(map, map.systems[id])] }} title={map.systems[id]?.name} />
+              <button type="button" key={`${id}-${i}`} className="map-hop" style={{ background: BAND_COLORS[bandOf(map, map.systems[id])] }}
+                onClick={()=>focusSystem(id)} title={`第 ${i+1} 跳 · ${map.systems[id].name} · ${securityText(map.systems[id].security)}`} />
             ))}
           </div>
         </>

@@ -1,4 +1,5 @@
 import { useUi } from '../state/store';
+import { useDesktop } from '../state/desktop';
 import { markerT, RELATION_COLOR, useStrategic } from './strategicState';
 import { securityText } from '../ui/shellLogic';
 import type { MapLevel } from './levels';
@@ -39,6 +40,31 @@ interface Box {
  * 路线（每跳按安全区着色）、航点序号、避开标记、当前位置、选中框、悬停提示也画在这里。
  */
 export class MapLabels {
+  private readonly flares = new Map<string, HTMLCanvasElement>();
+  private motionFilter: MediaQueryList | null = null;
+  private flare(color:string) {
+    const cached = this.flares.get(color);
+    if (cached) return cached;
+    const el=document.createElement('canvas');
+    el.width=el.height=72;
+    const ctx=el.getContext('2d')!;
+    const gradient=ctx.createRadialGradient(36,36,0,36,36,36);
+    gradient.addColorStop(0,'#f0fcff');
+    gradient.addColorStop(.12,color);
+    gradient.addColorStop(1,'transparent');
+    ctx.fillStyle=gradient;
+    ctx.fillRect(0,0,72,72);
+    ctx.globalCompositeOperation='destination-in';
+    const falloff=ctx.createRadialGradient(36,36,0,36,36,36);
+    falloff.addColorStop(0,'#fff');
+    falloff.addColorStop(.25,'#ffffff77');
+    falloff.addColorStop(1,'transparent');
+    ctx.fillStyle=falloff;
+    ctx.fillRect(0,0,72,72);
+    if(this.flares.size>384)this.flares.clear();
+    this.flares.set(color,el);
+    return el;
+  }
   hover: MapHover = null;
   mouse = { x: 0, y: 0 };
   private placed: Box[] = [];
@@ -121,6 +147,17 @@ export class MapLabels {
     const idx = (id: number) => s.sysIndex.get(id) ?? -1;
     const on = (i: number) => i >= 0 && s.sv[i] === 1 && s.sx[i] > -40 && s.sx[i] < w + 40 && s.sy[i] > -40 && s.sy[i] < h + 40;
     const now = performance.now();
+    const reduced = useDesktop.getState().prefs.reducedMotion || (this.motionFilter ??= matchMedia('(prefers-reduced-motion: reduce)')).matches;
+    ctx.save();
+    ctx.globalCompositeOperation='lighter';
+    for (let i=0;i<s.systems.length;i++) {
+      if (!on(i) || s.systems[i].id === ms.interiorId) continue;
+      const target = s.systems[i].id===ms.selected || s.systems[i].id===ui.location?.systemId;
+      const r=Math.min(33,Math.max(8,s.nodePx*4.1))*(target?1.6:1);
+      ctx.globalAlpha=target ? .8 : .32;
+      ctx.drawImage(this.flare(s.tints[i]??'#68cffe'),s.sx[i]-r,s.sy[i]-r,2*r,2*r);
+    }
+    ctx.restore();
 
     const supply = useSupplyCoverage.getState();
     if (mode === 'strategic' && supply.show && supply.viewer === ui.characterId && supply.status === 'ready') {
@@ -178,6 +215,7 @@ export class MapLabels {
     // —— 路线：每跳按跳入星系的安全区着色 ——
     const route = ui.route.systems;
     if (route.length > 1) {
+      ctx.save();
       ctx.lineCap = 'round';
       // 星系内部视图：路线不穿过内部图面（裁掉落在内部天体范围内的部分）
       const hi = ms.interiorId != null ? idx(ms.interiorId) : -1;
@@ -189,6 +227,9 @@ export class MapLabels {
         const sys = map.systems[route[k]];
         const seg = { ax: s.sx[a], ay: s.sy[a], bx: s.sx[b], by: s.sy[b] };
         const parts = disc ? clipOutsideCircle(seg, disc.x, disc.y, disc.r) : [seg];
+        const bandColor = BAND_COLORS[bandOf(map, sys)];
+        ctx.shadowColor=bandColor;
+        ctx.shadowBlur=7;
         for (const [style, width] of [
           ['rgba(5,7,11,0.7)', 6],
           [BAND_COLORS[bandOf(map, sys)], 3],
@@ -202,7 +243,23 @@ export class MapLabels {
           }
           ctx.stroke();
         }
+        ctx.shadowBlur=0;
+        ctx.fillStyle='#f2fdff';
+        for (const p of parts) {
+          const dx=p.bx-p.ax, dy=p.by-p.ay, len=Math.hypot(dx,dy);
+          if(len<12)continue;
+          const u=dx/len,v=dy/len;
+          const drift=reduced ? .5 : (now/1550)%1;
+          const at=5+drift*(len-10);
+          const x=p.ax+u*at,y=p.ay+v*at;
+          ctx.beginPath();
+          ctx.moveTo(x+4*u,y+4*v);
+          ctx.lineTo(x-3*u-3*v,y-3*v+3*u);
+          ctx.lineTo(x-3*u+3*v,y-3*v-3*u);
+          ctx.closePath();ctx.fill();
+        }
       }
+      ctx.restore();
     }
 
     // —— 避开的星系：红叉 ——
@@ -225,7 +282,7 @@ export class MapLabels {
     if (here != null) {
       const i = idx(here);
       if (on(i) && i !== idxOrNeg(s, ms.interiorId)) {
-        const t = (now % 1600) / 1600;
+        const t = reduced ? .3 : (now % 1600) / 1600;
         ctx.strokeStyle = `rgba(230,234,240,${0.9 - t * 0.7})`;
         ctx.lineWidth = 2;
         ctx.beginPath();

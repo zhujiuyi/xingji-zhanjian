@@ -10,7 +10,8 @@ import { takeWindowIntent, toggleWindowKey, useUi } from '../../state/store';
 import { query, useContainer } from '../inventory/ItemActions';
 import { ItemIcon } from '../inventory/widgets';
 import { Window } from '../Window';
-import { CategoryTree } from './CategoryTree';
+import { focusFrame } from '../../state/desktop';
+import { CategoryTree, marketBranch } from './CategoryTree';
 import {
   CATEGORY_ORDER,
   fmtPrice,
@@ -143,6 +144,7 @@ export function MarketWindow() {
     if (!intent) return;
     const it = takeWindowIntent('market');
     if (!it) return;
+    focusFrame('market-m2');
     setRegionPick(it.regionId ?? null);
     if (!it.typeKey) return;
     pick(it.typeKey);
@@ -171,7 +173,8 @@ export function MarketWindow() {
     });
   const bestSell = bookView.sells.filter((o) => o.quantityLeft > 0).reduce<number | null>((m, o) => (m == null || o.price < m ? o.price : m), null);
   const bestBuy = bookView.buys.filter((o) => o.quantityLeft > 0).reduce<number | null>((m, o) => (m == null || o.price > m ? o.price : m), null);
-  const catLabel = item ? (CATEGORY_ORDER.find((c) => c.key === item.category)?.label ?? '') : '';
+  const catLabel = item ? [CATEGORY_ORDER.find((c) => c.key === item.category)?.label,marketBranch(item.key)].filter(Boolean).join('  /  ') : '';
+  const quote = hist.key === bookKey+':'+span ? hist.data : null;
   const npcNote = item?.npcTrade === 'buyOnly' ? 'NPC 只收购' : item?.category === 'blueprint' ? 'NPC 只出售' : item?.npcTrade === 'none' ? 'NPC 不经营' : '';
 
   const onSellRow = (o: OrderView) => {
@@ -246,11 +249,23 @@ export function MarketWindow() {
             <CategoryTree items={ITEMS} selected={typeKey} favorites={favorites} onSelect={pick} onToggleFavorite={setFav} />
             <div className="mkt-right">
               {!typeKey ? (
-                <div className="mkt-msg">在左边选一个物品，查看订单和价格历史。</div>
+                <div className="mkt-directory">
+                  <h3>区域市场</h3>
+                  <p>选择商品查看当前星域的挂单与成交历史</p>
+                  {CATEGORY_ORDER.map(cat=>{
+                    const choices=ITEMS.filter(it=>it.category===cat.key);
+                    if(!choices.length)return null;
+                    const featured=choices.filter(it=>favorites.includes(it.typeKey));
+                    const first=[...featured,...choices.filter(it=>!favorites.includes(it.typeKey))].slice(0,3);
+                    return <div key={cat.key}><b>{cat.label}<small>{choices.length}</small></b>
+                      {first.map(it=><button key={it.typeKey} title={it.name} onClick={()=>pick(it.typeKey)}>
+                        <ItemIcon typeKey={it.typeKey} size={32}/><span>{it.name}</span></button>)}</div>;
+                  })}
+                </div>
               ) : (
                 <>
                   <div className="mkt-head">
-                    <ItemIcon typeKey={typeKey} size={36} />
+                    <ItemIcon typeKey={typeKey} size={45} />
                     <div className="info">
                       <div className="t">
                         {name}
@@ -259,22 +274,19 @@ export function MarketWindow() {
                           {npcNote ? ` · ${npcNote}` : ''}
                         </span>
                       </div>
-                      <div className="sub">
-                        基准价 {item ? item.basePrice.toLocaleString('en-US') : '—'} · 参考价 {hist.data ? fmtPrice(hist.data.referencePrice) : '—'} · 最低卖价{' '}
-                        {bestSell != null ? fmtPrice(bestSell) : '—'} · 最高买价 {bestBuy != null ? fmtPrice(bestBuy) : '—'}
-                      </div>
+                      <div className="sub">{docked!=null && hangar?.view ? '本站可售 '+stacksOf(typeKey).reduce((n,i)=>n+i.quantity,0).toLocaleString()+' 件' : '未读取本站库存'}</div>
                     </div>
                     <button className={fav ? 'active' : ''} onClick={() => setFav(typeKey)} title="收藏（存在本机）">
                       {fav ? '★ 已收藏' : '☆ 收藏'}
                     </button>
-                    <button
+                    <button className="mkt-bid"
                       disabled={!!blocked}
                       title={blocked ?? ''}
                       onClick={() => openDialog({ side: 'buy', mode: bestSell != null ? 'instant' : 'place', typeKey, quantity: 1 })}
                     >
                       买入
                     </button>
-                    <button
+                    <button className="mkt-ask"
                       disabled={!!blocked}
                       title={blocked ?? ''}
                       onClick={() => {
@@ -284,6 +296,13 @@ export function MarketWindow() {
                     >
                       卖出
                     </button>
+                  </div>
+                  <div className="mkt-quotes">
+                    <span>最低卖价<b>{bestSell!=null ? fmtPrice(bestSell):'—'}</b></span>
+                    <span>最高买价<b>{bestBuy!=null ? fmtPrice(bestBuy):'—'}</b></span>
+                    <span>买卖价差<b>{bestBuy!=null&&bestSell!=null ? fmtPrice(bestSell-bestBuy):'—'}</b></span>
+                    <span>参考价<b>{quote ? fmtPrice(quote.referencePrice):'—'}</b></span>
+                    <span>基准价<b>{item ? item.basePrice.toLocaleString('en-US',{minimumFractionDigits:2}):'—'}</b></span>
                   </div>
                   {book.error && <div className="mkt-err">{book.error}</div>}
                   <div className="mkt-stack">
@@ -314,7 +333,7 @@ export function MarketWindow() {
                         points={hist.key === `${bookKey}:${span}` ? (hist.data?.points ?? []) : []}
                         span={span}
                         onSpan={setSpan}
-                        referencePrice={hist.data?.referencePrice ?? null}
+                        referencePrice={quote?.referencePrice ?? null}
                         loading={hist.loading}
                         now={now}
                       />

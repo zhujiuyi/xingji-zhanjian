@@ -4,6 +4,7 @@ import { instantiate, loadModel } from '../../scene/assets';
 import { buildMetallicEnv, createBloomRenderer, type BloomRenderer } from '../../scene/environment';
 import { currentQuality } from '../../scene/graphicsQuality';
 import { useDesktop } from '../../state/desktop';
+import { contactShadow } from './dockDetails';
 import { buildHangarShell, HANGAR_LIGHTS, resolveHangarStyle, type HangarStyle } from './hangarThemes';
 
 /** 创建停机库里缓慢漂浮的微尘粒子，增强工业巨型空间的景深与氛围感。 */
@@ -43,9 +44,16 @@ export class HangarScene {
   private readonly shells = new Map<HangarStyle, THREE.Group>();
   private visual = '';
   private length = 60;
-  private yaw = 0.78;
-  private pitch = 0.22;
-  private distance = 2.15;
+  private yaw = .69;
+  private pitch = .29;
+  private distance = 1.56;
+  private readonly reducedPreference = typeof matchMedia==='function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  private arrival = 0;
+  private readonly shadow = contactShadow();
+  private readonly scan = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.18,.005),
+    new THREE.MeshBasicMaterial({color:0x74dfff,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}),
+  );
   private style: HangarStyle | null = null;
   private lastInteractAt = 0;
   private elapsed = 0;
@@ -68,7 +76,8 @@ export class HangarScene {
     this.rim.position.set(-1.4, 0.9, -1.6);
     this.scene.add(this.rim);
     this.scene.add(this.deckBounce);
-    this.staging.add(this.dust);
+    this.scan.rotation.x=-Math.PI/2;
+    this.staging.add(this.dust,this.shadow,this.scan);
     this.scene.add(this.staging);
     this.scene.add(this.holder);
     this.setTheme(null);
@@ -94,7 +103,7 @@ export class HangarScene {
     }
     this.staging.clear();
     this.staging.add(shell);
-    this.staging.add(this.dust);
+    this.staging.add(this.dust,this.shadow,this.scan);
     this.applyScale();
   }
 
@@ -107,6 +116,11 @@ export class HangarScene {
     this.deckBounce.distance = L * 6;
     // 雾气密度随舰船与机库尺度反比缩放，保证护卫舰和旗舰拥有一致的空间纵深感
     this.fog.density = 0.095 / L;
+  }
+
+  arrive() {
+    this.arrival=1;
+    this.lastInteractAt=performance.now();
   }
 
   /** 换成某艘舰船（模型名、长度 m）。 */
@@ -126,6 +140,7 @@ export class HangarScene {
       // 稍微悬停在发光停机对接环上方，留出清晰的悬浮感与底部反光空间
       shipObj.position.y = length * 0.02;
       this.holder.add(shipObj);
+      this.arrive();
     });
   }
 
@@ -135,12 +150,14 @@ export class HangarScene {
   }
 
   rotate(dx: number, dy: number): void {
+    this.arrival=0;
     this.lastInteractAt = performance.now();
     this.yaw -= dx * 0.0055;
     this.pitch = THREE.MathUtils.clamp(this.pitch + dy * 0.0045, 0.03, 0.78);
   }
 
   zoom(delta: number): void {
+    this.arrival=0;
     this.lastInteractAt = performance.now();
     this.distance = THREE.MathUtils.clamp(this.distance * Math.exp(delta * 0.001), 1.15, 3.8);
   }
@@ -158,27 +175,38 @@ export class HangarScene {
   render(renderer: THREE.WebGPURenderer, w: number, h: number, dt = 0.016): void {
     this.ensurePipeline(renderer);
     this.elapsed += dt;
-    const reduced = useDesktop.getState().prefs.reducedMotion;
+    const reduced = useDesktop.getState().prefs.reducedMotion || this.reducedPreference?.matches;
+    this.arrival = reduced ? 0 : Math.max(0,this.arrival-dt/1.55);
+    const easing=this.arrival*this.arrival*(3-2*this.arrival);
+    this.shadow.visible=this.holder.children.length>0;
+    // Only the incoming docking alignment sweep moves across the landing surface.
+    this.scan.visible=this.shadow.visible && this.arrival>0 && currentQuality().starGlow;
+    if(this.scan.visible){
+      this.scan.position.set(0,-.602,.86-1.72*easing);
+      this.scan.material.opacity=Math.sin(this.arrival*Math.PI)*.86;
+    }
+    this.holder.position.y=-.085*this.length;
     // 无拖拽 2 秒后开启极轻柔的电影感环绕巡航，让船坞充满呼吸感
     if (!reduced) {
       if (performance.now() - this.lastInteractAt > 2000) {
-        this.yaw += dt * 0.055;
+        this.yaw += dt * 0.037;
       }
       this.dust.rotation.y = this.elapsed * 0.012;
-      this.holder.position.y = Math.sin(this.elapsed * 0.9) * this.length * 0.006;
+      this.holder.position.y += Math.sin(this.elapsed * 0.9) * this.length * 0.006;
     }
 
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
-    const d = this.length * this.distance;
-    const horizontal = d * Math.cos(this.pitch);
+    const d = this.length * (this.distance+.49*easing);
+    const pitch=this.pitch+.095*easing;
+    const horizontal = d * Math.cos(pitch);
     this.camera.position.set(
       horizontal * Math.cos(this.yaw),
-      d * Math.sin(this.pitch),
+      d * Math.sin(pitch),
       horizontal * Math.sin(this.yaw),
     );
     // 视线略微向右偏置一点点，让停在中央偏左的战舰与右侧停泊控制台形成平衡的黄金构图
-    this.camera.lookAt(this.length * 0.12, this.length * 0.04, 0);
+    this.camera.lookAt(this.length * .14*Math.sin(this.yaw),-this.length * .065,-this.length * .14*Math.cos(this.yaw));
 
     const allowBloom = currentQuality().starGlow;
     if (this.bloomPipeline) this.bloomPipeline.render(allowBloom);

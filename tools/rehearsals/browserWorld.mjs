@@ -53,10 +53,18 @@ export async function signIn(browser, url, pilot, browserErrors) {
   page.setDefaultTimeout(15_000);
   await page.goto(url);
   await page.getByPlaceholder('用户名').fill(pilot.username);
-  await page.getByPlaceholder('密码', { exact: true }).fill(pilot.password);
-  await page.getByPlaceholder('密码', { exact: true }).press('Enter');
-  await page.locator('.sidemenu').getByText(pilot.name, { exact: true }).waitFor();
+  await page.locator('#pilot-pass').fill(pilot.password);
+  await page.locator('#pilot-pass').press('Enter');
+  await page.locator('.neocom-pilot').filter({ hasText: pilot.name }).waitFor();
   return page;
+}
+
+/** Low-frequency windows live in the system drawer, with the same guide key. */
+export async function setMenuWindow(page, key, open = true) {
+  const button = page.locator(`.sidemenu [data-guide="${key}"]`);
+  if (!(await button.isVisible())) await page.locator('.neocom-brand').click();
+  if ((await button.getAttribute('class')).split(' ').includes('active') !== open) await button.click();
+  if (await page.locator('.neocom-drawer').isVisible()) await page.locator('.neocom-brand').click();
 }
 
 export async function waitFor(label, check, timeoutMs = 30_000) {

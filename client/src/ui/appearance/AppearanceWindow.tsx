@@ -43,7 +43,9 @@ export function AppearanceWindow({ onClose }: { onClose: () => void }) {
     void conn.request(MsgType.AppearanceQuery).then((reply) => {
       if (request !== sequence.current) return;
       if (reply.ok) {
-        setData(reply.payload as AppearanceView);
+        const appearance=reply.payload as AppearanceView;
+        setData(appearance);
+        useUi.getState().set({portrait:appearance.portrait});
         setError('');
       } else setError(failure(reply));
     });

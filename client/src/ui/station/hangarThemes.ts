@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { deckNormals, dockDetails } from './dockDetails';
 import type { FactionKey } from '@xj/shared/config/types';
 
 /** 空间站机库建筑风格：四大势力 + 中立/商港 + 玩家自建星城（按建造归属固定，不随星系易主变化）。 */
@@ -124,10 +125,11 @@ export function resolveHangarStyle(
   return ownerFaction ?? 'neutral';
 }
 
-const deckTextureCache = new Map<HangarStyle, { map: THREE.CanvasTexture; rough: THREE.CanvasTexture }>();
+interface DeckTextures { map: THREE.CanvasTexture; rough: THREE.CanvasTexture; normal: THREE.DataTexture }
+const deckTextureCache = new Map<HangarStyle, DeckTextures>();
 
 /** 生成程序化金属甲板纹理（拼接装甲板 + 螺栓 + 警示边线 + 粗糙度差异），告别调试网格线。 */
-function getDeckTextures(style: HangarStyle, palette: HangarPalette): { map: THREE.CanvasTexture; rough: THREE.CanvasTexture } | null {
+function getDeckTextures(style: HangarStyle, palette: HangarPalette): DeckTextures | null {
   if (typeof document === 'undefined') return null;
   const cached = deckTextureCache.get(style);
   if (cached) return cached;
@@ -196,7 +198,7 @@ function getDeckTextures(style: HangarStyle, palette: HangarPalette): { map: THR
   rough.wrapT = THREE.RepeatWrapping;
   rough.repeat.set(6, 6);
 
-  const pair = { map, rough };
+  const pair = { map, rough, normal:deckNormals(size,pw) };
   deckTextureCache.set(style, pair);
   return pair;
 }
@@ -214,8 +216,10 @@ export function buildHangarShell(style: HangarStyle): THREE.Group {
     color: deckTex ? 0xffffff : palette.darkSteel,
     map: deckTex?.map ?? null,
     roughnessMap: deckTex?.rough ?? null,
+    normalMap: deckTex?.normal ?? null,
+    normalScale: new THREE.Vector2(.53,.53),
     metalness: 0.78,
-    roughness: 0.44,
+    roughness: 0.86,
     envMapIntensity: 1.35,
   });
   const hullDark = new THREE.MeshStandardMaterial({
@@ -238,10 +242,10 @@ export function buildHangarShell(style: HangarStyle): THREE.Group {
   });
   // HDR 超亮发光灯带材质（触发 Bloom 辉光）
   const glowPrimary = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(palette.accent).multiplyScalar(1.9),
+    color: new THREE.Color(palette.accent).multiplyScalar(1.27),
   });
   const glowSecondary = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(palette.secondary).multiplyScalar(1.6),
+    color: new THREE.Color(palette.secondary).multiplyScalar(1.18),
   });
 
   const place = (geo: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) => {
@@ -267,9 +271,9 @@ export function buildHangarShell(style: HangarStyle): THREE.Group {
   // 2. 舰船正下方工业对接平台与发光光环
   const padOuter = place(new THREE.CylinderGeometry(1.48, 1.62, 0.08, 32), hullDark, 0, -0.66, 0);
   padOuter.rotation.y = Math.PI / 8;
-  const padRing = place(new THREE.RingGeometry(1.18, 1.25, 48), glowPrimary, 0, -0.615, 0);
+  const padRing = place(new THREE.RingGeometry(1.18, 1.198, 128), glowPrimary, 0, -0.615, 0);
   padRing.rotation.x = -Math.PI / 2;
-  const padInner = place(new THREE.RingGeometry(0.62, 0.66, 36), glowSecondary, 0, -0.614, 0);
+  const padInner = place(new THREE.RingGeometry(0.62, 0.629, 128), glowSecondary, 0, -0.614, 0);
   padInner.rotation.x = -Math.PI / 2;
   // 四个方向导引灯条
   for (let i = 0; i < 4; i++) {
@@ -370,5 +374,6 @@ export function buildHangarShell(style: HangarStyle): THREE.Group {
     }
   }
 
+  dockDetails(shell,palette,deckMat,trimMat);
   return shell;
 }

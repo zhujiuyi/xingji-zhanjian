@@ -6,6 +6,9 @@ import { SIDE_MENU_WINDOWS, toggleWindowKey, useUi, type UiState, type WindowKey
 import { useCommunications } from './communications/state';
 import { useIndustryBadge } from './industry/industryState';
 import { UiIcon, type UiIconName } from './icons';
+import { portraitUrl } from './appearance/PortraitPicker';
+import { useMissions } from './missions/missionsState';
+import { GUIDE_TARGETS } from './missions/guideTargets';
 
 /** 常驻 Neocom 栏的核心高频窗口（包含全部新手教程 data-guide 目标）。 */
 const PINNED_KEYS: WindowKey[] = [
@@ -15,10 +18,7 @@ const PINNED_KEYS: WindowKey[] = [
   'industry',
   'skills',
   'missions',
-  'exploration',
-  'contracts',
-  'corp',
-  'chat',
+  'group',
   'mail',
 ];
 
@@ -65,6 +65,10 @@ function formatCompactIsk(v: number): string {
  */
 export function SideMenu() {
   const name = useUi((s) => s.characterName);
+  const faction=useUi(s=>s.originFaction);
+  const portrait=useUi(s=>s.portrait);
+  const target=useMissions(s=>s.view?.tutorial && !s.view.tutorial.done ? GUIDE_TARGETS[s.view.tutorial.step-1]:null);
+  const pinned: WindowKey[]=target==='exploration'||target==='contracts' ? [...PINNED_KEYS,target] : PINNED_KEYS;
   const wallet = useUi((s) => s.wallet);
   const contribution = useUi((s) => s.contribution);
   const windows = useUi((s) => s.windows);
@@ -94,7 +98,6 @@ export function SideMenu() {
 
   const byKey = new Map(SIDE_MENU_WINDOWS.map((w) => [w.key, w]));
   const badgeOf = (k: WindowKey) => (k === 'industry' ? jobBadge : k === 'mail' ? unreadMail : k === 'group' ? invites : 0);
-  const drawerBadge = invites;
 
   const toggleMap = (m: NonNullable<UiState['windows']['map']>) => {
     const w = useUi.getState().windows;
@@ -136,25 +139,29 @@ export function SideMenu() {
         onClick={() => setDrawerOpen((v) => !v)}
       >
         <UiIcon name="menu" size={16} />
-        {drawerBadge > 0 && <span className="badge">{drawerBadge}</span>}
       </button>
 
       <div
         className={`neocom-pilot${windows.wallet ? ' active' : ''}`}
         role="button"
         tabIndex={0}
-        title={`${name}\n钱包：${wallet.toLocaleString()} 币${contribution != null ? `\n可用贡献：${contribution.toLocaleString()}` : ''}\n点击打开钱包`}
+        aria-label={name+' · 打开钱包'}
         onClick={() => toggleWindowKey('wallet')}
-        onKeyDown={(e) => e.key === 'Enter' && toggleWindowKey('wallet')}
+        onKeyDown={(e) => { if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleWindowKey('wallet');} }}
       >
-        <div className="neocom-avatar">{initials}</div>
+        <div className="neocom-avatar">{portrait&&faction?<img alt="" src={portraitUrl(faction,portrait)}/>:initials}</div>
         <div className="neocom-isk">{formatCompactIsk(wallet)}</div>
+        <div className="pilot-flyout">
+          <strong>{name}</strong>
+          <span>钱包<b>{wallet.toLocaleString()} 币</b></span>
+          {contribution!=null && <span>可用贡献<b>{contribution.toLocaleString()}</b></span>}
+        </div>
       </div>
 
       <div className="neocom-sep" />
 
       <div className="neocom-list">
-        {PINNED_KEYS.map((k) => {
+        {pinned.map((k) => {
           const w = byKey.get(k);
           if (!w) return null;
           return navBtn(
@@ -170,7 +177,6 @@ export function SideMenu() {
         })}
         <div className="neocom-sep" />
         {navBtn('map-nav', 'map', '星图', `星图（${hk('window.map')}）`, windows.map === 'nav', () => toggleMap('nav'))}
-        {navBtn('map-strat', 'strategic', '战略', `战略地图（${hk('window.strategic')}）`, windows.map === 'strategic', () => toggleMap('strategic'))}
       </div>
 
       <div className="neocom-footer">
@@ -199,6 +205,9 @@ export function SideMenu() {
             </button>
           </div>
 
+          <button type="button" data-guide="strategic" className={`neocom-drawer-item${windows.map==='strategic'?' active':''}`} onClick={()=>{toggleMap('strategic');setDrawerOpen(false)}}>
+            <UiIcon name="strategic" size={14}/> 战略地图 <span className="hotkey">{hk('window.strategic')}</span>
+          </button>
           {DRAWER_GROUPS.map((g) => (
             <div key={g.title}>
               <div className="neocom-group-title">{g.title}</div>
@@ -211,6 +220,7 @@ export function SideMenu() {
                     <button
                       key={k}
                       type="button"
+                      data-guide={pinned.includes(k) ? undefined : k}
                       className={`neocom-drawer-item${windows[k] ? ' active' : ''}`}
                       onClick={() => {
                         toggleWindowKey(k);

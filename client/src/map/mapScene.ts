@@ -14,7 +14,58 @@ import { controllerStyle, useTerritoryMap } from './territoryState';
 /** 3D 时把竖直方向放大一点，层次更明显。 */
 const Z_EXAG = 1.5;
 /** 星系色块半径（ly）。每个星系一块，合起来就是星域的形状。 */
-const BLOB_RADIUS = 4.6;
+const BLOB_RADIUS = 6.4;
+
+function skyTexture(){
+  if(typeof document==='undefined')return null;
+  const c=document.createElement('canvas');
+  c.width=1536;c.height=960;
+  const g=c.getContext('2d')!;
+  const glow=g.createRadialGradient(760,480,0,760,480,870);
+  glow.addColorStop(0,'#0f2538');
+  glow.addColorStop(.63,'#081421');
+  glow.addColorStop(1,'#03080f');
+  g.fillStyle=glow;g.fillRect(0,0,c.width,c.height);
+  let seed=153;
+  const rand=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+  for(let i=0;i<1950;i++){
+    const r=.3+rand()**6*1.2;
+    g.fillStyle='rgba(171,206,231,'+(.16+rand()*.45)+')';
+    g.fillRect(rand()*c.width,rand()*c.height,r,r);
+  }
+  const texture=new THREE.CanvasTexture(c);
+  texture.colorSpace=THREE.SRGBColorSpace;
+  return texture;
+}
+
+/** Soft fields blend adjacent systems. The grid is fixed to the galactic plane. */
+function fieldTexture() {
+  const data = new Uint8Array(64 * 64 * 4);
+  for (let y=0;y<64;y++) for(let x=0;x<64;x++){
+    const r = Math.hypot(x-31.5,y-31.5)/31.5;
+    data.set([255,255,255,Math.round(255*Math.max(0,1-r*r)**2.4)],(y*64+x)*4);
+  }
+  const t=new THREE.DataTexture(data,64,64);
+  t.magFilter=THREE.LinearFilter;
+  t.needsUpdate=true;
+  return t;
+}
+
+function coordinatePlane(radius:number) {
+  const lines:number[]=[];
+  const arc=(r:number,t:number)=>[Math.sin(t)*r,-.65,Math.cos(t)*r];
+  const tau=Math.PI*2;
+  for(let r=10;r<=radius*1.1;r+=10) {
+    for(let i=0;i<192;i++)lines.push(...arc(r,tau*i/192),...arc(r,tau*(i+1)/192));
+  }
+  for(let i=0;i<48;i++){
+    const t=tau*i/48;
+    lines.push(...arc(i%4===0?3:radius*.94,t),...arc(radius*1.06,t));
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(lines,3));
+  return new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color:0x4d809b,depthWrite:false,transparent:true,opacity:.14,toneMapped:false}));
+}
 
 const PLANET_COLORS: Record<PlanetKind, string> = {
   terran: '#5FA8D3',
@@ -77,6 +128,8 @@ export class MapScene {
   readonly sx: Float32Array;
   readonly sy: Float32Array;
   readonly sv: Uint8Array;
+  readonly tints: string[] = [];
+  private readonly grid: THREE.LineSegments;
   readonly rx: Float32Array;
   readonly ry: Float32Array;
   readonly rv: Uint8Array;
@@ -119,6 +172,8 @@ export class MapScene {
     this.regions = regionShapes(this.map);
     for (const r of this.regions) this.regionById.set(r.id, r);
     this.borders = factionBorders(this.map);
+    this.grid = coordinatePlane(this.borders.outer);
+    this.scene.add(this.grid);
     const n = this.systems.length;
     this.pos = new Float32Array(n * 3);
     this.sx = new Float32Array(n);
@@ -131,7 +186,7 @@ export class MapScene {
     // 背景（挂在相机上，叠画时盖住太空场景）
     this.bg = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
-      new THREE.MeshBasicMaterial({ color: 0x06080d, depthTest: false, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ map:skyTexture(), depthTest: false, depthWrite: false, toneMapped:false }),
     );
     this.bg.renderOrder = -1000;
     this.bg.frustumCulled = false;
@@ -140,7 +195,7 @@ export class MapScene {
     this.scene.add(this.camera);
 
     // 星域色块：每个星系一块半透明圆盘
-    this.blobMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
+    this.blobMat = new THREE.MeshBasicMaterial({map:fieldTexture(), transparent:true, opacity:.22,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending });
     this.blobs = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), this.blobMat, n);
     this.blobs.renderOrder = -10;
     this.blobs.frustumCulled = false;
@@ -149,8 +204,8 @@ export class MapScene {
     // 节点内核（恒星类型）和外圈（数据层 / 领土）
     this.cores = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial(), n);
     this.rings = new THREE.InstancedMesh(
-      new THREE.RingGeometry(1.4, 2.0, 28).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
+      new THREE.RingGeometry(1.56, 1.85, 28).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped:false }),
       n,
     );
     this.cores.frustumCulled = false;
@@ -172,7 +227,7 @@ export class MapScene {
     }
     const gGeo = new THREE.BufferGeometry();
     gGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(this.gatePairs.length * 6), 3));
-    this.gateMat = new THREE.LineBasicMaterial({ color: 0x5a6a80, transparent: true, opacity: 0.7, depthWrite: false });
+    this.gateMat = new THREE.LineBasicMaterial({ color: 0x6299b6, transparent: true, opacity: 0.7, depthWrite: false });
     this.gateLines = new THREE.LineSegments(gGeo, this.gateMat);
     this.gateLines.frustumCulled = false;
     this.scene.add(this.gateLines);
@@ -381,6 +436,7 @@ export class MapScene {
       const s = this.systems[i];
       const ring = byHolder ? territoryColor(systemLord(terr.lookup, this.map, s)) : ringColor(this.map, s, mode, ms.layer, ms.assets.get(s.id) ?? 0, { v: ms.layerValues.get(s.id), max: ms.layerMax });
       this.rings.setColorAt(i, tmpC.set(ring));
+      this.tints[i]=ring;
       const r = this.regionById.get(s.regionId);
       // 战略模式：色块按领土控制层的控制者（M6 任务 14；没加载时按开服归属）
       const ctl = terr.control.get(s.id);
@@ -434,7 +490,7 @@ export class MapScene {
     if (this.flatK !== this.posFlatK) this.relayout();
 
     // 节点大小随相机距离变化，屏幕上大致保持几个像素
-    const scale = Math.max(0.035, Math.min(0.9, cam.distance * 0.0045));
+    const scale = Math.max(0.035, Math.min(0.9, cam.distance * (level==='universe' ? .00335 : .00435)));
     const hidden = interiorId != null ? (this.sysIndex.get(interiorId) ?? -1) : -1;
     if (Math.abs(scale - this.nodeScale) > this.nodeScale * 0.002 || hidden !== this.hiddenIndex) {
       this.nodeScale = scale;
@@ -456,7 +512,8 @@ export class MapScene {
     this.updateColors();
 
     // 各层级的显示细节
-    this.blobMat.opacity = level === 'universe' ? 0.13 : level === 'region' ? 0.07 : 0.035;
+    this.grid.visible = level !== 'system';
+    this.blobMat.opacity = level === 'universe' ? 0.075 : level === 'region' ? 0.06 : 0.025;
     this.gateLines.visible = ms.showGates;
     this.gateMat.opacity = level === 'universe' ? 0.35 : 0.75;
     this.borderLines.visible = level !== 'system';
@@ -468,7 +525,10 @@ export class MapScene {
 
     // 相机
     const p = cam.position();
-    this.camera.aspect = w / Math.max(1, h);
+    // Centre navigation in the space left by the right side panel. Projection,
+    // picking, routes and labels must all use this same off-axis camera.
+    const shift = Math.min(136,w*.125);
+    this.camera.setViewOffset(w,Math.max(h,1),shift,0,w,Math.max(h,1));
     this.camera.near = Math.max(0.01, cam.distance * 0.01);
     this.camera.far = cam.distance * 4 + 400;
     this.camera.updateProjectionMatrix();
@@ -479,7 +539,7 @@ export class MapScene {
     // 背景片放在近平面后面、铺满视口
     const bgD = this.camera.near * 2;
     const bh = 2 * bgD * Math.tan((MAP_FOV * Math.PI) / 360) * 1.05;
-    this.bg.position.set(0, 0, -bgD);
+    this.bg.position.set(bh*this.camera.aspect*shift/w, 0, -bgD);
     this.bg.scale.set(bh * this.camera.aspect, bh, 1);
 
     // 投影到屏幕

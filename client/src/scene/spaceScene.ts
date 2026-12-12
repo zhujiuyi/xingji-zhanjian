@@ -16,7 +16,30 @@ export const NEAR = 1;
 export const FAR = 4e7;
 const IMPOSTOR_DIST = 1.5e7;
 
+/** Sparse pinpoints retain their contrast when the panoramic nebula is minified. */
+function skyLights() {
+  const coords=new Float32Array(7200*3),rgb=new Float32Array(coords.length);
+  let state=713;
+  const random=()=> (state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296;
+  for(let i=0;i<coords.length;i+=3){
+    const z=2*random()-1,a=2*Math.PI*random(),r=Math.sqrt(1-z*z);
+    const dist=FAR*.58;
+    coords[i]=dist*r*Math.cos(a);coords[i+1]=dist*z;coords[i+2]=dist*r*Math.sin(a);
+    const intensity=.035+.75*random()**5;
+    rgb[i]=intensity*.76;rgb[i+1]=intensity*.85;rgb[i+2]=intensity;
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.BufferAttribute(coords,3));
+  geometry.setAttribute('color',new THREE.BufferAttribute(rgb,3));
+  const stars=new THREE.Points(geometry,new THREE.PointsMaterial({
+    size:1.2,sizeAttenuation:false,vertexColors:true,transparent:true,opacity:.8,depthWrite:false,blending:THREE.AdditiveBlending,
+  }));
+  stars.frustumCulled=false;
+  return stars;
+}
+
 interface SceneObj {
+  gateLights?: THREE.MeshStandardMaterial[];
   root: THREE.Object3D;
   entity: WorldEntity;
   /** 天体的实际半径（缩放用） */
@@ -48,6 +71,10 @@ export class SpaceScene {
   private bloomPipeline: BloomRenderer | null = null;
   private envTex: THREE.Texture | null = null;
   private readonly sphere = new THREE.SphereGeometry(1, 64, 32);
+  private readonly skyLights=skyLights();
+  private readonly sky=new THREE.Mesh(this.sphere,new THREE.MeshBasicMaterial({
+    side:THREE.BackSide,depthWrite:false,depthTest:true,color:0x8595ad,toneMapped:false,
+  }));
   private readonly interdictionMaterial = new THREE.MeshBasicMaterial({
     color: 0x618ccf, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false,
   });
@@ -63,9 +90,13 @@ export class SpaceScene {
     this.renderer = new THREE.WebGPURenderer({ canvas, antialias: this.quality.antialias });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.16;
-    // 压暗并微柔化星空天空盒，避免刺眼白点噪点淹没金属舰船和战术标记
-    this.scene.backgroundIntensity = 0.26;
-    this.scene.backgroundBlurriness = 0.035;
+    // Keep the panorama separate from the IBL reflection map. Draw before opaque geometry.
+    this.scene.background = new THREE.Color(0x040912);
+    this.sky.scale.setScalar(FAR*.78);
+    this.sky.renderOrder=-1000;
+    this.sky.visible=false;
+    this.sky.frustumCulled=false;
+    this.scene.add(this.sky,this.skyLights);
     this.scene.add(new THREE.HemisphereLight(0x9bcaff, 0x1a2638, 0.85));
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
@@ -95,6 +126,11 @@ export class SpaceScene {
   }
 
   dispose(): void {
+    this.sky.material.dispose();
+    this.skyLights.geometry.dispose();
+    this.skyLights.material.dispose();
+    this.ships.disposeTrails();
+    this.effects.disposeTrails();
     this.stopQuality();
     this.warpFx.dispose();
     this.bloomPipeline?.dispose();
@@ -118,9 +154,12 @@ export class SpaceScene {
 
   setSkybox(name: string): void {
     this.skyName = name;
-    this.scene.background = new THREE.Color(0x05070b);
-    void loadTextureReady(name, true).then((t) => {
-      if (t && this.skyName === name) this.scene.background = t;
+    void loadTextureReady(name).then((t) => {
+      if (t && this.skyName === name) {
+        this.sky.material.map=t;
+        this.sky.material.needsUpdate=true;
+        this.sky.visible=true;
+      }
     });
   }
 
@@ -206,7 +245,19 @@ export class SpaceScene {
       void loadModel(s.visual).then((g) => {
         if (!g || !this.objects.has(s.id)) return;
         root.remove(placeholder);
-        root.add(instantiate(g, length));
+        const model = instantiate(g, length);
+        if (s.celestial==='stargate') {
+          const lights:THREE.MeshStandardMaterial[]=[];
+          model.traverse(node=>{
+            const part = node as THREE.Mesh;
+            if(!part.isMesh || !(part.material instanceof THREE.MeshStandardMaterial) || part.material.name!=='flux') return;
+            const light=part.material.clone();
+            part.material=light;
+            lights.push(light);
+          });
+          obj.gateLights=lights;
+        }
+        root.add(model);
       });
     }
     this.scene.add(root);
@@ -225,6 +276,7 @@ export class SpaceScene {
     const o = this.objects.get(id);
     if (!o) return;
     this.scene.remove(o.root);
+    o.gateLights?.forEach(m=>m.dispose());
     this.objects.delete(id);
     const glow = this.starGlows.findIndex((g) => g.parent === o.root);
     if (glow >= 0) this.starGlows.splice(glow, 1);
@@ -239,6 +291,8 @@ export class SpaceScene {
     this.camera.updateMatrixWorld();
 
     let starRel: Vec3 | null = null;
+    const motion=!useDesktop.getState().prefs.reducedMotion;
+    const gateGlow = motion && this.quality.starGlow ? 1.8 + .48*Math.sin(performance.now()*.0017) : 1.15;
     for (const o of this.objects.values()) {
       const s = o.entity.snap;
       const wp = s.motion.pos;
@@ -257,6 +311,7 @@ export class SpaceScene {
         continue;
       }
       o.root.visible = true;
+      if (o.gateLights) for (const m of o.gateLights) m.emissiveIntensity=gateGlow;
       o.root.position.set(rel.x, rel.y, rel.z);
     }
     if (starRel) {
@@ -282,9 +337,10 @@ export class SpaceScene {
       this.camera.fov = targetFov;
       this.camera.updateProjectionMatrix();
     }
-    this.ships.update(camWorld, this.camera, this.canvas.clientHeight || 1, frameDt);
+    const streaks=this.quality.starGlow && motion;
+    this.ships.update(camWorld, this.camera, this.canvas.clientHeight || 1, frameDt,streaks);
     this.asteroids.update(camWorld, performance.now() / 1000);
-    this.effects.update(camWorld, frameDt);
+    this.effects.update(camWorld, frameDt,streaks);
     if (this.bloomPipeline) this.bloomPipeline.render(this.quality.starGlow);
     else this.renderer.render(this.scene, this.camera);
   }

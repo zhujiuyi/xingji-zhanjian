@@ -107,7 +107,7 @@ export function ContainerTree(p: {
               else p.onDrop(e, n.loc!);
             }}
           >
-            {n.label}
+            <span className={'inv-node-label'+(n.depth ? ' nested':'')}>{n.label}</span>
             {n.sub ? <span className="cnt">{n.sub}</span> : null}
           </div>
         );

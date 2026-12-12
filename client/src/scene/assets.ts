@@ -4,7 +4,7 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { fetchCached, manifestVersion, pruneCache } from './assetCache';
 import { enhanceShipMaterials } from './environment';
-import type { Livery } from '@xj/shared/assetManifest';
+import type { AssetManifest, Livery } from '@xj/shared/assetManifest';
 
 /** 素材清单（tools/importAssets 生成）。 */
 export interface Manifest {
@@ -15,6 +15,7 @@ export interface Manifest {
   /** 低模（可选）：lods[模型名][0] = 一级低模，[1] = 二级低模；没有条目时只有原模型 + 图标两级 */
   lods?: Record<string, string[]>;
   liveries?: Record<string, Livery>;
+  attachPoints?: AssetManifest['attachPoints'];
   /** 清单版本（可选）；没有时用清单原文的哈希 */
   version?: string;
 }
@@ -24,6 +25,12 @@ let manifest: Manifest = { models: {}, textures: {}, icons: {}, missing: [] };
 let contentVersion = '';
 const gltfCache = new Map<string, Promise<GLTF | null>>();
 const frames = new Map<string, Promise<GLTF | null>>();
+export function enginePorts(visual:string) {
+  return manifest.attachPoints?.[visual]?.engines;
+}
+export function engineColor(visual:string) {
+  return manifest.liveries?.[visual]?.flux ?? 0x53c9ff;
+}
 const texCache = new Map<string, THREE.Texture>();
 const texReadyCache = new Map<string, Promise<THREE.Texture | null>>();
 const loader = new GLTFLoader();

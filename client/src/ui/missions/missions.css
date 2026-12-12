@@ -18,10 +18,8 @@
 .ms-agent { padding: 6px 0; border-bottom: 1px solid var(--border); }
 .ms-offer { margin: 4px 0 4px 8px; }
 .ms-tracker {
-  position: fixed;
-  left: 64px;
-  top: 112px;
-  width: 268px;
+  position: relative;
+  width: 286px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -79,3 +77,29 @@
 .ms-tag { font-size: 11px; padding: 0 6px; border: 1px solid var(--accent, #6fb7ff); border-radius: 8px; }
 .ms-bar { height: 6px; background: rgba(255, 255, 255, 0.08); border-radius: 3px; overflow: hidden; vertical-align: middle; }
 .ms-bar > div { height: 100%; background: var(--accent, #6fb7ff); }
+
+.ms-tracker { gap: 0; min-height: 0; --text3: #91a9bc; --text2: #afc6d8; }
+.ms-tracker .track-toggle {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 32px;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: 0;
+  border-bottom: 0;
+  background: linear-gradient(110deg, #142b3df2, #071420ea);
+  color: #b9e9f8;
+  letter-spacing: 0.065em;
+  text-align: left;
+  font-size: 12px;
+}
+.track-toggle .mono { margin-left: auto; font-size: 11px; }
+.track-items { overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+.track-items > * { flex-shrink: 0; }
+.track-steps { height: 2px; background: #253444; flex: none; }
+.track-steps > span { display: block; height: 100%; background: #6adaff; }
+.ms-tracker .ms-track-item { padding: 12px 13px; border-left: 1px solid #426782; border-top: 0; gap: 5px; background: #08131ee8; }
+.ms-tracker .ms-track-title { font-size: 14px; letter-spacing: 0.04em; }
+.ms-tracker .ms-track-hint { font-size: 12px; line-height: 1.58; }
+.ms-tracker .ms-track-actions button { height: 27px; font-size: 12px; box-shadow: none; }

@@ -6,6 +6,8 @@ import { loadStarMap } from '@xj/shared/world/starMap';
 import * as act from '../../game/actions';
 import { openWindowIntent, useUi } from '../../state/store';
 import { ConfirmDialog } from '../inventory/widgets';
+import { useContainer } from '../inventory/ItemActions';
+import { ItemIcon } from '../inventory/widgets';
 import { AppearanceWindow } from '../appearance/AppearanceWindow';
 import { ArenaWindow } from '../arena/ArenaWindow';
 import { repairOutcomeText, runRepair, serviceAction, stationServiceButtons } from '../wallet/stationServices';
@@ -66,6 +68,8 @@ export function StationView() {
   }, [stationId, shipId, ver]);
 
   const active = inv?.ships.find((s) => s.active) ?? null;
+  const hold = useContainer(active && stationId!=null ? {kind:'cargo',shipId:active.id}:null)?.view;
+  const cargoPct=hold?.capacity ? Math.min(100,100*hold.used/hold.capacity) : 0;
   useEffect(() => {
     if (!active) {
       hangar.clearShip();
@@ -78,6 +82,7 @@ export function StationView() {
   const st = player || stationId == null ? undefined : map.stations[stationId];
   useEffect(() => {
     hangar.setTheme(st?.ownerFaction ?? null, st?.stationType, !!player);
+    hangar.arrive();
   }, [st?.ownerFaction, st?.stationType, player]);
 
   if (stationId == null) return null;
@@ -158,6 +163,7 @@ export function StationView() {
 
         <div className="station-ship-card">
           <div className="station-ship-row">
+            {active && <ItemIcon typeKey={active.typeKey} skin={active.skin} size={36}/>}
             <span className="station-ship-name">
               {active ? `${pack.names[active.typeKey] ?? active.typeKey}` : '等待补发新手舰'}
             </span>
@@ -187,6 +193,11 @@ export function StationView() {
               </div>
             </div>
           )}
+          {active && hold?.capacity!=null && <div className="station-cargo">
+            <span>货舱</span>
+            <div className="station-hp-track"><div className="station-hp-fill" style={{width:cargoPct+'%',background:cargoPct>=95?'var(--gold)':'var(--accent)'}}/></div>
+            <span className="mono">{hold.used.toLocaleString()} / {hold.capacity.toLocaleString()} m³</span>
+          </div>}
         </div>
 
         <div>

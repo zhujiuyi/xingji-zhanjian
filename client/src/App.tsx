@@ -114,7 +114,10 @@ function Game() {
           {windows.help&&<HelpWindow/>}
           {phase==='game'&&<FlightHints key={charId}/>}
           <SideMenu />
-          <SystemInfoBar />
+          {!windows.map && <div className="flight-brief">
+            <SystemInfoBar />
+            <MissionTracker />
+          </div>}
           {windows.map ? null : docked && viewMode === 'captain' ? (
             <StationView />
           ) : viewMode === 'captain' ? (
@@ -124,8 +127,7 @@ function Game() {
               <SelectedItem />
               <WreckPanel />
               <Overview />
-              <ShipHud />
-              <StatusEffects />
+              <ShipHud status={<StatusEffects />}/>
             </>
           ) : (
             <>
@@ -170,7 +172,6 @@ function Game() {
           <LazyWindow show={windows.missions}>
             <MissionsWindow />
           </LazyWindow>
-          {windows.map ? null : <MissionTracker />}
           <LazyWindow show={windows.exploration}>
             <ExplorationWindow />
           </LazyWindow>
@@ -237,7 +238,7 @@ export function App() {
     const m = await api.me();
     if (!m) return useUi.getState().set({ phase: 'login' });
     if (!m.character) return useUi.getState().set({ phase: 'character' });
-    useUi.getState().set({ originFaction: m.character.faction });
+    useUi.getState().set({ originFaction: m.character.faction, portrait:m.character.portrait });
     try {
       await startGame();
     } catch (e) {

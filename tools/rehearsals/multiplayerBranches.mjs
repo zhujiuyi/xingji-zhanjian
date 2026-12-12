@@ -24,7 +24,7 @@ import { socialOf } from '../../server/src/social';
 import { controlOf } from '../../server/src/territory';
 import { warOf } from '../../server/src/war';
 import { recordGatePassage } from '../../server/src/world/gatePassages';
-import { launchChrome, signIn, startBrowserWorld, waitFor } from './browserWorld.mjs';
+import { launchChrome, setMenuWindow, signIn, startBrowserWorld, waitFor } from './browserWorld.mjs';
 
 const pack = loadConfigPack();
 const map = loadStarMap();
@@ -54,8 +54,7 @@ async function makeActor(name, username, corpName, ticker, stationId) {
 }
 
 async function openWindow(page, guideKey, windowId) {
-  const btn = page.locator(`.sidemenu [data-guide="${guideKey}"]`);
-  if (!(await btn.getAttribute('class'))?.split(' ').includes('active')) await btn.click();
+  await setMenuWindow(page,guideKey);
   const win = page.locator(`[data-xj-window="${windowId}"]`);
   await win.waitFor();
   return win;
@@ -246,8 +245,7 @@ try {
   await dismissSummary(pageB2);
   // 关掉甲页面上可能遮挡底部离站按钮的窗口，再双端离站进入同一星系太空
   for (const guide of ['chat', 'corp']) {
-    const btn = pageA.locator(`.sidemenu [data-guide="${guide}"]`);
-    if ((await btn.getAttribute('class'))?.split(' ').includes('active')) await btn.click();
+    await setMenuWindow(pageA,guide,false);
   }
   for (const [label, p] of [['甲', pageA], ['乙', pageB2]]) {
     const mapClose = p.locator('button[title="Esc"]');

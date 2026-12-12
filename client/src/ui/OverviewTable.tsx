@@ -14,6 +14,13 @@ import { formatReserve } from './mining';
 import { useVirtualRows, VirtualPad } from './virtualRows';
 
 const pack = loadConfigPack();
+const silhouettes: Record<string,string> = {
+  planet:'M5 8a7 7 0 1 1 13 7M5 10c-7 6-4 10 6 6s16-11 8-10M8 18a7 7 0 0 0 10-3',
+  star:'M7 12a5 5 0 1 1 10 0 5 5 0 1 1-10 0M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2',
+  station:'M12 2l8 5v10l-8 5-8-5V7Z M8 10l4-2 4 2v5l-4 2-4-2ZM12 2v6M4 17l4-2m8 0 4 2',
+  stargate:'M16 4a9 9 0 1 0 0 16M14 7l6 5-6 5m6-5H6',
+  asteroidBelt:'M4 7l4-3 3 5-5 3Z M13 11l5-3 3 6-4 4-4-2Z M4 17l4-2 2 4-4 2Z',
+};
 interface Presented {
   row: OverviewRow;
   key: string;
@@ -125,9 +132,13 @@ export function OverviewTable({ rows, filter, onClick, onDoubleClick, onMenu }: 
     if (id !== 'icon') return values[id];
     const color = prefs.colors?.[relation] ?? RELATION_COLORS[relation] ?? RELATION_COLORS.neutral;
     const shape = relation === 'group' ? '■' : ['hostile', 'attacking', 'war'].includes(relation) ? '▲' : '●';
+    const mark = row.kind==='celestial' && silhouettes[world.entities.get(row.id)?.snap.celestial??''];
     return (
-      <span title={String(values.status) || row.type} style={{ color, borderBottom: '2px solid ' + color }}>
-        {row.icon ? <img src={row.icon} alt="" width={16} height={16} /> : row.kind === 'bookmark' ? '◆' : shape}
+      <span title={String(values.status) || row.type} style={{ color, borderBottom: mark ? undefined : '2px solid ' + color }}>
+        {row.icon ? <img src={row.icon} alt="" width={16} height={16} /> : mark ?
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#93bfda" strokeWidth="1.6" strokeLinejoin="round" style={{verticalAlign:'middle'}}>
+            <path d={mark}/>
+          </svg> : row.kind === 'bookmark' ? '◆' : shape}
         {prefs.shapes && row.icon && shape}
         {broadcast?.target === row.id && broadcast?.systemId === system ? ' ⚑' : ''}
       </span>

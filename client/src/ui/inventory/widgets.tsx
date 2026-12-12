@@ -3,8 +3,9 @@ import { factionModuleIcon, loadConfigPack } from '@xj/shared/config/pack';
 import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
 import { iconUrl } from '../../scene/assets';
 import { useUi } from '../../state/store';
-import { CATEGORY_NAME, itemInfoSections, rawResourceLabel, SHIP_CLASS_NAME, type ItemInfoInstance } from './itemInfo';
+import { CATEGORY_NAME, GRADE_NAME, itemInfoSections, rawResourceLabel, SHIP_CLASS_NAME, type ItemInfoInstance } from './itemInfo';
 import './inventory.css';
+import { ModuleGlyph, symbolFor } from './ModuleGlyph';
 
 const pack = loadConfigPack();
 
@@ -22,25 +23,35 @@ export function iconKeyOf(typeKey: string, skin?: string | null): string | null 
   return null;
 }
 
-/** 物品图标；没有图片时显示名称首字。 */
+const marks: Record<string,string> = { std:'T1', imp:'改', adv:'T2', anc:'古', faction:'势' };
+
+/** 等级来自配置，不把势力涂装视为派系品质。 */
 export function ItemIcon(props: { typeKey: string; skin?: string | null; size?: number }) {
   const size = props.size ?? 40;
   const origin = useUi((s) => s.originFaction);
-  const key = iconKeyOf(props.typeKey, props.skin ?? (pack.modules[props.typeKey] ? origin : null));
+  const blueprint = pack.items[props.typeKey]?.blueprintOf;
+  const product = blueprint ?? props.typeKey;
+  const key = iconKeyOf(product, props.skin ?? (pack.modules[product] ? origin : null));
+  const glyph = pack.modules[product] ? symbolFor(pack.modules[product].family) : null;
   const url = (key && iconUrl(key)) || (pack.modules[props.typeKey] && iconUrl(`装备/${props.typeKey}`));
   const [failedUrl,setFailedUrl]=useState<string|null>(null);
   const name = pack.names[props.typeKey] ?? props.typeKey;
-  if (url&&url!==failedUrl) return <img key={url} className="inv-icon" src={url} width={size} height={size} alt={name} draggable={false} onError={event=>{
+  const grade = pack.modules[props.typeKey]?.grade ?? pack.ships[props.typeKey]?.grade;
+  const badge = grade && marks[grade];
+  return <span className={'inv-icon'+(size<27?' micro':'')+(grade?' grade-'+grade:'')+(blueprint?' blueprint-mark':'')}
+    style={{width:size,height:size}} title={grade ? name+' · '+GRADE_NAME[grade] : name}>
+  {glyph ? <ModuleGlyph symbol={glyph}/> : url&&url!==failedUrl ? <img key={url} src={url} width={size} height={size} alt={name} draggable={false} onError={event=>{
     const el=event.currentTarget,attempt=Number(el.dataset.attempt??0)+1;
     if(attempt>3){setFailedUrl(url);return;}
     el.dataset.attempt=String(attempt);
     window.setTimeout(()=>{if(el.isConnected)el.src=url+'?retry='+attempt;},150*2**(attempt-1));
-  }} />;
-  return (
-    <div className="inv-icon ph" style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}>
+  }} /> : (
+    <span className="ph" style={{ fontSize: Math.round(size * 0.38) }}>
       {name.replace(/^(小型|中型|大型|轻型|标准|重型)/, '').slice(0, 2)}
-    </div>
-  );
+    </span>
+  )}
+  {badge && <span className="tech-mark">{badge}</span>}
+  </span>;
 }
 
 export const factionName = (skin: string): string => FACTION_NAME[skin as FactionKey] ?? skin;

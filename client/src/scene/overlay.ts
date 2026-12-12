@@ -90,6 +90,7 @@ export class Overlay {
     const squadOf = new Map<number, SquadronInfo>();
     for (const sq of o.squadrons) for (const id of sq.shipIds) squadOf.set(id, sq);
 
+    const names: {x:number;y:number;name:string;color:string;priority:boolean}[]=[];
     for (const e of world.entities.values()) {
       const s = e.snap;
       const wp = s.kind === 'ship' || s.kind === 'wreck' ? renderPos(e.pred) : s.motion.pos;
@@ -120,12 +121,25 @@ export class Overlay {
       // 名字：天体、选中、锁定、近处舰船；小行星一条带几十颗，只在选中或锁定时写名字
       const near = myPos ? len(sub(wp, myPos)) < 30_000 : false;
       const named = s.kind === 'asteroid' ? isSel || lockP != null : s.kind !== 'ship' || isSel || lockP != null || near;
-      if (named) {
-        ctx.fillStyle = s.kind === 'ship' ? color : '#9AA4B2';
-        ctx.fillText(s.name, p.x + 10, p.y - 8);
-      }
+      if (named) names.push({x:p.x+10,y:p.y-8,name:s.name,color:s.kind==='ship'?color:'#b9ccda',priority:isSel||lockP!=null});
     }
 
+    // Deconflict only the labels. Markers and hit targets stay at the projected positions.
+    const occupied:{x:number;y:number;end:number}[]=[];
+    ctx.save();
+    ctx.strokeStyle='rgba(2,7,13,.9)';ctx.lineWidth=3;ctx.lineJoin='round';
+    for(const label of names.sort((a,b)=>Number(b.priority)-Number(a.priority))){
+      if(label.x>w || label.y>h+25 || label.y<0)continue;
+      const width=ctx.measureText(label.name).width;
+      const x=Math.max(2,Math.min(label.x,w-width-4));
+      const y=[label.y,label.y+19,label.y-18].find(row=>row>12 && row<h-2 &&
+        !occupied.some(b=>Math.abs(b.y-row)<16 && b.end>x && b.x<x+width+4));
+      if(y==null&&!label.priority)continue;
+      const baseline=y??label.y;
+      occupied.push({x,y:baseline,end:x+width+4});
+      ctx.fillStyle=label.color;ctx.strokeText(label.name,x,baseline);ctx.fillText(label.name,x,baseline);
+    }
+    ctx.restore();
     if (o.command) this.drawSquadrons(ctx, scene, world, o, w, h);
     const hit=this.pointer?this.pick(this.pointer.x,this.pointer.y):null;
     if(hit!==this.hoverId){this.hoverId=hit;this.hoverSince=performance.now();}
