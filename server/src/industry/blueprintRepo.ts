@@ -17,6 +17,10 @@ export interface BlueprintRow {
 }
 
 export interface JobRow {
+  quality: import('@xj/shared/tech/spec').Quality;
+  roll_seed:string|null;
+  tech_version:string|null;
+  unit_count:number|null;
   id: number;
   character_id: number;
   station_id: number;
@@ -59,7 +63,7 @@ export async function lockHangarStacks(q: Queryable, charId: number, stationId: 
   if (!typeKeys.length) return [];
   return q.query<ItemRow>(
     `select * from item where owner_type = 'character' and owner_id = $1 and location_type = 'hangar' and location_id = $2
-       and type_key = any($3::text[]) order by id for update`,
+       and split_part(type_key,'~',1) = any($3::text[]) order by id for update`,
     [charId, stationId, typeKeys],
   );
 }
@@ -72,13 +76,13 @@ export async function lockJobItems(q: Queryable, jobId: number): Promise<ItemRow
 export async function insertJob(
   q: Queryable,
   j: Pick<JobRow, 'character_id' | 'station_id' | 'blueprint_item_id' | 'product' | 'runs' | 'materials' | 'fee' | 'started_at' | 'ends_at'>
-    & Partial<Pick<JobRow, 'activity' | 'owner_corp_id' | 'owner_division_id'>>,
+    & Partial<Pick<JobRow, 'quality'|'roll_seed'|'unit_count'|'tech_version'|'activity' | 'owner_corp_id' | 'owner_division_id'>>,
 ): Promise<JobRow> {
   const [r] = await q.query<JobRow>(
-    `insert into industry_job (character_id, station_id, blueprint_item_id, product, runs, materials, fee, started_at, ends_at, activity, owner_corp_id, owner_division_id)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning *`,
+    `insert into industry_job (character_id, station_id, blueprint_item_id, product, runs, materials, fee, started_at, ends_at, activity, owner_corp_id, owner_division_id, quality,roll_seed,tech_version,unit_count)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) returning *`,
     [j.character_id, j.station_id, j.blueprint_item_id, j.product, j.runs, JSON.stringify(j.materials), j.fee, j.started_at, j.ends_at,
-      j.activity ?? 'manufacture', j.owner_corp_id ?? null, j.owner_division_id ?? null],
+      j.activity ?? 'manufacture', j.owner_corp_id ?? null, j.owner_division_id ?? null,j.quality??0,j.roll_seed??null,j.tech_version??null,j.unit_count??null],
   );
   return r;
 }

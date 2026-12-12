@@ -1,3 +1,4 @@
+import {extraMaterials,materialStock,TIME_FACTORS,type Quality} from '@xj/shared/tech/spec';
 import { create } from 'zustand';
 import type { ItemView } from '@xj/shared/asset/types';
 import type { ConfigPack, RecipeDef } from '@xj/shared/config/types';
@@ -72,8 +73,10 @@ export function materialRows(
   stock: Record<string, number> | null,
   /** 玩家空间站工程中心的材料节省（小数）；NPC 空间站不传 */
   reduction: number | null = null,
+  extra:Record<string,number>={},
 ): { rows: MaterialRow[]; missingKinds: number } {
   const need = reduction == null ? jobMaterials(recipe, runs, me) : engineeredMaterials(recipe, runs, me, reduction);
+  for(const [k,n] of Object.entries(extra))need[k]=(need[k]??0)+n;
   const rows = Object.entries(need).map(([key, n]) => {
     const have = stock ? (stock[key] ?? 0) : null;
     return { key, name: nameOf(pack, key), need: n, have, missing: have == null ? 0 : Math.max(0, n - have) };
@@ -262,13 +265,15 @@ export function jobPreview(
   manufacturingLevel: number | null,
   ps: PlayerStationIndustry | null = null,
   implantTimeFactor = 1,
+  quality:Quality=0,
 ): JobPreview | null {
   const recipe = pack.recipes[opt.bp.product];
   if (!recipe) return null;
   const station = ps && ps.stationId === opt.bp.stationId ? ps : null;
   const maxRuns = maxRunsOf(pack, opt.bp.product, opt.bp.isOriginal ? null : opt.bp.runsLeft ?? 0);
   const r = Math.min(maxRuns, Math.max(1, Math.floor(runs)));
-  const { rows, missingKinds } = materialRows(pack, recipe, r, opt.bp.me, stock, station ? station.materialReduction : null);
+  const tech=pack.items[opt.bp.product]?.tech;
+  const { rows, missingKinds } = materialRows(pack, recipe, r, opt.bp.me, stock&&materialStock(pack,stock), station ? station.materialReduction : null,tech?extraMaterials(tech,quality,r):{});
   const basePrice = pack.items[opt.bp.product]?.basePrice ?? 0;
   let fee = facilityFee(basePrice, r, pack.economy);
   let timeS = manufacturingLevel == null ? null : jobEtaS(pack, recipe, r, opt.bp.te, manufacturingLevel);
@@ -291,7 +296,7 @@ export function jobPreview(
   if (!blocked && fee > wallet) blocked = '余额不足';
   return {
     recipe, maxRuns, runs: r, rows, missingKinds, outputQty: r * recipe.outputQuantity, fee, stationNote, blocked,
-    timeS: timeS == null ? null : Math.max(1, Math.ceil(timeS * implantTimeFactor)),
+    timeS: timeS == null ? null : Math.ceil(Math.max(1, Math.ceil(timeS * implantTimeFactor))*(tech?TIME_FACTORS[quality]:1)),
   };
 }
 

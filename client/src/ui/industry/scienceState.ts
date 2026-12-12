@@ -93,6 +93,7 @@ export function sciencePreview(
   wallet: number,
   decryptor: string | null = null,
   ps: ScienceStationView | null = null,
+  selectedTarget?:string,
 ): SciencePreview | null {
   const recipe = pack.recipes[opt.bp.product];
   if (!recipe) return null;
@@ -112,7 +113,7 @@ export function sciencePreview(
   const missingKinds = rows.filter((x) => x.missing > 0).length;
   let invention: SciencePreview['invention'] = null;
   if (activity === 'invention') {
-    const target = inventionTargetOf(pack, opt.bp.product);
+    const target = selectedTarget??inventionTargetOf(pack, opt.bp.product);
     if (target) {
       invention = {
         target,

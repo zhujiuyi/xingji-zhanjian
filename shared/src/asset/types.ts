@@ -69,6 +69,7 @@ export interface SourceStation {
 }
 
 export interface SupplyOffer extends SourceStation {
+  typeKey?:string;
   orderId: number;
   /** 市场原始单价，单位 0.01 币。 */
   price: number;
@@ -76,7 +77,18 @@ export interface SupplyOffer extends SourceStation {
   npc: boolean;
 }
 
+export interface TechQuote extends SourceStation {
+  typeKey:string;
+  price:number;
+  until:number;
+  reason?:string;
+}
 export interface ItemSourcesView {
+  quote?:TechQuote;
+  maker?:string;
+  alternative?:string;
+  restriction?:string;
+  shipTier?:number;
   typeKey: string;
   /** 当前角色停放的舰船与存放在个人机库里的物品。 */
   stock: (SourceStation & { quantity: number; assembled: boolean })[];

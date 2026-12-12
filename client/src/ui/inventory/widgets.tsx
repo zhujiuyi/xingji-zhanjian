@@ -1,3 +1,6 @@
+import {QUALITY_COLORS,techText} from '@xj/shared/tech/spec';
+import {statTip} from '@xj/shared/tech/display';
+import '../tech.css';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { showSources } from '../acquisition/state';
@@ -15,8 +18,8 @@ const pack = loadConfigPack();
 export function iconKeyOf(typeKey: string, skin?: string | null): string | null {
   const module = pack.modules[typeKey];
   if (module) {
-    const variant = factionModuleIcon(module, skin);
-    return variant ? `装备外观/${variant}` : `装备/${typeKey}`;
+    const variant = factionModuleIcon(pack.modules[module.tech?.series??typeKey], skin);
+    return variant ? `装备外观/${variant}` : `装备/${module.tech?.series??typeKey}`;
   }
   const s = pack.ships[typeKey];
   if (s) return (skin && s.skins?.[skin as FactionKey]) || s.model;
@@ -25,7 +28,6 @@ export function iconKeyOf(typeKey: string, skin?: string | null): string | null 
   return null;
 }
 
-const marks: Record<string,string> = { std:'T1', imp:'改', adv:'T2', anc:'古', faction:'势' };
 
 /** 等级来自配置，不把势力涂装视为派系品质。 */
 export function ItemIcon(props: { typeKey: string; skin?: string | null; size?: number }) {
@@ -39,9 +41,11 @@ export function ItemIcon(props: { typeKey: string; skin?: string | null; size?: 
   const [failedUrl,setFailedUrl]=useState<string|null>(null);
   const name = pack.names[props.typeKey] ?? props.typeKey;
   const grade = pack.modules[props.typeKey]?.grade ?? pack.ships[props.typeKey]?.grade;
-  const badge = grade && marks[grade];
-  return <span data-acquire={props.typeKey} className={'inv-icon'+(size<27?' micro':'')+(grade?' grade-'+grade:'')+(blueprint?' blueprint-mark':'')}
-    style={{width:size,height:size}} title={grade ? name+' · '+GRADE_NAME[grade] : name}>
+  const t=pack.items[product]?.tech;
+  const badge=t?'T'+t.tier:product==='qicheng'?'T1':null;
+  const label=t?name+ ' · '+(blueprint?'T'+t.tier+' 制造蓝图':statTip(pack,product)):grade?name+' · '+GRADE_NAME[grade]:name;
+  return <span data-acquire={props.typeKey} className={'inv-icon'+(size<27?' micro':'')+(t||badge?' tech-item':'')+(blueprint?' blueprint-mark':'')}
+    style={{width:size,height:size,'--grade':t&&!blueprint?QUALITY_COLORS[t.quality]:'#83c2e0'} as React.CSSProperties} title={label} aria-label={t&&!blueprint?name+' '+techText(t):label}>
   {glyph ? <ModuleGlyph symbol={glyph}/> : url&&url!==failedUrl ? <img key={url} src={url} width={size} height={size} alt={name} draggable={false} onError={event=>{
     const el=event.currentTarget,attempt=Number(el.dataset.attempt??0)+1;
     if(attempt>3){setFailedUrl(url);return;}
@@ -52,6 +56,7 @@ export function ItemIcon(props: { typeKey: string; skin?: string | null; size?: 
       {name.replace(/^(小型|中型|大型|轻型|标准|重型)/, '').slice(0, 2)}
     </span>
   )}
+  {t&&!blueprint&&<span className="tech-ticks" aria-hidden="true">{Array.from({length:t.quality+1},(_,i)=><i key={i}/>)}</span>}
   {badge && <span className="tech-mark">{badge}</span>}
   </span>;
 }

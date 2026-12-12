@@ -1,3 +1,5 @@
+import {bookKey as tradeGroup,designKey,TIERS} from '@xj/shared/tech/spec';
+import { TechPicker } from '../TechPicker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ItemView, LocationRef } from '@xj/shared/asset/types';
 import { loadConfigPack } from '@xj/shared/config/pack';
@@ -72,7 +74,7 @@ function useLoad<T>(key: string | null, version: number, run: () => Promise<Send
 function loadLast(): string | null {
   try {
     const k = localStorage.getItem(LAST_KEY);
-    return k && ITEMS.some((i) => i.typeKey === k) ? k : null;
+    return k && pack.items[k]?.tradable ? k : null;
   } catch {
     return null;
   }
@@ -135,7 +137,7 @@ export function MarketWindow() {
   const hangarLoc = useMemo<LocationRef | null>(() => (docked != null ? { kind: 'hangar', stationId: docked } : null), [docked]);
   const hangar = useContainer(hangarLoc);
   const stacksOf = (k: string | null): ItemView[] =>
-    (hangar?.view?.items ?? []).filter((i) => i.typeKey === k && !i.bound && (!pack.ships[i.typeKey] || i.packaged));
+    (hangar?.view?.items ?? []).filter((i) => !!k && tradeGroup(i.typeKey)===tradeGroup(k) && !i.bound && (!pack.ships[i.typeKey] || i.packaged));
 
   const stations = useMemo(
     () => (currentRegion != null ? marketStations(map, pack, currentRegion, location?.systemId ?? null) : []),
@@ -168,7 +170,9 @@ export function MarketWindow() {
   const blocked = remote ? '正在查看其他星域；只能在当前所在星域买卖（远程挂单 3 级 = 本星域）' : currentRegion == null ? '位置未知' : null;
   const item = typeKey ? pack.items[typeKey] : null;
   const name = typeKey ? (pack.names[typeKey] ?? typeKey) : '';
-  const fav = typeKey ? favorites.includes(typeKey) : false;
+  const bpSpec=item?.blueprintOf?pack.items[item.blueprintOf]?.tech:null;
+  const favoriteKey=item?.tech?.series??(bpSpec?bpSpec.series+'_bpo':typeKey);
+  const fav = favoriteKey ? favorites.includes(favoriteKey) : false;
   const setFav = (k: string) =>
     setFavorites((f) => {
       const n = toggleFavorite(f, k);
@@ -179,12 +183,12 @@ export function MarketWindow() {
   const bestBuy = bookView.buys.filter((o) => o.quantityLeft > 0).reduce<number | null>((m, o) => (m == null || o.price > m ? o.price : m), null);
   const catLabel = item ? [CATEGORY_ORDER.find((c) => c.key === item.category)?.label,marketBranch(item.key)].filter(Boolean).join('  /  ') : '';
   const quote = hist.key === bookKey+':'+span ? hist.data : null;
-  const npcNote = item?.npcTrade === 'buyOnly' ? 'NPC 只收购' : item?.npcTrade === 'none' ? 'NPC 不经营' : item?.category === 'blueprint' ? 'NPC 只出售' : '';
+  const npcNote = item?.tech?['NPC 常备','商行轮换 · 玩家交易','工业出品','工业出品','工业出品'][item.tech.quality]:item?.npcTrade === 'buyOnly' ? 'NPC 只收购' : item?.npcTrade === 'none' ? 'NPC 不经营' : item?.category === 'blueprint' ? 'NPC 只出售' : '';
 
   const onSellRow = (o: OrderView) => {
     if (!typeKey) return;
     if (blocked) return toast(blocked, 'error');
-    openDialog({ side: 'buy', mode: 'instant', typeKey, price: o.price, quantity: 1 });
+    openDialog({ side: 'buy', mode: 'instant', typeKey:o.typeKey, price: o.price, quantity: 1 });
   };
   const onBuyRow = (o: OrderView) => {
     if (!typeKey) return;
@@ -250,7 +254,7 @@ export function MarketWindow() {
           />
         ) : (
           <div className="mkt-main">
-            <CategoryTree items={ITEMS} selected={typeKey} favorites={favorites} onSelect={pick} onToggleFavorite={setFav} />
+            <CategoryTree items={ITEMS} selected={item?.tech?.series??(bpSpec?bpSpec.series+'_bpo':typeKey)} favorites={favorites} onSelect={pick} onToggleFavorite={setFav} />
             <div className="mkt-right">
               {!typeKey ? (
                 <div className="mkt-directory">
@@ -281,7 +285,7 @@ export function MarketWindow() {
                       <div className="sub">{docked!=null && hangar?.view ? '本站可售 '+stacksOf(typeKey).reduce((n,i)=>n+i.quantity,0).toLocaleString()+' 件' : '未读取本站库存'}</div>
                     </div>
                     <button className="acq-shortcut" onClick={()=>showSources(typeKey)}>获取</button>
-                    <button className={fav ? 'active' : ''} onClick={() => setFav(typeKey)} title="收藏（存在本机）">
+                    <button className={fav ? 'active' : ''} onClick={() => setFav(favoriteKey??typeKey)} title="收藏（存在本机）">
                       {fav ? '★ 已收藏' : '☆ 收藏'}
                     </button>
                     <button className="mkt-bid"
@@ -302,6 +306,9 @@ export function MarketWindow() {
                       卖出
                     </button>
                   </div>
+                  {item?.tech&&<div className="tech-pick"><TechPicker item={typeKey} onPick={pick} summary={false}/>{item.tech.quality===0&&<button onClick={()=>showSources(typeKey)}>NPC 直购</button>}
+                    <small style={{marginLeft:'auto',paddingRight:12}}>{span==='7d'?7:90} 天 · 成交中位价 {quote?.median?fmtPrice(quote.median):'—'} · {quote?.samples??0} 笔</small></div>}
+                  {bpSpec&&<div className="tech-controls">{TIERS.map(n=><button className={bpSpec.tier===n?'active':''} key={n} onClick={()=>pick(designKey(bpSpec.series,n)+'_bpo')}>T{n} 蓝图</button>)}</div>}
                   <div className="mkt-quotes">
                     <span>最低卖价<b>{bestSell!=null ? fmtPrice(bestSell):'—'}</b></span>
                     <span>最高买价<b>{bestBuy!=null ? fmtPrice(bestBuy):'—'}</b></span>
@@ -355,7 +362,7 @@ export function MarketWindow() {
           <TradeDialog
             key={dialog.n}
             init={dialog}
-            book={book.key === `${currentRegion}:${dialog.typeKey}` && book.data ? book.data : { sells: [], buys: [] }}
+            book={typeKey&&tradeGroup(typeKey)===tradeGroup(dialog.typeKey)&&regionId===currentRegion ? bookView : { sells: [], buys: [] }}
             map={map}
             pack={pack}
             dockedStationId={docked}

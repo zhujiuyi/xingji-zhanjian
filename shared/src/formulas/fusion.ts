@@ -1,3 +1,4 @@
+import { baseOf } from '../tech/spec';
 import type { ModuleType, ShipClassKey, ShipType } from '../config/types';
 import { replicaModuleKey, type FusionConfig } from '../nation/fusion';
 
@@ -45,12 +46,12 @@ export function scaleExclusiveEquipment(module: ModuleType, ratio: number): Modu
 }
 
 export function fusionEquipmentKeys(config: FusionConfig | undefined, hull: string): string[] {
-  return config?.designs[hull]?.components.map(({ equipment }) => replicaModuleKey(equipment)) ?? [];
+  return config?.designs[baseOf(hull)]?.components.map(({ equipment }) => replicaModuleKey(equipment)) ?? [];
 }
 
 /** 仿制装备的配置已经是 85%，装在对应的融合舰上时换算到 70%。 */
 export function mountedReplicaEquipment(config: FusionConfig | undefined, hull: string, module: ModuleType): ModuleType {
-  return config && fusionEquipmentKeys(config, hull).includes(module.key)
+  return config && fusionEquipmentKeys(config, hull).includes(baseOf(module.key))
     ? scaleExclusiveEquipment(module, config.fusionEffect / config.replicaEffect)
     : module;
 }
@@ -62,7 +63,7 @@ const HULL_EFFECT_PARAMS = new Set([
 
 /** 仿制舰仍是原舰型，运行参数依据持久的势力标记折算。 */
 export function replicaHullSpec(config: FusionConfig | undefined, ship: ShipType, replica: boolean): ShipType {
-  if (!config || !replica || !ship.route || config.designs[ship.key]) return ship;
+  if (!config || !replica || !ship.route || config.designs[baseOf(ship.key)]) return ship;
   const k = config.replicaEffect;
   const params = Object.fromEntries(Object.entries(ship.params ?? {}).map(([key, value]) => {
     if (key === 'intrusionTimeMult') return [key, 1 + (value - 1) * k];

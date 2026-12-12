@@ -1,3 +1,4 @@
+import {designKey,designOf} from '@xj/shared/tech/spec';
 import type { ConfigPack, FactionKey, ModuleType, NpcGroup, ShipClassKey, ShipType } from '@xj/shared/config/types';
 import type { SalvagePoolEntry, WreckConfig, WreckSize } from '@xj/shared/wreck/config';
 import type { WreckOwner } from '@xj/shared/wreck/types';
@@ -92,8 +93,13 @@ export function rollNpcFleetLoot(
   cfg: WreckConfig, pack: Pick<ConfigPack, 'modules'>, size: WreckSize, shipClass: ShipClassKey,
   fitted: readonly ModuleType[], multiplier: number, rng: () => number,
 ): WreckProduct[] {
-  const standard = new Set(fitted.filter((m) => m.slotType !== 'rig' && (m.grade == null || m.grade === 'std')).map((m) => m.key));
-  const improved = Object.values(pack.modules).filter((m) => m.slotType !== 'rig' && m.grade === 'imp' && m.upgradeOf != null && standard.has(m.upgradeOf));
+  // NPC 的舰载模板只决定灰色型号，不复制品质和工业序号。
+  const standard = new Set(fitted.filter(m=>m.slotType!=='rig' && (m.grade==null||m.grade==='std')).map(m=>designOf(m.key)));
+  const improved = [...standard].flatMap(key=>{
+    const t=pack.modules[key]?.tech;
+    const m=t&&t.tier<5?pack.modules[designKey(t.series,t.tier+1)]:pack.modules[key+'_imp'];
+    return m?[m]:[];
+  });
   const { ammo, ammoWeight, standardWeight, improvedWeight } = cfg.npcLoot;
   const pool: SalvagePoolEntry[] = [{ typeKey: ammo, weight: ammoWeight }];
   if (standardWeight > 0) for (const typeKey of standard) pool.push({ typeKey, weight: standardWeight / standard.size });

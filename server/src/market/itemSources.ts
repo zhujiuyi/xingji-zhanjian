@@ -1,3 +1,6 @@
+import { pilotedShip } from '../db/repos/shipRepo';
+import { eligibility, quoteAt, PERIOD } from './techSupply';
+import { designKey, factor } from '@xj/shared/tech/spec';
 import {
   SHIP_HOLD_LOCATIONS,
   type ItemSourcesView,
@@ -36,14 +39,14 @@ export async function itemSources(
     hold: ShipHoldLocation | null;
   }>(
     `select location_id as station, false as assembled, sum(quantity)::bigint as quantity, null::text as hold
-        from item where owner_type='character' and owner_id=$1 and type_key=$2 and location_type='hangar'
+        from item where owner_type='character' and owner_id=$1 and tech_book(type_key)=tech_book($2) and tech_roll(type_key)>=tech_roll($2) and location_type='hangar'
         group by location_id
       union all
       select station_id, true, count(*), null::text from ship
-        where owner_character_id=$1 and type_key=$2 and station_id is not null group by station_id
+        where owner_character_id=$1 and tech_book(type_key)=tech_book($2) and tech_roll(type_key)>=tech_roll($2) and station_id is not null group by station_id
       union all
       select null, false, sum(i.quantity)::bigint, i.location_type from item i join ship s on s.id=i.location_id
-        where i.owner_type='character' and i.owner_id=$1 and i.type_key=$2 and i.location_type=any($3::text[]) and s.pilot_character_id=$1
+        where i.owner_type='character' and i.owner_id=$1 and tech_book(i.type_key)=tech_book($2) and tech_roll(i.type_key)>=tech_roll($2) and i.location_type=any($3::text[]) and s.pilot_character_id=$1
         group by i.location_type`,
     [charId, typeKey, SHIP_HOLD_LOCATIONS],
   );
@@ -58,21 +61,74 @@ export async function itemSources(
     if (st) result.stock.push({ ...st, quantity: Number(row.quantity), assembled: row.assembled });
   }
   result.stock.sort(nearby);
+  const t = game.pack.items[typeKey].tech;
+  if (t) {
+    if (game.pack.modules[typeKey]) {
+      const current = await pilotedShip(db, charId);
+      if (current) result.shipTier = game.pack.ships[current.type_key]?.tech?.tier ?? 1;
+    }
+    result.restriction = (await eligibility(game, db, charId, typeKey)).reason;
+    if (t.serial?.startsWith('j')) {
+      const [maker] = await db.query<{ name: string }>(
+        `select c.name from production_unit u join character c on u.maker_id=c.id where u.type_key=$1`,
+        [typeKey],
+      );
+      result.maker = maker?.name;
+    }
+    if (t.quality < 2) {
+      const now = game.now();
+      const quotes = Object.getOwnPropertyNames(map.stations).flatMap((id) => {
+        const st = map.stations[Number(id)];
+        if (!st) return [];
+        const quote = quoteAt(game, t, st.id, now);
+        const dest = quote && station(st.id);
+        return quote && dest && game.pack.items[quote.typeKey].tech!.roll >= t.roll
+          ? [{ ...dest, ...quote, reason: result.restriction }]
+          : [];
+      });
+      result.quote = quotes.sort(nearby)[0];
+    }
+    if (docked && t.tier > 1) {
+      const prior = designKey(t.series, t.tier - 1);
+      const [best] = await db.query<{ type_key: string }>(
+        `select type_key from item where owner_type='character' and owner_id=$1 and location_type='hangar' and location_id=$2
+          and split_part(type_key,'~',1)=$3 and split_part(type_key,'~',2)='4' order by tech_roll(type_key) desc limit 1`,
+        [charId, docked, prior],
+      );
+      const alt = best && game.pack.items[best.type_key]?.tech;
+      if (alt && factor(alt.tier, 4, alt.roll) >= factor(t.tier, t.quality, t.roll)) result.alternative = best.type_key;
+    }
+  }
   if (!game.pack.items[typeKey].tradable) return result;
 
-  const rows = await db.query<{ id: number; station_id: number; npc: boolean; price: number; qty_left: number }>(
+  const rows = await db.query<{
+    type_key: string;
+    id: number;
+    station_id: number;
+    npc: boolean;
+    price: number;
+    qty_left: number;
+  }>(
     `select distinct on (station_id, (character_id is null))
-        id, station_id, (character_id is null) as npc, price, qty_left
+        id, type_key, station_id, (character_id is null) as npc, price, qty_left
       from market_order
-      where type_key=$1 and not is_buy and state='open' and qty_left>0
+      where tech_book(type_key)=tech_book($1) and tech_roll(type_key)>=tech_roll($1) and (npc_tier is distinct from 101 or issued_at >= $4) and not is_buy and state='open' and qty_left>0
         and character_id is distinct from $2 and (expires_at is null or expires_at>$3)
       order by station_id, (character_id is null), price, issued_at, id`,
-    [typeKey, charId, game.now()],
+    [typeKey, charId, game.now(), Math.floor(game.now() / PERIOD) * PERIOD],
   );
   const offers: SupplyOffer[] = [];
   for (const row of rows) {
     const st = station(row.station_id);
-    if (st) offers.push({ ...st, orderId: row.id, npc: row.npc, price: Number(row.price), quantity: Number(row.qty_left) });
+    if (st)
+      offers.push({
+        ...st,
+        typeKey: row.type_key,
+        orderId: row.id,
+        npc: row.npc,
+        price: Number(row.price),
+        quantity: Number(row.qty_left),
+      });
   }
   for (const npc of [true, false]) {
     const book = offers.filter((o) => o.npc === npc);

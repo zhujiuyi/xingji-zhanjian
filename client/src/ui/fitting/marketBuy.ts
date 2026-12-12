@@ -1,3 +1,4 @@
+import {rollMatches} from '@xj/shared/tech/spec';
 import type { EconomyConstants } from '@xj/shared/config/types';
 import type { InstantTradePayload, MarketBookView, TradeResult } from '@xj/shared/econ/types';
 import { MsgType } from '@xj/shared/protocol/messages';
@@ -20,6 +21,7 @@ export interface BuyLine {
   /** 合计（整币） */
   total: number;
   /** 成交后物品所在空间站与数量 */
+  selected?:string[];
   where: { stationId: number; qty: number }[];
 }
 
@@ -38,13 +40,21 @@ export function buildBuyPlan(
   map: StarMap,
   k: Pick<EconomyConstants, 'market'>,
 ): BuyPlan {
+  const remaining=new Map<number,number>();
   const lines: BuyLine[] = needs
     .filter((n) => n.count > 0)
     .map((n) => {
-      const book = books[n.typeKey];
+      const raw=books[n.typeKey];
+      const book=raw&&{...raw,sells:raw.sells.filter(o=>rollMatches(n.typeKey,o.typeKey)).map(o=>({...o,quantityLeft:remaining.get(o.id)??o.quantityLeft}))};
       if (!book) return { typeKey: n.typeKey, want: n.count, qty: 0, limitPrice: 0, total: 0, where: [] };
       const p = previewTrade({ side: 'buy', mode: 'instant', price: MAX_PRICE, qty: n.count, stationId: null, book, map, k });
+      const selected=p.fills.map(fill=>{
+        const offer=book.sells.find(o=>o.id===fill.orderId)!;
+        remaining.set(offer.id,offer.quantityLeft-fill.qty);
+        return offer.typeKey;
+      });
       return {
+        ...(selected.some(v=>v.includes('~'))?{selected}:{}),
         typeKey: n.typeKey,
         want: n.count,
         qty: p.filledNow,
@@ -77,7 +87,8 @@ export async function loadBooks(regionId: number, typeKeys: string[], query: Sen
 export async function runBuyPlan(plan: BuyPlan, send: Send): Promise<number> {
   let got = 0;
   for (const p of buyRequests(plan)) {
-    const r = await send(MsgType.InstantTrade, p);
+    const line=plan.lines.find(l=>l.typeKey===p.typeKey);
+    const r = await send(MsgType.InstantTrade, line?.total?{...p,maxSpend:line.total}:p);
     if (r.ok) got += (r.payload as TradeResult | undefined)?.filled ?? 0;
   }
   return got;

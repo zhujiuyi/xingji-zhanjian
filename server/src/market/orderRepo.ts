@@ -75,7 +75,7 @@ export async function counterOrders(
   const dir = o.counterIsBuy ? 'desc' : 'asc';
   return q.query<OrderRow>(
     `select * from market_order
-      where region_id = $1 and type_key = $2 and is_buy = $3 and state = 'open' and qty_left > 0 and ${cross}
+      where region_id = $1 and tech_book(type_key)=tech_book($2) and tech_roll(type_key) ${o.counterIsBuy?'<=':'>='} tech_roll($2) and is_buy = $3 and state = 'open' and qty_left > 0 and ${cross}
         and ($5::bigint is null or id <> $5)
       order by price ${dir}, issued_at asc, id asc for update`,
     [o.regionId, o.typeKey, o.counterIsBuy, o.limitPrice, o.excludeId],
@@ -109,7 +109,7 @@ export async function openOrdersOf(q: Queryable, charId: number): Promise<OrderR
 /** 订单簿（有剩余的 open 订单）：卖单价格升序、买单价格降序，同价按时间。 */
 export async function bookOrders(q: Queryable, regionId: number, typeKey: string): Promise<OrderRow[]> {
   return q.query<OrderRow>(
-    `select * from market_order where region_id = $1 and type_key = $2 and state = 'open' and qty_left > 0
+    `select * from market_order where region_id = $1 and tech_book(type_key)=tech_book($2) and state = 'open' and qty_left > 0
       order by is_buy, case when is_buy then -price else price end, issued_at, id`,
     [regionId, typeKey],
   );
@@ -184,7 +184,7 @@ export async function setNpcOrderPrice(q: Queryable, orderId: number, price: num
 
 export async function npcOrders(q: Queryable, regionId?: number): Promise<OrderRow[]> {
   return q.query<OrderRow>(
-    `select * from market_order where character_id is null and state = 'open' and ($1::int is null or region_id = $1) order by id`,
+    `select * from market_order where character_id is null and npc_tier is distinct from 101 and state = 'open' and ($1::int is null or region_id = $1) order by id`,
     [regionId ?? null],
   );
 }

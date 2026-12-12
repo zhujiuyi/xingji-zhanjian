@@ -1,3 +1,4 @@
+import {baseOf} from '@xj/shared/tech/spec';
 import { HOLD_RESOURCE, SHIP_HOLD_LOCATIONS, type AssetLocationSummary, type InventoryView, type ItemView, type LocationRef, type ShipHoldLocation, type ShipView } from '@xj/shared/asset/types';
 import { DEUTERIUM } from '@xj/shared/capital/travel';
 import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
@@ -582,7 +583,7 @@ export class AssetService {
       const it = await this.lockOwnItem(q, charId, here, itemId);
       if (!it.packaged || this.pack.items[it.type_key]?.category !== 'ship') bail('INVALID_INPUT', { reason: 'notPackagedShip' });
       if (it.location_type !== 'hangar') bail('INVALID_INPUT', { reason: 'notInHangar' });
-      if ((it.replica_of && !(await this.canUseTechnology(q, charId, it.replica_of))) || (!it.replica_of && this.pack.fusion?.designs[it.type_key])) {
+      if ((it.replica_of && !(await this.canUseTechnology(q, charId, it.replica_of))) || (!it.replica_of && this.pack.fusion?.designs[baseOf(it.type_key)])) {
         bail('NO_PERMISSION', { reason: 'replicaNotMember' });
       }
       const [c] = await q.query<{ origin_faction: FactionKey }>(`select origin_faction from character where id = $1`, [charId]);

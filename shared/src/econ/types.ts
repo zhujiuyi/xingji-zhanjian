@@ -95,6 +95,8 @@ export interface CancelOrderPayload {
 
 /** InstantTrade = 325：只吃现有对手单，剩余取消。 */
 export interface InstantTradePayload {
+  /** 装配清单按行确认的总价上限，单位为整币。 */
+  maxSpend?:number;
   typeKey: string;
   isBuy: boolean;
   quantity: number;
@@ -135,6 +137,8 @@ export interface PricePoint {
   orders: number;
 }
 export interface PriceHistoryView {
+  median?:number;
+  samples?:number;
   points: PricePoint[];
   /** 参考价（0.01 币，5.5） */
   referencePrice: number;
@@ -271,6 +275,7 @@ export interface BountyListView {
 export type JobStatus = 'active' | 'delivered' | 'cancelled';
 
 export interface JobView {
+  quality?: import('../tech/spec').Quality;
   id: number;
   stationId: number;
   product: string;
@@ -329,6 +334,8 @@ export interface ScienceStationView {
 
 /** IndustryStart = 341 */
 export interface IndustryStartPayload {
+  inventionTarget?:string;
+  quality?: import('../tech/spec').Quality;
   blueprintItemId: number;
   runs: number;
   /** 作业类型（M4 任务 11）：不填为制造；研究材料效率 / 时间效率、复制、发明 */

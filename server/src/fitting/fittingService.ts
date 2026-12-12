@@ -1,3 +1,4 @@
+import {baseOf,bookKey,designOf,canInstall,rollMatches} from '@xj/shared/tech/spec';
 import type { LocationRef } from '@xj/shared/asset/types';
 import type { ConfigPack, FactionKey } from '@xj/shared/config/types';
 import {
@@ -111,6 +112,7 @@ export class FittingService {
     }
   }
 
+  checkLicense: (q: Queryable,id:number,key:string)=>Promise<void>=async()=>{};
   private async fitOne(q: Queryable, charId: number, here: number, ship: ShipRow, itemId: number, slot: SlotRef, slots: FittedSlots, skills: ShipSkillContext | null) {
     const it = await this.assets.lockOwnItem(q, charId, here, itemId);
     const mod = this.pack.modules[it.type_key];
@@ -122,6 +124,8 @@ export class FittingService {
       || (!it.replica_of && (it.type_key.startsWith('replica_') || (ship.replica_of && mod!.route)))) {
       bail('NO_PERMISSION', { reason: 'replicaEquipment' });
     }
+    if(!it.replica_of)await this.checkLicense(q,charId,it.type_key);
+    if(!canInstall(this.pack.ships[ship.type_key],mod!))bail('INVALID_INPUT',{reason:'tier'});
     // 拍板 6：装在 skillFreeOn 列出的舰型上（新手舰「启程」的标准武器）不查技能
     if (!mod!.skillFreeOn?.includes(ship.type_key)) await this.checkSkills(q, charId, mod!.requiredSkills);
     if (!Number.isInteger(slot.index) || slot.index < 0 || slot.index >= (slots[slot.kind]?.length ?? 0)) bail('INVALID_INPUT', { field: 'slot' });
@@ -129,7 +133,7 @@ export class FittingService {
     const next: FittedSlots = { ...slots, [slot.kind]: slots[slot.kind].map((k, i) => (i === slot.index ? it.type_key : k)) };
     this.assertFitting(ship.type_key, next, skills, await this.offlineSlotsOf(ship.id, q));
     await this.assets.takeFrom(q, it, 1, 'FIT', locKey('fitted', ship.id));
-    const fitted = await createItem(q, { typeKey: it.type_key, quantity: 1, ownerId: charId, locationType: 'fitted', locationId: ship.id, replicaOf: it.replica_of }, 'FIT', this.assets.now());
+    const fitted = await createItem(q, { typeKey: it.type_key, quantity: 1, ownerId: charId, locationType: 'fitted', locationId: ship.id, bound: it.bound, replicaOf: it.replica_of }, 'FIT', this.assets.now());
     await q.query(`insert into ship_fitting (ship_id, slot_type, slot_index, item_id, online) values ($1, $2, $3, $4, true)`, [
       ship.id,
       slot.kind,
@@ -167,7 +171,7 @@ export class FittingService {
     } else {
       await q.query(`delete from item where id = $1`, [it.id]);
       await ledger(q, { itemId: it.id, typeKey: it.type_key, delta: -1, ownerId: charId, from: locKey('fitted', ship.id), code: 'UNFIT', at: this.assets.now() });
-      await this.assets.putInto(q, charId, { type_key: it.type_key, packaged: false, bound: false }, 1, to, 'UNFIT', locKey('fitted', ship.id));
+      await this.assets.putInto(q, charId, { type_key: it.type_key, packaged: false, bound: it.bound }, 1, to, 'UNFIT', locKey('fitted', ship.id));
     }
     return next;
   }
@@ -232,10 +236,15 @@ export class FittingService {
       const ship = await this.ownShipHere(q, charId, here, shipId);
       const [f] = await q.query<SavedFittingRow>(`select * from saved_fitting where id = $1 and character_id = $2`, [fittingId, charId]);
       if (!f) bail('INVALID_INPUT', { field: 'fittingId' });
-      if (f!.ship_type !== ship.type_key) bail('INVALID_INPUT', { reason: 'shipType' });
+      if (designOf(f!.ship_type) !== designOf(ship.type_key)) bail('INVALID_INPUT', { reason: 'shipType' });
       const want = f!.slots as FittedSlots;
       const before = await this.slotsOf(shipId, q);
       const wasOffline = await this.offlineSlotsOf(shipId, q);
+      // 方案保存同型号同品质的最低数值。现有槽位达标时原样保留。
+      for(const kind of SLOT_KINDS)want[kind].forEach((needed,i)=>{
+        const current=before[kind][i];
+        if(needed&&current&&rollMatches(needed,current))want[kind][i]=current;
+      });
       const removedRigs = before.rig.some((key, index) => key && key !== (want.rig?.[index] ?? null));
       if (removedRigs && !destroyRigs) bail('INVALID_INPUT', { reason: 'confirmRigRemoval' });
       if (removedRigs) {
@@ -244,11 +253,15 @@ export class FittingService {
           if (key && before.rig[index] !== key) required.set(key, (required.get(key) ?? 0) + 1);
         }
         const missing: { typeKey: string; count: number }[] = [];
-        for (const [typeKey, count] of required) {
-          const [stock] = await q.query<{ n: number }>(`select coalesce(sum(quantity),0) as n from item
-            where owner_type='character' and owner_id=$1 and location_type='hangar' and location_id=$2 and type_key=$3`, [charId, here, typeKey]);
-          const absent = count - Number(stock.n);
-          if (absent > 0) missing.push({ typeKey, count: absent });
+        const stock=await q.query<{type_key:string;quantity:number}>(`select type_key,quantity from item
+          where owner_type='character' and owner_id=$1 and location_type='hangar' and location_id=$2
+            and tech_book(type_key)=any($3::text[]) order by tech_roll(type_key),id for update`,[charId,here,[...required.keys()].map(bookKey)]);
+        for(const [typeKey,count] of required){
+          let need=count;
+          for(const s of stock)if(rollMatches(typeKey,s.type_key)){
+            const used=Math.min(need,s.quantity);need-=used;s.quantity-=used;
+          }
+          if(need)missing.push({typeKey,count:need});
         }
         if (missing.length) return { missing, applied: false };
       }
@@ -265,7 +278,7 @@ export class FittingService {
           const key = want[kind][i];
           if (!key || cur[kind][i]) continue;
           const [src] = await q.query<{ id: number }>(
-            `select id from item where owner_type = 'character' and owner_id = $1 and location_type = 'hangar' and location_id = $2 and type_key = $3 order by id limit 1`,
+            `select id from item where owner_type = 'character' and owner_id = $1 and location_type = 'hangar' and location_id = $2 and tech_book(type_key)=tech_book($3) and tech_roll(type_key)>=tech_roll($3) order by (type_key=$3) desc,tech_roll(type_key),id limit 1`,
             [charId, here, key],
           );
           if (!src) {
@@ -289,7 +302,8 @@ export class FittingService {
     return this.assets.runOp(charId, async (q, here) => {
       const ship = await this.ownShipHere(q, charId, here, shipId);
       if (ship.pilot_character_id === charId) return null;
-      if ((!ship.replica_of && this.pack.fusion?.designs[ship.type_key]) || !(await this.canBoard(q, charId, shipId))) bail('NO_PERMISSION', { reason: 'replicaNotMember' });
+      if ((!ship.replica_of && this.pack.fusion?.designs[baseOf(ship.type_key)]) || !(await this.canBoard(q, charId, shipId))) bail('NO_PERMISSION', { reason: 'replicaNotMember' });
+      if(!ship.replica_of)await this.checkLicense(q,charId,ship.type_key);
       await this.checkSkills(q, charId, this.pack.ships[ship.type_key]?.requiredSkills);
       await q.query(`update ship set pilot_character_id = null, updated_at = $2 where pilot_character_id = $1`, [charId, Date.now()]);
       await q.query(`update ship set pilot_character_id = $1, updated_at = $3 where id = $2`, [charId, shipId, Date.now()]);

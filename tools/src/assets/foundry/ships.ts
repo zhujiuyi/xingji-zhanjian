@@ -21,6 +21,15 @@ const plans: Record<string, number[]> = {
   暗烛: [46, 10, -2, 32, -37, -3],
   罗盘: [43, 7, 26, 18, 1, 3],
   斧钺: [51, 7, 21, 22, -19, 0],
+  逐锋: [65, 6.5, 32, 23, -32, 2],
+  截潮: [47, 8, 39, 32, 18, -2],
+  贯星: [73, 8, 46, 29, -21, 1],
+  天衡: [61, 11, 32, 35, -29, 3],
+  驿舟: [44, 8, 20, 20, -14, 2],
+  '驿舟·行川': [54, 7, 18, 21, -21, -2],
+  '驿舟·巡渡': [52, 10, 16, 23, 10, 3],
+  '驿舟·星桥': [60, 11, 22, 26, -20, 0],
+  '驿舟·长河': [70, 12, 29, 29, 16, 5],
   罗网: [41, 9, 6, 26, 3, 2],
   号角: [49, 8, 22, 19, -14, 1],
   长戟: [54, 8, 26, 21, -25, 0],
@@ -281,9 +290,9 @@ export function ship(h: Hull) {
   const carrier = role === 'carrier' || role === 'supercarrier';
   const freight = carrier || ['freighter', 'industrial', 'transport'].includes(role);
   const thick = faction === 'xuanqiong' || /冲车|砥柱|岩犀|铁驮|开天/.test(name);
-  const sleek = faction === 'yaoguang',
+  const sleek = faction === 'yaoguang' || name==='逐锋' || name==='贯星',
     stealth = /暗烛|无影|夜渡/.test(name);
-  const array = /迷针|罗盘|罗网|回春|蔽日|锁链|修补者/.test(name);
+  const array = /迷针|罗盘|罗网|回春|蔽日|锁链|修补者|天衡/.test(name);
   const [bow, w, lead, reach, sweep, rise] = plans[name] ?? [
     42 + (seed % 14),
     (thick ? 11 : 7) + ((seed >> 3) & 3),
@@ -359,6 +368,27 @@ export function ship(h: Hull) {
     );
     engine(g, u, py, -42, r * 0.76, 16);
     if (mining) miner(g, s, name, w);
+    else if (name.startsWith('驿舟')) {
+      // 连续货舱轮廓。行川收腰，巡渡前展，星桥让出环座，长河采用长轴双舱。
+      const [fore,beam,lift,flare] = ({
+        驿舟: [33,6.4,0,0], '驿舟·行川':[16,5.5,4,3],
+        '驿舟·巡渡':[45,8.2,1,8], '驿舟·星桥':[24,6.1,-3,2], '驿舟·长河':[52,7.3,1,4],
+      } as Record<string,number[]>)[name];
+      const y=x+2;
+      shell(g, [
+        [-38,u,1,2.8,3.4],[-27,s*y,1,beam*.92,5.6],
+        [-14,s*(y+flare*.55),lift*.7,beam,7.5],
+        [fore*.2,s*(y+flare),lift,beam*1.12,7.2],
+        [fore*.66,s*(y+flare),lift-1,beam*.87,5.7],
+        [fore*.93,s*(y+flare*.5),-2,beam*.52,3.2],
+        [fore,s*y,-2.6,.24,.24],
+      ],'coat',28,4,.79,[
+        {side:s,from:-30,to:fore*.84,angle:.18,endAngle:-.1,width:.42,color:'glass',rise:.16},
+        {side:s,from:-26,to:fore*.8,angle:.04,endAngle:-.22,width:.045,color:'flux',rise:.23},
+        {side:s,from:-18,to:fore*.64,angle:.78,endAngle:.43,width:.17,color:'band',rise:.21},
+        {side:s,from:-15,to:fore*.6,angle:.98,endAngle:.63,width:.04,color:'lamp',rise:.2},
+      ]);
+    }
     else if (freight) liner(g, s, x, carrier, cap);
     else if (big || thick) citadel(g, s, w, a, bow, cap);
     else if (!stealth) {
@@ -391,6 +421,39 @@ export function ship(h: Hull) {
         0.94,
         [{ side: s, angle: 0.81, from: -26, to: tip, width: 0.1, color: 'flux' }],
       );
+    }
+  }
+  // 斧钺系进阶舰的双肩翼根与中脊沿同一方向收尖。外缘内嵌航灯。
+  if (['逐锋','截潮','贯星','天衡'].includes(name)) {
+    const reachX = name==='截潮' ? 26 : name==='天衡'?22:13;
+    const start = name==='贯星' ? -14 : -28;
+    for (const s of sides) {
+      shell(g,[
+        [start,s*w*.65,1,1,.6],[-5,s*w,2,w*.8,2.2],
+        [12,s*reachX,3,4.7,1.8],[bow*.55,s*(reachX+2),4,3.9,1.45],
+        [bow*.85,s*reachX,2,2.1,.8],[bow*.96,s*(reachX-1),1,.1,.1],
+      ],'coat',20,4,.88,[
+        {side:s,from:-4,to:bow*.89,angle:.38,width:.2,color:'band',rise:.16},
+        {side:s,from:4,to:bow*.83,angle:.82,width:.055,color:'flux',rise:.19},
+      ]);
+    }
+  }
+  // 驿舟货舱沿轴向连续放样。后期型号有加长背舱、侧舱和嵌入式转运环。
+  if (name.startsWith('驿舟')) {
+    const step=['驿舟','驿舟·行川','驿舟·巡渡','驿舟·星桥','驿舟·长河'].indexOf(name);
+    const tall=6+step*.86;
+    shell(g,[[-35,0,-2,2,1],[-26,0,-4,w*.9,tall*.85],[-10,0,-5,w*1.18,tall],
+      [18,0,-4,w*1.12,tall],[bow*.7,0,-2,w*.6,tall*.62],[bow*.9,0,rise-1,.45,.3]],
+      'coat',32,5,.76,sides.flatMap(s=>strakes(s,-29,bow*.7,.6,.3)));
+    if(step>0)for(const s of sides){
+      const x=s*(w+3);
+      shell(g,[[-29,x,1,.4,.2],[-20,x,5,3,2],[1,x,7+step,3.4,2.8],
+        [16+step*3,x*.9,6,2.8,2.2],[30+step*4,x*.55,2,.25,.25]],'band',16,3,.9,
+        [{side:s,angle:1.2,from:-19,to:20+step*3,width:.08,color:'lamp'}]);
+    }
+    if(step>=3)for(const z of step===4?[-15,12]:[4]){
+      torus(g,[0,0,z],w+12,1.5,1.9,'coat',56,8);
+      torus(g,[0,0,z+1.72],w+12,.63,.31,'flux',56,6);
     }
   }
   if (array || route === 'xiangwei' || name === '远渡') {

@@ -1,3 +1,5 @@
+import {techText} from '@xj/shared/tech/spec';
+import {statLine} from '@xj/shared/tech/display';
 import type { ShipMountedItemView } from '@xj/shared/asset/types';
 import type { ConfigPack, Modifier, ShipAttributes } from '@xj/shared/config/types';
 import { FACTION_NAME } from '@xj/shared/config/types';
@@ -146,8 +148,14 @@ export function itemInfoSections(typeKey: string, p: Pack, instance?: ItemInfoIn
     basic.push(['交易', it.tradable ? `可上市场和合同 · ${NPC_TRADE[it.npcTrade] ?? ''}` : '不能交易（绑定）']);
   }
   const grade = s?.grade ?? m?.grade;
-  if (grade) basic.push(['科技等级', GRADE_NAME[grade] ?? grade]);
-  const up = s?.upgradeOf ?? m?.upgradeOf;
+  if(it?.tech){
+    const t=it.tech;
+    basic.unshift(['等级与品质',techText(t)],['主属性',statLine(p,typeKey)],['装配限制',s?'最高可装 T'+t.tier+' 模块':'需要 T'+t.tier+' 或更高级舰船']);
+    if(t.serial)basic.push(['生产来源',(t.serial[0]==='j'?'工业工单 ':'商行批次 ')+t.serial.slice(1)]);
+    if(m?.sect)basic.push(['所属派系',m.sect]);
+  }else if(it?.blueprintOf&&p.items[it.blueprintOf]?.tech)basic.unshift(['生产等级','T'+p.items[it.blueprintOf].tech!.tier+' · 可选全部五种品质']);
+  else if (grade) basic.push(['科技等级', GRADE_NAME[grade] ?? grade]);
+  const up = it?.tech ? undefined : s?.upgradeOf ?? m?.upgradeOf;
   if (basic.length) out.push({ key: 'basic', title: '概况', rows: basic });
 
   // —— 舰船 ——
@@ -263,7 +271,7 @@ export function itemInfoSections(typeKey: string, p: Pack, instance?: ItemInfoIn
     history.push([instance.mounted ? '舰船组装' : '物品建立', new Date(instance.createdAt).toLocaleString('zh-CN')]);
   }
   if (up) history.push(['改进自', p.names[up] ?? up]);
-  const nextTypes = Object.values(s ? p.ships : m ? p.modules : {}).filter((type) => type.upgradeOf === typeKey);
+  const nextTypes = it?.tech?[]:Object.values(s ? p.ships : m ? p.modules : {}).filter((type) => type.upgradeOf === typeKey);
   for (const next of nextTypes) history.push(['衍生型号', p.names[next.key] ?? next.key]);
   for (const { hull } of p.fusion?.designs[typeKey]?.components ?? []) history.push(['融合来源', p.names[hull] ?? hull]);
   if (history.length) out.push({ key: 'history', title: '历史', rows: history });

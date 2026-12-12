@@ -81,6 +81,7 @@ const HTML = /* html */ `<!doctype html>
 <head>
 <meta charset="utf-8">
 <title>素材检查页</title>
+<link rel="icon" href="data:,">
 <style>
   :root { color-scheme: dark; --bg:#0d1117; --card:#161b22; --line:#30363d; --fg:#e6edf3; --dim:#8b949e; --acc:#58a6ff; }
   * { box-sizing: border-box; }
@@ -195,6 +196,8 @@ function buildScene(gltf, m, env) {
   const box = new THREE.Box3().setFromObject(gltf.scene);
   const size = box.getSize(new THREE.Vector3());
   const r = Math.max(size.x, size.y, size.z) || 1;
+  const clean = new URLSearchParams(location.search).has('clean');
+  if (!clean) {
   const axes = new THREE.AxesHelper(r * 0.75); axes.material.depthTest = false; axes.renderOrder = 9; scene.add(axes);
   for (const [txt, col, pos] of [['X', '#ff5050', [1, 0, 0]], ['Y', '#40e040', [0, 1, 0]], ['Z 前', '#5080ff', [0, 0, 1]]]) {
     const s = label(txt, col, r * 0.18); s.position.set(...pos).multiplyScalar(r * 0.82); scene.add(s);
@@ -206,8 +209,10 @@ function buildScene(gltf, m, env) {
   };
   for (const p of m.attach.weapons) mark(p, 0xff5050);
   for (const p of m.attach.engines) mark(p, 0x40d0ff);
-  const camera = new THREE.PerspectiveCamera(35, 4 / 3, r * 0.01, r * 50);
-  camera.position.set(r * 1.25, r * 0.8, r * 1.55);
+  }
+  const camera = new THREE.PerspectiveCamera(clean ? 25 : 35, 4 / 3, r * 0.01, r * 50);
+  if (clean) camera.position.set(r * 1.57, r * 1.03, r * 1.08);
+  else camera.position.set(r * 1.25, r * 0.8, r * 1.55);
   camera.lookAt(0, 0, 0);
   return { scene, camera, r };
 }

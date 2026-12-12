@@ -1,3 +1,4 @@
+import { eligibility } from './techSupply';
 import { implantFactor } from '../skills/implantEffects';
 import type {
   InstantTradePayload,
@@ -155,6 +156,7 @@ export class MarketService {
       pack: this.game.pack,
       map: this.game.map,
       assets: this.game.assets,
+      eligible:async (id,key)=>!(await eligibility(this.game,q,id,key)).reason,
       now,
       ...(stock ? { receiveNpcStock: (regionId: number, typeKey: string, qty: number) => stock.credit(q, regionId, typeKey, qty, now) } : {}),
       taxLevelOf,
@@ -267,6 +269,7 @@ export class MarketService {
       regionId,
       async (q, now, after) => {
         await assertNotFrozen(q, charId);
+        if((await eligibility(this.game,q,charId,p.typeKey)).reason) bail('NO_PERMISSION',{reason:'techLicense'});
         // M4 任务 8：订单上限、挂单费按角色真实技能等级
         const { trade = 0, wholesale = 0, tycoon = 0, brokerage: lvBroker = 0 } = await skillsOf(this.game).service.levels(charId, q);
         const limit = orderLimitOf({ trade, wholesale, tycoon }, this.k);
@@ -347,6 +350,7 @@ export class MarketService {
     const { pack, map } = this.game;
     const t = pack.items[p?.typeKey];
     if (!t || !t.tradable) return bad({ field: 'typeKey' });
+    if (p.maxSpend!=null && !isPosInt(p.maxSpend))return bad({field:'maxSpend'});
     if (!isPosInt(p.limitPrice) || p.limitPrice > MAX_PRICE) return bad({ field: 'limitPrice' });
     if (!isPosInt(p.quantity) || !Number.isSafeInteger(p.limitPrice * p.quantity)) return bad({ field: 'quantity' });
     const isBuy = !!p.isBuy;
@@ -366,6 +370,7 @@ export class MarketService {
       regionId,
       async (q, now, after) => {
         await assertNotFrozen(q, charId);
+        if((await eligibility(this.game,q,charId,p.typeKey)).reason) bail('NO_PERMISSION',{reason:'techLicense'});
         const item = isBuy ? null : await this.lockSellItem(q, charId, p.itemId!, p.stationId!, p.typeKey, p.quantity);
         const inc: Incoming = {
           orderId: null,
@@ -380,6 +385,7 @@ export class MarketService {
           sellItems: item ? [item] : [],
         };
         const fills = await matchIncoming(this.ctx(q, now), inc);
+        if(isBuy&&p.maxSpend!=null&&fills.reduce((sum,f)=>sum+f.amount,0)>p.maxSpend)bail('INVALID_INPUT',{reason:'refreshQuote'});
         this.collect(after, charId, fills);
         return result(fills, charId, null, 0);
       },
@@ -402,6 +408,7 @@ export class MarketService {
         if (!o || o.character_id !== charId) bail('NO_PERMISSION');
         if (o!.state !== 'open') bail('INVALID_INPUT', { reason: 'notOpen' });
         await assertNotFrozen(q, charId);
+        if((await eligibility(this.game,q,charId,o!.type_key)).reason) bail('NO_PERMISSION',{reason:'techLicense'});
         if (o!.price === price) bail('INVALID_INPUT', { reason: 'samePrice' });
         const cdMs = this.k.market.modifyCooldownS * 1000;
         if (o!.last_price_change_at != null && now - o!.last_price_change_at < cdMs)
@@ -497,7 +504,7 @@ export class MarketService {
   async query(charId: number, regionId: number, typeKey: string): Promise<MarketBookView> {
     const from = await this.currentSystem(this.game.db, charId);
     const rows = await bookOrders(this.game.db, regionId, typeKey);
-    const views = rows.map((r) => this.view(r, charId, from));
+    const views = rows.filter(r=>r.npc_tier!==101||Math.floor(r.issued_at/900000)===Math.floor(this.game.now()/900000)).map((r) => this.view(r, charId, from));
     const faction = factionOf(this.game);
     const standing = await Promise.all([...FACTIONS, 'wanxiang' as const].map(async (key) => [key, standingBrokerDiscount(this.game, await faction.factionStandingOf(charId, key))] as const));
     return { sells: views.filter((v) => !v.isBuy), buys: views.filter((v) => v.isBuy), standingBrokerDiscount: Object.fromEntries(standing) };
@@ -549,8 +556,8 @@ export class MarketService {
   private async afterCommit(a: After): Promise<void> {
     const emits: Promise<void>[] = [];
     for (const f of a.fills) {
-      emits.push(this.game.events.emit('trade', { regionId: a.regionId, typeKey: a.typeKey, qty: f.qty, price: f.price, stationId: f.stationId, at: a.at }));
-      const desc = `${this.name(a.typeKey)} ×${f.qty.toLocaleString('en-US')}，单价 ${fmtPrice(f.price)} 币`;
+      emits.push(this.game.events.emit('trade', { regionId: a.regionId, typeKey: f.typeKey??a.typeKey, qty: f.qty, price: f.price, stationId: f.stationId, at: a.at }));
+      const desc = `${this.name(f.typeKey??a.typeKey)} ×${f.qty.toLocaleString('en-US')}，单价 ${fmtPrice(f.price)} 币`;
       if (f.buyerId != null) this.note(f.buyerId, `买入 ${desc}`, a.at);
       if (f.sellerId != null) this.note(f.sellerId, `卖出 ${desc}`, a.at);
     }

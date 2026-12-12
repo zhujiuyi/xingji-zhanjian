@@ -1,3 +1,4 @@
+import {specimen,rollMatches} from '@xj/shared/tech/spec';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ItemView } from '@xj/shared/asset/types';
 import type { ConfigPack } from '@xj/shared/config/types';
@@ -62,7 +63,10 @@ export function TradeDialog(props: {
   onDone: (r: TradeResult) => void;
   toast: (text: string, kind?: 'error' | 'info') => void;
 }) {
-  const { init, pack, map, book } = props;
+  const { init, pack, map } = props;
+  // 买单按最低位置撮合，卖出始终保留选中物品的完整标识。
+  const tech=pack.items[init.typeKey]?.tech;
+  const [minRoll,setMinRoll]=useState(tech?.roll??0);
   const k = pack.economy;
   const side = init.side;
   const name = pack.names[init.typeKey] ?? init.typeKey;
@@ -92,6 +96,8 @@ export function TradeDialog(props: {
     if (side === 'sell' && !stack && props.stacks.length) setItemId(props.stacks[0].id);
   }, [props.stacks]);
 
+  const selected=side==='sell'?stack?.typeKey??init.typeKey:tech?specimen(tech.design,tech.quality,minRoll):init.typeKey;
+  const book=useMemo(()=>!tech?props.book:{...props.book,sells:props.book.sells.filter(o=>rollMatches(selected,o.typeKey)),buys:props.book.buys.filter(o=>rollMatches(o.typeKey,selected))},[selected,tech,props.book]);
   const sellStation = side === 'sell' ? (stack ? props.dockedStationId : null) : null;
   const stationId = side === 'sell' ? sellStation : buyStation;
   const feeStation = side==='sell'||mode==='place' ? stationId : null;
@@ -129,7 +135,7 @@ export function TradeDialog(props: {
         : null,
     [side, mode, price, qty, stationId, range, book, map, k, feeStation, rates],
   );
-  const form = { side, mode, typeKey: init.typeKey, price: price ?? 0, quantity: qty ?? 0, stationId, itemId, durationDays: duration, range, minQuantity: minQty };
+  const form = { side, mode, typeKey: selected, price: price ?? 0, quantity: qty ?? 0, stationId, itemId, durationDays: duration, range, minQuantity: minQty };
   const req = tradeRequest(form);
   const lowMoney = side === 'buy' && preview ? props.wallet < preview.needBalance : false;
   const reason =
@@ -161,7 +167,7 @@ export function TradeDialog(props: {
     setBusy(false);
     if (!r.ok) return props.toast(marketErrorText(r.code, r.params), 'error');
     const res = r.payload as TradeResult;
-    props.toast(tradeResultText(res, side, mode, name), 'info');
+    props.toast(tradeResultText(res, side, mode, pack.names[selected]??name), 'info');
     props.onDone(res);
   };
 
@@ -184,9 +190,9 @@ export function TradeDialog(props: {
         }}
       >
         <div className="dlg-title mkt-dlg-title" data-acquire={init.typeKey}>
-          <ItemIcon typeKey={init.typeKey} size={32} />
+          <ItemIcon typeKey={selected} size={32} />
           <span>
-            {verb} {name}
+            {verb} {pack.names[selected]??name}
           </span>
         </div>
         <div className="mkt-modes">
@@ -199,6 +205,7 @@ export function TradeDialog(props: {
         </div>
 
         <div className="mkt-form">
+          {tech&&side==='buy'&&<><label>最低数值位置</label><div className="tech-controls"><input aria-label="最低数值位置" type="range" min="0" max="10000" step="1" value={minRoll} onChange={e=>setMinRoll(+e.target.value)}/>{(minRoll/100).toFixed(2)}% · 同级同品质</div></>}
           {side === 'sell' && (
             <>
               <label>物品堆</label>
@@ -206,7 +213,7 @@ export function TradeDialog(props: {
                 <select value={itemId ?? ''} onChange={(e) => setItemId(Number(e.target.value))}>
                   {props.stacks.map((s) => (
                     <option key={s.id} value={s.id}>
-                      #{s.id} · {s.quantity.toLocaleString('en-US')} 件{s.packaged ? '（打包）' : ''}
+                      #{s.id} · {pack.names[s.typeKey]} · {s.quantity.toLocaleString('en-US')} 件{s.packaged ? '（打包）' : ''}
                     </option>
                   ))}
                 </select>
@@ -353,6 +360,7 @@ export function TradeDialog(props: {
         )}
         {p && side === 'buy' && mode === 'instant' && p.fills.length > 0 && (
           <div className="mkt-deliver">
+            {tech&&side==='buy'&&p.fills.map(f=><div key={f.orderId}>{pack.names[book.sells.find(o=>o.id===f.orderId)?.typeKey??selected]} × {f.qty}</div>)}
             成交物品留在卖方空间站：
             {deliveries(p.fills)
               .map((d) => `${map.stations[d.stationId]?.name ?? d.stationId} ×${d.qty.toLocaleString('en-US')}`)

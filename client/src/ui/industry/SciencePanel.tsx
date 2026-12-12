@@ -1,3 +1,4 @@
+import {inventionTargets} from '@xj/shared/formulas/science';
 import { useEffect, useMemo, useState } from 'react';
 import type { LocationRef } from '@xj/shared/asset/types';
 import { loadConfigPack } from '@xj/shared/config/pack';
@@ -33,6 +34,7 @@ export function SciencePanel(props: { mode: 'research' | 'invention'; data: Indu
   const act: ScienceActivity = props.mode === 'invention' ? 'invention' : activity === 'invention' ? 'researchME' : activity;
   const [pickedId, setPickedId] = useState<number | null>(null);
   const [runsText, setRunsText] = useState('1');
+  const [choice,setChoice]=useState('');
   const [decryptor, setDecryptor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -53,7 +55,9 @@ export function SciencePanel(props: { mode: 'research' | 'invention'; data: Indu
   const stock = opt?.bp.corporate?.stock ?? (hangarLoc && hangar?.view ? stockOf(hangar.view.items) : null);
   const ps = opt ? (props.data?.scienceStations?.find((x) => x.stationId === opt.bp.stationId) ?? null) : null;
   const runs = Number(runsText) || 1;
-  const preview = opt ? sciencePreview(pack, opt, act, runs, levels, stock, wallet, act === 'invention' ? decryptor : null, ps) : null;
+  const targets=opt&&act==='invention'?inventionTargets(pack,opt.bp.product):[];
+  const target=targets.includes(choice)?choice:targets[0];
+  const preview = opt ? sciencePreview(pack, opt, act, runs, levels, stock, wallet, act === 'invention' ? decryptor : null, ps,target) : null;
   const capacity = props.data?.researchLines ?? researchLines(pack, levels);
   const full = linesUsed((props.data?.jobs ?? []).filter(isScienceJob)) >= capacity;
   const blocked = preview?.blocked ?? (full ? '科研线已满' : null);
@@ -75,7 +79,7 @@ export function SciencePanel(props: { mode: 'research' | 'invention'; data: Indu
   const start = async () => {
     if (!opt || !preview || blocked || busy) return;
     setBusy(true);
-    const r = await conn.request(MsgType.IndustryStart, sciencePayload(opt.bp.itemId, act, preview.runs, decryptor));
+    const r = await conn.request(MsgType.IndustryStart, {...sciencePayload(opt.bp.itemId, act, preview.runs, decryptor),inventionTarget:target});
     setBusy(false);
     if (r.ok) {
       const job = r.payload as JobView;
@@ -165,6 +169,7 @@ export function SciencePanel(props: { mode: 'research' | 'invention'; data: Indu
           {act === 'invention' && preview.invention && (
             <>
               <div className="ind-row">
+                {targets.length>1&&<label>研发目标 <select aria-label="研发目标" value={target} onChange={e=>setChoice(e.target.value)}>{targets.map(k=><option key={k} value={k}>{pack.names[k]}</option>)}</select></label>}
                 推演芯片
                 <select value={decryptor ?? ''} onChange={(e) => setDecryptor(e.target.value || null)}>
                   <option value="">不用</option>

@@ -77,7 +77,7 @@ export function OrderTable(props: {
               const r = orderRow(o, props.map, props.now);
               return (
                 <tr key={o.id} data-acquire={o.typeKey} className={r.mine ? 'mine' : props.highlight===o.id?'acq-target':''} onDoubleClick={() => props.onActivate(o)}>
-                  <td className="num mono">{r.price}</td>
+                  <td className="num mono">{r.price}{o.typeKey.includes('~')&&<small style={{display:'block',color:'#87d5ec'}}>{props.side==='buy'?'≥ ':''}{(Number(o.typeKey.split('~')[2])/100).toFixed(2)}%</small>}</td>
                   <td className="num mono">{r.quantity}</td>
                   <td title={r.location}>
                     {r.location}

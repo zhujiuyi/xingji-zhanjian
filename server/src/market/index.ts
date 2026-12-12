@@ -1,3 +1,6 @@
+import {distribution} from './historyRepo';
+import {bail} from '../asset/assetService';
+import { purchase,rotateSupply,PERIOD, eligibility } from './techSupply';
 import type {
   CancelOrderPayload,
   InstantTradePayload,
@@ -57,6 +60,10 @@ const isId = (v: unknown): v is number => typeof v === 'number' && Number.isSafe
  * - 钱包窗口“托管中：买单”的金额来源。
  */
 export function register(game: GameServer): void {
+  game.fitting.checkLicense=async(q,id,key)=>{
+    const auth=await eligibility(game,q,id,key);
+    if(auth.reason)bail('NO_PERMISSION',{reason:'techLicense',detail:auth.reason});
+  };
   const market = new MarketService(game);
   const npc = new NpcTrader(game, market.queue);
   const history = new PriceHistory(game.db, game.pack, () => game.now());
@@ -64,6 +71,7 @@ export function register(game: GameServer): void {
   mods.set(game, mod);
 
   economyOf(game).wallets.addEscrowSource('orders', (q, charId) => buyEscrowOf(q, charId));
+  game.registerHandler(MsgType.TechPurchase,async (s,p)=>reply(await purchase(game,s.characterId,p as unknown as Parameters<typeof purchase>[2])));
   game.registerHandler(MsgType.MarketFeeQuery, async (s,p) => {
     if (!isId(p?.stationId) || !game.map.stations[p.stationId]) return { err: { code: 'INVALID_INPUT' } };
     return { err: null, payload: await market.feeRates(s.characterId,p.stationId) };
@@ -111,6 +119,7 @@ export function register(game: GameServer): void {
       if (typeof x.typeKey !== 'string' || !game.pack.items[x.typeKey]) return { err: { code: 'INVALID_INPUT', params: { field: 'typeKey' } } };
       if (x.span !== '7d' && x.span !== '90d') return { err: { code: 'INVALID_INPUT', params: { field: 'span' } } };
       const view: PriceHistoryView = {
+        ...await distribution(game.db,x.regionId,x.typeKey,game.now()-(x.span==='7d'?7:90)*86400000),
         points: await history.series(x.regionId, x.typeKey, x.span),
         referencePrice: await history.referencePrice(x.regionId, x.typeKey),
       };
@@ -122,8 +131,14 @@ export function register(game: GameServer): void {
   game.events.on('trade', (t) => history.onTrade(t));
   game.events.on('daily', (d) => history.onDaily(d.day));
 
+  let slot=-1;
+  const refresh=async()=>{
+    const now=game.now(),next=Math.floor(now/PERIOD);
+    if(next!==slot){await rotateSupply(game,now);slot=next;}
+  };
   game.scheduler.every('marketExpire', EXPIRE_SCAN_MS, async () => {
     await market.expireDue(game.now());
+    await refresh();
   });
   game.scheduler.every('marketNotes', 1000, async () => {
     market.flushNotes(game.now());
@@ -136,6 +151,7 @@ export function register(game: GameServer): void {
   });
   game.onBoot('npcSeed', async () => {
     const n = await npc.seedIfEmpty();
+    await refresh();
     if (n) game.log(`市场：NPC 商人首次挂单 ${n} 张`);
   });
   game.onBoot('marketExpire', async (info) => {

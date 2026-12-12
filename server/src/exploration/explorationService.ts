@@ -350,7 +350,7 @@ export class ExplorationService {
   private launcherOf(charId: number): string | null {
     const h = this.here(charId);
     const ship = h ? h.sys.ship(h.shipId) : null;
-    return ship?.modulesFitted.find((m) => m.key.startsWith('probe_launcher'))?.key ?? null;
+    return ship?.modulesFitted.find((m) => m.family==='probeLauncher')?.key ?? null;
   }
 
   launchProbes(charId: number, p: ProbeLaunchPayload): Fail | ProbeView[] {
@@ -409,7 +409,7 @@ export class ExplorationService {
     const a = await sk.levelOf(charId, 'astrometrics');
     const b = await sk.levelOf(charId, 'signal_analysis');
     const l = this.launcherOf(charId) ?? 'probe_launcher';
-    const mult = l.endsWith('_adv') ? this.k.scan.launcherMult.advanced : l.endsWith('_imp') ? this.k.scan.launcherMult.improved : this.k.scan.launcherMult.standard;
+    const mult = this.game.pack.modules[l]?.params?.launcherMult??this.k.scan.launcherMult.standard;
     const here = this.here(charId);
     const ship = here?.sys.ship(here.shipId);
     const link = ship?.groupLinkMods?.find((m) => m.attr === 'scanStrength')?.value ?? 0;
@@ -852,7 +852,8 @@ export class ExplorationService {
     if (dist(c.pos, h.shipPos) > this.game.pack.signals.minigames.containerRangeM) return { code: 'OUT_OF_RANGE', params: { required: this.game.pack.signals.minigames.containerRangeM } };
     const mod = this.moduleFor(charId, c.minigame);
     if (!mod) return { code: 'INVALID_INPUT', params: { reason: 'noModule' } };
-    const grade = mod.endsWith('_adv') ? 2 : mod.endsWith('_imp') ? 1 : 0;
+    const stats=this.game.pack.modules[mod].params;
+    const grade=stats?.extraAttempts??0;
     const seed = Math.floor(Math.random() * 2 ** 31);
     const rng = rngOf(seed);
     const tier = Math.max(1, Math.min(4, site.tier)) - 1;
@@ -872,7 +873,7 @@ export class ExplorationService {
         symbols: g.symbols,
         attemptsMax: attempts,
         attemptsLeft: attempts,
-        deadline: now + Math.round(cfg.timeS * 1000 * h.sys.boosterFactor(charId,'hackingTime') * (1 + (h.sys.ship(h.shipId)?.skillMods.reduce((n,m) => n + (m.attr === 'hacking.timeLimit' ? m.value : 0),0) ?? 0) / 100)),
+        deadline: now + Math.round((stats?.timeLimitS??cfg.timeS) * 1000 * h.sys.boosterFactor(charId,'hackingTime') * (1 + (h.sys.ship(h.shipId)?.skillMods.reduce((n,m) => n + (m.attr === 'hacking.timeLimit' ? m.value : 0),0) ?? 0) / 100)),
         revealed: Array.from({ length: reveal }, (_, i) => ({ index: i, symbol: answer[i] })),
         history: [],
       };
@@ -882,7 +883,7 @@ export class ExplorationService {
       const g = cfg.byTier[tier];
       const lv = await sk.levelOf(charId, 'relic_restoration');
       const gen = generateCircuit(g, rng);
-      const steps = Math.ceil(gen.minSteps * cfg.stepMult) + lv;
+      const steps = Math.ceil(gen.minSteps * cfg.stepMult * ((stats?.chargesPerActivation??3)/3)) + lv;
       const puzzle: CircuitPuzzle = { kind: 'circuit', size: g.size, cells: gen.cells, stepsMax: steps, stepsLeft: steps, charges: cfg.chargesPerActivation, terminals: g.terminals, connected: circuitPowered(g.size, gen.cells).connected };
       sess = { charId, solution: gen.solution, state: { sessionId: id, siteId, containerId, seed, puzzle, status: 'playing' } };
     }

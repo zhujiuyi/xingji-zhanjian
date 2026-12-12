@@ -155,7 +155,7 @@ describe('制造', () => {
     const production = ok(await ind.jobs.start(charId, { blueprintItemId: copy.id, runs: 1 }));
     await deleteMember(db, charId, corp.id, clock);
     expect(await ind.jobs.completeDue(clock = production.endsAt)).toBe(1);
-    expect(await db.query(`select owner_id,location_id,quantity,packaged from item where type_key='shuttle_spear' and owner_type='corp' and owner_id=$1`, [corp.id]))
+    expect(await db.query(`select owner_id,location_id,quantity,packaged from item where tech_book(type_key)='shuttle_spear' and owner_type='corp' and owner_id=$1`, [corp.id]))
       .toEqual([{ owner_id: corp.id, location_id: blueprints, quantity: 1, packaged: true }]);
     expect(await db.query(`select i.location_id,b.runs_left from item i join blueprint b on b.item_id=i.id where i.id=$1`, [copy.id]))
       .toEqual([{ location_id: blueprints, runs_left: 1 }]);
@@ -300,17 +300,18 @@ describe('制造', () => {
     const from = c.frames.length;
     await game.scheduler.runDue(clock);
     const ships = await db.query<ItemRow>(
-      `select * from item where owner_id = $1 and type_key = 'shuttle_spear' and location_type = 'hangar' and location_id = $2`,
+      `select * from item where owner_id = $1 and tech_book(type_key)='shuttle_spear' and location_type = 'hangar' and location_id = $2`,
       [charId, home],
     );
-    expect(ships).toHaveLength(1);
-    expect(ships[0]).toMatchObject({ quantity: 2, packaged: true, bound: false });
+    expect(ships).toHaveLength(2);
+    expect(new Set(ships.map(s=>s.type_key)).size).toBe(2);
+    for (const ship of ships) expect(ship).toMatchObject({ quantity: 1, packaged: true, bound: false });
     // 蓝图放回机库（编号不变），托管清空
     const [bpRow] = await db.query<ItemRow>(`select * from item where id = $1`, [bp]);
     expect(bpRow).toMatchObject({ location_type: 'hangar', location_id: home });
     expect(await db.query(`select 1 from item where location_type = 'industry' and location_id = $1`, [job.id])).toHaveLength(0);
-    const out = await db.query<{ delta: number }>(`select delta from item_ledger where code = 'BUILD_OUT' and type_key = 'shuttle_spear'`);
-    expect(out).toEqual([{ delta: 2 }]);
+    const out = await db.query<{ delta: number }>(`select delta from item_ledger where code = 'BUILD_OUT' and tech_book(type_key)='shuttle_spear'`);
+    expect(out).toEqual([{ delta: 1 }, { delta: 1 }]);
 
     const earned = Math.floor((job.endsAt - job.startedAt) / 3_600_000) * 30;
     expect(earned).toBeGreaterThan(0);

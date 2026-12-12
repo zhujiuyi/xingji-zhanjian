@@ -224,8 +224,10 @@ export async function lockItemsAt(q: Queryable, lt: LocationType, lid: number): 
 /** 加锁读取某角色在某站机库里的某类物品（交换合同核对接受方的物品）。 */
 export async function lockHangarStacks(q: Queryable, charId: number, stationId: number, typeKey: string): Promise<ItemRow[]> {
   return q.query<ItemRow>(
-    `select * from item where owner_type = 'character' and owner_id = $1 and location_type = 'hangar' and location_id = $2 and type_key = $3
-      order by id for update`,
+    `select * from item where owner_type = 'character' and owner_id = $1 and location_type = 'hangar' and location_id = $2
+       and tech_book(type_key)=tech_book($3) and tech_roll(type_key)>=tech_roll($3)
+       and (split_part($3,'~',4)='' or type_key=$3)
+      order by tech_roll(type_key),id for update`,
     [charId, stationId, typeKey],
   );
 }

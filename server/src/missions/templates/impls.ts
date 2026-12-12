@@ -243,7 +243,9 @@ async function consumeAt(game: GameServer, q: Queryable, t: TaskRow, typeKey: st
   const pos = await whereIs(q, t.character_id);
   if (station == null || pos.docked !== station) return { result: 'none', code: 'NOT_DOCKED' };
   const rows = await q.query<ItemRow>(
-    `select * from item where owner_id = $1 and location_type = 'hangar' and location_id = $2 and type_key = $3 order by id for update`,
+    `select * from item where owner_type='character' and owner_id = $1 and location_type = 'hangar' and location_id = $2
+      and tech_book(type_key)=tech_book($3) and tech_roll(type_key)>=tech_roll($3) and not bound and replica_of is null
+      order by tech_roll(type_key),id for update`,
     [t.character_id, station, typeKey],
   );
   const have = rows.reduce((s, r) => s + r.quantity, 0);
@@ -278,7 +280,7 @@ TEMPLATE_IMPLS.harvest = {
 
 TEMPLATE_IMPLS.deliverGoods = {
   create(ctx) {
-    const mods = Object.values(ctx.game.pack.modules).filter((m) => (m.grade ?? 'standard') === 'standard' && !m.faction && ctx.game.pack.recipes[m.key] && (ctx.game.pack.items[m.key]?.basePrice ?? 0) <= 20_000 * ctx.tier);
+    const mods = Object.values(ctx.game.pack.modules).filter((m) => m.grade==='std' && (m.tech?.tier??1)===1 && !m.faction && ctx.game.pack.items[m.key]?.tradable && ctx.game.pack.recipes[m.key] && (ctx.game.pack.items[m.key]?.basePrice ?? 0) <= 20_000 * ctx.tier);
     const fixed = typeof ctx.storyParams?.typeKey === 'string' && ctx.game.pack.items[ctx.storyParams.typeKey] ? ctx.storyParams.typeKey : null;
     const m = fixed ?? (mods.length ? pick(mods, ctx.rng).key : Object.keys(ctx.game.pack.modules)[0]);
     const quantity = fixed ? Number(ctx.storyParams?.quantity ?? ctx.tier) : ctx.tier;

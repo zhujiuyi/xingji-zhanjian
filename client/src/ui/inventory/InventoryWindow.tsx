@@ -1,3 +1,4 @@
+import {TIERS,COLORS,QUALITIES} from '@xj/shared/tech/spec';
 import { useEffect, useMemo, useState } from 'react';
 import type { ItemView, LocationRef } from '@xj/shared/asset/types';
 import { loadConfigPack } from '@xj/shared/config/pack';
@@ -38,6 +39,9 @@ export function InventoryWindow() {
   const containers = useInventory((s) => s.containers);
   const [picked, setPicked] = useState<LocationRef | null>(null);
   const [q, setQ] = useState('');
+  const [tier,setTier]=useState(0);
+  const [quality,setQuality]=useState(-1);
+  const [series,setSeries]=useState('');
   const [filter, setFilter] = useState<ItemFilter>('all');
   const [view, setView] = useState<'grid' | 'list'>(loadViewMode);
   const [sel, setSel] = useState<Selection>({ ids: [], anchor: null });
@@ -53,6 +57,7 @@ export function InventoryWindow() {
     setPicked(show.hold && shipId != null ? {kind:show.hold, shipId} : hangarLoc);
     setSpecial(null);
     setFilter('all');
+    setTier(0);setQuality(-1);setSeries('');
     setQ(pack.ships[show.typeKey] ? '' : pack.names[show.typeKey] ?? show.typeKey);
   },[intent,shipId,hangarLoc]);
 
@@ -82,7 +87,21 @@ export function InventoryWindow() {
   const curLabel = special === 'corp' ? '军团仓库' : nodes.find((n) => n.loc && current && sameLoc(n.loc, current))?.label ?? '仓库';
 
   const all = entry?.view?.items ?? [];
-  const visible = useMemo(() => filterItems(all, q, filter, pack), [all, q, filter]);
+  const grouped=new Map<string,number>();
+  for(const it of all){
+    const t=pack.items[it.typeKey]?.tech;
+    if(t)grouped.set(t.series,(grouped.get(t.series)??0)+it.quantity);
+  }
+  const group=grouped.has(series)?series:'';
+  const visible=useMemo(()=>{
+    const list=filterItems(all,q,filter,pack);
+    if(!group&&!tier&&quality<0)return list;
+    const tech=(k:string)=>pack.items[k]?.tech;
+    return list.filter(it=>{const t=tech(it.typeKey); return t&&(!group||group===t.series)&&(!tier||t.tier===tier)&&(quality<0||t.quality===quality)}).sort((a,b)=>{
+      const x=tech(a.typeKey)!,y=tech(b.typeKey)!;
+      return y.tier-x.tier||y.quality-x.quality||y.roll-x.roll;
+    });
+  },[all,q,filter,pack,group,tier,quality]);
   const order = visible.map((i) => i.id);
   const selectedItems = visible.filter((i) => sel.ids.includes(i.id));
 
@@ -164,6 +183,12 @@ export function InventoryWindow() {
               <strong>{curLabel}</strong>
               <span className="mono">{visible.length} / {all.length} 堆</span>
             </div>
+            {(grouped.size>0||tier>0||quality>=0)&&<div className="inv-bar">
+              <select aria-label="物品系列" value={group} onChange={e=>setSeries(e.target.value)}><option value="">全部系列</option>{[...grouped].map(([k,n])=><option key={k} value={k}>{pack.names[k]} ×{n}</option>)}</select>
+              <select aria-label="物品等级" value={tier} onChange={e=>setTier(+e.target.value)}><option value={0}>全部等级</option>{TIERS.map(n=><option key={n} value={n}>T{n}</option>)}</select>
+              <select aria-label="物品品质" value={quality} onChange={e=>setQuality(+e.target.value)}><option value={-1}>全部品质</option>{QUALITIES.map(n=><option key={n} value={n}>{COLORS[n]}色</option>)}</select>
+              <button onClick={()=>{setTier(0);setQuality(-1);setSeries('')}}>重置</button>
+            </div>}
             <div className="inv-bar">
               <input placeholder="搜索物品" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 60 }} />
               <select value={filter} onChange={(e) => setFilter(e.target.value as ItemFilter)}>

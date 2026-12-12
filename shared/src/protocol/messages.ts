@@ -72,6 +72,7 @@ export enum MsgType {
   CancelOrder = 324,
   InstantTrade = 325,
   PriceHistoryQuery = 326,
+  TechPurchase = 327,
   // 合同与悬赏（M2，330～339）
   ContractQuery = 330,
   ContractCreate = 331,

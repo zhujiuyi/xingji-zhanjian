@@ -1,3 +1,4 @@
+import {specimen,QUALITY_NAMES} from '@xj/shared/tech/spec';
 import { useEffect, useMemo, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import type { IndustryListView, JobView } from '@xj/shared/econ/types';
@@ -115,7 +116,8 @@ export function JobQueue({
             const row = jobRow(pack, map, j, now);
             return (
               <div key={j.id} data-acquire={j.product} className={`ind-job ${j.status}`}>
-                <ItemIcon typeKey={j.product} size={40} />
+                <ItemIcon typeKey={j.quality?specimen(j.product,j.quality,0):j.product} size={40} />
+                {!!j.quality&&<small>{QUALITY_NAMES[j.quality]}</small>}
                 <div className="info">
                   <div className="line1">
                     <span className="nm">{row.productName}</span>

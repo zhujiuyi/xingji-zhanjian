@@ -98,6 +98,7 @@ export class CharacterService {
           systemId: where.systemId,
           stationId: where.stationId,
           fittingKey: 'fit_qicheng',
+          bindFitting: true,
           code: 'NEW_CHAR',
           at: this.clock(),
         });

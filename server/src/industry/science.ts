@@ -7,7 +7,7 @@ import {
   inventionChance,
   inventionMaterials,
   inventionOutput,
-  inventionTargetOf,
+  inventionTargets,
   inventionTimeS,
   RESEARCH_MAX_LEVEL,
   researchTimeS,
@@ -44,7 +44,7 @@ export function scienceJob(
   product: string,
   recipe: RecipeDef,
   bp: BlueprintRow,
-  p: { runs: number; decryptor?: string },
+  p: { runs: number; decryptor?: string; inventionTarget?:string },
   levels: Record<string, number>,
 ): { runs: number; materials: Record<string, number>; timeS: number; out: string } {
   if (activity === 'researchME' || activity === 'researchTE') {
@@ -61,8 +61,9 @@ export function scienceJob(
   }
   // 发明
   if (bp.is_original) bail('INVALID_INPUT', { reason: 'needCopy' });
-  const target = inventionTargetOf(game.pack, product);
-  if (!target) bail('INVALID_INPUT', { reason: 'noInventionTarget' });
+  const choices=inventionTargets(game.pack,product);
+  const target=p.inventionTarget??choices[0];
+  if (!target||!choices.includes(target)) bail('INVALID_INPUT', { reason: 'noInventionTarget' });
   if (p.decryptor && !Object.hasOwn(DECRYPTORS, p.decryptor)) bail('INVALID_INPUT', { field: 'decryptor' });
   return { runs: 1, materials: inventionMaterials(game.pack, product, p.decryptor || null), timeS: inventionTimeS(recipe), out: target! };
 }

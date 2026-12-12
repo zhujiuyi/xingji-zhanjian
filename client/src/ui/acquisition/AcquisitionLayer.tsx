@@ -1,3 +1,6 @@
+import {TechPicker} from '../TechPicker';
+import {requiresShipyard,designKey,techText,QUALITY_NAMES,COLORS} from '@xj/shared/tech/spec';
+import {statLine} from '@xj/shared/tech/display';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ItemSourcesView, ShipHoldLocation, SourceStation } from '@xj/shared/asset/types';
 import { HOLD_LABELS } from '../inventory/holdLabels';
@@ -71,7 +74,8 @@ function go(page: GuidePage, key: string) {
   switch (page) {
     case 'invention': {
       const product = pack.items[key]?.blueprintOf;
-      const prior = product && (pack.modules[product] ?? pack.ships[product])?.upgradeOf;
+      const spec=product&&pack.items[product]?.tech;
+      const prior = spec&&spec.tier>1?designKey(spec.series,spec.tier-1):product && (pack.modules[product] ?? pack.ships[product])?.upgradeOf;
       openWindowIntent('industry', { tab: page, product: prior || undefined });
       return bringForward('industry');
     }
@@ -183,6 +187,25 @@ function SourcePanel({ item, canGoBack }: { item: string; canGoBack: boolean }) 
       active = false;
     };
   }, [item, revision, reload, stationId, systemId]);
+  const [confirm,setConfirm]=useState<string|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [receipt,setReceipt]=useState('');
+  const offer=current?.typeKey===item?current.quote:undefined;
+  useEffect(()=>{
+    if(!offer)return;
+    const timer=window.setTimeout(()=>setReload(n=>n+1),Math.max(3000,Math.min(900000,offer.until-Date.now()+500)));
+    return ()=>window.clearTimeout(timer);
+  },[offer]);
+  const buy=async()=>{
+    if(!offer||busy)return;
+    if(confirm!==offer.typeKey){setConfirm(offer.typeKey);return;}
+    setBusy(true);
+    try{
+      const r=await conn.request(MsgType.TechPurchase,{typeKey:offer.typeKey,stationId:offer.stationId,price:offer.price,quantity:1});
+      setReceipt(r.ok?'已交付至本站机库 · '+nameOf(offer.typeKey):'未成交，请检查余额和最新报价。');
+      setReload(n=>n+1);
+    }finally{setBusy(false);setConfirm(null)}
+  };
   const stock = current?.stock ?? [];
   const offers = current?.offers ?? [];
   const available = offers.filter((o) => o.regionId === map.systems[systemId ?? -1]?.regionId);
@@ -200,9 +223,9 @@ function SourcePanel({ item, canGoBack }: { item: string; canGoBack: boolean }) 
           <div>
             <small>
               获取途径　/　{group}
-              {grade ? ' · ' + GRADE_NAME[grade] : ''}
+              {it.tech?' · '+(it.tech.serial?techText(it.tech):'T'+it.tech.tier+' · '+COLORS[it.tech.quality]+'色'+QUALITY_NAMES[it.tech.quality]):grade ? ' · ' + GRADE_NAME[grade] : ''}
             </small>
-            <h2>{nameOf(item)}</h2>
+            <h2>{it.tech&&!it.tech.serial&&!it.tech.roll?nameOf(it.tech.design):nameOf(item)}</h2>
           </div>
           {canGoBack && <button onClick={() => useSources.setState((s) => ({ path: s.path.slice(0, -1) }))}>返回上一级</button>}
           <button ref={exit} aria-label="关闭获取途径" title="关闭" className="acq-close" onClick={closeSources}>
@@ -210,6 +233,20 @@ function SourcePanel({ item, canGoBack }: { item: string; canGoBack: boolean }) 
           </button>
         </header>
         <div className="acq-content">
+          {it.tech&&<div className="tech-source">
+            <TechPicker item={item} onPick={k=>useSources.setState(s=>({path:[...s.path.slice(0,-1),k]}))}/>
+            {current?.maker&&<p>制造者 · {current.maker}</p>}
+            {current?.alternative&&<p>本站已有等效或更优的低级金装 <Related item={current.alternative}/></p>}
+            {!!(pack.modules[item]??pack.ships[item])?.requiredSkills?.length&&<p>{pack.ships[item]?'驾驶':'装配'}要求　{(pack.modules[item]??pack.ships[item]).requiredSkills!.map(r=>pack.skills[r.skill].name+' '+r.level+' 级').join('　')}</p>}
+            {current?.shipTier&&it.tech.tier>current.shipTier&&<p style={{color:'var(--warn)'}}>座舰上限 T{current.shipTier}，可先购买，换到 T{it.tech.tier} 及以上舰体再装配。</p>}
+            {current?.restriction&&<p style={{color:'var(--warn)'}}>{current.restriction}</p>}
+            {offer?<div className="tech-offer"><div><b>{requiresShipyard(pack,it.tech.design)?'旗舰交付 · 船坞':it.tech.quality?'授权军需官':'NPC 常备目录'} · {offer.stationName}</b>
+              <p>{nameOf(offer.typeKey)}　{statLine(pack,offer.typeKey)}</p>
+              <strong>{quantity(offer.price)} 币 / 件</strong>　每 15 分钟更新</div>
+              {offer.stationId===stationId?<button disabled={!!offer.reason||busy} className="btn-primary" onClick={buy}>{confirm===offer.typeKey?'确认购买 1 件':'直接购买'}</button>:<Route station={offer}/>}</div>
+              :it.tech.quality===1?<p>绿色装备由商行轮换供应，也可向玩家购买。</p>:it.tech.quality===0&&current?<p>{requiresShipyard(pack,it.tech.design)?'由万象港或在线大船坞交付，点击灰色可查看最新报价。':'本期暂无符合数值要求的直购，点击灰色可查看全部报价。'}</p>:null}
+            {receipt&&<p role="status">{receipt}</p>}
+          </div>}
           {failed ? (
             <div className="acq-row">
               <span role="status">库存和卖单暂时无法读取</span>
@@ -259,7 +296,7 @@ function SourcePanel({ item, canGoBack }: { item: string; canGoBack: boolean }) 
                     <div>
                       <b>
                         <span className={o.npc ? 'acq-npc' : 'acq-player'}>{o.npc ? 'NPC 商行' : '玩家'}</span>
-                        {o.stationName}
+                        {o.stationName} {o.typeKey&&pack.items[o.typeKey]?.tech&&' · '+techText(pack.items[o.typeKey].tech!)}
                       </b>
                       <p>
                         {map.regions[o.regionId]?.name} · <strong>{fmtPrice(o.price)} 币</strong> / 件 · 此单剩余{' '}
@@ -267,7 +304,7 @@ function SourcePanel({ item, canGoBack }: { item: string; canGoBack: boolean }) 
                       </p>
                     </div>
                     <Route station={o} />
-                    <button className="btn-primary" onClick={() => market(item, o.regionId, o.orderId)}>
+                    <button className="btn-primary" onClick={() => market(o.typeKey??item, o.regionId, o.orderId)}>
                       查看卖单
                     </button>
                   </div>

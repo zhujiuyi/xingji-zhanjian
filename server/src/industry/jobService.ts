@@ -1,3 +1,5 @@
+import { randomBytes,createHmac } from 'node:crypto';
+import { validQuality, specimen, productionPlan, materialMatches } from '@xj/shared/tech/spec';
 import { implantFactor } from '../skills/implantEffects';
 import type { BlueprintView, IndustryListView, IndustryStartPayload, JobView, RelicJobStartPayload, ScienceStationView } from '@xj/shared/econ/types';
 import { canStartRemotely, engineeredMaterials, engineeredTimeS, facilityFee, jobMaterials, jobTimeS, manufacturingLines, maxRunsOf, remoteJumps } from '@xj/shared/formulas/industry';
@@ -48,6 +50,7 @@ export const FINISHED_JOB_KEEP_MS = 7 * 24 * 3600_000;
 
 export const jobView = (j: JobRow): JobView => ({
   id: j.id,
+  quality: j.quality,
   stationId: j.station_id,
   product: j.product,
   runs: j.runs,
@@ -138,6 +141,7 @@ export class JobService {
       if (!bp!.replica_of && (this.pack.fusion?.designs[product!] || (product!.startsWith('replica_') && this.pack.modules[product!]))) {
         bail('NO_PERMISSION', { reason: 'replicaBlueprint' });
       }
+      if(!bp!.replica_of && this.pack.items[product!]?.tech)await this.game.fitting.checkLicense(q,charId,product!);
       if (bp!.location_type === 'industry') bail('INVALID_INPUT', { reason: 'locked' });
       if (bp!.location_type !== 'hangar' && !corporate) bail('INVALID_INPUT', { reason: 'notInHangar' });
       const stationId = corporate?.station_id ?? bp!.location_id;
@@ -148,7 +152,9 @@ export class JobService {
       const bpRow = await lockBlueprint(q, bp!.id);
       const activity = p.activity ?? 'manufacture';
       if (activity !== 'manufacture' && !SCIENCE_ACTIVITIES.includes(activity)) bail('INVALID_INPUT', { field: 'activity' });
-      if (bp!.replica_of && activity === 'invention') bail('INVALID_INPUT', { reason: 'replicaCannotInvent' });
+      const tech=this.pack.items[product!]?.tech;
+      const quality=p.quality??0;
+      if(!validQuality(quality) || (quality!==0 && (!tech || activity!=='manufacture'))) bail('INVALID_INPUT',{field:'quality'});
       const sci = activity === 'manufacture' ? null : scienceJob(this.game, activity, product!, recipe!, bpRow, p, levels);
       if (!sci) {
         // 船坞（4.6）：要船坞的配方只能在有船坞的玩家空间站开工；配方要求的技能（建筑制造等）
@@ -170,16 +176,19 @@ export class JobService {
 
       // 材料
       const eng = ps ? this.engineeringAt(ps) : null;
-      const materials = sci ? sci.materials : eng ? engineeredMaterials(recipe!, p.runs, bpRow.material_level, eng.materialReduction) : jobMaterials(recipe!, p.runs, bpRow.material_level);
+      const initial = sci ? sci.materials : eng ? engineeredMaterials(recipe!, p.runs, bpRow.material_level, eng.materialReduction) : jobMaterials(recipe!, p.runs, bpRow.material_level);
+      const materials=sci?initial:productionPlan(this.pack,product!,quality,p.runs,initial,0).materials;
       const stationDivisions = divisions.filter((slot) => slot.station_id === stationId).map((slot) => slot.id);
       const available = corporate ? await q.query<ItemRow>(`select * from item where owner_type='corp' and owner_id=$1
-        and location_type='corpHangar' and location_id=any($2::bigint[]) and type_key=any($3::text[]) order by id for update`,
+        and location_type='corpHangar' and location_id=any($2::bigint[]) and split_part(type_key,'~',1)=any($3::text[]) order by id for update`,
       [corporate.corpId, stationDivisions, Object.keys(materials)]) : await lockHangarStacks(q, charId, stationId, Object.keys(materials));
       const stacks = available
-        .filter((stack) => !stack.replica_of || stack.replica_of === bp!.replica_of);
+        .filter((stack) => (!stack.replica_of || stack.replica_of === bp!.replica_of) &&
+          (!this.pack.items[stack.type_key]?.tech || ((!stack.bound || !!stack.replica_of) && (!this.pack.ships[stack.type_key] || stack.packaged))))
+        .sort((a,b)=>(this.pack.items[a.type_key]?.tech?.roll??0)-(this.pack.items[b.type_key]?.tech?.roll??0)||a.id-b.id);
       const missing: Record<string, number> = {};
       for (const [key, need] of Object.entries(materials)) {
-        const have = stacks.filter((s) => s.type_key === key).reduce((s, it) => s + it.quantity, 0);
+        const have = stacks.filter((s) => materialMatches(this.pack,key,s.type_key)).reduce((s, it) => s + it.quantity, 0);
         if (have < need) missing[key] = need - have;
       }
       if (Object.keys(missing).length) bail('INVALID_INPUT', { reason: 'materials', missing });
@@ -191,9 +200,11 @@ export class JobService {
       let timeS = sci ? sci.timeS : jobTimeS(recipe!, p.runs, bpRow.time_level, lvMfg, this.pack.economy);
       if (ps && eng) timeS = await this.engineeredTime(q, ps, timeS, eng.timeReduction, !!sci);
       if (!sci) timeS = Math.max(1, Math.ceil(timeS * await implantFactor(q,this.pack,charId,'industry.time')));
+      if(!sci)timeS=productionPlan(this.pack,product!,quality,p.runs,{},timeS).timeS;
       const endsAt = now + timeS * 1000;
       const job = await insertJob(q, {
-        activity,
+        activity,quality,
+        ...(!sci&&tech?{roll_seed:randomBytes(32).toString('hex'),tech_version:this.pack.version,unit_count:p.runs*recipe!.outputQuantity}:{}),
         character_id: charId,
         station_id: stationId,
         owner_corp_id: corporate?.corpId ?? null,
@@ -218,7 +229,7 @@ export class JobService {
         let rest = need;
         for (const s of stacks) {
           if (rest <= 0) break;
-          if (s.type_key !== key) continue;
+          if (!materialMatches(this.pack,key,s.type_key)) continue;
           const n = Math.min(rest, s.quantity);
           await this.game.assets.lockToEscrow(q, s, n, loc, 'BUILD_IN');
           if (corporate) await logCorpIndustry(q, job, s.location_id, s.type_key, n, 'out', now);
@@ -371,6 +382,7 @@ export class JobService {
     const bpKeys = Object.values(this.pack.items)
       .filter((i) => i.category === 'blueprint')
       .map((i) => i.key);
+    for(const k of this.pack.technology?.designs??[]) bpKeys.push(k+'_bpo');
     const divisions = await corpOf(this.game).industryHangars(db, charId);
     const divisionIds = divisions.map((slot) => slot.id);
     const byDivision = new Map(divisions.map((slot) => [slot.id, slot]));
@@ -466,10 +478,20 @@ export class JobService {
       const bonus = ps ? ((await territoryOf(this.game).planetDev?.researchBonus(q, ps.planetId))?.inventionChance ?? 0) : 0;
       output = await deliverScience(this.game, q, job, bpItem, now, this.rng, bonus);
     } else {
-      const qty = job.runs * (this.pack.recipes[job.product]?.outputQuantity ?? 1);
+      const qty = job.unit_count ?? job.runs * (this.pack.recipes[job.product]?.outputQuantity ?? 1);
       const isShip = this.pack.items[job.product]?.category === 'ship';
       const replicaOf = bpItem?.replica_of ?? null;
-      await deliverIndustryProduct(this.game, q, job, { type_key: job.product, packaged: isShip, bound: !!replicaOf, replica_of: replicaOf }, qty, now);
+      const item={packaged:isShip,bound:!!replicaOf,replica_of:replicaOf};
+      if(job.roll_seed && job.tech_version){
+        for(let i=1;i<=qty;i++){
+          const digest=createHmac('sha256',job.roll_seed).update(job.id+'.'+i).digest();
+          const roll=Math.floor(digest.readUIntBE(0,6)*10001/2**48);
+          const key=specimen(job.product,job.quality,roll,'j'+job.id+'.'+i);
+          await q.query(`insert into production_unit(job_id,unit,maker_id,type_key,design,quality,roll_bp,tech_version,created_at)
+            values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[job.id,i,charId,key,job.product,job.quality,roll,job.tech_version,now]);
+          await deliverIndustryProduct(this.game,q,job,{...item,type_key:key},1,now);
+        }
+      }else await deliverIndustryProduct(this.game,q,job,{...item,type_key:job.product},qty,now);
       if (bpItem) {
         const bpRow = await lockBlueprint(q, bpItem.id);
         if (!bpRow.is_original && (bpRow.runs_left ?? 0) <= 0) {

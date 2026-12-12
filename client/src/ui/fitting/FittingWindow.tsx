@@ -1,3 +1,5 @@
+import {designOf} from '@xj/shared/tech/spec';
+import {TechPicker} from '../TechPicker';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MarketBuyDialog } from './MarketBuyDialog';
 import type { LocationRef } from '@xj/shared/asset/types';
@@ -91,7 +93,7 @@ export function FittingWindow() {
   const spaceOffline = useUi((s) => s.shipState?.offlineSlots);
   const currentOffline = stationId == null ? spaceOffline ?? data?.offlineSlots : data?.offlineSlots;
   const ctx: FitContext | null = sim.sim.on
-    ? { mode: 'sim', ship: pack.ships[sim.sim.shipType], slots: sim.sim.slots, skills, shipId: null, readOnly: null }
+    ? { mode: 'sim', ship: pack.ships[sim.sim.shipType], slots: sim.sim.slots, skills:skills?{...skills,levels:undefined}:undefined, shipId: null, readOnly: null }
     : realType && realSlots
       ? { mode: 'real', ship: pack.ships[realType], slots: realSlots, skills, shipId: active?.id ?? shipId, readOnly, offline: currentOffline }
       : null;
@@ -217,7 +219,7 @@ export function FittingWindow() {
             模拟模式 {sim.sim.on ? '开' : '关'}
           </button>
           {sim.sim.on && (
-            <select value={sim.sim.shipType} onChange={(e) => sim.setShipType(e.target.value)}>
+            <select value={pack.ships[sim.sim.shipType]?.tech?.series??sim.sim.shipType} onChange={(e) => sim.setShipType(e.target.value)}>
               {Object.values(pack.ships)
                 .sort((a, b) => ['frigate', 'destroyer', 'cruiser'].indexOf(a.class) - ['frigate', 'destroyer', 'cruiser'].indexOf(b.class))
                 .map((s) => (
@@ -227,6 +229,7 @@ export function FittingWindow() {
                 ))}
             </select>
           )}
+          {sim.sim.on&&<TechPicker item={sim.sim.shipType} onPick={sim.setShipType} simulate summary={false}/>}
           {sim.sim.on && <button onClick={() => sim.setSlots(emptySlots(pack.ships[sim.sim.shipType]))}>清空</button>}
           <span className="fit-note">
             {sim.sim.on
@@ -242,7 +245,7 @@ export function FittingWindow() {
           <div className="fit-main">
             <div className="fit-left">
               <SlotMap
-                key={ctx.ship.key}
+                key={designOf(ctx.ship.key)}
                 ctx={ctx}
                 visual={(ctx.mode === 'real' && stationId == null && shipId != null ? world.entities.get(shipId)?.snap.visual : null)
                   || ctx.ship.skins?.[((ctx.mode === 'real' ? active?.skin : null) ?? origin ?? 'xuanqiong') as FactionKey] || ctx.ship.model}
@@ -288,7 +291,7 @@ function FittingsPanel(p: { ctx: FitContext; realType: string | null; fittings: 
   const [confirm, setConfirm] = useState<SavedFitting | null>(null);
   const [busy, setBusy] = useState(false);
   const shipKey = p.ctx.ship.key;
-  const list = [...p.fittings].sort((a, b) => Number(b.shipType === shipKey) - Number(a.shipType === shipKey) || a.name.localeCompare(b.name, 'zh'));
+  const list = [...p.fittings].sort((a, b) => Number(designOf(b.shipType) === designOf(shipKey)) - Number(designOf(a.shipType) === designOf(shipKey)) || a.name.localeCompare(b.name, 'zh'));
   const nameErr = fittingNameError(name);
   const exists = p.fittings.some((f) => f.name === name.trim());
 
@@ -304,7 +307,7 @@ function FittingsPanel(p: { ctx: FitContext; realType: string | null; fittings: 
   };
 
   const load = async (f: SavedFitting) => {
-    if (p.ctx.mode === 'sim' || f.shipType !== p.realType) {
+    if (p.ctx.mode === 'sim' || designOf(f.shipType) !== designOf(p.realType??'')) {
       p.onSimLoad(f.shipType, f.slots);
       setMissing(null);
       return;
@@ -334,8 +337,8 @@ function FittingsPanel(p: { ctx: FitContext; realType: string | null; fittings: 
       <div className="fit-plist">
         {!list.length && <div className="dim">还没有保存的方案</div>}
         {list.map((f) => {
-          const sameType = f.shipType === shipKey;
-          const toSim = p.ctx.mode === 'sim' || f.shipType !== p.realType;
+          const sameType = designOf(f.shipType) === designOf(shipKey);
+          const toSim = p.ctx.mode === 'sim' || designOf(f.shipType) !== designOf(p.realType??'');
           return (
             <div key={f.id} className={`fit-plan${sameType ? '' : ' other'}`}>
               <span className="nm" title={f.name}>

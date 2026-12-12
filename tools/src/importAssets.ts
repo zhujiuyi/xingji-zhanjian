@@ -119,7 +119,8 @@ const sceneMeta = (name: string): ModelMeta => ({
 
 const specs = new Map<string, ShipType>();
 // 舰船模型
-for (const ship of Object.values(pack.ships)) {
+const tierHulls=pack.technology?.designs.map(key=>pack.ships[key]).filter(s=>s?.tech && s.tech.tier>1 && ['axe_halberd','yizhou'].includes(s.tech.series))??[];
+for (const ship of [...Object.values(pack.ships),...tierHulls]) {
   // 默认外观 + 四套势力外观
   for (const model of new Set([ship.model, ...Object.values(ship.skins ?? {})])) {
     if (!specs.has(model)) specs.set(model, ship);

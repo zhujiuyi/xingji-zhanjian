@@ -61,8 +61,10 @@ export async function deliverRelic(game: GameServer, q: Queryable, job: JobRow, 
   }
 
   const product = choose(relic.category.products, rng);
+  const archive='archive_'+Object.keys(config.categories).find(k=>config.categories[k].products.includes(product));
+  await put(archive,1);
   const { min, max } = relic.grade.runs;
   const runs = min + Math.floor(rng() * (max - min + 1));
   await createBlueprintCopy(game, q, charId, stationId, { product, runs, at: now });
-  return { product, qty: 1, notice: `遗物逆向成功，获得${game.pack.names[product]}蓝图拷贝，可制造 ${runs} 次。` };
+  return { product, qty: 1, notice: `遗物逆向成功，获得${game.pack.names[archive]}和${game.pack.names[product]}蓝图拷贝，可制造 ${runs} 次。` };
 }

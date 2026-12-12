@@ -1,0 +1,121 @@
+.tech-controls,
+.tech-colors,
+.tech-controls label,
+.tech-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tech-pick {
+  gap: 10px;
+}
+.tech-controls {
+  padding: 4px 0;
+  font-size: 12px;
+}
+.tech-controls select,
+.tech-colors button {
+  background: #091725;
+  border: 1px solid #264159;
+  font: 600 12px var(--mono);
+  padding: 3px 6px;
+  min-width: 26px;
+  height: 25px;
+  color: #e2f4ff;
+  border-radius: 2px;
+  cursor: pointer;
+}
+.tech-colors {
+  gap: 3px;
+}
+.tech-colors button[aria-pressed='true'],
+.tech-colors button:hover {
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 14%, #041321);
+  box-shadow: inset 0 -2px currentColor;
+}
+.tech-controls input[type='range'] {
+  accent-color: #47cdea;
+  width: 86px;
+  margin: 0;
+  padding: 0;
+}
+.tech-controls output {
+  font: 12px var(--mono);
+  color: #bce7ff;
+  min-width: 58px;
+}
+.tech-readout {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.inv-icon.tech-item {
+  border: 1px solid var(--grade);
+  box-shadow: inset 0 -8px 14px -10px var(--grade);
+}
+.inv-icon.tech-item .tech-mark,
+.fit-slot .inv-icon.tech-item .tech-mark {
+  display: block;
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  background: #081520f5;
+  color: #ecf8ff;
+  clip-path: none;
+  border-bottom: 1px solid var(--grade);
+  padding: 1px 2px;
+  font: 700 10px/1 var(--mono);
+  width: auto;
+  height: auto;
+  z-index: 2;
+}
+.inv-icon.tech-item.micro .tech-mark,
+.fit-slot .inv-icon.tech-item .tech-mark {
+  font-size: 8px;
+  padding: 0 1px;
+}
+.tech-ticks {
+  display: flex;
+  gap: 1px;
+  position: absolute;
+  bottom: 1px;
+  left: 2px;
+  width: 60%;
+  height: 2px;
+  pointer-events: none;
+}
+.tech-ticks i {
+  flex: 0 1 18%;
+  background: var(--grade);
+}
+.fit-browser > .tech-controls {
+  padding: 4px 8px 6px;
+  border-bottom: 1px solid #213549;
+  flex: none;
+}
+.tech-source {
+  padding: 10px 12px;
+  border-left: 2px solid #49d0f6;
+  background: linear-gradient(100deg, #11304799, #07162155);
+}
+.tech-source .tech-pick {
+  justify-content: space-between;
+}
+.tech-source .acq-row {
+  padding: 8px 0 2px;
+}
+.tech-source p {
+  line-height: 1.6;
+}
+.tech-source .tech-offer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tech-offer > div {
+  flex: 1;
+}
+.tech-offer button {
+  white-space: nowrap;
+}

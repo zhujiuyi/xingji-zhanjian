@@ -130,6 +130,7 @@ export interface Modifier {
 }
 
 export interface ShipType {
+  tech?: import('../tech/spec').TechSpec;
   key: string;
   class: ShipClassKey;
   slots: { weapon: number; active: number; passive: number; rig: number };
@@ -254,6 +255,7 @@ export type ModuleFamily =
   | 'intrusionLink';
 
 export interface ModuleType {
+  tech?: import('../tech/spec').TechSpec;
   key: string;
   family: ModuleFamily;
   size: ModuleSize;
@@ -333,6 +335,7 @@ export type ItemCategory =
 
 /** 物品类型：舰船、模块由构建工具派生；M2 起加入矿石、矿物、可购材料、蓝图原件、密封货箱。 */
 export interface ItemType {
+  tech?: import('../tech/spec').TechSpec;
   key: string;
   category: ItemCategory;
   /** 体积（m³）。舰船为打包体积 */
@@ -1677,6 +1680,7 @@ export interface NpcEconomyConfig {
 }
 
 export interface ConfigPack {
+  technology?: import('../tech/spec').TechCatalogue;
   version: string;
   ships: Record<string, ShipType>;
   modules: Record<string, ModuleType>;

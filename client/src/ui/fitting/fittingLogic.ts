@@ -46,6 +46,7 @@ export const withSlot = (slots: FittedSlots, slot: SlotRef, key: string | null):
 const checkReason = (e: FittingCheck['errors'][number], check: FittingCheck, ship: ShipType, pack: ConfigPack, moduleKey: string): string => {
   const m = pack.modules[moduleKey];
   switch (e.reason) {
+    case 'tier': return 'T'+(m?.tech?.tier??1)+' 模块需要更高级舰体，当前舰船上限 T'+(ship.tech?.tier??1);
     case 'size':
       return `尺寸不符：${CLASS_NAME[ship.class] ?? ship.class}只能装 ${CLASS_MODULE_SIZE[ship.class]} 型模块，这是 ${m?.size ?? '?'} 型`;
     case 'slotType':
@@ -87,6 +88,7 @@ export function placeCheck(ship: ShipType, slots: FittedSlots, moduleKey: string
   if (slot.index < 0 || slot.index >= (slots[slot.kind]?.length ?? 0)) return { ok: false, reason: '没有这个槽位' };
   const cur = slots[slot.kind][slot.index];
   if (cur && !replace) return { ok: false, reason: `槽位已装 ${pack.names[cur] ?? cur}，先卸下` };
+  if ((m.tech?.tier??1)>(ship.tech?.tier??1)) return {ok:false,reason:'当前舰船最高可装 T'+(ship.tech?.tier??1)+' 模块'};
   if (m.slotType !== slot.kind) return { ok: false, reason: `这是${SLOT_NAME[m.slotType]}模块，不能装进${SLOT_NAME[slot.kind]}` };
   if (skills?.levels && !m.skillFreeOn?.includes(ship.key)) {
     const level = skills.levels;

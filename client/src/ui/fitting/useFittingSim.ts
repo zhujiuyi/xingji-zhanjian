@@ -1,3 +1,4 @@
+import {designOf} from '@xj/shared/tech/spec';
 import { useCallback, useState } from 'react';
 import type { ConfigPack } from '@xj/shared/config/types';
 import type { FittedSlots } from '@xj/shared/formulas/fitting';
@@ -29,7 +30,7 @@ export function useFittingSim(pack: ConfigPack, real: { shipType: string | null;
   );
 
   /** 换舰船：槽位清空。 */
-  const setShipType = useCallback((shipType: string) => setSim((s) => ({ ...s, shipType, slots: normalizeSlots(pack.ships[shipType], null) })), [pack]);
+  const setShipType = useCallback((shipType: string) => setSim((s) => ({ ...s, shipType, slots: designOf(shipType)===designOf(s.shipType)?s.slots:normalizeSlots(pack.ships[shipType], null) })), [pack]);
   const setSlots = useCallback((slots: FittedSlots) => setSim((s) => ({ ...s, slots })), []);
   /** 载入方案到模拟（换成方案的舰船）。 */
   const load = useCallback(

@@ -1,3 +1,4 @@
+import { baseOf, canInstall } from '../tech/spec';
 import type { ConfigPack } from '../config/types';
 import { implantedModule } from './implants';
 import type { ErrorCode } from '../protocol/errors';
@@ -308,7 +309,7 @@ export interface FittingCheck {
   powerMax: number;
   rigUsed: number;
   rigMax?: number;
-  errors: { slot: SlotRef; code: ErrorCode; reason: 'size' | 'slotType' | 'harvestOnly' | 'limitGroup' | 'cpu' | 'power' | 'unknown' | 'route' | 'role' | 'rigCapacity' | 'turretHardpoint' | 'missileHardpoint' }[];
+  errors: { slot: SlotRef; code: ErrorCode; reason: 'tier' | 'size' | 'slotType' | 'harvestOnly' | 'limitGroup' | 'cpu' | 'power' | 'unknown' | 'route' | 'role' | 'rigCapacity' | 'turretHardpoint' | 'missileHardpoint' }[];
 }
 
 export const SLOT_KINDS: SlotKind[] = ['weapon', 'active', 'passive', 'rig'];
@@ -354,7 +355,7 @@ export function validateFitting(
   const limitGroups = new Set<ModuleType['limitGroup']>();
   const hardpointUsed = { turret: 0, missile: 0 };
   const roles = new Set(ship.roles ?? []);
-  const fusionModules = pack.fusion?.designs[ship.key] ? new Set(fusionEquipmentKeys(pack.fusion, ship.key)) : null;
+  const fusionModules = pack.fusion?.designs[baseOf(ship.key)] ? new Set(fusionEquipmentKeys(pack.fusion, ship.key)) : null;
   for (const kind of SLOT_KINDS) {
     const list = slots[kind] ?? [];
     if (list.length > ship.slots[kind]) {
@@ -365,11 +366,12 @@ export function validateFitting(
       const m = pack.modules[key];
       const slot = { kind, index };
       if (!m) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'unknown' });
+      if (!canInstall(ship,m)) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'tier' });
       if (m.slotType !== kind) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'slotType' });
       // 采集船的武器槽只能装采集器（M2，《舰船与装备清单》1.2）；M4 打捞船另可装打捞器、牵引光束
       if (kind === 'weapon' && ship.harvestOnly && !HARVEST_ONLY_FAMILIES.includes(m.family)) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'harvestOnly' });
       if (!moduleSizeAllowed(ship, m)) return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'size' });
-      if (m.route && (fusionModules ? !fusionModules.has(key) : m.route !== ship.route)) {
+      if (m.route && (fusionModules ? !fusionModules.has(baseOf(key)) : m.route !== ship.route)) {
         return void errors.push({ slot, code: 'INVALID_INPUT', reason: 'route' });
       }
       if ((m.requiresRole && !m.requiresRole.some((role) => roles.has(role))) || m.forbidRole?.some((role) => roles.has(role))) {

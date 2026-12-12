@@ -1,3 +1,4 @@
+import { baseOf, canInstall } from '@xj/shared/tech/spec';
 import { implantedModule } from '@xj/shared/formulas/implants';
 import type { BattleAircraftState, BattleDroneStock, BattleSubcraftState, DroneStock } from '@xj/shared/combatSystems/types';
 import type { ActiveCraft, CraftCommand, CraftKind, CraftMode, CraftStatus } from '@xj/shared/combatSystems/types';
@@ -399,7 +400,7 @@ function equipmentSpec(sys: StarSystem, parent: ShipEntity, typeKey: string): Cr
     damage, repair: p.repair ?? p.armorRepair, jam: p.jamStrength,
     deployS: (p.deployS ?? 0) * shipBonusMultiplier(parent, 'deployTime'),
     ...(pd ? { pointDefense: pd } : {}),
-    ...(type.key === PHASE_ANCHOR_KEY ? { phaseAnchor: true } : {}),
+    ...(baseOf(type.key) === PHASE_ANCHOR_KEY ? { phaseAnchor: true } : {}),
     ...(p.regenPctPerMin ? { forwardRegen: p.regenPctPerMin } : {}),
   };
 }
@@ -453,6 +454,7 @@ export function craftView(sys: StarSystem, parent: ShipEntity, bay: CraftStatus[
 export function validateLaunch(sys: StarSystem, parent: ShipEntity, typeKey: string, quantity: number, droneLimit: number, position?: Vec3): Fail | null {
   if (parent.warp || parent.transit || cloaked(parent) || !Number.isSafeInteger(quantity) || quantity < 1) return { code: 'INVALID_INPUT' };
   const spec = equipmentSpec(sys, parent, typeKey);
+  if (sys.pack.modules[typeKey] && !canInstall(parent.shipType, sys.pack.modules[typeKey])) return { code: 'INVALID_INPUT', params: { reason: 'tier' } };
   if (!spec) return { code: 'INVALID_INPUT', params: { reason: 'craftType' } };
   const active = activeOf(sys, parent);
   const a = parent.fitted.attrs;
@@ -469,7 +471,7 @@ export function validateLaunch(sys: StarSystem, parent: ShipEntity, typeKey: str
     if (active.filter((craft) => craft.spec.kind === 'uav').length + quantity > (a.uavBay ?? 0)) return { code: 'NO_PERMISSION', params: { reason: 'uavLimit' } };
   } else if (spec.kind === 'deployable') {
     const deployCount = active.filter((craft) => craft.spec.kind === 'deployable').length;
-    if (parent.shipType.route !== 'yinglei' || (typeKey === 'deploy_forward_dock' && !parent.shipType.roles?.includes('dock'))
+    if (parent.shipType.route !== 'yinglei' || (baseOf(typeKey) === 'deploy_forward_dock' && !parent.shipType.roles?.includes('dock'))
       || quantity !== 1 || deployCount >= (parent.shipType.params?.deployMax ?? 0)) return { code: 'NO_PERMISSION', params: { reason: 'deployLimit' } };
     const deployed = [...(worlds.get(sys)?.entities.values() ?? [])].filter((unit) =>
       unit.spec.kind === 'deployable' && dist(unit.ship.pos, position ?? parent.pos) <= 500_000);

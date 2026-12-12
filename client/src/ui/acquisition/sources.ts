@@ -1,5 +1,6 @@
+import {designKey,productionPlan} from '@xj/shared/tech/spec';
 import { FACTION_NAME, type ConfigPack } from '@xj/shared/config/types';
-import { blueprintKeyOf, inventionTargetOf } from '@xj/shared/formulas/science';
+import { blueprintKeyOf, inventionTargets } from '@xj/shared/formulas/science';
 import { AGENT_DEPT_NAME } from '@xj/shared/faction/types';
 import { ROOKIE_ROUTES } from '@xj/shared/missions/learning';
 import { ORE_MIX, type OreBand } from '@xj/shared/resource/oreMix';
@@ -48,6 +49,11 @@ const planets: Record<string, string> = {
 const amount = (n: number) => n.toLocaleString('zh-CN');
 
 export function supplyRecipe(p: ConfigPack, k: string) {
+  const t=p.items[k]?.tech;
+  if(t){
+    const r=p.recipes[t.design];
+    return {...r,inputs:productionPlan(p,t.design,t.quality,1,r.inputs,0).materials,tab:'manufacture' as const,blueprint:blueprintKeyOf(p,t.design)};
+  }
   const recipe = p.recipes[k];
   if (recipe) return { ...recipe, tab: 'manufacture' as const, blueprint: blueprintKeyOf(p, k) };
   const reaction = p.reactions?.recipes[k];
@@ -72,6 +78,13 @@ export function sourceHints(p: ConfigPack, key: string): SourceHint[] {
   const title = (k: string) => p.names[k] ?? k;
   const name = title(key);
   const product = it.blueprintOf;
+  if(key.startsWith('archive_'))return [{title:'遗物逆向',detail:'鉴定遗物并逆向同类遗物，成功后随远古蓝图一并获得。',page:'relic'}];
+  const tier=product&&p.items[product]?.tech;
+  if(tier&&tier.tier>1){
+    const prior=designKey(tier.series,tier.tier-1);
+    return [{title:'工业 · 发明',detail:'用「'+title(prior)+'」蓝图拷贝和研究材料发明。'+(tier.tier===5?'需要对应类别的逆向档案。':''),page:'invention',related:[prior+'_bpo']}];
+  }
+  if(it.tech&&it.tech.quality>=2)return [{title:'工业专属成品',detail:'使用该等级蓝图选择工艺。可交易型号也能向其他玩家购买。'}];
   const module = p.modules[key];
   const book = p.skillBooks[key];
   if (key === 'qicheng')
@@ -156,7 +169,7 @@ export function sourceHints(p: ConfigPack, key: string): SourceHint[] {
         page: 'rank',
       });
     }
-    if (hull?.upgradeOf && inventionTargetOf(p, hull.upgradeOf) === product) {
+    if (hull?.upgradeOf && inventionTargets(p, hull.upgradeOf).includes(product)) {
       const prior = blueprintKeyOf(p, hull.upgradeOf);
       hints.push({
         title: '工业 · 发明',

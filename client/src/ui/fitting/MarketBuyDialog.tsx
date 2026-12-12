@@ -1,3 +1,4 @@
+import {statLine} from '@xj/shared/tech/display';
 import { useEffect, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { showSources } from '../acquisition/state';
@@ -26,7 +27,9 @@ export function MarketBuyDialog(p: { title: string; needs: { typeKey: string; co
     void loadBooks(regionId, p.needs.map((n) => n.typeKey), (t, x) => act.conn.request(t, x)).then((books) => setPlan(buildBuyPlan(p.needs, books, map, pack.economy)));
   }, [regionId, needKey]);
   const balance = useUi((s) => s.wallet);
-  const canBuy = !!plan && plan.lines.some((l) => l.qty > 0) && !busy;
+  const [budget,setBudget]=useState('');
+  const cap=budget?Number(budget):balance;
+  const canBuy = !!plan && plan.total<=Math.min(cap,balance) && plan.lines.some((l) => l.qty > 0) && !busy;
   return (
     <Modal onCancel={p.onClose}>
       <div className="dlg-title">{p.title}</div>
@@ -41,7 +44,7 @@ export function MarketBuyDialog(p: { title: string; needs: { typeKey: string; co
             <tbody>
               {plan.lines.map((l) => (
                 <tr key={l.typeKey} data-acquire={l.typeKey}>
-                  <td>{nameOf(l.typeKey)} {l.qty<l.want && <button className="acq-shortcut" onClick={()=>showSources(l.typeKey)}>获取</button>}</td>
+                  <td>{nameOf(l.typeKey)} {l.selected?.map((k,i)=><div className="tech-readout" key={i}>交付 · {nameOf(k)} · {statLine(pack,k)}</div>)} {l.qty<l.want && <button className="acq-shortcut" onClick={()=>showSources(l.typeKey)}>获取</button>}</td>
                   <td className="mono" style={{ color: l.qty < l.want ? 'var(--warn, #F5A524)' : undefined }}>
                     {l.qty} / {l.want}
                   </td>
@@ -56,6 +59,7 @@ export function MarketBuyDialog(p: { title: string; needs: { typeKey: string; co
           <div style={{ marginTop: 6 }}>
             合计 <b className="mono">{fmtCoins(plan.total)}</b> 币{<span style={{ color: 'var(--text2)' }}>（余额 {fmtCoins(balance)}）</span>}
           </div>
+          <label>最高预算 <input type="number" min={0} placeholder={String(balance)} value={budget} onChange={e=>setBudget(e.target.value)}/> 币</label>
           {plan.short && <div style={{ color: 'var(--text2)' }}>部分物品卖单不足，只买能买到的数量。</div>}
           <div style={{ color: 'var(--text2)', fontSize: 12 }}>
             交货：

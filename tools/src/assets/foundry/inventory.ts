@@ -1,4 +1,5 @@
 import { FACTION_NAME } from '@xj/shared/config/types';
+import { AXE_NAMES, COURIER_NAMES } from '@xj/shared/tech/spec';
 
 // 模型登记表同时用于配置校验和素材导入。只登记明确支持的名称，避免把拼写错误当成新船。
 const factions = Object.values(FACTION_NAME);
@@ -15,7 +16,7 @@ const hulls = new Set(
     /\s+/,
   ),
 );
-for (const name of common) for (const faction of factions) hulls.add(name + '_' + faction);
+for (const name of [...common,...AXE_NAMES,...COURIER_NAMES]) for (const faction of factions) hulls.add(name + '_' + faction);
 
 // 场景最长边，单位米。保留已发布母模的精度，使更换尺寸来源时挂点、压缩网格与缓存键不变。
 const single = {

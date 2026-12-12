@@ -1,3 +1,6 @@
+import {GradeControls} from '../TechPicker';
+import {designKey,specimen,canInstall,QUALITY_COLORS,QUALITY_NAMES, type Quality} from '@xj/shared/tech/spec';
+import {statTip,statLine} from '@xj/shared/tech/display';
 import { useEffect, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { moduleSizeAllowed, type SlotKind } from '@xj/shared/formulas/fitting';
@@ -31,18 +34,25 @@ export function ItemBrowser(p: {
 }) {
   const [tab, setTab] = useState<'owned' | 'all' | 'market'>(p.ctx.mode === 'sim' ? 'all' : 'owned');
   useEffect(() => setTab(p.ctx.mode === 'sim' ? 'all' : 'owned'), [p.ctx.mode]);
+  const [chosen,setChosen]=useState(1);
+  const [quality,setQuality]=useState<Quality>(0);
+  const [roll,setRoll]=useState(5000);
+  const [allT,setAllT]=useState(false);
+  const limit=allT?5:p.ctx.ship.tech?.tier??1;
+  const tier=Math.min(limit,chosen);
   const [buy, setBuy] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [over, setOver] = useState(false);
   const fitsHull = (m: (typeof pack.modules)[string]) =>
-    m.slotType !== 'bay' && !!p.ctx.ship.slots[m.slotType] && moduleSizeAllowed(p.ctx.ship, m);
+    canInstall(p.ctx.ship,m) && m.slotType !== 'bay' && !!p.ctx.ship.slots[m.slotType] && moduleSizeAllowed(p.ctx.ship, m);
   const levels = p.ctx.skills?.levels;
   const unmet = (m: (typeof pack.modules)[string]) =>
     levels && !m.skillFreeOn?.includes(p.ctx.ship.key)
       ? m.requiredSkills?.find((req) => (levels[req.skill] ?? 0) < req.level)
       : undefined;
   const s = q.trim().toLowerCase();
-  const keys = (tab === 'owned' ? [...p.owned.keys()] : Object.keys(pack.modules))
+  const keys = (tab === 'owned' ? [...p.owned.keys()] : (pack.technology?.series??Object.keys(pack.modules))
+      .filter(k=>pack.modules[k]).map(k=>specimen(designKey(k,tier),quality,p.ctx.mode==='sim'&&tab==='all'?roll:0)))
     .filter((k) => pack.modules[k])
     .filter((k) => tab !== 'market' || pack.items[k]?.tradable !== false)
     .filter((k) => !p.filterKind || pack.modules[k].slotType === p.filterKind)
@@ -95,6 +105,9 @@ export function ItemBrowser(p: {
           </button>
         )}
       </div>
+      {tab!=='owned'&&<><GradeControls tier={tier} quality={quality} limit={limit} roll={p.ctx.mode==='sim'&&tab==='all'?roll:undefined}
+        onChange={(n,q,r)=>{setChosen(n);setQuality(q);setRoll(r)}}/>
+        <label style={{fontSize:12,padding:'0 8px 6px'}}><input type="checkbox" checked={allT} onChange={e=>setAllT(e.target.checked)}/> 显示全部等级　·　舰体上限 T{p.ctx.ship.tech?.tier??1}</label></>}
       <div className="fit-blist">
         {tab === 'owned' && p.ownedNote && <div className="inv-msg">{p.ownedNote}</div>}
         {!keys.length && (
@@ -112,7 +125,8 @@ export function ItemBrowser(p: {
           const own = p.owned.get(k);
           const fits = fitsHull(m);
           const requirement = unmet(m);
-          const note =
+          const against=Object.values(p.ctx.slots).flat().find(v=>v&&pack.modules[v]?.tech?.series===m.tech?.series);
+          const note = !canInstall(p.ctx.ship,m)?'超出当前舰体等级上限':
             m.slotType === 'bay'
               ? '舱位物品，无需装入模块槽'
               : !fits
@@ -126,7 +140,7 @@ export function ItemBrowser(p: {
               data-acquire={k}
               className={`fit-mod${fits && !requirement ? '' : ' dim'}`}
               draggable={m.slotType !== 'bay'}
-              title={`${pack.names[k] ?? k} · ${SLOT_NAME[m.slotType]} · ${m.size} 型 · CPU ${m.cpu} · 能源 ${m.power}\n${note || (tab === 'market' ? '双击购买' : !own?.count && p.ctx.mode !== 'sim' ? '双击查看获取途径' : '拖到匹配槽位，或双击自动装配')} · 右键获取`}
+              title={`${statTip(pack,k,against)}\n${pack.names[k] ?? k} · ${SLOT_NAME[m.slotType]} · ${m.size} 型 · CPU ${m.cpu} · 能源 ${m.power}\n${note || (tab === 'market' ? '双击购买' : !own?.count && p.ctx.mode !== 'sim' ? '双击查看获取途径' : '拖到匹配槽位，或双击自动装配')} · 右键获取`}
               onDragStart={(e) => {
                 useDrag.getState().set({ kind: 'module', typeKey: k, itemId: own?.itemIds[0] ?? null });
                 e.dataTransfer.effectAllowed = 'copyMove';
@@ -141,12 +155,14 @@ export function ItemBrowser(p: {
             >
               <ItemIcon typeKey={k} size={28} />
               <div className="info">
-                <div className="nm">{pack.names[k] ?? k}</div>
+                <div className="nm" title={pack.names[k]}>{m.tech?pack.names[m.tech.series]:pack.names[k]??k}
+                  {m.tech&&<small style={{color:QUALITY_COLORS[m.tech.quality],marginLeft:6}}>{QUALITY_NAMES[m.tech.quality]}{m.tech.serial?' '+(m.tech.roll/100).toFixed(2)+'%':''}</small>}</div>
                 <div className="sub mono">
                   {m.slotType === 'bay'
                     ? '舱位物品'
-                    : `${SLOT_NAME[m.slotType]} · ${m.size} · CPU ${m.cpu} · 能源 ${m.power}`}
+                    : `${SLOT_NAME[m.slotType]} ${m.size}　CPU ${m.cpu} / 能源 ${m.power}`}
                 </div>
+                {m.tech&&<div className="sub mono">{statLine(pack,k).replace('　区间 ','　').replace(' ～ ','–')}</div>}
                 {fits && requirement && (
                   <div className="sub" style={{ color: 'var(--warn)' }}>
                     {note}

@@ -1,3 +1,4 @@
+import {designKey} from '@xj/shared/tech/spec';
 import { dist, len, sub, type Vec3 } from '@xj/shared/math/vec3';
 import type { Attitude, SquadronInfo, SquadronOrder, TacticSkillState } from '@xj/shared/protocol/messages';
 import { PLAYER_TACTICS_SKILL, tacticSlotsOf } from '@xj/shared/formulas/military';
@@ -206,13 +207,15 @@ export class NpcAi implements AiHooks {
       const grade = service == null ? o.crewGrade : crewGradeOf(service);
       const skillLevel = service == null ? (o.skillLevel ?? 3) : CREW_LEVEL[crewGradeOf(service)];
       const modules = service == null ? fit.modules : crewModules(sys.pack,fit.modules,crewGradeOf(service));
-      const ship = sys.pack.ships[fit.shipType];
+      const hull=sys.pack.ships[fit.shipType];
+      const tier=Math.max(hull.tech?.tier??1,...modules.map(k=>sys.pack.modules[k]?.tech?.tier??1));
+      const ship = hull.tech?sys.pack.ships[designKey(hull.tech.series,tier)]:hull;
       const upgrades = service != null && modules.some((module,index)=>module!==fit.modules[index])
         && validateFitting(ship,slotsFromModules(ship,modules,sys.pack),sys.pack,{bonusLevel:skillLevel,mods:[]}).ok;
       const a = (i / Math.max(1, o.count)) * Math.PI * 2;
       const pos = { x: o.pos.x + Math.cos(a) * 600 * (i + 1), y: o.pos.y, z: o.pos.z + Math.sin(a) * 600 * (i + 1) };
       const s = sys.spawnShip({
-        ...(upgrades ? {shipType:fit.shipType,modules} : {fitting:o.fitting}),
+        ...(upgrades ? {shipType:ship.key,modules} : {fitting:o.fitting}),
         side: o.side,
         owner: o.owner,
         isPlayerShip: false,

@@ -385,7 +385,7 @@ export interface MarketItem {
 export function marketItems(pack: Pick<ConfigPack, 'items' | 'names'>): MarketItem[] {
   const cats = new Set(CATEGORY_ORDER.map((c) => c.key));
   return Object.values(pack.items)
-    .filter((t) => t.tradable && cats.has(t.category))
+    .filter((t) => t.tradable && cats.has(t.category) && (!t.tech||t.tech.tier===1)&&(!t.blueprintOf||(pack.items[t.blueprintOf]?.tech?.tier??1)===1))
     .map((t) => {
       const name = pack.names[t.key] ?? t.key;
       return { typeKey: t.key, name, py: itemInitials(name), category: t.category };
@@ -592,6 +592,8 @@ export function tradeResultText(r: TradeResult, side: 'buy' | 'sell', mode: 'ins
 export function marketErrorText(code: ErrorCode | undefined, params?: Record<string, unknown>): string {
   const p = params ?? {};
   if (!code) return '操作失败';
+  if(p.reason==='techLicense')return '需要该系列的势力授权，可在获取途径中查看条件';
+  if(p.reason==='refreshQuote')return '卖单已变化，请刷新后重新确认价格';
   if (code === 'INVALID_INPUT') {
     if (p.reason === 'samePrice') return '新价格与原价格相同';
     if (p.reason === 'orderLimit') return `订单数已达上限（${p.limit ?? 89} 张）`;

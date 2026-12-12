@@ -315,7 +315,8 @@ export class ContractService {
     await lockWallets(q, [charWallet(acceptorId), charWallet(c.issuer_id), contractWallet(c.id)]);
     // 接受方要交出的物品：按堆编号顺序凑够数量（跳过绑定、未打包舰船等不可交易的堆）
     const picks: { it: ItemRow; n: number }[] = [];
-    for (const w of c.details.wantItems) {
+    const reserved=new Map<number,number>();
+    for (const w of [...c.details.wantItems].sort((a,b)=>b.typeKey.split('~').length-a.typeKey.split('~').length)) {
       let left = w.quantity;
       for (const it of await lockHangarStacks(q, acceptorId, c.station_id, w.typeKey)) {
         if (left <= 0) break;
@@ -324,8 +325,13 @@ export class ContractService {
         } catch {
           continue;
         }
-        const n = Math.min(left, it.quantity);
-        picks.push({ it, n });
+        const used=reserved.get(it.id)??0;
+        const n = Math.min(left,it.quantity-used);
+        if(n<=0)continue;
+        reserved.set(it.id,used+n);
+        const existing=picks.find(p=>p.it.id===it.id);
+        if(existing)existing.n+=n;
+        else picks.push({ it, n });
         left -= n;
       }
       if (left > 0) bail('INVALID_INPUT', { reason: 'missingItems', typeKey: w.typeKey, need: left });

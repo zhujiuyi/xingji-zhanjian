@@ -1,3 +1,6 @@
+import { GradeControls } from '../TechPicker';
+import {specimen, designOf, QUALITY_NAMES, type Quality} from '@xj/shared/tech/spec';
+import {statLine} from '@xj/shared/tech/display';
 import { useEffect, useMemo, useState } from 'react';
 import type { StructureListView } from '@xj/shared/structure/types';
 import type { PlanetTerritoryInfo } from '@xj/shared/territory/types';
@@ -82,6 +85,7 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
   const manufacturing = useUi((s) => s.skillLevels.manufacturing ?? (Object.keys(s.skillLevels).length ? 0 : null));
   const systemId = loc?.systemId ?? null;
   const dockedStationId = loc?.stationId ?? null;
+  const [selectedQuality,setQuality]=useState<Quality>(pack.items[props.product??'']?.tech?.quality??0);
   const [pickedId, setPickedId] = useState<number | null>(null);
   const needPs = (dockedStationId != null && isPlayerStationId(dockedStationId)) || !!props.data?.blueprints.some((b) => isPlayerStationId(b.stationId));
   const pickedStation = props.data?.blueprints.find((b) => b.itemId === pickedId)?.stationId ?? dockedStationId;
@@ -93,11 +97,12 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
   const [runsText, setRunsText] = useState('1');
   const [blueprintSearch, setBlueprintSearch] = useState('');
   useEffect(() => {
-    setBlueprintSearch(props.product ? pack.names[props.product] ?? props.product : '');
+    setQuality(pack.items[props.product??'']?.tech?.quality??0);
+    setBlueprintSearch(props.product ? pack.names[designOf(props.product)] ?? props.product : '');
     setPickedId(null);
     setRunsText('1');
   }, [props.product]);
-  const requested = props.product && blueprintSearch === (pack.names[props.product] ?? props.product) ? props.product : null;
+  const requested = props.product && blueprintSearch === (pack.names[designOf(props.product)] ?? props.product) ? designOf(props.product) : null;
   const blueprint = requested && blueprintKeyOf(pack,requested);
   const filtered = options.filter(o=>o.productName.toLowerCase().includes(blueprintSearch.trim().toLowerCase()));
   const [busy, setBusy] = useState(false);
@@ -109,11 +114,13 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
     [opt?.bp.stationId, dockedStationId],
   );
   const hangar = useContainer(hangarLoc);
-  const stock = opt?.bp.corporate?.stock ?? (hangarLoc && hangar?.view ? stockOf(hangar.view.items) : null);
+  const stock = opt?.bp.corporate?.stock ?? (hangarLoc && hangar?.view ? stockOf(hangar.view.items.filter(it=>!it.bound||!pack.items[it.typeKey]?.tech||it.typeKey.startsWith('replica_')||it.typeKey.startsWith('fusion_'))) : null);
 
   const ps = opt ? (playerStations.find((x) => x.stationId === opt.bp.stationId) ?? null) : null;
   const timeFactor = 1 + implantTotal(implantEffects(pack.items,implants),'industry.time') / 100;
-  const preview = opt ? jobPreview(pack, opt, Number(runsText || '1'), stock, wallet, manufacturing, ps, timeFactor) : null;
+  const tech=opt&&pack.items[opt.bp.product]?.tech;
+  const quality=tech?selectedQuality:0;
+  const preview = opt ? jobPreview(pack, opt, Number(runsText || '1'), stock, wallet, manufacturing, ps, timeFactor,quality) : null;
   const max = preview?.maxRuns ?? 0;
 
   // 换了蓝图、批数上限变小时把批数收回上限内
@@ -134,7 +141,7 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
   const start = async () => {
     if (!opt || !preview || preview.blocked || busy) return;
     setBusy(true);
-    const r = await conn.request(MsgType.IndustryStart, { blueprintItemId: opt.bp.itemId, runs: preview.runs });
+    const r = await conn.request(MsgType.IndustryStart, { blueprintItemId: opt.bp.itemId, runs: preview.runs, quality });
     setBusy(false);
     if (r.ok) {
       const job = r.payload as JobView;
@@ -199,8 +206,11 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
       </div>
       {opt && preview && !opt.disabled && (
         <div className="ind-form">
+          {tech&&<div className="tech-source"><b>T{tech.tier} · {QUALITY_NAMES[quality]}工艺</b>
+           <GradeControls hideTier tier={tech.tier} quality={quality} onChange={(_,q)=>setQuality(q)}/>
+           <div className="tech-readout">{statLine(pack,specimen(tech.design,quality,5000)).replace(/ \S+\s*区间/,'区间')} · 每件独立抽取</div></div>}
           <div className="ind-row" data-acquire={opt.bp.product}>
-            <ItemIcon typeKey={opt.bp.product} size={44} />
+            <ItemIcon typeKey={tech?specimen(tech.design,quality,0):opt.bp.product} size={44} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div>{opt.productName}</div>
               <div className="sub">

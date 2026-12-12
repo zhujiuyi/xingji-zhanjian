@@ -28,6 +28,7 @@ import { counterOrders, escrowItems, insertTrade, setOrderLeft, type OrderRow } 
  */
 
 export interface MatchContext {
+  eligible?:(id:number,key:string)=>Promise<boolean>;
   q: Queryable;
   pack: ConfigPack;
   map: StarMap;
@@ -66,6 +67,7 @@ export interface Incoming {
 
 /** 一笔成交。 */
 export interface Fill {
+  typeKey?:string;
   tradeId: number;
   qty: number;
   price: number;
@@ -114,6 +116,8 @@ export async function matchIncoming(ctx: MatchContext, o: Incoming): Promise<Fil
   });
   for (const c of counters) {
     if (o.left <= 0) break;
+    if(c.npc_tier===101&&Math.floor(c.issued_at/900000)!==Math.floor(ctx.now/900000))continue;
+    if(c.character_id!=null && ctx.eligible && !await ctx.eligible(c.character_id,c.type_key)) continue;
     // 范围：买单的范围要覆盖卖方空间站
     if (o.isBuy) {
       if (o.stationId != null && !rangeCovers(map, o.stationId, c.station_id, o.range)) continue;
@@ -149,7 +153,7 @@ async function fillOne(ctx: MatchContext, o: Incoming, c: OrderRow, qty: number)
     sellOrderId: o.isBuy ? c.id : o.orderId,
     buyerId,
     sellerId,
-    typeKey: o.typeKey,
+    typeKey: o.isBuy ? c.type_key : o.typeKey,
     qty,
     price: p,
     amount,
@@ -188,12 +192,12 @@ async function fillOne(ctx: MatchContext, o: Incoming, c: OrderRow, qty: number)
 
   // —— 物品 ——
   const rows = o.isBuy ? await escrowItems(q, c.id) : o.sellItems;
-  await deliver(ctx, rows, qty, buyerId, sellStation, o.regionId, o.typeKey, tradeId);
+  await deliver(ctx, rows, qty, buyerId, sellStation, o.regionId, o.isBuy ? c.type_key : o.typeKey, tradeId);
 
   // —— 对手单 ——
   const left = c.qty_left - qty;
   await setOrderLeft(q, c.id, left, left === 0 && c.character_id != null ? 'filled' : undefined);
   c.qty_left = left;
-  return { tradeId, qty, price: p, amount, tax, surcharge: lordFee?.amount ?? 0,
+  return { tradeId, typeKey:o.isBuy?c.type_key:o.typeKey, qty, price: p, amount, tax, surcharge: lordFee?.amount ?? 0,
     ...(tariff ? { tariff: tariff.amount } : {}), buyerId, sellerId, stationId: sellStation, counterOrderId: c.id };
 }

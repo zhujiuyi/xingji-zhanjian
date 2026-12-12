@@ -62,10 +62,10 @@ export class Tutorial {
     const [hull] = await q.query<{ station_id: number; id: number; assembled: boolean }>(
       `select station_id, id, assembled from (
          select station_id, id, true as assembled from ship
-          where owner_character_id = $1 and type_key = $2 and station_id is not null and not bound
+          where owner_character_id = $1 and split_part(type_key,'~',1) = $2 and station_id is not null and not bound
          union all
          select location_id, id, false from item
-          where owner_type = 'character' and owner_id = $1 and type_key = $2
+          where owner_type = 'character' and owner_id = $1 and split_part(type_key,'~',1) = $2
             and location_type = 'hangar' and packaged and not bound and quantity > 0
        ) hulls
        order by (station_id = $3) desc, assembled desc, id limit 1`,
