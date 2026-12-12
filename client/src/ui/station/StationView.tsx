@@ -4,7 +4,6 @@ import type { InventoryView } from '@xj/shared/asset/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import * as act from '../../game/actions';
-import { gameDate } from '../../game/calendar';
 import { openWindowIntent, useUi } from '../../state/store';
 import { ConfirmDialog } from '../inventory/widgets';
 import { boardShip, useContainer } from '../inventory/ItemActions';
@@ -184,20 +183,12 @@ export function StationView() {
             </button>
           </div>
         )}
-        {active?.typeKey === pack.clones.capsule.typeKey && inv?.starterReadyAt != null && (
-          <div className="station-starter">
-            <div>
-              <strong>启程护卫舰 · 等待补发</strong>
-              <span>{gameDate(Math.ceil(inv.starterReadyAt / 60_000) * 60_000)} 后进站或重新登录即可领取。</span>
-            </div>
-          </div>
-        )}
 
         <div className="station-ship-card">
           <div className="station-ship-row">
             {active && <ItemIcon typeKey={active.typeKey} skin={active.skin} size={36}/>}
             <span className="station-ship-name">
-              {active ? `${pack.names[active.typeKey] ?? active.typeKey}` : '等待补发新手舰'}
+              {active ? (pack.names[active.typeKey] ?? active.typeKey) : (inv ? '请在机库选择舰船' : '正在读取机库…')}
             </span>
             <span className="station-ship-class" style={{ color: damaged ? 'var(--warn)' : 'var(--ok)' }}>
               {active ? (damaged ? '舰体受损' : '整备就绪') : '无座舰'}

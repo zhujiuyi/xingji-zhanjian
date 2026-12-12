@@ -113,18 +113,6 @@ export const REPLAY_KEEP_MS = 120_000;
 const GRACE_CLOSE_CODES = new Set([1001, 1006, 1011, 4004]);
 /** 快照间隔（步）。 */
 export const SNAPSHOT_EVERY = 60;
-/** 免费「启程」补发间隔：平时 24 h；创建后 14 天内 1 h（《成长、探索与 PvE 设计》6.4）。 */
-export const FREE_SHIP_COOLDOWN = 24 * 3600_000;
-export const FREE_SHIP_NEWBIE_COOLDOWN = 3600_000;
-export const NEWBIE_PERIOD = 14 * 24 * 3600_000;
-
-function freeShipReadyAt(c: CharacterRow, now: number): number {
-  // 旧版建角把初始船的发放时间也写进了补发字段，两个时间完全相同。
-  const last = c.last_free_ship_at;
-  if (last == null || last === c.created_at) return 0;
-  return last + (now - c.created_at < NEWBIE_PERIOD ? FREE_SHIP_NEWBIE_COOLDOWN : FREE_SHIP_COOLDOWN);
-}
-
 export interface GameOptions {
   port: number;
   host?: string;
@@ -693,7 +681,6 @@ export class GameServer {
       );
       if (has) return null;
       const now = this.now();
-      if (now < freeShipReadyAt(c, now)) return null;
       const ship = await createFittedShip(q, this.pack, {
         typeKey: 'qicheng',
         skin: c.origin_faction as FactionKey,
@@ -706,7 +693,8 @@ export class GameServer {
         code: 'FREE_SHIP',
         at: now,
       });
-      await q.query(`update character set last_free_ship_at = $2, updated_at = $2 where id = $1`, [charId, Math.max(now, c.created_at + 1)]);
+      // 只记录补发时间。能否再次补发取决于本站是否还有舰船。
+      await q.query(`update character set last_free_ship_at = $2, updated_at = $2 where id = $1`, [charId, now]);
       return ship;
     });
   }
@@ -887,14 +875,7 @@ export class GameServer {
       // 资产
       case MsgType.InventoryQuery: {
         const r = await this.assets.list(charId, p.location as LocationRef);
-        if ('code' in r) return ok(r);
-        if (r.location.kind === 'hangar' && r.location.stationId === s.dockedStationId &&
-            r.ships.some(ship => ship.active) && r.ships.every(ship => ship.typeKey === this.pack.clones.capsule.typeKey)) {
-          const now = this.now();
-          const readyAt = freeShipReadyAt(await this.characterOf(charId), now);
-          if (readyAt > now) r.starterReadyAt = readyAt;
-        }
-        return ok(null, r);
+        return 'code' in r ? ok(r) : ok(null, r);
       }
       case MsgType.AssetsQuery:
         return ok(null, await this.assets.summary(charId));

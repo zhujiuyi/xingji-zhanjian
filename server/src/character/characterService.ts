@@ -108,7 +108,6 @@ export class CharacterService {
             await createItem(q, { ...hangar, typeKey: STARTER_MINER, quantity: STARTER_MINER_COUNT }, 'CREATE', this.clock());
           }
         }
-        // 创建角色的配发不占用第一次救济。
         return { ...c, portrait: portrait ?? c.portrait };
       });
     } catch (e) {

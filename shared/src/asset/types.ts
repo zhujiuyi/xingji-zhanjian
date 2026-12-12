@@ -48,8 +48,6 @@ export interface InventoryView {
   items: ItemView[];
   /** 停在这个空间站的自有已组装舰船（仅机库） */
   ships: ShipView[];
-  /** 本站只剩逃生舱且仍处于补发间隔时，下次可领取启程的 UTC 毫秒时刻。 */
-  starterReadyAt?: number;
   /** 容量 m³；机库无上限为 null */
   capacity: number | null;
   used: number;
