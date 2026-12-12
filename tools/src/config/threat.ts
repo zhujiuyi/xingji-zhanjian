@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { generatedModel } from '../assets/foundry/inventory';
 import { join } from 'node:path';
 import type { ItemType, NpcLootEntry, NpcLootTable, NpcType, ConfigPack } from '@xj/shared/config/types';
 import { maxRunsOf } from '@xj/shared/formulas/industry';
@@ -123,7 +124,7 @@ export function validateThreats(ctx: ThreatContext, fileOf: (key: string) => str
     tierRange(c, k, npc);
     const visual = c.str(`${k}.visual`, npc.visual);
     const folder = npc.kind === 'structure' ? '场景物体' : '舰船';
-    if (assetDir && !existsSync(join(assetDir, folder, `${visual}.glb`))) c.fail(`${k}.visual`, `找不到模型 ${folder}/${visual}.glb`);
+    if (assetDir && !generatedModel(folder, visual) && !existsSync(join(assetDir, folder, `${visual}.glb`))) c.fail(`${k}.visual`, `找不到模型 ${folder}/${visual}.glb`);
     const fitting = c.str(`${k}.fitting`, npc.fitting);
     if (!ctx.fittings[fitting]) c.fail(`${k}.fitting`, `引用了不存在的装配 “${fitting}”`);
     checkTactics(c, `${k}.tactics`, npc.tactics, ctx.npcs);

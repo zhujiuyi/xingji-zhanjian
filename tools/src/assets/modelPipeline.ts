@@ -150,7 +150,7 @@ async function simplifyTo(doc: Document, target: number, error: number, permissi
     const tris = countTriangles(doc);
     if (tris <= target) return;
     const simplifier = permissive ? PERMISSIVE : MeshoptSimplifier;
-    await doc.transform(simplify({ simplifier, ratio: capRatio(tris, target), error }), prune());
+    await doc.transform(simplify({ simplifier, ratio: capRatio(tris, target), error }), prune({ keepAttributes: true }));
     const after = countTriangles(doc);
     if (after > target * 1.05 && after > tris * 0.95) {
       if (permissive) return; // 已经允许跨接缝仍减不动（误差上限），到此为止
@@ -266,7 +266,8 @@ async function compressTextures(doc: Document, scale: number, useKtx2: boolean):
 
 async function finish(doc: Document, textureScale: number, opts: PipelineOptions, io: NodeIO) {
   const format = await compressTextures(doc, textureScale, opts.ktx2);
-  await doc.transform(prune());
+  // 矿种贴图由客户端按矿带绑定，即使 GLB 本身没有纹理也要保留 UV。
+  await doc.transform(prune({ keepAttributes: true }));
   if (opts.meshopt) await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
   return { bytes: await io.writeBinary(doc), format };
 }
@@ -281,10 +282,7 @@ export async function processModel(job: ModelJob, opts: PipelineOptions, built?:
   const rotation = rotationMatrix(job.correction);
   const hasRotation = rotation.some((v, i) => v !== identity()[i]);
   if (hasRotation) applyMatrix(doc, rotation);
-  // Procedural buildings keep the same world scale as their authored predecessors.
-  const length = built && job.targetLength == null
-    ? Math.max(...boundsSize(sceneBounds(await io.read(job.src)))) : job.targetLength;
-  const { matrix: normalize, scale } = normalizeMatrix(sceneBounds(doc), length);
+  const { matrix: normalize, scale } = normalizeMatrix(sceneBounds(doc), job.targetLength);
   applyMatrix(doc, normalize);
   const full = multiply(normalize, rotation); // 原始 .glb 坐标 → 导入后坐标（挂点同步换算）
   const bounds = sceneBounds(doc);

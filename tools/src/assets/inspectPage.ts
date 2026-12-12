@@ -150,7 +150,7 @@ const t = data.totals;
 $('generated').textContent = '生成于 ' + new Date(data.generatedAt).toLocaleString('zh-CN');
 $('totals').innerHTML = \`模型 <b>\${t.models}</b> · 三角面 原始 <b>\${fmt(t.trianglesSource)}</b> → 减面后 <b>\${fmt(t.trianglesBase)}</b>（一级低模 \${fmt(t.trianglesLods[0])}，二级低模 \${fmt(t.trianglesLods[1])}）
   · 曲面外观 <b>\${t.procedural}</b> · 独立模型 <b>\${t.uniqueModels}</b> · 重绘图标 <b>\${t.renderedIcons}</b>
-  · 源文件 <b>\${kb(t.srcBytes)}</b> · 去重后主模型 <b>\${kb(t.outBytes)}</b>，低模 \${kb(t.lodBytes[0])} + \${kb(t.lodBytes[1])}
+  · 去重后主模型 <b>\${kb(t.outBytes)}</b>，低模 \${kb(t.lodBytes[0])} + \${kb(t.lodBytes[1])}
   · 贴图 <b>\${t.ktx2 ? 'KTX2' : t.ktx2Failure ? 'WebP（KTX2 失败）' : '未压缩'}</b> · 几何 <b>\${t.meshopt ? 'Meshopt' : '未压缩'}</b> · 用时 \${t.seconds} s\`;
 const missing = [...data.failures.map((f) => '处理失败：' + f), ...data.missing];
 $('missingBox').querySelector('summary').textContent = \`缺失清单 \${data.missing.length} 项\${data.failures.length ? '，处理失败 ' + data.failures.length + ' 项' : ''}\`;
@@ -255,9 +255,9 @@ const cards = data.models.map((m) => {
   el.innerHTML = \`<canvas width="400" height="300"></canvas><div class="info">
     <div class="name">\${m.name}</div>
     <div class="meta">\${m.dir} · \${m.tier}（上限 \${fmt(m.budget)}）</div>
-    <div class="meta">尺寸 \${m.size.map((v) => v.toFixed(1)).join(' × ')} m\${m.targetLength ? '（配置长度 ' + m.targetLength + ' m）' : ''}</div>
+    <div class="meta">尺寸 \${m.size.map((v) => v.toFixed(1)).join(' × ')} m\${m.targetLength ? '（最长边 ' + Number(m.targetLength.toFixed(2)) + ' m）' : ''}</div>
     <div class="meta \${over ? 'warn' : ''}">面数 \${fmt(m.trianglesSource)} → \${fmt(m.trianglesBase)} · L1 \${fmt(m.trianglesLods[0])} · L2 \${fmt(m.trianglesLods[1])}</div>
-    <div class="meta">体积 \${kb(m.srcBytes)} → \${kb(m.outBytes)}（L1 \${kb(m.lodBytes[0])}，L2 \${kb(m.lodBytes[1])}）</div>
+    <div class="meta">\${m.livery ? '曲面生成' : kb(m.srcBytes)} → \${kb(m.outBytes)}（L1 \${kb(m.lodBytes[0])}，L2 \${kb(m.lodBytes[1])}）</div>
     <div class="meta">\${attachText(m)}</div></div>\`;
   el.onclick = () => openViewer(m);
   $('grid').append(el); observer.observe(el);
@@ -309,9 +309,9 @@ async function showLevel() {
       <tr><td>面数</td><td>原始 \${fmt(m.trianglesSource)} → 减面后 \${fmt(m.trianglesBase)}<br>一级低模 \${fmt(m.trianglesLods[0])} · 二级低模 \${fmt(m.trianglesLods[1])}</td></tr>
       <tr><td>档位</td><td>\${m.tier}，上限 \${fmt(m.budget)}</td></tr>
       <tr><td>尺寸</td><td>X \${m.size[0]} · Y \${m.size[1]} · Z \${m.size[2]} m</td></tr>
-      <tr><td>缩放</td><td>×\${m.scale}\${m.targetLength ? '（最长边 → ' + m.targetLength + ' m）' : '（只居中）'}</td></tr>
+      <tr><td>缩放</td><td>×\${m.scale}\${m.targetLength ? '（最长边 → ' + Number(m.targetLength.toFixed(2)) + ' m）' : '（只居中）'}</td></tr>
       <tr><td>贴图</td><td>\${m.textures} 张，\${m.textureFormat}</td></tr>
-      <tr><td>体积</td><td>原始 \${kb(m.srcBytes)} → \${kb(m.outBytes)}<br>L1 \${kb(m.lodBytes[0])} · L2 \${kb(m.lodBytes[1])}</td></tr>
+      <tr><td>体积</td><td>\${m.livery ? '曲面生成' : kb(m.srcBytes)} → \${kb(m.outBytes)}<br>L1 \${kb(m.lodBytes[0])} · L2 \${kb(m.lodBytes[1])}</td></tr>
       <tr><td>武器槽</td><td>\${m.weaponSlots}</td></tr>
       <tr><td>开火点</td><td>\${src(m.attachSource.weapons)}<br>\${pts(m.attach.weapons)}</td></tr>
       <tr><td>尾焰点</td><td>\${src(m.attachSource.engines)}<br>\${pts(m.attach.engines)}</td></tr>

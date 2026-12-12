@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { generatedModel } from '../assets/foundry/inventory';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import type { ConfigPack, ItemType, SkillRequirement } from '@xj/shared/config/types';
@@ -119,7 +120,7 @@ export function readResourceCatalog(configDir: string, base: ItemTables, assetDi
     const row = c.keys(path, value, ['name', 'basePrice', 'regions', 'outputs']);
     const name = c.str(`${path}.name`, row.name);
     const model = iceVisualName(name);
-    if (assetDir && !existsSync(join(assetDir, '场景物体', `${model}.glb`))) c.fail(path, `缺少冰山模型 ${model}`);
+    if (assetDir && !generatedModel('场景物体', model) && !existsSync(join(assetDir, '场景物体', `${model}.glb`))) c.fail(path, `缺少冰山模型 ${model}`);
     const price = c.num(`${path}.basePrice`, row.basePrice, POSITIVE, MAX);
     const outputs = quantities(c, `${path}.outputs`, row.outputs, iceProducts);
     const item = { ...stackableItem(key, name, 'ore', iceVolume, price), refine: { batch: 1, outputs } };

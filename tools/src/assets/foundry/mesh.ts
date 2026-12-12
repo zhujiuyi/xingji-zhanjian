@@ -2,7 +2,7 @@ import { Document } from '@gltf-transform/core';
 import type { Vec3 } from '../modelMath';
 
 export type V = Vec3;
-export type Finish = number | 'coat' | 'band' | 'flux' | 'lamp' | 'glass';
+export type Finish = number | 'coat' | 'band' | 'flux' | 'lamp' | 'glass' | 'mineral';
 export const TAU = Math.PI * 2;
 export const dark = 0x252f3d,
   steel = 0x586978,
@@ -21,6 +21,7 @@ const finishes = {
   coat: [0x758191, 0.58, 0.365],
   band: [0xc3562a, 0.54, 0.28],
   glass: [0x112a43, 0.55, 0.155],
+  mineral: [0x786e63, 0.05, 0.92],
   flux: [0x51ceff, 0.1, 0.24],
   lamp: [0xffdb9b, 0.08, 0.28],
 } as const;
@@ -30,6 +31,7 @@ interface Part {
   normals: number[];
   colors: number[];
   indices: number[];
+  uv?: number[];
 }
 export type Section = [z: number, x: number, y: number, halfWidth: number, halfHeight: number];
 export const origin: V = [0, 0, 0];
@@ -77,15 +79,21 @@ export class Yard {
   }
   /** Periodic section grid. Share a single normal across each station and the
    * angle wrap, including the boundaries of inlaid paint and luminous accents. */
-  smooth(rows: V[][], finish: Finish, close = true) {
+  smooth(rows: V[][], finish: Finish, close = true, relief?: number[][]) {
     const part = this.partFor(finish),
       ring = rows.map((row) => row.map(this.point));
     const last = ring.length - 1,
       n = ring[0].length;
     const color = typeof finish === 'number' ? rgb(finish) : [1, 1, 1];
     const off = part.pos.length / 3;
+    // Ore materials are applied by the client. Split the seam only for UVs,
+    // computing the normal from wrapped neighbours on both sides.
+    const textured = finish === 'mineral';
+    const stride = textured ? n + 1 : n;
+    if (textured) part.uv ??= [];
     for (let j = 0; j <= last; j++)
-      for (let i = 0; i < n; i++) {
+      for (let k = 0; k < stride; k++) {
+        const i = k % n;
         const a = ring[j],
           next = (i + 1) % n;
         const u = sub(a[next], a[(i + n - 1) % n]);
@@ -93,12 +101,13 @@ export class Yard {
         const norm = unit(cross(u, v));
         part.pos.push(...a[i]);
         part.normals.push(...norm);
-        const light = finish === 'flux' || finish === 'lamp' ? 1 : 0.87 + 0.13 * norm[1];
+        const light = finish === 'flux' || finish === 'lamp' ? 1 : (0.87 + 0.13 * norm[1]) * (relief?.[j][i] ?? 1);
         part.colors.push(...color.map((c) => Math.round(c * light * 255)));
-        if (j < last) {
-          const l = off + j * n + i,
-            r = off + j * n + next;
-          part.indices.push(l, r, l + n, r, r + n, l + n);
+        if (textured) part.uv!.push(k / n, 1 - j / last);
+        if (j < last && k < n) {
+          const l = off + j * stride + i,
+            r = off + j * stride + (textured ? i + 1 : next);
+          part.indices.push(l, r, l + stride, r, r + stride, l + stride);
         }
       }
     if (close) {
@@ -120,6 +129,7 @@ export class Yard {
       part.pos.push(...q);
       part.normals.push(...n);
       part.colors.push(...c);
+      if (part.uv) part.uv.push(0.5, q[2] > 0 ? 0 : 1);
     }
     for (let i = 2; i < p.length; i++) part.indices.push(offset, offset + i - 1, offset + i);
   }
@@ -230,6 +240,7 @@ export class Yard {
         .setAttribute('POSITION', attr('VEC3', new Float32Array(p.pos)))
         .setAttribute('NORMAL', attr('VEC3', new Float32Array(p.normals)))
         .setAttribute('COLOR_0', attr('VEC3', new Uint8Array(p.colors)).setNormalized(true));
+      if (p.uv) prim.setAttribute('TEXCOORD_0', attr('VEC2', new Float32Array(p.uv)));
       mesh.addPrimitive(prim);
     }
     return doc;

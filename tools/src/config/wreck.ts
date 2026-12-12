@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { generatedModel } from '../assets/foundry/inventory';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { FACTIONS, type ConfigPack } from '@xj/shared/config/types';
@@ -27,7 +28,7 @@ export function readWreckConfig(configDir: string, pack: Pick<ConfigPack, 'items
     const rules = config.sizes[size];
     c.keys(path, rules, ['model', 'chance', 'rolls', 'quantity', 'commonWeight', 'specialtyWeight', 'fireControlWeight', 'npcLootRolls']);
     c.str(`${path}.model`, rules.model);
-    if (assetDir && !existsSync(join(assetDir, '场景物体', `${rules.model}.glb`))) c.fail(`${path}.model`, '缺少残骸模型');
+    if (assetDir && !generatedModel('场景物体', rules.model) && !existsSync(join(assetDir, '场景物体', `${rules.model}.glb`))) c.fail(`${path}.model`, '缺少残骸模型');
     c.num(`${path}.chance`, rules.chance, 0, 1);
     c.range(`${path}.rolls`, rules.rolls, 1, 3, { int: true });
     c.range(`${path}.quantity`, rules.quantity, 1, 1000, { int: true });

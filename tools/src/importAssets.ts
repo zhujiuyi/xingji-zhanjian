@@ -1,9 +1,10 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { designFor } from './assets/foundry/catalog';
 import { project } from './assets/foundry/portrait';
+import { generatedIcon, generatedModel, sceneLengths } from './assets/foundry/inventory';
 import sharp from 'sharp';
 import { parse as parseYaml } from 'yaml';
 import type { AssetManifest, Livery } from '@xj/shared/assetManifest';
@@ -19,13 +20,9 @@ import { type AttachEntry, type ModelCorrection, type ModelTier, sceneTier, ship
 import { ktx2FailureReason, type ModelJob, processModel } from './assets/modelPipeline';
 
 /**
- * 素材导入（《技术方案》3.10）：把用到的 .glb、贴图、图标输出到 client/public/assets/，写出 manifest.json 并列出缺失清单。
- * 模型逐个经过：模型校正（素材/模型校正.yaml）→ 原点移到包围盒中心、舰船按配置长度缩放 → 按物体类别的面数上限减面 →
- * 两级低模 → 贴图 ≤ 2048 并转 KTX2 → Meshopt 几何压缩；挂点读 素材/挂点.yaml，缺的按包围盒自动放置。
- * 最后输出检查页 assets/inspect.html（预览、坐标轴、尺寸、面数、挂点）。
- *
- * 默认用参数化曲面生成船体和建筑，同型不同涂装共用几何体。
- * npm run import:assets -- --legacy-models 或指定 XJ_ASSET_SRC 时直接使用源目录模型。
+ * 素材导入（《技术方案》3.10）：按登记表生成模型和缩略图，再缩放、减面、生成两级低模并压缩。
+ * 同型不同涂装共用几何体。指定 XJ_ASSET_SRC 时可用外部 GLB 和图标覆盖对应名称。
+ * 输出目录 client/public/assets/，含 manifest.json 和模型检查页 inspect.html。
  */
 const started = Date.now();
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -35,7 +32,6 @@ const args = process.argv.slice(2);
 const pipelineOptions = { ktx2: !args.includes('--no-ktx2'), meshopt: !args.includes('--no-meshopt'), webp: !args.includes('--no-webp') };
 
 const manifest: Required<AssetManifest> = { models: {}, textures: {}, icons: {}, missing: [], lods: {}, attachPoints: {}, liveries: {} };
-const useFoundry = !args.includes('--legacy-models') && !process.env.XJ_ASSET_SRC;
 
 function assertNotLfsPointer(file: string): void {
   if (statSync(file).size < 1024 && readFileSync(file, 'utf8').startsWith('version https://git-lfs.github.com/spec/v1')) {
@@ -64,16 +60,32 @@ interface ModelMeta {
 const readYaml = <T>(file: string): T | null => (existsSync(file) ? ((parseYaml(readFileSync(file, 'utf8')) as T) ?? null) : null);
 const attachYaml = readYaml<Record<string, AttachEntry>>(join(src, '挂点.yaml')) ?? {};
 const corrections = readYaml<Record<string, ModelCorrection>>(join(src, '模型校正.yaml')) ?? {};
-const modelJobs = new Map<string, ModelJob & { dir: string; tier: ModelTier; srcBytes: number }>();
+const modelJobs = new Map<string, ModelJob & { dir: string; tier: ModelTier; srcBytes: number; procedural: boolean }>();
+const renderedPaths = new Set<string>();
+
+/** 渲染目标先登记，在统一处理母模时写入。无需预先存在旧的 PNG 或输出目录。 */
+function modelIcon(dir: string, name: string, rel: string) {
+  const from = join(src, '图标', dir, name + '.png');
+  if (generatedIcon(dir, name) && !(process.env.XJ_ASSET_SRC && existsSync(from))) {
+    renderedPaths.add(rel);
+    return true;
+  }
+  return copy(from, rel);
+}
 
 /** 登记一个模型（文件不存在返回 false）。同名只登记一次。 */
 function addModel(name: string, file: string, meta: ModelMeta): boolean {
-  if (!existsSync(file)) return false;
-  assertNotLfsPointer(file);
+  const dir = basename(dirname(file));
+  const procedural = generatedModel(dir, name) && !(process.env.XJ_ASSET_SRC && existsSync(file));
+  if (!procedural) {
+    if (!existsSync(file)) return false;
+    assertNotLfsPointer(file);
+  }
   if (!modelJobs.has(name)) {
     modelJobs.set(name, {
-      name, src: file, dir: file.includes('场景物体') ? '场景物体' : '舰船', tier: meta.tier, srcBytes: statSync(file).size,
-      budget: triangleBudget(meta.tier), targetLength: meta.targetLength, weaponCount: meta.weaponCount, engines: meta.engines,
+      name, src: file, dir, tier: meta.tier, procedural, srcBytes: procedural ? 0 : statSync(file).size,
+      budget: triangleBudget(meta.tier), targetLength: meta.targetLength ?? (procedural ? sceneLengths.get(name) ?? null : null),
+      weaponCount: meta.weaponCount, engines: meta.engines,
       correction: corrections[name], attach: attachYaml[name],
     });
   }
@@ -113,7 +125,7 @@ for (const ship of Object.values(pack.ships)) {
     if (!specs.has(model)) specs.set(model, ship);
     if (!addModel(model, join(src, '舰船', `${model}.glb`), shipMeta(ship))) manifest.missing.push(`舰船/${model}.glb`);
     const icon = `icons/ships/${model}.png`;
-    if (copy(join(src, '图标/舰船', `${model}.png`), icon)) manifest.icons[model] = icon;
+    if (modelIcon('舰船', model, icon)) manifest.icons[model] = icon;
   }
 }
 
@@ -129,7 +141,7 @@ for (const npc of Object.values(pack.npcs)) {
     : shipMeta(hull);
   if (!addModel(name, join(src, dir, name + '.glb'), meta)) manifest.missing.push(`${dir}/${name}.glb`);
   const icon = `icons/ships/${name}.png`;
-  if (copy(join(src, '图标/舰船', name + '.png'), icon)) manifest.icons[name] = icon;
+  if (modelIcon('舰船', name, icon)) manifest.icons[name] = icon;
 }
 
 // 场景物体和贴图：从星图收集（恒星、行星、天空盒、星门、空间站、小行星带、信标）
@@ -175,7 +187,10 @@ for (const m of sceneModels) {
   if (manifest.models[m]) continue;
   if (!addModel(m, join(src, '场景物体', `${m}.glb`), sceneMeta(m))) manifest.missing.push(`场景物体/${m}.glb`);
 }
-// 场景物体目录里其余模型（无人机、舰载机、导弹、营垒部署件、信标塔、冰山等）也一并导入，客户端按名字取用；不进缺失清单
+// 包含客户端按名称取用、没有单独配置行的外观。
+for (const name of sceneLengths.keys()) {
+  if (!manifest.models[name]) addModel(name, join(src, '场景物体', name + '.glb'), sceneMeta(name));
+}
 for (const f of existsSync(join(src, '场景物体')) ? readdirSync(join(src, '场景物体')) : []) {
   if (!f.endsWith('.glb')) continue;
   const m = f.slice(0, -4);
@@ -185,7 +200,7 @@ for (const f of existsSync(join(src, '场景物体')) ? readdirSync(join(src, '�
 // 建筑 PNG 图标，图标键 `建筑/<model>_<势力中文名>`
 for (const name of buildingIcons) {
   const rel = `icons/buildings/${name}.png`;
-  if (copy(join(src, '图标/建筑', `${name}.png`), rel)) manifest.icons[`建筑/${name}`] = rel;
+  if (modelIcon('建筑', name, rel)) manifest.icons[`建筑/${name}`] = rel;
   else manifest.missing.push(`图标/建筑/${name}.png`);
 }
 rmSync(join(out, 'textures'), { recursive: true, force: true });
@@ -219,7 +234,7 @@ const moduleSkins = new Set<string>();
 for (const m of Object.values(pack.modules)) {
   const file = pack.items[m.key]?.icon;
   const rel = `icons/modules/${m.key}.png`;
-  if (file && copy(join(src, '图标/装备', `${file}.png`), rel)) manifest.icons[`装备/${m.key}`] = rel;
+  if (file && modelIcon('装备', file, rel)) manifest.icons[`装备/${m.key}`] = rel;
   for (const faction of FACTIONS) {
     const skin = factionModuleIcon(m, faction);
     if (skin) moduleSkins.add(skin);
@@ -227,7 +242,7 @@ for (const m of Object.values(pack.modules)) {
 }
 for (const skin of moduleSkins) {
   const rel = `icons/modules/skins/${skin}.png`;
-  if (copy(join(src, '图标/装备', `${skin}.png`), rel)) manifest.icons[`装备外观/${skin}`] = rel;
+  if (modelIcon('装备', skin, rel)) manifest.icons[`装备外观/${skin}`] = rel;
   else manifest.missing.push(`图标/装备/${skin}.png`);
 }
 const tacticalModels = new Set([...moduleSkins, ...Object.values(pack.modules)
@@ -243,7 +258,7 @@ for (const visual of tacticalModels) {
 for (const it of Object.values(pack.items)) {
   if (ITEM_ICON_DIR[it.category] !== '物品' && it.category !== 'structureKit') continue;
   const rel = `icons/items/${it.key}.png`;
-  if (copy(join(src, '图标', itemIconPath(it) + '.png'), rel)) manifest.icons[`物品/${it.key}`] = rel;
+  if (it.category === 'structureKit' ? modelIcon('建筑', it.icon, rel) : copy(join(src, '图标', itemIconPath(it) + '.png'), rel)) manifest.icons[`物品/${it.key}`] = rel;
   else manifest.missing.push(`图标/${itemIconPath(it)}.png`);
 }
 
@@ -272,7 +287,7 @@ const masters = new Map<string, InspectModel>();
 const designs = new Map(
   [...modelJobs.values()].map((job) => [
     job.name,
-    useFoundry && !job.correction ? designFor(job, specs.get(job.name)) : undefined,
+    job.procedural ? designFor(job, specs.get(job.name)) : undefined,
   ]),
 );
 // 同一母模只投影一次，总览、装备和物品图标共用对应涂装的渲染结果。
@@ -281,7 +296,8 @@ let renderedIcons = 0;
 function iconTarget(model: string, key: string) {
   const file = manifest.icons[key];
   const design = designs.get(model);
-  if (!file || !design) return;
+  if (!file || !renderedPaths.has(file)) return;
+  if (!design) throw new Error(`缺少图标生成器 ${model} / ${key}`);
   const skins = iconsByDesign.get(design.id) ?? new Map<Livery, Set<string>>();
   const targets = skins.get(design.paint) ?? new Set<string>();
   targets.add(join(out, file));
@@ -304,6 +320,7 @@ let index = 0;
 for (const job of modelJobs.values()) {
   index++;
   const design = designs.get(job.name);
+  if (job.procedural && !design) throw new Error(`未实现模型 ${job.name}`);
   const key = [job.dir, design?.id ?? job.name, job.targetLength, job.tier, job.weaponCount].join('/');
   const master = masters.get(key);
   if (design) manifest.liveries[job.name] = design.paint;
@@ -322,7 +339,10 @@ for (const job of modelJobs.values()) {
       const render = project(frame);
       for (const [paint, targets] of skins) {
         const png = await render(paint);
-        for (const target of targets) writeFileSync(target, png);
+        for (const target of targets) {
+          mkdirSync(dirname(target), { recursive: true });
+          writeFileSync(target, png);
+        }
         renderedIcons += targets.size;
       }
     }
@@ -361,6 +381,7 @@ for (const job of modelJobs.values()) {
   if (index % 25 === 0 || index === modelJobs.size) console.log(`  模型 ${index}/${modelJobs.size}（${((Date.now() - started) / 1000).toFixed(0)} s）`);
 }
 
+if (renderedIcons !== renderedPaths.size) throw new Error(`图标生成不完整 ${renderedIcons}/${renderedPaths.size}`);
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 1));
 
@@ -390,7 +411,7 @@ console.log(
 );
 console.log(
   `  三角面：原始 ${totals.trianglesSource} → 减面后 ${totals.trianglesBase}（一级低模 ${totals.trianglesLods[0]}，二级低模 ${totals.trianglesLods[1]}）\n` +
-    `  体积：原始 ${mb(totals.srcBytes)} → 原模型 ${mb(totals.outBytes)}，低模 ${mb(totals.lodBytes[0])} + ${mb(totals.lodBytes[1])}\n` +
+    `  程序生成 ${totals.procedural} 个外观，独立模型 ${totals.uniqueModels} 个；主模型 ${mb(totals.outBytes)}，低模 ${mb(totals.lodBytes[0])} + ${mb(totals.lodBytes[1])}\n` +
     `  贴图：${totals.ktx2 ? 'KTX2（KHR_texture_basisu）' : pipelineOptions.ktx2 ? `WebP（KTX2 失败：${totals.ktx2Failure}）` : '未压缩（--no-ktx2）'}；` +
     `几何：${totals.meshopt ? 'Meshopt（EXT_meshopt_compression）' : '未压缩（--no-meshopt）'}\n` +
     `  检查页：client/public/assets/inspect.html（用 npm run dev 后打开 /assets/inspect.html）`,

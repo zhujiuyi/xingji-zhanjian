@@ -4,6 +4,7 @@ import type { ModelJob } from '../modelPipeline';
 import { lattice, mantle } from './aliens';
 import { ship, tender, type Hull } from './ships';
 import { structure } from './stations';
+import { objectDesign } from './objects';
 import type { Yard } from './mesh';
 
 const liveries = {
@@ -15,6 +16,7 @@ const liveries = {
   pirate: { coat: 0x887768, band: 0xec6129, flux: 0xff5421, lamp: 0xffc688 },
   ancient: { coat: 0x817361, band: 0xbca677, flux: 0x71c7ff, lamp: 0xffde81 },
   swarm: { coat: 0x8a465a, band: 0xd48149, flux: 0xff6237, lamp: 0xffad52 },
+  wreck: { coat: 0x45526a, band: 0x935038, flux: 0xff4d1a, lamp: 0xff9f48 },
 } satisfies Record<string, Livery>;
 const factions = { 玄穹: 'xuanqiong', 曜光: 'yaoguang', 诺摩斯: 'nomos', 奥瑟里亚: 'oseria' } as const;
 const suffix = /_(玄穹|曜光|诺摩斯|奥瑟里亚)$/;
@@ -40,7 +42,7 @@ export function designFor(job: ModelJob & { dir: string }, spec?: ShipType): Des
         : /无旗|夺货者|毒舌|屠夫|铁砧|红喙|锚头|余烬|劫掠|截道|刃齿/.test(name)
           ? 'pirate'
           : 'merchant');
-  const paint = liveries[palette];
+  const paint = liveries[name.startsWith('舰船残骸_') ? 'wreck' : palette];
   if (job.dir === '舰船') {
     const h: Hull = {
       name,
@@ -61,6 +63,6 @@ export function designFor(job: ModelJob & { dir: string }, spec?: ShipType): Des
     };
   }
   if (/^(无人机_|舰载机)/.test(name)) return { id: name, paint, make: () => tender(name) };
-  const make = structure(name);
+  const make = objectDesign(name) ?? structure(name);
   if (make) return { id: name, paint, make };
 }

@@ -11,6 +11,7 @@
  * 该配方跳过（套件仍在，基准价暂取 4.9 造价、不派生蓝图），构建不失败；燃料棒缺失时同样不报错。
  */
 import { existsSync, readFileSync } from 'node:fs';
+import { generatedIcon, generatedModel } from '../assets/foundry/inventory';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import type { ItemType, RecipeDef, SkillDef, StructureConstants, StructureTypeDef, TurretSpec } from '@xj/shared/config/types';
@@ -279,10 +280,11 @@ export function buildStructureConfig(raw: StructureConfigRaw, ctx: StructureBuil
     for (const t of Object.values(structureTypes)) {
       if (!t.model) continue;
       for (const fk of FACTIONS) {
-        const glb = `场景物体/${t.model}_${FACTION_NAME[fk]}.glb`;
-        const png = `图标/建筑/${t.model}_${FACTION_NAME[fk]}.png`;
-        if (!existsSync(join(ctx.assetDir, glb))) throw new ConfigError(TYPES_FILE, t.key, `找不到模型 ${glb}`);
-        if (!existsSync(join(ctx.assetDir, png))) throw new ConfigError(TYPES_FILE, t.key, `找不到图标 ${png}`);
+        const name = `${t.model}_${FACTION_NAME[fk]}`;
+        const glb = `场景物体/${name}.glb`;
+        const png = `图标/建筑/${name}.png`;
+        if (!generatedModel('场景物体', name) && !existsSync(join(ctx.assetDir, glb))) throw new ConfigError(TYPES_FILE, t.key, `找不到模型 ${glb}`);
+        if (!generatedIcon('建筑', name) && !existsSync(join(ctx.assetDir, png))) throw new ConfigError(TYPES_FILE, t.key, `找不到图标 ${png}`);
       }
     }
   }

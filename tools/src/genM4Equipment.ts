@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { generatedIcon, generatedModel } from './assets/foundry/inventory';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
@@ -34,7 +35,7 @@ const mods = allModules();
 const modByKey: Record<string, ModDef> = Object.fromEntries(mods.map((m) => [m.key, m]));
 const missingIcons: string[] = [];
 function modRow(m: ModDef): object {
-  if (!existsSync(join(assets, '图标/装备', `${m.icon}.png`))) missingIcons.push(`装备/${m.icon}.png（${m.key} ${m.name}）`);
+  if (!generatedIcon('装备', m.icon) && !existsSync(join(assets, '图标/装备', `${m.icon}.png`))) missingIcons.push(`装备/${m.icon}.png（${m.key} ${m.name}）`);
   const modifiers = [...(m.modifiers ?? []), ...(m.side ?? [])];
   return drop({
     key: m.key,
@@ -102,12 +103,12 @@ const missingModels: string[] = [];
 const MODEL_FALLBACK: Record<string, string> = {};
 function modelOf(s: ShipDef, faction?: string): string {
   const want = s.generic ? `${s.modelBase}_${faction ?? '玄穹'}` : s.modelBase;
-  if (existsSync(join(assets, '舰船', `${want}.glb`))) return want;
+  if (generatedModel('舰船', want) || existsSync(join(assets, '舰船', `${want}.glb`))) return want;
   missingModels.push(`舰船/${want}.glb（${s.key} ${s.name}）`);
   return MODEL_FALLBACK[s.class] ?? want;
 }
 function shipIcon(model: string, s: ShipDef): void {
-  if (!existsSync(join(assets, '图标/舰船', `${model}.png`))) missingIcons.push(`舰船/${model}.png（${s.key} ${s.name}）`);
+  if (!generatedIcon('舰船', model) && !existsSync(join(assets, '图标/舰船', `${model}.png`))) missingIcons.push(`舰船/${model}.png（${s.key} ${s.name}）`);
 }
 function shipRow(s: ShipDef): object {
   const model = modelOf(s);

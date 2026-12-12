@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { generatedIcon, generatedModel } from './assets/foundry/inventory';
 import { readBoosters } from './config/boosters';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -444,13 +445,13 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   // 模型文件校验
   if (opts.assetDir) {
     for (const st of Object.values(stations)) {
-      if (!existsSync(join(opts.assetDir, '场景物体', `${st.model}.glb`))) {
+      if (!generatedModel('场景物体', st.model) && !existsSync(join(opts.assetDir, '场景物体', `${st.model}.glb`))) {
         throw new ConfigError(fileOf(stationRows, st.key), st.key, `找不到模型 场景物体/${st.model}.glb`);
       }
     }
     for (const s of Object.values(ships)) {
       for (const model of new Set([s.model, ...Object.values(s.skins ?? {})])) {
-        if (!existsSync(join(opts.assetDir, '舰船', `${model}.glb`))) {
+        if (!generatedModel('舰船', model) && !existsSync(join(opts.assetDir, '舰船', `${model}.glb`))) {
           throw new ConfigError(productFile[s.key], s.key, `找不到模型 舰船/${model}.glb`);
         }
       }
@@ -629,7 +630,9 @@ export function buildConfigAndMap(configDir: string, opts: BuildOptions = {}): {
   if (opts.assetDir) {
     for (const it of Object.values(items)) {
       const rel = `图标/${ITEM_ICON_DIR[it.category]}/${it.icon}.png`;
-      if (!existsSync(join(opts.assetDir, rel))) throw new ConfigError(itemFile[it.key] ?? '?', it.key, `找不到图标 ${rel}`);
+      if (!generatedIcon(ITEM_ICON_DIR[it.category], it.icon) && !existsSync(join(opts.assetDir, rel))) {
+        throw new ConfigError(itemFile[it.key] ?? '?', it.key, `找不到图标 ${rel}`);
+      }
     }
     for (const it of Object.values(items)) {
       if (it.category !== 'ore' || depositKind(resourceCatalog, it.key) === 'ice') continue;
