@@ -214,7 +214,7 @@ export function autoAttachPoints(
   return { weapons, engines: engines ? [roundVec([cx, cy, bounds.min[2]])] : [] };
 }
 
-export type AttachSource = 'yaml' | 'auto' | 'none';
+export type AttachSource = 'yaml' | 'geometry' | 'auto' | 'none';
 
 /**
  * 合并挂点：挂点.yaml 里有的用文件（换算到导入后坐标系）；文件里没有这个模型，或武器点为空，用自动放置补齐。

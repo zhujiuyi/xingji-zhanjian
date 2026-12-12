@@ -9,6 +9,7 @@ import type { AttachPoints, AttachSource, Vec3 } from './modelMath';
  */
 
 export interface InspectModel {
+  livery?: import('@xj/shared/assetManifest').Livery;
   name: string;
   dir: string;
   tier: string;
@@ -148,7 +149,8 @@ const url = (rel) => rel.split('/').map(encodeURIComponent).join('/');
 const t = data.totals;
 $('generated').textContent = '生成于 ' + new Date(data.generatedAt).toLocaleString('zh-CN');
 $('totals').innerHTML = \`模型 <b>\${t.models}</b> · 三角面 原始 <b>\${fmt(t.trianglesSource)}</b> → 减面后 <b>\${fmt(t.trianglesBase)}</b>（一级低模 \${fmt(t.trianglesLods[0])}，二级低模 \${fmt(t.trianglesLods[1])}）
-  · 体积 原始 <b>\${kb(t.srcBytes)}</b> → 原模型 <b>\${kb(t.outBytes)}</b>，低模 \${kb(t.lodBytes[0])} + \${kb(t.lodBytes[1])}
+  · 曲面外观 <b>\${t.procedural}</b> · 独立模型 <b>\${t.uniqueModels}</b> · 重绘图标 <b>\${t.renderedIcons}</b>
+  · 源文件 <b>\${kb(t.srcBytes)}</b> · 去重后主模型 <b>\${kb(t.outBytes)}</b>，低模 \${kb(t.lodBytes[0])} + \${kb(t.lodBytes[1])}
   · 贴图 <b>\${t.ktx2 ? 'KTX2' : t.ktx2Failure ? 'WebP（KTX2 失败）' : '未压缩'}</b> · 几何 <b>\${t.meshopt ? 'Meshopt' : '未压缩'}</b> · 用时 \${t.seconds} s\`;
 const missing = [...data.failures.map((f) => '处理失败：' + f), ...data.missing];
 $('missingBox').querySelector('summary').textContent = \`缺失清单 \${data.missing.length} 项\${data.failures.length ? '，处理失败 ' + data.failures.length + ' 项' : ''}\`;
@@ -175,6 +177,15 @@ function label(text, color, size) {
 
 /** 搭一个检查场景：模型 + 坐标轴（带标签）+ 包围盒 + 挂点 */
 function buildScene(gltf, m, env) {
+  if (m.livery) gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const mat of [o.material].flat()) {
+      const color = m.livery[mat.name];
+      if (color === undefined) continue;
+      mat.color.setHex(color);
+      if (mat.name === 'flux' || mat.name === 'lamp') mat.emissive.setHex(color);
+    }
+  });
   const scene = new THREE.Scene();
   scene.environment = env;
   scene.background = new THREE.Color(0x05070a);
@@ -237,7 +248,7 @@ const observer = new IntersectionObserver((entries) => {
 }, { rootMargin: '200px' });
 
 const attachText = (m) => \`武器 \${m.attach.weapons.length}（\${src(m.attachSource.weapons)}）· 尾焰 \${m.attach.engines.length}（\${src(m.attachSource.engines)}）\`;
-const src = (s) => ({ yaml: '挂点.yaml', auto: '自动', none: '无' })[s];
+const src = (s) => ({ yaml: '挂点.yaml', geometry: '喷口位置', auto: '自动', none: '无' })[s];
 const cards = data.models.map((m) => {
   const el = document.createElement('div'); el.className = 'card'; el._model = m;
   const over = m.trianglesSource > m.budget;

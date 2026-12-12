@@ -271,9 +271,9 @@ async function finish(doc: Document, textureScale: number, opts: PipelineOptions
   return { bytes: await io.writeBinary(doc), format };
 }
 
-export async function processModel(job: ModelJob, opts: PipelineOptions): Promise<ModelResult> {
+export async function processModel(job: ModelJob, opts: PipelineOptions, built?: Document): Promise<ModelResult> {
   const io = await getIO();
-  const doc = await io.read(job.src);
+  const doc = built ?? await io.read(job.src);
   doc.setLogger({ debug() {}, info() {}, warn() {}, error: console.error } as never);
   const trianglesSource = countTriangles(doc);
 
@@ -281,7 +281,10 @@ export async function processModel(job: ModelJob, opts: PipelineOptions): Promis
   const rotation = rotationMatrix(job.correction);
   const hasRotation = rotation.some((v, i) => v !== identity()[i]);
   if (hasRotation) applyMatrix(doc, rotation);
-  const { matrix: normalize, scale } = normalizeMatrix(sceneBounds(doc), job.targetLength);
+  // Procedural buildings keep the same world scale as their authored predecessors.
+  const length = built && job.targetLength == null
+    ? Math.max(...boundsSize(sceneBounds(await io.read(job.src)))) : job.targetLength;
+  const { matrix: normalize, scale } = normalizeMatrix(sceneBounds(doc), length);
   applyMatrix(doc, normalize);
   const full = multiply(normalize, rotation); // 原始 .glb 坐标 → 导入后坐标（挂点同步换算）
   const bounds = sceneBounds(doc);
@@ -319,7 +322,7 @@ export async function processModel(job: ModelJob, opts: PipelineOptions): Promis
       scale: Math.round(scale * 1e5) / 1e5,
       textures: doc.getRoot().listTextures().length,
       textureFormat: base.format,
-      attachSource: { weapons: attach.weapons, engines: attach.engines },
+      attachSource: { weapons: attach.weapons, engines: built && attach.engines === 'yaml' ? 'geometry' : attach.engines },
     },
   };
 }

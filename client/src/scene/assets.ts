@@ -4,6 +4,7 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { fetchCached, manifestVersion, pruneCache } from './assetCache';
 import { enhanceShipMaterials } from './environment';
+import type { Livery } from '@xj/shared/assetManifest';
 
 /** 素材清单（tools/importAssets 生成）。 */
 export interface Manifest {
@@ -13,6 +14,7 @@ export interface Manifest {
   missing: string[];
   /** 低模（可选）：lods[模型名][0] = 一级低模，[1] = 二级低模；没有条目时只有原模型 + 图标两级 */
   lods?: Record<string, string[]>;
+  liveries?: Record<string, Livery>;
   /** 清单版本（可选）；没有时用清单原文的哈希 */
   version?: string;
 }
@@ -21,6 +23,7 @@ let manifest: Manifest = { models: {}, textures: {}, icons: {}, missing: [] };
 /** 当前清单的内容版本，IndexedDB 缓存键的一部分（见 assetCache）。 */
 let contentVersion = '';
 const gltfCache = new Map<string, Promise<GLTF | null>>();
+const frames = new Map<string, Promise<GLTF | null>>();
 const texCache = new Map<string, THREE.Texture>();
 const texReadyCache = new Map<string, Promise<THREE.Texture | null>>();
 const loader = new GLTFLoader();
@@ -89,6 +92,25 @@ export function loadModel(name: string): Promise<GLTF | null> {
   return loadModelLevel(name, 0);
 }
 
+/** Share buffers, hull plating and normals. Only the colour slots belong to each skin. */
+function paintModel(frame: GLTF, paint: Livery): GLTF {
+  const scene = frame.scene.clone(true);
+  const paintSlot = (m: THREE.Material) => {
+    if (!(m instanceof THREE.MeshStandardMaterial) || !Object.hasOwn(paint, m.name)) return m;
+    const colored = m.clone();
+    const color = paint[m.name as keyof Livery];
+    colored.color.setHex(color);
+    if (m.name === 'flux' || m.name === 'lamp') colored.emissive.setHex(color);
+    return colored;
+  };
+  scene.traverse(o => {
+    if (!(o as THREE.Mesh).isMesh) return;
+    const mesh = o as THREE.Mesh;
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(paintSlot) : paintSlot(mesh.material);
+  });
+  return { ...frame, scene, scenes: [scene] };
+}
+
 /** 模型共有几级网格：原模型 + 清单里登记的低模数量（模型缺失时为 0）。 */
 export function modelLevels(name: string): number {
   if (!manifest.models[name]) return 0;
@@ -101,7 +123,13 @@ export function loadModelLevel(name: string, level: number): Promise<GLTF | null
   let p = gltfCache.get(key);
   if (!p) {
     const rel = level ? manifest.lods?.[name]?.[level - 1] : manifest.models[name];
-    p = rel ? loadAsset(() => loadGltf(rel)) : Promise.resolve(null);
+    if (!rel) p = Promise.resolve(null);
+    else {
+      let base = frames.get(rel);
+      if (!base) frames.set(rel, base = loadAsset(() => loadGltf(rel)));
+      const paint = manifest.liveries?.[name];
+      p = paint ? base.then(frame => frame && paintModel(frame, paint)) : base;
+    }
     gltfCache.set(key, p);
   }
   return p;

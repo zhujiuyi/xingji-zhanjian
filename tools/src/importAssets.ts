@@ -1,9 +1,12 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+import { designFor } from './assets/foundry/catalog';
+import { project } from './assets/foundry/portrait';
 import sharp from 'sharp';
 import { parse as parseYaml } from 'yaml';
-import type { AssetManifest } from '@xj/shared/assetManifest';
+import type { AssetManifest, Livery } from '@xj/shared/assetManifest';
 import { PORTRAIT_NUMBERS, PORTRAIT_STYLES, portraitAssetName } from '@xj/shared/appearance/types';
 import { factionModuleIcon, ITEM_ICON_DIR, itemIconPath, loadConfigPack, oreTextureName } from '@xj/shared/config/pack';
 import { FACTIONS, FACTION_NAME } from '@xj/shared/config/types';
@@ -21,8 +24,8 @@ import { ktx2FailureReason, type ModelJob, processModel } from './assets/modelPi
  * 两级低模 → 贴图 ≤ 2048 并转 KTX2 → Meshopt 几何压缩；挂点读 素材/挂点.yaml，缺的按包围盒自动放置。
  * 最后输出检查页 assets/inspect.html（预览、坐标轴、尺寸、面数、挂点）。
  *
- * 用法：npm run import:assets [-- --no-ktx2] [-- --no-meshopt]
- *   环境变量 XJ_ASSET_SRC 可指定素材源目录（默认仓库根目录的 素材/）。
+ * 默认用参数化曲面生成船体和建筑，同型不同涂装共用几何体。
+ * npm run import:assets -- --legacy-models 或指定 XJ_ASSET_SRC 时直接使用源目录模型。
  */
 const started = Date.now();
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -31,7 +34,8 @@ const out = join(root, 'client/public/assets');
 const args = process.argv.slice(2);
 const pipelineOptions = { ktx2: !args.includes('--no-ktx2'), meshopt: !args.includes('--no-meshopt'), webp: !args.includes('--no-webp') };
 
-const manifest: Required<AssetManifest> = { models: {}, textures: {}, icons: {}, missing: [], lods: {}, attachPoints: {} };
+const manifest: Required<AssetManifest> = { models: {}, textures: {}, icons: {}, missing: [], lods: {}, attachPoints: {}, liveries: {} };
+const useFoundry = !args.includes('--legacy-models') && !process.env.XJ_ASSET_SRC;
 
 function assertNotLfsPointer(file: string): void {
   if (statSync(file).size < 1024 && readFileSync(file, 'utf8').startsWith('version https://git-lfs.github.com/spec/v1')) {
@@ -101,10 +105,12 @@ const sceneMeta = (name: string): ModelMeta => ({
   engines: /^(无人机|舰载机|导弹)/.test(name),
 });
 
+const specs = new Map<string, ShipType>();
 // 舰船模型
 for (const ship of Object.values(pack.ships)) {
   // 默认外观 + 四套势力外观
   for (const model of new Set([ship.model, ...Object.values(ship.skins ?? {})])) {
+    if (!specs.has(model)) specs.set(model, ship);
     if (!addModel(model, join(src, '舰船', `${model}.glb`), shipMeta(ship))) manifest.missing.push(`舰船/${model}.glb`);
     const icon = `icons/ships/${model}.png`;
     if (copy(join(src, '图标/舰船', `${model}.png`), icon)) manifest.icons[model] = icon;
@@ -262,16 +268,78 @@ for (const faction of FACTIONS) for (const style of PORTRAIT_STYLES) for (const 
 rmSync(join(out, 'models'), { recursive: true, force: true });
 mkdirSync(join(out, 'models'), { recursive: true });
 const inspect: InspectModel[] = [];
+const masters = new Map<string, InspectModel>();
+const designs = new Map(
+  [...modelJobs.values()].map((job) => [
+    job.name,
+    useFoundry && !job.correction ? designFor(job, specs.get(job.name)) : undefined,
+  ]),
+);
+// 同一母模只投影一次，总览、装备和物品图标共用对应涂装的渲染结果。
+const iconsByDesign = new Map<string, Map<Livery, Set<string>>>();
+let renderedIcons = 0;
+function iconTarget(model: string, key: string) {
+  const file = manifest.icons[key];
+  const design = designs.get(model);
+  if (!file || !design) return;
+  const skins = iconsByDesign.get(design.id) ?? new Map<Livery, Set<string>>();
+  const targets = skins.get(design.paint) ?? new Set<string>();
+  targets.add(join(out, file));
+  skins.set(design.paint, targets);
+  iconsByDesign.set(design.id, skins);
+}
+for (const name of modelJobs.keys()) {
+  iconTarget(name, name);
+  iconTarget(name, '建筑/' + name);
+  iconTarget(name, '装备外观/' + name);
+}
+for (const it of Object.values(pack.items)) {
+  if (it.category === 'structureKit' && it.icon) iconTarget(it.icon, '物品/' + it.key);
+}
+for (const m of Object.values(pack.modules)) {
+  if (m.icon) iconTarget(m.icon, '装备/' + m.key);
+}
 const failures: string[] = [];
 let index = 0;
 for (const job of modelJobs.values()) {
   index++;
-  const rel = manifest.models[job.name];
+  const design = designs.get(job.name);
+  const key = [job.dir, design?.id ?? job.name, job.targetLength, job.tier, job.weaponCount].join('/');
+  const master = masters.get(key);
+  if (design) manifest.liveries[job.name] = design.paint;
+  if (master) {
+    manifest.models[job.name] = master.model;
+    manifest.lods[job.name] = master.lods;
+    manifest.attachPoints[job.name] = master.attach;
+    inspect.push({ ...master, name: job.name, livery: design?.paint, srcBytes: job.srcBytes });
+    continue;
+  }
   try {
-    const result = await processModel(job, pipelineOptions);
+    const yard = design?.make();
+    const frame = yard?.document();
+    const skins = design && iconsByDesign.get(design.id);
+    if (frame && skins) {
+      const render = project(frame);
+      for (const [paint, targets] of skins) {
+        const png = await render(paint);
+        for (const target of targets) writeFileSync(target, png);
+        renderedIcons += targets.size;
+      }
+    }
+    const result = yard
+      ? await processModel({ ...job, attach: { engines: yard.engines } }, pipelineOptions, frame)
+      : await processModel(job, pipelineOptions);
+    let stem = 'models/' + job.name;
+    if (design) {
+      const hash = createHash('sha256');
+      for (const bytes of [result.base, ...result.lods]) hash.update(bytes);
+      stem = 'models/' + design.id + '-' + hash.digest('hex').slice(0, 12);
+    }
+    const rel = stem + '.glb';
+    manifest.models[job.name] = rel;
     writeFileSync(join(out, rel), result.base);
     const lodRels = result.lods.map((bytes, i) => {
-      const lodRel = `models/${job.name}_lod${i + 1}.glb`;
+      const lodRel = `${stem}_lod${i + 1}.glb`;
       writeFileSync(join(out, lodRel), bytes);
       return lodRel;
     });
@@ -281,12 +349,14 @@ for (const job of modelJobs.values()) {
       name: job.name, dir: job.dir, tier: TIER_LABEL[job.tier], budget: job.budget, targetLength: job.targetLength,
       weaponSlots: job.weaponCount, ...result.stats, attach: result.attach,
       srcBytes: job.srcBytes, outBytes: result.base.byteLength, lodBytes: result.lods.map((l) => l.byteLength),
-      model: rel, lods: lodRels,
+      model: rel, lods: lodRels, livery: design?.paint,
     });
+    masters.set(key, inspect[inspect.length - 1]);
   } catch (e) {
+    if (design) throw new Error(`生成 ${job.name} 失败`, { cause: e });
     // 流水线失败的模型原样复制，保证客户端仍能显示
     failures.push(`${job.name}：${(e as Error).message}`);
-    copyFileSync(job.src, join(out, rel));
+    copyFileSync(job.src, join(out, manifest.models[job.name]));
   }
   if (index % 25 === 0 || index === modelJobs.size) console.log(`  模型 ${index}/${modelJobs.size}（${((Date.now() - started) / 1000).toFixed(0)} s）`);
 }
@@ -295,14 +365,18 @@ mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 1));
 
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
+const uniqueModels = [...masters.values()];
 const totals = {
   models: inspect.length,
+  uniqueModels: uniqueModels.length,
+  procedural: Object.keys(manifest.liveries).length,
+  renderedIcons,
   trianglesSource: sum(inspect.map((m) => m.trianglesSource)),
   trianglesBase: sum(inspect.map((m) => m.trianglesBase)),
   trianglesLods: [0, 1].map((i) => sum(inspect.map((m) => m.trianglesLods[i] ?? 0))),
   srcBytes: sum(inspect.map((m) => m.srcBytes)),
-  outBytes: sum(inspect.map((m) => m.outBytes)),
-  lodBytes: [0, 1].map((i) => sum(inspect.map((m) => m.lodBytes[i] ?? 0))),
+  outBytes: sum(uniqueModels.map((m) => m.outBytes)),
+  lodBytes: [0, 1].map((i) => sum(uniqueModels.map((m) => m.lodBytes[i] ?? 0))),
   ktx2: pipelineOptions.ktx2 && !ktx2FailureReason(),
   ktx2Failure: ktx2FailureReason(),
   meshopt: pipelineOptions.meshopt,
