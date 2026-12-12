@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { SHIP_CLASS_NAME, SLOT_TYPE_NAME } from '../inventory/itemInfo';
 import { ItemIcon } from '../inventory/widgets';
+import { itemMenuAt } from '../acquisition/state';
 import { categoryTree, type MarketItem } from './marketState';
 
 const pack = loadConfigPack();
@@ -111,11 +112,10 @@ export function CategoryTree(props: {
                               key={`${g.key}:${it.typeKey}`}
                               className={`mkt-leaf${it.typeKey === props.selected ? ' sel' : ''}`}
                               onClick={() => props.onSelect(it.typeKey)}
-                              onContextMenu={(e) => {
-                                e.preventDefault();
-                                props.onToggleFavorite(it.typeKey);
-                              }}
-                              title={`${it.name}（右键${fav ? '取消' : '加入'}收藏）`}
+                              onContextMenu={(e) => itemMenuAt(e,it.typeKey,[{
+                                label: fav ? '取消收藏' : '加入收藏', group: 2, run: () => props.onToggleFavorite(it.typeKey)
+                              }])}
+                              title={`${it.name}（右键查看获取途径、信息或收藏）`}
                             >
                               <ItemIcon typeKey={it.typeKey} size={28} />
                               <span className="nm">{it.name}</span>

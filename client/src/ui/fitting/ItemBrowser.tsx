@@ -5,6 +5,7 @@ import { useDrag } from '../inventory/dragDrop';
 import { ItemIcon } from '../inventory/widgets';
 import { SLOT_NAME, type FitContext } from './fittingLogic';
 import { MarketBuyDialog } from './MarketBuyDialog';
+import { showSources } from '../acquisition/state';
 
 const pack = loadConfigPack();
 const KIND_ORDER = ['weapon', 'active', 'passive', 'rig', 'bay'];
@@ -122,18 +123,21 @@ export function ItemBrowser(p: {
           return (
             <div
               key={k}
+              data-acquire={k}
               className={`fit-mod${fits && !requirement ? '' : ' dim'}`}
               draggable={m.slotType !== 'bay'}
-              title={`${pack.names[k] ?? k} · ${SLOT_NAME[m.slotType]} · ${m.size} 型 · CPU ${m.cpu} · 能源 ${m.power}\n${note || (tab === 'market' ? '双击购买' : '拖到匹配槽位，或双击自动装配')}`}
+              title={`${pack.names[k] ?? k} · ${SLOT_NAME[m.slotType]} · ${m.size} 型 · CPU ${m.cpu} · 能源 ${m.power}\n${note || (tab === 'market' ? '双击购买' : !own?.count && p.ctx.mode !== 'sim' ? '双击查看获取途径' : '拖到匹配槽位，或双击自动装配')} · 右键获取`}
               onDragStart={(e) => {
                 useDrag.getState().set({ kind: 'module', typeKey: k, itemId: own?.itemIds[0] ?? null });
                 e.dataTransfer.effectAllowed = 'copyMove';
                 e.dataTransfer.setData('text/plain', `xj-module:${k}`);
               }}
               onDragEnd={() => useDrag.getState().set(null)}
-              onDoubleClick={() =>
-                tab === 'market' ? setBuy(k) : m.slotType !== 'bay' && p.onDoubleClick(k, own?.itemIds[0] ?? null)
-              }
+              onDoubleClick={() => {
+                if (tab === 'market') setBuy(k);
+                else if (!own?.count && p.ctx.mode !== 'sim') showSources(k);
+                else if (m.slotType !== 'bay') p.onDoubleClick(k, own?.itemIds[0] ?? null);
+              }}
             >
               <ItemIcon typeKey={k} size={28} />
               <div className="info">
@@ -150,6 +154,10 @@ export function ItemBrowser(p: {
                 )}
               </div>
               {own && <span className="cnt mono">×{own.count}</span>}
+              {!own?.count && (
+                <button type="button" className="acq-shortcut" title={'获取途径 · '+(pack.names[k]??k)}
+                  onDoubleClick={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();showSources(k);}}>获取</button>
+              )}
               {tab === 'market' && (
                 <button className="cnt" onClick={() => setBuy(k)}>
                   购买

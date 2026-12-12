@@ -29,7 +29,7 @@ export function rankProgress(cumulative: number, thresholds: number[], rank: num
 }
 
 /** 本窗口的页签：FactionTab（窗口意图可指定）+ 采购与交付（2026-12-09 补） */
-type Tab = FactionTab | 'procure' | 'council' | 'politics';
+type Tab = FactionTab | 'procure' | 'council';
 
 /**
  * 势力窗口（M4 任务 17；Alt + L，960×640）：爵位与贡献（两个账户、晋升进度、解锁、贡献流水）、势力商店、
@@ -39,11 +39,13 @@ type Tab = FactionTab | 'procure' | 'council' | 'politics';
 export function FactionWindow() {
   const ver = useUi((s) => s.dataVersion.faction);
   const [tab, setTab] = useState<Tab>('rank');
+  const [shopKey, setShopKey] = useState<string>();
   const intent = useUi((s) => s.windowIntent.faction);
   useEffect(() => {
     if (!intent) return;
     const it = takeWindowIntent('faction');
     if (it?.tab) setTab(it.tab);
+    setShopKey(it?.typeKey);
   }, [intent]);
   const [v, setV] = useState<FactionView | null>(null);
   const load = () => void act.conn.request(MsgType.FactionQuery).then((r) => r.ok && setV(r.payload as FactionView));
@@ -79,7 +81,7 @@ export function FactionWindow() {
         <div className="fc-body">
           {!v && <div className="fc-msg">读取中…</div>}
           {v && tab === 'rank' && <RankTab v={v} />}
-          {v && tab === 'shop' && <ShopTab v={v} />}
+          {v && tab === 'shop' && <ShopTab v={v} item={shopKey} />}
           {v && tab === 'donate' && <DonateTab v={v} />}
           {v && tab === 'standing' && <StandingTab v={v} />}
           {v && tab === 'loyalty' && <LoyaltyTab v={v} reload={load} />}
@@ -154,10 +156,13 @@ function RankTab({ v }: { v: FactionView }) {
   );
 }
 
-function ShopTab({ v }: { v: FactionView }) {
+function ShopTab({ v, item }: { v: FactionView; item?: string }) {
   const [shop, setShop] = useState<FactionShopView | null>(null);
   const load = () => void act.conn.request(MsgType.FactionShopQuery).then((r) => r.ok && setShop(r.payload as FactionShopView));
   useEffect(load, [v]);
+  useEffect(() => {
+    if (item && shop) document.querySelector('[data-xj-window="faction-m4"] .acq-target')?.scrollIntoView({block:'nearest'});
+  }, [item,shop]);
   if (!v.loyalty) return <div className="fc-msg">自由人不能使用势力商店。</div>;
   return (
     <div className="fc-pad">
@@ -174,7 +179,7 @@ function ShopTab({ v }: { v: FactionView }) {
         </thead>
         <tbody>
           {(shop?.items ?? []).map((it) => (
-            <tr key={it.key}>
+            <tr key={it.key} data-acquire={it.typeKey} className={it.typeKey===item?'acq-target':''}>
               <td>
                 {pack.names[it.typeKey] ?? it.typeKey}
                 {it.quantity > 1 && ` × ${it.quantity}`}
@@ -234,7 +239,7 @@ function DonateTab({ v }: { v: FactionView }) {
         <tbody>
           {items.map((it) => (
             <tr key={it.id}>
-              <td>{pack.names[it.typeKey] ?? it.typeKey}</td>
+              <td data-acquire={it.typeKey}>{pack.names[it.typeKey] ?? it.typeKey}</td>
               <td className="mono">{fmt(it.quantity)}</td>
               <td>
                 <input type="number" min={0} max={it.quantity} value={pick[it.id] ?? 0} onChange={(e) => setPick({ ...pick, [it.id]: Math.max(0, Math.min(it.quantity, Math.floor(Number(e.target.value) || 0))) })} style={{ width: 80 }} />

@@ -84,7 +84,7 @@ export function AppearanceWindow({ onClose }: { onClose: () => void }) {
       {status && <p className="appearance-status" role="status">{status}</p>}
       {!data && !error && <p role="status">读取中…</p>}
       {data && page === 'paints' && <>
-        <label className="appearance-ship">舰船
+        <label className="appearance-ship" data-acquire={ship?.typeKey}>舰船
           <select value={ship?.id ?? ''} onChange={(event) => setShipId(Number(event.target.value))} disabled={!ship}>
             {!ship && <option value="">本站没有舰船</option>}
             {data.ships.map((row) => <option key={row.id} value={row.id}>{row.name || pack.names[row.typeKey] || row.typeKey}</option>)}

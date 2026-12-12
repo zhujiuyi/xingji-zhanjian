@@ -68,7 +68,7 @@ export function RelicPanel({ pack, data, onStarted }: { pack: ConfigPack; data: 
 
   return <div className="ind-col">
     <div className="ind-form">
-      <label className="ind-row">
+      <label className="ind-row" data-acquire={item.typeKey}>
         遗物
         <select value={item.itemId} onChange={(event) => { setSelected(Number(event.target.value)); setChip(''); }}>
           {items.map((relic) => <option key={relic.itemId} value={relic.itemId}>

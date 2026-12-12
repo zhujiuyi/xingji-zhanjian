@@ -73,7 +73,7 @@ export function CorpHangarPane(p: { division: number; setDivision: (d: number) =
           <div style={{ fontWeight: 600, margin: '6px 0 2px' }}>{divName(g.division)}</div>
           {g.items.map((it) => (
             <div key={it.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '2px 0' }}>
-              <span style={{ flex: 1 }}>{nameOf(it.typeKey)}</span>
+              <span data-acquire={it.typeKey} style={{ flex: 1 }}>{nameOf(it.typeKey)}</span>
               <span className="mono">{it.quantity.toLocaleString('zh-CN')}</span>
               <button
                 disabled={!corp.myPermissions.includes(`hangar.take.${it.division as HangarDivision}` as never)}

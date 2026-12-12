@@ -112,7 +112,7 @@ export function TacticalSystemsPanel({ ship }: { ship: ShipStatePayload }) {
             const count = Math.min(item.quantity, allowed, Math.max(required, quantity));
             return <div className="row" key={item.typeKey} draggable={count>=required} title="拖到太空放出，或使用放出按钮"
               onDragStart={e=>e.dataTransfer.setData('application/x-xj-craft',JSON.stringify({typeKey:item.typeKey,quantity:count}))}>
-              <span>{pack.names[item.typeKey] ?? item.typeKey} ×{item.quantity}</span>
+              <span data-acquire={item.typeKey}>{pack.names[item.typeKey] ?? item.typeKey} ×{item.quantity}</span>
               {!!type?.params?.regenPctPerMin && <span className="dim">每小时消耗一根燃料棒</span>}
               <button type="button" disabled={count < required} onClick={() => void craft({ kind: 'launch', typeKey: item.typeKey, quantity: count })}>
                 {item.kind === 'deployable' ? '部署' : `放出 ${count}`}
@@ -123,7 +123,7 @@ export function TacticalSystemsPanel({ ship }: { ship: ShipStatePayload }) {
             onClick={() => void craft({ kind: 'hatch', quantity: Math.min(quantity, status.hatchLimit) })}>孵化子舰</button><span>生物质 {status.biomass}</span></div>}
           {status.active.length > 0 && <table className="grid"><thead><tr><th>太空中</th><th>状态</th><th>血量</th><th /></tr></thead><tbody>
             {status.active.map((unit) => <tr key={unit.id}>
-              <td>{pack.names[unit.typeKey] ?? (unit.kind === 'subcraft' ? '虫群子舰' : unit.typeKey)} ×{unit.count}</td>
+              <td data-acquire={unit.typeKey}>{pack.names[unit.typeKey] ?? (unit.kind === 'subcraft' ? '虫群子舰' : unit.typeKey)} ×{unit.count}</td>
               <td>{STATUS[unit.mode]}</td><td>{Math.round(unit.hp / Math.max(1, unit.maxHp) * 100)}%</td>
               <td><button type="button" onClick={() => void craft({ kind: 'recall', ids: [unit.id] })}>回收</button></td>
             </tr>)}
@@ -145,7 +145,7 @@ export function TacticalSystemsPanel({ ship }: { ship: ShipStatePayload }) {
             <button type="button" onClick={() => blink(slot.slot, type.params?.rangeKm ?? 15)}>相位瞬移</button>
           </div>;
           if (type?.family === 'trackingDisruptor') return <div className="row" key={slot.slot}>
-            <span>{pack.names[slot.key]}</span>
+            <span data-acquire={slot.key}>{pack.names[slot.key]}</span>
             <button type="button" onClick={() => void ability({ kind: 'fireControlMode', slot: slot.slot, mode: 'tracking' })}>干扰追踪</button>
             <button type="button" onClick={() => void ability({ kind: 'fireControlMode', slot: slot.slot, mode: 'range' })}>干扰射程</button>
           </div>;

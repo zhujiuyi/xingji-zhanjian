@@ -9,6 +9,7 @@ import type { SendReply } from '../../state/inventory';
 import { takeWindowIntent, toggleWindowKey, useUi } from '../../state/store';
 import { query, useContainer } from '../inventory/ItemActions';
 import { ItemIcon } from '../inventory/widgets';
+import { showSources } from '../acquisition/state';
 import { Window } from '../Window';
 import { focusFrame } from '../../state/desktop';
 import { CategoryTree, marketBranch } from './CategoryTree';
@@ -101,6 +102,7 @@ export function MarketWindow() {
   const regionId = regionPick ?? currentRegion;
   const remote = regionId != null && regionId !== currentRegion;
   const [typeKey, setTypeKey] = useState<string | null>(loadLast);
+  const [highlight, setHighlight] = useState<number>();
   const [tab, setTab] = useState<'market' | 'mine' | 'index'>('market');
   const [span, setSpan] = useState<'7d' | '90d'>('90d');
   const [favorites, setFavorites] = useState<string[]>(loadFavorites);
@@ -111,6 +113,7 @@ export function MarketWindow() {
   const reload = useCallback(() => setRefresh((n) => n + 1), []);
 
   const pick = (k: string) => {
+    setHighlight(undefined);
     setTypeKey(k);
     setTab('market');
     try {
@@ -148,6 +151,7 @@ export function MarketWindow() {
     setRegionPick(it.regionId ?? null);
     if (!it.typeKey) return;
     pick(it.typeKey);
+    setHighlight(it.orderId);
     if (it.sellItemId != null) setPendingSell({ typeKey: it.typeKey, itemId: it.sellItemId });
   }, [intent]);
 
@@ -175,7 +179,7 @@ export function MarketWindow() {
   const bestBuy = bookView.buys.filter((o) => o.quantityLeft > 0).reduce<number | null>((m, o) => (m == null || o.price > m ? o.price : m), null);
   const catLabel = item ? [CATEGORY_ORDER.find((c) => c.key === item.category)?.label,marketBranch(item.key)].filter(Boolean).join('  /  ') : '';
   const quote = hist.key === bookKey+':'+span ? hist.data : null;
-  const npcNote = item?.npcTrade === 'buyOnly' ? 'NPC 只收购' : item?.category === 'blueprint' ? 'NPC 只出售' : item?.npcTrade === 'none' ? 'NPC 不经营' : '';
+  const npcNote = item?.npcTrade === 'buyOnly' ? 'NPC 只收购' : item?.npcTrade === 'none' ? 'NPC 不经营' : item?.category === 'blueprint' ? 'NPC 只出售' : '';
 
   const onSellRow = (o: OrderView) => {
     if (!typeKey) return;
@@ -258,13 +262,13 @@ export function MarketWindow() {
                     const featured=choices.filter(it=>favorites.includes(it.typeKey));
                     const first=[...featured,...choices.filter(it=>!favorites.includes(it.typeKey))].slice(0,3);
                     return <div key={cat.key}><b>{cat.label}<small>{choices.length}</small></b>
-                      {first.map(it=><button key={it.typeKey} title={it.name} onClick={()=>pick(it.typeKey)}>
+                      {first.map(it=><button key={it.typeKey} data-acquire={it.typeKey} title={it.name} onClick={()=>pick(it.typeKey)}>
                         <ItemIcon typeKey={it.typeKey} size={32}/><span>{it.name}</span></button>)}</div>;
                   })}
                 </div>
               ) : (
                 <>
-                  <div className="mkt-head">
+                  <div className="mkt-head" data-acquire={typeKey}>
                     <ItemIcon typeKey={typeKey} size={45} />
                     <div className="info">
                       <div className="t">
@@ -276,6 +280,7 @@ export function MarketWindow() {
                       </div>
                       <div className="sub">{docked!=null && hangar?.view ? '本站可售 '+stacksOf(typeKey).reduce((n,i)=>n+i.quantity,0).toLocaleString()+' 件' : '未读取本站库存'}</div>
                     </div>
+                    <button className="acq-shortcut" onClick={()=>showSources(typeKey)}>获取</button>
                     <button className={fav ? 'active' : ''} onClick={() => setFav(typeKey)} title="收藏（存在本机）">
                       {fav ? '★ 已收藏' : '☆ 收藏'}
                     </button>
@@ -309,6 +314,7 @@ export function MarketWindow() {
                     <div className="mkt-book">
                       <OrderTable
                         side="sell"
+                        highlight={highlight}
                         orders={bookView.sells}
                         map={map}
                         now={now}

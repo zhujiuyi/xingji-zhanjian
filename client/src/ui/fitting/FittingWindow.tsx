@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MarketBuyDialog } from './MarketBuyDialog';
 import type { LocationRef } from '@xj/shared/asset/types';
+import { showSources } from '../acquisition/state';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import type { FactionKey } from '@xj/shared/config/types';
 import { emptySlots, type FittedSlots, type SlotRef } from '@xj/shared/formulas/fitting';
@@ -168,6 +169,7 @@ export function FittingWindow() {
       key = it.typeKey;
       itemId = it.id;
     }
+    if(itemId==null && ctx.mode!=='sim')return showSources(key);
     apply(await dropModuleOnSlot(ctx, key, itemId, slot, pack, send));
   };
 
@@ -205,7 +207,8 @@ export function FittingWindow() {
     <Window id="fitting-m1" title={`装配 · ${label}`} def={{ x: 116, y: 42, w: 1160, h: 738 }} extra={<button onClick={close}>×</button>}>
       <div className="fit">
         <div className="fit-top">
-          {ctx && <div className="fit-hull-id"><b>{shipTypeName(ctx.ship.key)}</b> {SHIP_CLASS_NAME[ctx.ship.class]} <span>{ctx.ship.lengthM.toLocaleString()} m</span></div>}
+          {ctx && <div className="fit-hull-id" data-acquire={ctx.ship.key}><b>{shipTypeName(ctx.ship.key)}</b> {SHIP_CLASS_NAME[ctx.ship.class]} <span>{ctx.ship.lengthM.toLocaleString()} m</span></div>}
+          {ctx && <button className="acq-shortcut" onClick={()=>showSources(ctx.ship.key)}>获取舰船</button>}
           <button
             className={sim.sim.on ? 'active' : ''}
             title="打开后不发请求，只在本地试装；可选任何舰船和模块"
@@ -338,7 +341,7 @@ function FittingsPanel(p: { ctx: FitContext; realType: string | null; fittings: 
               <span className="nm" title={f.name}>
                 {f.name}
               </span>
-              <span className="dim">{shipTypeName(f.shipType)}</span>
+              <span className="dim" data-acquire={f.shipType}>{shipTypeName(f.shipType)}</span>
               <button
                 disabled={busy || (!toSim && !!p.ctx.readOnly)}
                 title={toSim ? (p.ctx.mode === 'sim' ? '载入到模拟' : '舰型不同：在模拟模式里打开') : (p.ctx.readOnly ?? '按方案从本站机库挑模块装上')}
@@ -358,7 +361,8 @@ function FittingsPanel(p: { ctx: FitContext; realType: string | null; fittings: 
           {missing.list.length ? (
             <>
               载入「{missing.name}」缺少：
-              {missing.list.map((m) => `${shipTypeName(m.typeKey)} ×${m.count}`).join('、')}
+              {missing.list.map(m=><button key={m.typeKey} className="acq-shortcut" data-acquire={m.typeKey}
+                onClick={()=>showSources(m.typeKey)}>{shipTypeName(m.typeKey)} ×{m.count} · 获取</button>)}
               <button style={{ marginLeft: 6 }} onClick={() => setBuyMissing(missing.list)}>
                 一键购买缺件
               </button>

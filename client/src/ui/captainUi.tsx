@@ -6,6 +6,7 @@ import { AU, WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
 import { defaultFlightAction, warpStatus } from '../game/flightDisplay';
 import { editRack,groupFor,rackLayout,reorderRack } from '../game/moduleRack';
 import { InfoDialog, ItemIcon } from './inventory/widgets';
+import { showSources } from './acquisition/state';
 import type { FittedSlots } from '@xj/shared/formulas/fitting';
 import { isBookmarkSource } from '@xj/shared/world/bookmark';
 import type { LayerHp } from '@xj/shared/formulas/combat';
@@ -513,6 +514,7 @@ export function ShipHud({status}: {status?: React.ReactNode}) {
         }}
         onContextMenu={(event) => {
           event.preventDefault();
+          event.stopPropagation();
           setMenuSlot(slot);
         }}
       >
@@ -568,6 +570,7 @@ export function ShipHud({status}: {status?: React.ReactNode}) {
       {infoModule&&<InfoDialog typeKey={infoModule} onClose={()=>setInfoModule(null)}/>}
       {menuMod&&<div className="rack-options" onPointerLeave={()=>setMenuSlot(null)}>
         <strong>{pack.names[menuMod.key]??menuMod.key}</strong>
+        <button onClick={()=>{showSources(menuMod.key);setMenuSlot(null);}}>获取</button>
         <button onClick={()=>{setInfoModule(menuMod.key);setMenuSlot(null);}}>查看信息</button>
         {pack.modules[menuMod.key]?.slotType==='weapon'&&<button onClick={()=>{
           const split=rack.split.includes(menuMod.key)?rack.split.filter(k=>k!==menuMod.key):[...rack.split,menuMod.key];
@@ -934,6 +937,9 @@ export function ContextMenu() {
   if (!m) return inspect?<InfoDialog typeKey={inspect.key} title={inspect.name} onClose={()=>setInspect(null)}/>:null;
   const close = () => useUi.getState().set({ contextMenu: null });
   const e = m.entityId != null ? world.entities.get(m.entityId) : undefined;
+  const itemKey = e?.snap.kind === 'asteroid' ? e.snap.ore ?? e.snap.typeKey
+    : e?.snap.kind === 'structure' ? Object.values(pack.items).find(i=>i.structureType===e.snap.structure?.typeKey && i.structureType)?.key
+    : e?.snap.typeKey;
   const bookmark = m.bookmarkId == null ? undefined : bookmarks.find((b) => b.id === m.bookmarkId);
   if (m.bookmarkId != null && !bookmark) return null;
   const localBookmarks = bookmarks.filter((b) => b.systemId === systemId && !b.systemOnly);
@@ -962,10 +968,14 @@ export function ContextMenu() {
           {WARP_PRESETS.map((v) => item(`跃迁至 ${v === 0 ? '0 km' : km(v)}`, () => void act.warpBookmark(bookmark.id, v)))}
         </>
       ) : e?.snap.kind === 'asteroid' ? (
-        <AsteroidMenu id={e.snap.id} name={e.snap.name} close={close} />
+        <>
+          <AsteroidMenu id={e.snap.id} name={e.snap.name} close={close} />
+          {itemKey && pack.items[itemKey] && item('获取',()=>showSources(itemKey))}
+        </>
       ) : e?.snap.kind === 'structure' && !pack.npcs[e.snap.typeKey] ? (
         <>
           <StructureMenu id={e.snap.id} close={close} />
+          {itemKey && item('获取建筑套件',()=>showSources(itemKey))}
           {item('保存书签', () => void act.saveBookmark(e.snap.id))}
         </>
       ) : e&&e.snap.id===world.myShipId ? <>
@@ -975,6 +985,7 @@ export function ContextMenu() {
           {item('舰载单位与无人机舱',()=>openTacticalSystems())}
           {item('查看装配',()=>{const ui=useUi.getState();ui.set({windows:{...ui.windows,fitting:true}});})}
           {item('查看信息',()=>setInspect({key:e.snap.typeKey,name:e.snap.name}))}
+          {itemKey && pack.items[itemKey] && item('获取',()=>showSources(itemKey))}
           {item('保存当前位置',()=>void act.saveBookmark())}
           {item('自毁座舰…',()=>{
             if(window.confirm('启动座舰自毁程序？')&&window.confirm('舰船将在 60 秒后自毁，保险免赔。确认启动？'))void act.req(MsgType.SelfDestruct,{action:'arm',confirmed:true});
@@ -983,6 +994,7 @@ export function ContextMenu() {
         <>
           <div className="title">{e.snap.name}</div>
           {item('查看信息',()=>setInspect({key:e.snap.typeKey,name:e.snap.name}))}
+          {itemKey && pack.items[itemKey] && item('获取',()=>showSources(itemKey))}
           {e.snap.typeKey === 'threat_spoils' && item('查看战利品', () => openWindowIntent('pve', { tab: 'threat' }))}
           {e.snap.kind === 'wreck' && item('打开货物', () => openWreckPanel(e.snap.id))}
           {e.snap.wreck?.salvageable && item('打捞', () => void activateWreckTools(e.snap.id, 'salvager'))}

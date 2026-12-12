@@ -105,7 +105,7 @@ export function ProcureTab() {
               <tr key={c.id}>
                 <td>
                   {ownerName(c.owner)} · {pack.npcEconomy.categories[c.category]?.name ?? c.category}
-                  <div className="dim">{c.typeKeys.map((k) => pack.names[k] ?? k).join('、')}</div>
+                  <div className="dim">{c.typeKeys.map((k,i) => <span key={k} data-acquire={k}>{i>0?'、':''}{pack.names[k] ?? k}</span>)}</div>
                 </td>
                 <td>{stationName(c.stationId)}</td>
                 <td className="mono">

@@ -166,7 +166,7 @@ export function CreateWizard(props: { initialItemIds: number[]; onCreated: (c: C
                       <td>
                         <input type="checkbox" checked={on} disabled={!!why} readOnly />
                       </td>
-                      <td className={why ? 'dim' : ''}>{nameOf(it.typeKey)}</td>
+                      <td className={why ? 'dim' : ''} data-acquire={it.typeKey}>{nameOf(it.typeKey)}</td>
                       <td className="mono" style={{ textAlign: 'right' }}>
                         {fmtCoins(it.quantity)}
                       </td>
@@ -288,7 +288,7 @@ function ExchangeFields(props: { d: WizardDraft; patch: (p: Partial<WizardDraft>
         <div className="ctr-want">
           {d.wantItems.map((w, i) => (
             <div key={w.typeKey} className="row">
-              <span className="nm">{nameOf(w.typeKey)}</span>
+              <span className="nm" data-acquire={w.typeKey}>{nameOf(w.typeKey)}</span>
               <input className="mono" value={w.quantity > 0 ? String(w.quantity) : ''} placeholder="数量" onChange={(e) => setQty(i, e.target.value)} />
               <button onClick={() => patch({ wantItems: d.wantItems.filter((_, j) => j !== i) })}>移除</button>
             </div>
@@ -303,6 +303,7 @@ function ExchangeFields(props: { d: WizardDraft; patch: (p: Partial<WizardDraft>
               {matches.map((k) => (
                 <div
                   key={k}
+                  data-acquire={k}
                   className="item"
                   onClick={() => {
                     if (!d.wantItems.some((w) => w.typeKey === k)) patch({ wantItems: [...d.wantItems, { typeKey: k, quantity: 1 }] });

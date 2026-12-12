@@ -17,6 +17,7 @@ import { conn } from '../../game/actions';
 import { useUi } from '../../state/store';
 import { useContainer } from '../inventory/ItemActions';
 import { ConfirmDialog, ItemIcon } from '../inventory/widgets';
+import { showSources } from '../acquisition/state';
 import {
   applyColonyUpdate,
   buildOptions,
@@ -424,7 +425,7 @@ function StockTable(props: { title: string; rows: StockRow[]; used: number; cap:
         <table className="grid col-table">
           <tbody>
             {props.rows.map((r) => (
-              <tr key={r.key}>
+              <tr key={r.key} data-acquire={r.key}>
                 <td>
                   <span className="mat">
                     <ItemIcon typeKey={r.key} size={18} />
@@ -730,7 +731,7 @@ export function StationProcessPanel(props: { list: ColonyListView | null; canPro
               </thead>
               <tbody>
                 {pv.needs.map((m) => (
-                  <tr key={m.key} className={m.missing > 0 ? 'miss' : ''}>
+                  <tr key={m.key} data-acquire={m.key} className={m.missing > 0 ? 'miss' : ''}>
                     <td>
                       <span className="mat">
                         <ItemIcon typeKey={m.key} size={18} />
@@ -738,7 +739,9 @@ export function StationProcessPanel(props: { list: ColonyListView | null; canPro
                       </span>
                     </td>
                     <td className="num mono">{m.need.toLocaleString()}</td>
-                    <td className="num mono">{stock ? m.have.toLocaleString() : '—'}</td>
+                    <td className="num mono">{stock ? m.have.toLocaleString() : '—'}
+                      {m.missing > 0 && <button className="acq-shortcut" onClick={()=>showSources(m.key)}>获取</button>}
+                    </td>
                   </tr>
                 ))}
               </tbody>

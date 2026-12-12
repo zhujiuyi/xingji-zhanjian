@@ -113,7 +113,7 @@ export function ContractDetail(props: { contract: ContractView; onBack: () => vo
   if (c.type === 'exchange') {
     rows.push(['给出游戏币', `${fmtCoins(c.giveCoins)} 币`]);
     rows.push(['要求游戏币', `${fmtCoins(c.wantCoins)} 币`]);
-    rows.push(['要求物品', c.wantItems.length ? c.wantItems.map((w) => `${nameOf(w.typeKey)} ×${fmtCoins(w.quantity)}`).join('、') : '无']);
+    rows.push(['要求物品', c.wantItems.length ? c.wantItems.map((w,i) => <span key={w.typeKey} data-acquire={w.typeKey}>{i?'、':''}{nameOf(w.typeKey)} ×{fmtCoins(w.quantity)}</span>) : '无']);
   }
   if (c.type === 'auction') {
     rows.push(['起拍价', `${fmtCoins(c.startPrice ?? 0)} 币`]);
@@ -154,7 +154,7 @@ export function ContractDetail(props: { contract: ContractView; onBack: () => vo
           <table className="grid">
             <tbody>
               {c.items.map((i) => (
-                <tr key={i.typeKey}>
+                <tr key={i.typeKey} data-acquire={i.typeKey}>
                   <td>{nameOf(i.typeKey)}</td>
                   <td className="mono" style={{ textAlign: 'right' }}>
                     ×{fmtCoins(i.quantity)}

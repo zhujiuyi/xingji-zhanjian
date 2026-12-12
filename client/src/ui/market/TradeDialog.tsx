@@ -183,7 +183,7 @@ export function TradeDialog(props: {
           } else if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') void submit();
         }}
       >
-        <div className="dlg-title mkt-dlg-title">
+        <div className="dlg-title mkt-dlg-title" data-acquire={init.typeKey}>
           <ItemIcon typeKey={init.typeKey} size={32} />
           <span>
             {verb} {name}

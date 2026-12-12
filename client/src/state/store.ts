@@ -94,13 +94,16 @@ export type WindowsState = Record<WindowKey, boolean> & { map: MapMode | null };
 
 /** 打开窗口时带的意图（物品右键“在市场出售”“精炼”等），窗口读取后自行清除。 */
 export interface WindowIntent {
+  inventory?: { typeKey: string; hold?: import('@xj/shared/asset/types').ShipHoldLocation };
+  assets?: { stationId: number };
   military?: { tab: 'delegation' | 'hire' | 'fleets' };
   pve?: { tab: 'threat' | 'anomaly' | 'worldEvent' | 'raid' };
   mail?: { id?: number };
   battleReports?: { reportId: number };
   /** regionId：打开时切到这个星域（null/缺省 = 当前星域） */
-  market?: { typeKey?: string; sellItemId?: number; regionId?: number | null };
-  industry?: { tab: 'manufacture' | 'refine' | 'colony' | 'research' | 'invention' | 'relic'; itemIds?: number[]; /** 殖民地页签：选中这颗星球（M5） */ planetId?: number };
+  market?: { typeKey?: string; sellItemId?: number; regionId?: number | null; orderId?: number };
+  industry?: { tab: 'manufacture' | 'refine' | 'colony' | 'research' | 'invention' | 'relic' | 'reaction'; product?: string; itemIds?: number[]; /** 殖民地页签：选中这颗星球（M5） */ planetId?: number };
+  skills?: { skill: string };
   contracts?: { createWithItemIds?: number[]; tab?: 'available' | 'bounty' };
   missions?: { tab: 'active' | 'tutorial' | 'learning' | 'board' | 'agents'; missionId?: number };
   exploration?: Record<string, never>;
@@ -109,13 +112,13 @@ export interface WindowIntent {
   /** 建筑管理窗口（M5）：要管理的建筑 */
   structure?: { structureId: number };
   /** 势力窗口（M6）：切到某个页签（玩家势力、外交、势力战争等） */
-  faction?: { tab?: FactionTab };
+  faction?: { tab?: FactionTab; typeKey?: string };
   /** 通知中心（M6）：打开时的筛选 */
   notifications?: { level?: 'urgent' | 'important' | 'normal'; type?: string };
 }
 
 /** 势力窗口的页签（M4 五个 + M6 玩家势力、外交、势力战争） */
-export type FactionTab = 'rank' | 'shop' | 'donate' | 'standing' | 'loyalty' | 'nation' | 'diplomacy' | 'war';
+export type FactionTab = 'rank' | 'shop' | 'donate' | 'standing' | 'loyalty' | 'nation' | 'diplomacy' | 'war' | 'politics';
 
 /**
  * 侧边主菜单的窗口项（《操作与界面设计》3.8，顺序同该表）。M2 加 市场、工业、合同（钱包从顶部游戏币打开）；

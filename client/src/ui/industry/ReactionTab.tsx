@@ -22,7 +22,7 @@ const cancel = async (jobId: number): Promise<Fail | void> => {
   if (result) return result;
 };
 
-export function ReactionTab({ config }: { config: ReactionConfig }) {
+export function ReactionTab({ config, product }: { config: ReactionConfig; product?: string }) {
   const position = useUi((s) => s.location);
   const version = useUi((s) => s.dataVersion.industry + s.dataVersion.skills + s.dataVersion.structure);
   const [data, setData] = useState<ReactionListView | null>(null);
@@ -41,5 +41,5 @@ export function ReactionTab({ config }: { config: ReactionConfig }) {
     }, () => { if (active) setError('读取失败'); });
     return () => { active = false; };
   }, [position?.systemId, position?.stationId, version, requestId]);
-  return <ReactionPanel config={config} data={data} error={error} quote={quote} start={start} cancel={cancel} onChanged={reload} />;
+  return <ReactionPanel key={product} initialProduct={product} config={config} data={data} error={error} quote={quote} start={start} cancel={cancel} onChanged={reload} />;
 }

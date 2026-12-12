@@ -4,7 +4,7 @@ import { purchaseCost } from '@xj/shared/formulas/skills';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { SKILL_CATEGORIES, SKILL_CATEGORY_NAME, type SkillQueueEntry, type SkillsView } from '@xj/shared/skills/types';
 import * as act from '../../game/actions';
-import { toggleWindowKey, useUi } from '../../state/store';
+import { takeWindowIntent, toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
 import { ClonePanel } from '../station/CloneWindow';
 import { ProfilePanel } from '../profile/ProfilePanel';
@@ -64,6 +64,19 @@ export function SkillsWindow() {
   const [cat, setCat] = useState<(typeof SKILL_CATEGORIES)[number]>('combat');
   const [buy, setBuy] = useState(10_000);
   const [page, setPage] = useState<'skills' | 'implants' | 'clones' | 'ledger' | 'profile'>('skills');
+  const intent=useUi(s=>s.windowIntent.skills);
+  const [target,setTarget]=useState<string>();
+  useEffect(()=>{
+    if(!intent)return;
+    const skill=takeWindowIntent('skills')?.skill;
+    if(!skill||!pack.skills[skill])return;
+    setPage('skills');
+    setCat(pack.skills[skill].category);
+    setTarget(skill);
+  },[intent]);
+  useEffect(()=>{
+    if(target && v) document.querySelector('[data-xj-window="skills-m4"] .acq-target')?.scrollIntoView({block:'nearest'});
+  },[target,v,cat]);
   const seq = useRef(0);
   const [now, setNow] = useState(Date.now);
   const [received, setReceived] = useState(Date.now);
@@ -157,6 +170,8 @@ export function SkillsWindow() {
                   return (
                     <tr
                       key={d.key}
+                      data-acquire={b?.key}
+                      className={d.key===target?'acq-target':''}
                       title={d.effects
                         .map(
                           (e) =>

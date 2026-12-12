@@ -11,6 +11,7 @@ import { economyOf } from '../src/economy/index';
 import { factionOf } from '../src/faction/index';
 import { GameServer } from '../src/game';
 import { marketOf } from '../src/market/index';
+import { itemSources } from '../src/market/itemSources';
 import type { OrderRow } from '../src/market/orderRepo';
 import { makePlayer, map } from './gameHelpers';
 import { pack, seededRng } from './helpers';
@@ -92,6 +93,21 @@ const k = testPack.economy;
 const tax = (coins: number) => salesTax(coins, 3, k);
 
 describe('market', () => {
+  it('物品获取按站点显示自己的库存及其他玩家的在售报价', async () => {
+    const { g, player, give, sell, buy } = await setup();
+    const me = await player('采购学员');
+    const seller = await player('供货商人');
+    const stock = await give(me, 45);
+    await give(me, 7, SAME_SYS);
+    ok(await sell(me, stock, 1200, 5));
+    ok(await buy(me, 600, 5));
+    ok(await sell(seller, await give(seller, 50), 1600, 20));
+    const view = await itemSources(g, me, map.stations[HOME].systemId, HOME, 'tw');
+    expect(view.stock.map(row => [row.stationId, row.quantity])).toEqual([[HOME, 40], [SAME_SYS, 7]]);
+    expect(view.offers).toHaveLength(1);
+    expect(view.offers[0]).toMatchObject({ stationId: HOME, jumps: 0, price: 1600, quantity: 20, npc: false });
+  });
+
   it('takes the NPC faction standing discount off the initial broker fee', async () => {
     const { g, player, buy } = await setup();
     const charId = await player('友好商人', 10_000_000, 5);

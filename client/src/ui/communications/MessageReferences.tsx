@@ -94,7 +94,8 @@ export function MessageText({ text }: { text: string }) {
   };
   return <>
     {splitReferences(text).map((part, i) => typeof part === 'string' ? <span key={i}>{part}</span> :
-      <button type="button" className="comms-link" key={i} onClick={() => void open(part)}>{refLabel(part)}</button>)}
+      <button type="button" className="comms-link" key={i} data-acquire={part.kind==='item'||part.kind==='ship'?part.id:undefined}
+        onClick={() => void open(part)}>{refLabel(part)}</button>)}
     {detail?.kind === 'item' && <InfoDialog typeKey={detail.typeKey} onClose={() => setDetail(null)} />}
     {detail?.kind === 'other' && <Modal onCancel={() => setDetail(null)}>
       <h3>{detail.title}</h3>{detail.lines.map((line, i) => <div key={i}>{line}</div>)}

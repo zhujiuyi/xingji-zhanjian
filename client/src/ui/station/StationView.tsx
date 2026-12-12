@@ -178,7 +178,7 @@ export function StationView() {
         </button>
 
         {starter && (
-          <div className="station-starter">
+          <div className="station-starter" data-acquire={starter.typeKey}>
             <ItemIcon typeKey={starter.typeKey} skin={starter.skin} size={36} />
             <div><strong>启程护卫舰</strong><span>已停在本站机库</span></div>
             <button
@@ -195,7 +195,7 @@ export function StationView() {
         )}
 
         <div className="station-ship-card">
-          <div className="station-ship-row">
+          <div className="station-ship-row" data-acquire={active?.typeKey}>
             {active && <ItemIcon typeKey={active.typeKey} skin={active.skin} size={36}/>}
             <span className="station-ship-name">
               {active ? (pack.names[active.typeKey] ?? active.typeKey) : (inv ? '请在机库选择舰船' : '正在读取机库…')}

@@ -99,6 +99,7 @@ export function SlotMap(p: {
                   type="button"
                   key={k}
                   aria-label={label}
+                  data-acquire={key ?? undefined}
                   aria-pressed={selected}
                   style={
                     {

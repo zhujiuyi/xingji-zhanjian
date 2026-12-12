@@ -3,7 +3,7 @@ import type { ItemView, LocationRef } from '@xj/shared/asset/types';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { putMessageReference } from '@xj/shared/social/references';
 import { locKey, sameLoc, useInventory } from '../../state/inventory';
-import { openWindowIntent, useUi } from '../../state/store';
+import { openWindowIntent, takeWindowIntent, useUi } from '../../state/store';
 import { Window } from '../Window';
 import { UiIcon } from '../icons';
 import { CorpHangarPane, depositable, depositToCorp } from './CorpHangarPane';
@@ -45,6 +45,16 @@ export function InventoryWindow() {
   const actions = useItemActions();
   const [special, setSpecial] = useState<string | null>(null);
   const [corpDiv, setCorpDiv] = useState(1);
+  const intent = useUi(s=>s.windowIntent.inventory);
+  useEffect(()=>{
+    if (!intent) return;
+    const show = takeWindowIntent('inventory');
+    if (!show) return;
+    setPicked(show.hold && shipId != null ? {kind:show.hold, shipId} : hangarLoc);
+    setSpecial(null);
+    setFilter('all');
+    setQ(pack.ships[show.typeKey] ? '' : pack.names[show.typeKey] ?? show.typeKey);
+  },[intent,shipId,hangarLoc]);
 
   // —— 容器树：当前舰船货舱、本站机库（停在本站的其他舰船货舱挂在下面）、军团仓库（以后）——
   const ships = hangar?.view?.ships ?? [];

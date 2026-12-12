@@ -88,12 +88,12 @@ function ReportDetail({ r }: { r: BattleReport }) {
             <div>
               舰船 {s.startShips} → {s.endShips} · 兵力点 {s.startStrength} → {s.endStrength}
             </div>
-            <div className="dim">损失：{s.losses.length ? s.losses.map((l) => `${shipName(l.typeKey)} × ${l.count}`).join('、') : '无'}</div>
+            <div className="dim">损失：{s.losses.length ? s.losses.map((l,i) => <span key={i} data-acquire={l.typeKey}>{i?'、':''}{shipName(l.typeKey)} × {l.count}</span>) : '无'}</div>
             {s.lostValue != null && <div className="dim">损失价值 {s.lostValue.toLocaleString()} / 初始 {s.startValue?.toLocaleString()} 币</div>}
             {s.commanderXp.length > 0 && <div className="dim">指挥官经验：{s.commanderXp.map((c) => `+${c.xp}`).join('、')}</div>}
             {s.squadrons?.length ? <details>
               <summary>中队状态</summary>
-              {s.squadrons.map((squad) => <div key={squad.id}>
+              {s.squadrons.map((squad) => <div key={squad.id} data-acquire={squad.typeKey}>
                 {shipName(squad.typeKey)} {squad.start} → {squad.survivors} · {Math.round(squad.hp * 100)}%
                 {squad.damageDealt != null && ` · 输出 ${Math.round(squad.damageDealt).toLocaleString()} / 受损 ${Math.round(squad.damageTaken ?? 0).toLocaleString()}`}
                 {!!squad.repaired && ` · 接受维修 ${Math.round(squad.repaired).toLocaleString()}`}
@@ -116,10 +116,10 @@ function ReportDetail({ r }: { r: BattleReport }) {
       </div>}
       {r.kills?.length ? <details>
         <summary>击毁记录 · {r.kills.length} 艘</summary>
-        {r.kills.map((kill, i) => <div key={i}><span className="mono dim">+{fmtDuration(kill.at - r.startedAt)}</span> {r.sides[kill.side === 'a' ? 0 : 1].label} · {shipName(kill.typeKey)}
+        {r.kills.map((kill, i) => <div key={i} data-acquire={kill.typeKey}><span className="mono dim">+{fmtDuration(kill.at - r.startedAt)}</span> {r.sides[kill.side === 'a' ? 0 : 1].label} · {shipName(kill.typeKey)}
           {kill.attackerOwnerId != null && ` · 击毁者 #${kill.attackerOwnerId}`}
           {kill.wreckId != null && ` · 残骸 #${kill.wreckId}`}
-          {!!kill.loot?.length && <div className="dim">{kill.loot.map((item) => `${shipName(item.typeKey)} × ${item.quantity}`).join('、')}</div>}
+          {!!kill.loot?.length && <div className="dim">{kill.loot.map((item,i) => <span key={i} data-acquire={item.typeKey}>{i?'、':''}{shipName(item.typeKey)} × {item.quantity}</span>)}</div>}
         </div>)}
       </details> : null}
       <h4>关键事件</h4>

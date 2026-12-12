@@ -58,7 +58,7 @@ export function ShipyardPanel({ v }: { v: NationView }) {
       </div>
       <div className="row">
         空间站编号 <input className="num" value={f.station} placeholder={station != null ? String(station) : ''} onChange={(e) => setF({ ...f, station: e.target.value, fleetId: '' })} />
-        <select value={typeKey} onChange={(e) => setF({ ...f, typeKey: e.target.value })}>
+        <select data-acquire={typeKey} value={typeKey} onChange={(e) => setF({ ...f, typeKey: e.target.value })}>
           {ships.map((k) => (
             <option key={k} value={k}>
               {nameOf(k)}
@@ -109,7 +109,7 @@ export function ShipyardPanel({ v }: { v: NationView }) {
       <table className="fc-table">
         <tbody>
           {jobs.map((j) => (
-            <tr key={j.id}>
+            <tr key={j.id} data-acquire={j.typeKey}>
               <td>
                 {nameOf(j.typeKey)} × {j.count}
               </td>
@@ -174,7 +174,7 @@ export function ReplicaPanel({ v }: { v: NationView }) {
       {can && <div className="row mono">公共贡献库 {fmt(pool)} 点{!canFund && ' · 使用时需兼任金库'}</div>}
       {can && (
         <div className="row">
-          <select value={pick} onChange={(e) => setPick(e.target.value)}>
+          <select data-acquire={pick} value={pick} onChange={(e) => setPick(e.target.value)}>
             {ships.map((k) => (
               <option key={k} value={k}>
                 {fac(pack.ships[k].faction ?? '')} · {nameOf(k)}
@@ -204,7 +204,7 @@ export function ReplicaPanel({ v }: { v: NationView }) {
       <table className="fc-table">
         <tbody>
           {list.map((p) => (
-            <tr key={p.id}>
+            <tr key={p.id} data-acquire={p.shipType}>
               <td>
                 {fac(p.sourceFaction)} · {nameOf(p.shipType)}
               </td>

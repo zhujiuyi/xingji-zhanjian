@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import type { LocationRef } from '@xj/shared/asset/types';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import type { IndustryListView, JobView } from '@xj/shared/econ/types';
-import { researchLines, type ScienceActivity } from '@xj/shared/formulas/science';
+import { blueprintKeyOf, researchLines, type ScienceActivity } from '@xj/shared/formulas/science';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import { conn } from '../../game/actions';
 import { useUi } from '../../state/store';
 import { useContainer } from '../inventory/ItemActions';
 import { ItemIcon } from '../inventory/widgets';
+import { showSources } from '../acquisition/state';
 import { blueprintOptions, clampRuns, fmtDuration, isScienceJob, linesUsed, observeServerTime, stockOf } from './industryState';
 import { decryptorsInStock, SCIENCE_NAME, scienceErrorText, scienceOptions, sciencePayload, sciencePreview } from './scienceState';
 
@@ -22,7 +23,7 @@ const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
  * 发明页：标准型 / 改进型拷贝 + 研究数据 + 精密仪器 + 可选推演芯片，显示成功率和成功产出。
  * 时间、材料、成功率按服务器同口径预览（技能按本人真实等级），开工以服务器为准。
  */
-export function SciencePanel(props: { mode: 'research' | 'invention'; data: IndustryListView | null; onStarted: () => void }) {
+export function SciencePanel(props: { mode: 'research' | 'invention'; data: IndustryListView | null; onStarted: () => void; product?:string }) {
   const loc = useUi((s) => s.location);
   const wallet = useUi((s) => s.wallet);
   const levels = useUi((s) => s.skillLevels);
@@ -39,7 +40,10 @@ export function SciencePanel(props: { mode: 'research' | 'invention'; data: Indu
     () => scienceOptions(pack, blueprintOptions(pack, map, props.data?.blueprints ?? [], { systemId, dockedStationId }, props.data?.scienceStations), act),
     [props.data, systemId, dockedStationId, act],
   );
-  const opt = options.find((o) => o.bp.itemId === pickedId) ?? options.find((o) => !o.disabled) ?? null;
+  const prior = props.mode==='invention' ? props.product : undefined;
+  const bp = prior ? blueprintKeyOf(pack,prior) : null;
+  useEffect(()=>setPickedId(null),[prior]);
+  const opt = options.find((o) => o.bp.itemId === pickedId) ?? options.find((o) => !o.disabled && (!prior||o.bp.product===prior)) ?? null;
 
   const hangarLoc = useMemo<LocationRef | null>(
     () => (opt && dockedStationId != null && opt.bp.stationId === dockedStationId ? { kind: 'hangar', stationId: dockedStationId } : null),
@@ -106,6 +110,11 @@ export function SciencePanel(props: { mode: 'research' | 'invention'; data: Indu
         )}
       </div>
       <div className="ind-bplist">
+        {prior && bp && !options.some(o=>o.bp.product===prior && !o.disabled) && (
+          <div className="ind-msg">需要「{pack.names[prior]}」的可用蓝图拷贝。
+            <button onClick={()=>showSources(bp)}>获取蓝图</button>
+          </div>
+        )}
         {!options.length ? (
           <div className="ind-msg">
             {props.mode === 'invention' ? '没有蓝图拷贝。先在“研究”页用原件复制出拷贝，再拿标准型拷贝发明改进型。' : '没有蓝图原件。可以在市场向 NPC 购买蓝图原件。'}
@@ -114,6 +123,7 @@ export function SciencePanel(props: { mode: 'research' | 'invention'; data: Indu
           options.map((o) => (
             <div
               key={o.bp.itemId}
+              data-acquire={o.bp.product}
               className={`ind-bp${opt?.bp.itemId === o.bp.itemId ? ' sel' : ''}${o.disabled ? ' off' : ''}`}
               title={o.disabled ?? ''}
               onClick={() => !o.disabled && setPickedId(o.bp.itemId)}
@@ -182,7 +192,7 @@ export function SciencePanel(props: { mode: 'research' | 'invention'; data: Indu
               </thead>
               <tbody>
                 {preview.rows.map((m) => (
-                  <tr key={m.key} className={m.missing > 0 ? 'miss' : ''}>
+                  <tr key={m.key} data-acquire={m.key} className={m.missing > 0 ? 'miss' : ''}>
                     <td>
                       <span className="mat">
                         <ItemIcon typeKey={m.key} size={18} />
@@ -190,7 +200,9 @@ export function SciencePanel(props: { mode: 'research' | 'invention'; data: Indu
                       </span>
                     </td>
                     <td className="num mono">{m.need.toLocaleString()}</td>
-                    <td className="num mono">{m.have == null ? '—' : m.have.toLocaleString()}</td>
+                    <td className="num mono">{m.have == null ? '—' : m.have.toLocaleString()}
+                      {m.missing>0 && <button className="acq-shortcut" onClick={()=>showSources(m.key)}>获取</button>}
+                    </td>
                   </tr>
                 ))}
               </tbody>

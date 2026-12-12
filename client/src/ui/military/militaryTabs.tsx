@@ -116,7 +116,7 @@ function FleetDetail({ ctx, f }: { ctx: MilitaryCtx; f: FleetInfo }) {
         <tbody>
           {f.squadrons.map((s) => (
             <tr key={s.id}>
-              <td>{shipName(s.typeKey)}</td>
+              <td data-acquire={s.typeKey}>{shipName(s.typeKey)}</td>
               <td className="mono">{s.count}</td>
               <td>{s.crewMix ? (Object.keys(CREW_NAME) as (keyof typeof CREW_NAME)[])
                 .filter(grade => s.crewMix?.[grade]).map(grade => `${CREW_NAME[grade]} ×${s.crewMix?.[grade]}`).join('、') : CREW_NAME[s.crewGrade]}</td>
@@ -288,7 +288,7 @@ export function HireTab({ ctx }: { ctx: MilitaryCtx }) {
         </thead>
         <tbody>
           {ctx.offers.map((o) => (
-            <tr key={o.typeKey} className={o.typeKey === typeKey ? 'sel' : ''} onClick={() => setTypeKey(o.typeKey)}>
+            <tr key={o.typeKey} data-acquire={o.typeKey} className={o.typeKey === typeKey ? 'sel' : ''} onClick={() => setTypeKey(o.typeKey)}>
               <td>
                 <input type="radio" checked={o.typeKey === typeKey} readOnly />
               </td>

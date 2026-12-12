@@ -14,6 +14,7 @@ import { Window } from '../Window';
 import { leftText, refreshMissions, useMissions } from './missionsState';
 import { ExerciseButton, LearningPanel } from './LearningPanel';
 import { describeMissionAction, describeTutorialAction } from './missionNav';
+import { showSources } from '../acquisition/state';
 
 const pack = loadConfigPack();
 const map = loadStarMap();
@@ -369,7 +370,7 @@ function StoryTab() {
           ))}
           {!!c.bonusItems?.length && (
             <div className="dim">
-              章节奖励 {c.bonusItems.map((item) => (pack.names[item.typeKey] ?? item.typeKey) + ' ×' + item.quantity).join('、')}
+              章节奖励 {c.bonusItems.map((item,i) => <span key={i} data-acquire={item.typeKey}>{i?'、':''}{pack.names[item.typeKey] ?? item.typeKey} ×{item.quantity}</span>)}
               {c.status === 'done' && '（已领取）'}
             </div>
           )}
@@ -402,6 +403,8 @@ function TutorialTab() {
         第 {t.step} / {t.total} 步：{t.title}
       </h4>
       <div style={{ fontSize: 14, marginBottom: 4 }}>{t.text}</div>
+      {step?.items?.map(reward=><button key={reward.typeKey} type="button" className="acq-shortcut" data-acquire={reward.typeKey}
+        onClick={()=>showSources(reward.typeKey)}>{pack.names[reward.typeKey] ?? reward.typeKey} ×{reward.quantity} · 获取</button>)}
       {step && <div className="dim">学到：{step.learn} · 奖励贡献 {step.contribution}、训练点 {step.trainingPoints.toLocaleString()}</div>}
       <div className="ms-hint-box" style={{ marginTop: 10 }}>
         <div className="ms-hint-label">一步直达操作指引</div>

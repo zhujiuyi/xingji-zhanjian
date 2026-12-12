@@ -88,7 +88,7 @@ export function ContractList(props: { scope: 'mine' | 'available'; onOpen: (c: C
             {(list ?? []).map((c) => (
               <tr key={c.id} onClick={() => props.onOpen(c)} style={{ cursor: 'pointer' }}>
                 <td>{TYPE_NAME[c.type]}</td>
-                <td title={c.items.map((i) => `${nameOf(i.typeKey)} ×${i.quantity}`).join('\n')}>{itemsSummary(c.items, nameOf)}</td>
+                <td data-acquire={c.items.length===1?c.items[0].typeKey:undefined} title={c.items.map((i) => `${nameOf(i.typeKey)} ×${i.quantity}`).join('\n')}>{itemsSummary(c.items, nameOf)}</td>
                 <td className="mono">{priceText(c)}</td>
                 <td>{c.type === 'courier' ? `${placeText(c.stationId, systemId)} → ${starMap.stations[c.endStationId ?? -1]?.name ?? ''}` : placeText(c.stationId, systemId)}</td>
                 <td className={c.status === 'open' ? '' : 'dim'}>

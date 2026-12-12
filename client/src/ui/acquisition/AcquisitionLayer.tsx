@@ -1,0 +1,409 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ItemSourcesView, ShipHoldLocation, SourceStation } from '@xj/shared/asset/types';
+import { HOLD_LABELS } from '../inventory/holdLabels';
+import { loadConfigPack } from '@xj/shared/config/pack';
+import { MsgType } from '@xj/shared/protocol/messages';
+import { loadStarMap } from '@xj/shared/world/starMap';
+import { conn } from '../../game/actions';
+import { setDestination } from '../../map/routeActions';
+import { focusFrame, frameOf, updateFrame, useDesktop, windowOwner } from '../../state/desktop';
+import { openWindowIntent, useUi, type WindowKey } from '../../state/store';
+import { InfoDialog, ItemIcon, PopupMenu } from '../inventory/widgets';
+import { CATEGORY_NAME, GRADE_NAME, rawResourceLabel } from '../inventory/itemInfo';
+import { fmtPrice } from '../market/marketState';
+import { npcSupply, sourceHints, supplyRecipe, type GuidePage } from './sources';
+import { closeSources, getEntry, itemMenuAt, showSources, useSources } from './state';
+import './acquisition.css';
+
+const pack = loadConfigPack();
+const map = loadStarMap();
+const nameOf = (key: string) => pack.names[key] ?? key;
+const quantity = (n: number) => n.toLocaleString('zh-CN');
+
+function bringForward(key: WindowKey) {
+  closeSources();
+  const desk = useDesktop.getState();
+  const id = Object.keys(desk.mounted).find((id) => windowOwner(id) === key);
+  if (!id) return;
+  if (desk.tray.includes(id)) useDesktop.setState({ tray: desk.tray.filter((t) => t !== id) });
+  if (frameOf(id)?.collapsed) updateFrame(id, { collapsed: false });
+  focusFrame(id);
+}
+
+function market(key: string, regionId: number | null = null, orderId?: number) {
+  openWindowIntent('market', { typeKey: key, regionId, orderId });
+  bringForward('market');
+}
+
+function openStock(typeKey: string, remoteStation?: number, hold?: ShipHoldLocation) {
+  if (remoteStation != null) {
+    openWindowIntent('assets', { stationId: remoteStation });
+    return bringForward('assets');
+  }
+  openWindowIntent('inventory', { typeKey, hold });
+  bringForward('inventory');
+}
+
+const captions: Record<GuidePage, string> = {
+  manufacture: '查看生产',
+  refine: '打开精炼',
+  reaction: '打开反应',
+  colony: '打开殖民地',
+  invention: '查看发明',
+  relic: '查看逆向',
+  shop: '势力商店',
+  rank: '查看爵位',
+  politics: '查看派系',
+  skills: '前往技能',
+  exploration: '打开探索',
+  tutorial: '新手航程',
+  agents: '查看任务',
+  pve: '查看异常空间',
+  worldEvent: '世界事件',
+  contracts: '查看合同',
+  inventory: '打开仓库',
+  learning: '入门路线',
+  nation: '玩家势力',
+  raid: '团队副本',
+};
+
+function go(page: GuidePage, key: string) {
+  switch (page) {
+    case 'invention': {
+      const product = pack.items[key]?.blueprintOf;
+      const prior = product && (pack.modules[product] ?? pack.ships[product])?.upgradeOf;
+      openWindowIntent('industry', { tab: page, product: prior || undefined });
+      return bringForward('industry');
+    }
+    case 'manufacture':
+    case 'refine':
+    case 'reaction':
+    case 'colony':
+    case 'relic':
+      openWindowIntent('industry', { tab: page, product: key });
+      return bringForward('industry');
+    case 'shop':
+    case 'politics':
+    case 'rank':
+    case 'nation':
+      openWindowIntent('faction', { tab: page, typeKey: key });
+      return bringForward('faction');
+    case 'tutorial':
+    case 'agents':
+    case 'learning':
+      openWindowIntent('missions', { tab: page });
+      return bringForward('missions');
+    case 'skills':
+      openWindowIntent('skills', { skill: pack.skillBooks[key].skill });
+      return bringForward('skills');
+    case 'pve':
+    case 'worldEvent':
+    case 'raid':
+      openWindowIntent('pve', { tab: page === 'pve' ? 'anomaly' : 'worldEvent' });
+      return bringForward('pve');
+    case 'contracts':
+      openWindowIntent('contracts', { tab: 'available' });
+      return bringForward('contracts');
+    case 'exploration':
+      openWindowIntent('exploration');
+      return bringForward('exploration');
+    case 'inventory':
+      return openStock(key);
+  }
+}
+
+function Route({ station }: { station: SourceStation }) {
+  const docked = useUi((s) => s.location?.stationId);
+  const selected = useUi((s) => s.route.destination === station.stationId);
+  if (station.stationId === docked) return <span className="acq-local">本站</span>;
+  const label = station.jumps < 0 ? '跨区' : station.jumps === 0 ? '本星系' : station.jumps + ' 跳';
+  return (
+    <button
+      type="button"
+      title={station.stationName}
+      disabled={selected}
+      onClick={async () => {
+        if (await setDestination(station.stationId)) useUi.getState().toast('已设定目的地 · ' + station.stationName, 'info');
+      }}
+    >
+      {selected ? '已设目的地' : label + ' · 设目的地'}
+    </button>
+  );
+}
+
+function Related({ item, amount }: { item: string; amount?: number }) {
+  return (
+    <button
+      type="button"
+      className="acq-related"
+      data-acquire={item}
+      title={'查看获取途径 · ' + nameOf(item)}
+      onClick={() => showSources(item)}
+    >
+      <ItemIcon typeKey={item} size={21} />
+      <span>{nameOf(item)}</span>
+      {amount != null && <b>×{quantity(amount)}</b>}
+      <i aria-hidden="true">›</i>
+    </button>
+  );
+}
+
+function SourcePanel({ item, canGoBack }: { item: string; canGoBack: boolean }) {
+  const it = pack.items[item];
+  const stationId = useUi((s) => s.location?.stationId);
+  const systemId = useUi((s) => s.location?.systemId);
+  const revision = useUi((s) => s.dataVersion.orders + s.dataVersion.ships + s.dataVersion.inventory);
+  const [current, setCurrent] = useState<ItemSourcesView | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const exit = useRef<HTMLButtonElement>(null);
+  const recipe = useMemo(() => supplyRecipe(pack, item), [item]);
+  const hints = useMemo(() => sourceHints(pack, item), [item]);
+  const supplier = npcSupply(pack, item);
+  const grade = pack.modules[item]?.grade ?? pack.ships[item]?.grade;
+  useEffect(() => {
+    exit.current?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    let active = true;
+    setFailed(false);
+    setCurrent(null);
+    void conn
+      .request(MsgType.ItemSourcesQuery, { typeKey: item })
+      .then((r) => {
+        if (!active) return;
+        if (r.ok) setCurrent(r.payload as ItemSourcesView);
+        else setFailed(true);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [item, revision, reload, stationId, systemId]);
+  const stock = current?.stock ?? [];
+  const offers = current?.offers ?? [];
+  const available = offers.filter((o) => o.regionId === map.systems[systemId ?? -1]?.regionId);
+  const group = it.category === 'blueprint' ? '蓝图' : (rawResourceLabel(item, pack) ?? CATEGORY_NAME[it.category]);
+  return (
+    <div
+      className="acq-shade"
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) closeSources();
+      }}
+    >
+      <section className="acq-panel" role="dialog" aria-modal="true" aria-label={'获取途径 · ' + nameOf(item)}>
+        <header>
+          <ItemIcon typeKey={item} size={46} />
+          <div>
+            <small>
+              获取途径　/　{group}
+              {grade ? ' · ' + GRADE_NAME[grade] : ''}
+            </small>
+            <h2>{nameOf(item)}</h2>
+          </div>
+          {canGoBack && <button onClick={() => useSources.setState((s) => ({ path: s.path.slice(0, -1) }))}>返回上一级</button>}
+          <button ref={exit} aria-label="关闭获取途径" title="关闭" className="acq-close" onClick={closeSources}>
+            ×
+          </button>
+        </header>
+        <div className="acq-content">
+          {failed ? (
+            <div className="acq-row">
+              <span role="status">库存和卖单暂时无法读取</span>
+              <button onClick={() => setReload((i) => i + 1)}>重试</button>
+            </div>
+          ) : !current ? (
+            <p role="status">正在查询个人资产和市场卖单…</p>
+          ) : stock.length || current.carried.length ? (
+            <section>
+              <h3>已有资产</h3>
+              {current.carried.map(({ hold, quantity: n }) => (
+                <div key={hold} className="acq-row">
+                  <b>
+                    当前座舰 · {HOLD_LABELS[hold]} ×{quantity(n)}
+                  </b>
+                  <button onClick={() => openStock(item, undefined, hold)}>打开仓库</button>
+                </div>
+              ))}
+              {stock.map((s) => (
+                <div className="acq-row" key={s.stationId + '-' + s.assembled}>
+                  <div>
+                    <b>{s.stationName}</b>
+                    <p>
+                      {s.assembled ? '已组装' : '个人机库'} × {quantity(s.quantity)}
+                    </p>
+                  </div>
+                  <Route station={s} />
+                  <button onClick={() => openStock(item, s.stationId === stationId ? undefined : s.stationId)}>
+                    {s.stationId === stationId ? '打开仓库' : '查看资产'}
+                  </button>
+                </div>
+              ))}
+            </section>
+          ) : (
+            <p className="acq-none">个人机库和当前座舰货舱暂无此物品。</p>
+          )}
+          {it.tradable ? (
+            <section>
+              <h3>
+                区域市场 <button onClick={() => market(item)}>查看本星域市场</button>
+              </h3>
+              {current && !offers.length && <p>暂未查到其他玩家或 NPC 的有效卖单。可在市场挂收购单。</p>}
+              {!!offers.length && !available.length && <p>本星域暂无卖单。其他星域可远程查看，购买后在卖方所在站取货。</p>}
+              {(expanded ? offers : offers.filter((o, i) => i === offers.findIndex((other) => other.npc === o.npc))).map(
+                (o) => (
+                  <div className="acq-row acq-offer" key={o.stationId + '-' + o.npc}>
+                    <div>
+                      <b>
+                        <span className={o.npc ? 'acq-npc' : 'acq-player'}>{o.npc ? 'NPC 商行' : '玩家'}</span>
+                        {o.stationName}
+                      </b>
+                      <p>
+                        {map.regions[o.regionId]?.name} · <strong>{fmtPrice(o.price)} 币</strong> / 件 · 此单剩余{' '}
+                        {quantity(o.quantity)}
+                      </p>
+                    </div>
+                    <Route station={o} />
+                    <button className="btn-primary" onClick={() => market(item, o.regionId, o.orderId)}>
+                      查看卖单
+                    </button>
+                  </div>
+                ),
+              )}
+              {new Set(offers.map((o) => o.npc)).size < offers.length && (
+                <button className="acq-more" onClick={() => setExpanded((v) => !v)}>
+                  {expanded ? '收起站点' : '更多在售站点'}
+                </button>
+              )}
+              {supplier && !offers.some((o) => o.npc) && <p>常规供应范围为{supplier}，是否有货以当前卖单为准。</p>}
+              {it.npcTrade === 'buyOnly' && <p>NPC 只收购此物品。</p>}
+            </section>
+          ) : (
+            <p className="acq-note">此物品不能在区域市场交易。</p>
+          )}
+          {recipe && (
+            <section>
+              <h3>
+                {recipe.tab === 'manufacture' ? '蓝图制造' : recipe.tab === 'reaction' ? '工业反应' : '行星加工'}{' '}
+                <button onClick={() => go(recipe.tab, item)}>{captions[recipe.tab]}</button>
+              </h3>
+              {recipe.blueprint && (
+                <>
+                  <Related item={recipe.blueprint} />
+                  <p>
+                    {npcSupply(pack, recipe.blueprint)
+                      ? '蓝图原件由' + npcSupply(pack, recipe.blueprint) + '供应，可点击蓝图查在售站点。'
+                      : '点击蓝图可查看来源、解锁条件和在售情况。'}
+                  </p>
+                </>
+              )}
+              {'facility' in recipe && recipe.facility === 'shipyard' && <p>需要船坞设施。</p>}
+              {'requiredSkills' in recipe && !!recipe.requiredSkills?.length && (
+                <p>
+                  所需技能　
+                  {recipe.requiredSkills.map((s) => (pack.skills[s.skill]?.name ?? s.skill) + ' ' + s.level + ' 级').join('、')}
+                </p>
+              )}
+              <p className="acq-caption">每批基础用料 · 产出 {quantity(recipe.outputQuantity)} 件</p>
+              <div className="acq-grid">
+                {Object.entries(recipe.inputs).map(([k, n]) => (
+                  <Related key={k} item={k} amount={n} />
+                ))}
+              </div>
+            </section>
+          )}
+          {hints.map((hint, i) => (
+            <section key={hint.title + i}>
+              <h3>
+                {hint.title}
+                {hint.page && !(hint.page === 'inventory' && stock.some(s=>s.stationId===stationId)) && (
+                  <button onClick={() => go(hint.page!, item)}>{captions[hint.page]}</button>
+                )}
+              </h3>
+              <p>{hint.detail}</p>
+              {!!hint.related?.length && (
+                <div className="acq-grid">
+                  {hint.related.map((k) => (
+                    <Related key={k} item={k} />
+                  ))}
+                </div>
+              )}
+            </section>
+          ))}
+          {!it.tradable && !recipe && !hints.length && <p>当前没有公开的兑换、生产或发放途径。</p>}
+          {it.tradable && !recipe && !hints.length && !supplier && (
+            <section>
+              <h3>
+                玩家交易 <button onClick={() => go('contracts', item)}>查看公开合同</button>
+              </h3>
+              <p>没有查到固定商店或生产配方。可在公开合同里查找「{nameOf(item)}」，签约前核对交付地点和交换条件。</p>
+            </section>
+          )}
+        </div>
+        <footer>
+          <span>库存和报价以查询时为准，购买需另行确认。</span>
+          <button onClick={() => setReload((i) => i + 1)}>刷新</button>
+        </footer>
+      </section>
+    </div>
+  );
+}
+
+/** 各窗口已有的专用菜单优先；没有专用菜单的物品由统一入口接管。 */
+export function AcquisitionLayer() {
+  const { menu, path, info } = useSources();
+  const item = path[path.length - 1];
+  useEffect(() => {
+    const context = (e: MouseEvent) => {
+      if (!(e.target instanceof Element)) return;
+      const key = e.target.closest<HTMLElement>('[data-acquire]')?.dataset.acquire;
+      if (key && Object.hasOwn(pack.items, key)) itemMenuAt(e, key);
+    };
+    const escape = (e: KeyboardEvent) => {
+      const s = useSources.getState();
+      if (e.key !== 'Escape' || (!s.menu && !s.path.length && !s.info)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (s.menu) useSources.setState({ menu: null });
+      else closeSources();
+    };
+    document.addEventListener('contextmenu', context);
+    window.addEventListener('keydown', escape, true);
+    return () => {
+      document.removeEventListener('contextmenu', context);
+      window.removeEventListener('keydown', escape, true);
+      closeSources();
+    };
+  }, []);
+  return (
+    <>
+      {item && pack.items[item] && <SourcePanel key={item} item={item} canGoBack={path.length > 1} />}
+      {info && (
+        <div className="acq-info">
+          <InfoDialog typeKey={info} onClose={() => useSources.setState({ info: null })} />
+        </div>
+      )}
+      {menu && (
+        <PopupMenu
+          menu={{
+            x: menu.x,
+            y: menu.y,
+            title: nameOf(menu.key),
+            entries: [
+              getEntry(menu.key),
+              ...menu.extra,
+              { label: '查看信息', group: 3, run: () => useSources.setState({ info: menu.key }) },
+              ...(pack.items[menu.key]?.tradable
+                ? [{ label: '查看市场详情', group: 3 as const, run: () => market(menu.key) }]
+                : []),
+            ],
+          }}
+          onClose={() => useSources.setState({ menu: null })}
+        />
+      )}
+    </>
+  );
+}

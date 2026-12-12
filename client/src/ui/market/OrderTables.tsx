@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import type { OrderView } from '@xj/shared/econ/types';
 import type { StarMap } from '@xj/shared/world/starMap';
 import { orderRow, sortOrders, type OrderSortKey } from './marketState';
@@ -19,6 +19,7 @@ const COLS: { key: OrderSortKey | null; label: string; num?: boolean }[] = [
 export function OrderTable(props: {
   side: 'sell' | 'buy';
   orders: OrderView[];
+  highlight?: number;
   map: StarMap;
   now: number;
   loading: boolean;
@@ -30,6 +31,14 @@ export function OrderTable(props: {
   const cols = props.side === 'buy' ? [...COLS, { key: null, label: '范围' }] : COLS;
   // 虚拟滚动：热门物品的订单可能上千张，只渲染可见行
   const virtual = useVirtualRows(rows.length);
+  const position = props.highlight == null ? -1 : rows.findIndex(o=>o.id===props.highlight);
+  useLayoutEffect(()=>{
+    const table=virtual.ref.current;
+    const scroller=table?.parentElement;
+    if(!table||!scroller||position<0)return;
+    const row=table.tBodies[0]?.querySelector<HTMLElement>('tr:not(.vpad)');
+    scroller.scrollTop = Math.max(0,position*(row?.offsetHeight||24)-scroller.clientHeight/2);
+  },[position,props.highlight,virtual.ref]);
   const clickHead = (k: OrderSortKey | null) => {
     if (!k) return;
     if (sort.key !== k) setSort({ key: k, desc: k === 'quantity' ? true : undefined });
@@ -67,7 +76,7 @@ export function OrderTable(props: {
             {rows.slice(virtual.start, virtual.end).map((o) => {
               const r = orderRow(o, props.map, props.now);
               return (
-                <tr key={o.id} className={r.mine ? 'mine' : ''} onDoubleClick={() => props.onActivate(o)}>
+                <tr key={o.id} data-acquire={o.typeKey} className={r.mine ? 'mine' : props.highlight===o.id?'acq-target':''} onDoubleClick={() => props.onActivate(o)}>
                   <td className="num mono">{r.price}</td>
                   <td className="num mono">{r.quantity}</td>
                   <td title={r.location}>

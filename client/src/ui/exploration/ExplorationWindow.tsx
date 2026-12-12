@@ -188,7 +188,8 @@ function Minigame({ state, onChange }: { state: MinigameState; onChange: (s: Min
         {done ? (
           <>
             <b>{{ success: '成功：容器已打开', failed: '失败', quit: '已收手', playing: '' }[state.status]}</b>
-            {state.loot && state.loot.length > 0 && <span className="dim">获得：{state.loot.map((l) => `${pack.names[l.typeKey] ?? l.typeKey}${l.runs ? `（拷贝，每份 ${l.runs} 次）` : ''} × ${l.quantity}`).join('、')}</span>}
+            {state.loot && state.loot.length > 0 && <span className="dim">获得：{state.loot.map((l,i) =>
+              <span key={i} data-acquire={l.typeKey}>{i?'、':''}{pack.names[l.typeKey] ?? l.typeKey}{l.runs ? `（拷贝，每份 ${l.runs} 次）` : ''} × {l.quantity}</span>)}</span>}
             <button onClick={() => onChange(null)}>关闭</button>
           </>
         ) : (
@@ -329,8 +330,8 @@ function DirectionalScan({ shipPos }: { shipPos: { x: number; y: number; z: numb
             {hits.map((h, i) => (
               <tr key={i}>
                 <td>{{ ship: '舰船', structure: '建筑', site: '站点' }[h.kind]}</td>
-                <td>{h.name || (pack.names[h.typeKey] ?? h.typeKey)}</td>
-                <td className="dim">{pack.names[h.typeKey] ?? h.typeKey}</td>
+                <td data-acquire={h.typeKey}>{h.name || (pack.names[h.typeKey] ?? h.typeKey)}</td>
+                <td className="dim" data-acquire={h.typeKey}>{pack.names[h.typeKey] ?? h.typeKey}</td>
                 <td className="mono">{h.distanceAu.toFixed(2)} AU</td>
               </tr>
             ))}

@@ -284,7 +284,7 @@ function Hangar({ v }: { v: MyCorpView }) {
         <tbody>
           {mine.map((it) => (
             <tr key={it.id}>
-              <td>{pack.names[it.typeKey] ?? it.typeKey}</td>
+              <td data-acquire={it.typeKey}>{pack.names[it.typeKey] ?? it.typeKey}</td>
               <td className="mono">{fmt(it.quantity)}</td>
               <td>
                 <button
@@ -305,7 +305,7 @@ function Hangar({ v }: { v: MyCorpView }) {
           {items.map((it) => (
             <tr key={it.id}>
               <td>{names.find((n) => n.division === it.division)?.name ?? it.division}</td>
-              <td>{pack.names[it.typeKey] ?? it.typeKey}</td>
+              <td data-acquire={it.typeKey}>{pack.names[it.typeKey] ?? it.typeKey}</td>
               <td className="mono">{fmt(it.quantity)}</td>
               <td>
                 <button
@@ -328,7 +328,7 @@ function Hangar({ v }: { v: MyCorpView }) {
           <tbody>{log.map((row) => <tr key={row.id}>
             <td>{new Date(row.at).toLocaleString('zh-CN')}</td><td>{row.character_name ?? '系统'}</td>
             <td>{names.find((n) => n.division === row.division)?.name ?? row.division}</td>
-            <td>{pack.names[row.type_key] ?? row.type_key}</td><td>{row.direction === 'in' ? '+' : '-'}{fmt(row.quantity)}</td>
+            <td data-acquire={row.type_key}>{pack.names[row.type_key] ?? row.type_key}</td><td>{row.direction === 'in' ? '+' : '-'}{fmt(row.quantity)}</td>
           </tr>)}</tbody></table> : <div className="dim">暂无可查看的仓库日志</div>}
       </details>}
     </div>

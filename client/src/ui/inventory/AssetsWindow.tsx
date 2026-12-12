@@ -5,7 +5,7 @@ import { putMessageReference } from '@xj/shared/social/references';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import * as act from '../../game/actions';
 import { ensureSummary, useInventory } from '../../state/inventory';
-import { useUi } from '../../state/store';
+import { takeWindowIntent, useUi } from '../../state/store';
 import { Window } from '../Window';
 import { buildAssetTree, countText, filterAssetTree } from './assetTree';
 import { clickSelect, filterItems, selectAll, useDrag, type Selection } from './dragDrop';
@@ -33,6 +33,15 @@ export function AssetsWindow() {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [sel, setSel] = useState<Selection>({ ids: [], anchor: null });
   const actions = useItemActions();
+  const intent = useUi(s=>s.windowIntent.assets);
+  useEffect(()=>{
+    if (!intent) return;
+    const show = takeWindowIntent('assets');
+    if (!show) return;
+    setPicked(show.stationId);
+    setQ('');
+    setFolded(new Set());
+  },[intent]);
 
   useEffect(() => ensureSummary(ver, query), [ver]);
 

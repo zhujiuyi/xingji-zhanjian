@@ -48,7 +48,7 @@ export function InsuranceWindow({ stationId, initialShipId, onClose }: { station
         {!view && !message && <p role="status">正在查询舰船…</p>}
         {view && !ship && <p>本站没有可投保的舰船。</p>}
         {ship && view && <>
-          <div className="medical-row">
+          <div className="medical-row" data-acquire={ship.typeKey}>
             <label>舰船 <select value={ship.shipId} onChange={(event) => setSelected(Number(event.target.value))}>
               {view.ships.map((entry) => <option key={entry.shipId} value={entry.shipId}>
                 {entry.name ?? names[entry.typeKey] ?? entry.typeKey} #{entry.shipId}

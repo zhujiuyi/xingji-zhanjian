@@ -350,6 +350,9 @@ export const CATEGORY_ORDER: { key: ItemCategory; label: string }[] = [
   { key: 'ship', label: '舰船' },
   { key: 'module', label: '模块' },
   { key: 'blueprint', label: '蓝图' },
+  { key: 'skillbook', label: '技能书' },
+  { key: 'implant', label: '植入体' },
+  { key: 'structureKit', label: '建筑套件' },
 ];
 
 /**
@@ -378,7 +381,7 @@ export interface MarketItem {
   category: ItemCategory;
 }
 
-/** 可上市场的物品（tradable，且属于六个分类；密封货箱、专属舰等不列）。按配置顺序。 */
+/** 各分类可上市场的物品。绑定品和密封货箱等不可交易物品不列。 */
 export function marketItems(pack: Pick<ConfigPack, 'items' | 'names'>): MarketItem[] {
   const cats = new Set(CATEGORY_ORDER.map((c) => c.key));
   return Object.values(pack.items)
@@ -403,7 +406,7 @@ export interface CategoryGroup {
   items: MarketItem[];
 }
 
-/** 分类树：收藏（有收藏时）在最上面，然后 矿石、矿物、材料、舰船、模块、蓝图；搜索时只保留命中的项和分类。 */
+/** 收藏在最上面，其他物品按 CATEGORY_ORDER 排列，搜索时只保留命中的项和分类。 */
 export function categoryTree(items: MarketItem[], q: string, favorites: string[]): CategoryGroup[] {
   const hit = searchItems(items, q);
   const out: CategoryGroup[] = [];

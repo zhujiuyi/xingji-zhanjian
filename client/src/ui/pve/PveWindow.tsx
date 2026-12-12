@@ -74,7 +74,7 @@ function PvePanel({ tab }: { tab: PveTableTab }) {
   return <>
     {tab === 'threat' && <div className="pve-loot">
       <button type="button" onClick={() => setRequestId((i) => i + 1)}>刷新附近战利品</button>
-      {spoils.map((drop) => <div key={drop.id} className="row">
+      {spoils.map((drop) => <div key={drop.id} className="row" data-acquire={drop.typeKey}>
         <span>{loadConfigPack().names[drop.typeKey] ?? drop.typeKey} × {drop.quantity}{drop.runs != null && `（拷贝 ${drop.runs} 次）`}</span>
         {drop.distanceM != null && <span>{(drop.distanceM / 1000).toFixed(1)} km</span>}
         {drop.entityId != null && <button type="button" onClick={() => void (drop.distanceM! > 150000 ? warpTo(drop.entityId!, 0) : approach(drop.entityId!))}>

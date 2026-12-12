@@ -16,6 +16,7 @@ import { MarketService } from './marketService';
 import { NpcTrader } from './npcTrader';
 import { buyEscrowOf } from './orderRepo';
 import { PriceHistory } from './priceHistory';
+import { itemSources } from './itemSources';
 
 export { MarketService } from './marketService';
 export { NpcTrader, tierPrices } from './npcTrader';
@@ -68,6 +69,17 @@ export function register(game: GameServer): void {
     return { err: null, payload: await market.feeRates(s.characterId,p.stationId) };
   }, { readOnly: true });
 
+  game.registerHandler(
+    MsgType.ItemSourcesQuery,
+    async (s, p) => {
+      const key = p?.typeKey;
+      if (typeof key !== 'string' || !Object.hasOwn(game.pack.items, key)) {
+        return { err: { code: 'INVALID_INPUT', params: { field: 'typeKey' } } };
+      }
+      return { err: null, payload: await itemSources(game, s.characterId, s.systemId, s.dockedStationId, key) };
+    },
+    { readOnly: true },
+  );
   game.registerHandler(
     MsgType.MarketQuery,
     async (s, p) => {

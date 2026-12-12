@@ -61,6 +61,29 @@ export interface AssetLocationSummary {
   shipCount: number;
 }
 
+export interface SourceStation {
+  stationId: number;
+  stationName: string;
+  regionId: number;
+  jumps: number;
+}
+
+export interface SupplyOffer extends SourceStation {
+  orderId: number;
+  /** 市场原始单价，单位 0.01 币。 */
+  price: number;
+  quantity: number;
+  npc: boolean;
+}
+
+export interface ItemSourcesView {
+  typeKey: string;
+  /** 当前角色停放的舰船与存放在个人机库里的物品。 */
+  stock: (SourceStation & { quantity: number; assembled: boolean })[];
+  carried: { hold: ShipHoldLocation; quantity: number }[];
+  offers: SupplyOffer[];
+}
+
 /**
  * DataChanged 的数据种类。M4 追加 skills、faction、missions、exploration、corp、contacts（各窗口收到后重新拉取）；
  * M5 追加 territory（领地窗口）、colony（工业窗口殖民地页签）、structure（建筑管理窗口）。

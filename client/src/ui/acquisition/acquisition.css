@@ -1,0 +1,217 @@
+.acq-shade,
+.acq-info {
+  position: absolute;
+  inset: 0;
+  z-index: 3000;
+  display: grid;
+  place-items: center;
+  background: rgba(2, 6, 13, 0.54);
+}
+.acq-info {
+  z-index: 3010;
+}
+.acq-info .inv-dialog {
+  width: min(510px, 94%);
+}
+.acq-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(564px, 95%);
+  max-height: min(710px, 92%);
+  border: 1px solid #3f718e;
+  border-top-color: #6adfff;
+  background: linear-gradient(130deg, #102136, #060f1d 48%, #091726);
+  box-shadow:
+    0 24px 70px #000c,
+    inset 0 0 44px #23568419;
+  font-size: 13px;
+  color: #dcecff;
+  overflow: hidden;
+}
+.acq-panel header,
+.acq-panel footer,
+.acq-row,
+.acq-panel h3,
+.acq-panel button.acq-related {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.acq-panel header {
+  padding: 14px 16px;
+  border-bottom: 1px solid #345572;
+  background: linear-gradient(105deg, #19506a80, #0b192b 90%);
+  box-shadow: inset 2px 0 #63dcff;
+}
+.acq-panel header > div,
+.acq-row > div {
+  flex: 1;
+  min-width: 0;
+}
+.acq-panel h2 {
+  margin: 3px 0 0;
+  font-size: 17px;
+  line-height: 1.35;
+  letter-spacing: 0.05em;
+}
+.acq-panel small {
+  color: #84d7f4;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+.acq-panel .acq-close {
+  padding: 0;
+  font-size: 19px;
+  width: 28px;
+  height: 28px;
+}
+.acq-content {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 17px 6px;
+}
+.acq-content section {
+  padding: 12px 0 13px;
+}
+.acq-content section + section,
+.acq-content > p + section {
+  border-top: 1px solid #294053;
+}
+.acq-panel h3 {
+  color: #7bdbff;
+  font-size: 13px;
+  margin: 0 0 7px;
+  letter-spacing: 0.07em;
+  justify-content: space-between;
+}
+.acq-panel p {
+  margin: 6px 0;
+  color: #afc6d9;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.acq-panel p.acq-none {
+  margin: 12px 0;
+}
+.acq-panel p.acq-note {
+  color: #f3c274;
+}
+.acq-row {
+  padding: 8px 0;
+  flex-wrap: wrap;
+}
+.acq-row b {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.acq-row p {
+  margin: 3px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.acq-offer + .acq-offer {
+  border-top: 1px dashed #2d495e;
+}
+.acq-offer strong,
+.acq-player {
+  color: #ffcc80;
+}
+.acq-npc,
+.acq-player {
+  font-size: 11px;
+  padding-right: 9px;
+}
+.acq-npc {
+  color: #82dbff;
+}
+.acq-local {
+  color: #61dbb0;
+  font-size: 12px;
+}
+.acq-caption {
+  margin-top: 12px !important;
+}
+.acq-grid {
+  display: grid;
+  gap: 5px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 196px), 1fr));
+}
+.acq-panel button {
+  font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 5px 10px;
+}
+.acq-panel button.acq-related {
+  width: 100%;
+  text-align: left;
+  color: #d4e7fa;
+  background: #0f2032;
+  border: 1px solid #2b475f;
+  padding: 7px 9px;
+  gap: 7px;
+}
+.acq-panel button.acq-related:hover {
+  background: #173d56;
+  border-color: #48a4d2;
+}
+.acq-related > span:not(.inv-icon) {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.acq-related b {
+  font: 12px var(--mono);
+  color: #a7cee6;
+}
+.acq-related i {
+  color: #68d7ff;
+  font: 17px/1 var(--mono);
+}
+.acq-panel footer {
+  padding: 8px 16px;
+  border-top: 1px solid #2a465c;
+  justify-content: space-between;
+  color: #99b3ca;
+  font-size: 11px;
+}
+.acq-panel .acq-more {
+  color: #85d2f8;
+  border: 0;
+  background: transparent;
+}
+.acq-panel button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.ui-root button.acq-shortcut {
+  flex: none;
+  font-size: 11px;
+  white-space: nowrap;
+  color: #89dfff;
+  padding: 3px 7px;
+  border: 1px solid #306580;
+  background: linear-gradient(110deg, #17364b, #0a1c2d);
+}
+.ui-root button.acq-shortcut:hover {
+  color: white;
+  background: #1e5874;
+  border-color: #5bc9f5;
+}
+.ui-root .acq-target {
+  background: #16507155;
+  box-shadow: inset 2px 0 #64d9ff;
+}
+.ui-root .inv-menu .item {
+  min-height: 26px;
+}
+.ui-root .inv-menu {
+  max-width: min(340px, 94%);
+}
+.ui-root .inv-menu .title {
+  overflow-wrap: anywhere;
+}
+.ui-root .inv-menu .item:has(.sub:not(:empty)) {
+  gap: 18px;
+}

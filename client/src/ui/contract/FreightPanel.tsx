@@ -82,7 +82,7 @@ export function FreightPanel() {
       </label>
       <div className="ctr-pick tall">
         {goods.length === 0 ? <div className="ctr-msg">机库里没有可托运的物品。</div> : goods.map((item) => <label className="item" key={item.id}>
-          <span>{nameOf(item.typeKey)} · 现有 {fmtCoins(item.quantity)}</span>
+          <span data-acquire={item.typeKey}>{nameOf(item.typeKey)} · 现有 {fmtCoins(item.quantity)}</span>
           <input type="number" min={1} max={item.quantity} value={quantities[item.id] ?? ''} disabled={working} aria-label={`${nameOf(item.typeKey)}托运数量`}
             onChange={(event) => { setQuantities({ ...quantities, [item.id]: event.target.value }); setPrepared(null); }} />
         </label>)}

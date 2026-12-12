@@ -11,6 +11,8 @@ import { openWindowIntent, useUi } from '../../state/store';
 import { implantEffects, implantTotal } from '@xj/shared/formulas/implants';
 import { useContainer } from '../inventory/ItemActions';
 import { ItemIcon } from '../inventory/widgets';
+import { showSources } from '../acquisition/state';
+import { blueprintKeyOf } from '@xj/shared/formulas/science';
 import {
   blueprintOptions,
   clampRuns,
@@ -72,7 +74,7 @@ export function usePlayerStations(needed: boolean, dockedStationId: number | nul
  * 材料表（需要 / 本站拥有，缺的标红）、耗时、设施费（共享公式）→ 开工。缺料时开工按钮灰色并显示缺的种类数。
  * 蓝图不在当前停靠的空间站时读不到那里的机库，“本站拥有”显示“—”，由服务器开工时核对。
  */
-export function NewJobPanel(props: { data: IndustryListView | null; onStarted: () => void }) {
+export function NewJobPanel(props: { data: IndustryListView | null; onStarted: () => void; product?: string }) {
   const loc = useUi((s) => s.location);
   const wallet = useUi((s) => s.wallet);
   const implants = useUi((s) => s.implantKeys);
@@ -90,9 +92,16 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
   );
   const [runsText, setRunsText] = useState('1');
   const [blueprintSearch, setBlueprintSearch] = useState('');
+  useEffect(() => {
+    setBlueprintSearch(props.product ? pack.names[props.product] ?? props.product : '');
+    setPickedId(null);
+    setRunsText('1');
+  }, [props.product]);
+  const requested = props.product && blueprintSearch === (pack.names[props.product] ?? props.product) ? props.product : null;
+  const blueprint = requested && blueprintKeyOf(pack,requested);
   const filtered = options.filter(o=>o.productName.toLowerCase().includes(blueprintSearch.trim().toLowerCase()));
   const [busy, setBusy] = useState(false);
-  const opt = filtered.find((o) => o.bp.itemId === pickedId) ?? filtered.find((o) => !o.disabled) ?? null;
+  const opt = filtered.find((o) => o.bp.itemId === pickedId) ?? filtered.find((o) => !o.disabled && (!requested || o.bp.product === requested)) ?? null;
 
   // 蓝图所在空间站正是当前停靠站时，读本站机库作为“本站拥有”
   const hangarLoc = useMemo<LocationRef | null>(
@@ -153,7 +162,14 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
       </div>
       {options.length>0 && <input className="bp-search" type="search" placeholder="按产品名查找蓝图" aria-label="查找制造蓝图" value={blueprintSearch} onChange={e=>setBlueprintSearch(e.target.value)}/>}
       <div className={'ind-bplist'+(!options.length?' empty':'')}>
-        {!options.length ? (
+        {requested && !filtered.some(o=>o.bp.product===requested) ? (
+          <div className="ind-msg bp-empty">
+            <ItemIcon typeKey={requested} size={48} />
+            <b>未找到「{pack.names[requested]}」的制造蓝图</b>
+            {blueprint && <button onClick={()=>showSources(blueprint)}>获取「{pack.names[blueprint]}」</button>}
+            <button onClick={()=>setBlueprintSearch('')}>查看全部蓝图</button>
+          </div>
+        ) : !options.length ? (
           <div className="ind-msg bp-empty">
             <div><ItemIcon typeKey="shuttle_spear" size={68}/>
               <div><small>制造示例</small><strong>梭镖 · 护卫舰</strong><span>需要梭镖蓝图</span></div>
@@ -166,6 +182,7 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
           !filtered.length ? <div className="ind-msg">没有符合条件的蓝图</div> : filtered.map((o) => (
             <div
               key={o.bp.itemId}
+              data-acquire={o.bp.product}
               className={`ind-bp${opt?.bp.itemId === o.bp.itemId ? ' sel' : ''}${o.disabled ? ' off' : ''}`}
               title={o.disabled ?? ''}
               onClick={() => !o.disabled && setPickedId(o.bp.itemId)}
@@ -182,7 +199,7 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
       </div>
       {opt && preview && !opt.disabled && (
         <div className="ind-form">
-          <div className="ind-row">
+          <div className="ind-row" data-acquire={opt.bp.product}>
             <ItemIcon typeKey={opt.bp.product} size={44} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div>{opt.productName}</div>
@@ -212,7 +229,7 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
             </thead>
             <tbody>
               {preview.rows.map((m) => (
-                <tr key={m.key} className={m.missing > 0 ? 'miss' : ''}>
+                <tr key={m.key} data-acquire={m.key} className={m.missing > 0 ? 'miss' : ''}>
                   <td>
                     <span className="mat">
                       <ItemIcon typeKey={m.key} size={18} />
@@ -222,6 +239,7 @@ export function NewJobPanel(props: { data: IndustryListView | null; onStarted: (
                   <td className="num mono">{m.need.toLocaleString()}</td>
                   <td className="num mono" title={m.missing > 0 ? `缺 ${m.missing.toLocaleString()}` : ''}>
                     {m.have == null ? '—' : m.have.toLocaleString()}
+                    {m.missing > 0 && <button className="acq-shortcut" onClick={()=>showSources(m.key)}>获取</button>}
                   </td>
                 </tr>
               ))}

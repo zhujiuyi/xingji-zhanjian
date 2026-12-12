@@ -179,7 +179,8 @@ describe('market window logic', () => {
     expect(searchItems(items, 'cjlt').map((i) => i.typeKey)).toContain('long_ji_bpo');
     expect(searchItems(items, '灰铁').map((i) => i.typeKey)).toEqual(['grey_iron']);
     const tree = categoryTree(items, '', ['grey_iron']);
-    expect(tree.map((g) => g.label)).toEqual(['收藏', '矿石', '矿物', '材料', '行星产品', '舰船', '模块', '蓝图']);
+    expect(tree.map((g) => g.label)).toEqual(['收藏', '矿石', '矿物', '材料', '行星产品', '舰船', '模块', '蓝图', '技能书', '植入体', '建筑套件']);
+    expect(items.length).toBe(Object.values(pack.items).filter(item=>item.tradable).length);
     expect(tree[0].items.map((i) => i.typeKey)).toEqual(['grey_iron']);
     expect(categoryTree(items, 'zz', []).length).toBe(0);
   });

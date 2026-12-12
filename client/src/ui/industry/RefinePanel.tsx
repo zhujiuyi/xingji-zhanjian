@@ -124,7 +124,7 @@ export function RefinePanel(props: { preselect: number[] | null; onPreselectUsed
                 </thead>
                 <tbody>
                   {ores.map((o) => (
-                    <tr key={o.id} className={sel.includes(o.id) ? 'sel' : ''} onClick={() => toggle(o.id)} style={{ cursor: 'pointer' }}>
+                    <tr key={o.id} data-acquire={o.typeKey} className={sel.includes(o.id) ? 'sel' : ''} onClick={() => toggle(o.id)} style={{ cursor: 'pointer' }}>
                       <td>
                         <input type="checkbox" checked={sel.includes(o.id)} readOnly style={{ height: 'auto' }} />
                       </td>
@@ -167,7 +167,7 @@ export function RefinePanel(props: { preselect: number[] | null; onPreselectUsed
               <tbody>
                 {outs.length ? (
                   outs.map((o) => (
-                    <tr key={o.key}>
+                    <tr key={o.key} data-acquire={o.key}>
                       <td>
                         <span className="mat">
                           <ItemIcon typeKey={o.key} size={18} />

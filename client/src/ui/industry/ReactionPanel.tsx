@@ -8,6 +8,7 @@ import {
 import { loadStarMap } from '@xj/shared/world/starMap';
 import { useUi } from '../../state/store';
 import { ConfirmDialog, ItemIcon } from '../inventory/widgets';
+import { showSources } from '../acquisition/state';
 import { BAND_NAME } from '../shellLogic';
 import { fmtDuration, industryErrorText, jobRow, observeServerTime, serverNowMs, sortJobs } from './industryState';
 import './reaction.css';
@@ -19,6 +20,7 @@ const count = (units: number) => units.toLocaleString('zh-CN');
 const REACTION_NAME: Record<ReactionTier, string> = { simple: '简单反应', complex: '复合反应' };
 
 export interface ReactionPanelProps {
+  initialProduct?: string;
   config: ReactionConfig;
   data: ReactionListView | null;
   error?: string | null;
@@ -65,7 +67,7 @@ function ReactionQueue({ data, error, onCancel, onRetry, busy }: Pick<ReactionPa
       {jobs.map((job) => {
         const row = jobRow(pack, map, job, now);
         const station = data?.stations.find((entry) => entry.stationId === job.stationId)?.name ?? row.stationName;
-        return <div className={`ind-job ${job.status}`} key={job.id}>
+        return <div data-acquire={job.product} className={`ind-job ${job.status}`} key={job.id}>
           <ItemIcon typeKey={job.product} size={32} />
           <div className="info">
             <div className="line1">
@@ -88,11 +90,11 @@ function ReactionQueue({ data, error, onCancel, onRetry, busy }: Pick<ReactionPa
 }
 
 /** 复用工业窗口和材料表样式，读取服务端报价后才能开工。 */
-export function ReactionPanel({ config, data, error, quote, start, cancel, onChanged }: ReactionPanelProps) {
+export function ReactionPanel({ config, data, error, quote, start, cancel, onChanged, initialProduct }: ReactionPanelProps) {
   const docked = useUi((s) => s.location?.stationId);
   const version = useUi((s) => s.dataVersion.industry + s.dataVersion.inventory + s.dataVersion.wallet + s.dataVersion.skills);
   const [selectedStation, setSelectedStation] = useState<number>();
-  const [selectedProduct, setSelectedProduct] = useState<string>();
+  const [selectedProduct, setSelectedProduct] = useState(initialProduct);
   const [runsText, setRunsText] = useState('1');
   const [requestId, setRequestId] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -155,7 +157,7 @@ export function ReactionPanel({ config, data, error, quote, start, cancel, onCha
       <div className="ind-col">
         <div className="ind-head">新建反应</div>
         {recipe && <div className="ind-form">
-          <label className="ind-row reaction-field">
+          <label className="ind-row reaction-field" data-acquire={recipe.product}>
             产物
             <select value={recipe.product} onChange={(e) => setSelectedProduct(e.target.value)} disabled={busy}>
               {REACTION_TIERS.map((tier) => <optgroup key={tier} label={REACTION_NAME[tier]}>
@@ -178,10 +180,12 @@ export function ReactionPanel({ config, data, error, quote, start, cancel, onCha
             <thead><tr><th scope="col">材料</th><th scope="col" className="num">{preview ? '需要' : '每批需要'}</th><th scope="col" className="num">站内库存</th></tr></thead>
             <tbody>{Object.entries(preview?.materials ?? recipe.inputs).map(([typeKey, need]) => {
               const have = authoritative ? authoritative.available[typeKey] ?? 0 : null;
-              return <tr key={typeKey} className={have != null && have < need ? 'miss' : ''}>
+              return <tr key={typeKey} data-acquire={typeKey} className={have != null && have < need ? 'miss' : ''}>
                 <td><span className="mat"><ItemIcon typeKey={typeKey} size={18} />{nameOf(typeKey)}</span></td>
                 <td className="num mono">{count(need)}</td>
-                <td className="num mono">{have == null ? '—' : count(have)}</td>
+                <td className="num mono">{have == null ? '—' : count(have)}
+                  {have != null && have < need && <button className="acq-shortcut" onClick={()=>showSources(typeKey)}>获取</button>}
+                </td>
               </tr>;
             })}</tbody>
           </table>

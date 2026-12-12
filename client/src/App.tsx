@@ -6,6 +6,7 @@ import { watchVisibleShips } from './game/overviewDetails';
 import { HelpWindow, FlightHints, MaintenanceNotice } from './ui/settings/FlightHelp';
 import { useDesktop } from './state/desktop';
 import { WindowAccessories } from './ui/Window';
+import { AcquisitionLayer } from './ui/acquisition/AcquisitionLayer';
 import { clearGroup, refreshGroup, usePlayerGroup } from './game/playerGroups';
 import * as api from './net/api';
 import { useUi } from './state/store';
@@ -67,6 +68,13 @@ function Game() {
   const viewMode = useUi((s) => s.view);
   const hide = useUi((s) => s.hideUi);
   const phase = useUi((s) => s.phase);
+  useEffect(() => {
+    if (phase !== 'game') return;
+    // 仅取消浏览器原生菜单，保留场景、窗口及物品各自的右键处理。
+    const suppress = (event: MouseEvent) => event.preventDefault();
+    document.addEventListener('contextmenu', suppress, true);
+    return () => document.removeEventListener('contextmenu', suppress, true);
+  }, [phase]);
   useEffect(()=>{
     if(phase!=='game'||!charId)return;
     let current=true;
@@ -110,6 +118,7 @@ function Game() {
       {!hide && (
         <div className={'ui-root'+(reduced?' reduced-motion':'')} style={{'--faction-accent':accent,zoom:interfaceScale,width:`calc(100vw / ${interfaceScale})`,height:`calc(100vh / ${interfaceScale})`} as CSSProperties}>
           <WindowAccessories />
+          {phase === 'game' && <AcquisitionLayer key={`sources-${charId}`} />}
           <MaintenanceNotice/>
           {windows.help&&<HelpWindow/>}
           {phase==='game'&&<FlightHints key={charId}/>}

@@ -81,7 +81,7 @@ export function MyOrders(props: {
                 const r = orderRow(o, map, props.now);
                 const btn = modifyButton(o, props.now, cd);
                 return (
-                  <tr key={o.id}>
+                  <tr key={o.id} data-acquire={o.typeKey}>
                     <td className="mkt-item-cell" onClick={() => props.onPick(o.typeKey)} title="在市场里查看">
                       <ItemIcon typeKey={o.typeKey} size={18} />
                       {name(o.typeKey)}

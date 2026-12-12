@@ -53,6 +53,8 @@ export enum MsgType {
   ItemTrash = 307,
   /** 军团仓库存取（M4 任务 7，负载 CorpHangarMovePayload，corp/types） */
   CorpHangarMove = 308,
+  /** 查询本人已有库存和各站有效卖单，供物品获取面板使用。 */
+  ItemSourcesQuery = 309,
   // 装配（M1）
   FitModule = 310,
   UnfitModule = 311,

@@ -560,7 +560,7 @@ function Treasury({ v }: { v: NationView }) {
             <tbody>
               {w.entries.map((e) => (
                 <tr key={e.typeKey}>
-                  <td>{pack.names[e.typeKey] ?? e.typeKey}</td>
+                  <td data-acquire={e.typeKey}>{pack.names[e.typeKey] ?? e.typeKey}</td>
                   <td className="mono">× {fmt(e.quantity)}</td>
                   <td className="mono">{e.price ? `${fmt(e.price.contribution)} 点${e.price.coins ? ` + ${fmt(e.price.coins)} 币` : ''}` : <span className="dim">未标价（参考 {fmt(e.refPrice)} 点）</span>}</td>
                   <td>

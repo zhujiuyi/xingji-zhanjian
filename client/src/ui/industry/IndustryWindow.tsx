@@ -61,6 +61,7 @@ export function IndustryWindow() {
   const [tab, setTab] = useState<Tab>('manufacture');
   const [refineIds, setRefineIds] = useState<number[] | null>(null);
   const [colonyPlanet, setColonyPlanet] = useState<number | null>(null);
+  const [targetProduct, setTargetProduct] = useState<string>();
   const intent = useUi((s) => s.windowIntent.industry);
   const list = useIndustryList(tab === 'relic');
 
@@ -71,6 +72,7 @@ export function IndustryWindow() {
     const it = takeWindowIntent('industry');
     if (!it) return;
     setTab(it.tab);
+    setTargetProduct(it.product);
     if (it.tab === 'refine') setRefineIds(it.itemIds ?? []);
     if (it.tab === 'colony') setColonyPlanet(it.planetId ?? null);
   }, [intent]);
@@ -98,7 +100,7 @@ export function IndustryWindow() {
               <JobQueue data={list.data} error={list.error} />
             </div>
             <div className="ind-right">
-              <NewJobPanel data={list.data} onStarted={list.reload} />
+              <NewJobPanel data={list.data} onStarted={list.reload} product={targetProduct} />
             </div>
           </div>
         ) : tab === 'research' || tab === 'invention' || tab === 'relic' ? (
@@ -108,11 +110,11 @@ export function IndustryWindow() {
             </div>
             <div className="ind-right">
               {tab === 'relic' ? <RelicPanel pack={pack} data={list.data} onStarted={list.reload} />
-                : <SciencePanel key={tab} mode={tab} data={list.data} onStarted={list.reload} />}
+                : <SciencePanel key={tab} mode={tab} data={list.data} onStarted={list.reload} product={targetProduct} />}
             </div>
           </div>
         ) : tab === 'reaction' && pack.reactions ? (
-          <ReactionTab config={pack.reactions} />
+          <ReactionTab config={pack.reactions} product={targetProduct} />
         ) : tab === 'colony' ? (
           <ColonyPanel planetId={colonyPlanet} onPreselectUsed={() => setColonyPlanet(null)} />
         ) : (

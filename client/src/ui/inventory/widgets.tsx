@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { showSources } from '../acquisition/state';
 import { factionModuleIcon, loadConfigPack } from '@xj/shared/config/pack';
 import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
 import { iconUrl } from '../../scene/assets';
@@ -38,7 +40,7 @@ export function ItemIcon(props: { typeKey: string; skin?: string | null; size?: 
   const name = pack.names[props.typeKey] ?? props.typeKey;
   const grade = pack.modules[props.typeKey]?.grade ?? pack.ships[props.typeKey]?.grade;
   const badge = grade && marks[grade];
-  return <span className={'inv-icon'+(size<27?' micro':'')+(grade?' grade-'+grade:'')+(blueprint?' blueprint-mark':'')}
+  return <span data-acquire={props.typeKey} className={'inv-icon'+(size<27?' micro':'')+(grade?' grade-'+grade:'')+(blueprint?' blueprint-mark':'')}
     style={{width:size,height:size}} title={grade ? name+' · '+GRADE_NAME[grade] : name}>
   {glyph ? <ModuleGlyph symbol={glyph}/> : url&&url!==failedUrl ? <img key={url} src={url} width={size} height={size} alt={name} draggable={false} onError={event=>{
     const el=event.currentTarget,attempt=Number(el.dataset.attempt??0)+1;
@@ -90,11 +92,19 @@ export function PopupMenu(props: { menu: MenuState; onClose: () => void }) {
     };
   }, [props.onClose]);
   const groups = [1, 2, 3, 4].map((g) => props.menu.entries.filter((e) => e.group === g)).filter((g) => g.length);
-  // 菜单不超出屏幕
-  const x = Math.min(props.menu.x, window.innerWidth - 200);
-  const y = Math.min(props.menu.y, window.innerHeight - 24 * (props.menu.entries.length + 2) - 16);
-  return (
-    <div ref={ref} className="ctxmenu inv-menu" style={{ left: x, top: Math.max(0, y) }} onContextMenu={(e) => e.preventDefault()}>
+  // 放到窗口之外，避免被窗口裁剪。按实测尺寸和界面缩放限制菜单位置。
+  const host = document.querySelector('.ui-root') ?? document.body;
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const scale = el.getBoundingClientRect().width / Math.max(1, el.offsetWidth) || 1;
+    el.style.maxHeight = (window.innerHeight - 12) / scale + 'px';
+    const bounds = el.getBoundingClientRect();
+    el.style.left = Math.max(6, Math.min(props.menu.x, window.innerWidth - bounds.width - 6)) / scale + 'px';
+    el.style.top = Math.max(6, Math.min(props.menu.y, window.innerHeight - bounds.height - 6)) / scale + 'px';
+  }, [props.menu]);
+  return createPortal(
+    <div ref={ref} className="ctxmenu inv-menu" style={{ left: 0, top: 0, overflowY:'auto', zIndex: 3100 }}
+      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}>
       <div className="title">{props.menu.title}</div>
       {groups.map((g, gi) => (
         <div key={gi}>
@@ -116,7 +126,7 @@ export function PopupMenu(props: { menu: MenuState; onClose: () => void }) {
           ))}
         </div>
       ))}
-    </div>
+    </div>, host
   );
 }
 
@@ -207,6 +217,7 @@ export function InfoDialog(props: { typeKey: string; skin?: string | null; title
         {!cur && <div style={{ color: 'var(--text2)' }}>没有可显示的信息</div>}
       </div>
       <div className="btns">
+        {pack.items[k] && <button type="button" className="btn-primary" onClick={() => { props.onClose(); showSources(k); }}>获取</button>}
         <button autoFocus onClick={props.onClose}>
           关闭
         </button>

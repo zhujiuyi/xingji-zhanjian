@@ -281,7 +281,7 @@ function MiningSection({ v }: { v: StructureView }) {
   };
   return (
     <Section title="采矿设施">
-      <Row label="矿种">{pack.names[mi.oreKey] ?? mi.oreKey}</Row>
+      <Row label="矿种"><span data-acquire={mi.oreKey}>{pack.names[mi.oreKey] ?? mi.oreKey}</span></Row>
       <Row label="仓库">
         <Bar frac={mi.storedM3 / Math.max(1, mi.capM3)} color="#70B8FF" text={`${m3(mi.storedM3)} / ${m3(mi.capM3)} m³`} />
       </Row>

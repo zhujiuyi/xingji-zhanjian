@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
+import { showSources } from '../acquisition/state';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import * as act from '../../game/actions';
 import { useUi } from '../../state/store';
@@ -39,8 +40,8 @@ export function MarketBuyDialog(p: { title: string; needs: { typeKey: string; co
           <table style={{ width: '100%', fontSize: 12 }}>
             <tbody>
               {plan.lines.map((l) => (
-                <tr key={l.typeKey}>
-                  <td>{nameOf(l.typeKey)}</td>
+                <tr key={l.typeKey} data-acquire={l.typeKey}>
+                  <td>{nameOf(l.typeKey)} {l.qty<l.want && <button className="acq-shortcut" onClick={()=>showSources(l.typeKey)}>获取</button>}</td>
                   <td className="mono" style={{ color: l.qty < l.want ? 'var(--warn, #F5A524)' : undefined }}>
                     {l.qty} / {l.want}
                   </td>

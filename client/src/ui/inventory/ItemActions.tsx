@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { ItemView, LocationRef, ShipView } from '@xj/shared/asset/types';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import type { FittedSlots } from '@xj/shared/formulas/fitting';
+import { getEntry } from '../acquisition/state';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../../game/actions';
 import { ensureContainer, locKey, useInventory, type ContainerEntry, type Send } from '../../state/inventory';
@@ -292,6 +293,7 @@ export function useItemActions() {
         hint: 'Delete',
       },
     );
+    entries.push(getEntry(item.typeKey));
     setMenu({ x: e.clientX, y: e.clientY, title: `${nameOf(item.typeKey)} × ${item.quantity.toLocaleString()}`, entries });
   };
 
@@ -345,6 +347,7 @@ export function useItemActions() {
           }),
       },
     ];
+    entries.push(getEntry(ship.typeKey));
     setMenu({ x: e.clientX, y: e.clientY, title: shipLabel(ship), entries });
   };
 

@@ -131,7 +131,7 @@ export function SquadList({ onFocus }: { onFocus: (ids: number[]) => void }) {
               >
                 <td>{q.name}</td>
                 <td>
-                  {pack.names[q.shipType] ?? q.shipType} × {q.shipIds.length}
+                  <span data-acquire={q.shipType}>{pack.names[q.shipType] ?? q.shipType} × {q.shipIds.length}</span>
                 </td>
                 <td className="mono" title={max ? '' : '舰船在同步范围外，跃迁过去才能看到血量'}>
                   {max ? `${Math.round((100 * hp) / max)}%` : '—'}

@@ -114,7 +114,7 @@ export function JobQueue({
           jobs.map((j) => {
             const row = jobRow(pack, map, j, now);
             return (
-              <div key={j.id} className={`ind-job ${j.status}`}>
+              <div key={j.id} data-acquire={j.product} className={`ind-job ${j.status}`}>
                 <ItemIcon typeKey={j.product} size={40} />
                 <div className="info">
                   <div className="line1">

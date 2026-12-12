@@ -84,7 +84,7 @@ export function WreckPanel() {
               const key = `${it.source}:${it.id}`;
               const reserved = it.reservedUntil != null && it.reservedUntil > Date.now();
               return <tr key={key}>
-                <td>{pack.names[it.typeKey] ?? it.typeKey}{it.runs != null && ` · ${it.runs} 次拷贝`}</td>
+                <td data-acquire={it.typeKey}>{pack.names[it.typeKey] ?? it.typeKey}{it.runs != null && ` · ${it.runs} 次拷贝`}</td>
                 <td>{it.quantity.toLocaleString()}</td>
                 <td>{confirm === key && reserved ? <>
                   <button disabled={busy} onClick={() => void take(it, true)}>领取并接受 15 分钟嫌疑</button>

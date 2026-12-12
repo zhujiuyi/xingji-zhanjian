@@ -65,7 +65,7 @@ export function ImplantPanel({ v }: { v: SkillsView | null }) {
             const key = installed[i + 1];
             const spec = key ? implantSpecOf(pack, key) : null;
             return (
-              <tr key={nm}>
+              <tr key={nm} data-acquire={key ?? undefined}>
                 <td style={{ width: 80 }}>
                   {i + 1}. {nm}
                 </td>
@@ -89,7 +89,7 @@ export function ImplantPanel({ v }: { v: SkillsView | null }) {
               const spec = implantSpecOf(pack, it.typeKey)!;
               const why = implantInstallDisabled(pack, it, { dockedStationId: stationId, neuralLevel: neural });
               return (
-                <tr key={it.id}>
+                <tr key={it.id} data-acquire={it.typeKey}>
                   <td>
                     <span className="sk-item">
                       <ItemIcon typeKey={it.typeKey} size={20} />
