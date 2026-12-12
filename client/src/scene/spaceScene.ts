@@ -8,7 +8,9 @@ import { buildMetallicEnv, createBloomRenderer, type BloomRenderer } from './env
 import { currentQuality, pixelRatioFor, useGraphics, TIER_SETTINGS, type QualitySettings } from './graphicsQuality';
 import { ShipInstances } from './shipInstances';
 import { structurePlaceholder } from './structures';
+import { radialLight, skyRadius } from './lightProfile';
 import { WarpEffect } from './warpEffect';
+import { createGameRenderer, renderingDevice } from './renderer';
 import { renderPos } from '../net/prediction';
 import type { WarpFlight } from '../game/warpFlight';
 import { useDesktop } from '../state/desktop';
@@ -16,6 +18,7 @@ import { useDesktop } from '../state/desktop';
 /** 相机近平面和远平面（m）。超过 IMPOSTOR_DIST 的天体按比例缩近，保持视角大小不变。 */
 export const NEAR = 1;
 export const FAR = 4e7;
+const FORWARD = new THREE.Vector3(0,0,1);
 const IMPOSTOR_DIST = 1.5e7;
 
 /** Sparse pinpoints retain their contrast when the panoramic nebula is minified. */
@@ -41,6 +44,7 @@ function skyLights() {
 }
 
 interface SceneObj {
+  halo?: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   gateLights?: THREE.MeshStandardMaterial[];
   root: THREE.Object3D;
   entity: WorldEntity;
@@ -63,16 +67,21 @@ export class SpaceScene {
   readonly asteroids: AsteroidField;
   /** 舰船和残骸：按模型 + LOD 级别合批的实例化渲染，不进 objects */
   readonly ships: ShipInstances;
-  private readonly starGlows: THREE.Mesh[] = [];
+  private readonly haloPlane = new THREE.PlaneGeometry(1,1);
+  private readonly airMap = radialLight(r => Math.exp(-(((r - .8) / .053) ** 2)) + .18 * Math.exp(-(((r-.8)/.11)**2)),256);
+  private readonly sunMap = radialLight(r => Math.exp(-3.6 * r) * (1-r) * 3);
+  private readonly toCamera = new THREE.Vector3();
   private quality: QualitySettings = currentQuality();
   private stopQuality: () => void = () => {};
+  private stopEntities: () => void = () => {};
+  private disposed = false;
   private readonly sun = new THREE.DirectionalLight(0xfff3df, 3.4);
   private readonly rim = new THREE.DirectionalLight(0x58b8ff, 1.65);
   private readonly shipFill = new THREE.PointLight(0xd8eeff, 2.2, 1800, 0.8);
   private readonly warpFx: WarpEffect;
   private bloomPipeline: BloomRenderer | null = null;
   private envTex: THREE.Texture | null = null;
-  private readonly sphere = new THREE.SphereGeometry(1, 64, 32);
+  private readonly sphere = new THREE.SphereGeometry(1, 96, 64);
   private readonly skyLights=skyLights();
   private readonly sky=new THREE.Mesh(this.sphere,new THREE.MeshBasicMaterial({
     side:THREE.BackSide,depthWrite:false,depthTest:true,color:0x8595ad,toneMapped:false,
@@ -89,7 +98,7 @@ export class SpaceScene {
     private readonly world: World,
   ) {
     // 抗锯齿只能在创建渲染器时指定：画质切换后下次进入游戏生效
-    this.renderer = new THREE.WebGPURenderer({ canvas, antialias: this.quality.antialias });
+    this.renderer = createGameRenderer(canvas, this.quality.antialias);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.16;
     // Keep the panorama separate from the IBL reflection map. Draw before opaque geometry.
@@ -106,9 +115,9 @@ export class SpaceScene {
     this.scene.add(this.rim);
     this.scene.add(this.rim.target);
     this.scene.add(this.shipFill);
-    this.effects = new Effects(this.scene, world);
     this.asteroids = new AsteroidField(this.scene, world);
     this.ships = new ShipInstances(this.scene);
+    this.effects = new Effects(this.scene, world, this.ships);
     this.warpFx = new WarpEffect(this.scene);
     this.applyQuality(this.quality);
     this.stopQuality = useGraphics.subscribe((s, prev) => {
@@ -123,16 +132,23 @@ export class SpaceScene {
     this.ships.options = { lodScale: q.lodScale, drawDist: q.shipDrawDist };
     this.asteroids.drawDist = q.asteroidDrawDist;
     this.effects.quality = q;
-    for (const g of this.starGlows) g.visible = q.starGlow;
+    for (const o of this.objects.values()) if (o.halo && o.entity.snap.celestial === 'star') o.halo.visible = q.starGlow;
     if (this.canvas.clientWidth) this.resize(this.canvas.clientWidth, this.canvas.clientHeight);
   }
 
   dispose(): void {
+    this.disposed = true;
+    this.stopEntities();
+    this.sphere.dispose();
+    for (const o of this.objects.values()) o.halo?.material.dispose();
+    this.haloPlane.dispose();
+    this.airMap.dispose();
+    this.sunMap.dispose();
     this.sky.material.dispose();
     this.skyLights.geometry.dispose();
     this.skyLights.material.dispose();
     this.ships.disposeTrails();
-    this.effects.disposeTrails();
+    this.effects.dispose();
     this.stopQuality();
     this.warpFx.dispose();
     this.bloomPipeline?.dispose();
@@ -141,14 +157,22 @@ export class SpaceScene {
 
   async init(): Promise<void> {
     await this.renderer.init();
+    if (this.disposed) return;
     setupLoaders(this.renderer);
     this.envTex = buildMetallicEnv(this.renderer, 'space');
     if (this.envTex) this.scene.environment = this.envTex;
     this.bloomPipeline = createBloomRenderer(this.renderer, this.scene, this.camera, 0.36, 0.32, 0.92);
-    const b = (this.renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend;
-    this.backend = b?.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
+    const device = renderingDevice(this.renderer);
+    this.backend = device.backend;
+    useGraphics.getState().reportDevice(device.gpu, device.backend);
     this.canvas.dataset.renderer = this.backend;
-    this.world.onEntity((kind, e) => (kind === 'spawn' ? this.add(e) : this.remove(e.snap.id)));
+    this.stopEntities = this.world.onEntity((kind, e) => {
+      if (kind === 'spawn') this.add(e);
+      else {
+        this.effects.remember(e);
+        this.remove(e.snap.id);
+      }
+    });
     for (const e of this.world.entities.values()) this.add(e);
   }
 
@@ -200,18 +224,8 @@ export class SpaceScene {
         mat.color.setHex(0xffffff);
         mat.needsUpdate = true;
       });
-      if (s.celestial === 'star') {
-        const glow = new THREE.Mesh(
-          this.sphere,
-          new THREE.MeshBasicMaterial({ color: 0xffd89a, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false }),
-        );
-        glow.scale.setScalar(1.6);
-        glow.visible = this.quality.starGlow;
-        this.starGlows.push(glow);
-        root.add(glow);
-      } else {
-        // EVE 风格行星大气层边缘散射光环：根据行星生态视觉名自动匹配大气色调
-        const atmoColor =
+      const star = s.celestial === 'star';
+      const atmoColor =
           s.visual.includes('熔岩') ? 0xff7842 :
           s.visual.includes('荒漠') ? 0xd9a066 :
           s.visual.includes('冰封') ? 0x8ce2ff :
@@ -219,20 +233,12 @@ export class SpaceScene {
           s.visual.includes('气态') || s.visual.includes('风暴') ? 0x72bddb :
           s.visual.includes('海洋') || s.visual.includes('类地') ? 0x4db8ff :
           0x6f8fa8;
-        const atmo = new THREE.Mesh(
-          this.sphere,
-          new THREE.MeshBasicMaterial({
-            color: atmoColor,
-            transparent: true,
-            opacity: 0.11,
-            blending: THREE.AdditiveBlending,
-            side: THREE.BackSide,
-            depthWrite: false,
-          }),
-        );
-        atmo.scale.setScalar(1.035);
-        root.add(atmo);
-      }
+      obj.halo = new THREE.Mesh(this.haloPlane, new THREE.MeshBasicMaterial({
+        color: star ? 0xffdcac : atmoColor, map: star ? this.sunMap : this.airMap,
+        transparent: true, opacity: star ? .72 : .32, blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      obj.halo.visible = !star || this.quality.starGlow;
+      root.add(obj.halo);
     } else if (s.typeKey === 'interdictionField') {
       const field = new THREE.Mesh(this.sphere, this.interdictionMaterial);
       field.scale.setScalar(s.radius);
@@ -282,8 +288,7 @@ export class SpaceScene {
     this.scene.remove(o.root);
     o.gateLights?.forEach(m=>m.dispose());
     this.objects.delete(id);
-    const glow = this.starGlows.findIndex((g) => g.parent === o.root);
-    if (glow >= 0) this.starGlows.splice(glow, 1);
+    o.halo?.material.dispose();
   }
 
   /** 每帧：按相机原点摆放物体、更新光照和特效，然后渲染。 */
@@ -307,12 +312,21 @@ export class SpaceScene {
       const d = len(rel);
       if (s.celestial === 'star') starRel = rel;
       if (o.isCelestial) {
-        // 航线穿过天体时，不能从大气层内部反看整个发光面。
-        o.root.visible = !flight || d > o.radius * (s.celestial === 'star' ? 1.6 : 1.035);
-        const k = d > IMPOSTOR_DIST ? IMPOSTOR_DIST / d : 1;
+        const star = s.celestial === 'star';
+        o.root.visible = d > o.radius || !flight;
+        const ratio = skyRadius(o.radius, d, star);
+        // 大天体的深度精度不足时，星点和光晕会穿过表面。按相同比例缩近，保留视角大小。
+        const depth = Math.min(d, IMPOSTOR_DIST / (1 + ratio * 94));
+        const k = depth / Math.max(d, 1);
         o.root.position.set(rel.x * k, rel.y * k, rel.z * k);
-        o.root.scale.setScalar(o.radius * k);
-        o.root.rotation.y += frameDt * 0.002;
+        o.root.scale.setScalar(ratio * depth);
+        o.root.children[0].rotation.y += frameDt * .002;
+        if (o.halo) {
+          // 光晕平面与视线垂直，按球体切线修正半径。镜头不会进入大气壳。
+          o.halo.quaternion.setFromUnitVectors(FORWARD, this.toCamera.set(-rel.x, -rel.y, -rel.z).normalize());
+          o.halo.position.copy(this.toCamera).multiplyScalar(-1.2);
+          o.halo.scale.setScalar((star ? 5 : 2.5) * (1 + ratio * 1.2) / Math.sqrt(1 - ratio * ratio));
+        }
         continue;
       }
       if (d > FAR * 0.9) {
@@ -349,7 +363,7 @@ export class SpaceScene {
     const streaks=this.quality.starGlow && motion;
     this.ships.update(camWorld, this.camera, this.canvas.clientHeight || 1, frameDt, streaks, speed);
     this.asteroids.update(camWorld, performance.now() / 1000);
-    this.effects.update(camWorld, frameDt,streaks);
+    this.effects.update(camWorld, frameDt, this.camera, this.canvas.clientHeight || 1, reduced);
     if (this.bloomPipeline) this.bloomPipeline.render(this.quality.starGlow);
     else this.renderer.render(this.scene, this.camera);
   }

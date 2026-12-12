@@ -1,225 +1,288 @@
 import * as THREE from 'three/webgpu';
-import { add, lerp, sub, type Vec3 } from '@xj/shared/math/vec3';
+import type { Vec3 } from '@xj/shared/math/vec3';
 import type { CombatEvent } from '@xj/shared/protocol/messages';
 import { renderPos } from '../net/prediction';
-import type { World } from '../state/world';
+import type { World, WorldEntity } from '../state/world';
 import type { QualitySettings } from './graphicsQuality';
+import type { ShipInstances } from './shipInstances';
 import { LightRibbons } from './lightRibbons';
 import { DynamicInstances } from './dynamicInstances';
+import { radialLight } from './lightProfile';
 
-/** 武器颜色：动能炮橙黄、导弹白。 */
-const TRACER_COLOR: Record<string, number> = {
-  rapid_gun_s: 0xffc46b,
-  rapid_gun_m: 0xffb04a,
-  // M5 建筑炮台（服务器 fire 事件 weapon = structure_turret_heavy / aa），复用曳光表现
-  structure_turret_heavy: 0xff8a3a,
-  structure_turret_aa: 0x9ad8ff,
-};
+const MAX_SHOTS = 600,
+  MAX_FLASHES = 300;
+const WHITE = new THREE.Color(0xfffaf0);
+const BLUE = new THREE.Color(0x52cfff);
+const GOLD = new THREE.Color(0xffa348);
+const AMBER = new THREE.Color(0xff6020);
+const TAU = Math.PI * 2;
+const clamp = THREE.MathUtils.clamp;
 
-interface Tracer {
-  color: THREE.Color;
-  src: number;
-  dst: number;
-  miss: Vec3;
+/** 近处出发的光迹按投影距离匀速推进，避免第一帧就拉出一整条线。 */
+export function shotFraction(progress: number, startDepth: number, endDepth: number) {
+  const t = clamp(progress, 0, 1);
+  if (startDepth <= 1 || endDepth <= 1) return t;
+  return (t * startDepth) / ((1 - t) * endDepth + t * startDepth);
+}
+
+interface Shot {
+  start: THREE.Vector3;
+  end: THREE.Vector3;
   age: number;
-  life: number;
+  duration: number;
+  tint: THREE.Color;
+  missile?: { destination: number; start: number };
 }
-interface Missile {
-  from: Vec3;
-  dst: number;
-  start: number;
-  arrive: number;
-}
-interface Blast {
-  color: THREE.Color;
-  pos: Vec3;
+
+interface Flash {
+  center: THREE.Vector3;
   age: number;
-  life: number;
-  size: number;
+  span: number;
+  radius: number;
+  tint: THREE.Color;
+  breakup: boolean;
+  seed: number;
 }
 
-/** 曳光、爆炸闪光的容量上限（高画质的上限；低档位按 quality 再截断）。 */
-const TRACER_CAP = 600;
-const BLAST_CAP = 300;
+/** 面向相机的柔光和冲击环。按投影大小限制最近视角的覆盖面积。 */
+class GlowBatch {
+  private readonly mesh: DynamicInstances;
+  private readonly material: THREE.MeshBasicMaterial;
+  private readonly matrix = new THREE.Matrix4();
+  private readonly scale = new THREE.Vector3();
+  private readonly color = new THREE.Color();
+  private used = 0;
 
-/**
- * 战斗表现（客户端只负责表现，不影响结果；《舰船装配与战斗设计》0.2）：
- * 炮弹曳光、导弹弹群、命中闪光、爆炸。
- * 全部批量绘制（《技术方案》2 章“实例化渲染”）：所有曳光合成一个 LineSegments，导弹、闪光各一个 InstancedMesh，
- * 高画质下光带另用一个绘制批次，数量上限随画质档位变化。
- */
+  constructor(scene: THREE.Scene, capacity: number, map: THREE.Texture) {
+    this.material = new THREE.MeshBasicMaterial({
+      map,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const plane = new THREE.PlaneGeometry(1, 1);
+    this.mesh = new DynamicInstances(plane, this.material, capacity);
+    this.mesh.setColorAt(0, WHITE);
+    scene.add(this.mesh);
+  }
+
+  add(p: THREE.Vector3, q: THREE.Quaternion, width: number, height: number, color: THREE.Color, intensity: number) {
+    if (this.used >= this.mesh.count || intensity < 0.001) return;
+    this.mesh.setMatrixAt(this.used, this.matrix.compose(p, q, this.scale.set(width, height, 1)));
+    this.mesh.setColorAt(this.used++, this.color.copy(color).multiplyScalar(intensity));
+  }
+
+  flush() {
+    this.mesh.publish(this.used);
+    this.used = 0;
+  }
+
+  dispose() {
+    this.mesh.removeFromParent();
+    this.mesh.dispose();
+    this.material.map?.dispose();
+    this.material.dispose();
+  }
+}
+
+/** 光迹、命中和解体按同一时间线绘制，伤害和命中结果只取服务器事件。 */
 export class Effects {
-  private readonly streaks: LightRibbons;
-  private readonly ribbonHead = new THREE.Vector3();
-  private readonly ribbonTail = new THREE.Vector3();
-  private readonly plasma = new THREE.Color(0x69caff);
-  private tracers: Tracer[] = [];
-  private missiles: Missile[] = [];
-  private blasts: Blast[] = [];
-  private readonly ball = new THREE.SphereGeometry(1, 12, 8);
-  private lastPos = new Map<number, Vec3>();
-  quality: Pick<QualitySettings, 'maxTracers' | 'maxBlasts' | 'hitFlashes'> = { maxTracers: TRACER_CAP, maxBlasts: BLAST_CAP, hitFlashes: true };
-  private readonly tracerPos = new Float32Array(TRACER_CAP * 6);
-  private readonly tracerCol = new Float32Array(TRACER_CAP * 6);
-  private readonly tracerLines: THREE.LineSegments;
-  private missileMesh: DynamicInstances;
-  private readonly missileMat = new THREE.MeshBasicMaterial({ color: 0xe8f4ff });
-  private readonly blastMesh: DynamicInstances;
-  private readonly m = new THREE.Matrix4();
-  private readonly v = new THREE.Vector3();
-  private readonly q = new THREE.Quaternion();
-  private readonly s = new THREE.Vector3();
-  private readonly c = new THREE.Color();
+  quality: Pick<QualitySettings, 'maxTracers' | 'maxBlasts' | 'hitFlashes'> = {
+    maxTracers: MAX_SHOTS,
+    maxBlasts: MAX_FLASHES,
+    hitFlashes: true,
+  };
+  private readonly trails: LightRibbons;
+  private readonly glows: GlowBatch;
+  private readonly waves: GlowBatch;
+  private readonly shots: Shot[] = [];
+  private readonly flashes: Flash[] = [];
+  private readonly recent = new Map<number, { pos: THREE.Vector3; radius: number; at: number }>();
+  private readonly off: () => void;
+  private readonly head = new THREE.Vector3();
+  private readonly tail = new THREE.Vector3();
+  private readonly center = new THREE.Vector3();
+  private readonly direction = new THREE.Vector3();
 
   constructor(
-    private readonly scene: THREE.Scene,
+    scene: THREE.Scene,
     private readonly world: World,
+    private readonly ships: ShipInstances,
   ) {
-    this.streaks=new LightRibbons(scene,TRACER_CAP+256);
-    world.onCombat((events, time) => this.onEvents(events, time));
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(this.tracerPos, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('color', new THREE.BufferAttribute(this.tracerCol, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setDrawRange(0, 0);
-    // 叠加混合：颜色越暗越透明，淡出只需把颜色压暗
-    this.tracerLines = new THREE.LineSegments(
-      geo,
-      new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+    this.trails = new LightRibbons(scene, MAX_SHOTS * 3 + MAX_FLASHES * 12);
+    this.glows = new GlowBatch(
+      scene,
+      MAX_SHOTS * 3 + MAX_FLASHES * 3,
+      radialLight((r) => Math.exp(-7 * r * r) * 0.36 + Math.exp(-52 * r * r) * 0.64),
     );
-    this.tracerLines.frustumCulled = false;
-    scene.add(this.tracerLines);
-    this.missileMesh = this.instanced(this.missileMat, 64);
-    this.blastMesh = this.instanced(
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
-      BLAST_CAP,
+    this.waves = new GlowBatch(
+      scene,
+      MAX_FLASHES,
+      radialLight((r) => Math.exp(-(((r - 0.76) / 0.05) ** 2)), 128),
     );
-    this.blastMesh.setColorAt(0, this.c.set(0));
+    this.off = world.onCombat((events, time) => this.onEvents(events, time));
   }
 
-  private instanced(mat: THREE.Material, capacity: number): DynamicInstances {
-    const mesh = new DynamicInstances(this.ball,mat,capacity);
-    this.scene.add(mesh);
-    return mesh;
+  // 同一帧先收到移除再收到爆炸时仍能找到消失点，跨星系不保留长时间的旧坐标。
+  remember(e: WorldEntity) {
+    if (e.snap.kind !== 'ship' && e.snap.kind !== 'structure') return;
+    if (this.recent.size >= 192) this.recent.delete(this.recent.keys().next().value!);
+    this.recent.set(e.snap.id, {
+      pos: new THREE.Vector3().copy(renderPos(e.pred)),
+      radius: e.snap.radius,
+      at: performance.now(),
+    });
   }
 
-  private pos(id: number): Vec3 | null {
+  private point(id: number) {
     const e = this.world.entities.get(id);
-    if (e) {
-      const p = renderPos(e.pred);
-      this.lastPos.set(id, p);
-      return p;
-    }
-    return this.lastPos.get(id) ?? null;
+    if (e) return { pos: new THREE.Vector3().copy(renderPos(e.pred)), radius: e.snap.radius };
+    const last = this.recent.get(id);
+    return last && performance.now() - last.at < 1500 ? { pos: last.pos.clone(), radius: last.radius } : null;
   }
 
-  private onEvents(events: CombatEvent[], time: number): void {
+  private flash(center: THREE.Vector3, radius: number, tint: THREE.Color, delay: number, breakup = false) {
+    if (!breakup && !this.quality.hitFlashes) return;
+    if (this.flashes.length >= this.quality.maxBlasts) {
+      if (!breakup) return;
+      this.flashes.shift();
+    }
+    this.flashes.push({
+      center,
+      age: -delay,
+      radius,
+      tint,
+      span: breakup ? 1.05 : 0.31,
+      breakup,
+      seed: Math.random() * TAU,
+    });
+  }
+
+  private onEvents(events: CombatEvent[], time: number) {
+    const ports = new Map<number, number>();
+    const arrivals = new Map<number, number>();
     for (const ev of events) {
-      if (ev.kind === 'fire') {
-        if (this.tracers.length >= Math.min(TRACER_CAP, this.quality.maxTracers)) this.tracers.shift();
-        const miss = ev.hit ? { x: 0, y: 0, z: 0 } : { x: (Math.random() - 0.5) * 400, y: (Math.random() - 0.5) * 400, z: (Math.random() - 0.5) * 400 };
-        this.tracers.push({ color: new THREE.Color(TRACER_COLOR[ev.weapon] ?? 0xfff0c0), src: ev.src, dst: ev.dst, miss, age: 0, life: 0.35 });
-        if (ev.hit && this.quality.hitFlashes) {
-          const p = this.pos(ev.dst);
-          if (p) this.blast(p, 25, 0.25, 0xffd28a);
+      if (ev.kind === 'fire' || ev.kind === 'missileVolley') {
+        const source = this.point(ev.src),
+          target = this.point(ev.dst);
+        if (!source || !target) continue;
+        const port = ports.get(ev.src) ?? 0;
+        ports.set(ev.src, port + 1);
+        const offset = this.ships.launchOffset(ev.src, port);
+        if (offset) source.pos.add(offset);
+        const delay = Math.min(port, 3) * 0.075;
+        const missile = ev.kind === 'missileVolley';
+        const duration = missile
+          ? Math.max(0.08, ev.arriveAt - time)
+          : clamp(0.21 + source.pos.distanceTo(target.pos) / 39000, 0.22, 0.44);
+        const tint = missile || ev.weapon === 'structure_turret_aa' ? BLUE : GOLD;
+        if (!missile && !ev.hit) {
+          const d = Math.max(target.radius * 2.8, 90);
+          target.pos.add(new THREE.Vector3().randomDirection().multiplyScalar(d));
         }
-      } else if (ev.kind === 'missileVolley') {
-        const from = this.pos(ev.src);
-        if (!from) continue;
-        this.missiles.push({ from, dst: ev.dst, start: time, arrive: ev.arriveAt });
+        if (this.shots.length >= this.quality.maxTracers) this.shots.shift();
+        this.shots.push({
+          start: source.pos,
+          end: target.pos,
+          tint,
+          age: -delay,
+          duration,
+          missile: missile ? { destination: ev.dst, start: time } : undefined,
+        });
+        if (!missile && ev.hit) {
+          arrivals.set(ev.dst, duration + delay);
+          this.flash(target.pos, target.radius, BLUE, duration + delay);
+        }
       } else if (ev.kind === 'missileHit') {
-        const p = this.pos(ev.dst);
-        if (p) this.blast(p, 60, 0.4, 0xfff1d0);
-      } else if (ev.kind === 'explode') {
-        const p = this.pos(ev.id);
-        const r = this.world.entities.get(ev.id)?.snap.radius ?? 60;
-        if (p) this.blast(p, Math.max(120, r * 4), 1.2, 0xff9a4a, true);
+        const p = this.point(ev.dst);
+        if (p) this.flash(p.pos, p.radius, GOLD, 0);
       }
     }
+    for (const ev of events)
+      if (ev.kind === 'explode') {
+        const p = this.point(ev.id);
+        if (p) this.flash(p.pos, p.radius, AMBER, arrivals.get(ev.id) ?? 0, true);
+      }
   }
 
-  private blast(pos: Vec3, size: number, life: number, color: number, important = false): void {
-    if (this.blasts.length >= Math.min(BLAST_CAP, this.quality.maxBlasts)) {
-      if (!important) return;
-      this.blasts.shift(); // 舰船爆炸总是显示，挤掉最早的闪光
-    }
-    this.blasts.push({ color: new THREE.Color(color), pos, age: 0, life, size });
-  }
-
-  disposeTrails() { this.streaks.dispose(); }
-
-  update(cam: Vec3, dt: number, glow=true): void {
+  update(cam: Vec3, dt: number, camera: THREE.PerspectiveCamera, height: number, reduced: boolean) {
     const now = this.world.serverNow();
-    let n = 0;
-    this.tracers = this.tracers.filter((t) => {
-      t.age += dt;
-      const a = this.pos(t.src);
-      const b = this.pos(t.dst);
-      if (t.age > t.life || !a || !b) return false;
-      const end = add(b, t.miss);
-      // 曳光从发射点沿弹道推进
-      const k = Math.min(1, t.age / (t.life * 0.5));
-      const head = lerp(a, end, k);
-      const tail = lerp(a, end, Math.max(0, k - 0.35));
-      const pa = sub(tail, cam);
-      const pb = sub(head, cam);
-      const fade = 1 - t.age / t.life;
-      const o = n * 6;
-      this.tracerPos.set([pa.x, pa.y, pa.z, pb.x, pb.y, pb.z], o);
-      const r = t.color.r * fade, g = t.color.g * fade, bl = t.color.b * fade;
-      this.tracerCol.set([r*.22, g*.22, bl*.22, r*1.75, g*1.75, bl*1.75], o);
-      if(glow) {
-        this.ribbonHead.set(pb.x,pb.y,pb.z);
-        this.ribbonTail.set(pa.x,pa.y,pa.z);
-        this.streaks.add(this.ribbonHead,this.ribbonTail,Math.max(1.5,Math.min(48,this.ribbonHead.length()*.0016)),t.color,fade*2.3);
+    const px = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) * 0.5)) / height;
+    const q = camera.quaternion;
+    const full = this.quality.hitFlashes && !reduced;
+    const { head, tail, center, direction } = this;
+    let kept = 0;
+    for (const shot of this.shots) {
+      const { start, end, duration, tint, missile } = shot;
+      if (missile) {
+        shot.age = now - missile.start;
+        const dst = this.world.entities.get(missile.destination);
+        if (dst) end.copy(renderPos(dst.pred));
+      } else shot.age += dt;
+      const t = shot.age / duration;
+      if (t > 1.32) continue;
+      this.shots[kept++] = shot;
+      if (t < 0) continue;
+      // 运动的脉冲由白芯、暖色余辉与短尾组成，抵达时尾端追上头部。
+      const startZ = -center.copy(start).sub(cam).applyMatrix4(camera.matrixWorldInverse).z;
+      const endZ = -center.copy(end).sub(cam).applyMatrix4(camera.matrixWorldInverse).z;
+      const fraction = (progress: number) => (missile ? clamp(progress, 0, 1) : shotFraction(progress, startZ, endZ));
+      head.lerpVectors(start, end, fraction(t)).sub(cam);
+      const unit = Math.max(0.001, head.length() * px);
+      const fade = 1 - THREE.MathUtils.smoothstep(t, 0.86, 1.16);
+      const span = missile ? Math.min(0.14, 0.24 / duration) : 0.16;
+      tail.lerpVectors(start, end, fraction(t - span)).sub(cam);
+      const width = unit * (missile ? 2.2 : 1.8);
+      this.trails.add(head, tail, width, WHITE, fade * 3.8, 0, 0.14);
+      if (full) {
+        this.trails.add(head, tail, width * 3.2, tint, fade * 0.52, 0, 0.17);
+        tail.lerpVectors(start, end, fraction(t - span * 2)).sub(cam);
+        this.trails.add(head, tail, width * 0.72, tint, fade * 1.45, 0, 0.08);
+        center.copy(start).sub(cam);
+        const launchSize = center.length() * px * 36;
+        this.glows.add(center, q, launchSize, launchSize, tint, 2 * Math.max(0, 1 - t * 3.6));
       }
-      n++;
-      return true;
-    });
-    const geo = this.tracerLines.geometry;
-    geo.setDrawRange(0, n * 2);
-    this.tracerLines.visible = n > 0;
-    if (n) {
-      (geo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-      (geo.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+      this.glows.add(head, q, unit * 22, unit * 22, tint, fade * 2.2);
     }
-
-    this.missiles = this.missiles.filter((m) => {
-      const to = this.pos(m.dst);
-      const k = (now - m.start) / Math.max(0.1, m.arrive - m.start);
-      return !!to && k < 1;
-    });
-    if (this.missiles.length > this.missileMesh.instanceMatrix.count) {
-      this.scene.remove(this.missileMesh);
-      this.missileMesh.dispose();
-      this.missileMesh = this.instanced(this.missileMat, this.missiles.length * 2);
-    }
-    n = 0;
-    for (const m of this.missiles) {
-      const to = this.pos(m.dst)!;
-      const k = (now - m.start) / Math.max(0.1, m.arrive - m.start);
-      const p = sub(lerp(m.from, to, Math.max(0, k)), cam);
-      if(glow) {
-        const trail=sub(lerp(m.from,to,Math.max(0,k-.075)),cam);
-        this.ribbonHead.set(p.x,p.y,p.z);
-        this.ribbonTail.set(trail.x,trail.y,trail.z);
-        this.streaks.add(this.ribbonHead,this.ribbonTail,Math.min(39,5+this.ribbonHead.length()*.001),this.plasma,2.7);
+    this.shots.length = kept;
+    kept = 0;
+    for (const hit of this.flashes) {
+      hit.age += dt;
+      const t = hit.age / hit.span;
+      if (t >= 1) continue;
+      this.flashes[kept++] = hit;
+      if (t < 0) continue;
+      center.copy(hit.center).sub(cam);
+      const unit = Math.max(0.001, center.length() * px);
+      const big = hit.breakup;
+      const size = unit * clamp((hit.radius / unit) * (big ? 6 : 2.2), big ? 94 : 34, big ? 155 : 58);
+      const fade = (1 - t) ** 2 * (reduced ? 0.36 : 1);
+      const extent = size * (0.42 + 0.7 * Math.sqrt(t));
+      this.glows.add(center, q, extent, extent, hit.tint, fade * 2.7);
+      this.glows.add(center, q, extent * 0.44, extent * 0.44, WHITE, fade * 4.5);
+      if (!full) continue;
+      this.glows.add(center, q, extent * 1.7, unit * 5, WHITE, fade * 1.15);
+      this.waves.add(center, q, size * (0.18 + Math.sqrt(t)), size * (0.18 + Math.sqrt(t)), hit.tint, fade * 0.66);
+      const count = big ? 12 : 5;
+      for (let i = 0; i < count; i++) {
+        const a = hit.seed + i * 2.39996;
+        direction.set(Math.cos(a), Math.sin(a), 0.43 * Math.sin(a * 3)).applyQuaternion(q);
+        const d = size * (0.26 + (0.36 * ((i * 7) % 13)) / 13);
+        head.copy(center).addScaledVector(direction, d * (1 - (1 - t) ** 3));
+        tail.copy(center).addScaledVector(direction, d * (1 - (1 - Math.max(0, t - 0.13)) ** 3));
+        this.trails.add(head, tail, unit * (big ? 1.7 : 1.15), i % 3 ? GOLD : WHITE, fade * 2.6);
       }
-      this.missileMesh.setMatrixAt(n++, this.m.compose(this.v.set(p.x, p.y, p.z), this.q, this.s.setScalar(6)));
     }
-    this.streaks.flush();
-    this.missileMesh.publish(n);
+    this.flashes.length = kept;
+    this.trails.flush();
+    this.glows.flush();
+    this.waves.flush();
+  }
 
-    n = 0;
-    this.blasts = this.blasts.filter((b) => {
-      b.age += dt;
-      if (b.age > b.life) return false;
-      const p = sub(b.pos, cam);
-      const k = b.age / b.life;
-      this.blastMesh.setMatrixAt(n, this.m.compose(this.v.set(p.x, p.y, p.z), this.q, this.s.setScalar(b.size * (0.3 + k))));
-      this.blastMesh.setColorAt(n, this.c.copy(b.color).multiplyScalar(0.9 * (1 - k)));
-      n++;
-      return true;
-    });
-    this.blastMesh.publish(n);
+  dispose() {
+    this.off();
+    this.glows.dispose();
+    this.waves.dispose();
+    this.trails.dispose();
   }
 }

@@ -374,7 +374,18 @@ export class StarSystem {
     if (o.fitting && !fit) throw new Error(`未知装配方案 ${o.fitting}`);
     const baseShip = this.pack.ships[fit ? fit.shipType : o.shipType!];
     if (!baseShip) throw new Error(`未知舰船 ${o.shipType}`);
-    const shipType = replicaHullSpec(this.pack.fusion, baseShip, !!o.replica);
+    const hull = replicaHullSpec(this.pack.fusion, baseShip, !!o.replica);
+    const scaleHp = !o.isPlayerShip && o.npcKey ? this.pack.npcs[o.npcKey]?.durabilityScale ?? 1 : 1;
+    const attrs = hull.attributes;
+    const shipType = scaleHp === 1 ? hull : {
+      ...hull,
+      attributes: {
+        ...attrs,
+        shieldHp: Math.round(attrs.shieldHp * scaleHp),
+        armorHp: Math.round(attrs.armorHp * scaleHp),
+        structureHp: Math.round(attrs.structureHp * scaleHp),
+      },
+    };
     // NPC 使用标准武器和模块，玩家模板还会装上改装件（6.2）。
     const installed = fit ? [...fit.modules, ...(o.isPlayerShip ? fit.rigs ?? [] : [])] : (o.modules ?? []);
     const nextIndex = { weapon: 0, active: 0, passive: 0, rig: 0, bay: 0 };

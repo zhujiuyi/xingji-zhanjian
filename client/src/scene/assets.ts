@@ -28,6 +28,9 @@ const frames = new Map<string, Promise<GLTF | null>>();
 export function enginePorts(visual:string) {
   return manifest.attachPoints?.[visual]?.engines;
 }
+export function weaponPorts(visual: string) {
+  return manifest.attachPoints?.[visual]?.weapons;
+}
 export function engineColor(visual:string) {
   return manifest.liveries?.[visual]?.flux ?? 0x53c9ff;
 }

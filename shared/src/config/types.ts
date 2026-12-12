@@ -576,6 +576,8 @@ export interface NpcLootTable {
 
 export interface NpcType {
   key: string;
+  /** 相对于基础舰型的三层耐久倍率，默认 1。 */
+  durabilityScale?: number;
   group: NpcGroup;
   gang?: NpcGang;
   kind: 'ship' | 'structure' | 'fighter';

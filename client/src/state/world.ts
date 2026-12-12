@@ -54,8 +54,12 @@ export class World {
     this.combatListeners.push(l);
     return ()=>{const i=this.combatListeners.indexOf(l);if(i>=0)this.combatListeners.splice(i,1);};
   }
-  onEntity(l: EntityListener): void {
+  onEntity(l: EntityListener): () => void {
     this.entityListeners.push(l);
+    return () => {
+      const i = this.entityListeners.indexOf(l);
+      if (i >= 0) this.entityListeners.splice(i, 1);
+    };
   }
 
   localSec(): number {

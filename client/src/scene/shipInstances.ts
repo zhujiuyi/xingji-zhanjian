@@ -3,9 +3,10 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { len, type Vec3 } from '@xj/shared/math/vec3';
 import { renderPos } from '../net/prediction';
 import type { WorldEntity } from '../state/world';
-import { engineColor, enginePorts, loadModelLevel, modelLevels } from './assets';
+import { engineColor, enginePorts, loadModelLevel, modelLevels, weaponPorts } from './assets';
 import { LightRibbons } from './lightRibbons';
 import { DynamicInstances } from './dynamicInstances';
+import { angleDiff } from './cameraController';
 import { enhanceShipMaterials } from './environment';
 import { lodLevel, nearestLoaded } from './lod';
 
@@ -28,6 +29,9 @@ interface Batch {
 interface Entry {
   entity: WorldEntity;
   heading: THREE.Quaternion;
+  yaw: number;
+  pitch: number;
+  oriented: boolean;
   /** 正在显示的级别（-1 = 只显示图标），调试和测量用 */
   level: number;
 }
@@ -43,7 +47,6 @@ export interface ShipLodOptions {
 }
 
 const WARP_TINT = new THREE.Color(0x91ecff);
-const Z = new THREE.Vector3(0, 0, 1);
 
 /** 把 glTF 拆成网格列表，并归一到“包围盒中心为原点、最长边 = 1”（与 instantiate 的缩放约定一致）。 */
 function partsOf(gltf: GLTF): Part[] {
@@ -90,7 +93,7 @@ export class ShipInstances {
   private readonly pos = new THREE.Vector3();
   private readonly scl = new THREE.Vector3();
   private readonly dir = new THREE.Vector3();
-  private readonly target = new THREE.Quaternion();
+  private readonly angles = new THREE.Euler(0, 0, 0, 'YXZ');
   private readonly frustum = new THREE.Frustum();
   private readonly sphere = new THREE.Sphere();
   options: ShipLodOptions = { lodScale: 1, drawDist: 250_000 };
@@ -112,7 +115,23 @@ export class ShipInstances {
 
   add(e: WorldEntity): void {
     if (this.entries.has(e.snap.id)) return;
-    this.entries.set(e.snap.id, { entity: e, heading: new THREE.Quaternion(), level: 0 });
+    this.entries.set(e.snap.id, { entity: e, heading: new THREE.Quaternion(), yaw: 0, pitch: 0, oriented: false, level: 0 });
+  }
+
+  attitude(id: number) {
+    return this.entries.get(id);
+  }
+
+  /** 同一拍内的多束光迹从各自的模型挂点起始。 */
+  launchOffset(id: number, index: number): THREE.Vector3 | null {
+    const entry = this.entries.get(id);
+    if (!entry) return null;
+    const { visual, radius } = entry.entity.snap;
+    const ports = weaponPorts(visual);
+    const level = this.models.get(visual)?.[entry.level];
+    if (!ports?.length || !Array.isArray(level) || !level[0]?.modelLength) return null;
+    const [x, y, z] = ports[index % ports.length];
+    return new THREE.Vector3(x, y, z).multiplyScalar(2 * radius / level[0].modelLength).applyQuaternion(entry.heading);
   }
 
   remove(id: number): void {
@@ -182,8 +201,13 @@ export class ShipInstances {
         const v = entry.entity.pred.vel;
         const speed = len(v);
         if (speed > 2) {
-          this.target.setFromUnitVectors(Z, this.dir.set(v.x / speed, v.y / speed, v.z / speed));
-          entry.heading.slerp(this.target, Math.min(1, frameDt * 3));
+          // 水平偏航后再俯仰，保持舰体横轴水平。最短弧直接对准速度会在反向飞行时产生滚转。
+          const horizontal = Math.hypot(v.x, v.z);
+          const k = entry.oriented ? 1 - Math.exp(-frameDt * 5) : 1;
+          if (horizontal > speed * .001) entry.yaw += angleDiff(Math.atan2(v.x, v.z), entry.yaw) * k;
+          entry.pitch += (Math.atan2(v.y, horizontal) - entry.pitch) * k;
+          entry.heading.setFromEuler(this.angles.set(-entry.pitch, entry.yaw, 0, 'YXZ'));
+          entry.oriented = true;
         }
       }
       const d = this.pos.length();

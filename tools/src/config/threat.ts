@@ -110,7 +110,10 @@ export function validateThreats(ctx: ThreatContext, fileOf: (key: string) => str
     const c = new Checker(fileOf(npc.key));
     const k = npc.key;
     c.keys(k, npc, ['key', 'group', 'kind', 'visual', 'fitting', 'crewGrade', 'behavior', 'bounty'],
-      ['gang', 'tactics', 'minTier', 'maxTier', 'boss', 'loot', 'eliteLoot']);
+      ['gang', 'tactics', 'minTier', 'maxTier', 'boss', 'loot', 'eliteLoot', 'durabilityScale']);
+    if (npc.durabilityScale !== undefined && (npc.kind !== 'ship' || !Number.isFinite(npc.durabilityScale) || npc.durabilityScale <= 0)) {
+      c.fail(`${k}.durabilityScale`, '舰船耐久倍率必须为正数');
+    }
     c.oneOf(`${k}.group`, npc.group, ['unflagged', 'keeper', 'swarm'] as const);
     c.oneOf(`${k}.kind`, npc.kind, ['ship', 'structure', 'fighter'] as const);
     c.oneOf(`${k}.crewGrade`, npc.crewGrade, ['recruit', 'regular', 'veteran', 'elite'] as const);

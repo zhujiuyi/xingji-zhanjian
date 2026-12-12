@@ -42,6 +42,7 @@ export function focusSquadrons(ids: number[]): void {
 export function GameView() {
   const glRef = useRef<HTMLCanvasElement>(null);
   const uiRef = useRef<HTMLCanvasElement>(null);
+  const preference = useGraphics(s => s.preference);
 
   useEffect(() => {
     installAsteroidUpdates();
@@ -152,6 +153,8 @@ export function GameView() {
       }
       const m = me?.pred.motion;
       const flight = m?.state === 'warping' && m.warp ? warpFlight(m.warp, world.serverNow()) : null;
+      const attitude = me && scene.ships.attitude(me.snap.id);
+      if (attitude && me && !flight && !reduced) camera.followHeading(attitude, len(me.pred.vel) > 2);
       // 在航道收束前就转向矿带，避免先回到出发角度、落地后又掉头。
       if (flight?.stage === '减速' && !reduced && camera.allowArrivalAim && warpTarget != null &&
           world.entities.get(warpTarget)?.snap.celestial === 'asteroidBelt' && !camera.aim) {
@@ -364,6 +367,7 @@ export function GameView() {
     window.addEventListener('resize', resize);
 
     void scene.init().then(() => {
+      if (!alive) return;
       resize();
       raf = requestAnimationFrame(frame);
     });
@@ -388,11 +392,11 @@ export function GameView() {
         // 渲染器还没初始化完成时卸载
       }
     };
-  }, []);
+  }, [preference]);
 
   return (
     <div className="game-view">
-      <canvas ref={glRef} className="layer" />
+      <canvas key={preference} ref={glRef} className="layer" />
       <canvas ref={uiRef} className="layer overlay" onDragOver={e=>{if(e.dataTransfer.types.includes('application/x-xj-craft'))e.preventDefault();}}
         onDrop={e=>{
           const raw=e.dataTransfer.getData('application/x-xj-craft');

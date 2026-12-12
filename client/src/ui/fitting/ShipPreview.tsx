@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { createGameRenderer } from '../../scene/renderer';
+import { useGraphics } from '../../scene/graphicsQuality';
 import * as THREE from 'three/webgpu';
 import { iconUrl, instantiate, loadModel } from '../../scene/assets';
 import { buildMetallicEnv } from '../../scene/environment';
@@ -8,6 +10,7 @@ const HOME = { yaw: 0.92, pitch: 0.43, zoom: 1 };
 
 /** Isolated camera; the GLB buffers belong to the game cache, never to this window. */
 export function ShipPreview({ visual, name }: { visual: string; name: string }) {
+  const preference = useGraphics(s => s.preference);
   const root = useRef<HTMLDivElement>(null);
   const view = useRef({ ...HOME });
   const [loaded, setLoaded] = useState('');
@@ -107,7 +110,7 @@ export function ShipPreview({ visual, name }: { visual: string; name: string }) 
         setFailed(true);
         return;
       }
-      const r = (renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: true }));
+      const r = (renderer = createGameRenderer(canvas, true, true));
       await r.init();
       if (!alive) {
         r.dispose();
@@ -145,7 +148,7 @@ export function ShipPreview({ visual, name }: { visual: string; name: string }) 
       env?.dispose();
       if (ready) renderer?.dispose();
     };
-  }, [visual, name]);
+  }, [visual, name, preference]);
   const still = iconUrl(visual);
   return (
     <div className="fit-preview" ref={root} title="拖动旋转 · 滚轮缩放 · 双击复位">

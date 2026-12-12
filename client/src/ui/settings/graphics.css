@@ -1,0 +1,74 @@
+.interface-options.graphics-options {
+  height: calc(100% - 34px);
+  padding: 14px 16px;
+}
+.graphics-options .gpu-panel {
+  margin-bottom: 16px;
+  padding: 13px 15px;
+  background: linear-gradient(115deg, #122940, #0a1423 76%);
+  border: 1px solid #345268;
+  border-left: 2px solid #56d3fa;
+}
+.gpu-panel .gpu-heading,
+.gpu-panel .gpu-current {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+}
+.gpu-heading strong {
+  color: #e1f7ff;
+  font-size: 14px;
+  letter-spacing: 0.1em;
+}
+.gpu-heading span {
+  font: 12px var(--mono);
+  color: #78dfff;
+}
+.gpu-choices {
+  display: grid;
+  grid-template-columns: 0.8fr 1fr 1.12fr;
+  gap: 4px;
+  margin: 12px 0;
+}
+.gpu-choices button {
+  padding: 7px 4px;
+  font-size: 12px;
+  color: #bad1e5;
+  background: #081523;
+}
+.gpu-choices button[aria-pressed='true'] {
+  background: #173f57;
+  color: #d4f9ff;
+  border-color: #56c5ee;
+  box-shadow: inset 0 -2px #57d9ff;
+}
+.gpu-current span {
+  color: #a2bbd0;
+  white-space: nowrap;
+}
+.gpu-current b {
+  color: #f0f8ff;
+  font-size: 13px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.gpu-panel p {
+  margin: 7px 0 0;
+  font-size: 12px;
+  color: #a4bdd1;
+  line-height: 1.6;
+}
+.gpu-windows {
+  border-top: 1px solid #345068;
+  padding-top: 10px;
+  margin-top: 10px;
+}
+.gpu-windows a {
+  color: #74d8ff;
+  text-underline-offset: 3px;
+  font-size: 12px;
+}
+.graphics-options .sub {
+  line-height: 1.6;
+}

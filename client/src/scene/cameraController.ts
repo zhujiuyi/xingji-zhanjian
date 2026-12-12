@@ -7,7 +7,9 @@ import { add, lerp, norm, scale, sub, type Vec3 } from '@xj/shared/math/vec3';
  * 指挥视角：从舰船后方拉高到俯视，1 秒过渡；中键拖动平移，滚轮调高度。
  */
 export class CameraController {
-  yaw = Math.PI * 0.85;
+  yaw = Math.PI;
+  private following = true;
+  private reframe = true;
   pitch = 0.25;
   dist = 240;
   minDist = 48;
@@ -36,6 +38,8 @@ export class CameraController {
   }
 
   setShipLength(len: number): void {
+    this.following = true;
+    this.reframe = true;
     this.minDist = Math.max(len * 1.35, 3);
     this.defaultDist = this.minDist * 2.5;
     this.dist = this.defaultDist;
@@ -61,15 +65,26 @@ export class CameraController {
 
   reset(): void {
     this.takeControl();
-    this.yaw = Math.PI * 0.85;
+    this.following = true;
+    this.reframe = true;
+    this.yaw = Math.PI;
     this.pitch = 0.25;
     this.dist = this.defaultDist;
   }
 
   rotate(dx: number, dy: number): void {
     this.takeControl();
+    this.following = false;
     this.yaw -= dx * 0.005;
     this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch + dy * 0.005));
+  }
+
+  /** 舰长默认沿舰尾中线跟随，手动环绕后保留自由视角，Home 恢复。 */
+  followHeading(attitude: {yaw: number; pitch: number}, moving: boolean): void {
+    if (!this.following || this.trackId != null || this.targetBlend || this.blend || this.aim || (!moving && !this.reframe)) return;
+    this.reframe = false;
+    this.yaw = attitude.yaw + Math.PI;
+    this.pitch = Math.max(-1.43, Math.min(1.43, .25 - attitude.pitch));
   }
 
   zoom(deltaY: number): void {
@@ -120,7 +135,7 @@ export class CameraController {
       // 只插值绕舰的角度和半径，镜头不会在转向时穿过舰体。
       const target = facingAngles(flight.direction);
       const t = smooth(flight.framing);
-      yaw += angleDiff(target.yaw + 0.22, yaw) * t;
+      yaw += angleDiff(target.yaw, yaw) * t;
       pitch += (target.pitch - pitch) * t;
       dist *= Math.pow((this.minDist * 1.56) / dist, t);
       this.framedPose = { yaw, pitch, dist };

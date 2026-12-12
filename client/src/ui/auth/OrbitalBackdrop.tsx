@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { createGameRenderer } from '../../scene/renderer';
 import * as THREE from 'three/webgpu';
 import { instantiate, loadModel, loadTextureReady, setupLoaders } from '../../scene/assets';
 import { buildMetallicEnv } from '../../scene/environment';
@@ -106,7 +107,7 @@ export function OrbitalBackdrop() {
     }
     const observer = new ResizeObserver(draw);
     async function mount() {
-      const r = (renderer = new THREE.WebGPURenderer({ canvas, antialias: true }));
+      const r = (renderer = createGameRenderer(canvas, true));
       await r.init();
       if (!alive) {
         r.dispose();

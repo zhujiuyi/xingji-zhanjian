@@ -4,11 +4,39 @@ import { dist, norm, sub } from '@xj/shared/math/vec3';
 import { warpFlight } from '../game/warpFlight';
 import { CameraController } from './cameraController';
 import { DynamicInstances } from './dynamicInstances';
+import { skyRadius } from './lightProfile';
+import { shotFraction } from './effects';
 
 const center = { x: -117443601611.7, y: -2155478276.5, z: 32126266252.9 };
 const route = { from: center, to: { x: 1.3e12, y: 5e10, z: 4e11 }, start: 100, duration: 16 };
 
 describe('太空模型与镜头', () => {
+  it('砺锋三号星附近能看清完整星缘，远处天体保持原有比例', () => {
+    const radius = 54_674_397;
+    const view = skyRadius(radius, radius + 179_000, false);
+    expect(Math.asin(view) + 0.25).toBeLessThan(Math.PI / 6);
+    expect(skyRadius(radius, radius * 200, false)).toBeCloseTo(1 / 200, 7);
+  });
+
+  it('正后方跟随航向，拖动保留自由视角，Home 恢复跟随', () => {
+    const camera = new CameraController();
+    const attitude = { yaw: 2.96, pitch: 0.08 };
+    camera.followHeading(attitude, true);
+    expect(camera.yaw).toBeCloseTo(attitude.yaw + Math.PI);
+    camera.rotate(70, 20);
+    const manual = camera.yaw;
+    camera.followHeading({ yaw: 0.2, pitch: 0 }, true);
+    expect(camera.yaw).toBe(manual);
+    camera.reset();
+    camera.followHeading(attitude, false);
+    expect(camera.yaw).toBeCloseTo(attitude.yaw + Math.PI);
+  });
+
+  it('近处发出的光迹在一半时间走过一半屏幕距离', () => {
+    const k = shotFraction(0.5, 150, 4000);
+    expect((k * 4000) / (150 + k * (4000 - 150))).toBeCloseTo(0.5);
+  });
+
   it('同一网格的单舰和编队分别绘制，实例缓冲容量恒定', () => {
     const hull = new THREE.BoxGeometry(),
       material = new THREE.MeshBasicMaterial();

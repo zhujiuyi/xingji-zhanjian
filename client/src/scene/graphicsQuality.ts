@@ -65,7 +65,8 @@ export const TIER_SETTINGS: Record<QualityTier, QualitySettings> = {
 };
 
 /** 实际像素比：设备像素比和画质上限取小。 */
-export const pixelRatioFor = (tier: QualityTier, devicePixelRatio: number): number => Math.min(devicePixelRatio || 1, TIER_SETTINGS[tier].maxPixelRatio);
+export const pixelRatioFor = (tier: QualityTier, devicePixelRatio: number): number =>
+  Math.min(devicePixelRatio || 1, TIER_SETTINGS[tier].maxPixelRatio);
 
 /**
  * 按显卡名称粗分档：软件渲染 → 低；集成显卡、移动芯片 → 中；独立显卡、Apple M 系列 → 高；认不出 → 中。
@@ -74,8 +75,10 @@ export function classifyGpu(renderer: string): QualityTier {
   const r = renderer.toLowerCase();
   if (!r) return 'medium';
   if (/swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic/.test(r)) return 'low';
-  if (/nvidia|geforce|rtx|gtx|quadro|radeon rx|radeon pro|apple m\d|apple gpu|arc\(tm\)|intel\(r\) arc|\barc a\d/.test(r)) return 'high';
-  if (/intel|uhd|iris|hd graphics|mali|adreno|powervr|apple a\d|radeon\(tm\) graphics|vega \d+ graphics/.test(r)) return 'medium';
+  if (/nvidia|geforce|rtx|gtx|quadro|radeon rx|radeon pro|apple m\d|apple gpu|arc\(tm\)|intel\(r\) arc|\barc a\d/.test(r))
+    return 'high';
+  if (/intel|uhd|iris|hd graphics|mali|adreno|powervr|apple a\d|radeon\(tm\) graphics|vega \d+ graphics/.test(r))
+    return 'medium';
   return 'medium';
 }
 
@@ -85,22 +88,19 @@ export function tierAfterFps(tier: QualityTier, fps: number): QualityTier {
   return tier === 'high' ? 'medium' : 'low';
 }
 
-/** 读显卡名称（WebGL 调试扩展；浏览器不给时返回空串）。 */
-export function detectGpuName(): string {
-  try {
-    const c = document.createElement('canvas');
-    const gl = (c.getContext('webgl2') ?? c.getContext('webgl')) as WebGLRenderingContext | null;
-    if (!gl) return '';
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return name;
-  } catch {
-    return '';
-  }
-}
-
 const KEY = 'xj:graphics';
+const DEVICE_KEY = 'xj:gpu-preference';
+export type GpuPreference = 'default' | 'high-performance' | 'low-power';
+
+function loadPreference(): GpuPreference {
+  try {
+    const value = globalThis.localStorage?.getItem(DEVICE_KEY);
+    if (value === 'low-power' || value === 'default') return value;
+  } catch {
+    /* 不支持持久化时仍可在当前页面切换 */
+  }
+  return 'high-performance';
+}
 
 interface Stored {
   /** auto = 自动选择（可被实测帧率下调）；manual = 玩家手动指定 */
@@ -110,6 +110,10 @@ interface Stored {
 }
 
 interface GraphicsState extends Stored {
+  preference: GpuPreference;
+  selectDevice(preference: GpuPreference): void;
+  backend: 'WebGPU' | 'WebGL2' | null;
+  reportDevice(gpu: string, backend: 'WebGPU' | 'WebGL2'): void;
   /** 切换画质（手动）；传 'auto' 恢复自动 */
   choose(choice: QualityTier | 'auto'): void;
   /** 自动模式下的实测帧率结果 */
@@ -123,12 +127,12 @@ const isTier = (v: unknown): v is QualityTier => v === 'low' || v === 'medium' |
 function load(): Stored {
   try {
     const s = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? 'null') as Partial<Stored> | null;
-    if (s && isTier(s.tier) && (s.mode === 'auto' || s.mode === 'manual')) return { mode: s.mode, tier: s.tier, gpu: String(s.gpu ?? '') };
+    if (s && isTier(s.tier) && (s.mode === 'auto' || s.mode === 'manual'))
+      return { mode: s.mode, tier: s.tier, gpu: String(s.gpu ?? '') };
   } catch {
     // 忽略损坏的存档
   }
-  const gpu = typeof document === 'undefined' ? '' : detectGpuName();
-  return { mode: 'auto', tier: classifyGpu(gpu), gpu };
+  return { mode: 'auto', tier: 'medium', gpu: '' };
 }
 
 function save(s: Stored): void {
@@ -147,17 +151,38 @@ function urlOverride(): QualityTier | null {
 
 export const useGraphics = create<GraphicsState>((set, get) => {
   const initial = load();
+  let previousGpu = initial.gpu;
   const forced = urlOverride();
   if (!forced) save(initial);
   return {
     ...initial,
+    gpu: '',
+    backend: null,
+    preference: loadPreference(),
+    selectDevice(preference) {
+      if (get().preference === preference) return;
+      try {
+        globalThis.localStorage?.setItem(DEVICE_KEY, preference);
+      } catch {
+        /* 本次会话内生效 */
+      }
+      set({ preference, gpu: '', backend: null });
+    },
+    reportDevice(gpu, backend) {
+      const state = get();
+      const changed = gpu !== previousGpu;
+      previousGpu = gpu;
+      const tier = state.mode === 'auto' && changed ? classifyGpu(gpu) : state.tier;
+      if (!forced) save({ mode: state.mode, tier, gpu });
+      set({ gpu, backend, tier, probed: state.mode === 'manual' });
+    },
     ...(forced ? { mode: 'manual' as const, tier: forced } : {}),
     probed: !!forced,
     choose(choice) {
       const s = get();
       const next: Stored =
         choice === 'auto'
-          ? { mode: 'auto', tier: classifyGpu(s.gpu || detectGpuName()), gpu: s.gpu }
+          ? { mode: 'auto', tier: classifyGpu(s.gpu), gpu: s.gpu }
           : { mode: 'manual', tier: choice, gpu: s.gpu };
       save(next);
       set({ ...next, probed: choice !== 'auto' });

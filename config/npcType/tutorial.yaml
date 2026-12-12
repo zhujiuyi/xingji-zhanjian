@@ -15,6 +15,8 @@
   kind: ship
   visual: 劫掠艇
   fitting: fit_training_target
+  # 练习目标只保留退役舰体的 18% 耐久，仍需完整经历锁定与数轮开火。
+  durabilityScale: 0.18
   crewGrade: recruit
   behavior: guard
   bounty: 0

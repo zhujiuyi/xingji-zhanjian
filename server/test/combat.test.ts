@@ -10,6 +10,26 @@ import { makeSystem, offset, origin, pack, run, spawnNpc, spawnPlayer } from './
 const alwaysHit = () => 0;
 
 describe('targeting', () => {
+  it('启程出厂装配能在靶场完成数轮开火练习，普通劫掠艇保留原耐久', () => {
+    const sys = makeSystem(alwaysHit);
+    const me = spawnPlayer(sys, 'fit_qicheng');
+    const target = spawnNpc(sys, 'npc_training_target', offset(5_000));
+    const raider = spawnNpc(sys, 'npc_story_training_raider', offset(25_000));
+    expect(me.fitted.weaponDamageMult.S).toBeCloseTo(1.2);
+    expect(target.hpMax).toEqual({ shield: 76, armor: 76, structure: 68 });
+    expect(raider.hpMax).toEqual({ shield: 420, armor: 420, structure: 380 });
+    expect(sys.lock(me.id, target.id)).toBeNull();
+    run(sys, 5);
+    for (const slot of [0, 1]) expect(sys.activateModule(me.id, slot, target.id)).toBeNull();
+    let seconds = 0;
+    while (sys.ship(target.id) && seconds < 18) {
+      sys.step(1);
+      seconds++;
+    }
+    expect(seconds).toBeGreaterThan(3);
+    expect(seconds).toBeLessThanOrEqual(13);
+  });
+
   it('lock takes formula time', () => {
     const sys = makeSystem(alwaysHit);
     const me = spawnPlayer(sys);
