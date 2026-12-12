@@ -79,12 +79,24 @@ export class Overlay {
     const lockMap = new Map(o.locks.map((l) => [l.targetId, l.progress]));
     const prefs=useDesktop.getState().prefs;
     const details=useOverviewDetails.getState().rows;
-    if(myPos && !o.command && me?.pred.motion.state==='warpPrep'){
-      const destination=warpDestination();
-      const end=destination&&scene.project(destination,w,h), start=scene.project(myPos,w,h);
-      if(start&&end){
-        ctx.strokeStyle='#70b8ff';ctx.setLineDash([6,5]);ctx.beginPath();
-        ctx.moveTo(start.x,start.y);ctx.lineTo(end.x,end.y);ctx.stroke();ctx.setLineDash([]);
+    const flight = !o.command && me?.pred.motion.state === 'warping';
+    const warpCmd = me?.pred.motion.cmd;
+    const destinationId = warpCmd?.kind === 'warp' && 'target' in warpCmd ? warpCmd.target : null;
+    if (!o.command && (flight || me?.pred.motion.state === 'warpPrep')) {
+      const destination = warpDestination();
+      const end = destination && scene.project(destination, w, h);
+      if (end) {
+        // 航点只画外圈，准星中间留给舰船和目标标记。
+        ctx.save();
+        ctx.strokeStyle = flight ? '#80e7ff' : '#ffc877';
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < 4; i++) {
+          const angle = i * Math.PI / 2;
+          ctx.beginPath();
+          ctx.arc(end.x, end.y, 15, angle - .39, angle + .39);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
     }
     const squadOf = new Map<number, SquadronInfo>();
@@ -93,6 +105,7 @@ export class Overlay {
     const names: {x:number;y:number;name:string;color:string;priority:boolean}[]=[];
     for (const e of world.entities.values()) {
       const s = e.snap;
+      if (flight && !o.tactical && s.id !== world.myShipId && s.id !== destinationId && s.id !== o.selectedId && !lockMap.has(s.id)) continue;
       const wp = s.kind === 'ship' || s.kind === 'wreck' ? renderPos(e.pred) : s.motion.pos;
       const p = scene.project(wp, w, h);
       if (!p) continue;
@@ -121,7 +134,7 @@ export class Overlay {
       // 名字：天体、选中、锁定、近处舰船；小行星一条带几十颗，只在选中或锁定时写名字
       const near = myPos ? len(sub(wp, myPos)) < 30_000 : false;
       const named = s.kind === 'asteroid' ? isSel || lockP != null : s.kind !== 'ship' || isSel || lockP != null || near;
-      if (named) names.push({x:p.x+10,y:p.y-8,name:s.name,color:s.kind==='ship'?color:'#b9ccda',priority:isSel||lockP!=null});
+      if (named && !(flight && s.id === destinationId)) names.push({x:p.x+10,y:p.y-8,name:s.name,color:s.kind==='ship'?color:'#b9ccda',priority:isSel||lockP!=null});
     }
 
     // Deconflict only the labels. Markers and hit targets stay at the projected positions.

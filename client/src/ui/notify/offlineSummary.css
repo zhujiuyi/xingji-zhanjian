@@ -1,0 +1,110 @@
+.offline-summary {
+  position: absolute;
+  z-index: 50;
+  top: clamp(56px, 9vh, 96px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(428px, calc(100% - 32px));
+  max-height: min(65vh, 560px);
+  pointer-events: auto;
+  color: #d9ebfb;
+  background: linear-gradient(115deg, #102236f7, #070f1bf7 72%);
+  border: 1px solid #365974;
+  border-top-color: #5897b9;
+  border-radius: 3px;
+  box-shadow:
+    inset 0 1px #bbf2ff14,
+    0 12px 40px #000a,
+    0 0 24px #1489c11c;
+  font-size: 13px;
+}
+.offline-summary > header {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 14px 13px 17px;
+  border-bottom: 1px solid #83ceec33;
+  background: linear-gradient(90deg, #2786b52b, transparent 80%);
+  color: #65d7ff;
+  box-shadow: inset 2px 0 #58d9ff;
+}
+.offline-summary strong {
+  color: #effaff;
+  letter-spacing: 0.09em;
+  font-size: 15px;
+}
+.offline-summary .offline-since {
+  color: #9fbad0;
+  margin-top: 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.offline-summary .offline-close {
+  align-self: flex-start;
+  margin-left: auto;
+  padding: 0;
+  width: 26px;
+  height: 26px;
+  color: #abc4d6;
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: 19px;
+  line-height: 1;
+}
+.offline-summary .offline-close:hover {
+  color: white;
+  background: #496a8455;
+  border-color: #557792;
+}
+.offline-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 17px;
+}
+.offline-body > div {
+  padding: 10px 0;
+}
+.offline-body > div + div {
+  border-top: 1px solid #96c9ee1f;
+}
+.offline-body h4 {
+  margin: 0 0 6px;
+  color: #b6d8ef;
+}
+.offline-body .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.offline-body .row + .row {
+  margin-top: 6px;
+}
+.offline-body b {
+  margin: 0 3px;
+  font: 600 16px var(--mono);
+  color: #66dcff;
+}
+.offline-body button {
+  flex-shrink: 0;
+  color: #adebff;
+  border-color: #377194;
+  background: #133049;
+}
+.offline-body button:hover {
+  color: #fff;
+  background: #18547a;
+  border-color: #5ecfff;
+}
+.offline-summary button:focus-visible {
+  outline: 2px solid #69dfff;
+  outline-offset: 1px;
+}
+.offline-body .warn {
+  color: var(--warn, #ffb868);
+}

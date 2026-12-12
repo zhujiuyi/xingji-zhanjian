@@ -23,6 +23,10 @@ export class LightRibbons {
     this.geometry.setIndex(indices);
     this.geometry.setAttribute('position', this.position);
     this.geometry.setAttribute('color', this.rgb);
+    // WebGPU 的基础材质也会读取法线，光带自身不参与光照。
+    const normals = new Float32Array(capacity * 18);
+    for (let i = 2; i < normals.length; i += 3) normals[i] = 1;
+    this.geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     this.geometry.setDrawRange(0, 0);
     this.mesh = new THREE.Mesh(
       this.geometry,
@@ -38,7 +42,7 @@ export class LightRibbons {
     this.mesh.frustumCulled = false;
     parent.add(this.mesh);
   }
-  add(head: THREE.Vector3, tail: THREE.Vector3, width: number, color: THREE.Color, power: number, tailPower = 0) {
+  add(head: THREE.Vector3, tail: THREE.Vector3, width: number, color: THREE.Color, power: number, tailPower = 0, tailWidth = 0.33) {
     if (this.used >= this.capacity || power <= 0) return;
     this.axis.subVectors(head, tail);
     this.side.crossVectors(this.axis, head);
@@ -48,7 +52,7 @@ export class LightRibbons {
     for (let i = 0; i < 6; i++) {
       const front = i < 3;
       const v = front ? head : tail,
-        scale = ((i % 3) - 1) * (front ? 1 : 0.33);
+        scale = ((i % 3) - 1) * (front ? 1 : tailWidth);
       this.position.setXYZ(offset + i, v.x + scale * this.side.x, v.y + scale * this.side.y, v.z + scale * this.side.z);
       const light = i % 3 === 1 ? (front ? power : tailPower) : 0;
       this.rgb.setXYZ(offset + i, color.r * light, color.g * light, color.b * light);

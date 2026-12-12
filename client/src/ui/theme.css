@@ -1001,10 +1001,12 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
 }
 .hud-flight-banner.warping {
-  border-top-color: var(--accent);
-  border-bottom-color: rgba(79, 209, 255, 0.6);
-  background: linear-gradient(90deg, rgba(10, 32, 54, 0.25) 0%, rgba(16, 52, 84, 0.92) 20%, rgba(16, 52, 84, 0.92) 80%, rgba(10, 32, 54, 0.25) 100%);
-  box-shadow: 0 0 26px rgba(79, 209, 255, 0.35);
+  width: min(306px, 86vw);
+  padding: 7px 13px 9px;
+  border: 1px solid #4b9cc365;
+  border-top-color: #76e1ff;
+  background: linear-gradient(110deg, #112d45ee, #050f20f5 64%, #0a1c2eef);
+  box-shadow: 0 4px 20px #0009, inset 0 1px 16px #277fc121;
 }
 .hud-flight-main {
   display: flex;
@@ -1035,32 +1037,36 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
   border-left: 1px solid rgba(79, 209, 255, 0.32);
 }
 .hud-warp-meter {
-  width: 240px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  width: 100%;
+  color: #b1cce3;
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
-  color: var(--gold);
 }
+.hud-warp-readout {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 5px;
+}
+.hud-warp-readout strong {
+  color: #71dfff;
+  letter-spacing: .12em;
+}
+.hud-warp-readout b { font-size: 12px; color: #effaff; }
 .hud-warp-track {
-  flex: 1;
-  height: 5px;
-  background: rgba(5, 11, 20, 0.9);
-  border: 1px solid rgba(240, 168, 48, 0.45);
+  height: 4px;
+  background: #234056;
   overflow: hidden;
+  mask-image: repeating-linear-gradient(to right, #000 0 calc(5% - 2px), transparent calc(5% - 2px) 5%);
 }
 .hud-warp-fill {
   height: 100%;
-  background: linear-gradient(90deg, #4fd1ff, #f0a830);
-  box-shadow: 0 0 10px rgba(79, 209, 255, 0.7);
-  transition: width 120ms linear;
+  transform-origin: left;
+  background: linear-gradient(90deg, #3085c7 0%, #5adfff 84%, #ebfcff);
+  transition: transform 240ms linear;
 }
-.hud-warp-active {
-  display: flex;
-  gap: 10px;
-  font-size: 11px;
-  color: #9be7ff;
-  letter-spacing: 0.08em;
+@media (prefers-reduced-motion: reduce) {
+  .hud-warp-fill { transition: none; }
 }
 .hud-destruct {
   font-size: 11px;

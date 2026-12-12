@@ -1,235 +1,173 @@
 import * as THREE from 'three/webgpu';
-import { len, norm, sub, type Vec3 } from '@xj/shared/math/vec3';
-import { renderPos } from '../net/prediction';
-import type { World } from '../state/world';
+import type { WarpFlight } from '../game/warpFlight';
+import { LightRibbons } from './lightRibbons';
 
-/**
- * 生成丝滑羽化的 EVE 曲速场能量膜贴图：
- * 上下两端彻底羽化为全透明（无硬切割边），内部是极柔和的横向波纹薄雾，
- * 避免粗硬条纹造成满屏凌乱。
- */
-function buildWarpFieldTexture(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const w = 512;
-  const h = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
+const TAU = Math.PI * 2;
+const AXIS = new THREE.Vector3(0, 0, 1);
+const STREAMS = 440;
 
-  ctx.clearRect(0, 0, w, h);
+function randomSequence(seed: number) {
+  return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+}
 
-  // 1. 细腻的纵向等离子体柔雾流线（高斯柔边，不用实心方块）
-  for (let i = 0; i < 64; i++) {
-    const x = (i / 64) * w;
-    const bandW = 6 + ((i * 19) % 14);
-    const y = (i * 131) % h;
-    const bandH = 140 + ((i * 73) % 220);
-    const alpha = 0.035 + ((i * 29) % 10) * 0.008;
-
-    const g = ctx.createRadialGradient(x, y, 1, x, y, bandH * 0.5);
-    g.addColorStop(0, `rgba(140, 232, 255, ${alpha})`);
-    g.addColorStop(0.45, `rgba(62, 182, 255, ${alpha * 0.55})`);
-    g.addColorStop(1, 'rgba(30, 120, 220, 0)');
-
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(bandW / (bandH * 0.5), 1);
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, bandH * 0.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+/** 周期噪声沿航向拉长。两轴均无接缝，靠近和远离时由 mipmap 过滤细丝。 */
+function plasmaTexture() {
+  const random = randomSequence(381);
+  const w = 1024,
+    h = 256;
+  const values = new Float32Array(w * h);
+  for (let i = 0; i < values.length; i++) values[i] = random();
+  const sample = (x: number, y: number) => values[(y & (h - 1)) * w + (x & (w - 1))];
+  const noise = (x: number, y: number, nx: number, ny: number) => {
+    const px = x * nx,
+      py = y * ny;
+    const i = Math.floor(px),
+      j = Math.floor(py);
+    const u = THREE.MathUtils.smoothstep(px - i, 0, 1),
+      v = THREE.MathUtils.smoothstep(py - j, 0, 1);
+    const l = i & (nx - 1),
+      r = (i + 1) & (nx - 1),
+      a = j & (ny - 1),
+      b = (j + 1) & (ny - 1);
+    return (sample(l, a) * (1 - u) + sample(r, a) * u) * (1 - v) + (sample(l, b) * (1 - u) + sample(r, b) * u) * v;
+  };
+  const rgba = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const u = x / w,
+        v = y / h;
+      const curl = u + 0.038 * noise(u, v, 8, 4) + 0.007 * noise(u, v, 32, 8);
+      const gas = 0.52 * noise(curl, v, 16, 4) + 0.29 * noise(curl, v, 64, 8) + 0.19 * noise(curl, v, 256, 16);
+      const filament = noise(curl, v, 512, 8) ** 6;
+      const energy = Math.min(1, gas ** 3 * (0.78 + 1.6 * filament));
+      const ice = noise(u, v, 8, 2);
+      const offset = (y * w + x) * 4;
+      rgba[offset] = energy * (26 + 62 * (1 - ice));
+      rgba[offset + 1] = energy * (45 + ice * 155);
+      rgba[offset + 2] = energy * 255;
+      rgba[offset + 3] = 255;
+    }
   }
-
-  // 2. 顶部和底部柔和渐变遮罩，让曲速泡两端平滑消隐进太空
-  ctx.globalCompositeOperation = 'destination-in';
-  const mask = ctx.createLinearGradient(0, 0, 0, h);
-  mask.addColorStop(0, 'rgba(255,255,255,0)');
-  mask.addColorStop(0.18, 'rgba(255,255,255,0.85)');
-  mask.addColorStop(0.5, 'rgba(255,255,255,1)');
-  mask.addColorStop(0.82, 'rgba(255,255,255,0.85)');
-  mask.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = mask;
-  ctx.fillRect(0, 0, w, h);
-  ctx.globalCompositeOperation = 'source-over';
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 1);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = new THREE.DataTexture(rgba, w, h);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
   return tex;
 }
 
-const STREAK_COUNT = 96;
-const UP_Y = new THREE.Vector3(0, 1, 0);
+/** 开放的螺旋光幕。远端逐渐消光，近端绕过镜头，轴心和舰体之间没有封口或发光实体。 */
+function buildVeil() {
+  const rings = 120,
+    segments = 96;
+  const position: number[] = [],
+    colors: number[] = [],
+    uv: number[] = [],
+    indices: number[] = [];
+  for (let i = 0; i <= rings; i++) {
+    const depth = (i / rings - 0.5) * 2;
+    const z = 17 * depth * Math.abs(depth);
+    const d = Math.abs(z);
+    const power = (0.27 + 0.9 * Math.exp(-((d - 4) ** 2) / 7)) * (1 - THREE.MathUtils.smoothstep(d, 5, 16));
+    for (let j = 0; j <= segments; j++) {
+      const a = (j / segments) * TAU;
+      const r = 1 + 0.095 * Math.sin(a * 3 + z * 0.53) + 0.042 * Math.cos(a * 7 - z * 0.14);
+      position.push(Math.cos(a) * r, Math.sin(a) * r, z);
+      const light = power * (0.63 + 0.37 * Math.cos(a * 2 - z * 0.45));
+      colors.push(light, light, light);
+      uv.push(j / segments + z * 0.024, z * 0.098 + 0.048 * Math.cos(3 * a + z * 0.6));
+      if (i < rings && j < segments) {
+        const k = i * (segments + 1) + j;
+        indices.push(k, k + 1, k + segments + 1, k + 1, k + segments + 2, k + segments + 1);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const material = new THREE.MeshBasicMaterial({
+    map: plasmaTexture(),
+    side: THREE.BackSide,
+    vertexColors: true,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const veil = new THREE.Mesh(geometry, material);
+  veil.frustumCulled = false;
+  return veil;
+}
 
-/**
- * EVE 风格克制高科感 3D 跃迁特效：
- * - 曲速力场泡：柔和半透明的椭球能量膜包裹在舰船周围，中央完全通透不遮挡座舰；
- * - 量子星流针：96 条极细的平行青白光丝在外围中空通道高速掠过，绝不杂乱遮眼；
- * - 动态视场角：柔和拉伸 60° → 70°，出跃迁时平滑收拢。
- */
+/** 以相机为原点的三维航道，沿真实航向运动。旋转到侧面时能看到星流横穿视野。 */
 export class WarpEffect {
-  readonly group = new THREE.Group();
-  private readonly bubble: THREE.Mesh;
-  private readonly bubbleMat: THREE.MeshBasicMaterial;
-  private readonly coreGlow: THREE.Mesh;
-  private readonly coreMat: THREE.MeshBasicMaterial;
-  private readonly tex: THREE.CanvasTexture | null;
-  private readonly streaks: THREE.LineSegments;
-  private readonly streakPos = new Float32Array(STREAK_COUNT * 6);
-  private readonly streakCol = new Float32Array(STREAK_COUNT * 6);
-  private readonly streakSeed = new Float32Array(STREAK_COUNT * 4);
-  private readonly streakMat: THREE.LineBasicMaterial;
-  private readonly dir = new THREE.Vector3(0, 0, 1);
-  private readonly quat = new THREE.Quaternion();
-  private intensity = 0;
-  private phase = 0;
+  private readonly group = new THREE.Group();
+  private readonly streaks = new LightRibbons(this.group, STREAMS);
+  private readonly veil = buildVeil();
+  private readonly head = new THREE.Vector3();
+  private readonly tail = new THREE.Vector3();
+  private readonly axis = new THREE.Vector3();
+  private readonly stars;
 
   constructor(scene: THREE.Scene) {
-    this.tex = buildWarpFieldTexture();
-
-    // 1. 拉长的柔和曲速力场泡（围绕舰船形成泪滴状等离子力场外壳）
-    const bubbleGeo = new THREE.SphereGeometry(1, 36, 28);
-    bubbleGeo.scale(1.65, 4.6, 1.65);
-    this.bubbleMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0x52c8ff).multiplyScalar(1.15),
-      map: this.tex ?? undefined,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false,
+    const random = randomSequence(17);
+    const palette = [0xa9faff, 0x4496ff, 0x7aaaff, 0xcefaff, 0x8579ff, 0xffc68c].map((c) => new THREE.Color(c));
+    this.stars = Array.from({ length: STREAMS }, (_, i) => {
+      const angle = TAU * random(),
+        radius = 0.84 + random() * 0.85;
+      return {
+        x: radius * Math.cos(angle),
+        y: radius * Math.sin(angle),
+        phase: random(),
+        speed: 0.3 + 0.54 * random(),
+        width: 0.002 + 0.005 * random() ** 3,
+        length: 0.32 + 2.8 * random() ** 3,
+        energy: 0.14 + 1.7 * random() ** 4,
+        color: palette[i % 19 === 0 ? 5 : i % 5],
+      };
     });
-    this.bubble = new THREE.Mesh(bubbleGeo, this.bubbleMat);
-    this.group.add(this.bubble);
-
-    // 2. 舰船尾部微弱曲速引擎核心蓝白光晕
-    const coreGeo = new THREE.SphereGeometry(0.42, 16, 12);
-    coreGeo.scale(1, 2.2, 1);
-    this.coreMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0x9eeaff).multiplyScalar(1.35),
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    this.coreGlow = new THREE.Mesh(coreGeo, this.coreMat);
-    this.coreGlow.position.set(0, -0.75, 0);
-    this.group.add(this.coreGlow);
-
-    // 3. 96 条极细平行量子星流针（严格分布在中空外环 r = 2.4..7.2，绝不戳到船体和镜头正中）
-    for (let i = 0; i < STREAK_COUNT; i++) {
-      const angle = (i / STREAK_COUNT) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
-      const radius = 2.4 + Math.random() * 5.0;
-      const y = (Math.random() - 0.5) * 28;
-      const speed = 0.75 + Math.random() * 0.7;
-      this.streakSeed[i * 4] = Math.cos(angle) * radius;
-      this.streakSeed[i * 4 + 1] = Math.sin(angle) * radius;
-      this.streakSeed[i * 4 + 2] = y;
-      this.streakSeed[i * 4 + 3] = speed;
-    }
-    const lineGeo = new THREE.BufferGeometry();
-    lineGeo.setAttribute('position', new THREE.BufferAttribute(this.streakPos, 3).setUsage(THREE.DynamicDrawUsage));
-    lineGeo.setAttribute('color', new THREE.BufferAttribute(this.streakCol, 3).setUsage(THREE.DynamicDrawUsage));
-    this.streakMat = new THREE.LineBasicMaterial({
-      vertexColors: true,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    this.streaks = new THREE.LineSegments(lineGeo, this.streakMat);
-    this.streaks.frustumCulled = false;
-    this.group.add(this.streaks);
-
     this.group.visible = false;
+    this.group.add(this.veil);
     scene.add(this.group);
   }
 
-  /** 每帧更新跃迁泡、平行星流与强度，返回建议的相机 FOV 增量（度）。 */
-  update(camWorld: Vec3, world: World, dt: number, reducedMotion = false): number {
-    const me = world.me();
-    const state = me?.pred.motion.state;
-    const target = state === 'warping' ? 1 : state === 'warpPrep' ? 0.25 : 0;
-    const rate = target > this.intensity ? 2.6 : 2.8;
-    this.intensity += (target - this.intensity) * Math.min(1, dt * rate);
-    if (this.intensity < 0.01 || !me) {
-      this.intensity = 0;
-      this.group.visible = false;
-      return 0;
+  update(flight: WarpFlight | null, distance: number, reduced: boolean, full: boolean): number {
+    this.group.visible = !!flight && flight.speed > 0;
+    if (!flight || !this.group.visible) return 0;
+    const { direction, speed, travel } = flight;
+    const power = THREE.MathUtils.smoothstep(speed, 0, 1);
+    this.group.quaternion.setFromUnitVectors(AXIS, this.axis.copy(direction));
+    // 最近光丝也在舰体的外侧。由深度缓冲遮挡舰船背后的光带。
+    this.group.scale.setScalar(Math.max(10, distance * 2.4));
+    this.veil.material.opacity = power * (reduced ? 0.13 : 0.86);
+    this.veil.material.map!.offset.y = reduced ? 0 : (travel * 0.22) % 1;
+    this.veil.rotation.z = reduced ? 0 : travel * 0.085;
+    if (!reduced) {
+      const count = full ? STREAMS : STREAMS / 2;
+      for (let i = 0; i < count; i++) {
+        const star = this.stars[i];
+        const t = (star.phase + travel * star.speed) % 1;
+        const z = 10 - t * 20;
+        const brightness = power * star.energy * Math.min(1, t * 9, (1 - t) * 9);
+        this.head.set(star.x, star.y, z);
+        this.tail.set(star.x, star.y, z + star.length * speed);
+        // 远端光丝保持约一个像素的半宽，按覆盖率降低亮度以避免断续闪烁。
+        const width = Math.max(star.width, Math.abs(z) * 0.0028);
+        this.streaks.add(this.head, this.tail, width, star.color, (brightness * star.width) / width, 0, 1);
+      }
     }
-
-    this.group.visible = true;
-    const myPos = renderPos(me.pred);
-    const rel = sub(myPos, camWorld);
-    this.group.position.set(rel.x, rel.y, rel.z);
-
-    const v = me.pred.vel;
-    if (len(v) > 1) {
-      const n = norm(v);
-      this.dir.set(n.x, n.y, n.z);
-    }
-    this.quat.setFromUnitVectors(UP_Y, this.dir);
-    this.group.quaternion.copy(this.quat);
-
-    const shipLen = Math.max(40, me.snap.radius * 2);
-    this.group.scale.setScalar(shipLen * 0.95);
-
-    const scroll = reducedMotion ? 0.45 : 1.6 + this.intensity * 3.2;
-    this.phase += dt * scroll;
-    if (this.tex) {
-      this.tex.offset.y = -this.phase * 0.35;
-    }
-    this.bubble.rotation.y = this.phase * 0.08;
-
-    // 克制柔和的透明度：通透高级、绝不糊屏
-    this.bubbleMat.opacity = this.intensity * 0.46;
-    this.coreMat.opacity = this.intensity * 0.32;
-    this.streakMat.opacity = this.intensity * 0.62;
-
-    const streakLen = (0.45 + this.intensity * 1.9) * (reducedMotion ? 0.4 : 1);
-    for (let i = 0; i < STREAK_COUNT; i++) {
-      const sx = this.streakSeed[i * 4];
-      const sz = this.streakSeed[i * 4 + 1];
-      let sy = this.streakSeed[i * 4 + 2] - dt * (7 + this.intensity * 26) * this.streakSeed[i * 4 + 3];
-      if (sy < -14) sy += 28;
-      this.streakSeed[i * 4 + 2] = sy;
-
-      // 越靠近前后两端越淡，头亮尾暗，呈现极细腻的流光针效果
-      const edgeFade = Math.max(0, 1 - Math.abs(sy) / 14);
-      const o = i * 6;
-      this.streakPos[o] = sx;
-      this.streakPos[o + 1] = sy;
-      this.streakPos[o + 2] = sz;
-      this.streakPos[o + 3] = sx;
-      this.streakPos[o + 4] = sy + streakLen;
-      this.streakPos[o + 5] = sz;
-
-      // 尾部（淡冷蓝）→ 头部（柔青白）
-      this.streakCol[o] = 0.25 * edgeFade;
-      this.streakCol[o + 1] = 0.65 * edgeFade;
-      this.streakCol[o + 2] = 0.95 * edgeFade;
-      this.streakCol[o + 3] = 0.78 * edgeFade;
-      this.streakCol[o + 4] = 0.95 * edgeFade;
-      this.streakCol[o + 5] = 1.0 * edgeFade;
-    }
-    (this.streaks.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-    (this.streaks.geometry.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
-
-    return reducedMotion ? 0 : this.intensity * 10;
+    this.streaks.flush();
+    return reduced ? 0 : 13 * power;
   }
 
-  dispose(): void {
-    this.tex?.dispose();
-    this.bubble.geometry.dispose();
-    this.bubbleMat.dispose();
-    this.coreGlow.geometry.dispose();
-    this.coreMat.dispose();
-    this.streaks.geometry.dispose();
-    this.streakMat.dispose();
+  dispose() {
+    this.streaks.dispose();
+    this.veil.geometry.dispose();
+    this.veil.material.map?.dispose();
+    this.veil.material.dispose();
+    this.group.removeFromParent();
   }
 }

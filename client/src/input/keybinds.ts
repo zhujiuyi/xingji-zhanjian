@@ -204,12 +204,9 @@ export function installKeybinds(camera: CameraController, focusSquadrons: (ids: 
         break;
       case 'camera.reset':
         cam.reset();
-        cam.trackWorld = null;
         break;
       case 'camera.track': {
-        if (cam.trackWorld) cam.trackWorld = null;
-        else if (sel != null && world.entities.get(sel)) cam.trackWorld = renderPos(world.entities.get(sel)!.pred);
-        trackId = cam.trackWorld ? sel : null;
+        cam.trackId = cam.trackId == null && sel != null && sel !== world.myShipId && world.entities.has(sel) ? sel : null;
         break;
       }
       case 'captain.cancel': {
@@ -249,6 +246,3 @@ export function installKeybinds(camera: CameraController, focusSquadrons: (ids: 
     window.removeEventListener('keyup', up);
   };
 }
-
-/** C 键跟踪的目标编号（每帧更新跟踪位置）。 */
-export let trackId: number | null = null;

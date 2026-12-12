@@ -2,6 +2,7 @@ import { WARP_ALIGN_ANGLE, WARP_ALIGN_SPEED_RATIO, WARP_MIN_DISTANCE } from '@xj
 import { angleBetween, dist, len, sub } from '@xj/shared/math/vec3';
 import { usePlayerGroup } from '../state/playerGroup';
 import { useUi } from '../state/store';
+import { warpFlight } from './warpFlight';
 import { world } from '../state/world';
 
 export function warpDestination() {
@@ -15,7 +16,7 @@ export function warpStatus(now: number) {
   if (!me) return null;
   const { state, warp, maxSpeed } = me.motion;
   if (state === 'warping' && warp)
-    return { remaining: dist(me.pos, warp.to), seconds: Math.max(0, Math.ceil(warp.start + warp.duration - now)) };
+    return warpFlight(warp, now);
   const target = state === 'warpPrep' ? warpDestination() : null;
   if (!target) return null;
   const angle = angleBetween(me.vel, sub(target, me.pos));

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { add, len, scale, sub, type Vec3 } from '@xj/shared/math/vec3';
 import { renderPos } from '../net/prediction';
 import * as act from '../game/actions';
+import { warpFlight } from '../game/warpFlight';
 import { defaultFlightAction } from '../game/flightDisplay';
 import { useDesktop } from '../state/desktop';
 import { MsgType } from '@xj/shared/protocol/messages';
@@ -9,7 +10,7 @@ import { useUi } from '../state/store';
 import { world } from '../state/world';
 import { boxSelect, pickMarker, sameTypeOnScreen, toggle } from '../command/selection';
 import { resolveClick } from '../input/clickAction';
-import { frameCommandView, installKeybinds, markPendingUsed, trackId } from '../input/keybinds';
+import { frameCommandView, installKeybinds, markPendingUsed } from '../input/keybinds';
 import { installAsteroidUpdates } from './asteroids';
 import { CameraController, warpArrivedAtBelt } from './cameraController';
 import { Overlay } from './overlay';
@@ -65,7 +66,9 @@ export function GameView() {
     let tickAt = last;
     let lastCenter: Vec3 = { x: 0, y: 0, z: 0 };
     let lastStationAnchor: Vec3 | null = null;
-    let shipLenSet = -1;
+    let framedShip = -1;
+    let shipLength = 0;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     // 跃迁到小行星带后镜头转向带中心（M2 观察）
     let wasWarping = false;
     let warpTarget: number | null = null;
@@ -97,27 +100,28 @@ export function GameView() {
         scene.setSkybox(skyName);
       }
       const me = world.me();
+      const prefs = useDesktop.getState().prefs;
+      const reduced = !!prefs.reducedMotion || reduceMotion.matches;
       if (me) {
         lastCenter = renderPos(me.pred);
-        if (shipLenSet !== me.snap.id) {
-          shipLenSet = me.snap.id;
-          camera.setShipLength(me.snap.radius * 2);
+        if (framedShip !== me.snap.id || shipLength !== me.snap.radius * 2) {
+          framedShip = me.snap.id;
+          shipLength = me.snap.radius * 2;
+          camera.setShipLength(shipLength);
         }
         const m = me.pred.motion;
-        const warping = m.state === 'warpPrep' || m.state === 'warping';
+        const warping = m.state === 'warping';
         if (m.cmd.kind === 'warp') warpTarget = 'target' in m.cmd ? m.cmd.target : null;
         const belt = warpArrivedAtBelt(wasWarping, warping, warpTarget, (id) => world.entities.get(id)?.snap.celestial === 'asteroidBelt');
-        if (belt != null) {
+        if (belt != null && !reduced && camera.allowArrivalAim) {
           const b = world.entities.get(belt);
           if (b) camera.faceDirection(sub(renderPos(b.pred), lastCenter));
         }
-        if (!warping) warpTarget = null;
+        if (!warping && m.state !== 'warpPrep') warpTarget = null;
         wasWarping = warping;
       }
-      if (trackId != null) {
-        const t = world.entities.get(trackId);
-        camera.trackWorld = t ? renderPos(t.pred) : null;
-      }
+      const tracked = camera.trackId != null ? world.entities.get(camera.trackId) : null;
+      if (!tracked) camera.trackId = null;
       const stationAnchor = world.stationCommandAnchor;
       if (stationAnchor) {
         lastCenter = stationAnchor;
@@ -146,14 +150,20 @@ export function GameView() {
         raf = requestAnimationFrame(frame);
         return;
       }
-      const pose = camera.pose(lastCenter);
-      const prefs=useDesktop.getState().prefs;
+      const m = me?.pred.motion;
+      const flight = m?.state === 'warping' && m.warp ? warpFlight(m.warp, world.serverNow()) : null;
+      // 在航道收束前就转向矿带，避免先回到出发角度、落地后又掉头。
+      if (flight?.stage === '减速' && !reduced && camera.allowArrivalAim && warpTarget != null &&
+          world.entities.get(warpTarget)?.snap.celestial === 'asteroidBelt' && !camera.aim) {
+        camera.faceDirection(flight.direction);
+      }
+      const pose = camera.pose(lastCenter, reduced ? null : flight, tracked ? renderPos(tracked.pred) : null);
       const strength=Math.max(0,1-(now-hitAt)/260);
-      if(strength&&prefs.shake!==false&&!prefs.reducedMotion&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      if (strength && prefs.shake !== false && !reduced && !flight) {
         const size=Math.min(100,camera.dist*.004)*strength;
         pose.pos=add(pose.pos,{x:Math.sin(now*.074)*size,y:Math.cos(now*.081)*size*.6,z:0});
       }
-      scene.render(pose.pos, pose.look, pose.up, dt);
+      scene.render(pose.pos, pose.look, pose.up, dt, flight, reduced);
       overlay.draw(scene, world, {
         selectedId: ui.selectedId,
         locks: ui.shipState?.locks ?? [],

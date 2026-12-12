@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { dist, len } from '@xj/shared/math/vec3';
-import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
+import { AU, WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
 import { defaultFlightAction, warpStatus } from '../game/flightDisplay';
 import { editRack,groupFor,rackLayout,reorderRack } from '../game/moduleRack';
 import { InfoDialog, ItemIcon } from './inventory/widgets';
@@ -558,7 +558,10 @@ export function ShipHud({status}: {status?: React.ReactNode}) {
           ) - (cmdTargetEnt.snap.kind === 'celestial' || cmdTargetEnt.snap.kind === 'asteroid' || cmdTargetEnt.snap.kind === 'structure' ? cmdTargetEnt.snap.radius : 0),
         )
       : null;
-  const isWarping = state === 'warping' || state === 'warpPrep' || warp?.percent != null || warp?.remaining != null;
+  const isWarping = state === 'warping' || state === 'warpPrep';
+  const prep = warp && 'percent' in warp ? warp.percent : null;
+  const flight = warp && 'stage' in warp ? warp : null;
+  const progress = flight ? flight.progress * 100 : prep ?? 0;
 
   return (
     <div className="hud">
@@ -607,19 +610,17 @@ export function ShipHud({status}: {status?: React.ReactNode}) {
               <span className="hud-flight-dist mono">{formatDistance(cmdTargetDist)}</span>
             )}
           </div>
-          {warp?.percent != null && (
+          {warp && (
             <div className="hud-warp-meter">
-              <div className="hud-warp-track">
-                <div className="hud-warp-fill" style={{ width: `${Math.max(0, Math.min(100, warp.percent))}%` }} />
+              <div className="hud-warp-readout">
+                <strong>{flight?.stage ?? '航向对准'}</strong>
+                {flight && <span>剩余 {formatDistance(flight.remaining)}</span>}
+                <b className="mono">{flight ? `${flight.seconds} s` : `${prep}%`}</b>
               </div>
-              <span className="mono">跃迁对准 {warp.percent}%</span>
-            </div>
-          )}
-          {warp?.remaining != null && (
-            <div className="hud-warp-active mono">
-              <span>WARP DRIVE ACTIVE</span>
-              <span>{formatDistance(warp.remaining)}</span>
-              <span>{warp.seconds} s</span>
+              <div className="hud-warp-track" role="progressbar" aria-label={flight ? '跃迁航程' : '跃迁对准'}
+                aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}>
+                <div className="hud-warp-fill" key={flight?.start ?? 'align'} style={{ transform: `scaleX(${progress / 100})` }} />
+              </div>
             </div>
           )}
           {st.selfDestructAt != null && (
@@ -645,10 +646,10 @@ export function ShipHud({status}: {status?: React.ReactNode}) {
             {topArc(60, st.hp.structure / Math.max(1, st.hpMax.structure), 'var(--structure)', 5.5)}
             {capRing(49, st.energy / Math.max(1, st.energyMax))}
             <text x={92} y={88} textAnchor="middle" fill="#f0f8ff" fontSize={speed >= 10_000 ? 14 : 16} fontWeight={700} fontFamily="var(--mono)">
-              {speed >= 1e8 ? (speed / 1.496e11).toFixed(2) : speed >= 10_000 ? (speed / 1000).toFixed(1) : Math.round(speed)}
+              {speed >= AU / 1000 ? (speed / AU).toFixed(speed < AU / 100 ? 3 : 2) : speed >= 10_000 ? (speed / 1000).toFixed(speed >= 1e6 ? 0 : 1) : Math.round(speed)}
             </text>
             <text x={92} y={101} textAnchor="middle" fill="#7fa2bf" fontSize={9} fontFamily="var(--mono)">
-              {speed >= 1e8 ? 'AU/s' : speed >= 10_000 ? 'km/s' : 'm/s'}
+              {speed >= AU / 1000 ? 'AU/s' : speed >= 10_000 ? 'km/s' : 'm/s'}
             </text>
             <text x={92} y={116} textAnchor="middle" fill="#f0a830" fontSize={10} fontFamily="var(--mono)">
               CAP {Math.round((100 * st.energy) / Math.max(1, st.energyMax))}%

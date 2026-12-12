@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { len, norm, sub, type Vec3 } from '@xj/shared/math/vec3';
+import { dist, len, norm, sub, type Vec3 } from '@xj/shared/math/vec3';
 import type { World, WorldEntity } from '../state/world';
 import { AsteroidField } from './asteroids';
 import { instantiate, loadModel, loadTextureReady, setupLoaders } from './assets';
@@ -9,6 +9,8 @@ import { currentQuality, pixelRatioFor, useGraphics, TIER_SETTINGS, type Quality
 import { ShipInstances } from './shipInstances';
 import { structurePlaceholder } from './structures';
 import { WarpEffect } from './warpEffect';
+import { renderPos } from '../net/prediction';
+import type { WarpFlight } from '../game/warpFlight';
 import { useDesktop } from '../state/desktop';
 
 /** 相机近平面和远平面（m）。超过 IMPOSTOR_DIST 的天体按比例缩近，保持视角大小不变。 */
@@ -172,6 +174,8 @@ export class SpaceScene {
   private add(e: WorldEntity): void {
     if (this.objects.has(e.snap.id)) return;
     const s = e.snap;
+    // 矿带的半径表示导航范围，真正的矿石由 AsteroidField 分别绘制。
+    if (s.celestial === 'asteroidBelt') return;
     if (s.kind === 'asteroid') {
       this.asteroids.add(e);
       return;
@@ -191,7 +195,7 @@ export class SpaceScene {
       const body = new THREE.Mesh(this.sphere, mat);
       root.add(body);
       void loadTextureReady(s.visual).then((tex) => {
-        if (!tex || !this.objects.has(s.id)) return;
+        if (!tex || this.objects.get(s.id) !== obj) return;
         mat.map = tex;
         mat.color.setHex(0xffffff);
         mat.needsUpdate = true;
@@ -243,7 +247,7 @@ export class SpaceScene {
           : new THREE.Mesh(new THREE.OctahedronGeometry(length / 2), new THREE.MeshStandardMaterial({ color: 0x8a96a8, metalness: 0.3, roughness: 0.6 }));
       root.add(placeholder);
       void loadModel(s.visual).then((g) => {
-        if (!g || !this.objects.has(s.id)) return;
+        if (!g || this.objects.get(s.id) !== obj) return;
         root.remove(placeholder);
         const model = instantiate(g, length);
         if (s.celestial==='stargate') {
@@ -283,7 +287,7 @@ export class SpaceScene {
   }
 
   /** 每帧：按相机原点摆放物体、更新光照和特效，然后渲染。 */
-  render(camWorld: Vec3, lookDir: Vec3, up: Vec3, frameDt: number): void {
+  render(camWorld: Vec3, lookDir: Vec3, up: Vec3, frameDt: number, flight: WarpFlight | null = null, reduced = !!useDesktop.getState().prefs.reducedMotion): void {
     this.camWorld = camWorld;
     this.camera.position.set(0, 0, 0);
     this.camera.up.set(up.x, up.y, up.z);
@@ -291,7 +295,10 @@ export class SpaceScene {
     this.camera.updateMatrixWorld();
 
     let starRel: Vec3 | null = null;
-    const motion=!useDesktop.getState().prefs.reducedMotion;
+    const motion = !reduced;
+    const speed = motion ? flight?.speed ?? 0 : 0;
+    this.skyLights.material.opacity = .8 * (1 - .94 * speed);
+    this.sky.material.color.setHex(0x8595ad).multiplyScalar(1 - .82 * speed);
     const gateGlow = motion && this.quality.starGlow ? 1.8 + .48*Math.sin(performance.now()*.0017) : 1.15;
     for (const o of this.objects.values()) {
       const s = o.entity.snap;
@@ -300,6 +307,8 @@ export class SpaceScene {
       const d = len(rel);
       if (s.celestial === 'star') starRel = rel;
       if (o.isCelestial) {
+        // 航线穿过天体时，不能从大气层内部反看整个发光面。
+        o.root.visible = !flight || d > o.radius * (s.celestial === 'star' ? 1.6 : 1.035);
         const k = d > IMPOSTOR_DIST ? IMPOSTOR_DIST / d : 1;
         o.root.position.set(rel.x * k, rel.y * k, rel.z * k);
         o.root.scale.setScalar(o.radius * k);
@@ -324,21 +333,21 @@ export class SpaceScene {
     }
     // 近景补光随玩家座舰移动，保证暗面战舰装甲依然轮廓清晰
     const me = this.world.me();
-    if (me) {
-      const p = me.pred.pos;
+    const p = me && renderPos(me.pred);
+    if (p) {
       this.shipFill.position.set(p.x - camWorld.x + 80, p.y - camWorld.y + 110, p.z - camWorld.z + 90);
       this.shipFill.visible = true;
     } else {
       this.shipFill.visible = false;
     }
-    const fovBoost = this.warpFx.update(camWorld, this.world, frameDt, useDesktop.getState().prefs.reducedMotion);
+    const fovBoost = this.warpFx.update(flight, p ? dist(p, camWorld) : 0, reduced, this.quality.starGlow);
     const targetFov = 60 + fovBoost;
-    if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+    if (this.camera.fov !== targetFov) {
       this.camera.fov = targetFov;
       this.camera.updateProjectionMatrix();
     }
     const streaks=this.quality.starGlow && motion;
-    this.ships.update(camWorld, this.camera, this.canvas.clientHeight || 1, frameDt,streaks);
+    this.ships.update(camWorld, this.camera, this.canvas.clientHeight || 1, frameDt, streaks, speed);
     this.asteroids.update(camWorld, performance.now() / 1000);
     this.effects.update(camWorld, frameDt,streaks);
     if (this.bloomPipeline) this.bloomPipeline.render(this.quality.starGlow);

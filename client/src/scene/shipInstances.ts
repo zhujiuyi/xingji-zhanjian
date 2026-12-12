@@ -5,6 +5,7 @@ import { renderPos } from '../net/prediction';
 import type { WorldEntity } from '../state/world';
 import { engineColor, enginePorts, loadModelLevel, modelLevels } from './assets';
 import { LightRibbons } from './lightRibbons';
+import { DynamicInstances } from './dynamicInstances';
 import { enhanceShipMaterials } from './environment';
 import { lodLevel, nearestLoaded } from './lod';
 
@@ -19,7 +20,7 @@ interface Part {
 /** 同一模型同一级别的一批实例：每个网格一个 InstancedMesh。 */
 interface Batch {
   parts: Part[];
-  meshes: THREE.InstancedMesh[];
+  meshes: DynamicInstances[];
   capacity: number;
   n: number;
 }
@@ -41,6 +42,7 @@ export interface ShipLodOptions {
   drawDist: number;
 }
 
+const WARP_TINT = new THREE.Color(0x91ecff);
 const Z = new THREE.Vector3(0, 0, 1);
 
 /** 把 glTF 拆成网格列表，并归一到“包围盒中心为原点、最长边 = 1”（与 instantiate 的缩放约定一致）。 */
@@ -154,10 +156,7 @@ export class ShipInstances {
     }
     b.capacity = Math.max(16, need, b.capacity * 2);
     b.meshes = b.parts.map((p) => {
-      const m = new THREE.InstancedMesh(p.geometry, p.material, b.capacity);
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      m.frustumCulled = false; // 实例每帧移动，已逐个做视锥剔除
-      m.count = 0;
+      const m = new DynamicInstances(p.geometry, p.material, b.capacity);
       this.root.add(m);
       return m;
     });
@@ -167,7 +166,7 @@ export class ShipInstances {
    * 每帧：更新朝向、做视锥剔除、选 LOD、写实例矩阵。
    * camera 在原点（相对坐标）；viewportH 为画面高度（像素），用来把距离换算成屏幕大小。
    */
-  update(camWorld: Vec3, camera: THREE.PerspectiveCamera, viewportH: number, frameDt: number, glow=true): void {
+  update(camWorld: Vec3, camera: THREE.PerspectiveCamera, viewportH: number, frameDt: number, glow=true, warpSpeed=0): void {
     this.frustum.setFromProjectionMatrix(this.tmp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const focalPx = viewportH / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
     const { lodScale, drawDist } = this.options;
@@ -208,17 +207,19 @@ export class ShipInstances {
       if (modelLevels(s.visual)) this.request(s.visual, want);
       const use = nearestLoaded(want, st.map((x) => Array.isArray(x)));
       const parts = use >= 0 ? (st[use] as Part[]) : s.kind === 'wreck' ? this.wreckPlaceholder : this.shipPlaceholder;
-      if (glow && s.kind==='ship' && want<=1 && parts[0]?.modelLength) {
+      const boost = entry.entity.pred.motion.state === 'warping' ? warpSpeed : 0;
+      if ((glow || boost>0) && s.kind==='ship' && want<=1 && parts[0]?.modelLength) {
         const speed=len(entry.entity.pred.vel);
         const ports=enginePorts(s.visual);
         if (ports && speed>2) {
           const throttle=Math.min(1,speed/Math.max(75,length*.65));
-          this.tint.setHex(engineColor(s.visual));
-          this.dir.set(0,0,-length*(.05+.46*throttle)).applyQuaternion(entry.heading);
+          this.tint.setHex(engineColor(s.visual)).lerp(WARP_TINT,boost);
+          const trailLength = Math.min(length * (.05 + .46 * throttle + .56 * boost), d * .52);
+          this.dir.set(0, 0, -trailLength).applyQuaternion(entry.heading);
           for (const [x,y,z] of ports) {
             this.head.set(x,y,z).multiplyScalar(length/parts[0].modelLength).applyQuaternion(entry.heading).add(this.pos);
             this.tail.copy(this.head).add(this.dir);
-            this.trails.add(this.head,this.tail,length*(x===0?.036:.022),this.tint,throttle*2.4);
+            this.trails.add(this.head,this.tail,length*(x===0?.036:.022),this.tint,throttle*(2.4+boost));
           }
         }
       }
@@ -240,11 +241,7 @@ export class ShipInstances {
       b.n++;
     }
     for (const b of this.batches.values()) {
-      for (const m of b.meshes) {
-        m.count = b.n;
-        m.visible = b.n > 0;
-        if (b.n) m.instanceMatrix.needsUpdate = true;
-      }
+      for (const m of b.meshes) m.publish(b.n);
       if (b.n) stats.batches += b.meshes.length;
     }
     this.trails.flush();

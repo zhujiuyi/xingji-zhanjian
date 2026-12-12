@@ -24,9 +24,5 @@
 .fc .note-row.read { opacity: 0.6; }
 .fc .note-row.lv-urgent b { color: var(--warn); }
 .fc .note-row.lv-important b { color: var(--accent, #9cf); }
-.offline-summary { background: var(--panel, rgba(12, 18, 28, 0.94)); border: 1px solid var(--line, rgba(255, 255, 255, 0.15)); padding: 10px 12px; border-radius: 4px; }
-.offline-summary h4 { margin: 8px 0 2px; }
-.offline-summary .row { display: flex; gap: 8px; align-items: center; margin: 2px 0; }
-.offline-summary .warn { color: var(--warn); }
 /* M6 任务 22：势力战争页签 */
 .fc .war-card { border: 1px solid var(--line, rgba(255, 255, 255, 0.1)); padding: 6px 8px; margin: 6px 0; border-radius: 3px; }

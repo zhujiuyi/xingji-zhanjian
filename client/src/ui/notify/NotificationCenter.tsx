@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import '../faction/faction.css';
 import { gameDate } from '../../game/calendar';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import {

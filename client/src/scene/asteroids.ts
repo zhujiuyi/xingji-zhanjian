@@ -10,6 +10,7 @@ import { world as globalWorld } from '../state/world';
 import { applyAsteroidUpdates, asteroidFade, asteroidOre, asteroidRotation } from '../ui/mining';
 import { loadModel, loadTexture } from './assets';
 import { gasCloudParts } from './resourceAssets';
+import { DynamicInstances } from './dynamicInstances';
 
 const pack = loadConfigPack();
 
@@ -38,7 +39,7 @@ interface Batch {
   ore: string;
   ids: number[];
   parts: Part[];
-  meshes: THREE.InstancedMesh[];
+  meshes: DynamicInstances[];
   capacity: number;
 }
 
@@ -67,8 +68,8 @@ function oreMaterial(ore: string, base?: THREE.Material): THREE.Material {
   const tex = kind === 'ore' ? loadTexture(oreTextureName(pack, resources ? baseOreKey(resources, ore) : ore)) : null;
   const b = base as THREE.MeshStandardMaterial | undefined;
   return new THREE.MeshStandardMaterial({
-    map: tex ?? b?.map ?? undefined,
-    normalMap: b?.normalMap ?? undefined,
+    map: tex ?? b?.map ?? null,
+    normalMap: b?.normalMap ?? null,
     color: tex || b?.map ? 0xffffff : kind === 'ice' ? 0xb5e0f6 : 0x7d7468,
     roughness: 0.95,
     metalness: 0.05,
@@ -180,10 +181,7 @@ export class AsteroidField {
     }
     b.capacity = capacity;
     b.meshes = b.parts.map((p) => {
-      const m = new THREE.InstancedMesh(p.geometry, p.material, capacity);
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      m.frustumCulled = false; // 实例每帧移动，包围球不可靠
-      m.count = 0;
+      const m = new DynamicInstances(p.geometry,p.material,capacity);
       this.root.add(m);
       return m;
     });
@@ -208,10 +206,7 @@ export class AsteroidField {
         for (let k = 0; k < b.meshes.length; k++) b.meshes[k].setMatrixAt(n, this.tmp.multiplyMatrices(this.m, b.parts[k].local));
         n++;
       }
-      for (const m of b.meshes) {
-        m.count = n;
-        m.instanceMatrix.needsUpdate = true;
-      }
+      for (const m of b.meshes) m.publish(n);
     }
     if (this.fades.length) this.updateFades(camWorld, nowSec);
   }

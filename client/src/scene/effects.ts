@@ -5,6 +5,7 @@ import { renderPos } from '../net/prediction';
 import type { World } from '../state/world';
 import type { QualitySettings } from './graphicsQuality';
 import { LightRibbons } from './lightRibbons';
+import { DynamicInstances } from './dynamicInstances';
 
 /** 武器颜色：动能炮橙黄、导弹白。 */
 const TRACER_COLOR: Record<string, number> = {
@@ -61,9 +62,9 @@ export class Effects {
   private readonly tracerPos = new Float32Array(TRACER_CAP * 6);
   private readonly tracerCol = new Float32Array(TRACER_CAP * 6);
   private readonly tracerLines: THREE.LineSegments;
-  private missileMesh: THREE.InstancedMesh;
+  private missileMesh: DynamicInstances;
   private readonly missileMat = new THREE.MeshBasicMaterial({ color: 0xe8f4ff });
-  private readonly blastMesh: THREE.InstancedMesh;
+  private readonly blastMesh: DynamicInstances;
   private readonly m = new THREE.Matrix4();
   private readonly v = new THREE.Vector3();
   private readonly q = new THREE.Quaternion();
@@ -95,11 +96,8 @@ export class Effects {
     this.blastMesh.setColorAt(0, this.c.set(0));
   }
 
-  private instanced(mat: THREE.Material, capacity: number): THREE.InstancedMesh {
-    const mesh = new THREE.InstancedMesh(this.ball, mat, capacity);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.frustumCulled = false;
-    mesh.count = 0;
+  private instanced(mat: THREE.Material, capacity: number): DynamicInstances {
+    const mesh = new DynamicInstances(this.ball,mat,capacity);
     this.scene.add(mesh);
     return mesh;
   }
@@ -209,9 +207,7 @@ export class Effects {
       this.missileMesh.setMatrixAt(n++, this.m.compose(this.v.set(p.x, p.y, p.z), this.q, this.s.setScalar(6)));
     }
     this.streaks.flush();
-    this.missileMesh.count = n;
-    this.missileMesh.visible = n > 0;
-    if (n) this.missileMesh.instanceMatrix.needsUpdate = true;
+    this.missileMesh.publish(n);
 
     n = 0;
     this.blasts = this.blasts.filter((b) => {
@@ -224,11 +220,6 @@ export class Effects {
       n++;
       return true;
     });
-    this.blastMesh.count = n;
-    this.blastMesh.visible = n > 0;
-    if (n) {
-      this.blastMesh.instanceMatrix.needsUpdate = true;
-      if (this.blastMesh.instanceColor) this.blastMesh.instanceColor.needsUpdate = true;
-    }
+    this.blastMesh.publish(n);
   }
 }
