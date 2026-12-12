@@ -64,8 +64,8 @@ async function autoRouteAndFly(destId: number, label: string): Promise<void> {
     useUi.getState().toast(`已设好前往「${label}」的航线，请离站后开启自动驾驶`, 'info');
     return;
   }
-  await act.toggleAutopilot(true);
-  useUi.getState().toast(`已开启自动驾驶，正在前往「${label}」`, 'info');
+  const enabled = await act.toggleAutopilot(true);
+  if (enabled.ok) useUi.getState().toast(`已开启自动驾驶，正在前往「${label}」`, 'info');
 }
 
 /** 在当前星系找离自己最近的满足条件的太空实体。 */
@@ -402,7 +402,7 @@ export function describeTutorialAction(
   const loc = useUi.getState().location;
   const docked = loc?.stationId != null;
   const exercise = (Object.keys(TUTORIAL_EXERCISES) as LearningExercise[]).find((ex) => TUTORIAL_EXERCISES[ex] === key);
-  const canManualConfirm = !exercise && !!key && !TUTORIAL_SERVER_KEYS.includes(key);
+  const canManualConfirm = !exercise && !!key && !TUTORIAL_SERVER_KEYS.includes(key) && key !== 'insurance';
 
   const acceptOrRunExercise = (ex: LearningExercise, acceptLabel: string, acceptHint: string): SmartTaskAction => {
     const running = activeMissions.find((m) => m.learningExercise === ex);
@@ -561,21 +561,56 @@ export function describeTutorialAction(
       base = acceptOrRunExercise('firstFight', '一键领取战斗练习', '点击领取战斗练习，随后跃迁至战场击毁 3 艘劫掠艇即可自动完成并获赠驱逐舰「斧钺」。');
       break;
 
-    case 'insurance':
-      base = docked
-        ? {
-            label: '打开仓库组装「斧钺」',
-            hint: '在仓库右键组装上一步送的驱逐舰「斧钺」，再点右侧空间站控制台的「保险」为它投保。',
-            tone: 'primary',
-            run: () => openWindow('inventory'),
-          }
-        : {
-            label: '返回空间站投保',
-            hint: '组装战舰和投保需在空间站内进行，点击自动返回最近空间站。',
-            tone: 'gold',
-            run: () => dockNearestStation(),
-          };
+    case 'insurance': {
+      const target = t.insurance;
+      if (target?.state === 'insured') {
+        base = {
+          label: '提交并领回保费',
+          hint: '已查到投保记录。提交后返还实付保费，最高为「斧钺」同档保费。',
+          tone: 'gold',
+          run: async () => {
+            await act.req(MsgType.TutorialEvent, { event: 'insurance' });
+            await refreshMissions();
+          },
+        };
+      } else if (!target || target.state === 'missing') {
+        base = !docked && world.me()?.snap.typeKey === 'axe_halberd'
+          ? { label: '停靠后投保', hint: '你正在驾驶「斧钺」，停靠有保险服务的空间站后即可投保。', tone: 'gold', run: dockNearestStation }
+          : {
+              label: '查看个人资产',
+              hint: '机库中未找到可投保的「斧钺」。请检查个人资产，或在空间站给其他可投保舰船购买保单。',
+              run: () => openWindow('assets'),
+            };
+      } else if (loc?.stationId !== target.stationId) {
+        const name = stName(target.stationId);
+        base = {
+          label: `前往${name}`,
+          hint: `「斧钺」在「${name}」机库。${docked ? '点击后自动离站，' : '点击后'}前往该站并停靠。`,
+          tone: 'gold',
+          run: () => autoRouteAndFly(target.stationId, name),
+        };
+      } else if (target.state === 'packaged') {
+        base = {
+          label: '组装「斧钺」',
+          hint: '「斧钺」已在本站机库。点击组装后可直接投保，当前座舰不变。',
+          tone: 'primary',
+          run: async () => {
+            const r = await act.req(MsgType.ShipAssemble, { itemId: target.itemId });
+            if (r.ok) useUi.getState().toast('「斧钺」已组装，可打开保险服务。', 'info');
+            await refreshMissions();
+          },
+        };
+      } else {
+        const premium = Math.ceil(pack.ships.axe_halberd.basePrice * pack.insurance.tiers.standard.premiumRate);
+        base = {
+          label: '为「斧钺」投保',
+          hint: `已组装。标准保费 ${premium.toLocaleString('zh-CN')} 币，确认投保后再提交任务。`,
+          tone: 'primary',
+          run: () => useUi.getState().set({ insuranceRequest: { stationId: target.stationId, shipId: target.shipId } }),
+        };
+      }
       break;
+    }
 
     case 'wingmen':
       base = docked

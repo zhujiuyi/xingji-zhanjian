@@ -823,7 +823,7 @@ export class MissionService {
       daily,
       weekly,
       guide: this.guideView(await firstFlagsOf(q, charId), list, tutorialStep),
-      tutorial: this.tutorial && this.game.pack.tutorial?.length ? this.tutorial.view(tr ?? { character_id: charId, kind: 'tutorial', period_start: 0, data: { step: 1, done: false }, count: 0, claimed_at: null }) : null,
+      tutorial: this.tutorial && this.game.pack.tutorial?.length ? await this.tutorial.view(q, tr ?? { character_id: charId, kind: 'tutorial', period_start: 0, data: { step: 1, done: false }, count: 0, claimed_at: null }) : null,
       agentActive: list.filter((t) => t.source === 'agent').length,
       agentMax: this.k.maxAgentMissions,
     };

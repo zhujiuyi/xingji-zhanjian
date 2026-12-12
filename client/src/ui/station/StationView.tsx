@@ -58,6 +58,15 @@ export function StationView() {
   const [boarding, setBoarding] = useState(false);
   const [repairing, setRepairing] = useState(false);
   const [panel, setPanel] = useState<'clone' | 'insurance' | 'appearance' | 'arena' | null>(null);
+  const insuranceRequest = useUi((s) => s.insuranceRequest);
+  const [insuranceShipId, setInsuranceShipId] = useState<number | null>(null);
+  useEffect(() => {
+    if (!insuranceRequest) return;
+    useUi.getState().set({ insuranceRequest: undefined });
+    if (insuranceRequest.stationId !== stationId) return;
+    setInsuranceShipId(insuranceRequest.shipId);
+    setPanel('insurance');
+  }, [insuranceRequest, stationId]);
   const [ask, setAsk] = useState<{ text: string } | null>(null);
   const answer = useRef<((ok: boolean) => void) | null>(null);
 
@@ -115,6 +124,7 @@ export function StationView() {
       else if (a.window === 'market') openWindowIntent('market', { regionId: null });
       else open(a.window);
     } else if (a.kind === 'panel') {
+      setInsuranceShipId(null);
       setPanel((current) => (current === a.panel ? null : a.panel));
     } else if (a.kind === 'repair') {
       if (!active) return useUi.getState().toast('没有当前舰船', 'info');
@@ -268,7 +278,8 @@ export function StationView() {
       </aside>
 
       {panel === 'clone' && <CloneWindow key={stationId} stationId={stationId} onClose={() => setPanel(null)} />}
-      {panel === 'insurance' && <InsuranceWindow key={stationId} stationId={stationId} onClose={() => setPanel(null)} />}
+      {panel === 'insurance' && <InsuranceWindow key={`${stationId}-${insuranceShipId}`} stationId={stationId}
+        initialShipId={insuranceShipId} onClose={() => setPanel(null)} />}
       {panel === 'appearance' && <AppearanceWindow key={stationId} onClose={() => setPanel(null)} />}
       {panel === 'arena' && <ArenaWindow onClose={() => setPanel(null)} />}
       {ask && <ConfirmDialog title="维修" text={`${ask.text}，确认维修？`} okText="维修" onOk={() => closeAsk(true)} onCancel={() => setTimeout(() => closeAsk(false), 0)} />}

@@ -221,6 +221,8 @@ export interface UiState {
   windows: WindowsState;
   /** 打开窗口时带的意图（M2） */
   windowIntent: WindowIntent;
+  /** 教程请求在停靠站的保险服务中选中指定舰船。 */
+  insuranceRequest?: { stationId: number; shipId: number };
   /** 跳门过场中 */
   jumping: boolean;
   /** 抵达横幅（3 s） */

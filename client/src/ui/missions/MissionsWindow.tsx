@@ -423,7 +423,7 @@ function TutorialTab() {
             <ExerciseButton exercise={exercise} />
           ) : step && TUTORIAL_SERVER_KEYS.includes(step.key) ? (
             <span className="dim">完成上述操作后服务器自动推进，无需手动点确认。</span>
-          ) : (
+          ) : smart.canManualConfirm ? (
             <button
               type="button"
               onClick={async () => {
@@ -434,7 +434,7 @@ function TutorialTab() {
             >
               ✓ 我做完了
             </button>
-          )}
+          ) : null}
         </div>
       </div>
     </div>

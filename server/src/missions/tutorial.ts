@@ -1,6 +1,6 @@
 import type { TutorialStepDef } from '@xj/shared/config/types';
 import { TUTORIAL_EXERCISES, TUTORIAL_SERVER_KEYS } from '@xj/shared/missions/learning';
-import type { TutorialView } from '@xj/shared/missions/types';
+import type { TutorialInsurance, TutorialView } from '@xj/shared/missions/types';
 import { whereIs } from '../asset/assetService';
 import type { Effects } from '../contract/common';
 import type { Queryable } from '../db/db';
@@ -42,13 +42,39 @@ export class Tutorial {
     return fresh;
   }
 
-  view(r: PeriodicRow): TutorialView | null {
+  async view(q: Queryable, r: PeriodicRow): Promise<TutorialView | null> {
     const steps = this.steps;
     if (!steps.length) return null;
     const step = Number(r.data.step ?? 1);
     const done = !!r.data.done;
     const cur = steps[Math.min(step, steps.length) - 1];
-    return { step: Math.min(step, steps.length), total: steps.length, title: cur.title, text: cur.text, done };
+    const view: TutorialView = { step: Math.min(step, steps.length), total: steps.length, title: cur.title, text: cur.text, done };
+    if (!done && cur.key === 'insurance' && typeof cur.params?.refundPremiumShip === 'string') {
+      view.insurance = await this.insuranceGuide(q, r.character_id, cur.params.refundPremiumShip);
+    }
+    return view;
+  }
+
+  private async insuranceGuide(q: Queryable, charId: number, typeKey: string): Promise<TutorialInsurance> {
+    if (await this.check(q, charId, 'insurance')) return { state: 'insured' };
+    // 奖励发到克隆基地，但角色可能已经搬运或组装。优先本站，其次已组装的同型舰。
+    const { docked } = await whereIs(q, charId);
+    const [hull] = await q.query<{ station_id: number; id: number; assembled: boolean }>(
+      `select station_id, id, assembled from (
+         select station_id, id, true as assembled from ship
+          where owner_character_id = $1 and type_key = $2 and station_id is not null and not bound
+         union all
+         select location_id, id, false from item
+          where owner_type = 'character' and owner_id = $1 and type_key = $2
+            and location_type = 'hangar' and packaged and not bound and quantity > 0
+       ) hulls
+       order by (station_id = $3) desc, assembled desc, id limit 1`,
+      [charId, typeKey, docked],
+    );
+    if (!hull) return { state: 'missing' };
+    return hull.assembled
+      ? { state: 'assembled', stationId: hull.station_id, shipId: hull.id }
+      : { state: 'packaged', stationId: hull.station_id, itemId: hull.id };
   }
 
   /** 角色完成了某个教程动作：是当前步就发奖励并前进；接下来是探索类步骤时一并自动完成 */
@@ -174,6 +200,7 @@ export class Tutorial {
     }
     fx.push(charId, 'wallet', 'faction', 'inventory', 'missions');
     fx.after(() => void skillsOf(this.game).pushUpdate(charId));
-    fx.note(charId, 'normal', `教程「${s.title}」完成：贡献 +${s.contribution}，训练点 +${s.trainingPoints.toLocaleString()}`);
+    const delivery = station ? `，物品已送至「${this.game.map.stations[station]?.name ?? station}」机库` : '';
+    fx.note(charId, 'normal', `教程「${s.title}」完成：贡献 +${s.contribution}，训练点 +${s.trainingPoints.toLocaleString()}${delivery}`);
   }
 }

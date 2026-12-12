@@ -18,13 +18,15 @@ export function MissionTracker() {
   const v = useMissions((s) => s.view);
   const phase = useUi((s) => s.phase);
   const ver = useUi((s) => s.dataVersion.missions);
+  const insuranceAssets = useUi((s) => v?.tutorial?.insurance
+    ? s.dataVersion.inventory + s.dataVersion.ships : 0);
   const learning = useLearning(phase === 'game' && v?.tutorial?.done === true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [folded, setFolded] = useState(false);
   useUi((s) => s.tick);
   useEffect(() => {
     if (phase === 'game') void refreshMissions();
-  }, [phase, ver]);
+  }, [phase, ver, insuranceAssets]);
 
   // 新手教程：离站、停靠由服务器核对，这里在状态变化时自动报告
   const stationId = useUi((s) => s.location?.stationId ?? null);

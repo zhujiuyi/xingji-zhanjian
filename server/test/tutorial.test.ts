@@ -143,17 +143,23 @@ describe('M4 新手教程链', () => {
     const p = await makePlayer(game, '投保学员', undefined, { skills: 'starter' });
     const id = p.characterId;
     const M = missionsOf(game);
-    await atStep(id, 10);
+    const station = (await game.characterOf(id)).clone_base_station_id;
+    const other = map.systems[map.stations[station].systemId].stationIds.find((n) => n !== station)!;
+    await db.query('update ship set station_id=$2 where pilot_character_id=$1', [id, other]);
+    await atStep(id, 9);
+    expect(ok(await M.runOp(id, (q, fx, now) => M.tutorial!.onEvent(q, fx, id, 'firstFight', now, 'exercise')))).toBe(true);
     const ev = () => M.runOp(id, async (q, fx, now) => M.tutorial!.onEvent(q, fx, id, 'insurance', now));
     expect(ok(await ev())).toBe(false);
-    const station = (await game.characterOf(id)).clone_base_station_id;
-    const [hull] = await db.query<{ id: number }>(
-      `insert into item (type_key, quantity, owner_type, owner_id, location_type, location_id, packaged, created_at, updated_at) values ('axe_halberd', 1, 'character', $1, 'hangar', $2, true, 0, 0) returning id`,
-      [id, station],
-    );
-    const { shipId } = ok(await game.assets.assemble(id, Number(hull.id)));
+    const tutorial = async () => ok<MissionsView>(await M.missions(id)).tutorial!;
+    const guide = (await tutorial()).insurance;
+    expect(guide).toMatchObject({ state: 'packaged', stationId: station });
+    if (guide?.state !== 'packaged') throw new Error('未找到教程舰');
+    await db.query('update ship set station_id=$2 where pilot_character_id=$1', [id, station]);
+    const { shipId } = ok(await game.assets.assemble(id, guide.itemId));
+    expect((await tutorial()).insurance).toEqual({ state: 'assembled', stationId: station, shipId });
     await db.tx((q) => addBalance(q, 'character', id, 20_000, 'F10'));
     ok(await insuranceOf(game).buy(id, { shipId, tier: 'standard' }));
+    expect((await tutorial()).insurance).toEqual({ state: 'insured' });
     const [policy] = await db.query<{ premium: number }>(`select premium from ship_insurance where character_id = $1`, [id]);
     const before = await balanceOf(db, 'character', id);
     expect(ok(await ev())).toBe(true);

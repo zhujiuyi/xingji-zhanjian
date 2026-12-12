@@ -238,6 +238,13 @@ export interface GuideCardView {
 }
 
 /** 教程链（《成长、探索与 PvE 设计》6.2，22 步） */
+/** 第 10 步根据角色当前的舰船和保单定位下一步，兼容已领取的旧存档。 */
+export type TutorialInsurance =
+  | { state: 'insured' }
+  | { state: 'missing' }
+  | { state: 'packaged'; stationId: number; itemId: number }
+  | { state: 'assembled'; stationId: number; shipId: number };
+
 export interface TutorialView {
   /** 当前步骤 1～22；毕业后为 total + 1 */
   step: number;
@@ -245,6 +252,7 @@ export interface TutorialView {
   title: string;
   text: string;
   done: boolean;
+  insurance?: TutorialInsurance;
 }
 
 /** 私人战斗任务的租赁舰队派遣或召回。 */

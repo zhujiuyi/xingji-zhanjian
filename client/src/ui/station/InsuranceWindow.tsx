@@ -13,11 +13,11 @@ import './medicalServices.css';
 const names = loadConfigPack().names;
 const TIER_LABEL: Record<InsuranceTier, string> = { standard: '标准', advanced: '高级' };
 
-export function InsuranceWindow({ stationId, onClose }: { stationId: number; onClose: () => void }) {
+export function InsuranceWindow({ stationId, initialShipId, onClose }: { stationId: number; initialShipId?: number | null; onClose: () => void }) {
   const shipsVersion = useUi((s) => s.dataVersion.ships);
   const wallet = useUi((s) => s.wallet);
   const [view, setView] = useState<InsuranceView | null>(null);
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number | null>(initialShipId ?? null);
   const [ask, setAsk] = useState<{ shipId: number; name: string; quote: InsuranceQuote } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -43,7 +43,7 @@ export function InsuranceWindow({ stationId, onClose }: { stationId: number; onC
     }
   };
   return (
-    <Window id="insurance-m7" title="舰船保险" def={{ x: 255, y: 115, w: 490, h: 330 }} extra={<button onClick={onClose}>×</button>}>
+    <Window id="insurance-m7" title="舰船保险" def={{ x: 370, y: 115, w: 490, h: 330 }} extra={<button onClick={onClose}>×</button>}>
       <div className="medical-service">
         {!view && !message && <p role="status">正在查询舰船…</p>}
         {view && !ship && <p>本站没有可投保的舰船。</p>}
