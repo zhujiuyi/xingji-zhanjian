@@ -47,45 +47,48 @@ export function CharacterCreate({ onCreated }: { onCreated: () => void }) {
   const f = FACTIONS.find((x) => x.key === faction)!;
   return (
     <div className="login">
-      <div className="login-box" style={{ width: 'min(640px, calc(100vw - 24px))', maxHeight: 'calc(100vh - 24px)', overflow: 'auto' }}>
-        <h1>创建角色</h1>
-        <div style={{ color: 'var(--text2)' }}>1 · 选择出身势力（想和朋友同一军团，要选同一势力）</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+      <div className="login-box" style={{ width: 'min(680px, calc(100vw - 24px))', maxHeight: 'calc(100vh - 24px)', overflow: 'auto' }}>
+        <div className="auth-kicker">PILOT REGISTRATION // CLONE INITIALIZATION</div>
+        <h1>创建舰长档案</h1>
+        <div style={{ color: 'var(--text2)', fontSize: 12 }}>1 · 选择出身势力（想和朋友加入同一军团，请选择同一势力）</div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           {FACTIONS.map((x) => (
             <button
               key={x.key}
-              className={faction === x.key ? 'active' : ''}
-              style={{ height: 'auto', padding: 8, textAlign: 'left', borderColor: faction === x.key ? x.color : undefined }}
+              className={`faction-card${faction === x.key ? ' selected active' : ''}`}
+              style={{ borderColor: faction === x.key ? x.color : undefined, ['--card-color' as string]: x.color }}
               onClick={() => setFaction(x.key)}
             >
-              <div style={{ color: x.color, fontSize: 14 }}>{x.name}</div>
-              <div style={{ color: 'var(--text2)', fontSize: 12 }}>{x.intro}</div>
-              <div style={{ color: 'var(--text3)', fontSize: 12 }}>新手星系：{x.newbie}</div>
-              {fallenFactions.includes(x.key) && <div style={{ color: 'var(--warn)', fontSize: 12 }}>
+              <div style={{ color: x.color, fontSize: 14, fontWeight: 700 }}>{x.name}</div>
+              <div style={{ color: 'var(--text2)', fontSize: 12, lineHeight: 1.45 }}>{x.intro}</div>
+              <div style={{ color: 'var(--text3)', fontSize: 11 }}>出生星系：{x.newbie}</div>
+              {fallenFactions.includes(x.key) && <div style={{ color: 'var(--warn)', fontSize: 11 }}>
                 亡国援助 · 贡献 +{Math.round(restorationBonus.rate * 100)}%，持续至复国或角色满 {restorationBonus.ageDays} 天
               </div>}
             </button>
           ))}
         </div>
-        <div style={{ color: 'var(--text2)' }}>2 · 选择背景</div>
-        <div style={{ display: 'flex', gap: 6 }}>
+        <div style={{ color: 'var(--text2)', fontSize: 12 }}>2 · 选择出身背景</div>
+        <div style={{ display: 'flex', gap: 8 }}>
           {BACKGROUNDS.map((b) => (
-            <button key={b.key} className={bg === b.key ? 'active' : ''} style={{ flex: 1, height: 'auto', padding: 8 }} onClick={() => setBg(b.key)}>
-              <div>{b.names[faction]}</div>
-              <div style={{ color: 'var(--text3)', fontSize: 12 }}>
+            <button key={b.key} className={bg === b.key ? 'active' : ''} style={{ flex: 1, height: 'auto', padding: '8px 10px', flexDirection: 'column', gap: 2 }} onClick={() => setBg(b.key)}>
+              <div style={{ fontWeight: 600 }}>{b.names[faction]}</div>
+              <div style={{ color: 'var(--text3)', fontSize: 11 }}>
                 {b.type} · {b.skills}
               </div>
             </button>
           ))}
         </div>
-        <div style={{ color: 'var(--text2)' }}>角色头像</div>
+        <div style={{ color: 'var(--text2)', fontSize: 12 }}>3 · 选择飞行员肖像</div>
         <PortraitPicker faction={faction} value={portrait} onChange={setPortrait} disabled={busy} />
-        <div style={{ color: 'var(--text2)' }}>名字（2～12 个字，中文、字母、数字，全服唯一）</div>
-        <input value={name} maxLength={12} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void submit()} />
-        <button disabled={busy || name.trim().length < 2} onClick={() => void submit()}>
-          {busy ? '创建中…' : `以${f.name}${BACKGROUNDS.find((b) => b.key === bg)!.names[faction]}的身份出生`}
+        <div className="auth-field">
+          <label>4 · 舰长代号（2～12 个字，中文、字母、数字，全服唯一）</label>
+          <input value={name} maxLength={12} placeholder="输入你的舰长名字" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void submit()} />
+        </div>
+        <button className="btn-gold auth-submit" disabled={busy || name.trim().length < 2} onClick={() => void submit()}>
+          {busy ? '正在生成克隆体…' : `以 ${f.name} · ${BACKGROUNDS.find((b) => b.key === bg)!.names[faction]} 的身份启航`}
         </button>
-        {err && <div style={{ color: 'var(--danger)' }}>{err}</div>}
+        {err && <div style={{ color: 'var(--danger)', fontSize: 12 }}>{err}</div>}
       </div>
     </div>
   );

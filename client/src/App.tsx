@@ -108,7 +108,7 @@ function Game() {
     <>
       <GameView />
       {!hide && (
-        <div className={'ui-root'+(reduced?' reduced-motion':'')} style={{'--accent':accent,zoom:interfaceScale,width:`calc(100vw / ${interfaceScale})`,height:`calc(100vh / ${interfaceScale})`} as CSSProperties}>
+        <div className={'ui-root'+(reduced?' reduced-motion':'')} style={{'--faction-accent':accent,zoom:interfaceScale,width:`calc(100vw / ${interfaceScale})`,height:`calc(100vh / ${interfaceScale})`} as CSSProperties}>
           <WindowAccessories />
           <MaintenanceNotice/>
           {windows.help&&<HelpWindow/>}

@@ -8,8 +8,9 @@ import { add, lerp, norm, scale, sub, type Vec3 } from '@xj/shared/math/vec3';
 export class CameraController {
   yaw = Math.PI * 0.85;
   pitch = 0.25;
-  dist = 1_500;
-  minDist = 100;
+  dist = 240;
+  minDist = 48;
+  private framed = false;
   /** 指挥视角：镜头中心相对舰船的平移和高度 */
   cmdPan: Vec3 = { x: 0, y: 0, z: 0 };
   cmdHeight = 60_000;
@@ -27,14 +28,18 @@ export class CameraController {
   }
 
   setShipLength(len: number): void {
-    this.minDist = len * 1.2;
-    if (this.dist < this.minDist) this.dist = this.minDist * 3;
+    this.minDist = Math.max(len * 1.35, 22);
+    // 首次进入太空或换船时自动按 4.2 倍船长近景取景，让自己的战舰立刻清晰居中
+    if (!this.framed || this.dist < this.minDist || this.dist > len * 18) {
+      this.dist = Math.max(len * 4.2, 140);
+      this.framed = true;
+    }
   }
 
   reset(): void {
     this.yaw = Math.PI * 0.85;
     this.pitch = 0.25;
-    this.dist = Math.max(this.minDist * 4, 1_500);
+    this.dist = Math.max(this.minDist * 3.2, 160);
   }
 
   rotate(dx: number, dy: number): void {

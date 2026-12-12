@@ -4,6 +4,7 @@ import { len, type Vec3 } from '@xj/shared/math/vec3';
 import { renderPos } from '../net/prediction';
 import type { WorldEntity } from '../state/world';
 import { loadModelLevel, modelLevels } from './assets';
+import { enhanceShipMaterials } from './environment';
 import { lodLevel, nearestLoaded } from './lod';
 
 /** 模型的一个网格：几何体、材质，以及“包围盒中心为原点、最长边 = 1”的局部变换。 */
@@ -43,6 +44,7 @@ const Z = new THREE.Vector3(0, 0, 1);
 /** 把 glTF 拆成网格列表，并归一到“包围盒中心为原点、最长边 = 1”（与 instantiate 的缩放约定一致）。 */
 function partsOf(gltf: GLTF): Part[] {
   const root = gltf.scene;
+  enhanceShipMaterials(root);
   root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root);
   const size = box.getSize(new THREE.Vector3());

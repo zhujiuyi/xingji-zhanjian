@@ -13,6 +13,7 @@ import { openWindowIntent, takeWindowIntent, toggleWindowKey, useUi } from '../.
 import { Window } from '../Window';
 import { leftText, refreshMissions, useMissions } from './missionsState';
 import { ExerciseButton, LearningPanel } from './LearningPanel';
+import { describeMissionAction, describeTutorialAction } from './missionNav';
 
 const pack = loadConfigPack();
 const map = loadStarMap();
@@ -109,6 +110,7 @@ function MissionDetail({ m }: { m: MissionView }) {
   const waypoint = m.location?.entityId;
   const storyEscort = base === 'escort' && m.source === 'story';
   const escorting = storyEscort && m.step === 1 && m.location?.stationId == null;
+  const smart = describeMissionAction(m);
   return (
     <div className="ms-detail">
       <h3>{m.title}</h3>
@@ -118,6 +120,24 @@ function MissionDetail({ m }: { m: MissionView }) {
         {m.firstTime && ' · 第一次（时限加倍、失败不罚）'}
       </div>
       {m.storyLine && <div className="dim">{m.storyLine}</div>}
+      <div className="ms-hint-box">
+        <div className="ms-hint-label">当前目标指引</div>
+        <div>{smart.hint}</div>
+        <div className="row" style={{ marginTop: 6 }}>
+          <button
+            type="button"
+            className={smart.tone === 'gold' ? 'btn-gold' : 'btn-primary'}
+            onClick={() => void smart.run()}
+          >
+            ▶ {smart.label}
+          </button>
+          {smart.secondary && (
+            <button type="button" onClick={() => void smart.secondary!.run()}>
+              {smart.secondary.label}
+            </button>
+          )}
+        </div>
+      </div>
       <ol className="ms-steps">
         {m.steps.map((s, i) => (
           <li key={i} className={s.done ? 'done' : i === m.step ? 'cur' : ''}>
@@ -366,7 +386,8 @@ function StoryTab() {
 }
 
 function TutorialTab() {
-  const t = useMissions((s) => s.view?.tutorial);
+  const v = useMissions((s) => s.view);
+  const t = v?.tutorial;
   if (!t) return <div className="ms-msg">没有教程。</div>;
   if (t.done) return <div className="ms-pad">
     <p>新手教程已毕业。</p>
@@ -374,25 +395,47 @@ function TutorialTab() {
   </div>;
   const step = pack.tutorial?.[t.step - 1];
   const exercise = (Object.keys(TUTORIAL_EXERCISES) as LearningExercise[]).find((key) => TUTORIAL_EXERCISES[key] === step?.key);
+  const smart = describeTutorialAction(t, v?.missions ?? []);
   return (
     <div className="ms-pad">
       <h4>
         第 {t.step} / {t.total} 步：{t.title}
       </h4>
-      <div>{t.text}</div>
+      <div style={{ fontSize: 14, marginBottom: 4 }}>{t.text}</div>
       {step && <div className="dim">学到：{step.learn} · 奖励贡献 {step.contribution}、训练点 {step.trainingPoints.toLocaleString()}</div>}
-      <div className="row">
-        {step?.key === 'wingmen' && <button type="button" onClick={() => openWindowIntent('military', { tab: 'hire' })}>打开船坞雇佣</button>}
-        {exercise ? <ExerciseButton exercise={exercise} /> : step && TUTORIAL_SERVER_KEYS.includes(step.key) ? <span className="dim">完成上述操作后自动推进，无需手动确认。</span> : <button
-          className="primary"
-          onClick={async () => {
-            const r = await act.req(MsgType.TutorialEvent, { event: step?.key });
-            if (r.ok && !(r.payload as { advanced?: boolean })?.advanced) useUi.getState().toast('还没达成这一步的条件');
-            void refreshMissions();
-          }}
-        >
-          我做完了
-        </button>}
+      <div className="ms-hint-box" style={{ marginTop: 10 }}>
+        <div className="ms-hint-label">一步直达操作指引</div>
+        <div>{smart.hint}</div>
+        <div className="row" style={{ marginTop: 8 }}>
+          <button
+            type="button"
+            className={smart.tone === 'gold' ? 'btn-gold' : 'btn-primary'}
+            onClick={() => void smart.run()}
+          >
+            ▶ {smart.label}
+          </button>
+          {smart.secondary && (
+            <button type="button" onClick={() => void smart.secondary!.run()}>
+              {smart.secondary.label}
+            </button>
+          )}
+          {exercise ? (
+            <ExerciseButton exercise={exercise} />
+          ) : step && TUTORIAL_SERVER_KEYS.includes(step.key) ? (
+            <span className="dim">完成上述操作后服务器自动推进，无需手动点确认。</span>
+          ) : (
+            <button
+              type="button"
+              onClick={async () => {
+                const r = await act.req(MsgType.TutorialEvent, { event: step?.key });
+                if (r.ok && !(r.payload as { advanced?: boolean })?.advanced) useUi.getState().toast('还没达成这一步的条件，请先点「一键执行」完成操作');
+                void refreshMissions();
+              }}
+            >
+              ✓ 我做完了
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

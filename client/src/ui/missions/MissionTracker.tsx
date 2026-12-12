@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MISSION_TEMPLATE_NAME } from '@xj/shared/missions/types';
 import { ROOKIE_ROUTES } from '@xj/shared/missions/learning';
 import { MsgType } from '@xj/shared/protocol/messages';
@@ -6,22 +6,25 @@ import * as act from '../../game/actions';
 import { openWindowIntent, useUi } from '../../state/store';
 import { leftText, refreshMissions, useMissions } from './missionsState';
 import { useLearning } from './LearningPanel';
+import { describeMissionAction, describeTutorialAction } from './missionNav';
 import './missions.css';
 
 /**
- * 任务追踪器和指引卡（M4 任务 16；《NPC 与任务清单》4.1、4.2）：屏幕右侧显示追踪中的任务（当前步骤、剩余时间）、
- * 新手教程的当前步，以及第一次做某种模板时的指引卡（下一步 / 跳过）。
+ * 任务追踪器和指引卡（M4 任务 16）：左上角星系栏正下方展示当前教程与追踪任务，
+ * 每张卡片自带明确目标提示与「一键前往 / 自动执行」按钮，无需反复点开大任务窗。
  */
 export function MissionTracker() {
   const v = useMissions((s) => s.view);
   const phase = useUi((s) => s.phase);
   const ver = useUi((s) => s.dataVersion.missions);
   const learning = useLearning(phase === 'game' && v?.tutorial?.done === true);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   useUi((s) => s.tick);
   useEffect(() => {
     if (phase === 'game') void refreshMissions();
   }, [phase, ver]);
-  // 新手教程：离站、停靠由服务器核对，这里在状态变化时自动报告（跃迁和探索类步骤由服务器事件推进，其余在任务窗口点“我做完了”）
+
+  // 新手教程：离站、停靠由服务器核对，这里在状态变化时自动报告
   const stationId = useUi((s) => s.location?.stationId ?? null);
   const prev = useRef<number | null | undefined>(undefined);
   useEffect(() => {
@@ -30,32 +33,84 @@ export function MissionTracker() {
     }
     prev.current = stationId;
   }, [stationId]);
+
   if (!v) return null;
   const tracked = v.missions.filter((m) => m.tracked);
   const guide = v.guide;
   const tut = v.tutorial && !v.tutorial.done ? v.tutorial : null;
-  const recommended = learning?.afterTutorial ? learning.recommended.filter((key) => !learning.progress.some((route) => route.route === key && route.completed)) : [];
+  const recommended = learning?.afterTutorial
+    ? learning.recommended.filter((key) => !learning.progress.some((route) => route.route === key && route.completed))
+    : [];
   if (!tracked.length && !guide && !tut && !recommended.length) return null;
+
   const gAct = (action: 'next' | 'skip') => void act.req(MsgType.GuideAction, { template: guide!.template, action }).then(() => refreshMissions());
+  const runBusy = async (key: string, fn: () => Promise<void> | void) => {
+    if (busyKey) return;
+    setBusyKey(key);
+    try {
+      await fn();
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const tutAction = tut ? describeTutorialAction(tut, v.missions) : null;
+
   return (
     <div className="ms-tracker">
-      {!!recommended.length && <button className="ms-track-item" onClick={() => openWindowIntent('missions', { tab: 'learning' })}>
-        入门路线推荐 · {recommended.map((key) => ROOKIE_ROUTES[key].name).join('、')}
-      </button>}
-      {tut && (
-        <button type="button" className="ms-track-item" onClick={() => openWindowIntent('missions', { tab: 'tutorial' })}>
-          <div className="ms-track-title">
-            教程 {tut.step}/{tut.total}：{tut.title}
-          </div>
-          <div className="dim">{tut.text}</div>
+      {!!recommended.length && (
+        <button type="button" className="ms-track-item" onClick={() => openWindowIntent('missions', { tab: 'learning' })}>
+          <div className="ms-track-title">入门路线推荐</div>
+          <div className="dim">{recommended.map((key) => ROOKIE_ROUTES[key].name).join('、')}</div>
         </button>
       )}
+
+      {tut && tutAction && (
+        <div className="ms-track-item" onClick={() => openWindowIntent('missions', { tab: 'tutorial' })}>
+          <div className="ms-track-head">
+            <span className="ms-track-title">
+              教程 {tut.step}/{tut.total}：{tut.title}
+            </span>
+          </div>
+          <div className="dim">{tut.text}</div>
+          <div className="ms-track-hint">{tutAction.hint}</div>
+          <div className="ms-track-actions" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className={tutAction.tone === 'gold' ? 'btn-gold' : tutAction.tone === 'primary' ? 'btn-primary' : ''}
+              disabled={busyKey === 'tut'}
+              onClick={() => void runBusy('tut', tutAction.run)}
+            >
+              ▶ {tutAction.label}
+            </button>
+            {tutAction.canManualConfirm && (
+              <button
+                type="button"
+                disabled={busyKey === 'tut-ok'}
+                title="完成本步要求后点此提交"
+                onClick={() =>
+                  void runBusy('tut-ok', async () => {
+                    const r = await act.req(MsgType.TutorialEvent, { event: tutAction.stepKey });
+                    if (r.ok && !(r.payload as { advanced?: boolean })?.advanced) useUi.getState().toast('还没达成这一步的条件，请先点左侧按钮操作');
+                    void refreshMissions();
+                  })
+                }
+              >
+                ✓ 完成
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {tracked.map((m) => {
         const cur = m.steps[Math.min(m.step, m.steps.length - 1)];
+        const nav = describeMissionAction(m);
         return (
           <div key={m.id} className="ms-track-item" onClick={() => openWindowIntent('missions', { tab: 'active', missionId: m.id })}>
-            <div className="ms-track-title">
-              {m.title} <span className="dim">{leftText(m.expiresAt, Date.now())}</span>
+            <div className="ms-track-head">
+              <span className="ms-track-title">{m.title}</span>
+              <span className="dim mono">{leftText(m.expiresAt, Date.now())}</span>
             </div>
             {cur && (
               <div className="dim">
@@ -63,9 +118,30 @@ export function MissionTracker() {
                 {cur.progress && ` （${cur.progress.cur}/${cur.progress.max}）`}
               </div>
             )}
+            <div className="ms-track-hint">{nav.hint}</div>
+            <div className="ms-track-actions" onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                className={nav.tone === 'gold' ? 'btn-gold' : nav.tone === 'primary' ? 'btn-primary' : ''}
+                disabled={busyKey === `m-${m.id}`}
+                onClick={() => void runBusy(`m-${m.id}`, nav.run)}
+              >
+                ▶ {nav.label}
+              </button>
+              {nav.secondary && (
+                <button
+                  type="button"
+                  disabled={busyKey === `m2-${m.id}`}
+                  onClick={() => void runBusy(`m2-${m.id}`, nav.secondary!.run)}
+                >
+                  {nav.secondary.label}
+                </button>
+              )}
+            </div>
           </div>
         );
       })}
+
       {guide && (
         <div className="ms-guide">
           <div className="ms-track-title">指引：{MISSION_TEMPLATE_NAME[guide.template]}</div>

@@ -3,6 +3,7 @@ import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { fetchCached, manifestVersion, pruneCache } from './assetCache';
+import { enhanceShipMaterials } from './environment';
 
 /** 素材清单（tools/importAssets 生成）。 */
 export interface Manifest {
@@ -21,6 +22,7 @@ let manifest: Manifest = { models: {}, textures: {}, icons: {}, missing: [] };
 let contentVersion = '';
 const gltfCache = new Map<string, Promise<GLTF | null>>();
 const texCache = new Map<string, THREE.Texture>();
+const texReadyCache = new Map<string, Promise<THREE.Texture | null>>();
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 const ktx2 = new KTX2Loader().setTranscoderPath('/basis/');
@@ -134,10 +136,45 @@ export function loadTexture(name: string, equirect = false): THREE.Texture | nul
       texture.needsUpdate=true;
     });
     t.colorSpace = THREE.SRGBColorSpace;
-    if (equirect) t.mapping = THREE.EquirectangularReflectionMapping;
+    if (equirect) {
+      t.mapping = THREE.EquirectangularReflectionMapping;
+      t.generateMipmaps = true;
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+    }
     texCache.set(name, t);
   }
   return t;
+}
+
+/**
+ * WebGPU 安全的异步贴图加载：等图片解码完毕后再构造 THREE.Texture(image)，
+ * 避免 WebGPURenderer 首次绑定时把未就绪贴图锁死为 1×1 纯色显存纹理（行星变纯灰墙的元凶）。
+ */
+export function loadTextureReady(name: string, equirect = false): Promise<THREE.Texture | null> {
+  const rel = manifest.textures[name];
+  if (!rel) return Promise.resolve(null);
+  const key = `${equirect ? 'eq:' : ''}${name}`;
+  let p = texReadyCache.get(key);
+  if (!p) {
+    p = loadAsset(() => loadImage(rel)).then((image) => {
+      if (!image) return null;
+      const t = new THREE.Texture(image);
+      t.colorSpace = THREE.SRGBColorSpace;
+      if (equirect) {
+        t.mapping = THREE.EquirectangularReflectionMapping;
+        t.generateMipmaps = true;
+        t.minFilter = THREE.LinearMipmapLinearFilter;
+      } else {
+        t.wrapS = THREE.RepeatWrapping;
+        t.wrapT = THREE.ClampToEdgeWrapping;
+        t.anisotropy = 4;
+      }
+      t.needsUpdate = true;
+      return t;
+    });
+    texReadyCache.set(key, p);
+  }
+  return p;
 }
 
 /**
@@ -145,6 +182,7 @@ export function loadTexture(name: string, equirect = false): THREE.Texture | nul
  */
 export function instantiate(gltf: GLTF, length: number): THREE.Object3D {
   const inner = gltf.scene.clone(true);
+  enhanceShipMaterials(inner);
   const box = new THREE.Box3().setFromObject(inner);
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());

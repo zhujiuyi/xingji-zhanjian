@@ -32,6 +32,7 @@ import { dockAtStructure, installStructureUpdates } from './structure/structureS
 import { activateWreckTools, openWreckPanel } from './WreckPanel';
 import { openTacticalSystems, TacticalSystemsPanel } from './TacticalSystemsPanel';
 import { securityMarkLabel } from './security/SecurityControls';
+import { UiIcon, type UiIconName } from './icons';
 
 /** 当前移动指令目标的名字。 */
 function cmdTargetName(cmd: MoveCmd): string | null {
@@ -68,6 +69,7 @@ export function typeName(id: number): string {
 }
 
 const km = (m: number) => (m >= 1000 ? `${m / 1000} km` : `${m} m`);
+const kmShort = (m: number) => (m === 0 ? '0k' : m >= 1000 ? `${m / 1000}k` : `${m}m`);
 
 /** 总览图标：舰船用模型图标，小行星用矿石图标（物品/<icon>）。 */
 function overviewIcon(s: { kind: string; visual: string; ore?: string; typeKey: string }): string | null {
@@ -137,7 +139,7 @@ export function Overview() {
       if (ui.shipState?.locks.some((l) => l.targetId === row.id && l.progress >= 1)) void act.setActiveTarget(row.id);
     }
   };
-  return <Window id="overview" title="总览" def={{x:-12,y:300,w:420,h:420}}>
+  return <Window id="overview" title="总览" def={{x:-14,y:160,w:372,h:480}}>
     <div className="tabs">{tabs.map((tab) => <button key={tab.id} className={tab.id===filter.id?'active':''} onClick={()=>setTab(tab.id)}>{tab.name}</button>)}</div>
     <OverviewTable rows={rows} filter={filter} onClick={click} onDoubleClick={(row)=>{
       if(row.kind==='bookmark') void (row.distance>=WARP_MIN_DISTANCE?act.warpBookmark(row.id,0):act.alignBookmark(row.id));
@@ -155,23 +157,32 @@ export function Overview() {
 
 function HpBars({ hp, max }: { hp?: LayerHp; max?: LayerHp }) {
   if (!hp || !max) return null;
-  const row = (v: number, m: number, color: string) => (
-    <div style={{ height: 4, background: '#2a313b', marginTop: 2 }}>
-      <div style={{ width: `${(100 * v) / Math.max(1, m)}%`, height: '100%', background: color }} />
-    </div>
-  );
+  const pct = (v: number, m: number) => Math.max(0, Math.min(100, Math.round((100 * v) / Math.max(1, m))));
+  const s = pct(hp.shield, max.shield);
+  const a = pct(hp.armor, max.armor);
+  const st = pct(hp.structure, max.structure);
   return (
-    <div>
-      {row(hp.shield, max.shield, 'var(--shield)')}
-      {row(hp.armor, max.armor, 'var(--armor)')}
-      {row(hp.structure, max.structure, 'var(--structure)')}
+    <div className="sel-hp-grid mono">
+      <div className="sel-hp-cell">
+        <div className="sel-hp-lbl"><span style={{ color: 'var(--shield)' }}>护盾</span><span>{s}%</span></div>
+        <div className="sel-hp-track"><div style={{ width: `${s}%`, background: 'var(--shield)' }} /></div>
+      </div>
+      <div className="sel-hp-cell">
+        <div className="sel-hp-lbl"><span style={{ color: 'var(--armor)' }}>装甲</span><span>{a}%</span></div>
+        <div className="sel-hp-track"><div style={{ width: `${a}%`, background: 'var(--armor)' }} /></div>
+      </div>
+      <div className="sel-hp-cell">
+        <div className="sel-hp-lbl"><span style={{ color: 'var(--structure)' }}>结构</span><span>{st}%</span></div>
+        <div className="sel-hp-track"><div style={{ width: `${st}%`, background: 'var(--structure)' }} /></div>
+      </div>
     </div>
   );
 }
 
-/** 选中项面板（3.3）：接近、环绕、保持距离、对准、跃迁、锁定；距离下拉框。 */
+/** 选中项面板（3.3）：EVE 风格战术图标栏，右键或点击角标切换环绕/保持/跃迁默认距离，消灭表单下拉框。 */
 export function SelectedItem() {
-  const [inspect,setInspect]=useState(false);
+  const [inspect, setInspect] = useState(false);
+  const [presetMenu, setPresetMenu] = useState<'orbit' | 'keep' | 'warp' | null>(null);
   useUi((s) => s.tick);
   const id = useUi((s) => s.selectedId);
   const bookmark = useUi((s) => s.bookmarks.find((b) => b.id === s.selectedBookmarkId));
@@ -183,75 +194,155 @@ export function SelectedItem() {
       ? dist(renderPos(me.pred), e.snap.kind === 'ship' || e.snap.kind === 'wreck' ? renderPos(e.pred) : e.snap.motion.pos) - (e.snap.kind === 'celestial' || e.snap.kind === 'asteroid' || e.snap.kind === 'structure' ? e.snap.radius : 0)
       : 0;
   const resource = e?.snap.kind === 'asteroid' ? { key: asteroidOre(e.snap), kind: asteroidKind(e.snap, pack) } : null;
+
+  const tile = (
+    key: string,
+    icon: UiIconName,
+    label: string,
+    title: string,
+    onClick: () => void,
+    opts?: { badge?: string; onBadge?: () => void; accent?: boolean },
+  ) => (
+    <div key={key} className="sel-tile-wrap">
+      <button
+        type="button"
+        className={`sel-tile${opts?.accent ? ' accent' : ''}`}
+        title={title}
+        onClick={() => {
+          setPresetMenu(null);
+          onClick();
+        }}
+        onContextMenu={
+          opts?.onBadge
+            ? (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                opts.onBadge!();
+              }
+            : undefined
+        }
+      >
+        <UiIcon name={icon} size={15} />
+        <span className="sel-tile-lbl">{label}</span>
+      </button>
+      {opts?.badge && opts.onBadge && (
+        <button
+          type="button"
+          className="sel-tile-dist"
+          title={`修改${label}默认距离（当前 ${opts.badge}）`}
+          onClick={(ev) => {
+            ev.stopPropagation();
+            opts.onBadge!();
+          }}
+        >
+          {opts.badge}
+        </button>
+      )}
+    </div>
+  );
+
+  const presetRow =
+    presetMenu && (
+      <div className="sel-preset-bar">
+        <span className="sel-preset-title">
+          {presetMenu === 'orbit' ? '默认环绕距离' : presetMenu === 'keep' ? '默认保持距离' : '默认跃迁落点'}
+        </span>
+        <div className="sel-preset-chips">
+          {(presetMenu === 'orbit' ? ORBIT_PRESETS : presetMenu === 'keep' ? KEEP_PRESETS : WARP_PRESETS).map((v) => {
+            const cur = presetMenu === 'orbit' ? orbitRange : presetMenu === 'keep' ? keepRange : warpLanding;
+            return (
+              <button
+                key={v}
+                type="button"
+                className={cur === v ? 'active' : ''}
+                onClick={() => {
+                  if (presetMenu === 'orbit') set({ orbitRange: v });
+                  else if (presetMenu === 'keep') set({ keepRange: v });
+                  else set({ warpLanding: v });
+                  setPresetMenu(null);
+                }}
+              >
+                {v === 0 ? '0 km' : km(v)}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+
   return (
-    <Window id="selected" title="选中项" def={{ x: -12, y: 120, w: 420, h: 170 }}>
-      {e&&inspect&&<InfoDialog typeKey={e.snap.typeKey} title={e.snap.name} extra={[['类型',typeName(e.snap.id)],['距离',formatDistance(Math.max(0,d))]]} onClose={()=>setInspect(false)}/>}
+    <Window id="selected" title="选中项" def={{ x: -14, y: 12, w: 372, h: 142 }}>
+      {e && inspect && (
+        <InfoDialog
+          typeKey={e.snap.typeKey}
+          title={e.snap.name}
+          extra={[
+            ['类型', typeName(e.snap.id)],
+            ['距离', formatDistance(Math.max(0, d))],
+          ]}
+          onClose={() => setInspect(false)}
+        />
+      )}
       {bookmark ? (
         <div className="selitem">
-          <div>{bookmark.name} · 书签</div>
-          <div className="btns">
-            <button onClick={() => void act.alignBookmark(bookmark.id)}>对准 {bindingLabel('flight.align')}</button>
-            <button onClick={() => void act.warpBookmark(bookmark.id)}>跃迁 {bindingLabel('flight.warp')}</button>
-            <select aria-label="跃迁落点距离" value={warpLanding} onChange={(ev) => set({ warpLanding: Number(ev.target.value) })}>
-              {WARP_PRESETS.map((v) => <option key={v} value={v}>{v === 0 ? '0 km' : km(v)}</option>)}
-            </select>
+          <div className="sel-head">
+            <span className="sel-name">{bookmark.name}</span>
+            <span className="sel-type">空间书签</span>
           </div>
+          <div className="sel-actions">
+            {tile('align', 'align', '对准', `对准（${bindingLabel('flight.align')}）`, () => void act.alignBookmark(bookmark.id))}
+            {tile('warp', 'warp', '跃迁', `跃迁至 ${warpLanding === 0 ? '0 km' : km(warpLanding)}（${bindingLabel('flight.warp')} · 右键改距离）`, () => void act.warpBookmark(bookmark.id), {
+              badge: kmShort(warpLanding),
+              onBadge: () => setPresetMenu((m) => (m === 'warp' ? null : 'warp')),
+              accent: true,
+            })}
+          </div>
+          {presetRow}
         </div>
       ) : !e ? (
-        <div style={{ padding: 8, color: 'var(--text3)' }}>未选中对象</div>
+        <div className="sel-empty">点击太空目标或总览条目以显示战术操作</div>
       ) : (
         <div className="selitem">
-          <div>
-            <span style={{ fontSize: 14 }}>{e.snap.name}</span>
-            <span style={{ color: 'var(--text2)', marginLeft: 8 }}>{typeName(e.snap.id)}</span>
-            <span className="mono" style={{ float: 'right' }}>
-              {formatDistance(Math.max(0, d))}
-            </span>
+          <div className="sel-head">
+            <span className="sel-name" title={e.snap.name}>{e.snap.name}</span>
+            <span className="sel-type">{typeName(e.snap.id)}</span>
+            <span className="sel-dist mono">{formatDistance(Math.max(0, d))}</span>
           </div>
           {(e.snap.kind === 'ship' || e.snap.kind === 'structure') && <HpBars hp={e.hp ?? e.snap.hp} max={e.snap.hpMax ?? e.hpMax} />}
           {e.snap.kind === 'structure' && !pack.npcs[e.snap.typeKey] && <StructureSelectedInfo id={e.snap.id} />}
           {resource && (
-            <div style={{ color: 'var(--text2)' }}>
-              {RESOURCE_LABEL[resource.kind]} {pack.names[resource.key] ?? resource.key} · 储量 <span className="mono">{formatReserve(e.snap.remaining)}</span> 单位 · 每单位 {pack.items[resource.key]?.volume ?? '?'} m³ · 直径{' '}
-              {formatDistance(e.snap.radius * 2)}
+            <div className="sel-resource">
+              {RESOURCE_LABEL[resource.kind]} {pack.names[resource.key] ?? resource.key} · 储量 <span className="mono">{formatReserve(e.snap.remaining)}</span> · {pack.items[resource.key]?.volume ?? '?'} m³ · 直径 {formatDistance(e.snap.radius * 2)}
             </div>
           )}
-          <div className="btns">
-            <button onClick={() => void act.approach(e.snap.id)}>接近 Q</button>
-            <button onClick={() => void act.orbit(e.snap.id)}>环绕 W</button>
-            <select value={orbitRange} onChange={(ev) => set({ orbitRange: Number(ev.target.value) })}>
-              {ORBIT_PRESETS.map((v) => (
-                <option key={v} value={v}>
-                  {km(v)}
-                </option>
-              ))}
-            </select>
-            <button onClick={() => void act.keepRange(e.snap.id)}>保持 E</button>
-            <select value={keepRange} onChange={(ev) => set({ keepRange: Number(ev.target.value) })}>
-              {KEEP_PRESETS.map((v) => (
-                <option key={v} value={v}>
-                  {km(v)}
-                </option>
-              ))}
-            </select>
-            <button onClick={() => void act.align(e.snap.id)}>对准 A</button>
-            <button onClick={() => void act.warpTo(e.snap.id)}>跃迁 S</button>
-            <select value={warpLanding} onChange={(ev) => set({ warpLanding: Number(ev.target.value) })}>
-              {WARP_PRESETS.map((v) => (
-                <option key={v} value={v}>
-                  {v === 0 ? '0 km' : km(v)}
-                </option>
-              ))}
-            </select>
-            {e.snap.kind === 'celestial' && e.snap.celestial === 'station' && <button onClick={() => void act.dock(e.snap.id)}>停靠 {bindingLabel('flight.dock')}</button>}
-            {e.snap.kind === 'structure' && e.snap.structure && isDockableStructure(e.snap.structure.typeKey) && <button onClick={() => void dockAtStructure(e.snap.id)}>停靠 {bindingLabel('flight.dock')}</button>}
-            {(e.snap.kind === 'ship' || e.snap.kind === 'asteroid' || e.snap.kind === 'structure' || e.snap.kind === 'wreck') && <button onClick={() => void act.lock(e.snap.id)}>锁定 R</button>}
-            {isBookmarkSource(e.snap.kind) && <button onClick={() => void act.saveBookmark(e.snap.id)}>保存书签</button>}
-            <button onClick={()=>setInspect(true)}>查看信息</button>
-            {resource && <button onClick={() => void mineAsteroid(e.snap.id)}>{RESOURCE_ACTION[resource.kind]}</button>}
-            {e.snap.kind === 'wreck' && <button onClick={() => openWreckPanel(e.snap.id)}>打开货物</button>}
-            {e.snap.wreck?.salvageable && <button onClick={() => void activateWreckTools(e.snap.id, 'salvager')}>打捞</button>}
+          <div className="sel-actions">
+            {tile('approach', 'approach', '接近', '接近（Q）', () => void act.approach(e.snap.id))}
+            {tile('orbit', 'orbit', '环绕', `环绕 ${km(orbitRange)}（W · 右键或点角标改距离）`, () => void act.orbit(e.snap.id), {
+              badge: kmShort(orbitRange),
+              onBadge: () => setPresetMenu((m) => (m === 'orbit' ? null : 'orbit')),
+            })}
+            {tile('keep', 'keepRange', '保持', `保持距离 ${km(keepRange)}（E · 右键或点角标改距离）`, () => void act.keepRange(e.snap.id), {
+              badge: kmShort(keepRange),
+              onBadge: () => setPresetMenu((m) => (m === 'keep' ? null : 'keep')),
+            })}
+            {tile('align', 'align', '对准', '对准（A）', () => void act.align(e.snap.id))}
+            {tile('warp', 'warp', '跃迁', `跃迁至 ${warpLanding === 0 ? '0 km' : km(warpLanding)}（S · 右键或点角标改距离）`, () => void act.warpTo(e.snap.id), {
+              badge: kmShort(warpLanding),
+              onBadge: () => setPresetMenu((m) => (m === 'warp' ? null : 'warp')),
+            })}
+            {e.snap.kind === 'celestial' && e.snap.celestial === 'station' &&
+              tile('dock', 'dock', '停靠', `停靠空间站（${bindingLabel('flight.dock')}）`, () => void act.dock(e.snap.id), { accent: true })}
+            {e.snap.kind === 'structure' && e.snap.structure && isDockableStructure(e.snap.structure.typeKey) &&
+              tile('dock-s', 'dock', '停靠', `停靠建筑（${bindingLabel('flight.dock')}）`, () => void dockAtStructure(e.snap.id), { accent: true })}
+            {(e.snap.kind === 'ship' || e.snap.kind === 'asteroid' || e.snap.kind === 'structure' || e.snap.kind === 'wreck') &&
+              tile('lock', 'lock', '锁定', '锁定目标（R）', () => void act.lock(e.snap.id))}
+            {resource && tile('mine', 'mine', RESOURCE_ACTION[resource.kind], `${RESOURCE_ACTION[resource.kind]}资源`, () => void mineAsteroid(e.snap.id), { accent: true })}
+            {e.snap.kind === 'wreck' && tile('wreck', 'inventory', '货物', '打开残骸/货柜货物', () => openWreckPanel(e.snap.id))}
+            {e.snap.wreck?.salvageable && tile('salvage', 'repair', '打捞', '启动打捞器', () => void activateWreckTools(e.snap.id, 'salvager'))}
+            {isBookmarkSource(e.snap.kind) && tile('bm', 'bookmarks', '书签', '保存当前坐标书签', () => void act.saveBookmark(e.snap.id))}
+            {tile('info', 'info', '信息', '查看详细信息', () => setInspect(true))}
           </div>
+          {presetRow}
         </div>
       )}
     </Window>
@@ -294,21 +385,55 @@ export function ShipHud() {
   const me = world.me();
   if (!st || !me) return null;
   const speed = len(me.pred.vel);
-  const ring = (r: number, frac: number, color: string) => {
+  /** 顶部 230° 马蹄形护盾/装甲/结构弧条（EVE 标志性三层半弧仪表），底部开口留给速度与状态。 */
+  const topArc = (r: number, frac: number, color: string, width = 6, track = 'rgba(79, 128, 168, 0.2)') => {
     const c = 2 * Math.PI * r;
+    const span = c * (230 / 360);
+    const clamped = Math.max(0, Math.min(1, frac));
     return (
       <>
-        <circle cx={90} cy={90} r={r} fill="none" stroke="#2a313b" strokeWidth={7} />
         <circle
-          cx={90}
-          cy={90}
+          cx={92}
+          cy={92}
+          r={r}
+          fill="none"
+          stroke={track}
+          strokeWidth={width}
+          strokeDasharray={`${span} ${c}`}
+          transform="rotate(155 92 92)"
+        />
+        <circle
+          cx={92}
+          cy={92}
           r={r}
           fill="none"
           stroke={color}
-          strokeWidth={7}
-          strokeDasharray={`${c * Math.max(0, Math.min(1, frac))} ${c}`}
-          transform="rotate(-90 90 90)"
+          strokeWidth={width}
+          strokeDasharray={`${span * clamped} ${c}`}
+          transform="rotate(155 92 92)"
+          style={{ filter: `drop-shadow(0 0 4px ${color})` }}
         />
+      </>
+    );
+  };
+  const capRing = (r: number, frac: number) => {
+    const c = 2 * Math.PI * r;
+    const clamped = Math.max(0, Math.min(1, frac));
+    return (
+      <>
+        <circle cx={92} cy={92} r={r} fill="none" stroke="rgba(240, 168, 48, 0.14)" strokeWidth={6} />
+        <circle
+          cx={92}
+          cy={92}
+          r={r}
+          fill="none"
+          stroke="#f0a830"
+          strokeWidth={6}
+          strokeDasharray={`${c * clamped} ${c}`}
+          transform="rotate(-90 92 92)"
+          style={{ filter: 'drop-shadow(0 0 5px rgba(240,168,48,0.65))' }}
+        />
+        <circle cx={92} cy={92} r={r} fill="none" stroke="rgba(5, 9, 15, 0.88)" strokeWidth={7} strokeDasharray="2 7.5" />
       </>
     );
   };
@@ -326,7 +451,7 @@ export function ShipHud() {
     const m = st.modules.find((x) => x.slot === slot);
     if (!m) return null;
     const frac = m.active && m.cycleTime > 0 ? Math.min(1, Math.max(0, (now - m.cycleStart) / m.cycleTime)) : 0;
-    const c = 2 * Math.PI * 21;
+    const c = 2 * Math.PI * 23;
     const type = pack.modules[m.key];
     const mayOverload = !!type && overloadEffect(type) != null;
     const damage = m.heatDamage ?? 0;
@@ -366,9 +491,9 @@ export function ShipHud() {
           setMenuSlot(slot);
         }}
       >
-        <svg width={48} height={48}>
+        <svg width={52} height={52} viewBox="0 0 52 52">
           {m.active && (
-            <circle cx={24} cy={24} r={21} fill="none" stroke={m.stopping ? '#5b6472' : '#30a46c'} strokeWidth={2} strokeDasharray={`${c * frac} ${c}`} transform="rotate(-90 24 24)" />
+            <circle cx={26} cy={26} r={23} fill="none" stroke={m.stopping ? '#5b6472' : '#2ee59d'} strokeWidth={2.2} strokeDasharray={`${c * frac} ${c}`} transform="rotate(-90 26 26)" />
           )}
         </svg>
         {repairing ? `${Math.max(0, Math.ceil(m.heatRepairAt! - now))} 秒`
@@ -378,6 +503,26 @@ export function ShipHud() {
       </button>
     );
   };
+  const weaponButtons = rows.weapon.map((s, i) => modBtn(s, moduleKeyLabel('weapon', i + 1))).filter(Boolean);
+  const activeButtons = rows.active.map((s, i) => modBtn(s, moduleKeyLabel('active', i + 1))).filter(Boolean);
+  const shdPct = Math.round((100 * st.hp.shield) / Math.max(1, st.hpMax.shield));
+  const armPct = Math.round((100 * st.hp.armor) / Math.max(1, st.hpMax.armor));
+  const strPct = Math.round((100 * st.hp.structure) / Math.max(1, st.hpMax.structure));
+  const activeCmd = pending?.shipId === st.shipId ? pending.cmd : me.pred.motion.cmd;
+  const cmdTargetId = 'target' in activeCmd ? activeCmd.target : activeCmd.kind === 'jump' ? activeCmd.gate : activeCmd.kind === 'dock' ? activeCmd.station : null;
+  const cmdTargetEnt = cmdTargetId != null ? world.entities.get(cmdTargetId) : undefined;
+  const cmdTargetDist =
+    cmdTargetEnt != null
+      ? Math.max(
+          0,
+          dist(
+            renderPos(me.pred),
+            cmdTargetEnt.snap.kind === 'ship' || cmdTargetEnt.snap.kind === 'wreck' ? renderPos(cmdTargetEnt.pred) : cmdTargetEnt.snap.motion.pos,
+          ) - (cmdTargetEnt.snap.kind === 'celestial' || cmdTargetEnt.snap.kind === 'asteroid' || cmdTargetEnt.snap.kind === 'structure' ? cmdTargetEnt.snap.radius : 0),
+        )
+      : null;
+  const isWarping = state === 'warping' || state === 'warpPrep' || warp?.percent != null || warp?.remaining != null;
+
   return (
     <div className="hud">
       {infoModule&&<InfoDialog typeKey={infoModule} onClose={()=>setInfoModule(null)}/>}
@@ -394,120 +539,266 @@ export function ShipHud() {
         {(menuMod.heatDamage??0)>0&&!menuMod.active&&<button onClick={()=>{void act.repairModuleHeat(menuMod.slot);setMenuSlot(null);}}>使用维修膏</button>}
         <button onClick={()=>setMenuSlot(null)}>关闭</button>
       </div>}
-      <div>
+
+      {/* 左侧紧凑血量百分比与战术系统芯片 */}
+      <div className="hud-left-wing">
+        <div className="hud-hp-pills mono" title={`护盾 ${shdPct}% · 装甲 ${armPct}% · 结构 ${strPct}%`}>
+          <span style={{ color: 'var(--shield)' }}>盾 {shdPct}%</span>
+          <span style={{ color: 'var(--armor)' }}>甲 {armPct}%</span>
+          <span style={{ color: 'var(--structure)' }}>构 {strPct}%</span>
+        </div>
+        <TacticalSystemsPanel key={st.shipId} ship={st} />
+      </div>
+
+      {/* 中央悬浮 EVE 圆形主仪表盘 + 上方高亮遥测横幅 + 底部贴合油门 */}
+      <div className="hud-center-cluster">
+        <div className={`hud-flight-banner${isWarping ? ' warping' : ''}`}>
+          <div className="hud-flight-main">
+            <span className="hud-flight-dot" />
+            <span className="hud-flight-text">
+              {pending?.shipId === st.shipId ? (
+                <>
+                  {flightStateText(pending.state, pending.cmd, cmdTargetName(pending.cmd), false)}
+                  <small style={{ marginLeft: 5, color: 'var(--gold)' }}>指令传输中</small>
+                </>
+              ) : (
+                flightStateText(state, me.pred.motion.cmd, cmdTargetName(me.pred.motion.cmd), autopilot)
+              )}
+            </span>
+            {cmdTargetDist != null && !isWarping && (
+              <span className="hud-flight-dist mono">{formatDistance(cmdTargetDist)}</span>
+            )}
+          </div>
+          {warp?.percent != null && (
+            <div className="hud-warp-meter">
+              <div className="hud-warp-track">
+                <div className="hud-warp-fill" style={{ width: `${Math.max(0, Math.min(100, warp.percent))}%` }} />
+              </div>
+              <span className="mono">跃迁对准 {warp.percent}%</span>
+            </div>
+          )}
+          {warp?.remaining != null && (
+            <div className="hud-warp-active mono">
+              <span>WARP DRIVE ACTIVE</span>
+              <span>{formatDistance(warp.remaining)}</span>
+              <span>{warp.seconds} s</span>
+            </div>
+          )}
+          {st.selfDestructAt != null && (
+            <div className="hud-destruct" role="alert">
+              自毁倒计时 {Math.max(0, Math.ceil(st.selfDestructAt - now))} 秒{' '}
+              <button onClick={() => void act.req(MsgType.SelfDestruct, { action: 'cancel' })}>取消自毁</button>
+            </div>
+          )}
+        </div>
+
         <div className="hud-core">
-          {beginner&&<div className="rookie-layers">{(['shield','armor','structure'] as const).map((layer,i)=><div key={layer}>{['护盾','装甲','结构'][i]} {Math.round(100*st.hp[layer]/Math.max(1,st.hpMax[layer]))}%</div>)}</div>}
-          <svg width={180} height={180}>
-            {ring(80, st.hp.shield / st.hpMax.shield, 'var(--shield)')}
-            {ring(70, st.hp.armor / st.hpMax.armor, 'var(--armor)')}
-            {ring(60, st.hp.structure / st.hpMax.structure, 'var(--structure)')}
-            {ring(48, st.energy / st.energyMax, '#f5d90a')}
-            <text x={90} y={86} textAnchor="middle" fill="#e6eaf0" fontSize={13}>
-              {Math.round(speed)} m/s
+          <svg width={184} height={184} viewBox="0 0 184 184">
+            <defs>
+              <radialGradient id="hudCoreBg" cx="50%" cy="45%" r="55%">
+                <stop offset="0%" stopColor="#0f1c2e" stopOpacity="0.92" />
+                <stop offset="100%" stopColor="#050910" stopOpacity="0.88" />
+              </radialGradient>
+            </defs>
+            <circle cx={92} cy={92} r={86} fill="url(#hudCoreBg)" stroke="rgba(79, 209, 255, 0.28)" strokeWidth={1.2} />
+            <circle cx={92} cy={92} r={43} fill="rgba(6, 11, 19, 0.92)" stroke="rgba(79, 209, 255, 0.22)" strokeWidth={1} />
+            {topArc(78, st.hp.shield / Math.max(1, st.hpMax.shield), 'var(--shield)', 6)}
+            {topArc(69, st.hp.armor / Math.max(1, st.hpMax.armor), 'var(--armor)', 6)}
+            {topArc(60, st.hp.structure / Math.max(1, st.hpMax.structure), 'var(--structure)', 5.5)}
+            {capRing(49, st.energy / Math.max(1, st.energyMax))}
+            <text x={92} y={88} textAnchor="middle" fill="#f0f8ff" fontSize={speed >= 10_000 ? 14 : 16} fontWeight={700} fontFamily="var(--mono)">
+              {speed >= 1e8 ? (speed / 1.496e11).toFixed(2) : speed >= 10_000 ? (speed / 1000).toFixed(1) : Math.round(speed)}
             </text>
-            <text x={90} y={104} textAnchor="middle" fill="#9aa4b2" fontSize={11}>
-              能量 {Math.round(st.energy)}
+            <text x={92} y={101} textAnchor="middle" fill="#7fa2bf" fontSize={9} fontFamily="var(--mono)">
+              {speed >= 1e8 ? 'AU/s' : speed >= 10_000 ? 'km/s' : 'm/s'}
+            </text>
+            <text x={92} y={116} textAnchor="middle" fill="#f0a830" fontSize={10} fontFamily="var(--mono)">
+              CAP {Math.round((100 * st.energy) / Math.max(1, st.energyMax))}%
             </text>
           </svg>
         </div>
-        <div className="hud-state">{pending?.shipId===st.shipId ? <>{flightStateText(pending.state,pending.cmd,cmdTargetName(pending.cmd),false)} <small>发送中</small></>
-          :flightStateText(state, me.pred.motion.cmd, cmdTargetName(me.pred.motion.cmd), autopilot)}
-          {warp?.percent!=null && <div><progress aria-label="跃迁准备" value={warp.percent} max={100}/> {warp.percent}%</div>}
-          {warp?.remaining!=null && <div>{formatDistance(warp.remaining)} · {warp.seconds} 秒</div>}
-          {st.selfDestructAt!=null&&<div role="alert">自毁倒计时 {Math.max(0,Math.ceil(st.selfDestructAt-now))} 秒 <button onClick={()=>void act.req(MsgType.SelfDestruct,{action:'cancel'})}>取消自毁</button></div>}
+
+        <div className="hud-throttle-dock">
+          <button type="button" className="hud-stop-btn" title="停船（X）" onClick={() => void act.stop()}>
+            <UiIcon name="stop" size={10} />
+          </button>
+          <div
+            className="speed-bar"
+            title={`点击或拖动设定速度上限（当前 ${Math.round(st.speedFrac * 100)}% / 最大 ${Math.round(st.maxSpeed)} m/s），滚轮调整 10%`}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              const r = e.currentTarget.getBoundingClientRect();
+              draggedSpeed.current = Math.max(0, Math.min(1, Math.round(((e.clientX - r.left) / r.width) * 10) / 10));
+              void act.setSpeed(draggedSpeed.current);
+            }}
+            onPointerMove={(e) => {
+              if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+              const r = e.currentTarget.getBoundingClientRect();
+              const value = Math.max(0, Math.min(1, Math.round(((e.clientX - r.left) / r.width) * 10) / 10));
+              if (value !== draggedSpeed.current) {
+                draggedSpeed.current = value;
+                void act.setSpeed(value);
+              }
+            }}
+            onLostPointerCapture={() => {
+              draggedSpeed.current = null;
+            }}
+            onWheel={(e) => void act.setSpeed(Math.max(0, Math.min(1, st.speedFrac + (e.deltaY < 0 ? 0.1 : -0.1))))}
+          >
+            <div className="speed-fill" style={{ width: `${st.speedFrac * 100}%` }} />
+            <div className="speed-cur" style={{ left: `${Math.min(100, (speed / Math.max(1, st.maxSpeed)) * 100)}%` }} />
+          </div>
+          <button
+            type="button"
+            className="hud-max-btn mono"
+            title={`全速推进（最大 ${Math.round(st.maxSpeed)} m/s）`}
+            onClick={() => void act.setSpeed(1)}
+          >
+            {Math.round(st.maxSpeed)}
+          </button>
         </div>
       </div>
-      <div className="speed">
+
+      {/* 右侧紧凑悬浮圆形装备槽（只占实际装配槽位宽度，告别大片空黑框） */}
+      <div className="hud-right-wing">
         {(['ore', 'ice', 'gas'] as const).map((kind) => {
           const hold = harvestHoldBar(st.holds, kind);
           if (!hold) return null;
           return (
-            <div key={kind} title={holdRestrictionText(`${kind}Only`)} style={{ width: 360, marginBottom: 6 }}>
-              <div className="mono" style={{ fontSize: 11, color: hold.warn ? hold.color : 'var(--text2)', textAlign: 'left' }}>
+            <div key={kind} title={holdRestrictionText(`${kind}Only`)} className="hud-hold-bar">
+              <div className="mono" style={{ fontSize: 10, color: hold.warn ? hold.color : 'var(--text2)' }}>
                 {hold.text}
                 {hold.warn ? (hold.frac >= 1 ? ' · 已满' : ' · 将满') : ''}
               </div>
-              <div style={{ height: 6, background: '#2a313b', borderRadius: 2 }}>
-                <div style={{ width: `${hold.frac * 100}%`, height: '100%', background: hold.color, borderRadius: 2 }} />
+              <div className="hud-hold-track">
+                <div style={{ width: `${hold.frac * 100}%`, height: '100%', background: hold.color }} />
               </div>
             </div>
           );
         })}
-        {rows.weapon.length > 0 && heatMeter('weapon', '武器排热量')}
-        <div className="rack">
-          {rows.weapon.map((s, i) => modBtn(s, moduleKeyLabel('weapon', i + 1)))}
-        </div>
-        {rows.active.length > 0 && <div className="rack-heat-gap">{heatMeter('active', '主动排热量')}</div>}
-        <div className="rack">
-          {rows.active.map((s, i) => modBtn(s, moduleKeyLabel('active', i + 1)))}
-        </div>
-        <div
-          className="speed-bar"
-          style={{ marginTop: 16 }}
-          title="点击或拖动设定速度上限，滚轮调整 10%"
-          onPointerDown={(e) => {
-            if(e.button!==0)return;
-            e.currentTarget.setPointerCapture(e.pointerId);
-            const r=e.currentTarget.getBoundingClientRect();
-            draggedSpeed.current=Math.max(0,Math.min(1,Math.round((e.clientX-r.left)/r.width*10)/10));
-            void act.setSpeed(draggedSpeed.current);
-          }}
-          onPointerMove={(e)=>{
-            if(!e.currentTarget.hasPointerCapture(e.pointerId))return;
-            const r=e.currentTarget.getBoundingClientRect();
-            const value=Math.max(0,Math.min(1,Math.round((e.clientX-r.left)/r.width*10)/10));
-            if(value!==draggedSpeed.current){draggedSpeed.current=value;void act.setSpeed(value);}
-          }}
-          onLostPointerCapture={()=>{draggedSpeed.current=null;}}
-          onWheel={(e) => void act.setSpeed(Math.max(0, Math.min(1, st.speedFrac + (e.deltaY < 0 ? 0.1 : -0.1))))}
-        >
-          <div className="speed-fill" style={{ width: `${st.speedFrac * 100}%` }} />
-          <div className="speed-cur" style={{ left: `${Math.min(100, (speed / Math.max(1, st.maxSpeed)) * 100)}%` }} />
-        </div>
-        <div style={{ display: 'flex', gap: 6 }}>
-          <button onClick={() => void act.stop()}>停船 X</button>
-          <TacticalSystemsPanel key={st.shipId} ship={st} />
-          <span className="mono" style={{ color: 'var(--text2)', lineHeight: '28px' }}>
-            上限 {Math.round(st.speedFrac * 100)}% · 最大 {Math.round(st.maxSpeed)} m/s
-          </span>
-        </div>
+        {weaponButtons.length > 0 && (
+          <div className="hud-rack-row">
+            {heatMeter('weapon', '武器排热量')}
+            <div className="rack">{weaponButtons}</div>
+          </div>
+        )}
+        {activeButtons.length > 0 && (
+          <div className="hud-rack-row">
+            {heatMeter('active', '主动排热量')}
+            <div className="rack">{activeButtons}</div>
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
 /** 锁定目标栏（3.6）：单击切换当前目标，右键解锁。 */
+/** 锁定目标栏（3.6）：EVE 标志性圆形三层血量雷达环，单击切换当前目标，右键解锁。 */
 export function LockedTargets() {
   useUi((s) => s.tick);
   const st = useUi((s) => s.shipState);
+  const me = world.me();
   if (!st || !st.locks.length) return null;
+
+  const arc = (r: number, frac: number, color: string, w: number) => {
+    const c = 2 * Math.PI * r;
+    const clamped = Math.max(0, Math.min(1, frac));
+    return (
+      <>
+        <circle cx={38} cy={38} r={r} fill="none" stroke="rgba(79, 128, 168, 0.22)" strokeWidth={w} />
+        <circle
+          cx={38}
+          cy={38}
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth={w}
+          strokeDasharray={`${c * clamped} ${c}`}
+          transform="rotate(-90 38 38)"
+        />
+      </>
+    );
+  };
+
   return (
     <div className="locks">
       {st.locks.map((l) => {
         const e = world.entities.get(l.targetId);
+        const active = st.activeTarget === l.targetId;
+        const hp = e?.hp ?? e?.snap.hp;
+        const max = e?.hpMax ?? e?.snap.hpMax;
+        const d =
+          e && me
+            ? Math.max(
+                0,
+                dist(renderPos(me.pred), e.snap.kind === 'ship' || e.snap.kind === 'wreck' ? renderPos(e.pred) : e.snap.motion.pos) -
+                  (e.snap.kind === 'celestial' || e.snap.kind === 'asteroid' || e.snap.kind === 'structure' ? e.snap.radius : 0),
+              )
+            : null;
+        const standingColor = e ? (STANDING_COLOR[e.snap.standing] ?? '#9aa4b2') : '#9aa4b2';
+        const icon = e ? overviewIcon(e.snap) : null;
         return (
           <div
             key={l.targetId}
-            className={`lock ${st.activeTarget === l.targetId ? 'active' : ''}`}
+            className={`lock-card${active ? ' active' : ''}${l.progress < 1 ? ' locking' : ''}`}
+            title={`${e?.snap.name ?? '?'}（左键设为当前目标 · 右键解锁）`}
             onClick={() => l.progress >= 1 && void act.setActiveTarget(l.targetId)}
             onContextMenu={(ev) => {
               ev.preventDefault();
               void act.unlock(l.targetId);
             }}
           >
-            <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{e?.snap.name ?? '?'}</div>
-            {l.progress < 1 ? (
-              <div style={{ color: 'var(--warn)' }}>锁定中 {Math.round(l.progress * 100)}%</div>
-            ) : (
-              <div className="bars">
-                {e?.hp && e.hpMax &&
-                  (['shield', 'armor', 'structure'] as const).map((k) => (
-                    <div key={k}>
-                      <span style={{ width: `${(100 * e.hp![k]) / e.hpMax![k]}%`, background: `var(--${k})` }} />
-                    </div>
-                  ))}
-              </div>
-            )}
+            <div className="lock-dial">
+              {active && <span className="lock-brackets" aria-hidden="true" />}
+              <svg width={76} height={76} viewBox="0 0 76 76">
+                <circle cx={38} cy={38} r={34} fill="rgba(6, 11, 19, 0.86)" stroke={active ? 'rgba(240, 168, 48, 0.7)' : 'rgba(94, 136, 174, 0.36)'} strokeWidth={1} />
+                {l.progress < 1 ? (
+                  <>
+                    <circle
+                      cx={38}
+                      cy={38}
+                      r={28}
+                      fill="none"
+                      stroke="var(--gold)"
+                      strokeWidth={2.5}
+                      strokeDasharray={`${2 * Math.PI * 28 * l.progress} ${2 * Math.PI * 28}`}
+                      transform="rotate(-90 38 38)"
+                    />
+                    <text x={38} y={42} textAnchor="middle" fill="#f0a830" fontSize={12} fontWeight={700} fontFamily="var(--mono)">
+                      {Math.round(l.progress * 100)}%
+                    </text>
+                  </>
+                ) : (
+                  <>
+                    {hp && max ? (
+                      <>
+                        {arc(31, hp.shield / Math.max(1, max.shield), 'var(--shield)', 3.2)}
+                        {arc(26.5, hp.armor / Math.max(1, max.armor), 'var(--armor)', 3.2)}
+                        {arc(22, hp.structure / Math.max(1, max.structure), 'var(--structure)', 3)}
+                      </>
+                    ) : (
+                      <circle cx={38} cy={38} r={28} fill="none" stroke="rgba(79, 209, 255, 0.35)" strokeWidth={1.5} />
+                    )}
+                    <circle cx={38} cy={38} r={17} fill="rgba(10, 18, 29, 0.94)" stroke={standingColor} strokeWidth={1.2} />
+                    {!icon && (
+                      <polygon
+                        points="38,29 45,38 38,47 31,38"
+                        fill="none"
+                        stroke={standingColor}
+                        strokeWidth={1.5}
+                      />
+                    )}
+                  </>
+                )}
+              </svg>
+              {l.progress >= 1 && icon && <img className="lock-icon" src={icon} alt="" />}
+            </div>
+            <div className="lock-name" style={{ borderTopColor: standingColor }}>
+              {e?.snap.name ?? '?'}
+            </div>
+            {d != null && <div className="lock-dist mono">{formatDistance(d)}</div>}
           </div>
         );
       })}

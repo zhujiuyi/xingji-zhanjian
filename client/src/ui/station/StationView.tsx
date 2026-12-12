@@ -10,6 +10,7 @@ import { AppearanceWindow } from '../appearance/AppearanceWindow';
 import { ArenaWindow } from '../arena/ArenaWindow';
 import { repairOutcomeText, runRepair, serviceAction, stationServiceButtons } from '../wallet/stationServices';
 import { usePlayerStation } from '../structure/playerStation';
+import { UiIcon, type UiIconName } from '../icons';
 import { CloneWindow } from './CloneWindow';
 import { InsuranceWindow } from './InsuranceWindow';
 import { hangar } from './hangarScene';
@@ -19,10 +20,29 @@ const map = loadStarMap();
 
 const OWNER: Record<string, string> = { xuanqiong: '玄穹帝国', yaoguang: '曜光联邦', nomos: '诺摩斯共识体', oseria: '奥瑟里亚群落' };
 
+const ARCH_LABEL: Record<string, string> = {
+  station_xuanqiong: '玄穹重工站',
+  station_yaoguang: '曜光星港',
+  station_nomos: '诺摩斯矩阵站',
+  station_oseria: '奥瑟里亚生态站',
+  station_wanxiang_hub: '万象中枢港',
+  station_wanxiang_gate: '万象外关港',
+  station_independent: '自由工业港',
+  station_unflagged: '无旗者要塞',
+};
+
+const SVC_ICON: Record<string, UiIconName> = {
+  market: 'market',
+  fitting: 'fitting',
+  repair: 'repair',
+  clone: 'clone',
+  industry: 'industry',
+  insurance: 'insurance',
+};
+
 /**
- * 停靠界面（《操作与界面设计》3.9）：中央简化机库，右侧空间站服务竖栏，底部中央“离站”，左上站名和所属。
- * 服务竖栏包含市场、工业、维修（有费用时先报价）、保险和克隆。
- * M5：玩家空间站（编号 ≥ 61,000,000，星图里没有）按建筑信息显示站名和业主，服务竖栏按建筑功能（没有的灰色）。
+ * EVE 风格空间站停靠控制台（《操作与界面设计》3.9）：
+ * 中央保留完全无遮挡的 3D 工业船坞机库；右侧整合站名、架构风格、醒目“离站”主按钮、座舰状态卡与服务图标宫格。
  */
 export function StationView() {
   const stationId = useUi((s) => s.location?.stationId ?? null);
@@ -35,7 +55,6 @@ export function StationView() {
   const [busy, setBusy] = useState(false);
   const [repairing, setRepairing] = useState(false);
   const [panel, setPanel] = useState<'clone' | 'insurance' | 'appearance' | 'arena' | null>(null);
-  /** 维修确认框：文字 + 等待用户选择的回调 */
   const [ask, setAsk] = useState<{ text: string } | null>(null);
   const answer = useRef<((ok: boolean) => void) | null>(null);
 
@@ -57,7 +76,10 @@ export function StationView() {
   }, [active?.id, active?.typeKey, active?.skin]);
 
   const st = player || stationId == null ? undefined : map.stations[stationId];
-  useEffect(() => { hangar.setTheme(st?.ownerFaction ?? null); }, [st?.ownerFaction]);
+  useEffect(() => {
+    hangar.setTheme(st?.ownerFaction ?? null, st?.stationType, !!player);
+  }, [st?.ownerFaction, st?.stationType, player]);
+
   if (stationId == null) return null;
   const type = st ? pack.stations[st.stationType] : undefined;
   const buttons = player ? player.buttons : stationServiceButtons(forwardDock ? ['fitting', 'repair'] : type?.services ?? []);
@@ -68,7 +90,6 @@ export function StationView() {
       answer.current = resolve;
       setAsk({ text });
     });
-  /** ConfirmDialog 点“维修”时先调 onCancel 再调 onOk，所以取消延后一拍执行，先到的确认生效。 */
   const closeAsk = (ok: boolean) => {
     setAsk(null);
     answer.current?.(ok);
@@ -80,10 +101,10 @@ export function StationView() {
     if (a.kind === 'window') {
       const open = (w: 'fitting' | 'market' | 'industry') => useUi.getState().set({ windows: { ...useUi.getState().windows, [w]: true } });
       if (a.window === 'industry') openWindowIntent('industry', a.intent);
-      else if (a.window === 'market') openWindowIntent('market', { regionId: null }); // 回到本站所在星域
+      else if (a.window === 'market') openWindowIntent('market', { regionId: null });
       else open(a.window);
     } else if (a.kind === 'panel') {
-      setPanel((current) => current === a.panel ? null : a.panel);
+      setPanel((current) => (current === a.panel ? null : a.panel));
     } else if (a.kind === 'repair') {
       if (!active) return useUi.getState().toast('没有当前舰船', 'info');
       if (repairing) return;
@@ -97,40 +118,121 @@ export function StationView() {
     }
   };
 
+  const stationName = player ? player.info.name : (forwardDock ?? st?.name ?? `空间站 ${stationId}`);
+  const ownerLabel = player
+    ? player.info.owner
+    : st?.ownerFaction
+      ? OWNER[st.ownerFaction]
+      : st?.stationType.startsWith('station_wanxiang')
+        ? '万象商会'
+        : '独立中立';
+  const archTag = player ? '自建星城船坞' : forwardDock ? '前沿停泊港' : (st ? ARCH_LABEL[st.stationType] ?? '标准星港' : '深空船坞');
+
+  const hpPct = (cur: number, max: number) => Math.max(0, Math.min(100, Math.round((cur / Math.max(1, max)) * 100)));
+
   return (
     <>
-      <div className="station-title">
-        <div style={{ fontSize: 16 }}>{player ? player.info.name : (forwardDock ?? st?.name ?? `空间站 ${stationId}`)}</div>
-        <div style={{ color: 'var(--text2)' }}>
-          {player ? player.info.owner : st?.ownerFaction ? OWNER[st.ownerFaction] : st?.stationType.startsWith('station_wanxiang') ? '万象商会' : '独立'}
+      <aside className="station-console">
+        <div className="station-header">
+          <div className="station-kicker">
+            <span>DOCKED // 空间站服务</span>
+            <span className="station-arch-tag">{archTag}</span>
+          </div>
+          <div className="station-name">{stationName}</div>
+          <div className="station-owner">归属：{ownerLabel}</div>
         </div>
-        <div style={{ color: 'var(--text3)', marginTop: 4 }}>
-          当前舰船：{active ? `${pack.names[active.typeKey] ?? active.typeKey}${damaged ? '（受损）' : ''}` : '无（等待补发新手舰）'}
-        </div>
-      </div>
-      <div className="station-services">
-        {buttons.map((b) => (
-          <button key={b.key} disabled={!b.enabled || (b.key === 'repair' && repairing)} title={b.title} onClick={() => service(b.key)}>
-            {b.label}
-          </button>
-        ))}
-        {commandAvailable && <button onClick={() => void act.setStationCommand(true)}>实时指挥</button>}
-        <button onClick={() => setPanel((open) => open === 'appearance' ? null : 'appearance')}>外观</button>
-        <button onClick={() => setPanel((open) => open === 'arena' ? null : 'arena')}>模拟战场</button>
-      </div>
-      <div className="station-undock">
+
         <button
+          type="button"
           data-guide="undock"
-          className="active"
+          className="btn-gold station-undock-btn"
           disabled={!active || busy}
           onClick={() => {
             setBusy(true);
             void act.undock().finally(() => setBusy(false));
           }}
         >
-          {busy ? '离站中…' : '离站'}
+          <UiIcon name="undock" size={16} />
+          {busy ? '正在脱离船坞…' : '离站 UNDOCK'}
         </button>
-      </div>
+
+        <div className="station-ship-card">
+          <div className="station-ship-row">
+            <span className="station-ship-name">
+              {active ? `${pack.names[active.typeKey] ?? active.typeKey}` : '等待补发新手舰'}
+            </span>
+            <span className="station-ship-class" style={{ color: damaged ? 'var(--warn)' : 'var(--ok)' }}>
+              {active ? (damaged ? '舰体受损' : '整备就绪') : '无座舰'}
+            </span>
+          </div>
+          {active && (
+            <div className="station-hp-bars">
+              <div className="station-hp-item">
+                <span>护盾 {hpPct(active.hp.shield, active.hpMax.shield)}%</span>
+                <div className="station-hp-track">
+                  <div className="station-hp-fill" style={{ width: `${hpPct(active.hp.shield, active.hpMax.shield)}%`, background: 'var(--shield)' }} />
+                </div>
+              </div>
+              <div className="station-hp-item">
+                <span>装甲 {hpPct(active.hp.armor, active.hpMax.armor)}%</span>
+                <div className="station-hp-track">
+                  <div className="station-hp-fill" style={{ width: `${hpPct(active.hp.armor, active.hpMax.armor)}%`, background: 'var(--armor)' }} />
+                </div>
+              </div>
+              <div className="station-hp-item">
+                <span>结构 {hpPct(active.hp.structure, active.hpMax.structure)}%</span>
+                <div className="station-hp-track">
+                  <div className="station-hp-fill" style={{ width: `${hpPct(active.hp.structure, active.hpMax.structure)}%`, background: 'var(--structure)' }} />
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div>
+          <div className="station-sec-label">站内设施与整备</div>
+          <div className="station-services-grid">
+            {buttons.map((b) => (
+              <button
+                key={b.key}
+                type="button"
+                className="station-svc-btn"
+                disabled={!b.enabled || (b.key === 'repair' && repairing)}
+                title={b.title}
+                onClick={() => service(b.key)}
+              >
+                <UiIcon name={SVC_ICON[b.key] ?? 'menu'} size={15} />
+                <span>{b.label}</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              className={`station-svc-btn${panel === 'appearance' ? ' active' : ''}`}
+              onClick={() => setPanel((open) => (open === 'appearance' ? null : 'appearance'))}
+            >
+              <UiIcon name="appearance" size={15} />
+              <span>外观涂装</span>
+            </button>
+            <button
+              type="button"
+              className={`station-svc-btn${panel === 'arena' ? ' active' : ''}`}
+              onClick={() => setPanel((open) => (open === 'arena' ? null : 'arena'))}
+            >
+              <UiIcon name="arena" size={15} />
+              <span>模拟战场</span>
+            </button>
+            {commandAvailable && (
+              <button type="button" className="station-svc-btn full btn-primary" onClick={() => void act.setStationCommand(true)}>
+                <UiIcon name="command" size={15} />
+                <span>接入星系实时指挥</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="station-hint-footer">左键拖拽环视战舰 · 滚轮拉近检视装甲</div>
+      </aside>
+
       {panel === 'clone' && <CloneWindow key={stationId} stationId={stationId} onClose={() => setPanel(null)} />}
       {panel === 'insurance' && <InsuranceWindow key={stationId} stationId={stationId} onClose={() => setPanel(null)} />}
       {panel === 'appearance' && <AppearanceWindow key={stationId} onClose={() => setPanel(null)} />}

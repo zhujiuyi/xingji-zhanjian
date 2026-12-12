@@ -138,7 +138,7 @@ export function GameView() {
       }
       // 停靠时显示空间站机库。
       if (inHangar()) {
-        hangar.render(scene.renderer, gl.clientWidth, gl.clientHeight);
+        hangar.render(scene.renderer, gl.clientWidth, gl.clientHeight, dt);
         overlay.clear();
         probe.reset();
         if (mapOpen) mapRuntime.render(scene.renderer, gl, dt);

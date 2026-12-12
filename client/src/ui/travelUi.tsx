@@ -43,15 +43,15 @@ export function SystemInfoBar() {
   const openMap = () => useUi.getState().set({ windows: { ...useUi.getState().windows, map: 'nav' } });
   return (
     <div className="sysinfo">
-      <div>
+      <div className="sysinfo-head">
         {loc.raid ? <span className="name">{loc.systemName}</span> : <>
-          <span className="name" style={{ cursor: 'pointer' }} onClick={openMap} title="打开星图">{loc.systemName}</span>{' '}
-          <span className="mono" style={{ color }}>{securityText(loc.security)}</span>{' '}
-          <span style={{ color }}>{loc.rift ? '裂隙' : wanxiang ? '中立港' : BAND_NAME[loc.band]}</span>
-          {owner && <span style={{ color: 'var(--text2)' }}> · {owner}</span>}
+          <span className="name" style={{ cursor: 'pointer' }} onClick={openMap} title="打开星图">{loc.systemName}</span>
+          <span className="sysinfo-sec" style={{ color }}>{securityText(loc.security)}</span>
+          <span style={{ color, fontSize: 11 }}>{loc.rift ? '裂隙' : wanxiang ? '中立港' : BAND_NAME[loc.band]}</span>
+          {owner && <span style={{ color: 'var(--text2)', fontSize: 11 }}>· {owner}</span>}
         </>}
       </div>
-      <div style={{ color: 'var(--text2)' }}>
+      <div className="sysinfo-meta">
         {loc.regionName}
         <span title="开服当日为万象历 200 年 1 月 1 日"> · {gameDate(Date.now())}</span>
         {loc.rift && <button className="sysinfo-activity" onClick={() => {
@@ -62,7 +62,7 @@ export function SystemInfoBar() {
         {loc.stationId == null && Number.isFinite(nearest) && <span> · 最近空间站 {nearest > 1.496e10 ? `${(nearest / 1.496e11).toFixed(1)} AU` : `${Math.round(nearest / 1000).toLocaleString()} km`}</span>}
       </div>
       {world.dilation < 1 && (
-        <div className="mono" style={{ color: 'var(--warn)' }} title="本星系负载过高，模拟时间按比例放慢，所有人一样慢">
+        <div className="mono" style={{ color: 'var(--warn)', fontSize: 11 }} title="本星系负载过高，模拟时间按比例放慢，所有人一样慢">
           星系降速 {Math.round(world.dilation * 100)}%
         </div>
       )}
@@ -80,15 +80,15 @@ export function SystemInfoBar() {
               />
             );
           })}
-          <span style={{ marginLeft: 6 }}>{jumpsLeft} 跳</span>
-          <button className={route.autopilot ? 'active' : ''} style={{ height: 20, marginLeft: 6 }} onClick={() => void act.toggleAutopilot(!route.autopilot)}>
+          <span className="mono" style={{ marginLeft: 6, fontSize: 11 }}>{jumpsLeft} 跳</span>
+          <button className={route.autopilot ? 'active' : ''} style={{ height: 20, marginLeft: 6, fontSize: 11, padding: '0 7px' }} onClick={() => void act.toggleAutopilot(!route.autopilot)}>
             自动驾驶 P
           </button>
           {hover && <div className="hop-tip">{hover}</div>}
         </div>
       )}
-      <div className="mono" style={{ color: 'var(--text3)' }}>
-        {fps} 帧/秒 · 每帧 {frameMs} ms
+      <div className="sysinfo-perf mono">
+        {fps} FPS · {frameMs} ms
       </div>
     </div>
   );

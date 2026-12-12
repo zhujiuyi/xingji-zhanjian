@@ -17,10 +17,60 @@
 .ms h4 { margin: 10px 0 4px; font-size: 13px; color: var(--text2); font-weight: normal; }
 .ms-agent { padding: 6px 0; border-bottom: 1px solid var(--border); }
 .ms-offer { margin: 4px 0 4px 8px; }
-.ms-tracker { position: fixed; right: 12px; top: 220px; width: 260px; display: flex; flex-direction: column; gap: 6px; z-index: 2; font-size: 12px; pointer-events: auto; }
-.ui-root:has(.station-services) .ms-tracker { right: 120px; }
-.ms-track-item, .ms-guide { background: rgba(14, 17, 22, 0.85); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; cursor: pointer; }
-.ms-track-title { color: var(--text1); }
+.ms-tracker {
+  position: fixed;
+  left: 64px;
+  top: 112px;
+  width: 268px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 10;
+  font-size: 12px;
+  pointer-events: auto;
+}
+.ms-track-item, .ms-guide {
+  background: rgba(8, 14, 23, 0.86);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--gold);
+  border-radius: 2px;
+  padding: 7px 10px;
+  cursor: pointer;
+  text-align: left;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+.ms-track-item:hover {
+  border-color: var(--border-strong);
+  border-left-color: var(--gold);
+}
+.ms-track-title { color: var(--text1); font-weight: 600; font-size: 12px; }
+.ms-track-head { width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.ms-track-hint { color: var(--text2); font-size: 11px; line-height: 1.45; margin-top: 2px; }
+.ms-track-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; width: 100%; }
+.ms-track-actions button { height: 24px; padding: 0 9px; font-size: 11px; }
+.ms-hint-box {
+  margin: 8px 0;
+  padding: 10px 12px;
+  background: rgba(10, 20, 34, 0.84);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--accent);
+  line-height: 1.5;
+  font-size: 12px;
+  color: var(--text);
+}
+.ms-hint-label {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
 .ms-guide .cur { color: var(--ok); }
 .ms-guide .row { display: flex; gap: 6px; margin-top: 4px; }
 /* M6 任务 22：势力任务板 */

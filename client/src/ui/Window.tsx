@@ -36,7 +36,7 @@ const edges: Resize[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 
 export function docking(x: number, y: number, w: number, h: number): DockEdge | null {
   if (y >= h - 22) return 'bottom';
-  if (x <= 72) return 'left';
+  if (x <= 60) return 'left';
   if (x >= w - 22) return 'right';
   return null;
 }
@@ -153,16 +153,16 @@ export function Window(props: { id: string; title: ReactNode; def: Rect; childre
   return (
     <div
       data-xj-window={id}
-      className="win"
+      className={focused ? 'win focused' : 'win'}
       onPointerDownCapture={() => focusFrame(id)}
       style={{
         left: rect.x,
         top: rect.y,
         width: rect.w,
-        height: frame.collapsed ? 30 : rect.h,
+        height: frame.collapsed ? 32 : rect.h,
         zIndex: 3 + Math.max(0, desk.layers.indexOf(id)),
-        backgroundColor: `rgba(16,20,26,${alpha})`,
-        ...(desk.mergeHint === id ? { outline: '2px solid #4e9cff' } : {}),
+        backgroundColor: `rgba(8, 13, 20, ${alpha})`,
+        ...(desk.mergeHint === id ? { outline: '2px solid var(--accent)' } : {}),
       }}
     >
       <div
@@ -191,16 +191,31 @@ export function Window(props: { id: string; title: ReactNode; def: Rect; childre
           setOptions((v) => !v);
         }}
       >
-        <span style={{ flex: 1 }}>{props.title}</span>
+        <span className="win-title-text">{props.title}</span>
         <button
+          className={frame.locked ? 'win-ctrl active' : 'win-ctrl'}
           title={frame.locked ? '解锁窗口' : '锁定窗口'}
           aria-pressed={frame.locked}
           onClick={() => updateFrame(id, { locked: !frame.locked })}
         >
-          ⌖
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+            {frame.locked ? (
+              <>
+                <rect x="3.5" y="7" width="9" height="6.5" rx="1" />
+                <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+              </>
+            ) : (
+              <>
+                <rect x="3.5" y="7" width="9" height="6.5" rx="1" />
+                <path d="M5.5 7V5a2.5 2.5 0 0 1 4.6-1.3" />
+              </>
+            )}
+          </svg>
         </button>
-        <button title="最小化窗口" onClick={minimize}>
-          −
+        <button className="win-ctrl" title="最小化窗口" onClick={minimize}>
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
+            <path d="M3.5 10.5h9" />
+          </svg>
         </button>
         {props.extra}
       </div>

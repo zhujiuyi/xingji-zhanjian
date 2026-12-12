@@ -102,7 +102,7 @@ export interface WindowIntent {
   market?: { typeKey?: string; sellItemId?: number; regionId?: number | null };
   industry?: { tab: 'manufacture' | 'refine' | 'colony' | 'research' | 'invention' | 'relic'; itemIds?: number[]; /** 殖民地页签：选中这颗星球（M5） */ planetId?: number };
   contracts?: { createWithItemIds?: number[]; tab?: 'available' | 'bounty' };
-  missions?: { tab: 'active' | 'tutorial' | 'learning' | 'board'; missionId?: number };
+  missions?: { tab: 'active' | 'tutorial' | 'learning' | 'board' | 'agents'; missionId?: number };
   exploration?: Record<string, never>;
   /** 领地窗口（M5）：切到某个页签；planetId = 星球右键“查看领地”选中的星球 */
   territory?: { tab?: 'fiefs' | 'planetDev' | 'auction' | 'tribute' | 'conscription'; planetId?: number; lotId?: number };

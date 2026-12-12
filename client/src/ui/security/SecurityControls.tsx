@@ -48,13 +48,27 @@ export function SecurityControls() {
   }
   return (
     <div className="security-controls">
-      <label>交战安全锁 <select value={view.safetyMode} disabled={updating} onChange={(event) => void choose(event.target.value as SafetyMode)}>
-        {SAFETY_MODES.map((mode) => <option value={mode} key={mode}>{LABELS[mode]}</option>)}
-      </select></label>
-      <span>治安值 {view.status.toFixed(2)}</span>
+      <span className="security-label">安全锁</span>
+      <div className="security-pills" role="group" aria-label="交战安全锁">
+        {SAFETY_MODES.map((mode) => (
+          <button
+            key={mode}
+            type="button"
+            disabled={updating}
+            aria-pressed={view.safetyMode === mode}
+            className={`security-pill mode-${mode}${view.safetyMode === mode ? ' on' : ''}`}
+            onClick={() => void choose(mode)}
+          >
+            <i className="security-dot" />
+            {LABELS[mode]}
+          </button>
+        ))}
+      </div>
+      <span className="security-sep" />
+      <span className="mono security-val">治安 {view.status.toFixed(2)}</span>
       {view.wanted && <span className="security-criminal">通缉</span>}
-      {criminal && <span className="security-criminal">罪犯 {criminal}</span>}
-      {suspect && <span className="security-suspect">嫌疑 {suspect}</span>}
+      {criminal && <span className="security-criminal mono">罪犯 {criminal}</span>}
+      {suspect && <span className="security-suspect mono">嫌疑 {suspect}</span>}
     </div>
   );
 }

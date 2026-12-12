@@ -1,45 +1,92 @@
 import * as THREE from 'three/webgpu';
 import type { FactionKey } from '@xj/shared/config/types';
 import { instantiate, loadModel } from '../../scene/assets';
-import { buildHangarShell, HANGAR_LIGHTS } from './hangarThemes';
+import { buildMetallicEnv, createBloomRenderer, type BloomRenderer } from '../../scene/environment';
+import { currentQuality } from '../../scene/graphicsQuality';
+import { useDesktop } from '../../state/desktop';
+import { buildHangarShell, HANGAR_LIGHTS, resolveHangarStyle, type HangarStyle } from './hangarThemes';
+
+/** 创建停机库里缓慢漂浮的微尘粒子，增强工业巨型空间的景深与氛围感。 */
+function buildHangarDust(): THREE.Points {
+  const count = 260;
+  const pos = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    pos[i * 3] = (Math.random() - 0.5) * 9.5;
+    pos[i * 3 + 1] = Math.random() * 3.6 - 0.3;
+    pos[i * 3 + 2] = (Math.random() - 0.5) * 11;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({
+    color: 0xa6d8ff,
+    size: 0.045,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  return new THREE.Points(geo, mat);
+}
 
 /**
- * 按空间站势力选用机库，当前舰船可拖动、缩放查看。
- * 和太空场景共用一个 WebGPU 渲染器，停靠时代替太空场景渲染。
+ * 工业级 3D 空间站船坞机库：
+ * - 按空间站原始建筑类型选用 6 套差异化机库（四大势力 / 中立商港 / 玩家星城），不随星系易主变化；
+ * - 接入金属 IBL 环境反射、4 点影视级布光、景深指数雾与 HDR Bloom 辉光；
+ * - 支持自由拖拽环视、滚轮缩放以及柔和的待机巡航镜头。
  */
 export class HangarScene {
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(45, 1, 0.5, 50_000);
+  readonly camera = new THREE.PerspectiveCamera(42, 1, 0.5, 50_000);
   private holder = new THREE.Group();
   private staging = new THREE.Group();
-  private readonly shells = new Map<FactionKey, THREE.Group>();
+  private readonly dust = buildHangarDust();
+  private readonly shells = new Map<HangarStyle, THREE.Group>();
   private visual = '';
   private length = 60;
-  private yaw = 0.8;
-  private pitch = 0.26;
-  private distance = 2.4;
-  private theme: FactionKey | null = null;
-  private readonly accent: THREE.PointLight;
+  private yaw = 0.78;
+  private pitch = 0.22;
+  private distance = 2.15;
+  private style: HangarStyle | null = null;
+  private lastInteractAt = 0;
+  private elapsed = 0;
+
+  private readonly hemi = new THREE.HemisphereLight(0xa4cbe8, 0x161f2c, 0.55);
+  private readonly key = new THREE.DirectionalLight(0xf2f7ff, 2.8);
+  private readonly rim = new THREE.DirectionalLight(0x4fd1ff, 2.1);
+  private readonly deckBounce = new THREE.PointLight(0x4fd1ff, 3.2, 0, 1.1);
+  private readonly fog = new THREE.FogExp2(0x0a1420, 0.0022);
+
+  private envTex: THREE.Texture | null = null;
+  private bloomPipeline: BloomRenderer | null = null;
+  private envBoundTo: THREE.WebGPURenderer | null = null;
 
   constructor() {
-    this.scene.add(new THREE.AmbientLight(0xc2ceda, 0.8));
-    const key = new THREE.DirectionalLight(0xffffff, 2.2);
-    key.position.set(1, 1.5, 1);
-    this.scene.add(key);
-    this.accent = new THREE.PointLight(0xb23a3a, 3, 0, 0.5);
-    this.scene.add(this.accent);
+    this.scene.fog = this.fog;
+    this.scene.add(this.hemi);
+    this.key.position.set(1.1, 1.9, 1.3);
+    this.scene.add(this.key);
+    this.rim.position.set(-1.4, 0.9, -1.6);
+    this.scene.add(this.rim);
+    this.scene.add(this.deckBounce);
+    this.staging.add(this.dust);
     this.scene.add(this.staging);
     this.scene.add(this.holder);
     this.setTheme(null);
   }
 
-  setTheme(faction: FactionKey | null): void {
-    const next = faction ?? 'nomos';
-    if (this.theme === next) return;
-    this.theme = next;
-    const lights = HANGAR_LIGHTS[next];
-    this.scene.background = new THREE.Color(lights.sky);
-    this.accent.color.setHex(lights.accent);
+  /** 按空间站建造类型切换机库建筑风格（兼容仅传 ownerFaction 的旧调用）。 */
+  setTheme(ownerFaction: FactionKey | null, stationType?: string | null, isPlayer = false): void {
+    const next = resolveHangarStyle(ownerFaction, stationType, isPlayer);
+    if (this.style === next) return;
+    this.style = next;
+    const p = HANGAR_LIGHTS[next];
+    this.scene.background = new THREE.Color(p.sky);
+    this.fog.color.setHex(p.fog);
+    this.key.color.setHex(p.keyLight);
+    this.rim.color.setHex(p.rimLight);
+    this.deckBounce.color.setHex(p.accent);
+    (this.dust.material as THREE.PointsMaterial).color.setHex(p.secondary);
+
     let shell = this.shells.get(next);
     if (!shell) {
       shell = buildHangarShell(next);
@@ -47,7 +94,19 @@ export class HangarScene {
     }
     this.staging.clear();
     this.staging.add(shell);
-    this.staging.scale.setScalar(this.length);
+    this.staging.add(this.dust);
+    this.applyScale();
+  }
+
+  private applyScale(): void {
+    const L = Math.max(20, this.length);
+    this.staging.scale.setScalar(L);
+    this.key.position.set(L * 1.4, L * 2.4, L * 1.6);
+    this.rim.position.set(-L * 1.8, L * 1.1, -L * 2.0);
+    this.deckBounce.position.set(0, -L * 0.42, 0);
+    this.deckBounce.distance = L * 6;
+    // 雾气密度随舰船与机库尺度反比缩放，保证护卫舰和旗舰拥有一致的空间纵深感
+    this.fog.density = 0.095 / L;
   }
 
   /** 换成某艘舰船（模型名、长度 m）。 */
@@ -55,15 +114,18 @@ export class HangarScene {
     if (visual === this.visual) return;
     this.visual = visual;
     this.length = length;
-    this.camera.far = Math.max(50_000, length * 12);
+    this.camera.near = Math.max(0.5, length * 0.015);
+    this.camera.far = Math.max(50_000, length * 18);
     this.scene.remove(this.holder);
     this.holder = new THREE.Group();
     this.scene.add(this.holder);
-    this.staging.scale.setScalar(length);
-    this.accent.position.set(-length * 1.5, length * 0.6, -length);
+    this.applyScale();
     void loadModel(visual).then((g) => {
       if (!g || this.visual !== visual) return;
-      this.holder.add(instantiate(g, length));
+      const shipObj = instantiate(g, length);
+      // 稍微悬停在发光停机对接环上方，留出清晰的悬浮感与底部反光空间
+      shipObj.position.y = length * 0.02;
+      this.holder.add(shipObj);
     });
   }
 
@@ -73,22 +135,54 @@ export class HangarScene {
   }
 
   rotate(dx: number, dy: number): void {
-    this.yaw -= dx * 0.006;
-    this.pitch = THREE.MathUtils.clamp(this.pitch + dy * 0.005, -0.05, 0.85);
+    this.lastInteractAt = performance.now();
+    this.yaw -= dx * 0.0055;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + dy * 0.0045, 0.03, 0.78);
   }
 
   zoom(delta: number): void {
-    this.distance = THREE.MathUtils.clamp(this.distance * Math.exp(delta * 0.001), 1.2, 4.5);
+    this.lastInteractAt = performance.now();
+    this.distance = THREE.MathUtils.clamp(this.distance * Math.exp(delta * 0.001), 1.15, 3.8);
   }
 
-  render(renderer: THREE.WebGPURenderer, w: number, h: number): void {
+  private ensurePipeline(renderer: THREE.WebGPURenderer): void {
+    if (this.envBoundTo === renderer) return;
+    this.envBoundTo = renderer;
+    this.envTex?.dispose();
+    this.bloomPipeline?.dispose();
+    this.envTex = buildMetallicEnv(renderer, 'hangar');
+    if (this.envTex) this.scene.environment = this.envTex;
+    this.bloomPipeline = createBloomRenderer(renderer, this.scene, this.camera, 0.44, 0.38, 0.86);
+  }
+
+  render(renderer: THREE.WebGPURenderer, w: number, h: number, dt = 0.016): void {
+    this.ensurePipeline(renderer);
+    this.elapsed += dt;
+    const reduced = useDesktop.getState().prefs.reducedMotion;
+    // 无拖拽 2 秒后开启极轻柔的电影感环绕巡航，让船坞充满呼吸感
+    if (!reduced) {
+      if (performance.now() - this.lastInteractAt > 2000) {
+        this.yaw += dt * 0.055;
+      }
+      this.dust.rotation.y = this.elapsed * 0.012;
+      this.holder.position.y = Math.sin(this.elapsed * 0.9) * this.length * 0.006;
+    }
+
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
     const d = this.length * this.distance;
     const horizontal = d * Math.cos(this.pitch);
-    this.camera.position.set(horizontal * Math.cos(this.yaw), d * Math.sin(this.pitch), horizontal * Math.sin(this.yaw));
-    this.camera.lookAt(0, 0, 0);
-    renderer.render(this.scene, this.camera);
+    this.camera.position.set(
+      horizontal * Math.cos(this.yaw),
+      d * Math.sin(this.pitch),
+      horizontal * Math.sin(this.yaw),
+    );
+    // 视线略微向右偏置一点点，让停在中央偏左的战舰与右侧停泊控制台形成平衡的黄金构图
+    this.camera.lookAt(this.length * 0.12, this.length * 0.04, 0);
+
+    const allowBloom = currentQuality().starGlow;
+    if (this.bloomPipeline) this.bloomPipeline.render(allowBloom);
+    else renderer.render(this.scene, this.camera);
   }
 }
 
