@@ -539,11 +539,13 @@ export function HireTab({ ctx }: { ctx: MilitaryCtx }) {
       <div className="mil-hire-checkout">
         <div className="row" style={{ margin: 0 }}>
           <span>数量</span>
-          {[1, 3, 5, 10].map((n) => (
-            <button key={n} type="button" className={count === n ? 'active' : ''} onClick={() => setCount(n)}>
-              ×{n}
-            </button>
-          ))}
+          <div className="mil-qty-group">
+            {[1, 3, 5, 10].map((n) => (
+              <button key={n} type="button" className={count === n ? 'active' : ''} onClick={() => setCount(n)}>
+                ×{n}
+              </button>
+            ))}
+          </div>
           <input type="number" min={1} max={60} value={count} onChange={(e) => setCount(Math.max(1, Math.min(60, Math.floor(Number(e.target.value) || 1))))} style={{ width: 54 }} />
           <label>
             编入

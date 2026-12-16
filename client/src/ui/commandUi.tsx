@@ -24,12 +24,54 @@ const ATT: Record<Attitude, { label: string; tip: string }> = {
   balanced: { label: '均衡', tip: '在射程内交战并保持阵型，通用推荐' },
   cautious: { label: '保守', tip: '不主动追击，优先保持安全距离与防线' },
 };
-const FORMATION: Record<NonNullable<SquadronInfo['formation']>, { label: string; icon: string; tip: string }> = {
-  line: { label: '线列', icon: '═══', tip: '横向展开，适合全队火力齐射' },
-  wedge: { label: '楔形', icon: '▲', tip: '锋矢突击，适合穿透敌方前排' },
-  sphere: { label: '球防', icon: '◉', tip: '360° 抱团防空，保护后勤与旗舰' },
-  spread: { label: '散开', icon: '⁘', tip: '拉开间距，减少范围爆炸与集火伤害' },
+const FORMATION: Record<NonNullable<SquadronInfo['formation']>, { label: string; tip: string }> = {
+  line: { label: '线列', tip: '横向展开，适合全队火力齐射' },
+  wedge: { label: '楔形', tip: '锋矢突击，适合穿透敌方前排' },
+  sphere: { label: '球防', tip: '360° 抱团防空，保护后勤与旗舰' },
+  spread: { label: '散开', tip: '拉开间距，减少范围爆炸与集火伤害' },
 };
+
+/** 统一 16×14 几何 SVG 阵型图示，避免文字字符宽窄不一导致按钮变形。 */
+function FormationGlyph({ kind }: { kind: NonNullable<SquadronInfo['formation']> }) {
+  if (kind === 'line') {
+    return (
+      <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
+        <rect x="1" y="6" width="3" height="2.4" rx="0.5" fill="currentColor" />
+        <rect x="5.5" y="6" width="3" height="2.4" rx="0.5" fill="currentColor" />
+        <rect x="10" y="6" width="3" height="2.4" rx="0.5" fill="currentColor" />
+        <rect x="14.5" y="6" width="3" height="2.4" rx="0.5" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (kind === 'wedge') {
+    return (
+      <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
+        <circle cx="9" cy="3" r="1.7" fill="currentColor" />
+        <circle cx="5.5" cy="7.5" r="1.5" fill="currentColor" />
+        <circle cx="12.5" cy="7.5" r="1.5" fill="currentColor" />
+        <circle cx="2.5" cy="11.5" r="1.4" fill="currentColor" />
+        <circle cx="15.5" cy="11.5" r="1.4" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (kind === 'sphere') {
+    return (
+      <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
+        <circle cx="9" cy="7" r="5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeDasharray="2.5 1.8" />
+        <circle cx="9" cy="7" r="1.8" fill="currentColor" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
+      <circle cx="3.2" cy="3.2" r="1.5" fill="currentColor" />
+      <circle cx="14.8" cy="3.2" r="1.5" fill="currentColor" />
+      <circle cx="9" cy="7" r="1.5" fill="currentColor" />
+      <circle cx="3.2" cy="10.8" r="1.5" fill="currentColor" />
+      <circle cx="14.8" cy="10.8" r="1.5" fill="currentColor" />
+    </svg>
+  );
+}
 const SKILL: Record<TacticSkillState['skill'], { name: string; icon: string; desc: string }> = {
   volley: { name: '齐射', icon: '⚡', desc: '10 秒内武器超载，伤害 +15%，不产生热量' },
   shieldPool: { name: '护盾聚合', icon: '🛡', desc: '15 秒内中队成员的护盾平均分摊' },
@@ -153,19 +195,23 @@ export function BattleBar({ onFocus }: { onFocus?: (ids: number[]) => void }) {
         <div className="rts-bb-center">
           <div className="rts-bb-actions">
             <button type="button" onClick={selectAllOwn} disabled={!ownSquads.length} title="全选我方全部中队（快捷键 F2）">
-              全选(F2)
+              <span>全选</span>
+              <em>F2</em>
             </button>
             <button type="button" onClick={selectIdleOwn} disabled={!idleCount} title="选中未分配任务的待命中队（快捷键 F3）">
-              待命(F3)
+              <span>待命</span>
+              <em>F3</em>
             </button>
             <button type="button" onClick={recenter} title="将战术镜头拉回战区中心（快捷键 Space）">
-              居中
+              <span>居中</span>
+              <em>SP</em>
             </button>
             <button type="button" onClick={() => void returnToStrategy()} title="打开战略星图调度全局舰队">
-              战略图
+              <span>星图</span>
             </button>
             <button type="button" className="rts-bb-exit" onClick={exitCommand} title={docked ? '返回空间站机库' : '切回舰长第一视角（Tab）'}>
-              {docked ? '回机库' : '退出(Tab)'}
+              <span>{docked ? '机库' : '退出'}</span>
+              {!docked && <em>Tab</em>}
             </button>
           </div>
         </div>
@@ -257,7 +303,7 @@ export function SquadList({ onFocus }: { onFocus: (ids: number[]) => void }) {
         </button>
       </div>
 
-      <div className="rts-sq-tools">
+      <div className={`rts-sq-tools ${sideTab === 'own' ? 'cols-5' : 'cols-4'}`}>
         {(['all', 'light', 'medium', 'heavy'] as const).map((tier) => (
           <button key={tier} type="button" className={tierFilter === tier ? 'active' : ''} onClick={() => setTierFilter(tier)}>
             {tier === 'all' ? '全部' : tier === 'light' ? '轻型' : tier === 'medium' ? '中型' : '主力'}
@@ -266,7 +312,7 @@ export function SquadList({ onFocus }: { onFocus: (ids: number[]) => void }) {
         {sideTab === 'own' && (
           <button
             type="button"
-            style={{ marginLeft: 'auto' }}
+            className="rts-sq-all"
             onClick={() => {
               const ids = list.map((q) => q.id);
               useUi.getState().set({ cmdSelection: ids });
@@ -425,134 +471,157 @@ export function CommandPanel({ onFocus }: { onFocus?: (ids: number[]) => void })
         </div>
       )}
 
-      <div className="rts-deck-sections">
-        {/* 分区 1：编组 */}
-        <div className="rts-deck-sec">
-          <div className="rts-deck-lbl">
-            <span>编组</span>
-            <b className="mono">{sel.length}/{ownIds.length} 队</b>
+      <div className="rts-deck-grid">
+        {/* 顶行：编组（6 等宽） + 姿态（3 等宽） */}
+        <div className="rts-deck-top">
+          <div className="rts-deck-block">
+            <div className="rts-deck-lbl">
+              <span>编组（右键存组）</span>
+              <b className="mono">{sel.length}/{ownIds.length} 队</b>
+            </div>
+            <div className="rts-grid-6">
+              {[1, 2, 3, 4, 5, 6].map((num) => {
+                const ids = (groups[num] ?? []).filter((id) => aliveSet.has(id));
+                return (
+                  <button
+                    key={num}
+                    type="button"
+                    className={`rts-grp-btn ${ids.length && ids.every((id) => sel.includes(id)) ? 'active' : ''}`}
+                    title="左键选组 · 双击聚焦 · 右键将当前选中存为该编组"
+                    onClick={() => ids.length && useUi.getState().set({ cmdSelection: ids })}
+                    onDoubleClick={() => {
+                      if (ids.length) {
+                        useUi.getState().set({ cmdSelection: ids });
+                        onFocus?.(ids);
+                      }
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      if (!sel.length) return useUi.getState().toast('先选中中队再右键存组', 'info');
+                      useUi.getState().set({ groups: { ...groups, [num]: [...sel] } });
+                      useUi.getState().toast(`已将 ${sel.length} 个中队编入 ${num} 号组`, 'info');
+                    }}
+                  >
+                    <span>{num}</span>
+                    {ids.length > 0 && <sub>{ids.length}</sub>}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="rts-deck-row">
-            {[1, 2, 3, 4, 5, 6].map((num) => {
-              const ids = (groups[num] ?? []).filter((id) => aliveSet.has(id));
-              return (
-                <button
-                  key={num}
-                  type="button"
-                  className={`rts-grp-btn ${ids.length && ids.every((id) => sel.includes(id)) ? 'active' : ''}`}
-                  title="左键选组 · 双击聚焦 · 右键将当前选中存为该编组"
-                  onClick={() => ids.length && useUi.getState().set({ cmdSelection: ids })}
-                  onDoubleClick={() => {
-                    if (ids.length) {
-                      useUi.getState().set({ cmdSelection: ids });
-                      onFocus?.(ids);
-                    }
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    if (!sel.length) return useUi.getState().toast('先选中中队再右键存组', 'info');
-                    useUi.getState().set({ groups: { ...groups, [num]: [...sel] } });
-                    useUi.getState().toast(`已将 ${sel.length} 个中队编入 ${num} 号组`, 'info');
-                  }}
-                >
-                  {num}
-                  {ids.length > 0 && <sub>{ids.length}</sub>}
-                </button>
-              );
-            })}
-          </div>
-        </div>
 
-        {/* 分区 2：核心指令 */}
-        <div className="rts-deck-sec">
-          <div className="rts-deck-lbl"><span>核心指令</span></div>
-          <div className="rts-deck-row">
-            <button type="button" className={`rts-act-btn danger ${cmdMode === 'attack' ? 'active' : ''}`} disabled={!ownIds.length} title="立即集火最近敌军，或进入点选集火模式（A）" onClick={attackNearest}>
-              ⚔ 集火<em>A</em>
-            </button>
-            <button type="button" className={`rts-act-btn info ${cmdMode === 'move' ? 'active' : ''}`} disabled={!ownIds.length} title="左键点击太空指定行军位置（也可直接右键空地）" onClick={toggleMoveMode}>
-              ➔ 移动
-            </button>
-            <button
-              type="button"
-              className="rts-act-btn"
-              disabled={!sel.length}
-              title="立即停船待命并清空航点队列（S）"
-              onClick={() => {
-                clearWaypointQueue(sel);
-                setCmdMode(null);
-                void act.commandOrder(sel, { kind: 'idle' });
-              }}
-            >
-              ⏹ 停船<em>S</em>
-            </button>
-            <button
-              type="button"
-              className="rts-act-btn warn"
-              disabled={!sel.length}
-              title="切为保守姿态并原地坚守阵地（H）"
-              onClick={() => {
-                clearWaypointQueue(sel);
-                setCmdMode(null);
-                void act.setStance(sel, 'cautious');
-                void act.commandOrder(sel, { kind: 'idle' });
-              }}
-            >
-              🛡 坚守<em>H</em>
-            </button>
-            <button
-              type="button"
-              className="rts-act-btn"
-              disabled={!sel.length}
-              title="命令所选中队脱离接触并撤退（R）"
-              onClick={() => {
-                clearWaypointQueue(sel);
-                setCmdMode(null);
-                void act.commandOrder(sel, { kind: 'retreat' });
-              }}
-            >
-              ↩ 撤退<em>R</em>
-            </button>
-            {!docked && (
-              <button
-                type="button"
-                className="rts-act-btn"
-                disabled={!sel.length || world.myShipId == null}
-                title="命令所选中队跟随你的座舰护航"
-                onClick={() => world.myShipId != null && void act.commandOrder(sel, { kind: 'follow', shipId: world.myShipId })}
-              >
-                ✈ 护航
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* 分区 3：姿态与阵型 */}
-        <div className="rts-deck-sec">
-          <div className="rts-deck-lbl"><span>姿态与阵型</span></div>
-          <div className="rts-deck-row">
-            <div className="rts-seg">
+          <div className="rts-deck-block">
+            <div className="rts-deck-lbl"><span>交战姿态</span></div>
+            <div className="rts-grid-3">
               {(Object.keys(ATT) as Attitude[]).map((a) => (
-                <button key={a} type="button" className={current === a ? 'active' : ''} disabled={!sel.length} title={ATT[a].tip} onClick={() => void act.setStance(sel, a)}>
+                <button key={a} type="button" className={`rts-seg-btn ${current === a ? 'active' : ''}`} disabled={!sel.length} title={ATT[a].tip} onClick={() => void act.setStance(sel, a)}>
                   {ATT[a].label}
                 </button>
               ))}
             </div>
-            <div className="rts-seg">
+          </div>
+        </div>
+
+        {/* 中行：核心指令（6 等宽战术键帽） + 阵型（4 等宽 SVG 阵型键帽） */}
+        <div className="rts-deck-mid">
+          <div className="rts-deck-block">
+            <div className="rts-deck-lbl"><span>核心指令</span></div>
+            <div className={`rts-cmd-tiles ${docked ? 'cols-5' : 'cols-6'}`}>
+              <button type="button" className={`rts-tile danger ${cmdMode === 'attack' ? 'active' : ''}`} disabled={!ownIds.length} title="立即集火最近敌军，或进入点选集火模式（A）" onClick={attackNearest}>
+                <em className="rts-key">A</em>
+                <span className="rts-ico">⚔</span>
+                <span className="rts-txt">集火</span>
+              </button>
+              <button type="button" className={`rts-tile info ${cmdMode === 'move' ? 'active' : ''}`} disabled={!ownIds.length} title="左键点击太空指定行军位置（也可直接右键空地）" onClick={toggleMoveMode}>
+                <span className="rts-ico">➔</span>
+                <span className="rts-txt">移动</span>
+              </button>
+              <button
+                type="button"
+                className="rts-tile"
+                disabled={!sel.length}
+                title="立即停船待命并清空航点队列（S）"
+                onClick={() => {
+                  clearWaypointQueue(sel);
+                  setCmdMode(null);
+                  void act.commandOrder(sel, { kind: 'idle' });
+                }}
+              >
+                <em className="rts-key">S</em>
+                <span className="rts-ico">⏹</span>
+                <span className="rts-txt">停船</span>
+              </button>
+              <button
+                type="button"
+                className="rts-tile warn"
+                disabled={!sel.length}
+                title="切为保守姿态并原地坚守阵地（H）"
+                onClick={() => {
+                  clearWaypointQueue(sel);
+                  setCmdMode(null);
+                  void act.setStance(sel, 'cautious');
+                  void act.commandOrder(sel, { kind: 'idle' });
+                }}
+              >
+                <em className="rts-key">H</em>
+                <span className="rts-ico">🛡</span>
+                <span className="rts-txt">坚守</span>
+              </button>
+              <button
+                type="button"
+                className="rts-tile"
+                disabled={!sel.length}
+                title="命令所选中队脱离接触并撤退（R）"
+                onClick={() => {
+                  clearWaypointQueue(sel);
+                  setCmdMode(null);
+                  void act.commandOrder(sel, { kind: 'retreat' });
+                }}
+              >
+                <em className="rts-key">R</em>
+                <span className="rts-ico">↩</span>
+                <span className="rts-txt">撤退</span>
+              </button>
+              {!docked && (
+                <button
+                  type="button"
+                  className="rts-tile"
+                  disabled={!sel.length || world.myShipId == null}
+                  title="命令所选中队跟随你的座舰护航"
+                  onClick={() => world.myShipId != null && void act.commandOrder(sel, { kind: 'follow', shipId: world.myShipId })}
+                >
+                  <span className="rts-ico">✈</span>
+                  <span className="rts-txt">护航</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="rts-deck-block">
+            <div className="rts-deck-lbl"><span>舰队阵型</span></div>
+            <div className="rts-grid-4">
               {(Object.keys(FORMATION) as NonNullable<SquadronInfo['formation']>[]).map((f) => (
-                <button key={f} type="button" className={formation === f ? 'active' : ''} disabled={!sel.length} title={`${FORMATION[f].label}：${FORMATION[f].tip}`} onClick={() => void act.setFormation(sel, f)}>
-                  {FORMATION[f].icon} {FORMATION[f].label}
+                <button
+                  key={f}
+                  type="button"
+                  className={`rts-tile form ${formation === f ? 'active' : ''}`}
+                  disabled={!sel.length}
+                  title={`${FORMATION[f].label}：${FORMATION[f].tip}`}
+                  onClick={() => void act.setFormation(sel, f)}
+                >
+                  <span className="rts-ico"><FormationGlyph kind={f} /></span>
+                  <span className="rts-txt">{FORMATION[f].label}</span>
                 </button>
               ))}
             </div>
           </div>
         </div>
 
-        {/* 分区 4：指挥官战术技能 */}
+        {/* 底行：指挥官战术技能（4 等宽卡片铺满整行） */}
         {skills.length > 0 && (
-          <div className="rts-deck-sec">
-            <div className="rts-deck-lbl"><span>战术技能</span></div>
-            <div className="rts-deck-row">
+          <div className="rts-deck-block">
+            <div className="rts-deck-lbl"><span>指挥官战术技能</span></div>
+            <div className="rts-grid-4">
               {skills.map((sk) => {
                 const l = skillLabel(sk, now);
                 const activeNow = sk.activeUntil != null && sk.activeUntil > now;
@@ -560,13 +629,13 @@ export function CommandPanel({ onFocus }: { onFocus?: (ids: number[]) => void })
                   <button
                     key={sk.skill}
                     type="button"
-                    className={`rts-skill-btn ${l.usable ? 'ready' : ''} ${activeNow ? 'live' : ''}`}
+                    className={`rts-skill-card ${l.usable ? 'ready' : ''} ${activeNow ? 'live' : ''}`}
                     disabled={!sel.length || !l.usable}
                     title={SKILL[sk.skill].desc}
                     onClick={() => void act.useTacticSkill(sel, sk.skill)}
                   >
-                    <span>{SKILL[sk.skill].icon} {SKILL[sk.skill].name}</span>
-                    <small className="mono">{l.text}</small>
+                    <span className="rts-sk-name">{SKILL[sk.skill].icon} {SKILL[sk.skill].name}</span>
+                    <small className="rts-sk-st mono">{l.text}</small>
                   </button>
                 );
               })}

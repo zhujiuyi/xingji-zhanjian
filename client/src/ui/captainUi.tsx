@@ -1029,28 +1029,29 @@ export function FleetQuickBar() {
           );
         })}
       </div>
-      <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
-        <button style={{ borderColor: 'rgba(255,77,90,0.55)', color: '#ffb4b8' }} onClick={() => void act.quickOrder('focusMyTarget')}>
-          ⚔ 集火 {bindingLabel('fleet.focusMyTarget')}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
+        <button style={{ height: 28, padding: 0, fontSize: 11, borderColor: 'rgba(255,77,90,0.55)', color: '#ffb4b8' }} title={`集火目标 (${bindingLabel('fleet.focusMyTarget')})`} onClick={() => void act.quickOrder('focusMyTarget')}>
+          ⚔ 集火
         </button>
-        <button onClick={() => void act.quickOrder('followMe')}>
-          🛡 护航 {bindingLabel('fleet.followMe')}
+        <button style={{ height: 28, padding: 0, fontSize: 11 }} title={`贴身护航 (${bindingLabel('fleet.followMe')})`} onClick={() => void act.quickOrder('followMe')}>
+          🛡 护航
         </button>
-        <button className="btn-primary" onClick={() => useUi.getState().set({ view: 'command', tactical: true })} title="切入全局 3D RTS 指挥视角（Tab）">
-          🗺 指挥视角
+        <button style={{ height: 28, padding: 0, fontSize: 11 }} className="btn-primary" onClick={() => useUi.getState().set({ view: 'command', tactical: true })} title="切入全局 3D RTS 指挥视角（Tab）">
+          🗺 指挥
         </button>
         {confirmRetreat ? (
           <button
+            style={{ height: 28, padding: 0, fontSize: 11 }}
             className="danger"
             onClick={() => {
               setConfirmRetreat(false);
               void act.quickOrder('retreat');
             }}
           >
-            确认撤退
+            确认撤
           </button>
         ) : (
-          <button onClick={() => setConfirmRetreat(true)}>↩ 撤退</button>
+          <button style={{ height: 28, padding: 0, fontSize: 11 }} onClick={() => setConfirmRetreat(true)}>↩ 撤退</button>
         )}
       </div>
     </div>

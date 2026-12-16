@@ -1476,9 +1476,27 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
 .rts-bb-sub { display: flex; gap: 6px; font-size: 11px; color: var(--text3); }
 .rts-tag-fight { color: #ff7b82; }
 .rts-tag-idle { color: #f5a524; }
-.rts-bb-actions { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
-.rts-bb-actions button { height: 22px; padding: 0 7px; font-size: 11px; }
-.rts-bb-exit { border-color: rgba(229, 72, 77, 0.45); color: #ffb3b7; }
+.rts-bb-actions {
+  display: grid;
+  grid-template-columns: repeat(5, 52px);
+  gap: 4px;
+}
+.rts-bb-actions button {
+  height: 26px;
+  padding: 0 4px;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+.rts-bb-actions button em {
+  font-style: normal;
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--text3);
+}
+.rts-bb-exit { border-color: rgba(229, 72, 77, 0.55); color: #ffb3b7; background: rgba(120, 22, 30, 0.25); }
 .battlebar .bar { height: 6px; display: flex; border-radius: 1px; overflow: hidden; margin-top: 6px; background: rgba(255,255,255,0.06); }
 .rts-bb-fill-mine { background: linear-gradient(90deg, #1f8a58, #35d48a); transition: width 0.25s ease; }
 .rts-bb-fill-foe { background: linear-gradient(90deg, #b8323a, #ff5c66); }
@@ -1516,13 +1534,16 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
 .rts-sq-tabs button.foe.active { border-color: rgba(255, 77, 90, 0.75); color: #ff8c94; background: rgba(120, 20, 28, 0.35); }
 .rts-sq-min { width: 24px; height: 24px; padding: 0; font-size: 11px; flex: none; }
 .rts-sq-tools {
-  display: flex;
-  gap: 3px;
-  padding: 4px 6px;
+  display: grid;
+  gap: 4px;
+  padding: 5px 6px;
   border-bottom: 1px solid var(--border-subtle);
-  background: rgba(9, 16, 26, 0.75);
+  background: rgba(9, 16, 26, 0.78);
 }
-.rts-sq-tools button { height: 21px; padding: 0 6px; font-size: 11px; }
+.rts-sq-tools.cols-5 { grid-template-columns: repeat(5, 1fr); }
+.rts-sq-tools.cols-4 { grid-template-columns: repeat(4, 1fr); }
+.rts-sq-tools button { height: 24px; padding: 0; font-size: 11px; text-align: center; }
+.rts-sq-tools button.rts-sq-all { border-color: rgba(79, 209, 255, 0.4); color: #9de8ff; }
 .rts-sq-cards {
   flex: 1;
   min-height: 0;
@@ -1582,13 +1603,13 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
   position: absolute;
   bottom: 52px;
   left: 64px;
-  right: 232px;
-  background: rgba(7, 13, 22, 0.94);
+  width: min(620px, calc(100vw - 296px));
+  background: linear-gradient(180deg, rgba(10, 19, 31, 0.94), rgba(5, 11, 19, 0.96));
   backdrop-filter: var(--blur);
   border: 1px solid var(--border-strong);
   border-top: 2px solid var(--accent);
   border-radius: 2px;
-  padding: 6px 10px;
+  padding: 8px 10px;
   box-shadow: var(--shadow-win);
   z-index: 24;
 }
@@ -1597,47 +1618,138 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 4px 8px;
-  margin-bottom: 6px;
+  padding: 5px 8px;
+  margin-bottom: 8px;
   border-radius: 2px;
   font-size: 12px;
   font-weight: 500;
 }
 .rts-mode-banner.attack { background: rgba(155, 26, 38, 0.45); border: 1px solid rgba(255, 77, 90, 0.72); color: #ffe2e5; }
 .rts-mode-banner.move { background: rgba(14, 72, 108, 0.48); border: 1px solid rgba(79, 209, 255, 0.72); color: #def8ff; }
-.rts-mode-banner button { height: 22px; padding: 0 8px; font-size: 11px; }
-.rts-deck-sections {
+.rts-mode-banner button { height: 24px; padding: 0 10px; font-size: 11px; }
+
+.rts-deck-grid {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  align-items: flex-end;
+  flex-direction: column;
+  gap: 7px;
 }
-.rts-deck-sec {
+.rts-deck-top {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 10px;
+}
+.rts-deck-mid {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 10px;
+}
+.rts-deck-block {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding-right: 10px;
-  border-right: 1px solid var(--border-subtle);
+  min-width: 0;
 }
-.rts-deck-sec:last-child { border-right: none; padding-right: 0; }
-.rts-deck-lbl { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10px; color: var(--text3); letter-spacing: 0.04em; }
+.rts-deck-lbl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--text3);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
 .rts-deck-lbl b { color: var(--accent); font-size: 11px; }
-.rts-deck-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.rts-grp-btn { min-width: 28px; height: 26px; padding: 0 6px; font-size: 11px; font-family: var(--mono); }
+
+.rts-grid-6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.rts-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.rts-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.rts-cmd-tiles { display: grid; gap: 4px; }
+.rts-cmd-tiles.cols-6 { grid-template-columns: repeat(6, 1fr); }
+.rts-cmd-tiles.cols-5 { grid-template-columns: repeat(5, 1fr); }
+
+.rts-grp-btn {
+  height: 26px;
+  padding: 0;
+  font-size: 11px;
+  font-family: var(--mono);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 .rts-grp-btn sub { font-size: 9px; margin-left: 2px; color: var(--accent); }
-.rts-act-btn { height: 26px; padding: 0 8px; font-size: 11px; font-weight: 500; display: inline-flex; align-items: center; gap: 3px; }
-.rts-act-btn em { font-style: normal; font-family: var(--mono); font-size: 10px; color: var(--text3); margin-left: 2px; }
-.rts-act-btn.danger { border-color: rgba(255, 77, 90, 0.55); color: #ffb4b8; }
-.rts-act-btn.danger.active { background: rgba(185, 34, 48, 0.55); color: #fff; }
-.rts-act-btn.info { border-color: rgba(79, 209, 255, 0.55); color: #aeeeff; }
-.rts-act-btn.info.active { background: rgba(20, 100, 146, 0.58); color: #fff; }
-.rts-act-btn.warn { border-color: rgba(245, 165, 36, 0.52); color: #ffe0a3; }
-.rts-seg { display: inline-flex; gap: 2px; }
-.rts-seg button { height: 26px; padding: 0 7px; font-size: 11px; }
-.rts-skill-btn { height: 26px; padding: 0 8px; font-size: 11px; display: inline-flex; align-items: center; gap: 5px; }
-.rts-skill-btn.ready { border-color: rgba(48, 164, 108, 0.72); color: #b7f5d4; background: rgba(22, 82, 54, 0.34); }
-.rts-skill-btn.live { border-color: #4fd1ff; color: #fff; background: rgba(24, 112, 152, 0.52); }
-.rts-skill-btn small { font-size: 10px; color: var(--text3); }
+.rts-seg-btn {
+  height: 26px;
+  padding: 0;
+  font-size: 11px;
+  text-align: center;
+}
+
+/* 统一尺寸的方形星战战术键帽（核心指令与阵型共享严格一致高度与视觉语言） */
+.rts-tile {
+  position: relative;
+  height: 44px;
+  padding: 4px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  background: rgba(16, 28, 44, 0.85);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  transition: border-color 0.12s, background 0.12s, transform 0.08s;
+}
+.rts-tile:hover:not(:disabled) {
+  border-color: rgba(102, 198, 255, 0.7);
+  background: rgba(24, 44, 68, 0.92);
+}
+.rts-tile:active:not(:disabled) { transform: translateY(1px); }
+.rts-tile .rts-key {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font-style: normal;
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--text3);
+  line-height: 1;
+}
+.rts-tile .rts-ico {
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 15px;
+}
+.rts-tile .rts-txt { font-size: 11px; line-height: 1; font-weight: 500; }
+.rts-tile.danger { border-color: rgba(255, 77, 90, 0.52); color: #ffb4b8; }
+.rts-tile.danger.active { background: rgba(185, 34, 48, 0.6); border-color: #ff5c66; color: #fff; }
+.rts-tile.info { border-color: rgba(79, 209, 255, 0.52); color: #aeeeff; }
+.rts-tile.info.active { background: rgba(20, 100, 146, 0.6); border-color: #4fd1ff; color: #fff; }
+.rts-tile.warn { border-color: rgba(245, 165, 36, 0.48); color: #ffe0a3; }
+.rts-tile.form.active { border-color: #4fd1ff; background: rgba(18, 70, 102, 0.65); color: #e8faff; }
+
+/* 统一 4 等宽战术技能槽 */
+.rts-skill-card {
+  height: 36px;
+  padding: 3px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  background: rgba(13, 23, 36, 0.82);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+}
+.rts-sk-name { font-size: 11px; font-weight: 500; line-height: 1; white-space: nowrap; }
+.rts-sk-st { font-size: 10px; line-height: 1; color: var(--text3); }
+.rts-skill-card.ready { border-color: rgba(48, 164, 108, 0.72); color: #b7f5d4; background: rgba(22, 82, 54, 0.36); }
+.rts-skill-card.ready .rts-sk-st { color: #5ae8a4; }
+.rts-skill-card.live { border-color: #4fd1ff; color: #fff; background: rgba(24, 112, 152, 0.55); }
+.rts-skill-card.live .rts-sk-st { color: #d6f7ff; }
 .devpanel {
   position: absolute;
   left: 50%;
@@ -1729,14 +1841,16 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
   background: rgba(12, 22, 34, 0.85);
 }
 .tactical-minimap-ranges {
-  display: flex;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: repeat(3, 36px);
+  gap: 3px;
 }
 .tactical-minimap-ranges button {
   height: 18px;
-  padding: 0 5px;
+  padding: 0;
   font-size: 10px;
   font-family: var(--mono);
+  text-align: center;
 }
 .tactical-minimap canvas {
   display: block;
