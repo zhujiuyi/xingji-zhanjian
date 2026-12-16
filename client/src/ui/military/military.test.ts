@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { FleetInfo, MilitaryOverview } from '@xj/shared/military/types';
 import { DEFAULT_TACTICS } from '@xj/shared/military/types';
-import { hirePreview, ordersText, shipsOf, tacticSlots, whereText } from './militaryLogic';
+import { findNearestShipyard, hirePreview, ordersText, shipsOf, tacticSlots, whereText } from './militaryLogic';
+import { squadRoleMeta } from '../../command/feedback';
 
 const fleet = (o: Partial<FleetInfo> = {}): FleetInfo => ({
   id: 1,
@@ -54,5 +55,13 @@ describe('NPC 军队窗口', () => {
     expect(ordersText(fleet({ orders: [{ kind: 'retreat' }] }))).toBe('撤退');
     expect(whereText(fleet({ status: 'marching', systemId: 1, nextSystemId: 2 }))).toContain('→');
     expect([1, 4, 7, 10].map(tacticSlots)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('finds nearest shipyard and classifies ship roles for RTS UI', () => {
+    const yard = findNearestShipyard(1);
+    expect(yard).not.toBeNull();
+    expect(yard!.hops).toBeGreaterThanOrEqual(0);
+    expect(squadRoleMeta('shuttle_spear').tier).toBe('light');
+    expect(squadRoleMeta('long_ji').tier).toBe('medium');
   });
 });

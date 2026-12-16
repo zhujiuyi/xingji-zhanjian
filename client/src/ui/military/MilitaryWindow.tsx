@@ -66,28 +66,46 @@ export function MilitaryWindow() {
     ? { data, offers, stationId, reload, selectFleet: setSelected, selectedFleet: selected, goTab: setTab }
     : null;
 
+  const openStrategicMap = () => {
+    const ui = useUi.getState();
+    ui.set({ windows: { ...ui.windows, map: 'strategic' } });
+  };
+
   return (
-    <Window id="military-m3" title="NPC 军队" def={{ x: 180, y: 80, w: 960, h: 640 }} extra={<button onClick={() => toggleWindowKey('military')}>×</button>}>
+    <Window id="military-m3" title="NPC 军队与军团部署中心" def={{ x: 160, y: 72, w: 980, h: 650 }} extra={<button onClick={() => toggleWindowKey('military')}>×</button>}>
       <div className="mil">
         <div className="mil-top">
           <div className="tabs">
-            {TABS.map((t) => (
-              <button key={t.key} className={tab === t.key ? 'active' : ''} onClick={() => setTab(t.key)}>
-                {t.label}
-              </button>
-            ))}
+            {TABS.map((t) => {
+              const badge =
+                t.key === 'fleets' && data ? data.fleets.length
+                  : t.key === 'commanders' && data ? data.commanders.length
+                    : null;
+              return (
+                <button key={t.key} className={tab === t.key ? 'active' : ''} onClick={() => setTab(t.key)}>
+                  {t.label}
+                  {badge != null && badge > 0 && <span className="mil-tab-badge mono">{badge}</span>}
+                </button>
+              );
+            })}
           </div>
           {data && (
             <div className="mil-sum mono">
-              <span>
-                舰船 {data.used.ships} / {data.limits.ships}
+              <div className="mil-gauge" title="已雇佣舰船数 / 上限">
+                <span>舰船 {data.used.ships}/{data.limits.ships}</span>
+                <div className="mil-gauge-track"><div style={{ width: `${Math.min(100, (100 * data.used.ships) / Math.max(1, data.limits.ships))}%` }} /></div>
+              </div>
+              <div className="mil-gauge" title="总兵力点 / 上限">
+                <span>兵力 {data.used.strength}/{data.limits.strength}</span>
+                <div className="mil-gauge-track"><div style={{ width: `${Math.min(100, (100 * data.used.strength) / Math.max(1, data.limits.strength))}%` }} /></div>
+              </div>
+              <span title="舰船日租和指挥官日薪">
+                日费 <b>{fmtCoins(data.dailyCost)}</b> 币
+                {data.dailyContribution > 0 && ` + ${data.dailyContribution.toLocaleString()} 贡献`}
               </span>
-              <span>
-                兵力点 {data.used.strength} / {data.limits.strength}
-              </span>
-              <span title="舰船日租和指挥官日薪">每日开销 {fmtCoins(data.dailyCost)} 币
-                {data.dailyContribution > 0 && ` + ${data.dailyContribution.toLocaleString()} 点贡献`}
-              </span>
+              <button type="button" className="primary mil-strat-btn" onClick={openStrategicMap} title="打开战略星图，选择舰队右键下达行军、进攻或驻守指令">
+                🗺 战略调度
+              </button>
             </div>
           )}
         </div>

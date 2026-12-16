@@ -83,21 +83,57 @@
 .map-leg-item { display: flex; align-items: center; white-space: nowrap; }
 .map-root:has(.map-cmdbar) .map-legend { bottom: 108px; }
 
-.map-cmdbar { position: absolute; left: 0; right: 320px; bottom: 0; height: 96px; background: var(--panel); border-top: 1px solid var(--border); display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 0 16px; }
+.map-cmdbar { position: absolute; left: 0; right: 320px; bottom: 0; min-height: 92px; background: rgba(6, 15, 25, 0.94); border-top: 1px solid var(--border); display: flex; flex-direction: column; justify-content: center; gap: 7px; padding: 8px 16px; }
 .map-root.full .map-cmdbar { left: 64px; }
-.map-cmds { display: flex; gap: 6px; }
-.map-cmds button { height: 36px; min-width: 64px; }
-.map-cmdopts { display: flex; gap: 12px; align-items: center; font-size: 12px; }
+.strat-pending-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 10px; border: 1px solid rgba(79, 209, 255, 0.65); background: rgba(16, 76, 114, 0.48); border-radius: 2px; font-size: 12px; color: #e2f9ff; }
+.strat-pending-banner button { height: 22px; padding: 0 8px; font-size: 11px; }
+.map-cmds { display: flex; gap: 6px; flex-wrap: wrap; }
+.map-cmds button { height: 32px; min-width: 64px; padding: 0 10px; font-size: 12px; }
+.map-cmds button.strat-atk { border-color: rgba(255, 77, 90, 0.55); color: #ffb4b8; }
+.map-cmds button.strat-atk.active { background: rgba(180, 30, 44, 0.55); color: #fff; }
+.map-cmdopts { display: flex; gap: 12px; align-items: center; font-size: 12px; flex-wrap: wrap; }
+.strat-sel-pill { padding: 2px 8px; border-radius: 2px; background: rgba(79, 209, 255, 0.14); border: 1px solid rgba(79, 209, 255, 0.35); color: #bfefff; font-size: 11px; }
 .map-cmdopts label { display: flex; align-items: center; gap: 4px; }
 .map-cmdopts input { height: auto; }
 .map-ctx { z-index: 30; }
 .map-fps { align-self: center; font-size: 12px; color: var(--text2); padding: 0 6px; background: var(--panel); border-radius: 4px; line-height: 22px; }
 
-/* 战略地图舰队列表（M3 任务 11） */
-.map-fleet { display: flex; align-items: center; gap: 6px; padding: 2px 4px; font-size: 12px; cursor: pointer; border-radius: 3px; }
+/* 战略地图舰队卡片与置顶战况 */
+.strat-battles-box { margin-bottom: 10px; padding: 7px 8px; border: 1px solid rgba(255, 77, 90, 0.55); background: rgba(110, 18, 26, 0.32); border-radius: 2px; display: flex; flex-direction: column; gap: 6px; }
+.strat-subhead.danger { font-size: 12px; font-weight: 600; color: #ff9ba2; }
+.strat-battle-card { padding: 6px 8px; border: 1px solid rgba(255, 77, 90, 0.35); background: rgba(20, 12, 18, 0.72); border-radius: 2px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.strat-bc-top { display: flex; justify-content: space-between; align-items: center; color: #ffd4d8; }
+.strat-bc-mode { font-size: 10px; padding: 1px 5px; border-radius: 2px; background: rgba(255, 77, 90, 0.25); color: #ffadb2; }
+.strat-bc-meta { font-size: 11px; color: var(--text2); }
+.strat-takeover-btn { height: 22px; font-size: 11px; border-color: rgba(255, 77, 90, 0.75); color: #fff; background: rgba(170, 28, 42, 0.55); }
+
+.strat-head-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; }
+.strat-head-row h3 { margin: 0; }
+.strat-head-btns { display: flex; gap: 4px; }
+.strat-head-btns button { height: 22px; padding: 0 7px; font-size: 11px; }
+.strat-filter-bar { display: flex; gap: 3px; margin-bottom: 6px; }
+.strat-filter-bar button { flex: 1; height: 22px; padding: 0 4px; font-size: 11px; }
+.strat-empty { padding: 10px; border: 1px dashed var(--border); border-radius: 2px; font-size: 12px; color: var(--text2); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.strat-fleet-cards { display: flex; flex-direction: column; gap: 5px; }
+.strat-fc { padding: 6px 8px; border: 1px solid var(--border); border-left: 3px solid var(--ok); background: rgba(10, 20, 34, 0.75); border-radius: 2px; cursor: pointer; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.strat-fc:hover { border-color: rgba(102, 198, 255, 0.5); }
+.strat-fc.sel { background: rgba(18, 62, 88, 0.85); border-color: #4fd1ff; }
+.strat-fc-r1, .strat-fc-r2, .strat-fc-r3 { display: flex; align-items: center; gap: 6px; }
+.strat-fc-r2 { justify-content: space-between; font-size: 11px; color: var(--text2); }
+.strat-fc-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.strat-tag { font-size: 10px; padding: 0 4px; border-radius: 2px; background: rgba(62, 142, 208, 0.25); color: #8fcaff; }
+.strat-st { margin-left: auto; font-size: 10px; padding: 1px 5px; border-radius: 2px; background: rgba(255,255,255,0.06); color: var(--text2); }
+.strat-st.st-combat { color: #ff8e96; background: rgba(165, 28, 40, 0.42); }
+.strat-st.st-marching { color: #7be3ff; background: rgba(16, 82, 122, 0.38); }
+.strat-st.st-garrison { color: #78e0b8; background: rgba(24, 96, 66, 0.35); }
+.strat-sup-track { flex: 1; height: 3px; background: rgba(255,255,255,0.08); border-radius: 1px; overflow: hidden; }
+.strat-sup-track > div { height: 100%; }
+.strat-morale { font-size: 10px; color: #ff8e96; }
+
+.map-fleet { display: flex; align-items: center; gap: 6px; padding: 3px 5px; font-size: 12px; cursor: pointer; border-radius: 2px; }
 .map-fleet:hover { background: rgba(230, 234, 240, 0.06); }
 .map-fleet.sel { background: rgba(48, 164, 108, 0.18); }
-.map-fleet .dot { width: 8px; height: 8px; transform: rotate(45deg); flex: none; }
+.map-fleet .dot, .strat-fc .dot { width: 7px; height: 7px; transform: rotate(45deg); flex: none; }
 .map-fleet.battle { color: var(--danger); }
 
 /* 星图标尺和玻璃侧台。缩回视图沿用同一坐标空间，画布只负责选取和投影。 */

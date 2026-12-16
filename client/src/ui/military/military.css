@@ -1,18 +1,92 @@
-/* NPC 军队窗口（M3 任务 10，《系统流程补遗》4.4：960×640） */
+/* NPC 军队与军团部署中心 */
 .mil { display: flex; flex-direction: column; height: 100%; font-size: 13px; }
-.mil-top { flex: none; display: flex; align-items: center; border-bottom: 1px solid var(--border); }
-.mil-sum { margin-left: auto; padding: 0 12px; display: flex; gap: 16px; font-size: 12px; color: var(--text2); }
+.mil-top { flex: none; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); padding-right: 8px; background: rgba(8, 16, 28, 0.72); }
+.mil-tab-badge { margin-left: 5px; font-size: 10px; padding: 0 4px; border-radius: 2px; background: rgba(79, 209, 255, 0.2); color: #8fe6ff; }
+.mil-sum { margin-left: auto; display: flex; align-items: center; gap: 12px; font-size: 11px; color: var(--text2); }
+.mil-gauge { display: flex; flex-direction: column; gap: 2px; min-width: 82px; }
+.mil-gauge-track { height: 3px; background: rgba(255, 255, 255, 0.1); border-radius: 1px; overflow: hidden; }
+.mil-gauge-track > div { height: 100%; background: var(--accent); }
+.mil-strat-btn { height: 26px; padding: 0 10px; font-size: 12px; }
 .mil-body { flex: 1; min-height: 0; overflow: auto; }
 .mil-msg { padding: 24px; color: var(--text2); display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
-.mil-pad { padding: 8px 12px; }
+.mil-pad { padding: 10px 14px; }
+.mil-tab { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+
+/* 新手 3 步引导 / 无船坞引导 */
+.mil-onboard { padding: 22px; display: flex; flex-direction: column; gap: 12px; }
+.mil-onboard-title { font-size: 15px; font-weight: 600; color: var(--text); }
+.mil-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.mil-step-card { padding: 12px; border: 1px solid var(--border); background: rgba(12, 22, 36, 0.72); border-radius: 2px; display: flex; flex-direction: column; gap: 5px; }
+.mil-step-num { font-family: var(--mono); font-size: 11px; color: var(--accent); letter-spacing: 0.08em; }
+.mil-step-card p { margin: 0; font-size: 12px; color: var(--text2); line-height: 1.5; }
+
+/* 舰队司令部双栏 */
 .mil-split { display: flex; height: 100%; }
-.mil-list { width: 360px; flex: none; border-right: 1px solid var(--border); overflow: auto; }
-.mil-detail { flex: 1; padding: 8px 12px; overflow: auto; }
-.mil h4 { margin: 12px 0 4px; font-size: 13px; color: var(--text2); font-weight: normal; }
+.mil-list { width: 290px; flex: none; border-right: 1px solid var(--border); display: flex; flex-direction: column; background: rgba(7, 13, 22, 0.52); }
+.mil-list-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-bottom: 1px solid var(--border-subtle); font-size: 12px; color: var(--text2); }
+.mil-list-head button { height: 22px; padding: 0 8px; font-size: 11px; }
+.mil-fleet-cards { flex: 1; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.mil-fleet-card { padding: 8px 10px; border: 1px solid var(--border); background: rgba(13, 23, 37, 0.78); border-radius: 2px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.mil-fleet-card:hover { border-color: rgba(102, 198, 255, 0.45); }
+.mil-fleet-card.sel { border-color: var(--accent); background: rgba(18, 48, 72, 0.85); box-shadow: inset 2px 0 0 var(--accent); }
+.mil-fc-row1, .mil-fc-row2, .mil-fc-row3 { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; }
+.mil-fc-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mil-fc-supply { height: 3px; background: rgba(255, 255, 255, 0.08); border-radius: 1px; overflow: hidden; margin-top: 2px; }
+.mil-fc-supply > div { height: 100%; }
+.mil-badge { font-size: 10px; padding: 1px 6px; border-radius: 2px; border: 1px solid var(--border); white-space: nowrap; }
+.mil-badge.st-docked { color: var(--text2); background: rgba(255,255,255,0.06); }
+.mil-badge.st-garrison { color: #78e0b8; background: rgba(24, 96, 66, 0.35); border-color: rgba(48,164,108,0.5); }
+.mil-badge.st-marching { color: #7be3ff; background: rgba(16, 82, 122, 0.38); border-color: rgba(79,209,255,0.55); }
+.mil-badge.st-combat { color: #ff8e96; background: rgba(165, 28, 40, 0.42); border-color: rgba(255,77,90,0.65); }
+.mil-badge.st-retreating { color: #ffd180; background: rgba(132, 82, 14, 0.42); border-color: rgba(245,165,36,0.55); }
+
+.mil-detail { flex: 1; padding: 10px 14px; overflow: auto; }
+.mil-detail-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border-subtle); }
+.mil-dispatch-bar { display: flex; gap: 6px; flex-wrap: wrap; }
+.mil-dispatch-bar button { height: 26px; padding: 0 10px; font-size: 12px; }
+.mil-status-strip { display: flex; flex-wrap: wrap; gap: 16px; padding: 7px 10px; margin-top: 8px; background: rgba(11, 20, 33, 0.72); border: 1px solid var(--border-subtle); border-radius: 2px; font-size: 12px; color: var(--text2); }
+.mil-status-strip b { color: var(--text); font-weight: 500; }
+
+/* 独立中队卡片 */
+.mil-sq-list { display: flex; flex-direction: column; gap: 6px; }
+.mil-sq-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 9px; border: 1px solid var(--border); background: rgba(12, 22, 35, 0.72); border-radius: 2px; }
+.mil-sq-main { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 220px; }
+.mil-sq-ico { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; background: rgba(5, 10, 18, 0.8); border: 1px solid var(--border-subtle); border-radius: 2px; flex: none; }
+.mil-sq-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.mil-sq-title, .mil-sq-sub { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.mil-sq-cnt { margin-left: auto; color: var(--accent); font-weight: 600; }
+.mil-role-pill { font-size: 10px; padding: 0 5px; border-radius: 2px; background: rgba(255, 255, 255, 0.06); }
+.mil-sq-hp { height: 3px; background: rgba(255, 255, 255, 0.08); border-radius: 1px; overflow: hidden; }
+.mil-sq-hp > div { height: 100%; }
+.mil-sq-ops { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.mil-sq-ops select, .mil-sq-ops input, .mil-sq-ops button { height: 24px; font-size: 11px; }
+
+.mil-box { padding: 8px 10px; border: 1px solid var(--border-subtle); background: rgba(12, 22, 35, 0.65); border-radius: 2px; }
+.mil-tactics-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.mil-tac-cell { padding: 8px 10px; border: 1px solid var(--border-subtle); background: rgba(12, 22, 35, 0.65); border-radius: 2px; display: flex; flex-direction: column; gap: 4px; }
+.mil-tac-cell label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+
+/* 船坞募兵网格 */
+.mil-hire-wrap { display: flex; flex-direction: column; height: 100%; padding: 10px 14px; gap: 8px; }
+.mil-hire-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.mil-hire-done { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border: 1px solid rgba(48, 164, 108, 0.65); background: rgba(22, 86, 56, 0.35); border-radius: 2px; font-size: 12px; color: #ccf7df; }
+.mil-hire-filter { display: flex; gap: 4px; flex-wrap: wrap; }
+.mil-hire-filter button { height: 24px; padding: 0 10px; font-size: 12px; }
+.mil-offer-grid { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 7px; align-content: start; }
+.mil-offer-card { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid var(--border); background: rgba(12, 22, 36, 0.78); border-radius: 2px; cursor: pointer; }
+.mil-offer-card:hover { border-color: rgba(102, 198, 255, 0.5); }
+.mil-offer-card.sel { border-color: var(--accent); background: rgba(18, 52, 78, 0.88); box-shadow: inset 2px 0 0 var(--accent); }
+.mil-offer-ico { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; background: rgba(5, 10, 18, 0.8); border: 1px solid var(--border-subtle); border-radius: 2px; flex: none; }
+.mil-offer-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.mil-offer-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; }
+.mil-offer-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--text2); }
+.mil-hire-checkout { flex: none; padding: 10px 12px; border: 1px solid var(--border-strong); background: rgba(9, 17, 29, 0.92); border-radius: 2px; display: flex; flex-direction: column; gap: 8px; }
+
+.mil h4 { margin: 12px 0 6px; font-size: 12px; color: var(--text2); font-weight: 600; letter-spacing: 0.04em; }
 .mil .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0; }
 .mil .row label { display: flex; align-items: center; gap: 4px; }
 .mil .dim { color: var(--text3); font-size: 12px; }
-.mil .warn { color: var(--warn); font-size: 12px; margin: 4px 0; }
+.mil .warn { color: var(--warn); font-size: 12px; margin: 2px 0; }
 .mil button.primary { border-color: var(--accent); }
 .mil-form { margin-top: 8px; padding: 10px; border: 1px solid var(--border); background: var(--panel-elevated); border-radius: 2px; display: flex; flex-direction: column; gap: 6px; }
 .mil .pick { display: flex; flex-wrap: wrap; gap: 8px; }

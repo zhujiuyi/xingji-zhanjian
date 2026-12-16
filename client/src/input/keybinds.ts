@@ -9,6 +9,7 @@ import { holdActionReleased, moduleActionSlot, resolveKeyAction } from './bindin
 import { world } from '../state/world';
 import { applyGroupKey, groupKey } from '../command/selection';
 import { clearWaypointQueue } from '../command/waypoints';
+import { pushCommandPing, useCmdMode } from '../command/feedback';
 import { findNearestEntity } from '../game/autoNav';
 import type { CameraController } from '../scene/cameraController';
 import { craftShortcut, openTacticalSystems } from '../ui/TacticalSystemsPanel';
@@ -112,35 +113,75 @@ export function installKeybinds(camera: CameraController, focusSquadrons: (ids: 
       if (action.kind === 'select' && action.focus) focusSquadrons(r.selection);
       return;
     }
-    // 指挥模式 RTS 经典快捷键：S 停船、H 原地坚守、A 攻击选中/最近敌舰
-    if (ui.view === 'command' && !ui.windows.map && !e.ctrlKey && !e.altKey && !e.shiftKey && ui.cmdSelection.length) {
-      if (code === 'KeyS') {
+    // 指挥模式 RTS 经典快捷键：F2 全选我军、F3 选中待命、Space 聚焦/居中、A 集火、S 停船、H 坚守、R 撤退
+    if (ui.view === 'command' && !ui.windows.map && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      if (code === 'F2') {
         e.preventDefault();
-        clearWaypointQueue(ui.cmdSelection);
-        void act.commandOrder(ui.cmdSelection, { kind: 'idle' });
-        return;
-      }
-      if (code === 'KeyH') {
-        e.preventDefault();
-        clearWaypointQueue(ui.cmdSelection);
-        void act.setStance(ui.cmdSelection, 'cautious');
-        void act.commandOrder(ui.cmdSelection, { kind: 'idle' });
-        return;
-      }
-      if (code === 'KeyA') {
-        e.preventDefault();
-        const selEnt = ui.selectedId != null ? world.entities.get(ui.selectedId) : null;
-        const target =
-          selEnt && selEnt.snap.standing === 'hostile'
-            ? selEnt
-            : findNearestEntity((ent) => ent.snap.standing === 'hostile' && (ent.snap.kind === 'ship' || ent.snap.kind === 'structure'));
-        if (target) {
-          clearWaypointQueue(ui.cmdSelection);
-          void act.commandOrder(ui.cmdSelection, { kind: 'attack', targetId: target.snap.id });
-        } else {
-          ui.toast('附近未发现敌对目标', 'info');
+        const mine = ui.squadrons.filter((q) => q.canCommand || (q.owner != null && q.owner === world.myCharId)).map((q) => q.id);
+        if (mine.length) {
+          ui.set({ cmdSelection: mine });
+          focusSquadrons(mine);
+          ui.toast(`已全选我方 ${mine.length} 个中队`, 'info');
         }
         return;
+      }
+      if (code === 'F3') {
+        e.preventDefault();
+        const idle = ui.squadrons.filter((q) => (q.canCommand || (q.owner != null && q.owner === world.myCharId)) && q.order.kind === 'idle').map((q) => q.id);
+        if (idle.length) {
+          ui.set({ cmdSelection: idle });
+          focusSquadrons(idle);
+          ui.toast(`已选中 ${idle.length} 个待命中队`, 'info');
+        } else ui.toast('当前没有待命中队', 'info');
+        return;
+      }
+      if (code === 'Space') {
+        e.preventDefault();
+        if (ui.cmdSelection.length) focusSquadrons(ui.cmdSelection);
+        else camera.cmdPan = { x: 0, y: 0, z: 0 };
+        return;
+      }
+      if (ui.cmdSelection.length) {
+        if (code === 'KeyS') {
+          e.preventDefault();
+          clearWaypointQueue(ui.cmdSelection);
+          useCmdMode.getState().setMode(null);
+          void act.commandOrder(ui.cmdSelection, { kind: 'idle' });
+          return;
+        }
+        if (code === 'KeyH') {
+          e.preventDefault();
+          clearWaypointQueue(ui.cmdSelection);
+          useCmdMode.getState().setMode(null);
+          void act.setStance(ui.cmdSelection, 'cautious');
+          void act.commandOrder(ui.cmdSelection, { kind: 'idle' });
+          return;
+        }
+        if (code === 'KeyR') {
+          e.preventDefault();
+          clearWaypointQueue(ui.cmdSelection);
+          useCmdMode.getState().setMode(null);
+          void act.commandOrder(ui.cmdSelection, { kind: 'retreat' });
+          return;
+        }
+        if (code === 'KeyA') {
+          e.preventDefault();
+          const selEnt = ui.selectedId != null ? world.entities.get(ui.selectedId) : null;
+          const target =
+            selEnt && selEnt.snap.standing === 'hostile'
+              ? selEnt
+              : findNearestEntity((ent) => ent.snap.standing === 'hostile' && (ent.snap.kind === 'ship' || ent.snap.kind === 'structure'));
+          if (target) {
+            clearWaypointQueue(ui.cmdSelection);
+            useCmdMode.getState().setMode(null);
+            pushCommandPing('attack', target.snap.kind === 'ship' ? renderPos(target.pred) : target.snap.motion.pos, '集火');
+            void act.commandOrder(ui.cmdSelection, { kind: 'attack', targetId: target.snap.id });
+          } else {
+            useCmdMode.getState().setMode('attack');
+            ui.toast('集火模式：左键点击敌军目标下令', 'info');
+          }
+          return;
+        }
       }
     }
     const id = resolveKeyAction(e, { mapOpen: !!ui.windows.map, view: ui.view });
@@ -243,7 +284,11 @@ export function installKeybinds(camera: CameraController, focusSquadrons: (ids: 
         break;
       }
       case 'captain.cancel': {
-        // 9.1：先关右键菜单 / 取消待命 / 清空选择；都没有时关最上层窗口；窗口也都关了就打开设置（系统菜单）
+        // 9.1：先关点选模式 / 右键菜单 / 取消待命 / 清空选择；都没有时关最上层窗口；窗口也都关了就打开设置（系统菜单）
+        if (useCmdMode.getState().mode) {
+          useCmdMode.getState().setMode(null);
+          break;
+        }
         if (ui.contextMenu || ui.pending || ui.cmdSelection.length) {
           ui.set({ contextMenu: null, pending: null, cmdSelection: [] });
           break;

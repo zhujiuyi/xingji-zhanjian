@@ -10,7 +10,7 @@ import { AcquisitionLayer } from './ui/acquisition/AcquisitionLayer';
 import { clearGroup, refreshGroup, usePlayerGroup } from './game/playerGroups';
 import * as api from './net/api';
 import { useUi } from './state/store';
-import { focusSquadrons, GameView, panCommandCamera } from './scene/GameView';
+import { focusSquadrons, GameView, orderCommandToWorld, panCommandCamera } from './scene/GameView';
 import { loadManifest } from './scene/assets';
 import { ContextMenu, DamageAlert, FleetQuickBar, LockedTargets, Notifications, Overview, PendingIndicator, SelectedItem, ShipHud, Toasts } from './ui/captainUi';
 import { BattleBar, CommandPanel, SquadList } from './ui/commandUi';
@@ -143,10 +143,10 @@ function Game() {
             </>
           ) : (
             <>
-              <BattleBar />
+              <BattleBar onFocus={focusSquadrons} />
               <SquadList onFocus={focusSquadrons} />
               <CommandPanel onFocus={focusSquadrons} />
-              <TacticalMinimap onPanTo={panCommandCamera} />
+              <TacticalMinimap onPanTo={panCommandCamera} onOrderTo={orderCommandToWorld} />
             </>
           )}
           <LazyWindow show={windows.inventory}>

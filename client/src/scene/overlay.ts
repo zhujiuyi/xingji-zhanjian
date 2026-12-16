@@ -3,6 +3,7 @@ import type { SquadronInfo, Standing } from '@xj/shared/protocol/messages';
 import { renderPos } from '../net/prediction';
 import type { SquadMarker } from '../command/selection';
 import { getWaypointQueue } from '../command/waypoints';
+import { drawCommandPings, squadRoleMeta } from '../command/feedback';
 import type { World } from '../state/world';
 import type { SpaceScene } from './spaceScene';
 import { warpDestination } from '../game/flightDisplay';
@@ -224,6 +225,7 @@ export class Overlay {
       ctx.strokeRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
     }
     drawCombatFloaters(ctx, scene, world, w, h);
+    if (o.command) drawCommandPings(ctx, scene, w, h);
   }
 
   private drawMarker(ctx: CanvasRenderingContext2D, kind: string, celestial: string | undefined, x: number, y: number, color: string): void {
@@ -358,58 +360,52 @@ export class Overlay {
     ctx.setLineDash([]);
   }
 
-  /** 指挥视角：每个中队一个标记（职能符号 + 舰数 + 血量条）、指令线。 */
+  /** 指挥视角：每个中队一个战术徽章（职能符号 + 舰数 + 分层血条 + 指令徽标）、敌我连线与 Shift 航路点。 */
   private drawSquadrons(ctx: CanvasRenderingContext2D, scene: SpaceScene, world: World, o: OverlayInput, w: number, h: number): void {
     const mySide = o.squadrons.find((x) => x.owner != null && x.owner === o.myCharId)?.side ?? 'player';
+    const ORDER_ICON: Record<string, string> = { attack: '⚔', moveTo: '➔', follow: '⇢', retreat: '↩', idle: '' };
+    const centers = new Map<number, { x: number; y: number; world: Vec3; own: boolean; sel: boolean }>();
+
     for (const sq of o.squadrons) {
-      const ships = sq.shipIds.map((id) => world.entities.get(id)).filter((e) => !!e);
-      if (!ships.length) continue;
-      let c = { x: 0, y: 0, z: 0 };
-      let hp = 0;
-      let hpMax = 0;
-      for (const e of ships) {
-        c = add(c, renderPos(e!.pred));
-        const a = e!.hp;
-        const m = e!.hpMax;
-        if (a && m) {
-          hp += a.shield + a.armor + a.structure;
-          hpMax += m.shield + m.armor + m.structure;
+      let cx = 0;
+      let cy = 0;
+      let cz = 0;
+      let count = 0;
+      let sHp = 0, sMax = 0;
+      let aHp = 0, aMax = 0;
+      let hHp = 0, hMax = 0;
+      for (const id of sq.shipIds) {
+        const e = world.entities.get(id);
+        if (!e) continue;
+        const rp = renderPos(e.pred);
+        cx += rp.x;
+        cy += rp.y;
+        cz += rp.z;
+        count++;
+        if (e.hp && e.hpMax) {
+          sHp += e.hp.shield; sMax += e.hpMax.shield;
+          aHp += e.hp.armor; aMax += e.hpMax.armor;
+          hHp += e.hp.structure; hMax += e.hpMax.structure;
         }
       }
-      c = scale(c, 1 / ships.length);
+      if (!count) continue;
+      const c: Vec3 = { x: cx / count, y: cy / count, z: cz / count };
       const p = scene.project(c, w, h);
       if (!p) continue;
       const own = sq.canCommand || (sq.owner != null && sq.owner === o.myCharId);
-      const color = own ? STANDING_COLOR.own : sq.side !== mySide ? STANDING_COLOR.hostile : STANDING_COLOR.player;
+      const hostile = !own && sq.side !== mySide;
       const sel = o.cmdSelection.includes(sq.id);
+      centers.set(sq.id, { x: p.x, y: p.y, world: c, own, sel });
       this.squadMarkers.push({ id: sq.id, x: p.x, y: p.y, own, shipType: sq.shipType });
-      ctx.fillStyle = sel ? 'rgba(48,164,108,0.35)' : 'rgba(14,17,22,0.75)';
-      ctx.strokeStyle = color;
-      ctx.lineWidth = sel ? 2.5 : 1.5;
-      ctx.beginPath();
-      ctx.roundRect(p.x - 18, p.y - 11, 36, 22, 4);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = color;
-      ctx.textAlign = 'center';
-      ctx.fillText(`${ships.length}`, p.x, p.y + 4);
-      ctx.textAlign = 'left';
-      // 血量条
-      const frac = hpMax > 0 ? hp / hpMax : 1;
-      ctx.fillStyle = '#2A313B';
-      ctx.fillRect(p.x - 18, p.y + 14, 36, 3);
-      ctx.fillStyle = frac > 0.5 ? '#30A46C' : frac > 0.25 ? '#F5A524' : '#E5484D';
-      ctx.fillRect(p.x - 18, p.y + 14, 36 * frac, 3);
-      ctx.fillStyle = color;
-      ctx.fillText(sq.name, p.x + 22, p.y - 4);
-      // 指令线：移动绿色（含 Shift 路径点队列虚线）、攻击红色
-      if (own && sel) {
-        const queued = getWaypointQueue(sq.id);
+
+      // 绘制意图线：我方所有中队绘制淡色线条，选中中队绘制醒目高亮线，敌方攻击我方绘制红色预警虚线
+      if (own || (hostile && sq.order.kind === 'attack')) {
+        const queued = own && sel ? getWaypointQueue(sq.id) : [];
         if (queued.length > 0 && sq.order.kind === 'moveTo') {
           ctx.save();
           ctx.strokeStyle = '#4fd1ff';
-          ctx.lineWidth = 1.6;
-          ctx.setLineDash([5, 4]);
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([6, 4]);
           let prevX = p.x;
           let prevY = p.y;
           queued.forEach((wp, idx) => {
@@ -422,41 +418,118 @@ export class Overlay {
             ctx.setLineDash([]);
             ctx.fillStyle = '#4fd1ff';
             ctx.beginPath();
-            ctx.arc(tp.x, tp.y, 4, 0, Math.PI * 2);
+            ctx.arc(tp.x, tp.y, 4.5, 0, Math.PI * 2);
             ctx.fill();
             ctx.fillStyle = '#e6f7ff';
-            ctx.fillText(String(idx + 1), tp.x + 6, tp.y - 4);
-            ctx.setLineDash([5, 4]);
+            ctx.fillText(String(idx + 1), tp.x + 7, tp.y - 4);
+            ctx.setLineDash([6, 4]);
             prevX = tp.x;
             prevY = tp.y;
           });
           ctx.restore();
         } else {
           let target: Vec3 | null = null;
-          let lineColor = '#30A46C';
-          if (sq.order.kind === 'moveTo') target = sq.order.pos;
+          let lineColor = own ? '#30A46C' : 'rgba(229,72,77,0.45)';
+          if (sq.order.kind === 'moveTo') { target = sq.order.pos; lineColor = sel ? '#4fd1ff' : 'rgba(79,209,255,0.28)'; }
           if (sq.order.kind === 'attack') {
             const t = world.entities.get(sq.order.targetId);
             if (t) target = renderPos(t.pred);
-            lineColor = '#E5484D';
+            lineColor = own ? (sel ? '#ff5c66' : 'rgba(255,92,102,0.32)') : 'rgba(255,77,90,0.38)';
           }
           if (sq.order.kind === 'follow') {
             const t = world.entities.get(sq.order.shipId);
             if (t) target = renderPos(t.pred);
-            lineColor = '#3E8ED0';
+            lineColor = sel ? '#5aa9ff' : 'rgba(90,169,255,0.26)';
           }
           const tp = target ? scene.project(target, w, h) : null;
           if (tp) {
+            ctx.save();
             ctx.strokeStyle = lineColor;
-            ctx.lineWidth = 1.5;
+            ctx.lineWidth = sel ? 2 : 1.1;
+            if (!sel || hostile) ctx.setLineDash([4, 4]);
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
             ctx.lineTo(tp.x, tp.y);
             ctx.stroke();
+            // 终点小圆点/箭头提示
+            ctx.setLineDash([]);
+            ctx.fillStyle = lineColor;
+            ctx.beginPath();
+            ctx.arc(tp.x, tp.y, sel ? 3.5 : 2.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
           }
         }
       }
+
+      const color = own ? STANDING_COLOR.own : hostile ? STANDING_COLOR.hostile : STANDING_COLOR.player;
+      const role = squadRoleMeta(sq.shipType);
+      const boxW = 46;
+      const boxH = 24;
+      const bx = p.x - boxW / 2;
+      const by = p.y - boxH / 2;
+
+      // 选中脉冲外框
+      if (sel) {
+        ctx.save();
+        ctx.strokeStyle = '#6fe3ff';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(bx - 4, by - 4, boxW + 8, boxH + 14, 5);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 主徽章底板
+      ctx.fillStyle = sel ? 'rgba(18, 66, 94, 0.88)' : hostile ? 'rgba(38, 12, 16, 0.82)' : 'rgba(10, 18, 28, 0.82)';
+      ctx.strokeStyle = sel ? '#4fd1ff' : color;
+      ctx.lineWidth = sel ? 2 : 1.4;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, boxW, boxH, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      // 职能图标 + 数量
+      ctx.fillStyle = role.color;
+      ctx.font = '11px "Noto Sans SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(role.glyph, bx + 5, p.y + 4);
+      ctx.fillStyle = '#eef6ff';
+      ctx.font = 'bold 12px "JetBrains Mono", monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${count}`, bx + boxW - 5, p.y + 4);
+      ctx.textAlign = 'left';
+      ctx.font = OVERLAY_FONT;
+
+      // 三层微缩血条（护盾青 / 装甲金 / 结构红）
+      const barY = by + boxH + 3;
+      const drawTiny = (y: number, frac: number, fill: string) => {
+        ctx.fillStyle = 'rgba(20,28,38,0.85)';
+        ctx.fillRect(bx, y, boxW, 2);
+        if (frac > 0) {
+          ctx.fillStyle = fill;
+          ctx.fillRect(bx, y, boxW * Math.min(1, frac), 2);
+        }
+      };
+      if (sMax + aMax + hMax > 0) {
+        drawTiny(barY, sMax ? sHp / sMax : 0, '#4fd1ff');
+        drawTiny(barY + 2.5, aMax ? aHp / aMax : 0, '#f5a524');
+        drawTiny(barY + 5, hMax ? hHp / hMax : 0, '#ff5c66');
+      }
+
+      // 名称 + 当前指令角标
+      const oIcon = ORDER_ICON[sq.order.kind] ?? '';
+      const tag = oIcon ? `${oIcon} ${sq.name}` : sq.name;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(2,7,13,0.92)';
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.fillStyle = sel ? '#ffffff' : color;
+      ctx.strokeText(tag, bx + boxW + 6, p.y + 3);
+      ctx.fillText(tag, bx + boxW + 6, p.y + 3);
+      ctx.restore();
     }
+    void centers;
   }
 
   clear(): void {

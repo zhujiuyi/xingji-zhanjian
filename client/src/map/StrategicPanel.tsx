@@ -6,7 +6,7 @@ import type { WarView } from '@xj/shared/war/types';
 import { MsgType } from '@xj/shared/protocol/messages';
 import * as act from '../game/actions';
 import { loadStarMap } from '@xj/shared/world/starMap';
-import { useUi } from '../state/store';
+import { openWindowIntent, useUi } from '../state/store';
 import { useMapUi } from './mapState';
 import {
   agoText,
@@ -25,13 +25,23 @@ import { EscortPicker } from './EscortPicker';
 const map = loadStarMap();
 const STATUS: Record<string, string> = { docked: '停靠', garrison: '驻守', marching: '行军', combat: '交战', retreating: '撤退' };
 const REL: Record<string, string> = { own: '己方', friendly: '友方', hostile: '敌对', neutral: '中立' };
+const CMD_ICON: Record<StrategicOrderKind, string> = {
+  move: '➔',
+  attack: '⚔',
+  siege: '🏰',
+  garrison: '🛡',
+  patrol: '↻',
+  escort: '✈',
+  follow: '⇢',
+  retreat: '↩',
+  scout: '◎',
+};
 const sysName = (id: number | null) => (id != null ? (map.systems[id]?.name ?? '') : '');
 const fmtEta = (t: number) => {
   const s = Math.max(0, Math.round((t - Date.now()) / 1000));
   return s >= 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s} 秒`;
 };
 
-/** 战略地图左侧的舰队列表（己方 / 友方可选中，Shift 或 Ctrl 加选；敌方和中立只看）与正在交战的星系。 */
 /** NPC 势力军队的舰队所有者（编码 −(10 亿 + 势力代码)，M6 任务 23） */
 export function npcFactionOfOwner(ownerId: number): FactionKey | null {
   if (ownerId > -NPC_FLEET_OWNER_BASE) return null;
@@ -69,79 +79,232 @@ export function StrategicWarnings() {
 /** 补给档的颜色（舰队边框，M6 任务 14） */
 export const SUPPLY_COLOR: Record<string, string> = { full: '#30A46C', low: '#F5A524', critical: '#E5484D' };
 
+/** 战略地图左侧舰队调度面板：战况置顶 + 舰队真名卡片 + 全选与状态筛选。 */
 export function StrategicFleetList() {
   const fleets = useStrategic((s) => s.fleets);
   const groups = useFleetGroups();
   const [supply, setSupply] = useState<Map<number, FleetSupplyView>>(new Map());
+  const [statusFilter, setStatusFilter] = useState<'all' | 'combat' | 'marching' | 'idle'>('all');
   const selected = useStrategic((s) => s.selected);
   const battles = useStrategic((s) => s.battles);
   const info = useStrategic((s) => s.battleInfo);
+  const loc = useUi((s) => s.location);
   const ver = useUi((s) => s.dataVersion.military);
+
   useEffect(() => {
     void refreshStrategic();
     void act.conn.request(MsgType.SupplySettings, {}).then((r) => r.ok && setSupply(new Map(((r.payload as { fleets: FleetSupplyView[] }).fleets ?? []).map((x) => [x.fleetId, x]))));
   }, [ver]);
+
   const mine = fleets.filter((f) => f.relation === 'own' || f.relation === 'friendly');
+  const shownMine = mine.filter((f) => {
+    if (statusFilter === 'combat') return f.status === 'combat';
+    if (statusFilter === 'marching') return f.status === 'marching' || f.status === 'retreating';
+    if (statusFilter === 'idle') return f.status === 'docked' || f.status === 'garrison';
+    return true;
+  });
   const others = fleets.filter((f) => f.relation !== 'own' && f.relation !== 'friendly');
   const now = Date.now();
+
+  const enterRealtimeBattle = async (systemId: number) => {
+    const ui = useUi.getState();
+    if (loc?.systemId !== systemId) {
+      useMapUi.getState().set({ selected: systemId });
+      ui.toast(`你当前不在「${sysName(systemId)}」，已定位该战区；本人抵达或驻站指挥终端可用时可接管实时指挥`, 'info');
+      return;
+    }
+    if (loc.stationId != null) {
+      if (loc.stationCommandAvailable) {
+        const r = await act.setStationCommand(true);
+        if (r.ok) ui.set({ windows: { ...ui.windows, map: null } });
+      } else {
+        ui.toast('本站未配备指挥终端，请离站后按 Tab 切入指挥视角', 'info');
+      }
+      return;
+    }
+    ui.set({ view: 'command', tactical: true, windows: { ...ui.windows, map: null } });
+  };
+
   return (
     <section className="map-sec">
-      <h3>舰队列表</h3>
-      {groups.length > 0 && <label className="row">舰队群 <select value="" onChange={e=>{
-        const group=groups.find(g=>g.id===Number(e.target.value));
-        if(group) useStrategic.getState().set({selected:group.fleetIds.filter(id=>mine.some(f=>f.fleetId===id)),preview:null,pending:null,patrol:[]});
-      }}><option value="">选中整组</option>{groups.map(g=><option key={g.id} value={g.id} disabled={!g.fleetIds.length}>{g.name}</option>)}</select></label>}
-      {!mine.length && <div className="map-dim">还没有舰队：打开 NPC 军队窗口（Alt+U）雇佣。</div>}
-      {mine.map((f) => (
-        <div
-          key={f.fleetId}
-          className={`map-fleet${selected.includes(f.fleetId) ? ' sel' : ''}`}
-          style={supply.get(f.fleetId) ? { borderLeft: `3px solid ${SUPPLY_COLOR[supply.get(f.fleetId)!.band] ?? '#9AA4B2'}` } : undefined}
-          title={supply.get(f.fleetId) ? `补给 ${Math.round(supply.get(f.fleetId)!.supply * 100)}%${supply.get(f.fleetId)!.expedition ? '（远征）' : ''}` : undefined}
-          onClick={(e) => selectFleet(f.fleetId, e.shiftKey || e.ctrlKey)}
-          onDoubleClick={() => useMapUi.getState().set({ selected: f.systemId })}
-        >
-          <span className="dot" style={{ background: RELATION_COLOR[f.relation] }} />
-          <span className="map-grow">
-            #{f.fleetId} · {f.ships} 艘 · {STATUS[f.status]}
-            {f.relation === 'friendly' && '（托管）'}
-            {supply.get(f.fleetId) && ` · 补给 ${Math.round(supply.get(f.fleetId)!.supply * 100)}%`}
-            {supply.get(f.fleetId)?.morale && supply.get(f.fleetId)!.morale !== 'normal' && (supply.get(f.fleetId)!.morale === 'low' ? ' · 士气低落' : ' · 士气崩溃')}
-          </span>
-          <span className="map-dim">
-            {f.status === 'marching' && f.nextSystemId != null ? `→ ${sysName(f.nextSystemId)} ${f.nextArriveAt ? fmtEta(f.nextArriveAt) : ''}` : sysName(f.systemId)}
-          </span>
+      {/* 正在交战的星系置顶高亮展示 */}
+      {battles.length > 0 && (
+        <div className="strat-battles-box">
+          <div className="strat-subhead danger">⚔ 实时战况（{battles.length} 处交战）</div>
+          {battles.map((b) => {
+            const p = info[b.battleId];
+            return (
+              <div key={b.battleId} className="strat-battle-card" onClick={() => useMapUi.getState().set({ selected: b.systemId })}>
+                <div className="strat-bc-top">
+                  <b>⚔ {sysName(b.systemId)}</b>
+                  <span className="strat-bc-mode">{b.mode === 'realtime' ? '3D 实时' : '自动结算'}</span>
+                </div>
+                {p && (
+                  <div className="strat-bc-meta">
+                    第 {p.round} 轮 · {p.sides.map((s) => `${s.label} ${s.ships}艘`).join(' vs ')}
+                  </div>
+                )}
+                {loc?.systemId === b.systemId && (
+                  <button
+                    type="button"
+                    className="strat-takeover-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void enterRealtimeBattle(b.systemId);
+                    }}
+                  >
+                    ⚔ 接管实时指挥
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
-      ))}
-      {others.length > 0 && <h3 style={{ marginTop: 8 }}>视野内外的其他舰队</h3>}
+      )}
+
+      <div className="strat-head-row">
+        <h3>我方舰队 ({mine.length})</h3>
+        <div className="strat-head-btns">
+          <button
+            type="button"
+            disabled={!shownMine.length}
+            onClick={() => useStrategic.getState().set({ selected: shownMine.map((f) => f.fleetId) })}
+            title="选中当前列表全部我方舰队"
+          >
+            全选
+          </button>
+          <button
+            type="button"
+            onClick={() => openWindowIntent('military', { tab: mine.length ? 'fleets' : 'hire' })}
+            title="打开 NPC 军队与船坞募兵窗口"
+          >
+            军队管理
+          </button>
+        </div>
+      </div>
+
+      {mine.length > 0 && (
+        <div className="strat-filter-bar">
+          {(['all', 'combat', 'marching', 'idle'] as const).map((k) => (
+            <button key={k} type="button" className={statusFilter === k ? 'active' : ''} onClick={() => setStatusFilter(k)}>
+              {k === 'all' ? '全部' : k === 'combat' ? '交战' : k === 'marching' ? '行军' : '待命'}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {groups.length > 0 && (
+        <label className="row" style={{ margin: '4px 0' }}>
+          <span className="map-dim">舰队群</span>
+          <select
+            style={{ flex: 1 }}
+            value=""
+            onChange={(e) => {
+              const group = groups.find((g) => g.id === Number(e.target.value));
+              if (group) useStrategic.getState().set({ selected: group.fleetIds.filter((id) => mine.some((f) => f.fleetId === id)), preview: null, pending: null, patrol: [] });
+            }}
+          >
+            <option value="">一键选中整组…</option>
+            {groups.map((g) => (
+              <option key={g.id} value={g.id} disabled={!g.fleetIds.length}>
+                {g.name}（{g.fleetIds.length} 支）
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      {!mine.length && (
+        <div className="strat-empty">
+          还没有舰队。
+          <button type="button" onClick={() => openWindowIntent('military', { tab: 'hire' })}>
+            前往船坞募兵
+          </button>
+        </div>
+      )}
+
+      <div className="strat-fleet-cards">
+        {shownMine.map((f) => {
+          const sup = supply.get(f.fleetId);
+          const supPct = sup ? Math.round(sup.supply * 100) : null;
+          const isSel = selected.includes(f.fleetId);
+          return (
+            <div
+              key={f.fleetId}
+              className={`strat-fc${isSel ? ' sel' : ''} st-${f.status}`}
+              style={sup ? { borderLeftColor: SUPPLY_COLOR[sup.band] ?? '#9AA4B2' } : undefined}
+              title="单击选中 · Shift/Ctrl 多选 · 双击星图定位"
+              onClick={(e) => selectFleet(f.fleetId, e.shiftKey || e.ctrlKey)}
+              onDoubleClick={() => useMapUi.getState().set({ selected: f.systemId })}
+            >
+              <div className="strat-fc-r1">
+                <span className="dot" style={{ background: RELATION_COLOR[f.relation] }} />
+                <b className="strat-fc-name">{f.name ?? `舰队 #${f.fleetId}`}</b>
+                {f.relation === 'friendly' && <span className="strat-tag">托管</span>}
+                <span className={`strat-st st-${f.status}`}>{STATUS[f.status]}</span>
+              </div>
+              <div className="strat-fc-r2">
+                <span className="mono">{f.ships} 艘 · 战力 {f.strength}</span>
+                <span className="map-dim">
+                  {f.status === 'marching' && f.nextSystemId != null ? `➔ ${sysName(f.nextSystemId)} ${f.nextArriveAt ? fmtEta(f.nextArriveAt) : ''}` : sysName(f.systemId)}
+                </span>
+              </div>
+              {supPct != null && (
+                <div className="strat-fc-r3">
+                  <div className="strat-sup-track">
+                    <div style={{ width: `${supPct}%`, background: SUPPLY_COLOR[sup!.band] ?? '#4fd1ff' }} />
+                  </div>
+                  <span className="mono map-dim">补给 {supPct}%</span>
+                  {sup?.morale && sup.morale !== 'normal' && (
+                    <span className="strat-morale">{sup.morale === 'low' ? '士气低' : '崩溃'}</span>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {others.length > 0 && <h3 style={{ marginTop: 10 }}>探测到的其他舰队 ({others.length})</h3>}
       {others.map((f) => {
         const npcFaction = npcFactionOfOwner(f.ownerId);
-        const label = f.merchantFaction ? `${FACTION_NAME[f.merchantFaction]}商船队` : npcFaction ? `${FACTION_NAME[npcFaction]}军队` : f.ownerId < 0 ? `玩家势力 #${-f.ownerId}` : REL[f.relation];
+        const label = f.merchantFaction
+          ? `${FACTION_NAME[f.merchantFaction]}商船队`
+          : npcFaction
+            ? `${FACTION_NAME[npcFaction]}军队`
+            : f.name ?? (f.ownerId < 0 ? `玩家势力 #${-f.ownerId}` : REL[f.relation]);
         const intercept = f.merchantFaction && f.lastSeenAt == null && f.status === 'garrison' && map.systems[f.systemId]?.band !== 'high';
         return (
           <div key={f.fleetId} className="map-fleet other" onClick={() => useMapUi.getState().set({ selected: f.systemId })}>
             <span className="dot" style={{ background: RELATION_COLOR[f.relation], opacity: f.lastSeenAt ? 0.5 : 1 }} />
-            <span className="map-grow">{label} · 约 {f.ships} 艘 · 兵力点 {f.strength}</span>
-            <span className="map-dim">{f.lastSeenAt ? `${sysName(f.systemId)}（${agoText(f.lastSeenAt, now)}）` : sysName(f.systemId)}</span>
-            {intercept && <button type="button" disabled={!selected.length} onClick={(e) => { e.stopPropagation(); void issue('attack', f.systemId, e.shiftKey, f.fleetId); }}>拦截</button>}
-            {f.merchantFaction && f.lastSeenAt == null && f.relation !== 'hostile'
-              && <button type="button" disabled={!selected.length} onClick={(event) => {
-                event.stopPropagation();
-                void act.req(MsgType.StrategicOrderSet, { fleetIds: selected, order: { kind: 'escort', targetFleetId: f.fleetId }, append: event.shiftKey });
-              }}>护航</button>}
-          </div>
-        );
-      })}
-      {battles.length > 0 && <h3 style={{ marginTop: 8 }}>交战中</h3>}
-      {battles.map((b) => {
-        const p = info[b.battleId];
-        return (
-          <div key={b.battleId} className="map-fleet battle" onClick={() => useMapUi.getState().set({ selected: b.systemId })}>
-            <span className="map-grow">⚔ {sysName(b.systemId)}</span>
-            <span className="map-dim">
-              {b.mode === 'realtime' ? '实时' : '数值结算'}
-              {p ? ` · 第 ${p.round} 轮 · ${p.sides.map((s) => `${s.label} ${s.ships}`).join(' 对 ')}` : ''}
+            <span className="map-grow">
+              {label} · 约 {f.ships} 艘
             </span>
+            <span className="map-dim">{f.lastSeenAt ? `${sysName(f.systemId)}（${agoText(f.lastSeenAt, now)}）` : sysName(f.systemId)}</span>
+            {intercept && (
+              <button
+                type="button"
+                disabled={!selected.length}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void issue('attack', f.systemId, e.shiftKey, f.fleetId);
+                }}
+              >
+                拦截
+              </button>
+            )}
+            {f.merchantFaction && f.lastSeenAt == null && f.relation !== 'hostile' && (
+              <button
+                type="button"
+                disabled={!selected.length}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void act.req(MsgType.StrategicOrderSet, { fleetIds: selected, order: { kind: 'escort', targetFleetId: f.fleetId }, append: event.shiftKey });
+                }}
+              >
+                护航
+              </button>
+            )}
           </div>
         );
       })}
@@ -149,7 +312,7 @@ export function StrategicFleetList() {
   );
 }
 
-/** 战略模式底部指令栏：点指令后在地图上点（或右键）目标星系；Shift 排入队列。 */
+/** 战略模式底部指令栏：高亮引导当前模式，支持左键点星系下令或直接右键星系快捷调度。 */
 export function StrategicCommandBar() {
   const pending = useStrategic((s) => s.pending);
   const selected = useStrategic((s) => s.selected);
@@ -158,59 +321,82 @@ export function StrategicCommandBar() {
   const minutes = useStrategic((s) => s.coordMinutes);
   const patrol = useStrategic((s) => s.patrol);
   const set = useStrategic((s) => s.set);
+
   const click = (kind: StrategicOrderKind, needsTarget: boolean, e: React.MouseEvent) => {
-    if (!selected.length) return useUi.getState().toast('先在舰队列表里选中舰队');
+    if (!selected.length) return useUi.getState().toast('先在左侧舰队列表选中舰队（或点「全选」）');
     if (kind === 'escort') return set({ pending: pending === kind ? null : kind, patrol: [] });
     if (!needsTarget) return void issue(kind, null, e.shiftKey);
     set({ pending: pending === kind ? null : kind, patrol: [] });
   };
+
+  const pendingMeta = STRATEGIC_COMMANDS.find((c) => c.kind === pending);
+
   return (
-    <div className="map-cmdbar">
+    <div className="map-cmdbar strat-cmdbar">
+      {pending && pending !== 'escort' && (
+        <div className="strat-pending-banner">
+          <span>
+            {CMD_ICON[pending]} <b>{pendingMeta?.label}模式</b>：
+            {pending === 'patrol'
+              ? `依次点击星系设巡逻路线（已选：${patrol.map(sysName).join(' → ') || '未选'}）`
+              : '请直接点击星图上的目标星系下达指令（按住 Shift 追加队列 · Esc 取消）'}
+          </span>
+          <div className="row" style={{ margin: 0, gap: 6 }}>
+            {pending === 'patrol' && (
+              <button type="button" className="primary" disabled={patrol.length < 2} onClick={(e) => void issue('patrol', null, e.shiftKey)}>
+                确认巡逻路线 ({patrol.length})
+              </button>
+            )}
+            <button type="button" onClick={() => set({ pending: null, patrol: [] })}>取消</button>
+          </div>
+        </div>
+      )}
+
       <div className="map-cmds">
         {STRATEGIC_COMMANDS.map((c) => (
           <button
             key={c.kind}
-            className={pending === c.kind ? 'active' : ''}
+            className={`${pending === c.kind ? 'active' : ''}${c.kind === 'attack' ? ' strat-atk' : ''}`}
             disabled={!c.enabled}
-            title={c.hint ?? (c.needsTarget ? '点指令，再在地图上点目标星系（Shift 排入队列）' : 'Shift 排入队列')}
+            title={c.hint ?? (c.needsTarget ? '点选后在星图点击目标星系（Shift 排队）' : '立即生效（Shift 排队）')}
             onClick={(e) => click(c.kind, c.needsTarget, e)}
           >
-            {c.label}
+            {CMD_ICON[c.kind]} {c.label}
           </button>
         ))}
         <button disabled={!selected.length} onClick={() => void cancelOrders()} title="清空选中舰队的指令队列">
-          取消指令
+          ✕ 取消指令
         </button>
       </div>
+
       <div className="map-cmdopts">
+        <span className="strat-sel-pill">已选 <b className="mono">{selected.length}</b> 支舰队</span>
         <div className="map-seg">
           <button className={route === 'fastest' ? 'active' : ''} onClick={() => set({ route: 'fastest' })}>
-            最快
+            最快路线
           </button>
           <button className={route === 'safest' ? 'active' : ''} onClick={() => set({ route: 'safest' })}>
-            最安全
+            最安全路线
           </button>
         </div>
         <label>
-          <input type="checkbox" checked={coord} onChange={(e) => set({ coord: e.target.checked })} /> 协同到达
+          <input type="checkbox" checked={coord} onChange={(e) => set({ coord: e.target.checked })} /> 协同总攻
         </label>
         {coord && (
           <label>
-            <input type="number" min={1} max={240} value={minutes} onChange={(e) => set({ coordMinutes: Math.max(1, Math.min(240, Math.floor(Number(e.target.value) || 1))) })} style={{ width: 52 }} /> 分钟后同时到达
+            <input
+              type="number"
+              min={1}
+              max={240}
+              value={minutes}
+              onChange={(e) => set({ coordMinutes: Math.max(1, Math.min(240, Math.floor(Number(e.target.value) || 1))) })}
+              style={{ width: 52 }}
+            />{' '}
+            分钟后同时抵达
           </label>
         )}
         {pending === 'escort' && <EscortPicker />}
-        {pending && pending !== 'escort' && (
-          <span className="map-dim">
-            {pending === 'patrol' ? `巡逻点：${patrol.map(sysName).join(' → ') || '在地图上依次点星系'}` : '在地图上点目标星系（Shift 排入队列，Esc 取消）'}
-          </span>
-        )}
-        {pending === 'patrol' && (
-          <button disabled={patrol.length < 2} onClick={(e) => void issue('patrol', null, e.shiftKey)}>
-            完成巡逻点
-          </button>
-        )}
-        {!pending && <span className="map-dim">已选 {selected.length} 支舰队</span>}
+        {!pending && <span className="map-dim">提示：选中舰队后可直接右键任意星系快捷出征</span>}
       </div>
     </div>
   );
@@ -244,21 +430,24 @@ export function StrategicCtxItems({ systemId, planetId = null, close }: { system
   return (
     <>
       <div className="title" style={{ marginTop: 4 }}>
-        舰队（{selected.length} 支）{pv?.march
-          ? ` · 常规舰 ${pv.march.gates.length} 段、旗舰 ${pv.march.capitals.length} 段，约 ${fmtEta(pv.eta)} 汇合`
-          : pv ? ` · ${pv.hops} 跳，约 ${fmtEta(pv.eta)}` : ''}
+        调度舰队（{selected.length} 支）
+        {pv?.march
+          ? ` · 常规 ${pv.march.gates.length} 段 / 旗舰 ${pv.march.capitals.length} 段，约 ${fmtEta(pv.eta)} 汇合`
+          : pv
+            ? ` · ${pv.hops} 跳，约 ${fmtEta(pv.eta)}`
+            : ''}
       </div>
       <div className="item" onClick={run('move')}>
-        移动到这里
+        ➔ 移动到这里
       </div>
       <div className="item" onClick={run('attack')}>
-        进攻这个星系
+        ⚔ 进攻这个星系
       </div>
       <div className="item" onClick={run('garrison')}>
-        驻守这里
+        🛡 驻守这里
       </div>
       <div className="item" onClick={run('scout')}>
-        侦察这里
+        ◎ 侦察这里
       </div>
       {planetId != null && (
         <div
@@ -268,11 +457,11 @@ export function StrategicCtxItems({ systemId, planetId = null, close }: { system
             void issueSiege(planetId, e.shiftKey);
           }}
         >
-          围攻这颗星球（Alt + 右键）
+          🏰 围攻这颗星球（Alt + 右键）
         </div>
       )}
       <div className="map-dim" style={{ padding: '2px 8px' }}>
-        Shift + 点击 = 排入队列
+        Shift + 点击 = 排入行军队列
       </div>
     </>
   );

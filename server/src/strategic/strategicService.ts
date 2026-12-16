@@ -595,6 +595,7 @@ export class StrategicService {
     return {
       fleetId: f.id,
       ownerId: f.owner_id,
+      name: f.name,
       relation,
       systemId: f.system_id,
       nextSystemId: f.next_system_id,

@@ -152,6 +152,8 @@ export interface HireOffer {
 export interface StrategicFleetView {
   fleetId: number;
   ownerId: number;
+  /** 舰队自定义名称（供战略地图直接展示，不再只显示 #编号） */
+  name?: string;
   /** 关系：自己 / 友方（授权、盟友）/ 敌对 / 中立 */
   relation: 'own' | 'friendly' | 'hostile' | 'neutral';
   systemId: number;

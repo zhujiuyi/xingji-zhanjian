@@ -19,6 +19,7 @@ import { FpsProbe, useGraphics } from './graphicsQuality';
 import { hangar } from '../ui/station/hangarScene';
 import { mapRuntime } from '../map/mapScene';
 import { advanceWaypointQueues, clearWaypointQueue, setWaypointQueue } from '../command/waypoints';
+import { pushCommandPing, useCmdMode } from '../command/feedback';
 
 /** 全局可用：其他组件（右键菜单、开发面板）读取帧率、渲染后端等。 */
 export const view: { scene: SpaceScene | null; camera: CameraController; overlay: Overlay | null } = {
@@ -42,6 +43,41 @@ export function focusSquadrons(ids: number[]): void {
 /** 指挥战术小地图点击：将指挥相机平移到相对中心偏移位置。 */
 export function panCommandCamera(offset: Vec3): void {
   view.camera.cmdPan = { x: offset.x, y: view.camera.cmdPan.y, z: offset.z };
+}
+
+/** 指挥战术小地图右键下令：命令当前选中中队前往目标点（若点位附近有敌舰则自动集火）。 */
+export function orderCommandToWorld(worldPos: Vec3, appendQueue = false): void {
+  const ui = useUi.getState();
+  const sel = ui.cmdSelection;
+  if (!sel.length) {
+    ui.toast('请先选中我方中队（或按 F2 全选）', 'info');
+    return;
+  }
+  // 检查落点 8 km 内是否有敌对单位，有则自动集火
+  let foeId: number | null = null;
+  let foePos: Vec3 | null = null;
+  let bestSq = 8_000 * 8_000;
+  for (const ent of world.entities.values()) {
+    if (ent.snap.standing !== 'hostile' || (ent.snap.kind !== 'ship' && ent.snap.kind !== 'structure')) continue;
+    const ep = ent.snap.kind === 'ship' ? renderPos(ent.pred) : ent.snap.motion.pos;
+    const dx = ep.x - worldPos.x;
+    const dz = ep.z - worldPos.z;
+    const dSq = dx * dx + dz * dz;
+    if (dSq < bestSq) {
+      bestSq = dSq;
+      foeId = ent.snap.id;
+      foePos = ep;
+    }
+  }
+  if (foeId != null && foePos) {
+    clearWaypointQueue(sel);
+    pushCommandPing('attack', foePos, '集火');
+    void act.commandOrder(sel, { kind: 'attack', targetId: foeId });
+    return;
+  }
+  const { immediate } = setWaypointQueue(sel, worldPos, appendQueue);
+  pushCommandPing('move', worldPos, appendQueue ? '追加航点' : '行军');
+  if (immediate.length) void act.commandOrder(immediate, { kind: 'moveTo', pos: worldPos });
 }
 
 /** 3D 画面 + 2D 标记层 + 鼠标操作。 */
@@ -95,6 +131,17 @@ export function GameView() {
     const inHangar = () => world.dockedStationId != null && useUi.getState().view !== 'command';
 
     let overlayCleared = true;
+    const navKeys = new Set<string>();
+    const onNavDown = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (e.code === 'ArrowUp' || e.code === 'ArrowDown' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') navKeys.add(e.code);
+    };
+    const onNavUp = (e: KeyboardEvent) => { navKeys.delete(e.code); };
+    const onBlur = () => { navKeys.clear(); };
+    window.addEventListener('keydown', onNavDown);
+    window.addEventListener('keyup', onNavUp);
+    window.addEventListener('blur', onBlur);
     const onVis = () => {
       if (!document.hidden) last = performance.now();
     };
@@ -115,7 +162,16 @@ export function GameView() {
       // 停靠在机库且非指挥视角时无需推进全星系舰船预测
       if (!hangarActive) world.frame(dt);
       camera.targetBlend = ui.view === 'command' ? 1 : 0;
-      if (!hangarActive) camera.update(dt);
+      if (!hangarActive) {
+        // 指挥视角方向键平滑平移镜头
+        if (ui.view === 'command' && !mapOpen && navKeys.size) {
+          const step = 620 * dt;
+          const dx = (navKeys.has('ArrowLeft') ? step : 0) - (navKeys.has('ArrowRight') ? step : 0);
+          const dy = (navKeys.has('ArrowUp') ? step : 0) - (navKeys.has('ArrowDown') ? step : 0);
+          if (dx || dy) camera.pan(dx, dy);
+        }
+        camera.update(dt);
+      }
       if (world.skybox && world.skybox !== skyName) {
         skyName = world.skybox;
         scene.setSkybox(skyName);
@@ -266,11 +322,16 @@ export function GameView() {
       }
       const ui = useUi.getState();
       if (drag.button === 0) {
-        if (ui.view === 'command') box = { x0: drag.x, y0: drag.y, x1: p.x, y1: p.y };
-        else camera.rotate(e.movementX, e.movementY);
+        if (ui.view === 'command') {
+          if (e.altKey) camera.pan(e.movementX, e.movementY);
+          else box = { x0: drag.x, y0: drag.y, x1: p.x, y1: p.y };
+        } else camera.rotate(e.movementX, e.movementY);
       } else if (drag.button === 1) {
         if (ui.view === 'command') camera.pan(e.movementX, e.movementY);
         else camera.rotate(e.movementX, e.movementY);
+      } else if (drag.button === 2 && ui.view === 'command') {
+        // 指挥视角按住右键拖拽即可平滑平移战术镜头（轻点右键仍为下达 RTS 指令）
+        camera.pan(e.movementX, e.movementY);
       }
     };
     const onUp = (e: PointerEvent) => {
@@ -284,6 +345,7 @@ export function GameView() {
       const p = local(e);
       const ui = useUi.getState();
       if (ui.view === 'command') {
+        const cmdMode = useCmdMode.getState().mode;
         if (d.button === 0 && box) {
           const ids = boxSelect(overlay.squadMarkers, box);
           ui.set({ cmdSelection: e.shiftKey ? [...new Set([...ui.cmdSelection, ...ids])] : ids });
@@ -291,6 +353,12 @@ export function GameView() {
           return;
         }
         if (d.button === 0 && !d.moved) {
+          if (cmdMode) {
+            // 左键点选指令模式（先点「集火」或「移动」按钮，再左键点战场）
+            useCmdMode.getState().setMode(null);
+            commandRightClick(p.x, p.y, e.shiftKey, cmdMode);
+            return;
+          }
           const m = pickMarker(overlay.squadMarkers, p.x, p.y);
           if (m?.own) ui.set({ cmdSelection: e.shiftKey ? toggle(ui.cmdSelection, m.id) : [m.id] });
           else if (!e.shiftKey) {
@@ -300,7 +368,13 @@ export function GameView() {
           }
           return;
         }
-        if (d.button === 2 && !d.moved) commandRightClick(p.x, p.y, e.shiftKey);
+        if (d.button === 2 && !d.moved) {
+          if (cmdMode) {
+            useCmdMode.getState().setMode(null);
+            return;
+          }
+          commandRightClick(p.x, p.y, e.shiftKey);
+        }
         return;
       }
       if (d.moved) return;
@@ -323,17 +397,22 @@ export function GameView() {
       }
     };
 
-    /** 指挥视角右键：空地 = 移动（Shift 追加路径队列）；敌方 = 攻击；我方 = 跟随（5.3 / M9b-2）。 */
-    const commandRightClick = (x: number, y: number, appendQueue = false) => {
+    /** 指挥视角下令：空地 = 移动（Shift 追加路径队列）；敌方 = 攻击；我方 = 跟随，并立即播放落点波纹反馈。 */
+    const commandRightClick = (x: number, y: number, appendQueue = false, forceMode: 'attack' | 'move' | null = null) => {
       const ui = useUi.getState();
       const sel = ui.cmdSelection;
-      if (!sel.length) return;
-      const m = pickMarker(overlay.squadMarkers, x, y);
-      const hit = overlay.pick(x, y);
+      if (!sel.length) {
+        ui.toast('请先左键/拖框选中我方中队，或按 F2 全选', 'info');
+        return;
+      }
+      const m = forceMode === 'move' ? null : pickMarker(overlay.squadMarkers, x, y);
+      const hit = forceMode === 'move' ? null : overlay.pick(x, y);
       if (m && !m.own) {
         const sq = ui.squadrons.find((s) => s.id === m.id);
         const target = sq?.shipIds[0];
         if (target != null) {
+          const ent = world.entities.get(target);
+          if (ent) pushCommandPing('attack', renderPos(ent.pred), '集火');
           clearWaypointQueue(sel);
           void act.commandOrder(sel, { kind: 'attack', targetId: target });
         }
@@ -343,11 +422,13 @@ export function GameView() {
         const ent = world.entities.get(hit);
         if (ent?.snap.kind === 'ship') {
           const kind = ent.snap.standing === 'hostile' ? 'attack' : 'follow';
+          pushCommandPing(kind, renderPos(ent.pred), kind === 'attack' ? '集火' : '跟随');
           clearWaypointQueue(sel);
           void act.commandOrder(sel, kind === 'attack' ? { kind: 'attack', targetId: hit } : { kind: 'follow', shipId: hit });
           return;
         }
         if (ent?.snap.kind === 'structure' && ent.snap.standing === 'hostile') {
+          pushCommandPing('attack', ent.snap.motion.pos, '强攻建筑');
           clearWaypointQueue(sel);
           void act.commandOrder(sel, { kind: 'attack', targetId: hit });
           return;
@@ -357,6 +438,8 @@ export function GameView() {
         const sq = ui.squadrons.find((s) => s.id === m.id);
         const leader = sq?.shipIds[0];
         if (leader != null) {
+          const ent = world.entities.get(leader);
+          if (ent) pushCommandPing('follow', renderPos(ent.pred), '编队跟随');
           clearWaypointQueue(sel);
           void act.commandOrder(sel, { kind: 'follow', shipId: leader });
         }
@@ -372,6 +455,25 @@ export function GameView() {
       const t = (planeY - cam.y) / dir.y;
       if (t <= 0) return;
       const pos = add(cam, scale(dir, t));
+      if (forceMode === 'attack') {
+        // 攻击模式点空地：自动寻找落点 30km 内最近敌舰，没有则转为移动
+        let bestId: number | null = null;
+        let bestPos: Vec3 | null = null;
+        let bestSq = 30_000 * 30_000;
+        for (const ent of world.entities.values()) {
+          if (ent.snap.standing !== 'hostile' || (ent.snap.kind !== 'ship' && ent.snap.kind !== 'structure')) continue;
+          const ep = ent.snap.kind === 'ship' ? renderPos(ent.pred) : ent.snap.motion.pos;
+          const dSq = (ep.x - pos.x) ** 2 + (ep.z - pos.z) ** 2;
+          if (dSq < bestSq) { bestSq = dSq; bestId = ent.snap.id; bestPos = ep; }
+        }
+        if (bestId != null && bestPos) {
+          pushCommandPing('attack', bestPos, '集火');
+          clearWaypointQueue(sel);
+          void act.commandOrder(sel, { kind: 'attack', targetId: bestId });
+          return;
+        }
+      }
+      pushCommandPing('move', pos, appendQueue ? '追加航点' : '行军');
       const { immediate } = setWaypointQueue(sel, pos, appendQueue);
       if (immediate.length) void act.commandOrder(immediate, { kind: 'moveTo', pos });
     };
@@ -423,6 +525,9 @@ export function GameView() {
       stopHits();
       alive = false;
       cancelAnimationFrame(raf);
+      window.removeEventListener('keydown', onNavDown);
+      window.removeEventListener('keyup', onNavUp);
+      window.removeEventListener('blur', onBlur);
       document.removeEventListener('visibilitychange', onVis);
       unbind();
       window.removeEventListener('resize', resize);

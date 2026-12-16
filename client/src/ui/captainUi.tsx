@@ -36,6 +36,7 @@ import { activateWreckTools, openWreckPanel } from './WreckPanel';
 import { openTacticalSystems, TacticalSystemsPanel } from './TacticalSystemsPanel';
 import { securityMarkLabel } from './security/SecurityControls';
 import { UiIcon, type UiIconName } from './icons';
+import { squadRoleMeta } from '../command/feedback';
 
 /** 当前移动指令目标的名字。 */
 function cmdTargetName(cmd: MoveCmd): string | null {
@@ -956,14 +957,20 @@ function loadSquadAliases(): Record<number, string> {
   }
 }
 
-/** 舰队快捷栏（2.4 / M9c-3）：集火目标、跟随护航、撤退、自定义王牌中队呼号与一键切换指挥视角。 */
+/** 舰长视角伴飞战术微卡片：可视化中队血条、职能标识、快捷集火/护航/撤退与一键切入指挥视角。 */
 export function FleetQuickBar() {
   useUi((s) => s.tick);
   const squads = useUi((s) => s.squadrons).filter((q) => q.canCommand || (q.owner != null && q.owner === world.myCharId));
-  const [confirm, setConfirm] = useState(false);
+  const [confirmRetreat, setConfirmRetreat] = useState(false);
   const [aliases, setAliases] = useState<Record<number, string>>(loadSquadAliases);
   if (!squads.length) return null;
-  const ORDER: Record<string, string> = { idle: '待命', follow: '跟随', attack: '攻击', moveTo: '移动', retreat: '撤退' };
+  const ORDER: Record<string, { label: string; color: string }> = {
+    idle: { label: '待命', color: 'var(--text3)' },
+    follow: { label: '护航', color: '#70b8ff' },
+    attack: { label: '交战', color: '#ff6e76' },
+    moveTo: { label: '行军', color: '#4fd1ff' },
+    retreat: { label: '撤退', color: '#f5a524' },
+  };
   const rename = (id: number, fallback: string) => {
     const nextName = window.prompt('为该伴飞中队设置专属呼号（留空恢复默认）：', aliases[id] ?? fallback);
     if (nextName == null) return;
@@ -978,44 +985,72 @@ export function FleetQuickBar() {
       // 忽略存储限制
     }
   };
+  const totalShips = squads.reduce((n, q) => n + q.shipIds.length, 0);
   return (
     <div className="quickbar">
-      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ color: 'var(--text2)' }}>专属伴飞舰队（{squads.length} 队）</span>
+      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+        <span style={{ color: 'var(--accent)', fontWeight: 600 }}>伴飞舰队 · {squads.length} 队（{totalShips} 艘）</span>
         <button type="button" style={{ height: 22, fontSize: 11 }} onClick={() => openWindowIntent('military', { tab: 'fleets' })}>
           军队管理
         </button>
       </div>
-      {squads.map((q) => (
-        <div key={q.id} className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-          <span
-            style={{ cursor: 'pointer' }}
-            title="点击自定义该中队专属呼号"
-            onClick={() => rename(q.id, q.name)}
-          >
-            {aliases[q.id] ?? q.name} × {q.shipIds.length}
-          </span>
-          <span style={{ color: 'var(--text2)' }}>{ORDER[q.order.kind]}</span>
-        </div>
-      ))}
-      <div className="row">
-        <button onClick={() => void act.quickOrder('focusMyTarget')}>集火 {bindingLabel('fleet.focusMyTarget')}</button>
-        <button onClick={() => void act.quickOrder('followMe')}>护航 {bindingLabel('fleet.followMe')}</button>
-        <button className="btn-primary" onClick={() => useUi.getState().set({ view: 'command', tactical: true })} title="切入全局指挥视角（Tab）">
-          指挥视角
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 6 }}>
+        {squads.map((q) => {
+          const role = squadRoleMeta(q.shipType);
+          const ord = ORDER[q.order.kind] ?? ORDER.idle;
+          let hp = 0;
+          let max = 0;
+          for (const id of q.shipIds) {
+            const e = world.entities.get(id);
+            if (e?.hp && e.hpMax) {
+              hp += e.hp.shield + e.hp.armor + e.hp.structure;
+              max += e.hpMax.shield + e.hpMax.armor + e.hpMax.structure;
+            }
+          }
+          const pct = max > 0 ? Math.round((100 * hp) / max) : 100;
+          return (
+            <div key={q.id} style={{ padding: '4px 6px', border: '1px solid var(--border-subtle)', background: 'rgba(10,18,30,0.72)', borderRadius: 2 }}>
+              <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', margin: 0 }}>
+                <span
+                  style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  title="点击自定义该中队专属呼号"
+                  onClick={() => rename(q.id, q.name)}
+                >
+                  <span style={{ color: role.color }}>{role.glyph}</span>
+                  <span>{aliases[q.id] ?? q.name}</span>
+                  <span className="mono" style={{ color: 'var(--text2)', fontSize: 11 }}>×{q.shipIds.length}</span>
+                </span>
+                <span style={{ color: ord.color, fontSize: 11 }}>{ord.label}</span>
+              </div>
+              <div style={{ height: 3, background: 'rgba(255,255,255,0.08)', borderRadius: 1, marginTop: 3, overflow: 'hidden' }}>
+                <div style={{ width: `${pct}%`, height: '100%', background: pct > 60 ? '#2ee59d' : pct > 30 ? '#f5a524' : '#ff5c66' }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
+        <button style={{ borderColor: 'rgba(255,77,90,0.55)', color: '#ffb4b8' }} onClick={() => void act.quickOrder('focusMyTarget')}>
+          ⚔ 集火 {bindingLabel('fleet.focusMyTarget')}
         </button>
-        {confirm ? (
+        <button onClick={() => void act.quickOrder('followMe')}>
+          🛡 护航 {bindingLabel('fleet.followMe')}
+        </button>
+        <button className="btn-primary" onClick={() => useUi.getState().set({ view: 'command', tactical: true })} title="切入全局 3D RTS 指挥视角（Tab）">
+          🗺 指挥视角
+        </button>
+        {confirmRetreat ? (
           <button
             className="danger"
             onClick={() => {
-              setConfirm(false);
+              setConfirmRetreat(false);
               void act.quickOrder('retreat');
             }}
           >
             确认撤退
           </button>
         ) : (
-          <button onClick={() => setConfirm(true)}>撤退</button>
+          <button onClick={() => setConfirmRetreat(true)}>↩ 撤退</button>
         )}
       </div>
     </div>
