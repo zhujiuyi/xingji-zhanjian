@@ -53,7 +53,7 @@ function dispatchInStrategicMap(f: FleetInfo): void {
   useStrategic.getState().set({ selected: [f.id], pending: null, patrol: [], preview: null });
   useMapUi.getState().set({ selected: f.systemId });
   const ui = useUi.getState();
-  ui.set({ windows: { ...ui.windows, map: 'strategic' } });
+  ui.set({ windows: { ...ui.windows, military: false, map: 'strategic' } });
   ui.toast(`已在战略星图选中「${f.name}」，点击底部指令或右键任意星系即可出征`, 'info');
 }
 

@@ -125,6 +125,14 @@ export function FlightHints() {
       if (active) setActive(null);
       return;
     }
+    if (active === 'strategic' && ui.windows.map !== 'strategic') {
+      setActive(null);
+      return;
+    }
+    if (active === 'command' && ui.view !== 'command') {
+      setActive(null);
+      return;
+    }
     const flags: Record<Hint, boolean> = {
       undock: ui.location.stationId == null,
       select: ui.selectedId != null,
@@ -160,7 +168,7 @@ export function FlightHints() {
     return () => el?.classList.remove('tutorial-target');
   }, [prefs.beginner, tutorial, ui.location?.stationId]);
   return active && prefs.hints ? (
-    <aside className="flight-hint">
+    <aside className="flight-hint" style={active === 'strategic' ? { bottom: 122, zIndex: 35 } : undefined}>
       <strong>{guide[active][0]}</strong>
       <p>{guide[active][1]}</p>
       <button onClick={() => setActive(null)}>知道了</button>

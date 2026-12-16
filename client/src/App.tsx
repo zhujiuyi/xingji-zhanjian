@@ -128,7 +128,7 @@ function Game() {
           <SideMenu />
           {!windows.map && <div className="flight-brief">
             <SystemInfoBar />
-            <MissionTracker />
+            {viewMode !== 'command' && <MissionTracker />}
           </div>}
           {windows.map ? null : docked && viewMode === 'captain' ? (
             <Suspense fallback={null}><StationView /></Suspense>

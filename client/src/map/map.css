@@ -81,14 +81,14 @@
 .map-legend { position: absolute; right: 332px; bottom: 12px; width: 260px; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; pointer-events: none; }
 .map-leg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
 .map-leg-item { display: flex; align-items: center; white-space: nowrap; }
-.map-root:has(.map-cmdbar) .map-legend { bottom: 108px; }
+.map-root:has(.map-cmdbar) .map-legend { bottom: 122px; }
 
-.map-cmdbar { position: absolute; left: 0; right: 320px; bottom: 0; min-height: 92px; background: rgba(6, 15, 25, 0.94); border-top: 1px solid var(--border); display: flex; flex-direction: column; justify-content: center; gap: 7px; padding: 8px 16px; }
+.map-cmdbar { position: absolute; left: 0; right: 320px; bottom: 0; min-height: 82px; background: rgba(6, 15, 25, 0.94); border-top: 1px solid var(--border); display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 7px 14px; }
 .map-root.full .map-cmdbar { left: 64px; }
 .strat-pending-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 10px; border: 1px solid rgba(79, 209, 255, 0.65); background: rgba(16, 76, 114, 0.48); border-radius: 2px; font-size: 12px; color: #e2f9ff; }
 .strat-pending-banner button { height: 22px; padding: 0 8px; font-size: 11px; }
-.map-cmds { display: flex; gap: 6px; flex-wrap: wrap; }
-.map-cmds button { height: 32px; min-width: 64px; padding: 0 10px; font-size: 12px; }
+.map-cmds { display: flex; gap: 5px; flex-wrap: wrap; }
+.map-cmds button { height: 28px; min-width: 54px; padding: 0 8px; font-size: 12px; }
 .map-cmds button.strat-atk { border-color: rgba(255, 77, 90, 0.55); color: #ffb4b8; }
 .map-cmds button.strat-atk.active { background: rgba(180, 30, 44, 0.55); color: #fff; }
 .map-cmdopts { display: flex; gap: 12px; align-items: center; font-size: 12px; flex-wrap: wrap; }

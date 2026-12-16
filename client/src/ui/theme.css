@@ -1447,9 +1447,10 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
 .battlebar {
   position: absolute;
   top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(640px, calc(100vw - 380px));
+  right: 14px;
+  left: auto;
+  transform: none;
+  width: min(540px, calc(100vw - 450px));
   background: rgba(7, 13, 22, 0.92);
   backdrop-filter: var(--blur);
   border: 1px solid var(--border-strong);
@@ -1485,9 +1486,9 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
 .squadlist {
   position: absolute;
   left: 64px;
-  top: 162px;
+  top: 102px;
   width: 296px;
-  max-height: calc(100vh - 305px);
+  max-height: calc(100vh - 252px);
   display: flex;
   flex-direction: column;
   background: rgba(7, 13, 22, 0.9);
@@ -1739,6 +1740,8 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
 }
 .tactical-minimap canvas {
   display: block;
+  width: 204px;
+  height: 204px;
   cursor: crosshair;
 }
 .tactical-minimap-foot {

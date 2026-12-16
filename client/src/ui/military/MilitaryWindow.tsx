@@ -68,7 +68,7 @@ export function MilitaryWindow() {
 
   const openStrategicMap = () => {
     const ui = useUi.getState();
-    ui.set({ windows: { ...ui.windows, map: 'strategic' } });
+    ui.set({ windows: { ...ui.windows, military: false, map: 'strategic' } });
   };
 
   return (
