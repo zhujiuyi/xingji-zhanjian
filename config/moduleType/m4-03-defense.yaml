@@ -297,7 +297,7 @@
   modifiers:
     - attr: shieldHp
       op: add
-      value: 2600
+      value: 2800
     - attr: signature
       op: add
       value: 20
@@ -359,7 +359,7 @@
   modifiers:
     - attr: armorHp
       op: add
-      value: 2600
+      value: 2800
     - attr: mass
       op: add
       value: 10000
@@ -421,7 +421,7 @@
   modifiers:
     - attr: structureHp
       op: add
-      value: 1800
+      value: 2000
   icon: 结构加固_大型
 
 # 改进型大型结构加固

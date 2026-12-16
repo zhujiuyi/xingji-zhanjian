@@ -1048,14 +1048,14 @@
   slotType: weapon
   grade: std
   targetPrice: 150000
-  cpu: 60
+  cpu: 52
   power: 1000
   cycleTime: 10
   energyCost: 0
   damage:
     kin: 0
     therm: 0
-    exp: 450
+    exp: 640
     cor: 0
   missile:
     speed: 4000
@@ -1132,14 +1132,14 @@
   slotType: weapon
   grade: std
   targetPrice: 150000
-  cpu: 60
+  cpu: 52
   power: 1150
   cycleTime: 10
   energyCost: 0
   damage:
     kin: 0
     therm: 0
-    exp: 700
+    exp: 920
     cor: 0
   missile:
     speed: 1500

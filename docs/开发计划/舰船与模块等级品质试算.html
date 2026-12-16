@@ -145,7 +145,7 @@ footer a{color:var(--a)}
 <script>
 const $=s=>document.getElementById(s);
 const Q=['普通','优良','精制','卓越','传奇'], C=['灰','绿','蓝','紫','金'],colors=['#abb8c6','#41d69b','#50a4ff','#b58aff','#f2b64f'];
-const grades=[[1,1.08],[1.05,1.15],[1.14,1.34],[1.30,1.46],[1.4175,1.5525]];
+const grades=[[1,1.05],[1.04,1.10],[1.09,1.18],[1.16,1.24],[1.248,1.32]];
 const levels=[1,2,3,4,5];
 const units=[
  ['shield_booster_s',40,'每轮回盾'],['shield_booster_m',160,'每轮回盾'],['rapid_gun_s',40,'单次基础伤害'],['armor_repairer_s',80,'每轮修复'],['shield_extender_s',300,'额外护盾']
@@ -553,7 +553,7 @@ const db={"version":"e1ed09b1","modules":[["hull_reinforcer_m_anc","远古科技
 const num=n=>n.toLocaleString('zh-CN',{maximumFractionDigits:2,minimumFractionDigits:2});
 const round=n=>Math.round(n+1e-8);
 const fmt=n=>round(n).toLocaleString('zh-CN');
-function factor(t,c,r){const [a,b]=grades[c];return Math.pow(1.35,t-1)*(a+(b-a)*r/100)}
+function factor(t,c,r){const [a,b]=grades[c];return Math.pow(1.2,t-1)*(a+(b-a)*r/100)}
 function range(b,t,c){return [factor(t,c,0)*b,factor(t,c,100)*b]}
 const list=(values)=>values.map(([value,text])=>'<option value="'+value+'">'+text+'</option>').join('');
 const tOptions=list(levels.map(t=>[t,'T'+t]));
@@ -571,7 +571,7 @@ for (const id of ['A','B']){
 }
 function read(id,m,base,stat){
  const t=+$('t'+id).value,c=+$('c'+id).value,r=+$('r'+id).value;
- const val=factor(t,c,r)*base, fit=1+.08*(t-1),cpu=m[11]*fit,grid=m[12]*fit;
+ const val=factor(t,c,r)*base, fit=1+.06*(t-1),cpu=m[11]*fit,grid=m[12]*fit;
  $('card'+id).style.setProperty('--q',colors[c]);
  $('tag'+id).textContent='T'+t;
  $('marks'+id).innerHTML='<span></span>'.repeat(c+1);
@@ -629,8 +629,8 @@ $('equal').onclick=()=>preset(true);$('upgrade').onclick=()=>preset(false);
 $('pair').onchange=()=>preset($('cB').value==='1');
 $('compare').addEventListener('input',preview);
 $('cost').innerHTML='<thead><tr><th>等级</th><th>用量单位 U</th>'+Q.map((x,i)=>'<th style="color:'+colors[i]+'">'+C[i]+' · '+x+'</th>').join('')+'</tr></thead><tbody>'+levels.map(t=>{
- const fixed=4600*2**(t-1),u=Math.max(1,Math.round(fixed/5000));
- return '<tr><td>T'+t+'</td><td>'+u+'</td>'+[0,500,2000,6000,15000].map(n=>'<td>'+fmt(fixed+n*u)+'</td>').join('')+'</tr>'
+ const fixed=4600*[1,1.6,2.5,4,6.5][t-1],lin=Math.max(1,fixed/5000),u=Math.max(1,Math.round(lin<=20?lin:20*(lin/20)**0.65));
+ return '<tr><td>T'+t+'</td><td>'+u+'</td>'+[0,300,1100,4400,8400].map(n=>'<td>'+fmt(fixed+n*u)+'</td>').join('')+'</tr>'
 }).join('')+'</tbody>';
 preset(false);
 

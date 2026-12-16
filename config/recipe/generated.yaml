@@ -100,16 +100,16 @@
   outputQuantity: 1
   timeS: 10800
 
-# 远古科技型中型推进加力器：目标 3000000 → 基准价 2992330
+# 远古科技型中型推进加力器：目标 200000 → 基准价 207746
 - key: afterburner_m_anc
   product: afterburner_m_anc
   inputs:
-    phase_lattice: 850
-    superconducting_matrix: 360
-    selfheal_armor: 350
-    void_resonator: 190
-    weaver_alloy_shard: 68
-    relic_parts: 55
+    phase_lattice: 57
+    superconducting_matrix: 24
+    selfheal_armor: 24
+    void_resonator: 13
+    weaver_alloy_shard: 5
+    relic_parts: 4
   outputQuantity: 1
   timeS: 14400
 
@@ -194,15 +194,15 @@
   outputQuantity: 1
   timeS: 3600
 
-# 暗烛：目标 600000 → 基准价 596743
+# 暗烛：目标 90000 → 基准价 91854
 - key: anzhu
   product: anzhu
   inputs:
     shuttle_spear: 1
-    phase_lattice: 320
-    superconducting_matrix: 91
-    selfheal_armor: 130
-    precision_instrument: 26
+    phase_lattice: 32
+    superconducting_matrix: 9
+    selfheal_armor: 13
+    precision_instrument: 3
   outputQuantity: 1
   timeS: 10800
 
@@ -407,16 +407,16 @@
   outputQuantity: 1
   timeS: 10800
 
-# 远古科技型中型装甲修复器：目标 3000000 → 基准价 2992330
+# 远古科技型中型装甲修复器：目标 200000 → 基准价 207746
 - key: armor_repairer_m_anc
   product: armor_repairer_m_anc
   inputs:
-    phase_lattice: 850
-    superconducting_matrix: 360
-    selfheal_armor: 350
-    void_resonator: 190
-    weaver_alloy_shard: 68
-    relic_parts: 55
+    phase_lattice: 57
+    superconducting_matrix: 24
+    selfheal_armor: 24
+    void_resonator: 13
+    weaver_alloy_shard: 5
+    relic_parts: 4
   outputQuantity: 1
   timeS: 14400
 
@@ -628,30 +628,30 @@
   outputQuantity: 1
   timeS: 2400
 
-# 冰犀：目标 35000000 → 基准价 34968780
+# 冰犀：目标 7500000 → 基准价 7488580
 - key: bingxi
   product: bingxi
   inputs:
     zaobing: 1
-    carbon_fiber: 35000
-    ceramic_matrix: 77000
-    conductive_gel: 62000
-    dense_tungsten: 20000
-    precision_instrument: 960
-    glow_titanium: 4300
-    shade_palladium: 920
+    carbon_fiber: 4600
+    ceramic_matrix: 10000
+    conductive_gel: 8200
+    dense_tungsten: 2700
+    precision_instrument: 130
+    glow_titanium: 570
+    shade_palladium: 120
   outputQuantity: 1
   timeS: 57600
 
-# 蔽日：目标 16000000 → 基准价 16015340
+# 蔽日：目标 2200000 → 基准价 2203740
 - key: biri
   product: biri
   inputs:
     long_ji: 1
-    phase_lattice: 8600
-    superconducting_matrix: 2400
-    selfheal_armor: 3600
-    precision_instrument: 690
+    phase_lattice: 750
+    superconducting_matrix: 210
+    selfheal_armor: 310
+    precision_instrument: 60
   outputQuantity: 1
   timeS: 54000
 
@@ -856,27 +856,27 @@
   outputQuantity: 1
   timeS: 3600
 
-# 冲车：目标 16000000 → 基准价 16015340
+# 冲车：目标 2200000 → 基准价 2203740
 - key: chongche
   product: chongche
   inputs:
     long_ji: 1
-    phase_lattice: 8600
-    superconducting_matrix: 2400
-    selfheal_armor: 3600
-    precision_instrument: 690
+    phase_lattice: 750
+    superconducting_matrix: 210
+    selfheal_armor: 310
+    precision_instrument: 60
   outputQuantity: 1
   timeS: 54000
 
-# 慈光：目标 270000000 → 基准价 265790800
+# 慈光：目标 36000000 → 基准价 35769800
 - key: ciguang
   product: ciguang
   inputs:
     yaori: 1
-    phase_lattice: 140000
-    superconducting_matrix: 40000
-    selfheal_armor: 59000
-    precision_instrument: 11000
+    phase_lattice: 9200
+    superconducting_matrix: 2600
+    selfheal_armor: 3800
+    precision_instrument: 740
   outputQuantity: 1
   timeS: 216000
 
@@ -1022,16 +1022,16 @@
   outputQuantity: 1
   timeS: 5400
 
-# 远古科技型机动协同指挥链路：目标 3000000 → 基准价 2992330
+# 远古科技型机动协同指挥链路：目标 200000 → 基准价 207746
 - key: command_link_mobility_anc
   product: command_link_mobility_anc
   inputs:
-    phase_lattice: 850
-    superconducting_matrix: 360
-    selfheal_armor: 350
-    void_resonator: 190
-    weaver_alloy_shard: 68
-    relic_parts: 55
+    phase_lattice: 57
+    superconducting_matrix: 24
+    selfheal_armor: 24
+    void_resonator: 13
+    weaver_alloy_shard: 5
+    relic_parts: 4
   outputQuantity: 1
   timeS: 7200
 
@@ -2278,27 +2278,27 @@
   outputQuantity: 1
   timeS: 3600
 
-# 钩索：目标 600000 → 基准价 596743
+# 钩索：目标 90000 → 基准价 91854
 - key: gousuo
   product: gousuo
   inputs:
     shuttle_spear: 1
-    phase_lattice: 320
-    superconducting_matrix: 91
-    selfheal_armor: 130
-    precision_instrument: 26
+    phase_lattice: 32
+    superconducting_matrix: 9
+    selfheal_armor: 13
+    precision_instrument: 3
   outputQuantity: 1
   timeS: 10800
 
-# 固本：目标 270000000 → 基准价 265794430
+# 固本：目标 36000000 → 基准价 35773430
 - key: guben
   product: guben
   inputs:
     jintang: 1
-    phase_lattice: 140000
-    superconducting_matrix: 40000
-    selfheal_armor: 59000
-    precision_instrument: 11000
+    phase_lattice: 9200
+    superconducting_matrix: 2600
+    selfheal_armor: 3800
+    precision_instrument: 740
   outputQuantity: 1
   timeS: 216000
 
@@ -2340,15 +2340,15 @@
   outputQuantity: 1
   timeS: 3600
 
-# 号角：目标 2000000 → 基准价 2011350
+# 号角：目标 280000 → 基准价 280357
 - key: haojiao
   product: haojiao
   inputs:
     axe_halberd: 1
-    phase_lattice: 1100
-    superconducting_matrix: 300
-    selfheal_armor: 450
-    precision_instrument: 86
+    phase_lattice: 97
+    superconducting_matrix: 27
+    selfheal_armor: 40
+    precision_instrument: 8
   outputQuantity: 1
   timeS: 21600
 
@@ -2372,15 +2372,15 @@
   outputQuantity: 1
   timeS: 1814400
 
-# 回春：目标 16000000 → 基准价 16015340
+# 回春：目标 2200000 → 基准价 2203740
 - key: huichun
   product: huichun
   inputs:
     long_ji: 1
-    phase_lattice: 8600
-    superconducting_matrix: 2400
-    selfheal_armor: 3600
-    precision_instrument: 690
+    phase_lattice: 750
+    superconducting_matrix: 210
+    selfheal_armor: 310
+    precision_instrument: 60
   outputQuantity: 1
   timeS: 54000
 
@@ -2445,16 +2445,16 @@
   outputQuantity: 1
   timeS: 10800
 
-# 远古科技型中型结构加固：目标 3000000 → 基准价 2992330
+# 远古科技型中型结构加固：目标 200000 → 基准价 207746
 - key: hull_reinforcer_m_anc
   product: hull_reinforcer_m_anc
   inputs:
-    phase_lattice: 850
-    superconducting_matrix: 360
-    selfheal_armor: 350
-    void_resonator: 190
-    weaver_alloy_shard: 68
-    relic_parts: 55
+    phase_lattice: 57
+    superconducting_matrix: 24
+    selfheal_armor: 24
+    void_resonator: 13
+    weaver_alloy_shard: 5
+    relic_parts: 4
   outputQuantity: 1
   timeS: 14400
 
@@ -3250,27 +3250,27 @@
   outputQuantity: 1
   timeS: 7200
 
-# 罗盘：目标 600000 → 基准价 596743
+# 罗盘：目标 90000 → 基准价 91854
 - key: luopan
   product: luopan
   inputs:
     shuttle_spear: 1
-    phase_lattice: 320
-    superconducting_matrix: 91
-    selfheal_armor: 130
-    precision_instrument: 26
+    phase_lattice: 32
+    superconducting_matrix: 9
+    selfheal_armor: 13
+    precision_instrument: 3
   outputQuantity: 1
   timeS: 10800
 
-# 罗网：目标 2000000 → 基准价 2011350
+# 罗网：目标 280000 → 基准价 280357
 - key: luowang
   product: luowang
   inputs:
     axe_halberd: 1
-    phase_lattice: 1100
-    superconducting_matrix: 300
-    selfheal_armor: 450
-    precision_instrument: 86
+    phase_lattice: 97
+    superconducting_matrix: 27
+    selfheal_armor: 40
+    precision_instrument: 8
   outputQuantity: 1
   timeS: 21600
 
@@ -3726,15 +3726,15 @@
   outputQuantity: 1
   timeS: 14400
 
-# 迷针：目标 600000 → 基准价 596743
+# 迷针：目标 90000 → 基准价 91854
 - key: mizhen
   product: mizhen
   inputs:
     shuttle_spear: 1
-    phase_lattice: 320
-    superconducting_matrix: 91
-    selfheal_armor: 130
-    precision_instrument: 26
+    phase_lattice: 32
+    superconducting_matrix: 9
+    selfheal_armor: 13
+    precision_instrument: 3
   outputQuantity: 1
   timeS: 10800
 
@@ -4001,15 +4001,15 @@
   outputQuantity: 1
   timeS: 72000
 
-# NS-07X「夜幕」：目标 270000000 → 基准价 265764180
+# NS-07X「夜幕」：目标 36000000 → 基准价 35743180
 - key: ns_07x
   product: ns_07x
   inputs:
     ns_07: 1
-    phase_lattice: 140000
-    superconducting_matrix: 40000
-    selfheal_armor: 59000
-    precision_instrument: 11000
+    phase_lattice: 9200
+    superconducting_matrix: 2600
+    selfheal_armor: 3800
+    precision_instrument: 740
   outputQuantity: 1
   timeS: 216000
 
@@ -4329,16 +4329,16 @@
   outputQuantity: 1
   timeS: 10800
 
-# 远古科技型中型脉冲光炮：目标 3000000 → 基准价 2992330
+# 远古科技型中型脉冲光炮：目标 200000 → 基准价 207746
 - key: pulse_laser_m_anc
   product: pulse_laser_m_anc
   inputs:
-    phase_lattice: 850
-    superconducting_matrix: 360
-    selfheal_armor: 350
-    void_resonator: 190
-    weaver_alloy_shard: 68
-    relic_parts: 55
+    phase_lattice: 57
+    superconducting_matrix: 24
+    selfheal_armor: 24
+    void_resonator: 13
+    weaver_alloy_shard: 5
+    relic_parts: 4
   outputQuantity: 1
   timeS: 14400
 
@@ -4496,16 +4496,16 @@
   outputQuantity: 1
   timeS: 10800
 
-# 远古科技型中型速射炮：目标 3000000 → 基准价 2992330
+# 远古科技型中型速射炮：目标 200000 → 基准价 207746
 - key: rapid_gun_m_anc
   product: rapid_gun_m_anc
   inputs:
-    phase_lattice: 850
-    superconducting_matrix: 360
-    selfheal_armor: 350
-    void_resonator: 190
-    weaver_alloy_shard: 68
-    relic_parts: 55
+    phase_lattice: 57
+    superconducting_matrix: 24
+    selfheal_armor: 24
+    void_resonator: 13
+    weaver_alloy_shard: 5
+    relic_parts: 4
   outputQuantity: 1
   timeS: 14400
 
@@ -5998,16 +5998,16 @@
   outputQuantity: 1
   timeS: 5400
 
-# 远古科技型传感器增幅器：目标 3000000 → 基准价 2992330
+# 远古科技型传感器增幅器：目标 200000 → 基准价 207746
 - key: sensor_booster_anc
   product: sensor_booster_anc
   inputs:
-    phase_lattice: 850
-    superconducting_matrix: 360
-    selfheal_armor: 350
-    void_resonator: 190
-    weaver_alloy_shard: 68
-    relic_parts: 55
+    phase_lattice: 57
+    superconducting_matrix: 24
+    selfheal_armor: 24
+    void_resonator: 13
+    weaver_alloy_shard: 5
+    relic_parts: 4
   outputQuantity: 1
   timeS: 7200
 
@@ -6125,16 +6125,16 @@
   outputQuantity: 1
   timeS: 10800
 
-# 远古科技型中型护盾回充器：目标 3000000 → 基准价 2992330
+# 远古科技型中型护盾回充器：目标 200000 → 基准价 207746
 - key: shield_booster_m_anc
   product: shield_booster_m_anc
   inputs:
-    phase_lattice: 850
-    superconducting_matrix: 360
-    selfheal_armor: 350
-    void_resonator: 190
-    weaver_alloy_shard: 68
-    relic_parts: 55
+    phase_lattice: 57
+    superconducting_matrix: 24
+    selfheal_armor: 24
+    void_resonator: 13
+    weaver_alloy_shard: 5
+    relic_parts: 4
   outputQuantity: 1
   timeS: 14400
 
@@ -6469,30 +6469,30 @@
   outputQuantity: 1
   timeS: 3600
 
-# 拾雾：目标 2000000 → 基准价 1991532
+# 拾雾：目标 180000 → 基准价 182362
 - key: shiwu
   product: shiwu
   inputs:
     mining_ant: 1
-    carbon_fiber: 2100
-    ceramic_matrix: 4700
-    conductive_gel: 3800
-    dense_tungsten: 1200
-    precision_instrument: 59
-    glow_titanium: 270
-    shade_palladium: 57
+    carbon_fiber: 140
+    ceramic_matrix: 300
+    conductive_gel: 240
+    dense_tungsten: 80
+    precision_instrument: 4
+    glow_titanium: 17
+    shade_palladium: 4
   outputQuantity: 1
   timeS: 7200
 
-# 帅旗：目标 80000000 → 基准价 79683780
+# 帅旗：目标 8500000 → 基准价 8488150
 - key: shuaiqi
   product: shuaiqi
   inputs:
     junu: 1
-    phase_lattice: 43000
-    superconducting_matrix: 12000
-    selfheal_armor: 18000
-    precision_instrument: 3400
+    phase_lattice: 2300
+    superconducting_matrix: 660
+    selfheal_armor: 970
+    precision_instrument: 190
   outputQuantity: 1
   timeS: 108000
 
@@ -6673,27 +6673,27 @@
   outputQuantity: 1
   timeS: 604800
 
-# 锁链：目标 16000000 → 基准价 16015340
+# 锁链：目标 2200000 → 基准价 2203740
 - key: suolian
   product: suolian
   inputs:
     long_ji: 1
-    phase_lattice: 8600
-    superconducting_matrix: 2400
-    selfheal_armor: 3600
-    precision_instrument: 690
+    phase_lattice: 750
+    superconducting_matrix: 210
+    selfheal_armor: 310
+    precision_instrument: 60
   outputQuantity: 1
   timeS: 54000
 
-# 索薇娜：目标 270000000 → 基准价 265781120
+# 索薇娜：目标 36000000 → 基准价 35760120
 - key: suoweina
   product: suoweina
   inputs:
     weilaxi: 1
-    phase_lattice: 140000
-    superconducting_matrix: 40000
-    selfheal_armor: 59000
-    precision_instrument: 11000
+    phase_lattice: 9200
+    superconducting_matrix: 2600
+    selfheal_armor: 3800
+    precision_instrument: 740
   outputQuantity: 1
   timeS: 216000
 
@@ -6767,18 +6767,18 @@
   outputQuantity: 1
   timeS: 604800
 
-# 铁驮：目标 25000000 → 基准价 25018246
+# 铁驮：目标 6500000 → 基准价 6518446
 - key: tieduo
   product: tieduo
   inputs:
     pack_beast: 1
-    carbon_fiber: 27000
-    ceramic_matrix: 60000
-    conductive_gel: 48000
-    dense_tungsten: 16000
-    precision_instrument: 740
-    glow_titanium: 3300
-    shade_palladium: 710
+    carbon_fiber: 6600
+    ceramic_matrix: 15000
+    conductive_gel: 12000
+    dense_tungsten: 3900
+    precision_instrument: 180
+    glow_titanium: 830
+    shade_palladium: 180
   outputQuantity: 1
   timeS: 86400
 
@@ -7098,15 +7098,15 @@
   outputQuantity: 1
   timeS: 72000
 
-# 无影：目标 16000000 → 基准价 16015340
+# 无影：目标 2200000 → 基准价 2203740
 - key: wuying
   product: wuying
   inputs:
     long_ji: 1
-    phase_lattice: 8600
-    superconducting_matrix: 2400
-    selfheal_armor: 3600
-    precision_instrument: 690
+    phase_lattice: 750
+    superconducting_matrix: 210
+    selfheal_armor: 310
+    precision_instrument: 60
   outputQuantity: 1
   timeS: 54000
 
@@ -7145,18 +7145,18 @@
   outputQuantity: 1
   timeS: 72000
 
-# 岩犀：目标 30000000 → 基准价 29922860
+# 岩犀：目标 6500000 → 基准价 6467010
 - key: yanxi
   product: yanxi
   inputs:
     deep_plow: 1
-    carbon_fiber: 30000
-    ceramic_matrix: 66000
-    conductive_gel: 53000
-    dense_tungsten: 17000
-    precision_instrument: 830
-    glow_titanium: 3700
-    shade_palladium: 790
+    carbon_fiber: 4100
+    ceramic_matrix: 9100
+    conductive_gel: 7300
+    dense_tungsten: 2400
+    precision_instrument: 110
+    glow_titanium: 510
+    shade_palladium: 110
   outputQuantity: 1
   timeS: 57600
 
@@ -7199,18 +7199,18 @@
   outputQuantity: 1
   timeS: 1814400
 
-# 夜渡：目标 15000000 → 基准价 15020346
+# 夜渡：目标 5000000 → 基准价 4995496
 - key: yedu
   product: yedu
   inputs:
     pack_beast: 1
-    carbon_fiber: 16000
-    ceramic_matrix: 35000
-    conductive_gel: 29000
-    dense_tungsten: 9300
-    precision_instrument: 440
-    glow_titanium: 2000
-    shade_palladium: 420
+    carbon_fiber: 5000
+    ceramic_matrix: 11000
+    conductive_gel: 8900
+    dense_tungsten: 2900
+    precision_instrument: 140
+    glow_titanium: 620
+    shade_palladium: 130
   outputQuantity: 1
   timeS: 86400
 
@@ -7250,15 +7250,15 @@
   outputQuantity: 1
   timeS: 1814400
 
-# 远渡：目标 800000000 → 基准价 802997800
+# 远渡：目标 300000000 → 基准价 299868800
 - key: yuandu
   product: yuandu
   inputs:
     jubo: 1
-    phase_lattice: 380000
-    superconducting_matrix: 110000
-    selfheal_armor: 160000
-    precision_instrument: 30000
+    phase_lattice: 95000
+    superconducting_matrix: 27000
+    selfheal_armor: 40000
+    precision_instrument: 7600
   outputQuantity: 1
   timeS: 777600
 

@@ -4,11 +4,11 @@
   size: M
   slotType: passive
   grade: anc
-  targetPrice: 3000000
-  cpu: 24
-  power: 6
+  targetPrice: 200000
+  cpu: 18
+  power: 5
   modifiers:
-    - { attr: structureHp, op: add, value: 950 }
+    - { attr: structureHp, op: add, value: 785 }
   requiredSkills:
     - { skill: hull_reinforcement, level: 5 }
   icon: 结构加固_中型
@@ -18,13 +18,13 @@
   size: M
   slotType: active
   grade: anc
-  targetPrice: 3000000
-  cpu: 32
-  power: 78
+  targetPrice: 200000
+  cpu: 25
+  power: 60
   cycleTime: 10
-  energyCost: 50
+  energyCost: 45
   modifiers:
-    - { attr: maxSpeed, op: pct, value: 165 }
+    - { attr: maxSpeed, op: pct, value: 135 }
   limitGroup: propulsion
   requiredSkills:
     - { skill: propulsion_operation, level: 5 }
@@ -35,14 +35,14 @@
   size: U
   slotType: active
   grade: anc
-  targetPrice: 3000000
-  cpu: 32
+  targetPrice: 200000
+  cpu: 25
   power: 1
   cycleTime: 10
-  energyCost: 9
+  energyCost: 8
   modifiers:
-    - { attr: lockRange, op: pct, value: 34 }
-    - { attr: lockTimeBase, op: pct, value: -27 }
+    - { attr: lockRange, op: pct, value: 28 }
+    - { attr: lockTimeBase, op: pct, value: -22.5 }
   requiredSkills:
     - { skill: electronics, level: 5 }
   icon: 传感器增幅器
@@ -52,16 +52,16 @@
   size: U
   slotType: active
   grade: anc
-  targetPrice: 3000000
-  cpu: 52
-  power: 14
+  targetPrice: 200000
+  cpu: 40
+  power: 10
   cycleTime: 10
-  energyCost: 22
+  energyCost: 20
   requiredSkills:
     - { skill: fleet_coordination, level: 5 }
   requiresRole: [command, capital]
   mechanics: [commandLink]
   params:
-    maxSpeed: 11
-    alignTime: -14
+    maxSpeed: 9
+    alignTime: -11.5
   icon: 指挥链路_机动协同

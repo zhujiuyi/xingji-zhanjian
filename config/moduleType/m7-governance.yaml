@@ -9,7 +9,7 @@
   sect: 铁冠派
   size: S
   slotType: weapon
-  basePrice: 5000
+  basePrice: 7500
   cpu: 10
   power: 8
   cycleTime: 3
@@ -32,7 +32,7 @@
   sect: 守成派
   size: S
   slotType: active
-  basePrice: 5000
+  basePrice: 7500
   cpu: 20
   power: 8
   cycleTime: 3
@@ -50,7 +50,7 @@
   sect: 溯源派
   size: S
   slotType: active
-  basePrice: 5000
+  basePrice: 7500
   cpu: 15
   power: 10
   cycleTime: 10
@@ -68,7 +68,7 @@
   sect: 圣辉学派
   size: S
   slotType: weapon
-  basePrice: 5000
+  basePrice: 7500
   cpu: 10
   power: 8
   cycleTime: 3
@@ -91,7 +91,7 @@
   sect: 共和派
   size: S
   slotType: active
-  basePrice: 5000
+  basePrice: 7500
   cpu: 15
   power: 10
   cycleTime: 10
@@ -109,7 +109,7 @@
   sect: 世家派
   size: S
   slotType: active
-  basePrice: 5000
+  basePrice: 7500
   cpu: 20
   power: 8
   cycleTime: 3
@@ -127,7 +127,7 @@
   sect: 瑟娜赫母巢
   size: S
   slotType: active
-  basePrice: 5000
+  basePrice: 7500
   cpu: 20
   power: 8
   cycleTime: 3
@@ -145,7 +145,7 @@
   sect: 欧鲁母巢
   size: S
   slotType: active
-  basePrice: 5000
+  basePrice: 7500
   cpu: 15
   power: 10
   cycleTime: 10
@@ -163,7 +163,7 @@
   sect: 卡莫斯母巢
   size: S
   slotType: weapon
-  basePrice: 5000
+  basePrice: 7500
   cpu: 10
   power: 8
   cycleTime: 3
@@ -186,7 +186,7 @@
   sect: 守护协议
   size: S
   slotType: active
-  basePrice: 5000
+  basePrice: 7500
   cpu: 20
   power: 8
   cycleTime: 3
@@ -204,7 +204,7 @@
   sect: 重织协议
   size: S
   slotType: weapon
-  basePrice: 5000
+  basePrice: 7500
   cpu: 10
   power: 8
   cycleTime: 3
@@ -227,7 +227,7 @@
   sect: 追问协议
   size: S
   slotType: active
-  basePrice: 5000
+  basePrice: 7500
   cpu: 15
   power: 10
   cycleTime: 10

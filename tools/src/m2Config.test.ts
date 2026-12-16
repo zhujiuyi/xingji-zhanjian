@@ -138,7 +138,7 @@ describe('M2 config', () => {
   it('mining ships match 1.2 and 3.4 holds', () => {
     const ant = pack.ships.mining_ant;
     expect(ant).toMatchObject({ class: 'frigate', harvestOnly: true, slots: { weapon: 2, active: 2, passive: 2, rig: 2 }, holds: { ore: 5_000 } });
-    expect(ant.attributes).toMatchObject({ cargo: 150, cpu: 60, power: 23, lockRange: 30_000, lockTimeBase: 4, maxLocks: 3 });
+    expect(ant.attributes).toMatchObject({ cargo: 150, cpu: 105, power: 40, lockRange: 30_000, lockTimeBase: 4, maxLocks: 3 });
     expect(ant.bonuses).toEqual(
       expect.arrayContaining([
         { attr: 'harvestYield', op: 'pct', value: 5, perLevel: true },
@@ -147,7 +147,7 @@ describe('M2 config', () => {
     );
     const plow = pack.ships.deep_plow;
     expect(plow).toMatchObject({ class: 'mining', harvestOnly: true, slots: { weapon: 3, active: 3, passive: 3, rig: 3 }, holds: { ore: 20_000 } });
-    expect(plow.attributes).toMatchObject({ cargo: 450, cpu: 150, power: 350 });
+    expect(plow.attributes).toMatchObject({ cargo: 450, cpu: 230, power: 460 });
     expect(plow.bonuses).toContainEqual({ attr: 'harvestYield', op: 'pct', value: 100 });
     const beast = pack.ships.pack_beast;
     expect(beast).toMatchObject({ class: 'industrial', slots: { weapon: 1, active: 3, passive: 4, rig: 3 } });

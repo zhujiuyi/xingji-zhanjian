@@ -152,15 +152,15 @@ describe('fitting service', () => {
     const type = pack.ships.qicheng;
     const slots = slotsFromModules(type, [
       'missile_light', 'missile_light', 'adaptive_hardener', 'adaptive_hardener',
-      'shield_extender_s', 'shield_extender_s', 'rig_engineering_cpu_expansion_s',
+      'kinetic_loader', 'kinetic_loader', 'rig_engineering_cpu_expansion_s',
     ], pack);
-    for (const key of ['missile_light', 'adaptive_hardener', 'shield_extender_s']) await assets.grant(charId, key, 2, STATION, 'GM');
+    for (const key of ['missile_light', 'adaptive_hardener', 'kinetic_loader']) await assets.grant(charId, key, 2, STATION, 'GM');
     await assets.grant(charId, 'rig_engineering_cpu_expansion_s', 1, STATION, 'GM');
     const saved = await fitting.save(charId, 'CPU 改装', type.key, slots);
     if ('code' in saved) throw new Error(saved.code);
     expect(await fitting.apply(charId, shipId, saved.id)).toEqual({ missing: [] });
     expect(await fitting.slotsOf(shipId)).toEqual(slots);
-    expect(validateFitting(type, slots, pack).cpuUsed).toBe(130);
+    expect(validateFitting(type, slots, pack).cpuUsed).toBe(132);
   });
 
   it('board ship switches active ship', async () => {

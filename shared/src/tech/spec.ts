@@ -5,21 +5,24 @@ export const QUALITIES = [0, 1, 2, 3, 4] as const;
 export const QUALITY_NAMES = ['普通', '优良', '精制', '卓越', '传奇'] as const;
 export const COLORS = ['灰', '绿', '蓝', '紫', '金'] as const;
 export const QUALITY_COLORS = ['#abb8c6', '#41d69b', '#50a4ff', '#b58aff', '#f2b64f'] as const;
+export const TIER_STEP = 1.2;
+export const TIER_PRICE_FACTORS = [1, 1.6, 2.5, 4, 6.5] as const;
+export const TIER_RECIPE_EXTRAS = [0, 0, 0.6, 0.9, 1.5, 2.5] as const;
 export const BANDS = [
-  [10000, 10800],
-  [10500, 11500],
-  [11400, 13400],
-  [13000, 14600],
-  [14175, 15525],
+  [10000, 10500],
+  [10400, 11000],
+  [10900, 11800],
+  [11600, 12400],
+  [12480, 13200],
 ] as const;
 export const TIME_FACTORS = [1, 1.1, 1.35, 1.75, 2.5] as const;
 export const MATERIALS = ['calibration_plate', 'resonant_array', 'datum_core'] as const;
 const EXTRA = [
   [0, 0, 0],
-  [5, 0, 0],
-  [8, 2, 0],
-  [10, 5, 1],
-  [10, 10, 4],
+  [3, 0, 0],
+  [5, 1, 0],
+  [6, 3, 1],
+  [8, 6, 2],
 ];
 export const AXE_NAMES = ['斧钺', '逐锋', '截潮', '贯星', '天衡'];
 export const COURIER_NAMES = ['驿舟', '驿舟·行川', '驿舟·巡渡', '驿舟·星桥', '驿舟·长河'];
@@ -81,7 +84,7 @@ export function factor(tier: number, quality: Quality, roll: number) {
     quality = 1;
   }
   const [low, high] = BANDS[quality];
-  return (1.35 ** (tier - 1) * (low * 10000 + (high - low) * roll)) / 1e8;
+  return (TIER_STEP ** (tier - 1) * (low * 10000 + (high - low) * roll)) / 1e8;
 }
 export const statValue = (base: number, tier: number, q: Quality, roll: number) => roundStat(base * factor(tier, q, roll));
 export function techText(t: TechSpec) {
@@ -89,8 +92,15 @@ export function techText(t: TechSpec) {
     'T' + t.tier + ' · ' + COLORS[t.quality] + '色' + QUALITY_NAMES[t.quality] + ' · ' + (t.roll / 100).toFixed(2) + '%'
   );
 }
+/** 10 万币以内线性放大，超过 10 万币按 0.65 次幂平滑收敛，避免大型舰与旗舰品质材料天文数字。 */
+export function qualityUnits(basis: number) {
+  const linear = Math.max(1, basis / 5000);
+  const pivot = 20;
+  const scaled = linear <= pivot ? linear : pivot * (linear / pivot) ** 0.65;
+  return Math.max(1, Math.round(scaled));
+}
 export function extraMaterials(t: TechSpec, quality: Quality, runs = 1) {
-  const units = Math.max(1, Math.round(t.basis / 5000));
+  const units = qualityUnits(t.basis);
   return Object.fromEntries(
     MATERIALS.flatMap((k, i) => (EXTRA[quality][i] ? [[k, units * runs * EXTRA[quality][i]]] : [])),
   ) as Record<string, number>;

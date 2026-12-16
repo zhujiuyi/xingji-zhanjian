@@ -19,8 +19,8 @@
     shieldRechargeTime: 300
     armorHp: 400
     structureHp: 400
-    energyMax: 160
-    energyRegen: 1.6
+    energyMax: 220
+    energyRegen: 2.2
     maxSpeed: 320
     mass: 1100
     agility: 1
@@ -30,8 +30,8 @@
     lockTimeBase: 4
     maxLocks: 3
     signature: 35
-    cpu: 80
-    power: 30
+    cpu: 125
+    power: 45
     cargo: 200
     scanStrength: 8
     warpStability: 0
@@ -48,7 +48,7 @@
       value: -25
   model: 拾雾_玄穹
   lengthM: 60
-  targetPrice: 2000000
+  targetPrice: 180000
   skins:
     xuanqiong: 拾雾_玄穹
     yaoguang: 拾雾_曜光
@@ -80,8 +80,8 @@
     shieldRechargeTime: 400
     armorHp: 900
     structureHp: 900
-    energyMax: 250
-    energyRegen: 2.5
+    energyMax: 320
+    energyRegen: 3.2
     maxSpeed: 230
     mass: 2000
     agility: 1
@@ -91,8 +91,8 @@
     lockTimeBase: 4
     maxLocks: 4
     signature: 75
-    cpu: 110
-    power: 45
+    cpu: 165
+    power: 65
     cargo: 1500
     scanStrength: 9
     warpStability: 0
@@ -150,8 +150,8 @@
     lockTimeBase: 4
     maxLocks: 3
     signature: 200
-    cpu: 180
-    power: 420
+    cpu: 270
+    power: 540
     cargo: 450
     scanStrength: 8
     warpStability: 0
@@ -170,7 +170,7 @@
       value: 200
   model: 岩犀_玄穹
   lengthM: 250
-  targetPrice: 30000000
+  targetPrice: 6500000
   skins:
     xuanqiong: 岩犀_玄穹
     yaoguang: 岩犀_曜光
@@ -212,8 +212,8 @@
     lockTimeBase: 4
     maxLocks: 3
     signature: 200
-    cpu: 150
-    power: 350
+    cpu: 230
+    power: 460
     cargo: 450
     scanStrength: 8
     warpStability: 0
@@ -272,8 +272,8 @@
     lockTimeBase: 4
     maxLocks: 3
     signature: 200
-    cpu: 180
-    power: 420
+    cpu: 270
+    power: 540
     cargo: 450
     scanStrength: 8
     warpStability: 0
@@ -292,7 +292,7 @@
       value: -25
   model: 冰犀_玄穹
   lengthM: 250
-  targetPrice: 35000000
+  targetPrice: 7500000
   skins:
     xuanqiong: 冰犀_玄穹
     yaoguang: 冰犀_曜光
@@ -337,8 +337,8 @@
     lockTimeBase: 4
     maxLocks: 3
     signature: 120
-    cpu: 190
-    power: 425
+    cpu: 255
+    power: 540
     cargo: 2500
     scanStrength: 11
     warpStability: 0
@@ -350,7 +350,7 @@
       perLevel: true
   model: 夜渡_玄穹
   lengthM: 220
-  targetPrice: 15000000
+  targetPrice: 5000000
   skins:
     xuanqiong: 夜渡_玄穹
     yaoguang: 夜渡_曜光
@@ -396,8 +396,8 @@
     lockTimeBase: 4
     maxLocks: 3
     signature: 180
-    cpu: 190
-    power: 425
+    cpu: 255
+    power: 540
     cargo: 40000
     scanStrength: 11
     warpStability: 2
@@ -409,7 +409,7 @@
       perLevel: true
   model: 铁驮_玄穹
   lengthM: 220
-  targetPrice: 25000000
+  targetPrice: 6500000
   skins:
     xuanqiong: 铁驮_玄穹
     yaoguang: 铁驮_曜光
@@ -510,7 +510,7 @@
       perLevel: true
   model: 远渡_玄穹
   lengthM: 1500
-  targetPrice: 800000000
+  targetPrice: 300000000
   skins:
     xuanqiong: 远渡_玄穹
     yaoguang: 远渡_曜光

@@ -319,7 +319,7 @@
   cpu: 33
   power: 138
   cycleTime: 8
-  energyCost: 60
+  energyCost: 56
   damage:
     kin: 0
     therm: 288
@@ -1108,14 +1108,14 @@
   slotType: weapon
   grade: std
   targetPrice: 225000
-  cpu: 65
+  cpu: 56
   power: 1100
   cycleTime: 10
   energyCost: 0
   damage:
     kin: 0
     therm: 0
-    exp: 360
+    exp: 540
     cor: 0
   missile:
     speed: 3000

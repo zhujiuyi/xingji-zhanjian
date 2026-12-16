@@ -15,8 +15,8 @@
     shieldRechargeTime: 300
     armorHp: 350
     structureHp: 350
-    energyMax: 125
-    energyRegen: 1.25
+    energyMax: 200
+    energyRegen: 2
     maxSpeed: 300
     mass: 1000
     agility: 1
@@ -26,8 +26,8 @@
     lockTimeBase: 4
     maxLocks: 3
     signature: 30
-    cpu: 60
-    power: 23
+    cpu: 105
+    power: 40
     cargo: 150
     scanStrength: 8
     warpStability: 0
@@ -63,8 +63,8 @@
     lockTimeBase: 4
     maxLocks: 3
     signature: 200
-    cpu: 150
-    power: 350
+    cpu: 230
+    power: 460
     cargo: 450
     scanStrength: 8
     warpStability: 0
@@ -99,8 +99,8 @@
     lockTimeBase: 4
     maxLocks: 3
     signature: 100
-    cpu: 150
-    power: 350
+    cpu: 210
+    power: 450
     cargo: 5000
     scanStrength: 8
     warpStability: 0

@@ -3,6 +3,8 @@ import {
   AXE_NAMES,
   COURIER_NAMES,
   TIERS,
+  TIER_PRICE_FACTORS,
+  TIER_RECIPE_EXTRAS,
   QUALITY_NAMES,
   designKey,
   factor,
@@ -90,8 +92,8 @@ export function buildTechCatalogue(p: ConfigPack) {
       armorHp: 1300,
       structureHp: 1900,
       cargo: 12000,
-      cpu: 160,
-      power: 380,
+      cpu: 210,
+      power: 460,
       maxSpeed: 155,
       alignTime: 7.5,
     },
@@ -192,12 +194,12 @@ function requirement(current: SkillRequirement[] | undefined, tier: number, fall
 function moduleAt(base: ModuleType, t: TechSpec, key: string): ModuleType {
   const f = factor(t.tier, t.quality, t.roll),
     pct = 1 + 0.08 * (f - 1),
-    fit = 1 + 0.08 * (t.tier - 1);
+    fit = 1 + 0.06 * (t.tier - 1);
   const m: ModuleType = {
     ...base,
     key,
     tech: t,
-    basePrice: base.basePrice * 2 ** (t.tier - 1),
+    basePrice: Math.round(base.basePrice * TIER_PRICE_FACTORS[t.tier - 1]),
     cpu: round(base.cpu * fit),
     power: round(base.power * fit),
     skillFreeOn: t.tier === 1 ? base.skillFreeOn : undefined,
@@ -297,7 +299,7 @@ function shipAt(base: ShipType, t: TechSpec, key: string, name: string): ShipTyp
     key,
     attributes,
     tech: t,
-    basePrice: base.basePrice * 2 ** (t.tier - 1),
+    basePrice: Math.round(base.basePrice * TIER_PRICE_FACTORS[t.tier - 1]),
     model: rename(base.model),
     skins: base.skins && Object.fromEntries(Object.entries(base.skins).map(([k, v]) => [k, rename(v)])),
     requiredSkills: requirement(base.requiredSkills, t.tier, 'frigate_piloting'),
@@ -355,19 +357,15 @@ export function installTechCatalogue(p: ConfigPack) {
       recipe = p.recipes[root];
     const cost =
       Object.entries(recipe.inputs).reduce((sum, [k, n]) => sum + n * p.items[k].basePrice, 0) / recipe.outputQuantity;
-    if (original) {
-      const ref = original.grade === 'anc' ? modules[root.replace(/_anc$/, '')] : null;
-      normalized[root] = ref
-        ? { ...original, damage: ref.damage, modifiers: ref.modifiers, params: { ...original.params, ...ref.params } }
-        : original;
-    }
+    if (original) normalized[root] = original;
     for (const tier of TIERS) {
       const design = designKey(root, tier);
-      const t: TechSpec = { series: root, tier, design, quality: 0, roll: 0, basis: Math.round(cost * 2 ** (tier - 1)) };
+      const priceFactor = TIER_PRICE_FACTORS[tier - 1];
+      const t: TechSpec = { series: root, tier, design, quality: 0, roll: 0, basis: Math.round(cost * priceFactor) };
       const label = root === 'axe_halberd' ? AXE_NAMES[tier - 1] : root === 'yizhou' ? COURIER_NAMES[tier - 1] : names[root];
       labels[design] = label;
       const name = tier === 1 ? label : label + ' · T' + tier;
-      const price = base.basePrice * 2 ** (tier - 1);
+      const price = Math.round(base.basePrice * priceFactor);
       define(p.names, design, name);
       define(items, design, {
         ...base,
@@ -380,7 +378,10 @@ export function installTechCatalogue(p: ConfigPack) {
       else define(p.modules, design, moduleAt(normalized[root], t, design));
       if (tier > 1) {
         const previous = designKey(root, tier - 1);
-        const inputs = Object.fromEntries(Object.entries(recipe.inputs).map(([k, n]) => [k, n * 2 ** (tier - 2)]));
+        const extraRatio = TIER_RECIPE_EXTRAS[tier];
+        const inputs = Object.fromEntries(
+          Object.entries(recipe.inputs).map(([k, n]) => [k, Math.max(1, Math.round(n * extraRatio))]),
+        );
         inputs[previous] = (inputs[previous] ?? 0) + recipe.outputQuantity;
         const next: RecipeDef = { ...recipe, key: design, product: design, timeS: recipe.timeS * tier, inputs };
         define(p.recipes, design, next);
@@ -391,7 +392,7 @@ export function installTechCatalogue(p: ConfigPack) {
           key: bp,
           blueprintOf: design,
           npcTrade: 'none',
-          basePrice: source.basePrice * 2 ** (tier - 1),
+          basePrice: Math.round(source.basePrice * priceFactor),
         });
         define(p.names, bp, name + '蓝图');
         if (hull && p.fusion?.designs[root]) define(p.fusion.designs, design, p.fusion.designs[root]);

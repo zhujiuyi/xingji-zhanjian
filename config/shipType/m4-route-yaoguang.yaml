@@ -899,7 +899,7 @@
       perLevel: true
   model: 慈光
   lengthM: 800
-  targetPrice: 270000000
+  targetPrice: 36000000
   requiredSkills:
     - skill: battleship_piloting
       level: 4

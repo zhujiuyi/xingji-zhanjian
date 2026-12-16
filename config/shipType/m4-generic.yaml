@@ -49,7 +49,7 @@
       perLevel: true
   model: 钩索_玄穹
   lengthM: 60
-  targetPrice: 600000
+  targetPrice: 90000
   skins:
     xuanqiong: 钩索_玄穹
     yaoguang: 钩索_曜光
@@ -110,7 +110,7 @@
       perLevel: true
   model: 迷针_玄穹
   lengthM: 60
-  targetPrice: 600000
+  targetPrice: 90000
   skins:
     xuanqiong: 迷针_玄穹
     yaoguang: 迷针_曜光
@@ -171,7 +171,7 @@
       perLevel: true
   model: 暗烛_玄穹
   lengthM: 60
-  targetPrice: 600000
+  targetPrice: 90000
   skins:
     xuanqiong: 暗烛_玄穹
     yaoguang: 暗烛_曜光
@@ -232,7 +232,7 @@
       perLevel: true
   model: 罗盘_玄穹
   lengthM: 60
-  targetPrice: 600000
+  targetPrice: 90000
   skins:
     xuanqiong: 罗盘_玄穹
     yaoguang: 罗盘_曜光
@@ -293,7 +293,7 @@
       perLevel: true
   model: 罗网_玄穹
   lengthM: 110
-  targetPrice: 2000000
+  targetPrice: 280000
   skins:
     xuanqiong: 罗网_玄穹
     yaoguang: 罗网_曜光
@@ -355,7 +355,7 @@
       perLevel: true
   model: 号角_玄穹
   lengthM: 110
-  targetPrice: 2000000
+  targetPrice: 280000
   skins:
     xuanqiong: 号角_玄穹
     yaoguang: 号角_曜光
@@ -416,7 +416,7 @@
       perLevel: true
   model: 回春_玄穹
   lengthM: 250
-  targetPrice: 16000000
+  targetPrice: 2200000
   skins:
     xuanqiong: 回春_玄穹
     yaoguang: 回春_曜光
@@ -477,7 +477,7 @@
       perLevel: true
   model: 蔽日_玄穹
   lengthM: 250
-  targetPrice: 16000000
+  targetPrice: 2200000
   skins:
     xuanqiong: 蔽日_玄穹
     yaoguang: 蔽日_曜光
@@ -538,7 +538,7 @@
       perLevel: true
   model: 锁链_玄穹
   lengthM: 250
-  targetPrice: 16000000
+  targetPrice: 2200000
   skins:
     xuanqiong: 锁链_玄穹
     yaoguang: 锁链_曜光
@@ -600,7 +600,7 @@
       perLevel: true
   model: 无影_玄穹
   lengthM: 250
-  targetPrice: 16000000
+  targetPrice: 2200000
   skins:
     xuanqiong: 无影_玄穹
     yaoguang: 无影_曜光
@@ -663,7 +663,7 @@
       perLevel: true
   model: 冲车_玄穹
   lengthM: 250
-  targetPrice: 16000000
+  targetPrice: 2200000
   skins:
     xuanqiong: 冲车_玄穹
     yaoguang: 冲车_曜光
@@ -780,7 +780,7 @@
       perLevel: true
   model: 帅旗_玄穹
   lengthM: 400
-  targetPrice: 80000000
+  targetPrice: 8500000
   skins:
     xuanqiong: 帅旗_玄穹
     yaoguang: 帅旗_曜光

@@ -313,9 +313,9 @@
   size: M
   slotType: active
   grade: anc
-  targetPrice: 3000000
-  cpu: 44
-  power: 75
+  targetPrice: 200000
+  cpu: 35
+  power: 60
   cycleTime: 4
   energyCost: 80
   requiredSkills:
@@ -325,7 +325,7 @@
     - selfRepair
     - ancientUnique
   params:
-    shieldRepair: 216
+    shieldRepair: 168
     uniqueResistAllPct: 5
     uniqueResistS: 10
   icon: 护盾回充器_中型
@@ -336,9 +336,9 @@
   size: M
   slotType: active
   grade: anc
-  targetPrice: 3000000
-  cpu: 38
-  power: 113
+  targetPrice: 200000
+  cpu: 30
+  power: 90
   cycleTime: 10
   energyCost: 120
   requiredSkills:
@@ -348,7 +348,7 @@
     - selfRepair
     - ancientUnique
   params:
-    armorRepair: 472.5
+    armorRepair: 368
     uniqueRepairBonusPct: 10
   icon: 装甲修复器_中型
 
@@ -358,15 +358,15 @@
   size: M
   slotType: weapon
   grade: anc
-  targetPrice: 3000000
-  cpu: 31
-  power: 138
+  targetPrice: 200000
+  cpu: 25
+  power: 110
   cycleTime: 4
   energyCost: 0
   damage:
-    kin: 170.1
+    kin: 132.3
     therm: 0
-    exp: 72.9
+    exp: 56.7
     cor: 0
   optimal: 3000
   falloff: 12000
@@ -389,14 +389,14 @@
   size: M
   slotType: weapon
   grade: anc
-  targetPrice: 3000000
-  cpu: 33
-  power: 145
+  targetPrice: 200000
+  cpu: 26
+  power: 116
   cycleTime: 4
   energyCost: 15
   damage:
     kin: 0
-    therm: 218.7
+    therm: 170
     exp: 0
     cor: 0
   optimal: 8000

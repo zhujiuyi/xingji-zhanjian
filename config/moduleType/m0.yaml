@@ -44,7 +44,7 @@
   size: S
   targetPrice: 5000
   slotType: weapon
-  cpu: 20
+  cpu: 16
   power: 6
   cycleTime: 5
   energyCost: 0
@@ -58,7 +58,7 @@
   size: M
   targetPrice: 30000
   slotType: weapon
-  cpu: 40
+  cpu: 32
   power: 90
   cycleTime: 6
   energyCost: 0

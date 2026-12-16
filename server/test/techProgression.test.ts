@@ -27,7 +27,7 @@ it('五级蓝图共用同系列，低级金与下一级绿同值，蓝色均值�
     const green = specimen(designKey('shield_booster_s', i + 1), 1, 5000);
     expect(pack.modules[gold].params!.shieldRepair).toBeCloseTo(40 * factor(i, 4, 5000), 2);
     expect(pack.modules[gold].params!.shieldRepair).toBe(pack.modules[green].params!.shieldRepair);
-    expect(factor(i + 1, 2, 5000) / factor(i, 4, 5000)).toBeCloseTo(1.12727, 4);
+    expect(factor(i + 1, 2, 5000) / factor(i, 4, 5000)).toBeCloseTo(1.135 / 1.07, 4);
     expect(pack.ships[specimen(designKey('axe_halberd', i), 4, 5000)].attributes.shieldHp).toBe(
       pack.ships[specimen(designKey('axe_halberd', i + 1), 1, 5000)].attributes.shieldHp,
     );

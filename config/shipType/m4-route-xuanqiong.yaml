@@ -918,7 +918,7 @@
       perLevel: true
   model: 固本
   lengthM: 800
-  targetPrice: 270000000
+  targetPrice: 36000000
   requiredSkills:
     - skill: battleship_piloting
       level: 4
