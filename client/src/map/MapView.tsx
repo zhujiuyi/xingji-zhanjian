@@ -22,6 +22,11 @@ import { TerritoryPanel } from './TerritoryPanel';
 import { ensurePlanetInfos, refreshTerritoryMap, setTerritoryFocus } from './territoryState';
 import { JumpPanel } from './capital/JumpPanel';
 import { ProbePlacementView } from './ProbePlacementView';
+import { exploredProgress, useExplorationFog } from './explorationFog';
+import { loadValueLayer } from './dataLayersLoad';
+import { isValueLayer } from './dataLayers';
+import { refreshStrategic } from './strategicState';
+import type { DataLayer } from './mapLogic';
 import './map.css';
 
 const map = loadStarMap();
@@ -81,9 +86,10 @@ function MapShell({ mode }: { mode: MapMode }) {
     if (selectedSys !== interiorId) void ensurePlanetInfos(selectedSys);
   }, [selectedSys, interiorId]);
 
-  // 路线草稿按角色读回
+  // 路线草稿与探索迷雾记录按角色读回
   useEffect(() => {
     if (charId != null && useMapUi.getState().draftOwner !== charId) loadDraft(charId);
+    if (charId != null && useExplorationFog.getState().charId !== charId) useExplorationFog.getState().load(charId);
   }, [charId]);
 
   // 以服务器回传的路线为准（航点、避开列表、偏好；服务器到达航点后会删掉它）
@@ -283,6 +289,7 @@ function MapShell({ mode }: { mode: MapMode }) {
         <Breadcrumb />
         <SearchBox inputRef={searchRef} />
       </div>
+      <QuickTacticalBar mode={mode} />
       <TopRight mode={mode} />
       <div className="map-panel">
         {mode === 'nav' ? (
@@ -307,6 +314,63 @@ function MapShell({ mode }: { mode: MapMode }) {
       <MapLegend />
       {mode === 'strategic' && <StrategicCommandBar />}
       {ctx && <MapContextMenu />}
+    </div>
+  );
+}
+
+const QUICK_LAYERS: { key: DataLayer; label: string }[] = [
+  { key: 'security', label: '安全区' },
+  { key: 'sovereignty', label: '势力疆域' },
+  { key: 'war', label: '战火前线' },
+  { key: 'territory', label: '封地领主' },
+  { key: 'price', label: '物价热力' },
+  { key: 'resources', label: '资源分布' },
+];
+
+/** M9b-1 顶部星图战略沙盘快捷切换条（一键切图层 / 舰队 / 探索迷雾） */
+function QuickTacticalBar({ mode }: { mode: MapMode }) {
+  const layer = useMapUi((s) => s.layer);
+  const showOwnFleets = useMapUi((s) => s.showOwnFleets);
+  const showFog = useMapUi((s) => s.showFog);
+  const assets = useMapUi((s) => s.assets);
+  const set = useMapUi((s) => s.set);
+  const here = useUi((s) => s.location?.systemId);
+  const visited = useExplorationFog((s) => s.visited);
+  const prog = useMemo(() => exploredProgress(map, visited, assets, here), [visited, assets, here]);
+
+  const pick = (k: DataLayer) => {
+    set({ layer: k });
+    if (isValueLayer(k)) void loadValueLayer(k);
+  };
+
+  return (
+    <div className="map-quickbar" role="toolbar" aria-label="战略沙盘图层快捷切换">
+      {mode === 'nav' &&
+        QUICK_LAYERS.map((it) => (
+          <button key={it.key} type="button" className={layer === it.key ? 'active' : ''} onClick={() => pick(it.key)}>
+            {it.label}
+          </button>
+        ))}
+      <button
+        type="button"
+        className={showOwnFleets ? 'active' : ''}
+        title="在星图叠加显示我方 NPC 舰队与行军动向"
+        onClick={() => {
+          const next = !showOwnFleets;
+          set({ showOwnFleets: next });
+          if (next) void refreshStrategic();
+        }}
+      >
+        我方舰队
+      </button>
+      <button
+        type="button"
+        className={showFog ? 'active' : ''}
+        title={`外圈未开拓区探索迷雾（已开拓 ${prog.explored}/${prog.total} 星系，其中低安/无主外圈 ${prog.wildExplored}/${prog.wildTotal}）`}
+        onClick={() => set({ showFog: !showFog })}
+      >
+        探索迷雾 {prog.explored}/{prog.total}
+      </button>
     </div>
   );
 }

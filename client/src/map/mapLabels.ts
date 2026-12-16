@@ -13,6 +13,7 @@ import { holderText, HOLDER_COLORS, lordLine, lordTagText, planetCountsText, pla
 import { FACTION_NAMES, RANK_NAMES, useTerritoryMap } from './territoryState';
 import { useJumpMap } from './capital/state';
 import { SUPPLY_COVER_COLORS, useSupplyCoverage } from './supplyCoverage';
+import { isSystemExplored, useExplorationFog } from './explorationFog';
 
 export type MapHover = { kind: 'system'; id: number } | { kind: 'interior'; obj: InteriorObj } | null;
 
@@ -158,6 +159,50 @@ export class MapLabels {
       ctx.drawImage(this.flare(s.tints[i]??'#68cffe'),s.sx[i]-r,s.sy[i]-r,2*r,2*r);
     }
     ctx.restore();
+
+    // —— M9b-1：战火前线脉冲红环 + 外圈探索迷雾 ——
+    if (ms.level !== 'system') {
+      const fogVisited = useExplorationFog.getState().visited;
+      const pulse = reduced ? 0.55 : (now % 1800) / 1800;
+      const warActive = ms.layer === 'war' || mode === 'strategic';
+      const strategic = useStrategic.getState();
+      const hotBattleSystems = new Set<number>();
+      if (warActive) {
+        for (const [sid, val] of ms.layerValues) if (ms.layer === 'war' && val > 0) hotBattleSystems.add(sid);
+        for (const b of strategic.battles) hotBattleSystems.add(b.systemId);
+      }
+      if (hotBattleSystems.size > 0) {
+        ctx.save();
+        for (const sid of hotBattleSystems) {
+          const i = idx(sid);
+          if (sid === ms.interiorId || !on(i)) continue;
+          const r = Math.max(8, s.nodePx * 2.4) + pulse * 14;
+          ctx.strokeStyle = `rgba(255, 77, 90, ${(1 - pulse) * 0.82})`;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(s.sx[i], s.sy[i], r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if (ms.showFog) {
+        ctx.save();
+        for (let i = 0; i < s.systems.length; i++) {
+          const sys = s.systems[i];
+          if (!on(i) || sys.id === ms.interiorId) continue;
+          if (isSystemExplored(map, sys.id, fogVisited, ms.assets, ui.location?.systemId)) continue;
+          const r = Math.max(7, s.nodePx * 2.1);
+          ctx.fillStyle = 'rgba(4, 8, 14, 0.82)';
+          ctx.strokeStyle = 'rgba(84, 110, 138, 0.42)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(s.sx[i], s.sy[i], r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
 
     const supply = useSupplyCoverage.getState();
     if (mode === 'strategic' && supply.show && supply.viewer === ui.characterId && supply.status === 'ready') {

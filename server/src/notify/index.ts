@@ -2,6 +2,7 @@ import type { Fail } from '@xj/shared/protocol/errors';
 import { MsgType } from '@xj/shared/protocol/messages';
 import type { GameServer, Reply } from '../game';
 import { NotifyService } from './notifyService';
+import { buildGalaxyNews } from './galaxyNews';
 
 export { NotifyService, type NotifyEmitPayload, type NotifyEmitResult } from './notifyService';
 
@@ -43,4 +44,5 @@ export function register(game: GameServer): void {
   game.registerHandler(MsgType.NotificationQuery, async (ss, p) => reply(await s.query(ss.characterId, p as never)), { readOnly: true });
   game.registerHandler(MsgType.NotificationMark, async (ss, p) => reply(await s.mark(ss.characterId, p as never)));
   game.registerHandler(MsgType.OfflineSummaryQuery, async (ss, p) => reply(await s.offlineSummary(ss.characterId, p as never)), { readOnly: true });
+  game.registerHandler(MsgType.GalaxyNewsQuery, async () => reply(await buildGalaxyNews(game)), { readOnly: true });
 }

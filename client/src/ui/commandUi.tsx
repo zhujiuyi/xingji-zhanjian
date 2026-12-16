@@ -1,6 +1,8 @@
 import { loadConfigPack } from '@xj/shared/config/pack';
 import type { Attitude, SquadronInfo, TacticSkillState } from '@xj/shared/protocol/messages';
 import * as act from '../game/actions';
+import { findNearestEntity } from '../game/autoNav';
+import { clearWaypointQueue } from '../command/waypoints';
 import { useUi } from '../state/store';
 import { world } from '../state/world';
 
@@ -146,30 +148,97 @@ export function SquadList({ onFocus }: { onFocus: (ids: number[]) => void }) {
         </tbody>
       </table>
       <div style={{ padding: 6, color: 'var(--text3)', fontSize: 12 }}>
-        左键选中 · 拖框多选 · 右键下令 · Alt+数字 编组 · 数字 选组
+        左键/拖框选队 · 右键下令 · Shift+右键 路径队列 · Ctrl/Alt+数字 编组 · A 集火 · S 停船 · H 坚守
       </div>
     </div>
   );
 }
 
-/** 底部指挥面板：交战态度、撤退。 */
-export function CommandPanel() {
+/** 底部指挥面板：编队快捷组、RTS 指令（集火/停船/坚守/撤退）、交战态度、阵型与战术技能。 */
+export function CommandPanel({ onFocus }: { onFocus?: (ids: number[]) => void }) {
   const docked = useUi((s) => s.location?.stationId != null);
   const sel = useUi((s) => s.cmdSelection);
   const squads = useUi((s) => s.squadrons);
+  const groups = useUi((s) => s.groups);
   const current = squads.find((s) => s.id === sel[0])?.attitude;
   const formation = squads.find((s) => s.id === sel[0])?.formation ?? 'line';
   const skills = useUi((s) => s.tacticSkills);
   const now = useUi((s) => s.skillTime);
+  const aliveSet = new Set(squads.map((s) => s.id));
+
+  const attackNearest = () => {
+    const foe = findNearestEntity((ent) => ent.snap.standing === 'hostile' && (ent.snap.kind === 'ship' || ent.snap.kind === 'structure'));
+    if (!foe) return useUi.getState().toast('附近未发现敌对目标', 'info');
+    clearWaypointQueue(sel);
+    void act.commandOrder(sel, { kind: 'attack', targetId: foe.snap.id });
+  };
+
   return (
     <div className="cmdpanel">
-      <span style={{ color: 'var(--text2)' }}>已选 {sel.length} 个中队</span>
+      <div className="cmd-groups" title="左键选中编队（双击聚焦），右键将当前所选中队保存为该编队">
+        {[1, 2, 3, 4, 5].map((num) => {
+          const ids = (groups[num] ?? []).filter((id) => aliveSet.has(id));
+          return (
+            <button
+              key={num}
+              type="button"
+              className={ids.length && ids.every((id) => sel.includes(id)) ? 'active' : ''}
+              onClick={() => ids.length && useUi.getState().set({ cmdSelection: ids })}
+              onDoubleClick={() => {
+                if (ids.length) {
+                  useUi.getState().set({ cmdSelection: ids });
+                  onFocus?.(ids);
+                }
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                if (!sel.length) return;
+                useUi.getState().set({ groups: { ...groups, [num]: [...sel] } });
+                useUi.getState().toast(`已将 ${sel.length} 个中队编入 ${num} 号组`, 'info');
+              }}
+            >
+              {num}组{ids.length ? `(${ids.length})` : ''}
+            </button>
+          );
+        })}
+      </div>
+      <span style={{ color: 'var(--text2)' }}>已选 {sel.length} 队</span>
+      <button disabled={!sel.length} title="攻击最近敌对目标（快捷键 A）" onClick={attackNearest}>
+        集火(A)
+      </button>
+      <button
+        disabled={!sel.length}
+        title="立即停船并清空航点队列（快捷键 S）"
+        onClick={() => {
+          clearWaypointQueue(sel);
+          void act.commandOrder(sel, { kind: 'idle' });
+        }}
+      >
+        停船(S)
+      </button>
+      <button
+        disabled={!sel.length}
+        title="切为保守姿态并原地坚守（快捷键 H）"
+        onClick={() => {
+          clearWaypointQueue(sel);
+          void act.setStance(sel, 'cautious');
+          void act.commandOrder(sel, { kind: 'idle' });
+        }}
+      >
+        坚守(H)
+      </button>
       {(Object.keys(ATT) as Attitude[]).map((a) => (
         <button key={a} className={current === a ? 'active' : ''} disabled={!sel.length} onClick={() => void act.setStance(sel, a)}>
           {ATT[a]}
         </button>
       ))}
-      <button disabled={!sel.length} onClick={() => void act.commandOrder(sel, { kind: 'retreat' })}>
+      <button
+        disabled={!sel.length}
+        onClick={() => {
+          clearWaypointQueue(sel);
+          void act.commandOrder(sel, { kind: 'retreat' });
+        }}
+      >
         撤退
       </button>
       {!docked && <button

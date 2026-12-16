@@ -2,6 +2,7 @@ import { add, len, scale, sub, type Vec3 } from '@xj/shared/math/vec3';
 import type { SquadronInfo, Standing } from '@xj/shared/protocol/messages';
 import { renderPos } from '../net/prediction';
 import type { SquadMarker } from '../command/selection';
+import { getWaypointQueue } from '../command/waypoints';
 import type { World } from '../state/world';
 import type { SpaceScene } from './spaceScene';
 import { warpDestination } from '../game/flightDisplay';
@@ -11,6 +12,7 @@ import { useUi } from '../state/store';
 import { RELATION_COLORS } from '@xj/shared/settings/interface';
 import { loadConfigPack } from '@xj/shared/config/pack';
 import { formatDistance } from '../ui/overviewRows';
+import { drawCombatFloaters } from './combatFloaters';
 
 const labels=loadConfigPack().names;
 
@@ -171,6 +173,7 @@ export class Overlay {
       ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
       ctx.strokeRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
     }
+    drawCombatFloaters(ctx, scene, world, w, h);
   }
 
   private drawMarker(ctx: CanvasRenderingContext2D, kind: string, celestial: string | undefined, x: number, y: number, color: string): void {
@@ -331,29 +334,58 @@ export class Overlay {
       ctx.fillRect(p.x - 18, p.y + 14, 36 * frac, 3);
       ctx.fillStyle = color;
       ctx.fillText(sq.name, p.x + 22, p.y - 4);
-      // 指令线：移动绿色、攻击红色
+      // 指令线：移动绿色（含 Shift 路径点队列虚线）、攻击红色
       if (own && sel) {
-        let target: Vec3 | null = null;
-        let lineColor = '#30A46C';
-        if (sq.order.kind === 'moveTo') target = sq.order.pos;
-        if (sq.order.kind === 'attack') {
-          const t = world.entities.get(sq.order.targetId);
-          if (t) target = renderPos(t.pred);
-          lineColor = '#E5484D';
-        }
-        if (sq.order.kind === 'follow') {
-          const t = world.entities.get(sq.order.shipId);
-          if (t) target = renderPos(t.pred);
-          lineColor = '#3E8ED0';
-        }
-        const tp = target ? scene.project(target, w, h) : null;
-        if (tp) {
-          ctx.strokeStyle = lineColor;
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(tp.x, tp.y);
-          ctx.stroke();
+        const queued = getWaypointQueue(sq.id);
+        if (queued.length > 0 && sq.order.kind === 'moveTo') {
+          ctx.save();
+          ctx.strokeStyle = '#4fd1ff';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([5, 4]);
+          let prevX = p.x;
+          let prevY = p.y;
+          queued.forEach((wp, idx) => {
+            const tp = scene.project(wp, w, h);
+            if (!tp) return;
+            ctx.beginPath();
+            ctx.moveTo(prevX, prevY);
+            ctx.lineTo(tp.x, tp.y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#4fd1ff';
+            ctx.beginPath();
+            ctx.arc(tp.x, tp.y, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#e6f7ff';
+            ctx.fillText(String(idx + 1), tp.x + 6, tp.y - 4);
+            ctx.setLineDash([5, 4]);
+            prevX = tp.x;
+            prevY = tp.y;
+          });
+          ctx.restore();
+        } else {
+          let target: Vec3 | null = null;
+          let lineColor = '#30A46C';
+          if (sq.order.kind === 'moveTo') target = sq.order.pos;
+          if (sq.order.kind === 'attack') {
+            const t = world.entities.get(sq.order.targetId);
+            if (t) target = renderPos(t.pred);
+            lineColor = '#E5484D';
+          }
+          if (sq.order.kind === 'follow') {
+            const t = world.entities.get(sq.order.shipId);
+            if (t) target = renderPos(t.pred);
+            lineColor = '#3E8ED0';
+          }
+          const tp = target ? scene.project(target, w, h) : null;
+          if (tp) {
+            ctx.strokeStyle = lineColor;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(tp.x, tp.y);
+            ctx.stroke();
+          }
         }
       }
     }

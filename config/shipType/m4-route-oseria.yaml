@@ -599,7 +599,7 @@
     subcraftLinkRangeKm: 60
     hatchIntervalS: 10
 
-# 茜莉亚：虫群路线 · 主力母舰
+# 茜莉亚：虫群路线 · 主力母舰（M9d-2 收敛过高基础血量约 10.7%，避免对位碾压）
 - key: qianliya
   class: cruiser
   grade: std
@@ -609,10 +609,10 @@
     passive: 4
     rig: 3
   attributes:
-    shieldHp: 4124
+    shieldHp: 3680
     shieldRechargeTime: 500
-    armorHp: 4124
-    structureHp: 3364
+    armorHp: 3680
+    structureHp: 3000
     energyMax: 1600
     energyRegen: 12.5
     maxSpeed: 195

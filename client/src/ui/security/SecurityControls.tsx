@@ -3,6 +3,8 @@ import { create } from 'zustand';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { SAFETY_MODES, type SafetyMode, type SecurityMark, type SecurityStatusView } from '@xj/shared/security/types';
 import { conn, req } from '../../game/actions';
+import { useAudioPrefs } from '../../audio/audioSettings';
+import { useIsMobileOps, useMobileOps } from '../mobile/MobileDockBar';
 import './security.css';
 
 const LABELS: Record<SafetyMode, string> = { safe: '安全', cautious: '谨慎', open: '放开' };
@@ -24,6 +26,8 @@ export function securityMarkLabel(mark: SecurityMark | undefined): string | null
 
 export function SecurityControls() {
   const view = useStatus((state) => state.view);
+  const { muted, toggleMute } = useAudioPrefs();
+  const mobileOps = useIsMobileOps();
   const [now, setNow] = useState(Date.now);
   const [updating, setUpdating] = useState(false);
   useEffect(() => {
@@ -69,6 +73,23 @@ export function SecurityControls() {
       {view.wanted && <span className="security-criminal">通缉</span>}
       {criminal && <span className="security-criminal mono">罪犯 {criminal}</span>}
       {suspect && <span className="security-suspect mono">嫌疑 {suspect}</span>}
+      <span className="security-sep" />
+      <button
+        type="button"
+        className="security-pill"
+        title={muted ? '当前已静音，点击恢复星战音效与背景乐' : '点击一键静音（详细音量可在设置→音频调整）'}
+        onClick={toggleMute}
+      >
+        {muted ? '静音' : '音效开'}
+      </button>
+      <button
+        type="button"
+        className="security-pill"
+        title="切换适合手机/平板的便携站内经营模式"
+        onClick={() => useMobileOps.getState().setOverride(!mobileOps)}
+      >
+        {mobileOps ? '桌面版' : '便携版'}
+      </button>
     </div>
   );
 }

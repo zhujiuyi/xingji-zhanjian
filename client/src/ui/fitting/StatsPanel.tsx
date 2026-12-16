@@ -4,7 +4,7 @@ import type { ShipType } from '@xj/shared/config/types';
 import type { Layer } from '@xj/shared/formulas/combat';
 import { validateFitting, weaponHardpoint, type FittedSlots } from '@xj/shared/formulas/fitting';
 import type { ShipSkillContext } from '@xj/shared/formulas/skills';
-import { statsOf } from './fittingLogic';
+import { previewModuleDiff, statsOf } from './fittingLogic';
 
 const pack = loadConfigPack();
 const LAYERS: { key: Layer; name: string; color: string; hp: 'shieldHp' | 'armorHp' | 'structureHp' }[] = [
@@ -50,12 +50,48 @@ const Row = (p: { k: string; v: ReactNode; hint?: string }) => (
  * 属性面板（右栏）：CPU、能源占用条（超出变红）；三层血量与抗性；速度、对准时间、锁定距离和时间；DPS、EHP；能量是否可持续及能撑多久。
  * 数值全部来自 shared 的 validateFitting / fittingStats（与服务端同一份代码）。
  */
-export function StatsPanel(p: { ship: ShipType; slots: FittedSlots; installed?: FittedSlots; skills?: ShipSkillContext }) {
+export function StatsPanel(p: {
+  ship: ShipType;
+  slots: FittedSlots;
+  installed?: FittedSlots;
+  skills?: ShipSkillContext;
+  previewModule?: string | null;
+}) {
   const check = validateFitting(p.ship, p.slots, pack, p.skills);
   const st = statsOf(p.ship, p.slots, pack, p.skills);
+  const diff = p.previewModule ? previewModuleDiff(p.ship, p.slots, p.previewModule, pack, p.skills) : null;
   const a = st.attrs;
+  const fmtDelta = (v: number, digits = 0, unit = '', invertGood = false) => {
+    const rounded = digits ? Math.round(v * 10) / 10 : Math.round(v);
+    if (Math.abs(rounded) < 1e-6) return null;
+    const good = invertGood ? rounded < 0 : rounded > 0;
+    return (
+      <span className={`fit-delta ${good ? 'good' : 'bad'}`}>
+        {rounded > 0 ? '+' : ''}
+        {rounded.toLocaleString()}
+        {unit}
+      </span>
+    );
+  };
   return (
     <div className="fit-stats">
+      {diff && (
+        <div className={`fit-preview-diff${diff.valid ? '' : ' warn'}`}>
+          <div className="fit-preview-title">
+            预装对比 · {pack.names[diff.moduleKey] ?? diff.moduleKey}
+            {!diff.valid && <span className="bad">（超载/受限）</span>}
+          </div>
+          <div className="fit-preview-items mono">
+            {fmtDelta(diff.dpsDelta, 1, ' DPS') && <span>火力 {fmtDelta(diff.dpsDelta, 1)}</span>}
+            {fmtDelta(diff.ehpDelta, 0) && <span>EHP {fmtDelta(diff.ehpDelta, 0)}</span>}
+            {fmtDelta(diff.shieldDelta, 0) && <span>护盾 {fmtDelta(diff.shieldDelta, 0)}</span>}
+            {fmtDelta(diff.armorDelta, 0) && <span>装甲 {fmtDelta(diff.armorDelta, 0)}</span>}
+            {fmtDelta(diff.speedDelta, 0, ' m/s') && <span>航速 {fmtDelta(diff.speedDelta, 0, ' m/s')}</span>}
+            {fmtDelta(diff.cpuDelta, 1, '', true) && <span>CPU {fmtDelta(diff.cpuDelta, 1, '', true)}</span>}
+            {fmtDelta(diff.powerDelta, 1, '', true) && <span>能源 {fmtDelta(diff.powerDelta, 1, '', true)}</span>}
+          </div>
+        </div>
+      )}
       <div className="fit-sec">装配负载</div>
       <Bar label="CPU" used={check.cpuUsed} max={check.cpuMax} />
       <Bar label="能量栅格" used={check.powerUsed} max={check.powerMax} />

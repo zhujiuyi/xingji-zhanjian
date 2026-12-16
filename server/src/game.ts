@@ -1395,6 +1395,10 @@ export class GameServer {
         doneAt: l.doneAt,
       })),
       activeTarget: ship.activeTarget,
+      lockedByCount: sys.ships().reduce(
+        (n, other) => (other.id !== ship.id && other.locks.some((l) => l.targetId === ship.id) ? n + 1 : n),
+        0,
+      ),
       wallet: s.wallet,
       maxLocks: maxLocksOf(ship),
       lockRange:combatLockRange(ship,sys.time),

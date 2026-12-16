@@ -43,6 +43,8 @@ export interface MapUiState {
   layerVersion: number;
   /** 叠加显示：我方 NPC 舰队位置（导航模式） */
   showOwnFleets: boolean;
+  /** M9b：外圈未开拓区探索迷雾开关 */
+  showFog: boolean;
   draft: RouteDraft;
   draftOwner: number | null;
   set: (p: Partial<MapUiState>) => void;
@@ -69,6 +71,7 @@ export const useMapUi = create<MapUiState>((set) => ({
   layerMax: 0,
   layerVersion: 0,
   showOwnFleets: false,
+  showFog: false,
   draft: DEFAULT_DRAFT,
   draftOwner: null,
   set: (p) => set(p),

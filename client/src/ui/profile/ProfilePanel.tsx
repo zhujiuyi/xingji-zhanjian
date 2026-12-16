@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { FACTION_NAME, type FactionKey } from '@xj/shared/config/types';
 import { rankNameOf } from '@xj/shared/formulas/faction';
 import { loadConfigPack } from '@xj/shared/config/pack';
+import { loadStarMap } from '@xj/shared/world/starMap';
+import { exploredProgress, useExplorationFog } from '../../map/explorationFog';
+import { useUi } from '../../state/store';
 import {
   LEADERBOARD_METRICS, LEADERBOARD_PERIODS, PROFILE_ACCESS, PROFILE_SECTIONS,
   type LeaderboardEntry, type LeaderboardMetric, type LeaderboardPeriod, type ProfilePrivacy, type ProfileView,
@@ -13,6 +16,7 @@ import { portraitUrl } from '../appearance/PortraitPicker';
 import './profile.css';
 
 const pack = loadConfigPack();
+const map = loadStarMap();
 const n = (value: number) => value.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
 const date = (at: number | null) => at == null ? '—' : new Date(at).toLocaleDateString('zh-CN');
 const METRIC: Record<LeaderboardMetric, string> = {
@@ -131,14 +135,45 @@ export function ProfilePanel() {
       {data && <>
         <Identity data={data} />
         {page === 'achievements' ? <section className="profile-section">
-          {data.achievements ? <>
-            <h3>成就点 {n(data.achievements.points)}</h3>
-            <table className="grid"><thead><tr><th>成就</th><th>条件</th><th>点数</th><th>取得时间</th></tr></thead>
-              <tbody>{data.achievements.items.map((item) => <tr key={item.key}>
-                <td>{item.name} · {item.category}</td><td>{item.goal ?? '隐藏成就'}</td><td>{item.points}</td><td>{date(item.earnedAt)}</td>
-              </tr>)}</tbody>
-            </table>
-          </> : <p>成就仅向有查看权限的舰长显示。</p>}
+          {data.achievements ? (() => {
+            const total = data.achievements.items.length;
+            const unlocked = data.achievements.items.filter((x) => x.earnedAt != null).length;
+            const fog = exploredProgress(map, useExplorationFog.getState().visited, undefined, useUi.getState().location?.systemId);
+            return (
+              <>
+                <div className="medal-summary">
+                  <div>
+                    <small>总成就点数</small>
+                    <strong className="mono">{n(data.achievements.points)}</strong>
+                  </div>
+                  <div>
+                    <small>已解锁勋章</small>
+                    <strong className="mono">{unlocked} / {total}</strong>
+                  </div>
+                  <div>
+                    <small>星海开拓进度</small>
+                    <strong className="mono">{fog.explored} / {fog.total} 星系</strong>
+                  </div>
+                </div>
+                <div className="medal-grid">
+                  {data.achievements.items.map((item) => {
+                    const done = item.earnedAt != null;
+                    return (
+                      <div key={item.key} className={`medal-card${done ? ' done' : ''}`}>
+                        <div className="medal-top">
+                          <span className="medal-cat">{item.category}</span>
+                          <span className="medal-pts mono">+{item.points}</span>
+                        </div>
+                        <b>{item.name}</b>
+                        <p>{item.goal ?? '隐藏里程碑成就'}</p>
+                        <div className="medal-foot">{done ? `已达成 · ${date(item.earnedAt)}` : '待解锁'}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            );
+          })() : <p>成就仅向有查看权限的舰长显示。</p>}
         </section> : <>
           {data.combat && <section className="profile-section">
             <h3>战绩</h3><p>击毁 {n(data.combat.kills)} · 损失 {n(data.combat.losses)}</p>

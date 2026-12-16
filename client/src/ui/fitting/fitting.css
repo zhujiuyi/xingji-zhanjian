@@ -174,3 +174,17 @@
 .fit-orbit .fit-slot .inv-icon.tech-item .tech-mark{right:2px;top:1px;clip-path:none;font-size:9px}
 .fit-orbit .fit-slot .tech-ticks{bottom:5%;left:28%}
 .fit .fit-mod .info .sub.mono{white-space:normal;line-height:1.35}
+/* M9c-1 悬停预装实时对比增量条 */
+.fit-preview-diff {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--accent);
+  background: rgba(11, 24, 38, 0.9);
+  border-radius: 2px;
+}
+.fit-preview-diff.warn { border-left-color: var(--danger); }
+.fit-preview-title { font-size: 12px; font-weight: 600; color: var(--text); margin-bottom: 5px; }
+.fit-preview-items { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--text2); }
+.fit-delta.good { color: var(--ok); font-weight: 600; }
+.fit-delta.bad, .fit-preview-title .bad { color: var(--danger); font-weight: 600; }

@@ -14,6 +14,18 @@ import * as act from '../../game/actions';
 import { takeWindowIntent, toggleWindowKey, useUi } from '../../state/store';
 import { Window } from '../Window';
 import { runGoto } from './goto';
+import { autoRouteAndFly } from '../../game/autoNav';
+
+interface GalaxyNewsItem {
+  id: string;
+  category: 'battle' | 'war' | 'economy' | 'universe';
+  categoryLabel: string;
+  title: string;
+  summary: string;
+  at: number;
+  systemId?: number;
+  systemName?: string;
+}
 
 const pack = loadConfigPack();
 const LEVEL_NAME: Record<NotifyLevel, string> = { urgent: '紧急', important: '重要', normal: '普通' };
@@ -31,6 +43,7 @@ export function noteTime(at: number, now = Date.now()): string {
  */
 export function NotificationCenter() {
   const intent = useUi((s) => s.windowIntent.notifications);
+  const [tab, setTab] = useState<'personal' | 'news'>('personal');
   const [level, setLevel] = useState<NotifyLevel | ''>('');
   const [type, setType] = useState<NotifyEventType | ''>('');
   useEffect(() => {
@@ -40,13 +53,68 @@ export function NotificationCenter() {
     if (it?.type) setType(it.type as NotifyEventType);
   }, [intent]);
   return (
-    <Window id="notify-m6" title="通知中心" def={{ x: 560, y: 100, w: 560, h: 600 }} extra={<button onClick={() => toggleWindowKey('notifications')}>×</button>}>
+    <Window id="notify-m6" title="通知中心与银河简报" def={{ x: 560, y: 100, w: 600, h: 620 }} extra={<button onClick={() => toggleWindowKey('notifications')}>×</button>}>
       <div className="fc" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+        <div className="tabs">
+          <button type="button" className={tab === 'personal' ? 'active' : ''} onClick={() => setTab('personal')}>
+            个人通知
+          </button>
+          <button type="button" className={tab === 'news' ? 'active' : ''} onClick={() => setTab('news')}>
+            星海日报 · 银河简报
+          </button>
+        </div>
         <div className="fc-body" style={{ overflow: 'auto', flex: 1 }}>
-          <List level={level} setLevel={setLevel} type={type} setType={setType} />
+          {tab === 'news' ? <GalaxyNewsFeed /> : <List level={level} setLevel={setLevel} type={type} setType={setType} />}
         </div>
       </div>
     </Window>
+  );
+}
+
+function GalaxyNewsFeed() {
+  const [items, setItems] = useState<GalaxyNewsItem[] | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    void act.conn.request(MsgType.GalaxyNewsQuery).then((r) => {
+      if (alive && r.ok) setItems((r.payload as { items: GalaxyNewsItem[] }).items ?? []);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [tick]);
+
+  return (
+    <div className="fc-pad">
+      <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+        <span className="dim">实时汇总全服重大战报、势力交战与万象商讯</span>
+        <button type="button" onClick={() => setTick((n) => n + 1)}>
+          刷新简报
+        </button>
+      </div>
+      {!items && <div className="fc-msg">正在接收银河通讯频道…</div>}
+      {items?.map((n) => (
+        <div key={n.id} className="war-card">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <div>
+              <span className="ms-tag" style={{ marginRight: 8 }}>
+                {n.categoryLabel}
+              </span>
+              <b>{n.title}</b>
+            </div>
+            <span className="dim mono">{noteTime(n.at)}</span>
+          </div>
+          <p style={{ margin: '6px 0 4px', color: 'var(--text2)', fontSize: 12, lineHeight: 1.55 }}>{n.summary}</p>
+          {n.systemId != null && (
+            <div className="row">
+              <button type="button" className="btn-gold" onClick={() => void autoRouteAndFly(n.systemId!, n.systemName ?? `星系 ${n.systemId}`)}>
+                一键前往 {n.systemName ?? '事发星系'}
+              </button>
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
   );
 }
 

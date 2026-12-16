@@ -18,6 +18,7 @@ import { SpaceScene } from './spaceScene';
 import { FpsProbe, useGraphics } from './graphicsQuality';
 import { hangar } from '../ui/station/hangarScene';
 import { mapRuntime } from '../map/mapScene';
+import { advanceWaypointQueues, clearWaypointQueue, setWaypointQueue } from '../command/waypoints';
 
 /** 全局可用：其他组件（右键菜单、开发面板）读取帧率、渲染后端等。 */
 export const view: { scene: SpaceScene | null; camera: CameraController; overlay: Overlay | null } = {
@@ -36,6 +37,11 @@ export function focusSquadrons(ids: number[]): void {
   if (!ships.length) return;
   const sum = ships.reduce((pos, ship) => add(pos, renderPos(ship.pred)), { x: 0, y: 0, z: 0 });
   view.camera.cmdPan = sub(scale(sum, 1 / ships.length), center);
+}
+
+/** 指挥战术小地图点击：将指挥相机平移到相对中心偏移位置。 */
+export function panCommandCamera(offset: Vec3): void {
+  view.camera.cmdPan = { x: offset.x, y: view.camera.cmdPan.y, z: offset.z };
 }
 
 /** 3D 画面 + 2D 标记层 + 鼠标操作。 */
@@ -61,6 +67,7 @@ export function GameView() {
     let alive = true;
     let skyName = '';
     let last = performance.now();
+    let lastWpTick = 0;
     let frames = 0;
     let workMs = 0;
     let fpsAt = last;
@@ -179,6 +186,17 @@ export function GameView() {
         myCharId: world.myCharId,
       });
       if (mapOpen) mapRuntime.render(scene.renderer, gl, dt);
+      if (ui.view === 'command' && now - lastWpTick >= 250) {
+        lastWpTick = now;
+        const nexts = advanceWaypointQueues(ui.squadrons, (sq) => {
+          const ents = sq.shipIds.map((id) => world.entities.get(id)).filter((e): e is NonNullable<typeof e> => !!e);
+          if (!ents.length) return null;
+          let avg: Vec3 = { x: 0, y: 0, z: 0 };
+          for (const e of ents) avg = add(avg, renderPos(e.pred));
+          return scale(avg, 1 / ents.length);
+        });
+        for (const n of nexts) void act.commandOrder([n.squadId], { kind: 'moveTo', pos: n.nextPos });
+      }
       if (!useGraphics.getState().probed && document.visibilityState === 'visible') {
         const fps = probe.sample(now);
         if (fps != null) useGraphics.getState().reportFps(fps);
@@ -262,7 +280,7 @@ export function GameView() {
           }
           return;
         }
-        if (d.button === 2 && !d.moved) commandRightClick(p.x, p.y);
+        if (d.button === 2 && !d.moved) commandRightClick(p.x, p.y, e.shiftKey);
         return;
       }
       if (d.moved) return;
@@ -285,8 +303,8 @@ export function GameView() {
       }
     };
 
-    /** 指挥视角右键：空地 = 移动；敌方 = 攻击；我方 = 跟随（5.3）。 */
-    const commandRightClick = (x: number, y: number) => {
+    /** 指挥视角右键：空地 = 移动（Shift 追加路径队列）；敌方 = 攻击；我方 = 跟随（5.3 / M9b-2）。 */
+    const commandRightClick = (x: number, y: number, appendQueue = false) => {
       const ui = useUi.getState();
       const sel = ui.cmdSelection;
       if (!sel.length) return;
@@ -295,17 +313,22 @@ export function GameView() {
       if (m && !m.own) {
         const sq = ui.squadrons.find((s) => s.id === m.id);
         const target = sq?.shipIds[0];
-        if (target != null) void act.commandOrder(sel, { kind: 'attack', targetId: target });
+        if (target != null) {
+          clearWaypointQueue(sel);
+          void act.commandOrder(sel, { kind: 'attack', targetId: target });
+        }
         return;
       }
       if (hit != null) {
         const ent = world.entities.get(hit);
         if (ent?.snap.kind === 'ship') {
           const kind = ent.snap.standing === 'hostile' ? 'attack' : 'follow';
+          clearWaypointQueue(sel);
           void act.commandOrder(sel, kind === 'attack' ? { kind: 'attack', targetId: hit } : { kind: 'follow', shipId: hit });
           return;
         }
         if (ent?.snap.kind === 'structure' && ent.snap.standing === 'hostile') {
+          clearWaypointQueue(sel);
           void act.commandOrder(sel, { kind: 'attack', targetId: hit });
           return;
         }
@@ -313,7 +336,10 @@ export function GameView() {
       if (m?.own) {
         const sq = ui.squadrons.find((s) => s.id === m.id);
         const leader = sq?.shipIds[0];
-        if (leader != null) void act.commandOrder(sel, { kind: 'follow', shipId: leader });
+        if (leader != null) {
+          clearWaypointQueue(sel);
+          void act.commandOrder(sel, { kind: 'follow', shipId: leader });
+        }
         return;
       }
       // 空地：射线与当前战术镜头中心所在水平面的交点
@@ -326,7 +352,8 @@ export function GameView() {
       const t = (planeY - cam.y) / dir.y;
       if (t <= 0) return;
       const pos = add(cam, scale(dir, t));
-      void act.commandOrder(sel, { kind: 'moveTo', pos });
+      const { immediate } = setWaypointQueue(sel, pos, appendQueue);
+      if (immediate.length) void act.commandOrder(immediate, { kind: 'moveTo', pos });
     };
 
     const onDbl = (e: MouseEvent) => {

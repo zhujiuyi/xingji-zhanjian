@@ -31,6 +31,7 @@ import { MyOrders } from './MyOrders';
 import { OrderTable } from './OrderTables';
 import { PriceChart } from './PriceChart';
 import { PriceIndexPanel } from './PriceIndexPanel';
+import { TradeRadarPanel } from './TradeRadarPanel';
 import { TradeDialog, type TradeDialogInit } from './TradeDialog';
 import './market.css';
 
@@ -105,7 +106,7 @@ export function MarketWindow() {
   const remote = regionId != null && regionId !== currentRegion;
   const [typeKey, setTypeKey] = useState<string | null>(loadLast);
   const [highlight, setHighlight] = useState<number>();
-  const [tab, setTab] = useState<'market' | 'mine' | 'index'>('market');
+  const [tab, setTab] = useState<'market' | 'mine' | 'index' | 'radar'>('market');
   const [span, setSpan] = useState<'7d' | '90d'>('90d');
   const [favorites, setFavorites] = useState<string[]>(loadFavorites);
   const [refresh, setRefresh] = useState(0);
@@ -229,13 +230,23 @@ export function MarketWindow() {
             <button className={tab === 'index' ? 'active' : ''} onClick={() => setTab('index')}>
               物价指数
             </button>
+            <button className={tab === 'radar' ? 'active' : ''} onClick={() => setTab('radar')}>
+              商路雷达
+            </button>
           </div>
           <button title="刷新" onClick={reload}>
             刷新
           </button>
         </div>
 
-        {tab === 'index' ? (
+        {tab === 'radar' ? (
+          <TradeRadarPanel
+            onOpenItem={(k, rId) => {
+              setRegionPick(rId === currentRegion ? null : rId);
+              pick(k);
+            }}
+          />
+        ) : tab === 'index' ? (
           <PriceIndexPanel regionId={regionId} />
         ) : tab === 'mine' ? (
           <MyOrders

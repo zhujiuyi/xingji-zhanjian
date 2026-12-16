@@ -23,6 +23,7 @@ import { formatDistance, overviewRows, type OverviewRow } from './overviewRows';
 import { OverviewTable } from './OverviewTable';
 import { useDesktop } from '../state/desktop';
 import { usePlayerGroup } from '../game/playerGroups';
+import { useCombatAlerts } from '../audio/combatAlerts';
 import { flightStateText } from './shellLogic';
 import { asteroidKind, asteroidMenu, asteroidOre, formatReserve, harvestHoldBar, mineCheck, RESOURCE_ACTION, type AsteroidMenuEntry } from './mining';
 import { holdRestrictionText } from './inventory/holdLabels';
@@ -377,6 +378,64 @@ export function DamageAlert() {
 }
 const DAMAGE_FLASH_QUIET_MS = 8_000;
 
+/** 战斗实时告警与电子战状态芯片条（M9a：被锁定数、敌舰接近、禁跃迁、隐身、低血量等）。 */
+function HudAlertStrip({
+  st,
+  now,
+  shdPct,
+  armPct,
+  strPct,
+}: {
+  st: NonNullable<ReturnType<typeof useUi.getState>['shipState']>;
+  now: number;
+  shdPct: number;
+  armPct: number;
+  strPct: number;
+}) {
+  const { enemyAlertUntil, enemyAlertName } = useCombatAlerts();
+  const badges: { key: string; text: string; tone: 'danger' | 'warn' | 'info' }[] = [];
+
+  if ((st.lockedByCount ?? 0) > 0) {
+    badges.push({ key: 'lockedBy', text: `⚠ 被 ${st.lockedByCount} 艘敌舰锁定`, tone: 'danger' });
+  }
+  if (enemyAlertUntil > Date.now()) {
+    badges.push({ key: 'enemyNear', text: `敌情接近${enemyAlertName ? ' · ' + enemyAlertName : ''}`, tone: 'danger' });
+  }
+  if (st.tactical?.warpBlocked) {
+    badges.push({ key: 'warpBlocked', text: '禁跃迁干扰', tone: 'danger' });
+  }
+  if (strPct < 50) {
+    badges.push({ key: 'lowHull', text: `结构危急 ${strPct}%`, tone: 'danger' });
+  } else if (armPct < 35 && shdPct < 10) {
+    badges.push({ key: 'lowArmor', text: `装甲告警 ${armPct}%`, tone: 'warn' });
+  } else if (shdPct < 30 && st.combatTimerUntil != null) {
+    badges.push({ key: 'lowShield', text: `护盾偏低 ${shdPct}%`, tone: 'warn' });
+  }
+  if (st.tactical?.cloaked) {
+    badges.push({ key: 'cloaked', text: '隐身力场', tone: 'info' });
+  }
+  if ((st.tactical?.overShield ?? 0) > 0) {
+    badges.push({ key: 'overShield', text: `超载护盾 +${Math.round(st.tactical!.overShield)}`, tone: 'info' });
+  }
+  if (st.tactical?.siegeStance) {
+    const modeMap = { deploying: '攻城展开中', deployed: '攻城模式', retracting: '收起攻城' } as const;
+    badges.push({ key: 'siege', text: modeMap[st.tactical.siegeStance.mode], tone: 'warn' });
+  }
+  if (st.combatTimerUntil != null && st.combatTimerUntil > now) {
+    badges.push({ key: 'combat', text: `交战 ${Math.ceil(st.combatTimerUntil - now)}s`, tone: 'warn' });
+  }
+  if (!badges.length) return null;
+  return (
+    <div className="hud-alert-strip" role="status">
+      {badges.map((b) => (
+        <span key={b.key} className={`hud-alert-chip ${b.tone}`}>
+          {b.text}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** Flight state contains actionable modules only. The passive bank is informational. */
 function PassiveRack({ shipId, count, inspect }: { shipId:number; count:number; inspect:(key:string)=>void }) {
   const version=useUi(s=>s.dataVersion.fittings);
@@ -593,9 +652,10 @@ export function ShipHud({status}: {status?: React.ReactNode}) {
         <TacticalSystemsPanel key={st.shipId} ship={st} />
       </div>
 
-      {/* 中央悬浮 EVE 圆形主仪表盘 + 上方高亮遥测横幅 + 底部贴合油门 */}
+      {/* 中央悬浮 EVE 圆形主仪表盘 + 上方战斗告警与遥测横幅 + 底部贴合油门 */}
       <div className="hud-center-cluster">
         {status}
+        <HudAlertStrip st={st} now={now} shdPct={shdPct} armPct={armPct} strPct={strPct} />
         <div className={`hud-flight-banner${isWarping ? ' warping' : ''}`}>
           <div className="hud-flight-main">
             <span className="hud-flight-dot" />
@@ -867,30 +927,66 @@ export function SystemInfo() {
   );
 }
 
-/** 舰队快捷栏（2.4）：集火我的目标（G）、跟随我（Shift + G）、全体撤退（二次确认）。 */
+const ALIAS_KEY = 'xj:squad-aliases';
+function loadSquadAliases(): Record<number, string> {
+  try {
+    return JSON.parse(localStorage.getItem(ALIAS_KEY) || '{}') as Record<number, string>;
+  } catch {
+    return {};
+  }
+}
+
+/** 舰队快捷栏（2.4 / M9c-3）：集火目标、跟随护航、撤退、自定义王牌中队呼号与一键切换指挥视角。 */
 export function FleetQuickBar() {
   useUi((s) => s.tick);
   const squads = useUi((s) => s.squadrons).filter((q) => q.canCommand || (q.owner != null && q.owner === world.myCharId));
   const [confirm, setConfirm] = useState(false);
+  const [aliases, setAliases] = useState<Record<number, string>>(loadSquadAliases);
   if (!squads.length) return null;
   const ORDER: Record<string, string> = { idle: '待命', follow: '跟随', attack: '攻击', moveTo: '移动', retreat: '撤退' };
+  const rename = (id: number, fallback: string) => {
+    const nextName = window.prompt('为该伴飞中队设置专属呼号（留空恢复默认）：', aliases[id] ?? fallback);
+    if (nextName == null) return;
+    const next = { ...aliases };
+    const trimmed = nextName.trim().slice(0, 14);
+    if (trimmed) next[id] = trimmed;
+    else delete next[id];
+    setAliases(next);
+    try {
+      localStorage.setItem(ALIAS_KEY, JSON.stringify(next));
+    } catch {
+      // 忽略存储限制
+    }
+  };
   return (
     <div className="quickbar">
-      <div style={{ color: 'var(--text2)' }}>本星系可指挥的舰队</div>
+      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <span style={{ color: 'var(--text2)' }}>专属伴飞舰队（{squads.length} 队）</span>
+        <button type="button" style={{ height: 22, fontSize: 11 }} onClick={() => openWindowIntent('military', { tab: 'fleets' })}>
+          军队管理
+        </button>
+      </div>
       {squads.map((q) => (
-        <div key={q.id} className="row" style={{ justifyContent: 'space-between' }}>
-          <span>
-            {q.name} × {q.shipIds.length}
+        <div key={q.id} className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+          <span
+            style={{ cursor: 'pointer' }}
+            title="点击自定义该中队专属呼号"
+            onClick={() => rename(q.id, q.name)}
+          >
+            {aliases[q.id] ?? q.name} × {q.shipIds.length}
           </span>
           <span style={{ color: 'var(--text2)' }}>{ORDER[q.order.kind]}</span>
         </div>
       ))}
       <div className="row">
         <button onClick={() => void act.quickOrder('focusMyTarget')}>集火 {bindingLabel('fleet.focusMyTarget')}</button>
-        <button onClick={() => void act.quickOrder('followMe')}>跟随我 {bindingLabel('fleet.followMe')}</button>
+        <button onClick={() => void act.quickOrder('followMe')}>护航 {bindingLabel('fleet.followMe')}</button>
+        <button className="btn-primary" onClick={() => useUi.getState().set({ view: 'command', tactical: true })} title="切入全局指挥视角（Tab）">
+          指挥视角
+        </button>
         {confirm ? (
           <button
-            style={{ borderColor: 'var(--danger)' }}
+            className="danger"
             onClick={() => {
               setConfirm(false);
               void act.quickOrder('retreat');

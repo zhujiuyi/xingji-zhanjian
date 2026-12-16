@@ -99,7 +99,11 @@ export function FittingWindow() {
       : null;
 
   const [selected, setSelected] = useState<SlotRef | null>(null);
-  useEffect(() => setSelected(null), [ctx?.ship.key]);
+  const [hoverModule, setHoverModule] = useState<string | null>(null);
+  useEffect(() => {
+    setSelected(null);
+    setHoverModule(null);
+  }, [ctx?.ship.key]);
   const offline = ctx?.offline ?? [];
   const selectedOffline = offline.some((slot) => slot.kind === selected?.kind && slot.index === selected.index);
   const canToggle = stationId == null && ctx?.mode === 'real' && selected && selected.kind !== 'rig' && !!ctx.slots[selected.kind][selected.index];
@@ -263,7 +267,7 @@ export function FittingWindow() {
               <FittingsPanel ctx={ctx} realType={realType} fittings={data?.fittings ?? []} onSimLoad={sim.load} />
             </div>
             <div className="fit-mid">
-              <StatsPanel ship={ctx.ship} slots={poweredSlots ?? ctx.slots} installed={ctx.slots} skills={ctx.skills} />
+              <StatsPanel ship={ctx.ship} slots={poweredSlots ?? ctx.slots} installed={ctx.slots} skills={ctx.skills} previewModule={hoverModule} />
             </div>
             <div className="fit-right">
               <ItemBrowser
@@ -273,6 +277,7 @@ export function FittingWindow() {
                 onClearFilter={() => setSelected(null)}
                 onDoubleClick={(k, id) => void fitToFirstSlot(ctx, k, id, pack, send).then(apply)}
                 onDrop={() => void onDropBrowser()}
+                onHover={setHoverModule}
                 ownedNote={stationId == null ? '太空中看不到机库里的模块，停靠后可见' : null}
               />
             </div>

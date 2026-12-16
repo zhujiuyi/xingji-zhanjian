@@ -10,10 +10,11 @@ import { AcquisitionLayer } from './ui/acquisition/AcquisitionLayer';
 import { clearGroup, refreshGroup, usePlayerGroup } from './game/playerGroups';
 import * as api from './net/api';
 import { useUi } from './state/store';
-import { focusSquadrons, GameView } from './scene/GameView';
+import { focusSquadrons, GameView, panCommandCamera } from './scene/GameView';
 import { loadManifest } from './scene/assets';
 import { ContextMenu, DamageAlert, FleetQuickBar, LockedTargets, Notifications, Overview, PendingIndicator, SelectedItem, ShipHud, Toasts } from './ui/captainUi';
 import { BattleBar, CommandPanel, SquadList } from './ui/commandUi';
+import { TacticalMinimap } from './ui/command/TacticalMinimap';
 import { DevPanel } from './dev/DevPanel';
 import { AuthPage } from './ui/auth/AuthPage';
 import { CharacterCreate } from './ui/auth/CharacterCreate';
@@ -29,6 +30,7 @@ import { WreckPanel } from './ui/WreckPanel';
 import { SecurityControls } from './ui/security/SecurityControls';
 import { LazyWindow } from './ui/LazyWindow';
 import { useCommunications } from './ui/communications/state';
+import { MobileDockBar, useIsMobileOps } from './ui/mobile/MobileDockBar';
 
 /** 窗口按需加载（首次打开时下载对应代码，减小首屏脚本）。 */
 const InventoryWindow = lazy(() => import('./ui/inventory/InventoryWindow').then((m) => ({ default: m.InventoryWindow })));
@@ -67,6 +69,7 @@ function Game() {
   const charId = useUi((s) => s.characterId);
   const viewMode = useUi((s) => s.view);
   const hide = useUi((s) => s.hideUi);
+  const mobileOps = useIsMobileOps();
   const phase = useUi((s) => s.phase);
   useEffect(() => {
     if (phase !== 'game') return;
@@ -116,7 +119,7 @@ function Game() {
     <>
       <GameView />
       {!hide && (
-        <div className={'ui-root'+(reduced?' reduced-motion':'')} style={{'--faction-accent':accent,zoom:interfaceScale,width:`calc(100vw / ${interfaceScale})`,height:`calc(100vh / ${interfaceScale})`} as CSSProperties}>
+        <div className={'ui-root'+(reduced?' reduced-motion':'')+(mobileOps?' mobile-ops':'')} style={{'--faction-accent':accent,zoom:interfaceScale,width:`calc(100vw / ${interfaceScale})`,height:`calc(100vh / ${interfaceScale})`} as CSSProperties}>
           <WindowAccessories />
           {phase === 'game' && <AcquisitionLayer key={`sources-${charId}`} />}
           <MaintenanceNotice/>
@@ -142,7 +145,8 @@ function Game() {
             <>
               <BattleBar />
               <SquadList onFocus={focusSquadrons} />
-              <CommandPanel />
+              <CommandPanel onFocus={focusSquadrons} />
+              <TacticalMinimap onPanTo={panCommandCamera} />
             </>
           )}
           <LazyWindow show={windows.inventory}>
@@ -223,6 +227,7 @@ function Game() {
           <Notifications />
           <NotifyBell />
           {!windows.map && phase === 'game' && <SecurityControls />}
+          {!windows.map && phase === 'game' && <MobileDockBar />}
           <OfflineSummaryCard />
           <ContextMenu />
           <DevPanel />

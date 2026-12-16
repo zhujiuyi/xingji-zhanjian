@@ -20,6 +20,7 @@ import { NpcTrader } from './npcTrader';
 import { buyEscrowOf } from './orderRepo';
 import { PriceHistory } from './priceHistory';
 import { itemSources } from './itemSources';
+import { queryTradeRadar, type RadarSecurityFilter } from './tradeRadar';
 
 export { MarketService } from './marketService';
 export { NpcTrader, tierPrices } from './npcTrader';
@@ -85,6 +86,16 @@ export function register(game: GameServer): void {
         return { err: { code: 'INVALID_INPUT', params: { field: 'typeKey' } } };
       }
       return { err: null, payload: await itemSources(game, s.characterId, s.systemId, s.dockedStationId, key) };
+    },
+    { readOnly: true },
+  );
+  game.registerHandler(
+    MsgType.TradeRadarQuery,
+    async (_s, p) => {
+      const x = (p ?? {}) as { maxCargo?: unknown; security?: unknown };
+      const maxCargo = typeof x.maxCargo === 'number' && Number.isFinite(x.maxCargo) ? Math.max(10, Math.min(5_000_000, x.maxCargo)) : 5000;
+      const security: RadarSecurityFilter = x.security === 'high' || x.security === 'low' ? x.security : 'all';
+      return { err: null, payload: await queryTradeRadar(game.db, game.pack, game.map, { maxCargo, security }) };
     },
     { readOnly: true },
   );

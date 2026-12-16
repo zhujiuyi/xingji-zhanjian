@@ -564,8 +564,8 @@
     shieldRechargeTime: 500
     armorHp: 2980
     structureHp: 2550
-    energyMax: 1600
-    energyRegen: 15
+    energyMax: 1840
+    energyRegen: 17
     maxSpeed: 214.5
     mass: 12000
     agility: 1

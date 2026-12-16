@@ -73,6 +73,10 @@ export enum MsgType {
   InstantTrade = 325,
   PriceHistoryQuery = 326,
   TechPurchase = 327,
+  /** 星际跑商套利雷达（只读，M9c-2） */
+  TradeRadarQuery = 328,
+  /** 银河新闻简报（只读，M9c-3） */
+  GalaxyNewsQuery = 329,
   // 合同与悬赏（M2，330～339）
   ContractQuery = 330,
   ContractCreate = 331,
@@ -566,6 +570,8 @@ export interface ShipStatePayload {
   offlineSlots?: import('../formulas/fitting').SlotRef[];
   locks: LockState[];
   activeTarget: number | null;
+  /** 当前星系内正在锁定或已锁定我方座舰的舰船数量（M9a 告警用） */
+  lockedByCount?: number;
   wallet: number;
   maxLocks: number;
   /** 抵达或离站保护（M1 任务 9） */

@@ -8,6 +8,8 @@ import { toggleWindowKey, topOpenWindow, useUi, type PendingCmd, type WindowKey 
 import { holdActionReleased, moduleActionSlot, resolveKeyAction } from './bindings';
 import { world } from '../state/world';
 import { applyGroupKey, groupKey } from '../command/selection';
+import { clearWaypointQueue } from '../command/waypoints';
+import { findNearestEntity } from '../game/autoNav';
 import type { CameraController } from '../scene/cameraController';
 import { craftShortcut, openTacticalSystems } from '../ui/TacticalSystemsPanel';
 
@@ -97,18 +99,49 @@ export function installKeybinds(camera: CameraController, focusSquadrons: (ids: 
       ui.set({ devOpen: !ui.devOpen });
       return;
     }
-    // 指挥视角的编组键（固定键：数字 / Alt + 数字 / Shift + 数字）
+    // 指挥视角的编组键（支持 Ctrl/Alt + 数字 编组、Shift + 数字 追加、数字 选组、双击聚焦）
     const dm = /^Digit([0-9])$/.exec(code);
-    if (dm && ui.view === 'command' && !ui.windows.map && !e.ctrlKey) {
+    if (dm && ui.view === 'command' && !ui.windows.map) {
       e.preventDefault();
       const digit = Number(dm[1]);
-      const action = groupKey(digit, { alt: e.altKey, shift: e.shiftKey }, lastDigit, Date.now());
+      const action = groupKey(digit, { alt: e.altKey || e.ctrlKey, shift: e.shiftKey }, lastDigit, Date.now());
       lastDigit = { digit, at: Date.now() };
       const alive = new Set(ui.squadrons.map((s) => s.id));
       const r = applyGroupKey(action, ui.groups, ui.cmdSelection, alive);
       ui.set({ groups: r.groups, cmdSelection: r.selection });
       if (action.kind === 'select' && action.focus) focusSquadrons(r.selection);
       return;
+    }
+    // 指挥模式 RTS 经典快捷键：S 停船、H 原地坚守、A 攻击选中/最近敌舰
+    if (ui.view === 'command' && !ui.windows.map && !e.ctrlKey && !e.altKey && !e.shiftKey && ui.cmdSelection.length) {
+      if (code === 'KeyS') {
+        e.preventDefault();
+        clearWaypointQueue(ui.cmdSelection);
+        void act.commandOrder(ui.cmdSelection, { kind: 'idle' });
+        return;
+      }
+      if (code === 'KeyH') {
+        e.preventDefault();
+        clearWaypointQueue(ui.cmdSelection);
+        void act.setStance(ui.cmdSelection, 'cautious');
+        void act.commandOrder(ui.cmdSelection, { kind: 'idle' });
+        return;
+      }
+      if (code === 'KeyA') {
+        e.preventDefault();
+        const selEnt = ui.selectedId != null ? world.entities.get(ui.selectedId) : null;
+        const target =
+          selEnt && selEnt.snap.standing === 'hostile'
+            ? selEnt
+            : findNearestEntity((ent) => ent.snap.standing === 'hostile' && (ent.snap.kind === 'ship' || ent.snap.kind === 'structure'));
+        if (target) {
+          clearWaypointQueue(ui.cmdSelection);
+          void act.commandOrder(ui.cmdSelection, { kind: 'attack', targetId: target.snap.id });
+        } else {
+          ui.toast('附近未发现敌对目标', 'info');
+        }
+        return;
+      }
     }
     const id = resolveKeyAction(e, { mapOpen: !!ui.windows.map, view: ui.view });
     if(id==='global.layouts'){

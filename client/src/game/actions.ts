@@ -31,6 +31,27 @@ import type { KeybindOverrides, KeybindsView } from '@xj/shared/input/keybinds';
 import { world } from '../state/world';
 import { HOLD_LABELS, labelForHold } from '../ui/inventory/holdLabels';
 import { miningErrorText } from '../ui/mining';
+import { clearFloaters, pushBountyFloater, pushDamageFloater } from '../scene/combatFloaters';
+import { soundEngine, type SoundId } from '../audio/soundEngine';
+import { useCombatAlerts } from '../audio/combatAlerts';
+import { useExplorationFog } from '../map/explorationFog';
+
+const audioPack = loadConfigPack();
+let prevLockedBy = 0;
+let prevLockDoneCount = 0;
+let prevWarpState: string | null = null;
+
+function weaponSoundFor(weaponKey: string): SoundId {
+  const m = audioPack.modules[weaponKey];
+  if (!m) return 'fire_kinetic';
+  if (m.family === 'missile') return 'fire_missile';
+  const d = m.damage;
+  if (d) {
+    if (d.therm > d.kin && d.therm >= d.exp && d.therm >= d.cor) return 'fire_laser';
+    if (d.cor > d.kin && d.cor >= d.therm && d.cor >= d.exp) return 'fire_corrosive';
+  }
+  return 'fire_kinetic';
+}
 
 export const conn = new Connection();
 export const useMaintenanceNotice=create(()=>({startAt:0,endAt:0}));
@@ -318,6 +339,15 @@ export async function startGame(): Promise<void> {
       const prev = useUi.getState().location;
       world.enterSystem(e);
       const station = e.dockedStationId;
+      useExplorationFog.getState().record(useUi.getState().characterId, e.systemId);
+      clearFloaters();
+      prevLockedBy = 0;
+      prevLockDoneCount = 0;
+      prevWarpState = null;
+      soundEngine.setAmbient(station != null ? 'hangar' : 'space');
+      if (prev && prev.stationId == null && station != null) soundEngine.play('dock');
+      else if (prev && prev.stationId != null && station == null) soundEngine.play('undock');
+      useCombatAlerts.getState().clear();
       useUi.getState().set({
         location: {
           systemId: e.systemId, systemName: e.systemName, regionName: e.regionName,
@@ -360,7 +390,15 @@ export async function startGame(): Promise<void> {
       if (state.reason === 'facilityUnavailable') ui.toast('指挥终端已关闭，已退出驻站指挥', 'info');
     });
     conn.on(MsgType.EntitySpawn, (p) => {
-      for (const s of (p as { entities: EntitySnapshot[] }).entities) world.spawn(s);
+      const loc = useUi.getState().location;
+      const inSpace = loc != null && loc.stationId == null;
+      for (const s of (p as { entities: EntitySnapshot[] }).entities) {
+        world.spawn(s);
+        if (inSpace && s.kind === 'ship' && s.standing === 'hostile' && s.id !== world.myShipId) {
+          useCombatAlerts.getState().triggerEnemyAlert(s.name);
+          soundEngine.play('enemy_alert');
+        }
+      }
     });
     conn.on(MsgType.EntityDespawn, (p) => {
       const ids = (p as { ids: number[] }).ids;
@@ -377,8 +415,36 @@ export async function startGame(): Promise<void> {
     conn.on(MsgType.CombatEvents, (p) => {
       const c = p as CombatEventsPayload;
       world.applyCombat(c.events, c.time);
+      const myId = world.myShipId;
       for (const e of c.events) {
-        if (e.kind === 'bounty') useUi.getState().notify('normal', `赏金到账 +${e.amount.toLocaleString()}`);
+        if (e.kind === 'fire') {
+          const isMine = e.src === myId;
+          const isIncoming = e.dst === myId;
+          if (isMine || isIncoming) {
+            soundEngine.play(weaponSoundFor(e.weapon), { scale: isMine ? 1 : 0.72 });
+            pushDamageFloater(e.dst, e.dmg, e.hit, isIncoming);
+            if (e.hit && e.dmg > 0) {
+              const targetEnt = world.entities.get(e.dst);
+              const shieldLeft = targetEnt?.hp?.shield ?? 0;
+              soundEngine.play(shieldLeft > 1 ? 'hit_shield' : 'hit_armor', { scale: isIncoming ? 0.95 : 0.65 });
+            }
+          }
+        } else if (e.kind === 'missileVolley') {
+          if (e.src === myId || e.dst === myId) soundEngine.play('fire_missile');
+        } else if (e.kind === 'missileHit') {
+          const isMine = e.src === myId;
+          const isIncoming = e.dst === myId;
+          if (isMine || isIncoming) {
+            pushDamageFloater(e.dst, e.dmg, e.dmg > 0, isIncoming);
+            soundEngine.play('hit_armor', { scale: isIncoming ? 1 : 0.7 });
+          }
+        } else if (e.kind === 'explode') {
+          soundEngine.play('explode', { scale: e.id === myId ? 1.2 : 0.85 });
+        } else if (e.kind === 'bounty') {
+          useUi.getState().notify('normal', `赏金到账 +${e.amount.toLocaleString()}`);
+          soundEngine.play('bounty');
+          pushBountyFloater(e.victimId ?? e.shipId, e.amount);
+        }
       }
     });
     conn.on(MsgType.ShipState, (p) => {
@@ -386,6 +452,32 @@ export async function startGame(): Promise<void> {
       if (!s) return;
       world.myShipId = s.shipId;
       useUi.getState().set({ shipState: s, wallet: s.wallet });
+
+      // 锁定完成、被锁定告警、低血量警报与跃迁音效联动
+      const doneLocks = s.locks.filter((l) => l.progress >= 1).length;
+      if (doneLocks > prevLockDoneCount) soundEngine.play('lock_done');
+      prevLockDoneCount = doneLocks;
+
+      const lockedBy = s.lockedByCount ?? 0;
+      if (lockedBy > prevLockedBy) soundEngine.play('enemy_alert');
+      prevLockedBy = lockedBy;
+
+      const me = world.me();
+      const curState = me?.pred.motion.state ?? null;
+      if (curState !== prevWarpState) {
+        if (curState === 'warpPrep') soundEngine.play('warp_prep');
+        else if (curState === 'warping') soundEngine.play('warp_enter');
+        else if (prevWarpState === 'warping' && curState != null) soundEngine.play('warp_exit');
+        prevWarpState = curState;
+      }
+
+      if (s.hpMax.structure > 0 && s.hp.structure / s.hpMax.structure < 0.5) {
+        soundEngine.play('alarm_hull');
+      } else if (s.hpMax.armor > 0 && s.hp.armor / s.hpMax.armor < 0.35 && s.hp.shield / Math.max(1, s.hpMax.shield) < 0.1) {
+        soundEngine.play('alarm_armor');
+      } else if (s.hpMax.shield > 0 && s.hp.shield / s.hpMax.shield < 0.3 && s.combatTimerUntil != null) {
+        soundEngine.play('alarm_shield');
+      }
     });
     conn.on(MsgType.SquadronState, (p) => {
       const s = p as SquadronStatePayload;

@@ -216,3 +216,47 @@ export function fittingNameError(name: string): string | null {
   if ([...n].length > 24) return '方案名最多 24 个字';
   return null;
 }
+
+export interface ModulePreviewDiff {
+  moduleKey: string;
+  dpsDelta: number;
+  ehpDelta: number;
+  shieldDelta: number;
+  armorDelta: number;
+  speedDelta: number;
+  cpuDelta: number;
+  powerDelta: number;
+  valid: boolean;
+}
+
+/** 悬停预装差值计算：将模块放入首个空槽（满槽时替换最后一个槽）并对比前后各项核心面板。 */
+export function previewModuleDiff(
+  ship: ShipType,
+  slots: FittedSlots,
+  moduleKey: string,
+  pack: ConfigPack,
+  skills?: ShipSkillContext,
+): ModulePreviewDiff | null {
+  const m = pack.modules[moduleKey];
+  if (!m || m.slotType === 'bay') return null;
+  const arr = slots[m.slotType];
+  if (!arr.length) return null;
+  const emptyIdx = arr.findIndex((k) => !k);
+  const targetIdx = emptyIdx >= 0 ? emptyIdx : arr.length - 1;
+  const nextSlots = withSlot(slots, { kind: m.slotType, index: targetIdx }, moduleKey);
+  const curCheck = validateFitting(ship, slots, pack, skills);
+  const nextCheck = validateFitting(ship, nextSlots, pack, skills);
+  const curStats = statsOf(ship, slots, pack, skills);
+  const nextStats = statsOf(ship, nextSlots, pack, skills);
+  return {
+    moduleKey,
+    dpsDelta: nextStats.dps - curStats.dps,
+    ehpDelta: nextStats.ehp - curStats.ehp,
+    shieldDelta: nextStats.attrs.shieldHp - curStats.attrs.shieldHp,
+    armorDelta: nextStats.attrs.armorHp - curStats.attrs.armorHp,
+    speedDelta: nextStats.attrs.maxSpeed - curStats.attrs.maxSpeed,
+    cpuDelta: nextCheck.cpuUsed - curCheck.cpuUsed,
+    powerDelta: nextCheck.powerUsed - curCheck.powerUsed,
+    valid: nextCheck.ok,
+  };
+}

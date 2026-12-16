@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { loadStarMap } from '@xj/shared/world/starMap';
 import { applyGroupKey, boxSelect, groupKey, pickMarker, sameTypeOnScreen, toggle, type SquadMarker } from './selection';
+import { advanceWaypointQueues, clearWaypointQueue, getWaypointQueue, setWaypointQueue } from './waypoints';
+import { exploredProgress, isSystemExplored } from '../map/explorationFog';
+import { minimapToOffset, worldToMinimap } from '../ui/command/TacticalMinimap';
 
 const markers: SquadMarker[] = [
   { id: 1, x: 100, y: 100, own: true, shipType: 'axe' },
@@ -43,5 +47,38 @@ describe('command selection', () => {
     const s = applyGroupKey({ kind: 'select', group: 1, focus: false }, { 1: [1, 2] }, [], new Set([2]));
     expect(s.selection).toEqual([2]);
     expect(s.groups[1]).toEqual([2]);
+  });
+
+  it('M9b Shift 路径点队列可追加并按抵达推进', () => {
+    clearWaypointQueue();
+    const r1 = setWaypointQueue([10], { x: 10000, y: 0, z: 0 }, false);
+    expect(r1.immediate).toEqual([10]);
+    const r2 = setWaypointQueue([10], { x: 25000, y: 0, z: 5000 }, true);
+    expect(r2.queued).toEqual([10]);
+    expect(getWaypointQueue(10)).toHaveLength(2);
+
+    const next = advanceWaypointQueues(
+      [{ id: 10, name: '一队', owner: 1, side: 'player', shipType: 'axe', shipIds: [1], order: { kind: 'moveTo', pos: { x: 10000, y: 0, z: 0 } }, attitude: 'balanced' }],
+      () => ({ x: 9500, y: 0, z: 0 }),
+    );
+    expect(next).toEqual([{ squadId: 10, nextPos: { x: 25000, y: 0, z: 5000 } }]);
+    clearWaypointQueue();
+  });
+
+  it('M9b 战术小地图坐标换算与星图探索迷雾统计正确', () => {
+    const pt = worldToMinimap({ x: 60_000, y: 0, z: -60_000 }, { x: 0, y: 0, z: 0 });
+    const off = minimapToOffset(pt.x, pt.y);
+    expect(Math.round(off.x)).toBeCloseTo(60_000, -2);
+    expect(Math.round(off.z)).toBeCloseTo(-60_000, -2);
+
+    const map = loadStarMap();
+    const wild = Object.values(map.systems).find((s) => s.band !== 'high')!;
+    const visited = new Set<number>();
+    expect(isSystemExplored(map, wild.id, visited)).toBe(false);
+    visited.add(wild.id);
+    expect(isSystemExplored(map, wild.id, visited)).toBe(true);
+    const prog = exploredProgress(map, visited);
+    expect(prog.explored).toBeGreaterThan(0);
+    expect(prog.wildExplored).toBe(1);
   });
 });

@@ -30,6 +30,7 @@ export function ItemBrowser(p: {
   onClearFilter: () => void;
   onDoubleClick: (typeKey: string, itemId: number | null) => void;
   onDrop: (e: React.DragEvent) => void;
+  onHover?: (typeKey: string | null) => void;
   ownedNote: string | null;
 }) {
   const [tab, setTab] = useState<'owned' | 'all' | 'market'>(p.ctx.mode === 'sim' ? 'all' : 'owned');
@@ -140,6 +141,8 @@ export function ItemBrowser(p: {
               data-acquire={k}
               className={`fit-mod${fits && !requirement ? '' : ' dim'}`}
               draggable={m.slotType !== 'bay'}
+              onMouseEnter={() => p.onHover?.(k)}
+              onMouseLeave={() => p.onHover?.(null)}
               title={`${statTip(pack,k,against)}\n${pack.names[k] ?? k} · ${SLOT_NAME[m.slotType]} · ${m.size} 型 · CPU ${m.cpu} · 能源 ${m.power}\n${note || (tab === 'market' ? '双击购买' : !own?.count && p.ctx.mode !== 'sim' ? '双击查看获取途径' : '拖到匹配槽位，或双击自动装配')} · 右键获取`}
               onDragStart={(e) => {
                 useDrag.getState().set({ kind: 'module', typeKey: k, itemId: own?.itemIds[0] ?? null });

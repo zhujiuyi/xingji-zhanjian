@@ -148,3 +148,23 @@
 .mkt-stack { overflow: auto; }
 .mkt-stack .mkt-book { min-height: 94px; }
 .mkt-stack .mkt-hist { min-height: 155px; }
+/* M9c-2 商路套利雷达 */
+.mkt-radar { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.mkt-radar-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: rgba(7, 14, 24, 0.72); font-size: 12px; }
+.mkt-radar-bar label { display: inline-flex; align-items: center; gap: 6px; color: var(--text2); }
+.mkt-radar-tip { margin-left: auto; color: var(--text3); font-size: 11px; }
+.mkt-radar-list { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.mkt-radar-msg { padding: 28px; text-align: center; color: var(--text2); }
+.mkt-radar-card { display: grid; grid-template-columns: minmax(170px, 1.1fr) minmax(220px, 1.5fr) minmax(170px, 1fr) auto; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid var(--border); background: var(--panel-elevated); border-radius: 2px; }
+.mkt-radar-card:hover { border-color: var(--border-strong); background: var(--panel-hover); }
+.mkt-radar-item { display: flex; align-items: center; gap: 10px; cursor: pointer; min-width: 0; }
+.mkt-radar-item b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mkt-radar-item .sub { font-size: 11px; color: var(--text2); margin-top: 2px; }
+.mkt-radar-leg { display: flex; flex-direction: column; gap: 4px; font-size: 12px; min-width: 0; }
+.mkt-radar-leg > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mkt-radar-leg .tag-buy, .mkt-radar-leg .tag-sell { display: inline-block; padding: 0 5px; margin-right: 6px; border-radius: 2px; font-size: 11px; }
+.mkt-radar-leg .tag-buy { color: var(--accent); background: var(--accent-dim); border: 1px solid rgba(79, 209, 255, 0.35); }
+.mkt-radar-leg .tag-sell { color: var(--gold); background: var(--gold-dim); border: 1px solid rgba(240, 168, 48, 0.35); }
+.mkt-radar-profit { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.mkt-radar-profit .profit { font-size: 15px; color: var(--ok); }
+.mkt-radar-actions { display: flex; gap: 6px; flex-shrink: 0; }
