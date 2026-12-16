@@ -4,6 +4,7 @@ import {
   activeTab,
   anchored,
   defaultFrame,
+  desktopLeftSafe,
   dockRect,
   fitRect,
   focusFrame,
@@ -114,7 +115,7 @@ export function Window(props: { id: string; title: ReactNode; def: Rect; childre
         r.h -= dy;
       }
     }
-    setGhost(fitRect(r, screen.w, screen.h));
+    setGhost(fitRect(r, screen.w, screen.h, 8, desktopLeftSafe(screen.w)));
   };
   const end = (e: ReactPointer<HTMLElement>) => {
     const d = op.current;

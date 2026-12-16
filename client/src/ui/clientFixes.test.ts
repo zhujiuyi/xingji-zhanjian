@@ -109,7 +109,8 @@ describe('仓库与物品菜单', () => {
     const fusion = itemInfoSections('fusion_chenjia', pack).find((section) => section.key === 'history');
     expect(fusion?.rows).toContainEqual(['融合来源', pack.names.zhenyue]);
     const plain = itemInfoSections('grey_iron', pack);
-    expect(plain.some((section) => ['description', 'ownership', 'history'].includes(section.key))).toBe(false);
+    expect(plain.some((section) => section.key === 'description')).toBe(true);
+    expect(plain.some((section) => ['ownership', 'history'].includes(section.key))).toBe(false);
     expect(plain.every((section) => section.rows.length > 0)).toBe(true);
   });
 });

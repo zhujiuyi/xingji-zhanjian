@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { openWindowIntent, useUi, type WindowKey } from '../../state/store';
+import { focusFrame, updateFrame, useDesktop, windowOwner } from '../../state/desktop';
 
 interface MobileModeStore {
   /** 用户手动开关便携经营模式（null = 随视口宽度 <= 768px 自动适配） */
@@ -62,6 +63,16 @@ export function MobileDockBar() {
     for (const k of MOBILE_WINDOWS) next[k] = false;
     if (key) next[key] = true;
     ui.set({ windows: next });
+    if (key) {
+      window.setTimeout(() => {
+        const desk = useDesktop.getState();
+        const id = Object.keys(desk.mounted).find((wId) => windowOwner(wId) === key);
+        if (!id) return;
+        if (desk.tray.includes(id)) useDesktop.setState({ tray: desk.tray.filter((t) => t !== id) });
+        updateFrame(id, { collapsed: false });
+        focusFrame(id);
+      }, 40);
+    }
   };
 
   return (
@@ -100,7 +111,14 @@ export function MobileDockBar() {
         >
           市场商路
         </button>
-        <button type="button" className={tab === 'strategy' && (windows.territory || windows.military) ? 'active' : ''} onClick={() => openOnly('territory', 'strategy')}>
+        <button
+          type="button"
+          className={tab === 'strategy' && (windows.territory || windows.military) ? 'active' : ''}
+          onClick={() => {
+            openOnly('territory', 'strategy');
+            openWindowIntent('territory', { tab: 'fiefs' });
+          }}
+        >
           领地战略
         </button>
         <button type="button" className={tab === 'skills' && (windows.skills || windows.notifications) ? 'active' : ''} onClick={() => openOnly('notifications', 'skills')}>

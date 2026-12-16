@@ -48,13 +48,19 @@ export function anchored(rect: Rect, width: number, height: number): Pick<FrameS
     y: bottom ? height - rect.y - rect.h : rect.y,
   };
 }
-export function fitRect(rect: Rect, width: number, height: number, margin = 8): Rect {
-  const w = Math.min(Math.max(200, rect.w), Math.max(1, width - 2 * margin));
+/** 桌面模式左侧固定 Neocom 侧栏避让宽度（窄屏不保留） */
+export const desktopLeftSafe = (width: number) => (width >= 780 ? 58 : 0);
+
+export function fitRect(rect: Rect, width: number, height: number, margin = 8, minX = 0): Rect {
+  const maxW = Math.max(1, width - Math.max(margin, minX) - margin);
+  const w = Math.min(Math.max(200, rect.w), maxW);
   const h = Math.min(Math.max(120, rect.h), Math.max(1, height - 2 * margin));
-  return { w, h, x: Math.max(0, Math.min(rect.x, width - w - margin)), y: Math.max(0, Math.min(rect.y, height - h - margin)) };
+  const loX = Math.max(0, minX);
+  const hiX = Math.max(loX, width - w - margin);
+  return { w, h, x: Math.max(loX, Math.min(rect.x, hiX)), y: Math.max(0, Math.min(rect.y, height - h - margin)) };
 }
 export function fromAnchor(f: FrameSettings, w: number, h: number): Rect {
-  return fitRect({ w: f.w, h: f.h, x: f.right ? w - f.w - f.x : f.x, y: f.bottom ? h - f.h - f.y : f.y }, w, h);
+  return fitRect({ w: f.w, h: f.h, x: f.right ? w - f.w - f.x : f.x, y: f.bottom ? h - f.h - f.y : f.y }, w, h, 8, desktopLeftSafe(w));
 }
 export function defaultFrame(id: string, def: Rect): FrameSettings {
   let rect = { ...def };
@@ -66,7 +72,7 @@ export function defaultFrame(id: string, def: Rect): FrameSettings {
   const { w, h } = viewport();
   if (rect.x < 0) rect = { ...rect, x: w + rect.x - rect.w };
   return {
-    ...anchored(fitRect(rect, w, h), w, h),
+    ...anchored(fitRect(rect, w, h, 8, desktopLeftSafe(w)), w, h),
     dock: null,
     weight: 1,
     stack: null,

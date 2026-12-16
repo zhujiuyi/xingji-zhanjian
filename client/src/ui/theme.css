@@ -1449,7 +1449,7 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
   top: 12px;
   left: 50%;
   transform: translateX(-50%);
-  width: 520px;
+  width: min(440px, calc(100vw - 440px));
   background: var(--panel);
   backdrop-filter: var(--blur);
   border: 1px solid var(--border);
@@ -1457,14 +1457,15 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
   border-radius: 2px;
   padding: 8px 12px;
   font-size: 12px;
+  z-index: 18;
 }
 .battlebar .bar { height: 8px; display: flex; border-radius: 1px; overflow: hidden; margin-top: 5px; }
 .squadlist {
   position: absolute;
   left: 64px;
-  top: 124px;
+  top: 168px;
   width: 300px;
-  max-height: 60vh;
+  max-height: calc(100vh - 300px);
   overflow: auto;
   background: var(--panel);
   backdrop-filter: var(--blur);
@@ -1473,17 +1474,27 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
 }
 .cmdpanel {
   position: absolute;
-  bottom: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--panel);
+  bottom: 52px;
+  left: 64px;
+  right: 230px;
+  background: rgba(8, 14, 23, 0.94);
   backdrop-filter: var(--blur);
   border: 1px solid var(--border);
+  border-top: 2px solid var(--accent);
   border-radius: 2px;
-  padding: 7px 12px;
+  padding: 6px 10px;
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 5px 6px;
   align-items: center;
+  z-index: 24;
+}
+.cmdpanel button {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .devpanel {
   position: absolute;
@@ -1619,10 +1630,16 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
   padding: 0 4px;
   font-size: 12px;
 }
-.ui-root.mobile-ops .neocom,
+.ui-root.mobile-ops .sidemenu,
+.ui-root.mobile-ops .flight-brief,
+.ui-root.mobile-ops .flight-hints,
+.ui-root.mobile-ops .ov,
+.ui-root.mobile-ops .sel,
+.ui-root.mobile-ops .hud,
 .ui-root.mobile-ops .security-controls,
-.ui-root.mobile-ops .notify-bell { display: none; }
+.ui-root.mobile-ops .notify-bell { display: none !important; }
 .ui-root.mobile-ops .win {
+  z-index: 240 !important;
   left: 0 !important;
   top: 44px !important;
   width: 100vw !important;
