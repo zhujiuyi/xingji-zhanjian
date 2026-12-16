@@ -3,7 +3,7 @@ import { PORTRAIT_NUMBERS, PORTRAIT_STYLES, portraitAssetName, type PortraitKey 
 import type { FactionKey } from '@xj/shared/config/types';
 import './appearance.css';
 
-export const portraitUrl = (faction: FactionKey, key: PortraitKey): string => `/assets/portraits/${encodeURIComponent(portraitAssetName(faction, key))}.png`;
+export const portraitUrl = (faction: FactionKey, key: PortraitKey): string => `/assets/portraits/${encodeURIComponent(portraitAssetName(faction, key))}.webp`;
 
 export function PortraitPicker({ faction, value, onChange, disabled }: {
   faction: FactionKey; value: PortraitKey; onChange: (portrait: PortraitKey) => void; disabled?: boolean;

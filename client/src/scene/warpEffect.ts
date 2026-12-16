@@ -13,8 +13,8 @@ function randomSequence(seed: number) {
 /** 周期噪声沿航向拉长。两轴均无接缝，靠近和远离时由 mipmap 过滤细丝。 */
 function plasmaTexture() {
   const random = randomSequence(381);
-  const w = 1024,
-    h = 256;
+  const w = 512,
+    h = 128;
   const values = new Float32Array(w * h);
   for (let i = 0; i < values.length; i++) values[i] = random();
   const sample = (x: number, y: number) => values[(y & (h - 1)) * w + (x & (w - 1))];
@@ -38,7 +38,7 @@ function plasmaTexture() {
         v = y / h;
       const curl = u + 0.038 * noise(u, v, 8, 4) + 0.007 * noise(u, v, 32, 8);
       const gas = 0.52 * noise(curl, v, 16, 4) + 0.29 * noise(curl, v, 64, 8) + 0.19 * noise(curl, v, 256, 16);
-      const filament = noise(curl, v, 512, 8) ** 6;
+      const filament = noise(curl, v, 256, 8) ** 6;
       const energy = Math.min(1, gas ** 3 * (0.78 + 1.6 * filament));
       const ice = noise(u, v, 8, 2);
       const offset = (y * w + x) * 4;
@@ -59,8 +59,8 @@ function plasmaTexture() {
 
 /** 开放的螺旋光幕。远端逐渐消光，近端绕过镜头，轴心和舰体之间没有封口或发光实体。 */
 function buildVeil() {
-  const rings = 120,
-    segments = 96;
+  const rings = 48,
+    segments = 48;
   const position: number[] = [],
     colors: number[] = [],
     uv: number[] = [],
@@ -106,7 +106,7 @@ function buildVeil() {
 export class WarpEffect {
   private readonly group = new THREE.Group();
   private readonly streaks = new LightRibbons(this.group, STREAMS);
-  private readonly veil = buildVeil();
+  private veil: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
   private readonly head = new THREE.Vector3();
   private readonly tail = new THREE.Vector3();
   private readonly axis = new THREE.Vector3();
@@ -130,21 +130,30 @@ export class WarpEffect {
       };
     });
     this.group.visible = false;
-    this.group.add(this.veil);
     scene.add(this.group);
+  }
+
+  /** 首次跃迁时再构建螺旋光幕，避免进入游戏初始化时同步计算噪声贴图卡顿主线程。 */
+  private ensureVeil() {
+    if (!this.veil) {
+      this.veil = buildVeil();
+      this.group.add(this.veil);
+    }
+    return this.veil;
   }
 
   update(flight: WarpFlight | null, distance: number, reduced: boolean, full: boolean): number {
     this.group.visible = !!flight && flight.speed > 0;
     if (!flight || !this.group.visible) return 0;
+    const veil = this.ensureVeil();
     const { direction, speed, travel } = flight;
     const power = THREE.MathUtils.smoothstep(speed, 0, 1);
     this.group.quaternion.setFromUnitVectors(AXIS, this.axis.copy(direction));
     // 最近光丝也在舰体的外侧。由深度缓冲遮挡舰船背后的光带。
     this.group.scale.setScalar(Math.max(10, distance * 2.4));
-    this.veil.material.opacity = power * (reduced ? 0.13 : 0.86);
-    this.veil.material.map!.offset.y = reduced ? 0 : (travel * 0.22) % 1;
-    this.veil.rotation.z = reduced ? 0 : travel * 0.085;
+    veil.material.opacity = power * (reduced ? 0.13 : 0.86);
+    veil.material.map!.offset.y = reduced ? 0 : (travel * 0.22) % 1;
+    veil.rotation.z = reduced ? 0 : travel * 0.085;
     if (!reduced) {
       const count = full ? STREAMS : STREAMS / 2;
       for (let i = 0; i < count; i++) {
@@ -165,9 +174,12 @@ export class WarpEffect {
 
   dispose() {
     this.streaks.dispose();
-    this.veil.geometry.dispose();
-    this.veil.material.map?.dispose();
-    this.veil.material.dispose();
+    if (this.veil) {
+      this.veil.geometry.dispose();
+      this.veil.material.map?.dispose();
+      this.veil.material.dispose();
+      this.veil = null;
+    }
     this.group.removeFromParent();
   }
 }

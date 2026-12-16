@@ -493,10 +493,20 @@ export function ShipHud({status}: {status?: React.ReactNode}) {
           r={r}
           fill="none"
           stroke={color}
+          strokeOpacity={0.22}
+          strokeWidth={width + 4}
+          strokeDasharray={`${span * clamped} ${c}`}
+          transform="rotate(155 92 92)"
+        />
+        <circle
+          cx={92}
+          cy={92}
+          r={r}
+          fill="none"
+          stroke={color}
           strokeWidth={width}
           strokeDasharray={`${span * clamped} ${c}`}
           transform="rotate(155 92 92)"
-          style={{ filter: `drop-shadow(0 0 4px ${color})` }}
         />
       </>
     );
@@ -513,10 +523,20 @@ export function ShipHud({status}: {status?: React.ReactNode}) {
           r={r}
           fill="none"
           stroke="#f0a830"
+          strokeOpacity={0.22}
+          strokeWidth={10}
+          strokeDasharray={`${c * clamped} ${c}`}
+          transform="rotate(-90 92 92)"
+        />
+        <circle
+          cx={92}
+          cy={92}
+          r={r}
+          fill="none"
+          stroke="#f0a830"
           strokeWidth={6}
           strokeDasharray={`${c * clamped} ${c}`}
           transform="rotate(-90 92 92)"
-          style={{ filter: 'drop-shadow(0 0 5px rgba(240,168,48,0.65))' }}
         />
         <circle cx={92} cy={92} r={r} fill="none" stroke="rgba(5, 9, 15, 0.88)" strokeWidth={7} strokeDasharray="2 7.5" />
       </>

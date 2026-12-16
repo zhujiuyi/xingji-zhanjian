@@ -67,6 +67,9 @@ export class HangarScene {
   private envTex: THREE.Texture | null = null;
   private bloomPipeline: BloomRenderer | null = null;
   private envBoundTo: THREE.WebGPURenderer | null = null;
+  private isWebGPU = false;
+  private lastW = 0;
+  private lastH = 0;
 
   constructor() {
     this.scene.fog = this.fog;
@@ -165,11 +168,12 @@ export class HangarScene {
   private ensurePipeline(renderer: THREE.WebGPURenderer): void {
     if (this.envBoundTo === renderer) return;
     this.envBoundTo = renderer;
+    this.isWebGPU = !!(renderer.backend as { isWebGPUBackend?: boolean })?.isWebGPUBackend;
     this.envTex?.dispose();
     this.bloomPipeline?.dispose();
     this.envTex = buildMetallicEnv(renderer, 'hangar');
     if (this.envTex) this.scene.environment = this.envTex;
-    this.bloomPipeline = createBloomRenderer(renderer, this.scene, this.camera, 0.44, 0.38, 0.86);
+    this.bloomPipeline = this.isWebGPU ? createBloomRenderer(renderer, this.scene, this.camera, 0.44, 0.38, 0.86) : null;
   }
 
   render(renderer: THREE.WebGPURenderer, w: number, h: number, dt = 0.016): void {
@@ -195,8 +199,12 @@ export class HangarScene {
       this.holder.position.y += Math.sin(this.elapsed * 0.9) * this.length * 0.006;
     }
 
-    this.camera.aspect = w / Math.max(1, h);
-    this.camera.updateProjectionMatrix();
+    if (this.lastW !== w || this.lastH !== h) {
+      this.lastW = w;
+      this.lastH = h;
+      this.camera.aspect = w / Math.max(1, h);
+      this.camera.updateProjectionMatrix();
+    }
     const d = this.length * (this.distance+.49*easing);
     const pitch=this.pitch+.095*easing;
     const horizontal = d * Math.cos(pitch);
@@ -208,7 +216,7 @@ export class HangarScene {
     // 视线略微向右偏置一点点，让停在中央偏左的战舰与右侧停泊控制台形成平衡的黄金构图
     this.camera.lookAt(this.length * .14*Math.sin(this.yaw),-this.length * .065,-this.length * .14*Math.cos(this.yaw));
 
-    const allowBloom = currentQuality().starGlow;
+    const allowBloom = currentQuality().bloom && this.isWebGPU;
     if (this.bloomPipeline) this.bloomPipeline.render(allowBloom);
     else renderer.render(this.scene, this.camera);
   }

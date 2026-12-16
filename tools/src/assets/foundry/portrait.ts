@@ -108,8 +108,8 @@ export function project(doc: Document) {
       }
     }
     return sharp(rgba, { raw: { width: N, height: N, channels: 4 } })
-      .resize(512, 512)
-      .png()
+      .resize(160, 160)
+      .webp({ quality: 84 })
       .toBuffer();
   };
 }

@@ -15,7 +15,7 @@ export function OrbitalBackdrop() {
     camera.position.set(0, 0, 8);
     const earth = new THREE.Group(),
       fleet = new THREE.Group();
-    const orb = new THREE.SphereGeometry(1, 112, 64);
+    const orb = new THREE.SphereGeometry(1, 48, 32);
     const surface = new THREE.MeshStandardMaterial({ roughness: 0.84, metalness: 0.04, color: 0x8fadcb });
     const planet = new THREE.Mesh(orb, surface);
     planet.rotation.set(0.26, -1.93, -0.51);
@@ -26,7 +26,7 @@ export function OrbitalBackdrop() {
     field.renderOrder = -10;
 
     // A shaded atmospheric rim with a bright sunward edge.
-    const size = 512,
+    const size = 256,
       pixels = new Uint8Array(size * size * 4);
     for (let i = 0; i < size * size; i++) {
       const x = (((i % size) + 0.5) / size) * 2 - 1,

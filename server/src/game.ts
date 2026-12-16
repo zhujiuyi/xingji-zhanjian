@@ -330,7 +330,11 @@ export class GameServer {
         publicData: publicDataRouter(this),
       }),
     );
-    this.wss = new WebSocketServer({ noServer: true });
+    this.wss = new WebSocketServer({
+      noServer: true,
+      // 超过 1 KB 的大包（如进星系全量实体、市场列表）自动压缩，小包不压缩保持零 CPU 损耗
+      perMessageDeflate: { threshold: 1024, zlibDeflateOptions: { level: 3 } },
+    });
     this.http.on('upgrade', (req, socket, head) => {
       const url = new URL(req.url ?? '/', 'http://x');
       if (url.pathname !== '/ws') return socket.destroy();
@@ -1395,10 +1399,19 @@ export class GameServer {
         doneAt: l.doneAt,
       })),
       activeTarget: ship.activeTarget,
-      lockedByCount: sys.ships().reduce(
-        (n, other) => (other.id !== ship.id && other.locks.some((l) => l.targetId === ship.id) ? n + 1 : n),
-        0,
-      ),
+      lockedByCount: (() => {
+        let n = 0;
+        for (const e of sys.entities.values()) {
+          if (e.kind !== 'ship' || e.id === ship.id || e.destroyed) continue;
+          for (let i = 0; i < e.locks.length; i++) {
+            if (e.locks[i].targetId === ship.id) {
+              n++;
+              break;
+            }
+          }
+        }
+        return n;
+      })(),
       wallet: s.wallet,
       maxLocks: maxLocksOf(ship),
       lockRange:combatLockRange(ship,sys.time),
@@ -1425,17 +1438,29 @@ export class GameServer {
     const f = this.universe.locate(s.shipId);
     if (!f) return;
     const { sys, ship } = f;
-    const events = r.combat.filter((e) => this.eventVisible(e, s, ship.id));
-    const visible = new Set(this.visibleTo(sys, ship).map((e) => e.id));
-    const spawned = [...visible].filter((id) => !s.known.has(id));
-    const gone = [...s.known].filter((id) => !visible.has(id));
+    const events = r.combat.length ? r.combat.filter((e) => this.eventVisible(e, s, ship.id)) : [];
+    const visList = this.visibleTo(sys, ship);
+    const visible = new Set<number>();
+    const spawned: number[] = [];
+    for (let i = 0; i < visList.length; i++) {
+      const id = visList[i].id;
+      visible.add(id);
+      if (!s.known.has(id)) spawned.push(id);
+    }
+    const gone: number[] = [];
+    for (const id of s.known) if (!visible.has(id)) gone.push(id);
     if (spawned.length) s.send(MsgType.EntitySpawn, { entities: spawned.map((id) => sys.snapshot(sys.get(id)!, s.characterId)) });
-    for (const id of spawned) s.known.add(id);
+    for (let i = 0; i < spawned.length; i++) s.known.add(spawned[i]);
     // 先发战斗事件再发消失，客户端播放爆炸时还能找到被击毁的舰船位置
     if (events.length) s.send(MsgType.CombatEvents, { time: r.time, events });
     if (gone.length) s.send(MsgType.EntityDespawn, { ids: gone });
-    for (const id of gone) s.known.delete(id);
-    s.send(MsgType.MotionUpdate, { time: r.time, motions: r.motions.filter((m) => s.known.has(m.id)).map((m) => motionForViewer(m, m.id === ship.id)), ...dilationField(r.dilation) });
+    for (let i = 0; i < gone.length; i++) s.known.delete(gone[i]);
+    const motions = [];
+    for (let i = 0; i < r.motions.length; i++) {
+      const m = r.motions[i];
+      if (s.known.has(m.id)) motions.push(motionForViewer(m, m.id === ship.id));
+    }
+    s.send(MsgType.MotionUpdate, { time: r.time, motions, ...dilationField(r.dilation) });
     s.send(MsgType.ShipState, this.shipState(sys, ship, s));
     s.send(MsgType.SquadronState, { squadrons: sys.ai.info(s.characterId), skills: sys.ai.skillState(sys, s.characterId), time: sys.time });
     for (const e of r.combat) {

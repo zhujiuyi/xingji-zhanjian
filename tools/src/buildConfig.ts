@@ -58,7 +58,7 @@ try {
     '个等级品质组合',
   );
   mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, JSON.stringify(pack, null, 1));
+  writeFileSync(out, JSON.stringify(pack));
   writeFileSync(mapOut, JSON.stringify(starMap));
   console.log(
     `配置数据包已生成：版本 ${pack.version}，舰船 ${Object.keys(pack.ships).length}，模块 ${Object.keys(pack.modules).length}，NPC ${Object.keys(pack.npcs).length}`,

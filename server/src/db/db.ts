@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,7 +21,19 @@ export interface Db extends Queryable {
 
 export type DbConfig = { kind: 'pglite'; dataDir: string | null } | { kind: 'postgres'; url: string };
 
-export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+function detectRepoRoot(): string {
+  if (process.env.XJ_REPO_ROOT) return resolve(process.env.XJ_REPO_ROOT);
+  let dir = dirname(fileURLToPath(import.meta.url));
+  for (let i = 0; i < 6; i++) {
+    if (existsSync(join(dir, 'server', 'migrations'))) return dir;
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+}
+
+export const REPO_ROOT = detectRepoRoot();
 
 /** DATABASE_URL → PostgreSQL；否则 PGlite，数据目录取 DATA_DIR，默认 <仓库>/data/pglite。 */
 export function dbConfigFromEnv(env: NodeJS.ProcessEnv = process.env): DbConfig {

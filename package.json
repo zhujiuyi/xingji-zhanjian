@@ -15,6 +15,7 @@
     "balance:matrix": "npm run build:config && tsx server/src/tools/balanceMatrix.ts",
     "typecheck": "npm run build:config && tsc -p shared --noEmit && tsc -p server --noEmit && tsc -p client --noEmit && tsc -p tools --noEmit",
     "build:config": "npm run build-config -w tools",
+    "build:server": "node tools/src/buildServer.mjs",
     "gen:map": "tsx tools/src/genMap.ts",
     "gen:recipes": "tsx tools/src/genRecipes.ts",
     "import:assets": "npm run import-assets -w tools",

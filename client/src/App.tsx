@@ -19,9 +19,7 @@ import { DevPanel } from './dev/DevPanel';
 import { AuthPage } from './ui/auth/AuthPage';
 import { CharacterCreate } from './ui/auth/CharacterCreate';
 import { SideMenu } from './ui/SideMenu';
-import { StationView } from './ui/station/StationView';
 import { ArrivalBanner, JumpTransition, StatusEffects, SystemInfoBar } from './ui/travelUi';
-import { MapView } from './map/MapView';
 import { MissionTracker } from './ui/missions/MissionTracker';
 import { NotifyBell } from './ui/notify/NotifyBell';
 import { OfflineSummaryCard } from './ui/notify/OfflineSummary';
@@ -32,7 +30,9 @@ import { LazyWindow } from './ui/LazyWindow';
 import { useCommunications } from './ui/communications/state';
 import { MobileDockBar, useIsMobileOps } from './ui/mobile/MobileDockBar';
 
-/** 窗口按需加载（首次打开时下载对应代码，减小首屏脚本）。 */
+/** 窗口与重型视图按需加载（首次打开时下载对应代码，减小首屏脚本解析耗时）。 */
+const StationView = lazy(() => import('./ui/station/StationView').then((m) => ({ default: m.StationView })));
+const MapView = lazy(() => import('./map/MapView').then((m) => ({ default: m.MapView })));
 const InventoryWindow = lazy(() => import('./ui/inventory/InventoryWindow').then((m) => ({ default: m.InventoryWindow })));
 const AssetsWindow = lazy(() => import('./ui/inventory/AssetsWindow').then((m) => ({ default: m.AssetsWindow })));
 const FittingWindow = lazy(() => import('./ui/fitting/FittingWindow').then((m) => ({ default: m.FittingWindow })));
@@ -131,7 +131,7 @@ function Game() {
             <MissionTracker />
           </div>}
           {windows.map ? null : docked && viewMode === 'captain' ? (
-            <StationView />
+            <Suspense fallback={null}><StationView /></Suspense>
           ) : viewMode === 'captain' ? (
             <>
               <LockedTargets />
@@ -219,7 +219,9 @@ function Game() {
           <LazyWindow show={windows.settings}>
             <KeybindsWindow />
           </LazyWindow>
-          <MapView />
+          <LazyWindow show={windows.map != null}>
+            <MapView />
+          </LazyWindow>
           <PendingIndicator />
           <ArrivalBanner />
           <Toasts />
@@ -248,8 +250,7 @@ function Game() {
 export function App() {
   const phase = useUi((s) => s.phase);
   const boot = async () => {
-    await loadManifest();
-    const m = await api.me();
+    const [, m] = await Promise.all([loadManifest(), api.me()]);
     if (!m) return useUi.getState().set({ phase: 'login' });
     if (!m.character) return useUi.getState().set({ phase: 'character' });
     useUi.getState().set({ originFaction: m.character.faction, portrait:m.character.portrait });

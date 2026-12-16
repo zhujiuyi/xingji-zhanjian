@@ -94,15 +94,28 @@ export function GameView() {
     const unbind = installKeybinds(camera, focusSquadrons);
     const inHangar = () => world.dockedStationId != null && useUi.getState().view !== 'command';
 
+    let overlayCleared = true;
+    const onVis = () => {
+      if (!document.hidden) last = performance.now();
+    };
+    document.addEventListener('visibilitychange', onVis);
+
     const frame = () => {
       if (!alive) return;
+      if (document.hidden) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       const now = performance.now();
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      world.frame(dt);
       const ui = useUi.getState();
+      const mapOpen = ui.windows.map != null;
+      const hangarActive = inHangar();
+      // 停靠在机库且非指挥视角时无需推进全星系舰船预测
+      if (!hangarActive) world.frame(dt);
       camera.targetBlend = ui.view === 'command' ? 1 : 0;
-      camera.update(dt);
+      if (!hangarActive) camera.update(dt);
       if (world.skybox && world.skybox !== skyName) {
         skyName = world.skybox;
         scene.setSkybox(skyName);
@@ -139,25 +152,31 @@ export function GameView() {
         }
       } else lastStationAnchor = null;
       // 地图（M1 工程决定 21）：全屏时只画地图场景；缩回时先画太空 / 机库，再用 scissor 视口叠画地图
-      const mapOpen = ui.windows.map != null;
       if (mapOpen && mapRuntime.isFullscreen()) {
         mapRuntime.render(scene.renderer, gl, dt);
-        overlay.clear();
+        if (!overlayCleared) {
+          overlay.clear();
+          overlayCleared = true;
+        }
         probe.reset();
-        countFrame(now, ui);
+        countFrame(now, ui, true);
         raf = requestAnimationFrame(frame);
         return;
       }
       // 停靠时显示空间站机库。
-      if (inHangar()) {
+      if (hangarActive) {
         hangar.render(scene.renderer, gl.clientWidth, gl.clientHeight, dt);
-        overlay.clear();
+        if (!overlayCleared) {
+          overlay.clear();
+          overlayCleared = true;
+        }
         probe.reset();
         if (mapOpen) mapRuntime.render(scene.renderer, gl, dt);
-        countFrame(now, ui);
+        countFrame(now, ui, true);
         raf = requestAnimationFrame(frame);
         return;
       }
+      overlayCleared = false;
       const m = me?.pred.motion;
       const flight = m?.state === 'warping' && m.warp ? warpFlight(m.warp, world.serverNow()) : null;
       const attitude = me && scene.ships.attitude(me.snap.id);
@@ -206,7 +225,7 @@ export function GameView() {
     };
 
     /** 帧率、主线程耗时和界面节拍。 */
-    const countFrame = (now: number, ui: ReturnType<typeof useUi.getState>) => {
+    const countFrame = (now: number, ui: ReturnType<typeof useUi.getState>, lowFreq = false) => {
       frames++;
       workMs += performance.now() - now;
       if (now - fpsAt > 1000) {
@@ -215,7 +234,8 @@ export function GameView() {
         workMs = 0;
         fpsAt = now;
       }
-      if (now - tickAt > 250) {
+      const tickInterval = lowFreq ? 1000 : 250;
+      if (now - tickAt > tickInterval) {
         tickAt = now;
         ui.set({ tick: ui.tick + 1 });
       }
@@ -403,6 +423,7 @@ export function GameView() {
       stopHits();
       alive = false;
       cancelAnimationFrame(raf);
+      document.removeEventListener('visibilitychange', onVis);
       unbind();
       window.removeEventListener('resize', resize);
       ov.removeEventListener('pointerdown', onDown);

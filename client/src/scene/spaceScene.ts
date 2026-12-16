@@ -23,7 +23,7 @@ const IMPOSTOR_DIST = 1.5e7;
 
 /** Sparse pinpoints retain their contrast when the panoramic nebula is minified. */
 function skyLights() {
-  const coords=new Float32Array(7200*3),rgb=new Float32Array(coords.length);
+  const coords=new Float32Array(2800*3),rgb=new Float32Array(coords.length);
   let state=713;
   const random=()=> (state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296;
   for(let i=0;i<coords.length;i+=3){
@@ -71,6 +71,8 @@ export class SpaceScene {
   private readonly airMap = radialLight(r => Math.exp(-(((r - .8) / .053) ** 2)) + .18 * Math.exp(-(((r-.8)/.11)**2)),256);
   private readonly sunMap = radialLight(r => Math.exp(-3.6 * r) * (1-r) * 3);
   private readonly toCamera = new THREE.Vector3();
+  private readonly _projV = new THREE.Vector3();
+  private readonly _rayV = new THREE.Vector3();
   private quality: QualitySettings = currentQuality();
   private stopQuality: () => void = () => {};
   private stopEntities: () => void = () => {};
@@ -81,7 +83,7 @@ export class SpaceScene {
   private readonly warpFx: WarpEffect;
   private bloomPipeline: BloomRenderer | null = null;
   private envTex: THREE.Texture | null = null;
-  private readonly sphere = new THREE.SphereGeometry(1, 96, 64);
+  private readonly sphere = new THREE.SphereGeometry(1, 48, 32);
   private readonly skyLights=skyLights();
   private readonly sky=new THREE.Mesh(this.sphere,new THREE.MeshBasicMaterial({
     side:THREE.BackSide,depthWrite:false,depthTest:true,color:0x8595ad,toneMapped:false,
@@ -364,25 +366,32 @@ export class SpaceScene {
     this.ships.update(camWorld, this.camera, this.canvas.clientHeight || 1, frameDt, streaks, speed);
     this.asteroids.update(camWorld, performance.now() / 1000);
     this.effects.update(camWorld, frameDt, this.camera, this.canvas.clientHeight || 1, reduced);
-    if (this.bloomPipeline) this.bloomPipeline.render(this.quality.starGlow);
+    if (this.bloomPipeline) this.bloomPipeline.render(this.quality.bloom && this.backend === 'WebGPU');
     else this.renderer.render(this.scene, this.camera);
+  }
+
+  /** 零分配世界坐标 → 屏幕像素投影（看不见时返回 false）。 */
+  projectInto(world: Vec3, w: number, h: number, out: { x: number; y: number; depth: number }): boolean {
+    const v = this._projV.set(world.x - this.camWorld.x, world.y - this.camWorld.y, world.z - this.camWorld.z);
+    const d = v.length();
+    if (d > IMPOSTOR_DIST) v.multiplyScalar(IMPOSTOR_DIST / d);
+    v.project(this.camera);
+    if (v.z > 1 || v.z < -1) return false;
+    out.x = ((v.x + 1) * 0.5) * w;
+    out.y = ((1 - v.y) * 0.5) * h;
+    out.depth = d;
+    return true;
   }
 
   /** 世界坐标 → 屏幕像素（看不见时返回 null）。 */
   project(world: Vec3, w: number, h: number): { x: number; y: number; depth: number } | null {
-    const rel = sub(world, this.camWorld);
-    const v = new THREE.Vector3(rel.x, rel.y, rel.z);
-    const d = v.length();
-    // 远处物体先缩近，避免超出远平面
-    if (d > IMPOSTOR_DIST) v.multiplyScalar(IMPOSTOR_DIST / d);
-    v.project(this.camera);
-    if (v.z > 1 || v.z < -1) return null;
-    return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, depth: d };
+    const out = { x: 0, y: 0, depth: 0 };
+    return this.projectInto(world, w, h, out) ? out : null;
   }
 
   /** 屏幕像素 → 世界方向（单位向量）。 */
   rayDir(x: number, y: number, w: number, h: number): Vec3 {
-    const v = new THREE.Vector3((x / w) * 2 - 1, 1 - (y / h) * 2, 0.5).unproject(this.camera).normalize();
+    const v = this._rayV.set((x / w) * 2 - 1, 1 - (y / h) * 2, 0.5).unproject(this.camera).normalize();
     return { x: v.x, y: v.y, z: v.z };
   }
 }

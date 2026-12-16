@@ -26,6 +26,8 @@ export interface QualitySettings {
   hitFlashes: boolean;
   /** 恒星光晕 */
   starGlow: boolean;
+  /** 全屏 HDR Bloom 后处理（仅高画质且 WebGPU 硬件加速下启用，避免拖慢帧率） */
+  bloom: boolean;
 }
 
 export const TIER_SETTINGS: Record<QualityTier, QualitySettings> = {
@@ -39,6 +41,7 @@ export const TIER_SETTINGS: Record<QualityTier, QualitySettings> = {
     maxBlasts: 30,
     hitFlashes: false,
     starGlow: false,
+    bloom: false,
   },
   medium: {
     maxPixelRatio: 1,
@@ -50,9 +53,10 @@ export const TIER_SETTINGS: Record<QualityTier, QualitySettings> = {
     maxBlasts: 100,
     hitFlashes: true,
     starGlow: true,
+    bloom: false,
   },
   high: {
-    maxPixelRatio: 2,
+    maxPixelRatio: 1.5,
     antialias: true,
     lodScale: 1,
     shipDrawDist: 250_000,
@@ -61,6 +65,7 @@ export const TIER_SETTINGS: Record<QualityTier, QualitySettings> = {
     maxBlasts: 300,
     hitFlashes: true,
     starGlow: true,
+    bloom: true,
   },
 };
 
