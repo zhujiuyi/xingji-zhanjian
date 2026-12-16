@@ -11,8 +11,8 @@ FROM deps AS build
 COPY . .
 RUN npm run build:config && XJ_NO_INSPECT=1 npm run import:assets && npm run build -w client && npm run build:server
 
-# 生产运行阶段仅安装 pg / ws / hash-wasm 三个极小运行依赖，彻底剥离 200+ MB 开发依赖
-FROM node:24-alpine AS game-deps
+# 生产运行阶段复用同一 Node 精简底包，但仅安装 pg / ws / hash-wasm 三个极小运行依赖，彻底剥离 200+ MB 开发依赖
+FROM node:24-bookworm-slim AS game-deps
 WORKDIR /app
 RUN printf '{"name":"xj-game-runtime","private":true,"type":"module","dependencies":{"hash-wasm":"^4.13.0","pg":"^8.23.1","ws":"^8.18.0"}}\n' > package.json \
  && npm install --omit=dev --no-audit --no-fund --registry=https://registry.npmjs.org \
