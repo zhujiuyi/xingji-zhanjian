@@ -13,6 +13,23 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const outDir = join(root, 'server/dist');
 mkdirSync(outDir, { recursive: true });
 
+/** 生产打包时剥离仅用于本地开发的 pglite，避免 esbuild 把 @electric-sql/pglite 提升为顶层静态 import。 */
+const stripPglitePlugin = {
+  name: 'strip-pglite',
+  setup(b) {
+    b.onResolve({ filter: /\/pglite(?:\.ts)?$/ }, (args) => {
+      if (args.importer.replace(/\\/g, '/').endsWith('/server/src/db/db.ts')) {
+        return { path: 'xj-pglite-stub', namespace: 'xj-stub' };
+      }
+      return undefined;
+    });
+    b.onLoad({ filter: /.*/, namespace: 'xj-stub' }, () => ({
+      contents: `export async function openPglite(){ throw new Error('生产精简镜像未打包 PGlite，请设置 DATABASE_URL 连接 PostgreSQL'); }`,
+      loader: 'js',
+    }));
+  },
+};
+
 const common = {
   bundle: true,
   platform: 'node',
@@ -21,8 +38,9 @@ const common = {
   minifySyntax: true,
   minifyWhitespace: true,
   legalComments: 'none',
-  // 生产镜像仅保留这 3 个极小运行时原生/WASM 依赖；pglite 仅本地开发用，生产走 PostgreSQL 不会加载
-  external: ['pg', 'pg-native', 'ws', 'hash-wasm', '@electric-sql/pglite'],
+  // 生产镜像仅保留这 3 个极小运行时原生/WASM 依赖
+  external: ['pg', 'pg-native', 'ws', 'hash-wasm'],
+  plugins: [stripPglitePlugin],
   banner: {
     js: `import { createRequire as __xjCreateRequire } from 'node:module'; const require = __xjCreateRequire(import.meta.url);`,
   },
