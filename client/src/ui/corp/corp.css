@@ -13,7 +13,7 @@
 .cp-roles { display: flex; gap: 12px; align-items: flex-start; }
 .cp-roles-list { width: 40%; min-width: 0; }
 .cp-roles-edit { flex: 1; min-width: 0; }
-.cp-roles tr.sel td { background: rgba(62, 142, 208, 0.18); }
+.cp-roles tr.sel td { background: var(--accent-dim); }
 .cp-perms { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 8px; font-size: 12px; }
 .cp-perms label { display: flex; align-items: center; gap: 4px; }
 .cp-board-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

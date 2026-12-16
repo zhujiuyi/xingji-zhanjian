@@ -41,10 +41,10 @@ export function AuthPage({ onLoggedIn }: { onLoggedIn: () => void }) {
           <div><h1>星际战舰</h1><div className="auth-kicker">STARSHIP COMMAND</div></div>
         </header>
         <div className="tabs" style={{ padding: 0, borderBottom: 'none' }}>
-          <button style={{ flex: 1, height: 30 }} className={mode === 'login' ? 'active' : ''} onClick={() => setMode('login')}>
+          <button style={{ flex: 1, height: 30 }} className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setMsg(null); }}>
             舰长登录
           </button>
-          <button style={{ flex: 1, height: 30 }} className={mode === 'register' ? 'active' : ''} onClick={() => setMode('register')}>
+          <button style={{ flex: 1, height: 30 }} className={mode === 'register' ? 'active' : ''} onClick={() => { setMode('register'); setMsg(null); }}>
             注册新账号
           </button>
         </div>

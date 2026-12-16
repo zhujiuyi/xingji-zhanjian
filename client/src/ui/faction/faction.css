@@ -9,20 +9,19 @@
 .fc .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; flex-wrap: wrap; }
 .fc .dim { color: var(--text3); font-size: 12px; }
 .fc .warn { color: var(--warn); }
-.fc-bar { height: 6px; background: rgba(230, 234, 240, 0.08); border-radius: 3px; max-width: 480px; }
-.fc-bar > div { height: 100%; background: var(--ok); border-radius: 3px; }
+.fc-bar { height: 6px; background: rgba(10, 18, 28, 0.85); border: 1px solid var(--border-subtle); border-radius: 2px; max-width: 480px; overflow: hidden; }
+.fc-bar > div { height: 100%; background: var(--ok); }
 /* M6 任务 13：玩家势力与外交页签 */
-.fc .fc-table { width: 100%; border-collapse: collapse; margin: 4px 0 8px; }
-.fc .fc-table td, .fc .fc-table th { padding: 3px 6px; border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.08)); text-align: left; vertical-align: middle; }
-.fc .fc-table th { color: var(--text2); font-weight: normal; }
-.fc .ok { color: var(--ok, #6c6); }
+.fc .fc-table { width: 100%; border-collapse: collapse; margin: 4px 0 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.fc .fc-table td, .fc .fc-table th { padding: 5px 8px; border-bottom: 1px solid var(--border-subtle); text-align: left; vertical-align: middle; }
+.fc .fc-table th { color: var(--text2); font-weight: 500; background: rgba(13, 21, 32, 0.8); }
+.fc .ok { color: var(--ok); }
 .fc input.num { width: 72px; }
-.fc button.danger { color: var(--warn); }
 .fc .tabs .tabs, .fc .fc-pad > .tabs { margin-bottom: 6px; }
 /* M6 任务 15：通知中心与离线摘要（通知中心复用 .fc 的布局） */
-.fc .note-row { padding: 6px 4px; border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.08)); cursor: default; }
+.fc .note-row { padding: 6px 4px; border-bottom: 1px solid var(--border-subtle); cursor: default; }
 .fc .note-row.read { opacity: 0.6; }
 .fc .note-row.lv-urgent b { color: var(--warn); }
-.fc .note-row.lv-important b { color: var(--accent, #9cf); }
+.fc .note-row.lv-important b { color: var(--accent); }
 /* M6 任务 22：势力战争页签 */
-.fc .war-card { border: 1px solid var(--line, rgba(255, 255, 255, 0.1)); padding: 6px 8px; margin: 6px 0; border-radius: 3px; }
+.fc .war-card { border: 1px solid var(--border); background: var(--panel-elevated); padding: 8px 10px; margin: 6px 0; border-radius: 2px; }

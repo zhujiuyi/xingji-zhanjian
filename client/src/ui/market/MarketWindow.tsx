@@ -11,7 +11,7 @@ import type { SendReply } from '../../state/inventory';
 import { takeWindowIntent, toggleWindowKey, useUi } from '../../state/store';
 import { query, useContainer } from '../inventory/ItemActions';
 import { ItemIcon } from '../inventory/widgets';
-import { showSources } from '../acquisition/state';
+import { showSources, useSources } from '../acquisition/state';
 import { Window } from '../Window';
 import { focusFrame } from '../../state/desktop';
 import { CategoryTree, marketBranch } from './CategoryTree';
@@ -284,6 +284,9 @@ export function MarketWindow() {
                       </div>
                       <div className="sub">{docked!=null && hangar?.view ? '本站可售 '+stacksOf(typeKey).reduce((n,i)=>n+i.quantity,0).toLocaleString()+' 件' : '未读取本站库存'}</div>
                     </div>
+                    <button type="button" onClick={() => useSources.setState({ info: typeKey })} title="查看物品详细介绍、属性与精炼">
+                      信息
+                    </button>
                     <button className="acq-shortcut" onClick={()=>showSources(typeKey)}>获取</button>
                     <button className={fav ? 'active' : ''} onClick={() => setFav(favoriteKey??typeKey)} title="收藏（存在本机）">
                       {fav ? '★ 已收藏' : '☆ 收藏'}

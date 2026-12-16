@@ -5,11 +5,11 @@
 .appearance-error, .appearance-status { margin: 0; color: var(--text2); }
 .appearance-error { color: var(--danger); }
 .paint-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.paint-card { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 9px; border: 1px solid var(--border); background: var(--bg2); }
+.paint-card { display: flex; flex-direction: column; align-items: stretch; gap: 7px; padding: 10px; border: 1px solid var(--border); border-radius: 2px; background: var(--panel-elevated); }
 .paint-card strong { font-size: 14px; }
-.paint-card button { height: auto; min-height: 25px; white-space: normal; text-align: left; }
+.paint-card button { height: 28px; width: 100%; font-size: 12px; padding: 0 8px; white-space: nowrap; justify-content: center; }
 .portrait-picker { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
-.portrait-preview { width: 100px; min-height: 100px; aspect-ratio: 1; object-fit: cover; border: 1px solid var(--border); border-radius: 3px; }
+.portrait-preview { width: 100px; min-height: 100px; aspect-ratio: 1; object-fit: cover; border: 1px solid var(--border); border-radius: 2px; }
 .portrait-options { display: flex; min-width: min(275px, 100%); flex: 1; flex-direction: column; justify-content: space-between; gap: 6px; }
 .portrait-grid { display: grid; grid-template-columns: repeat(6, minmax(36px, 1fr)); gap: 6px; }
 .portrait-grid button { height: auto; aspect-ratio: 1; min-width: 0; padding: 2px; }

@@ -394,7 +394,7 @@ function PassiveRack({ shipId, count, inspect }: { shipId:number; count:number; 
       const k=items?.[index];
       const off=offline?.some(s=>s.kind==='passive' && s.index===index);
       return k ? <button key={index} className={'mod passive'+(off?' offline':'')} onClick={()=>inspect(k)}
-        title={(pack.names[k]??k)+(off?' · 已离线':' · 被动生效')+' · 查看信息'}><ItemIcon typeKey={k} size={28}/></button>
+        title={(pack.names[k]??k)+(off?' · 已离线':' · 被动生效')+' · 查看信息'}><ItemIcon typeKey={k} size={36}/></button>
         : <span key={index} className={'rack-port'+(index>=count?' unused':'')} title={index<count?(items?'被动空槽':'读取中…'):'舰型无此槽位'}/>;
     })}
   </div>;
@@ -526,7 +526,7 @@ export function ShipHud({status}: {status?: React.ReactNode}) {
             stroke={burned?'#894437':'#ff8045'} strokeWidth="2.4" strokeDasharray={`${Math.PI*40*Math.min(1,damage/HEAT_MAX)} 126`} transform="rotate(-90 26 26)"/>}
         </svg>
         {repairing ? `${Math.max(0, Math.ceil(m.heatRepairAt! - now))} 秒`
-          : superCooling ? `${Math.ceil(m.superReadyAt! - now)} 秒` : <ItemIcon typeKey={m.key} size={31}/>}
+          : superCooling ? `${Math.ceil(m.superReadyAt! - now)} 秒` : <ItemIcon typeKey={m.key} size={38}/>}
         {beginner&&<span className="key">{key}</span>}
         {groupSize>1&&<sup>×{groupSize}</sup>}
       </button>

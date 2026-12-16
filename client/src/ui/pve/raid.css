@@ -16,11 +16,12 @@
 
 .raid-card {
   display: grid;
-  gap: 4px;
-  padding: 8px;
+  gap: 5px;
+  padding: 10px;
   margin-top: 6px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  background: var(--panel-elevated);
+  border-radius: 2px;
 }
 
 .raid-note {

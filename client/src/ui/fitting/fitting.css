@@ -157,7 +157,7 @@
 .fit-live-meter i { flex: 1; background: #24384b; }
 .fit-mod .info .sub { font: 11px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fit .fit-mod.dim { opacity: 0.73; }
-.fit-orbit .fit-slot .inv-icon .module-glyph { width: 76%; height: 76%; inset: 12%; }
+.fit-orbit .fit-slot .inv-icon .module-glyph { width: 92%; height: 92%; inset: 4%; }
 .fit-orbit .fit-slot .inv-icon img { border-radius: 50%; }
 
 .fit-top:has(.tech-pick) { flex-wrap:wrap; gap:6px 9px; }

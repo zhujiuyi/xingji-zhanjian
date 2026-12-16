@@ -6,11 +6,10 @@ import { dist } from '@xj/shared/math/vec3';
 import { WARP_MIN_DISTANCE } from '@xj/shared/formulas/motion';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import * as act from '../../game/actions';
-import { defaultFlightAction } from '../../game/flightDisplay';
-import { setDestination } from '../../map/routeActions';
+import { autoRouteAndFly, ensureInSpace, findNearestEntity, flyToEntity } from '../../game/autoNav';
 import { renderPos } from '../../net/prediction';
 import { openWindowIntent, useUi, type WindowKey } from '../../state/store';
-import { world, type WorldEntity } from '../../state/world';
+import { world } from '../../state/world';
 import { refreshMissions } from './missionsState';
 
 const pack = loadConfigPack();
@@ -36,109 +35,7 @@ export interface SmartTaskAction {
 
 const sysName = (id?: number | null) => (id != null ? (map.systems[id]?.name ?? `星系 ${id}`) : '');
 const stName = (id?: number | null) => (id != null ? (map.stations[id]?.name ?? `空间站 ${id}`) : '');
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/** 若当前停靠在空间站，先一键离站并等待进入太空（最多等 3.5 秒），实现真正的单次点击启航。 */
-async function ensureInSpace(): Promise<boolean> {
-  if (useUi.getState().location?.stationId == null && world.me()) return true;
-  useUi.getState().toast('正在离站进入太空…', 'info');
-  const r = await act.undock();
-  if (!r.ok) return false;
-  for (let i = 0; i < 30; i++) {
-    await sleep(120);
-    if (useUi.getState().location?.stationId == null && world.me()) {
-      await sleep(150);
-      return true;
-    }
-  }
-  return useUi.getState().location?.stationId == null;
-}
-
-/** 设定跨星系/空间站目的地，如在站内则自动离站，并立即开启自动驾驶沿途跳门前往。 */
-async function autoRouteAndFly(destId: number, label: string): Promise<void> {
-  const ok = await setDestination(destId);
-  if (!ok) return;
-  const inSpace = await ensureInSpace();
-  if (!inSpace) {
-    useUi.getState().toast(`已设好前往「${label}」的航线，请离站后开启自动驾驶`, 'info');
-    return;
-  }
-  const enabled = await act.toggleAutopilot(true);
-  if (enabled.ok) useUi.getState().toast(`已开启自动驾驶，正在前往「${label}」`, 'info');
-}
-
-/** 在当前星系找离自己最近的满足条件的太空实体。 */
-function findNearest(pred: (e: WorldEntity) => boolean, minDist = 0): WorldEntity | null {
-  const me = world.me();
-  const myPos = me ? renderPos(me.pred) : null;
-  let best: WorldEntity | null = null;
-  let bestD = Infinity;
-  for (const e of world.entities.values()) {
-    if (e.snap.id === world.myShipId || !pred(e)) continue;
-    const ep = e.snap.kind === 'ship' || e.snap.kind === 'wreck' ? renderPos(e.pred) : e.snap.motion.pos;
-    const d = myPos ? Math.max(0, dist(myPos, ep) - e.snap.radius) : 0;
-    if (d < minDist) continue;
-    if (d < bestD) {
-      bestD = d;
-      best = e;
-    }
-  }
-  return best;
-}
-
-/** 飞向当前星系内指定实体：按距离自动选择跃迁或接近/环绕/停靠，并同步选中目标方便玩家观察。 */
-async function flyToEntity(
-  targetId: number,
-  mode: 'auto' | 'orbit' | 'dock' | 'warp10k' = 'auto',
-  orbitM = 5000,
-): Promise<void> {
-  if (!(await ensureInSpace())) return;
-  const e = world.entities.get(targetId);
-  if (!e) {
-    useUi.getState().toast('当前星系暂未加载该目标，请稍后再试', 'info');
-    return;
-  }
-  useUi.getState().set({ selectedId: targetId, selectedBookmarkId: null });
-  const me = world.me();
-  const ep = e.snap.kind === 'ship' || e.snap.kind === 'wreck' ? renderPos(e.pred) : e.snap.motion.pos;
-  const d = me ? Math.max(0, dist(renderPos(me.pred), ep) - e.snap.radius) : Infinity;
-
-  if (mode === 'dock') {
-    if (d >= WARP_MIN_DISTANCE) {
-      await act.warpTo(targetId, 0);
-      useUi.getState().toast(`正在跃迁至「${e.snap.name}」，落地后再点一次即可停靠`, 'info');
-    } else {
-      await act.dock(targetId);
-      useUi.getState().toast(`正在自动停靠「${e.snap.name}」`, 'info');
-    }
-    return;
-  }
-  if (mode === 'warp10k') {
-    await act.warpTo(targetId, 10_000);
-    useUi.getState().toast(`正在跃迁至「${e.snap.name}」10 公里处`, 'info');
-    return;
-  }
-  if (mode === 'orbit') {
-    useUi.getState().set({ orbitRange: orbitM });
-    if (d >= WARP_MIN_DISTANCE) {
-      await act.warpTo(targetId, orbitM);
-      useUi.getState().toast(`目标较远，先跃迁至「${e.snap.name}」附近`, 'info');
-    } else {
-      await act.orbit(targetId, orbitM);
-      useUi.getState().toast(`已开始以 ${(orbitM / 1000).toFixed(0)} km 环绕「${e.snap.name}」`, 'info');
-    }
-    return;
-  }
-  // auto：远则跃迁，近则接近
-  if (defaultFlightAction(targetId) === 'warp' || d >= WARP_MIN_DISTANCE) {
-    await act.warpTo(targetId, 0);
-    useUi.getState().toast(`正在跃迁至「${e.snap.name}」`, 'info');
-  } else {
-    await act.approach(targetId);
-    useUi.getState().toast(`正在接近「${e.snap.name}」`, 'info');
-  }
-}
+const findNearest = findNearestEntity;
 
 /** 自动返回当前星系最近空间站（在站内则直接提示已在站内）。 */
 async function dockNearestStation(): Promise<void> {

@@ -56,7 +56,7 @@ function Row(props: { label: string; children: ReactNode }) {
 
 function Bar(props: { frac: number; color: string; text?: string }) {
   return (
-    <div style={{ position: 'relative', flex: 1, height: 14, background: '#2a313b', borderRadius: 2 }}>
+    <div style={{ position: 'relative', flex: 1, height: 14, background: 'rgba(10, 18, 28, 0.85)', border: '1px solid var(--border-subtle)', borderRadius: 2 }}>
       <div style={{ width: `${Math.max(0, Math.min(1, props.frac)) * 100}%`, height: '100%', background: props.color, borderRadius: 2 }} />
       {props.text && (
         <span className="mono" style={{ position: 'absolute', inset: 0, fontSize: 11, textAlign: 'center', lineHeight: '14px' }}>

@@ -116,6 +116,17 @@ export function StationView() {
     answer.current = null;
   };
 
+  useEffect(() => {
+    const onOpenPanel = (e: Event) => {
+      const target = (e as CustomEvent<string>).detail;
+      if (target === 'appearance' || target === 'arena' || target === 'clone' || target === 'insurance') {
+        setPanel(target);
+      }
+    };
+    window.addEventListener('xj:open-station-panel', onOpenPanel);
+    return () => window.removeEventListener('xj:open-station-panel', onOpenPanel);
+  }, []);
+
   const service = (k: string) => {
     const a = serviceAction(k);
     if (a.kind === 'window') {

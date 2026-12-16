@@ -7,6 +7,7 @@ import { buildAssetTree, type MapLike } from './assetTree';
 import { clampQuantity, planDrop, runDrop } from './dragDrop';
 import { itemInfoSections } from './itemInfo';
 import { itemRepairTarget } from './itemRepair';
+import { symbolFor } from './ModuleGlyph';
 
 const hangar: LocationRef = { kind: 'hangar', stationId: 60_000_001 };
 const cargo: LocationRef = { kind: 'cargo', shipId: 7 };
@@ -142,5 +143,28 @@ describe('inventory window', () => {
     expect(t2[0].name).toBe('京畿疆');
     expect(t2[0].systems[0].name).toBe('砺锋');
     expect(t2[0].systems[0].stations[0]).toMatchObject({ id: 60_000_002, current: true });
+  });
+
+  it('常见不同职能装备模块具有互相区分的独立图标与色盘', () => {
+    const samples = [
+      { family: 'turret', damage: { kin: 20, therm: 0, exp: 0, cor: 0 } },
+      { family: 'turret', damage: { kin: 0, therm: 20, exp: 0, cor: 0 } },
+      { family: 'missile' },
+      { family: 'miner', harvest: { kind: 'ore', m3: 10, range: 10000 } },
+      { family: 'miner', harvest: { kind: 'ice', m3: 10, range: 10000 } },
+      { family: 'afterburner' },
+      { family: 'microwarpdrive' },
+      { family: 'shieldExtender' },
+      { family: 'shieldBooster' },
+      { family: 'armorPlate' },
+      { family: 'armorRepairer' },
+      { family: 'damageControl' },
+      { family: 'webifier' },
+      { family: 'warpScrambler' },
+      { family: 'capBooster' },
+      { family: 'cloak' },
+    ] as const;
+    const ids = samples.map((m) => symbolFor(m as never).id);
+    expect(new Set(ids).size).toBe(samples.length);
   });
 });

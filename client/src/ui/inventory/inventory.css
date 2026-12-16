@@ -18,9 +18,9 @@
 
 /* 物品网格 */
 .inv-grid { display: grid; grid-template-columns: repeat(auto-fill, 72px); gap: 4px; padding: 4px; align-content: start; }
-.inv-tile { width: 72px; height: 84px; border: 1px solid var(--border); border-radius: 4px; background: #10141a; position: relative; display: flex; flex-direction: column; align-items: center; font-size: 11px; cursor: pointer; overflow: hidden; }
-.inv-tile:hover { border-color: var(--text3); }
-.inv-tile.sel, table.grid tr.sel td { background: rgba(62, 142, 208, 0.18); }
+.inv-tile { width: 72px; height: 84px; border: 1px solid var(--border); border-radius: 2px; background: var(--panel-elevated); position: relative; display: flex; flex-direction: column; align-items: center; font-size: 11px; cursor: pointer; overflow: hidden; }
+.inv-tile:hover { border-color: var(--border-strong); }
+.inv-tile.sel, table.grid tr.sel td { background: var(--accent-dim); }
 .inv-tile.sel { border-color: var(--info); }
 .inv-tile.drop, table.grid tr.drop td { outline: 1px dashed var(--ok); outline-offset: -1px; }
 .inv-tile .inv-icon { margin-top: 4px; }
@@ -34,7 +34,7 @@
 
 /* 机库舰船栏 */
 .inv-ships { display: flex; gap: 4px; flex-wrap: wrap; padding: 4px; border-bottom: 1px solid var(--border); }
-.inv-ship { width: 156px; padding: 4px; border: 1px solid var(--border); border-radius: 4px; background: #10141a; font-size: 12px; display: flex; gap: 6px; cursor: context-menu; }
+.inv-ship { width: 156px; padding: 4px; border: 1px solid var(--border); border-radius: 2px; background: var(--panel-elevated); font-size: 12px; display: flex; gap: 6px; cursor: context-menu; }
 .inv-ship.active { border-color: var(--ok); }
 .inv-ship .info { flex: 1; min-width: 0; }
 .inv-ship .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -56,14 +56,35 @@
 .inv-menu .item.danger.disabled { color: var(--text3); }
 .inv-menu .sep { height: 1px; background: var(--border); margin: 4px 0; }
 
-/* 窗口内模态框 */
-.inv-modal { position: absolute; inset: 0; background: rgba(5, 7, 11, 0.6); display: flex; align-items: center; justify-content: center; z-index: 20; }
-.inv-dialog { width: 300px; max-height: 90%; overflow: auto; background: #10141a; border: 1px solid var(--border); border-radius: 4px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-.inv-dialog .dlg-title { font-size: 14px; }
+/* 窗口内模态框与查看信息弹窗（统一 EVE Photon 深空玻璃风格） */
+.inv-modal { position: absolute; inset: 0; background: rgba(3, 7, 13, 0.7); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; z-index: 20; }
+.inv-dialog {
+  width: 320px;
+  max-width: min(560px, 94vw);
+  max-height: 90%;
+  overflow: auto;
+  background: var(--panel-elevated);
+  border: 1px solid var(--border-strong);
+  border-top: 2px solid var(--accent);
+  border-radius: 2px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--shadow-focus);
+}
+.inv-dialog.info-dialog { width: min(520px, 92vw); }
+.info-head { display: flex; gap: 12px; align-items: center; padding-bottom: 8px; border-bottom: 1px solid var(--border-subtle); }
+.info-head-text { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.info-sub { color: var(--text2); font-size: 12px; }
+.info-tabs { padding: 0 0 6px; background: transparent; border-bottom: 1px solid var(--border-subtle); }
+.info-body { max-height: 420px; overflow: auto; }
+.info-table td.info-k { color: var(--text2); width: 128px; vertical-align: top; padding-top: 6px; padding-bottom: 6px; white-space: nowrap; }
+.info-table td.info-v { color: var(--text); white-space: normal; overflow-wrap: anywhere; line-height: 1.6; padding-top: 6px; padding-bottom: 6px; }
+.info-empty { color: var(--text2); padding: 12px 4px; }
+.inv-dialog .dlg-title { font-size: 15px; font-weight: 600; color: var(--text); letter-spacing: 0.03em; }
 .inv-dialog .note { color: var(--warn); font-size: 12px; min-height: 16px; }
-.inv-dialog .btns { display: flex; justify-content: flex-end; gap: 6px; }
-button.danger { border-color: var(--danger); color: var(--danger); }
-button.danger:hover { background: rgba(229, 72, 77, 0.15); }
+.inv-dialog .btns { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; border-top: 1px solid var(--border-subtle); }
 
 /* 资产窗口 */
 .ast { position: relative; display: flex; flex-direction: column; height: 100%; }
@@ -157,8 +178,9 @@ button.danger:hover { background: rgba(229, 72, 77, 0.15); }
 .inv-cap .fill:not(.warn) { background: linear-gradient(90deg, #28769b, var(--accent)); }
 
 .inv-icon img { border: 1px solid #83b9d545; background: #07121f; }
-.inv-icon .module-glyph { width: 73%; height: 73%; position: absolute; inset: 13.5%; pointer-events: none; }
-.inv-icon:not(.micro):has(.tech-mark) .module-glyph { width: 68%; height: 68%; inset: 20% 19% 12% 13%; }
+.inv-icon.has-glyph { background: radial-gradient(circle at 42% 28%, var(--glyph-bg, #16293d), #07101c 80%); }
+.inv-icon .module-glyph { width: 84%; height: 84%; position: absolute; inset: 8%; pointer-events: none; }
+.inv-icon:not(.micro):has(.tech-mark) .module-glyph { width: 80%; height: 80%; inset: 12% 10% 8% 10%; }
 .inv-icon.blueprint-mark {
   background:
     repeating-linear-gradient(90deg, #97e1ff1c 0 1px, transparent 1px 6px),

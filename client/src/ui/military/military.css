@@ -14,8 +14,7 @@
 .mil .dim { color: var(--text3); font-size: 12px; }
 .mil .warn { color: var(--warn); font-size: 12px; margin: 4px 0; }
 .mil button.primary { border-color: var(--accent); }
-.mil button.danger { color: var(--danger); }
-.mil-form { margin-top: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 4px; display: flex; flex-direction: column; gap: 4px; }
+.mil-form { margin-top: 8px; padding: 10px; border: 1px solid var(--border); background: var(--panel-elevated); border-radius: 2px; display: flex; flex-direction: column; gap: 6px; }
 .mil .pick { display: flex; flex-wrap: wrap; gap: 8px; }
 .mil td.st-combat { color: var(--danger); }
 .mil td.st-marching { color: var(--info); }

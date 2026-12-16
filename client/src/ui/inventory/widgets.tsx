@@ -36,7 +36,7 @@ export function ItemIcon(props: { typeKey: string; skin?: string | null; size?: 
   const blueprint = pack.items[props.typeKey]?.blueprintOf;
   const product = blueprint ?? props.typeKey;
   const key = iconKeyOf(product, props.skin ?? (pack.modules[product] ? origin : null));
-  const glyph = pack.modules[product] ? symbolFor(pack.modules[product].family) : null;
+  const glyph = pack.modules[product] ? symbolFor(pack.modules[product]) : null;
   const url = (key && iconUrl(key)) || (pack.modules[props.typeKey] && iconUrl(`装备/${props.typeKey}`));
   const [failedUrl,setFailedUrl]=useState<string|null>(null);
   const name = pack.names[props.typeKey] ?? props.typeKey;
@@ -44,8 +44,8 @@ export function ItemIcon(props: { typeKey: string; skin?: string | null; size?: 
   const t=pack.items[product]?.tech;
   const badge=t?'T'+t.tier:product==='qicheng'?'T1':null;
   const label=t?name+ ' · '+(blueprint?'T'+t.tier+' 制造蓝图':statTip(pack,product)):grade?name+' · '+GRADE_NAME[grade]:name;
-  return <span data-acquire={props.typeKey} className={'inv-icon'+(size<27?' micro':'')+(t||badge?' tech-item':'')+(blueprint?' blueprint-mark':'')}
-    style={{width:size,height:size,'--grade':t&&!blueprint?QUALITY_COLORS[t.quality]:'#83c2e0'} as React.CSSProperties} title={label} aria-label={t&&!blueprint?name+' '+techText(t):label}>
+  return <span data-acquire={props.typeKey} className={'inv-icon'+(glyph?' has-glyph':'')+(size<27?' micro':'')+(t||badge?' tech-item':'')+(blueprint?' blueprint-mark':'')}
+    style={{width:size,height:size,'--grade':t&&!blueprint?QUALITY_COLORS[t.quality]:'#83c2e0','--glyph-tint':glyph?.tint,'--glyph-bg':glyph?.bg} as React.CSSProperties} title={label} aria-label={t&&!blueprint?name+' '+techText(t):label}>
   {glyph ? <ModuleGlyph symbol={glyph}/> : url&&url!==failedUrl ? <img key={url} src={url} width={size} height={size} alt={name} draggable={false} onError={event=>{
     const el=event.currentTarget,attempt=Number(el.dataset.attempt??0)+1;
     if(attempt>3){setFailedUrl(url);return;}
@@ -191,42 +191,60 @@ export function InfoDialog(props: { typeKey: string; skin?: string | null; title
   const [tab, setTab] = useState(tabs[0]?.key ?? '');
   const cur = tabs.find((t) => t.key === tab) ?? tabs[0];
   return (
-    <Modal onCancel={props.onClose}>
-      <div className="dlg-title" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <ItemIcon typeKey={k} skin={props.skin} size={48} />
-        <div>
-          <div>{props.title ?? pack.names[k] ?? k}</div>
-          <div style={{ color: 'var(--text2)', fontSize: 12 }}>{[category, pack.ships[k] ? SHIP_CLASS_NAME[pack.ships[k].class] : null].filter(Boolean).join(' · ')}</div>
+    <div
+      className="inv-modal"
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) props.onClose();
+      }}
+    >
+      <div className="inv-dialog info-dialog" onKeyDown={(e) => e.code === 'Escape' && (e.stopPropagation(), props.onClose())}>
+        <div className="info-head">
+          <ItemIcon typeKey={k} skin={props.skin} size={48} />
+          <div className="info-head-text">
+            <div className="dlg-title">{props.title ?? pack.names[k] ?? k}</div>
+            <div className="info-sub">{[category, pack.ships[k] ? SHIP_CLASS_NAME[pack.ships[k].class] : null].filter(Boolean).join(' · ')}</div>
+          </div>
         </div>
-      </div>
-      {tabs.length > 1 && (
-        <div className="tabs" style={{ display: 'flex', flexWrap: 'wrap', gap: 2, marginBottom: 6 }}>
-          {tabs.map((t) => (
-            <button key={t.key} className={t.key === cur?.key ? 'active' : ''} onClick={() => setTab(t.key)}>
-              {t.title}
-            </button>
-          ))}
-        </div>
-      )}
-      <div style={{ maxHeight: 420, overflow: 'auto', minWidth: 380 }}>
-        <table className="grid">
-          <tbody>
-            {(cur?.rows ?? []).map(([a, b], i) => (
-              <tr key={i}>
-                <td style={{ color: 'var(--text2)', width: 130 }}>{a}</td>
-                <td>{b}</td>
-              </tr>
+        {tabs.length > 1 && (
+          <div className="tabs info-tabs">
+            {tabs.map((t) => (
+              <button key={t.key} className={t.key === cur?.key ? 'active' : ''} onClick={() => setTab(t.key)}>
+                {t.title}
+              </button>
             ))}
-          </tbody>
-        </table>
-        {!cur && <div style={{ color: 'var(--text2)' }}>没有可显示的信息</div>}
+          </div>
+        )}
+        <div className="info-body">
+          <table className="grid info-table">
+            <tbody>
+              {(cur?.rows ?? []).map(([a, b], i) => (
+                <tr key={i}>
+                  <td className="info-k">{a}</td>
+                  <td className="info-v">{b}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!cur && <div className="info-empty">没有可显示的信息</div>}
+        </div>
+        <div className="btns">
+          {pack.items[k] && (
+            <button
+              type="button"
+              className="btn-gold"
+              onClick={() => {
+                props.onClose();
+                showSources(k);
+              }}
+            >
+              获取途径与一键导航
+            </button>
+          )}
+          <button autoFocus onClick={props.onClose}>
+            关闭
+          </button>
+        </div>
       </div>
-      <div className="btns">
-        {pack.items[k] && <button type="button" className="btn-primary" onClick={() => { props.onClose(); showSources(k); }}>获取</button>}
-        <button autoFocus onClick={props.onClose}>
-          关闭
-        </button>
-      </div>
-    </Modal>
+    </div>
   );
 }

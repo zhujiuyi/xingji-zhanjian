@@ -8,12 +8,14 @@ import { loadConfigPack } from '@xj/shared/config/pack';
 import { MsgType } from '@xj/shared/protocol/messages';
 import { loadStarMap } from '@xj/shared/world/starMap';
 import { conn } from '../../game/actions';
+import { autoNavigateToGather, autoNavigateToStation } from '../../game/autoNav';
 import { setDestination } from '../../map/routeActions';
 import { focusFrame, frameOf, updateFrame, useDesktop, windowOwner } from '../../state/desktop';
 import { openWindowIntent, useUi, type WindowKey } from '../../state/store';
 import { InfoDialog, ItemIcon, PopupMenu } from '../inventory/widgets';
 import { CATEGORY_NAME, GRADE_NAME, rawResourceLabel } from '../inventory/itemInfo';
 import { fmtPrice } from '../market/marketState';
+import { findNearestGatherSpots, type GatherSpot } from './gatherNav';
 import { npcSupply, sourceHints, supplyRecipe, type GuidePage } from './sources';
 import { closeSources, getEntry, itemMenuAt, showSources, useSources } from './state';
 import './acquisition.css';
@@ -68,6 +70,7 @@ const captions: Record<GuidePage, string> = {
   learning: '入门路线',
   nation: '玩家势力',
   raid: '团队副本',
+  appearance: '打开外观商店',
 };
 
 function go(page: GuidePage, key: string) {
@@ -113,25 +116,99 @@ function go(page: GuidePage, key: string) {
       return bringForward('exploration');
     case 'inventory':
       return openStock(key);
+    case 'appearance': {
+      closeSources();
+      if (useUi.getState().location?.stationId != null) {
+        window.dispatchEvent(new CustomEvent('xj:open-station-panel', { detail: 'appearance' }));
+      } else {
+        const wanxiangStation = Object.values(map.stations).find((s) => s.stationType.startsWith('station_wanxiang'));
+        if (wanxiangStation) {
+          void autoNavigateToStation(wanxiangStation.id, wanxiangStation.name);
+        } else {
+          useUi.getState().toast('请先停靠空间站，在右侧空间站服务打开「外观涂装」', 'info');
+        }
+      }
+      return;
+    }
   }
 }
+
+const BAND_BADGE: Record<GatherSpot['band'], string> = { high: '高安', low: '低安', null: '无安' };
 
 function Route({ station }: { station: SourceStation }) {
   const docked = useUi((s) => s.location?.stationId);
   const selected = useUi((s) => s.route.destination === station.stationId);
   if (station.stationId === docked) return <span className="acq-local">本站</span>;
-  const label = station.jumps < 0 ? '跨区' : station.jumps === 0 ? '本星系' : station.jumps + ' 跳';
+  const distTag = station.jumps < 0 ? '跨区' : station.jumps === 0 ? '本星系' : `${station.jumps} 跳`;
   return (
-    <button
-      type="button"
-      title={station.stationName}
-      disabled={selected}
-      onClick={async () => {
-        if (await setDestination(station.stationId)) useUi.getState().toast('已设定目的地 · ' + station.stationName, 'info');
-      }}
-    >
-      {selected ? '已设目的地' : label + ' · 设目的地'}
-    </button>
+    <div className="acq-nav-btns">
+      <button
+        type="button"
+        className="btn-gold"
+        title={`自动离站并前往 ${station.stationName}`}
+        onClick={() => {
+          closeSources();
+          void autoNavigateToStation(station.stationId, station.stationName);
+        }}
+      >
+        {distTag} · 一键前往
+      </button>
+      <button
+        type="button"
+        title={`仅设定路线至 ${station.stationName}`}
+        disabled={selected}
+        onClick={async () => {
+          if (await setDestination(station.stationId)) useUi.getState().toast('已设定目的地 · ' + station.stationName, 'info');
+        }}
+      >
+        {selected ? '已设路线' : '设路线'}
+      </button>
+    </div>
+  );
+}
+
+function GatherSpotRow({ spot }: { spot: GatherSpot }) {
+  const selected = useUi((s) => s.route.destination === spot.systemId);
+  const jumpText = spot.jumps === 0 ? '本星系' : `${spot.jumps} 跳`;
+  return (
+    <div className="acq-row acq-gather">
+      <div>
+        <b className="acq-gather-head">
+          <span className={`acq-sec ${spot.band}`}>{BAND_BADGE[spot.band]} {spot.security.toFixed(1)}</span>
+          <span>{spot.systemName}</span>
+          <span className="acq-region">{spot.regionName}</span>
+          <span className="acq-jump">{jumpText}</span>
+        </b>
+        <p>
+          {spot.kindLabel} · {spot.detail}
+        </p>
+      </div>
+      <div className="acq-nav-btns">
+        <button
+          type="button"
+          className="btn-gold"
+          title={spot.jumps === 0 ? `离站并跃迁前往 ${spot.detail}` : `自动离站并自动驾驶前往 ${spot.systemName}`}
+          onClick={() => {
+            closeSources();
+            void autoNavigateToGather(spot);
+          }}
+        >
+          {spot.jumps === 0 ? '一键跃迁采集' : '一键前往采集'}
+        </button>
+        {spot.jumps > 0 && (
+          <button
+            type="button"
+            disabled={selected}
+            title={`仅设定航线至 ${spot.systemName}`}
+            onClick={async () => {
+              if (await setDestination(spot.systemId)) useUi.getState().toast('已设定采集星系路线 · ' + spot.systemName, 'info');
+            }}
+          >
+            {selected ? '已设路线' : '设路线'}
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -164,6 +241,7 @@ function SourcePanel({ item, canGoBack }: { item: string; canGoBack: boolean }) 
   const exit = useRef<HTMLButtonElement>(null);
   const recipe = useMemo(() => supplyRecipe(pack, item), [item]);
   const hints = useMemo(() => sourceHints(pack, item), [item]);
+  const gatherSpots = useMemo(() => findNearestGatherSpots(pack, map, systemId, item, 3), [item, systemId]);
   const supplier = npcSupply(pack, item);
   const grade = pack.modules[item]?.grade ?? pack.ships[item]?.grade;
   useEffect(() => {
@@ -282,6 +360,14 @@ function SourcePanel({ item, canGoBack }: { item: string; canGoBack: boolean }) 
             </section>
           ) : (
             <p className="acq-none">个人机库和当前座舰货舱暂无此物品。</p>
+          )}
+          {!!gatherSpots.length && (
+            <section>
+              <h3>附近可采集坐标（支持一键自动前往）</h3>
+              {gatherSpots.map((spot) => (
+                <GatherSpotRow key={`${spot.systemId}-${spot.planetId ?? spot.kind}`} spot={spot} />
+              ))}
+            </section>
           )}
           {it.tradable ? (
             <section>

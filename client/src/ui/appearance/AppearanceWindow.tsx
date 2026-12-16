@@ -74,7 +74,7 @@ export function AppearanceWindow({ onClose }: { onClose: () => void }) {
     title: '购买涂装凭证', text: `支付 ${coins(amount)} 购买${FACTION_NAME[paint]}涂装凭证？`,
     message: MsgType.SkinBuy, payload: { paint }, success: '凭证已放入本站机库',
   });
-  return <Window id="appearance-shop" title="外观" def={{ x: 190, y: 100, w: 640, h: 525 }} extra={<button onClick={onClose}>×</button>}>
+  return <Window id="appearance-shop" title="外观" def={{ x: 170, y: 90, w: 740, h: 525 }} extra={<button onClick={onClose}>×</button>}>
     <div className="appearance-layout">
       <div className="tabs appearance-tabs">
         <button type="button" className={page === 'paints' ? 'active' : ''} onClick={() => setPage('paints')}>舰船涂装</button>

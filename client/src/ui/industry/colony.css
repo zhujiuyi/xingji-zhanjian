@@ -3,9 +3,9 @@
 .col-right { flex: 1; display: flex; min-width: 0; min-height: 0; }
 .ind .warn { color: var(--warn); }
 .col-group { padding: 6px 8px 2px; font-size: 11px; color: var(--text3); border-top: 1px solid var(--border); margin-top: 4px; }
-.col-planet { padding: 5px 8px; font-size: 12px; cursor: pointer; border-bottom: 1px solid rgba(42, 49, 59, 0.6); }
-.col-planet:hover { background: rgba(230, 234, 240, 0.05); }
-.col-planet.sel { background: rgba(62, 142, 208, 0.18); }
+.col-planet { padding: 6px 8px; font-size: 12px; cursor: pointer; border-bottom: 1px solid var(--border-subtle); }
+.col-planet:hover { background: var(--panel-hover); }
+.col-planet.sel { background: var(--accent-dim); color: #ffffff; }
 .col-planet .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .col-station { flex: none; border-top: 1px solid var(--border); border-bottom: none; }
 .col-banner { flex: none; padding: 6px 8px; font-size: 12px; color: var(--text2); border-bottom: 1px solid var(--border); line-height: 18px; }
@@ -30,7 +30,7 @@
 .col-detail { line-height: 18px; }
 .col-plant { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; }
 .col-plant select { height: 22px; font-size: 12px; }
-.col-plant .bar, .col-cap { display: inline-block; width: 80px; height: 6px; background: #0b0e13; border: 1px solid var(--border); border-radius: 2px; overflow: hidden; }
+.col-plant .bar, .col-cap { display: inline-block; width: 80px; height: 6px; background: rgba(10, 18, 28, 0.85); border: 1px solid var(--border); border-radius: 2px; overflow: hidden; }
 .col-cap { display: block; width: auto; }
 .col-plant .fill, .col-cap .fill { display: block; height: 100%; background: var(--info); }
 .col-builds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }

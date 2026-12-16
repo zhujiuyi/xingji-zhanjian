@@ -16,9 +16,9 @@
 .br-outcome.win { color: var(--ok); }
 .br-outcome.loss { color: var(--danger); }
 .br-sides { display: flex; gap: 12px; }
-.br-side { flex: 1; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; }
+.br-side { flex: 1; padding: 8px 10px; border: 1px solid var(--border); background: var(--panel-elevated); border-radius: 2px; }
 .br-side.mine { border-color: var(--ok); }
 .br-replay { margin-top: 8px; }
-.br-replay canvas { width: 100%; max-width: 600px; border: 1px solid var(--border); border-radius: 4px; display: block; }
+.br-replay canvas { width: 100%; max-width: 600px; border: 1px solid var(--border); border-radius: 2px; display: block; }
 .br-replay .row { display: flex; align-items: center; gap: 6px; margin-top: 4px; max-width: 600px; }
 .br-events { max-height: 160px; overflow: auto; }

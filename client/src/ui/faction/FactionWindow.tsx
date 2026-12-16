@@ -31,6 +31,25 @@ export function rankProgress(cumulative: number, thresholds: number[], rank: num
 /** 本窗口的页签：FactionTab（窗口意图可指定）+ 采购与交付（2026-12-09 补） */
 type Tab = FactionTab | 'procure' | 'council';
 
+const CONTRIB_SOURCE_NAME: Record<string, string> = {
+  tutorial: '新手航程',
+  learning: '入门路线',
+  mission: '代理人任务',
+  storyline: '势力故事线',
+  board: '势力任务板',
+  shop: '势力商店兑换',
+  politics: '派系商店兑换',
+  raid: '团队副本',
+  worldEvent: '世界事件',
+  pve: '异常清剿',
+  rank: '爵位晋升',
+  war: '势力战争',
+  tribute: '领地贡赋',
+  donate: '贡献捐赠',
+  decay: '活跃度衰减',
+};
+const contribSourceLabel = (src: string) => CONTRIB_SOURCE_NAME[src] ?? src;
+
 /**
  * 势力窗口（M4 任务 17；Alt + L，960×640）：爵位与贡献（两个账户、晋升进度、解锁、贡献流水）、势力商店、
  * 物资捐献（本站机库物品，周上限）、部门与势力声望、转投 / 退籍。收到 DataChanged faction 时刷新。
@@ -145,7 +164,7 @@ function RankTab({ v }: { v: FactionView }) {
           {(ledger?.entries ?? []).map((e) => (
             <tr key={e.id}>
               <td className="mono dim">{new Date(e.at).toLocaleString('zh-CN')}</td>
-              <td>{e.source}</td>
+              <td>{contribSourceLabel(e.source)}</td>
               <td className="mono">{e.deltaCumulative ? `累计 ${e.deltaCumulative > 0 ? '+' : ''}${fmt(e.deltaCumulative)}` : ''}</td>
               <td className="mono">{`可用 ${e.deltaAvailable > 0 ? '+' : ''}${fmt(e.deltaAvailable)}`}</td>
             </tr>

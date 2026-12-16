@@ -126,7 +126,7 @@ export function DeployDialog(props: { item: ItemView; onClose: () => void }) {
           <>
             <div>{done ? `「${done.name}」部署中` : '已开始部署'}</div>
             {timer && (
-              <div style={{ position: 'relative', height: 16, background: '#2a313b', borderRadius: 2 }}>
+              <div style={{ position: 'relative', height: 16, background: 'rgba(10, 18, 28, 0.85)', border: '1px solid var(--border-subtle)', borderRadius: 2 }}>
                 <div style={{ width: `${timer.frac * 100}%`, height: '100%', background: 'var(--warn)', borderRadius: 2 }} />
                 <span className="mono" style={{ position: 'absolute', inset: 0, textAlign: 'center', fontSize: 11, lineHeight: '16px' }}>
                   剩余 {fmtDuration(timer.remainingS)}

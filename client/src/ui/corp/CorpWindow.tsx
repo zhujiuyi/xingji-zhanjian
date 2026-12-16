@@ -377,7 +377,7 @@ function Directory({ v, reload }: { v: MyCorpView; reload: () => void }) {
           <h4>创建军团（勋士以上、停靠在 NPC 空间站，创建费 {fmt(pack.corp.createFee)} 币）</h4>
           <div className="row">
             <input placeholder="全称（2～16 字）" value={name} onChange={(e) => setName(e.target.value)} />
-            <input placeholder="简称（2～5 个字符）" value={ticker} onChange={(e) => setTicker(e.target.value)} style={{ width: 120 }} />
+            <input placeholder="简称（2～5 个字符）" value={ticker} onChange={(e) => setTicker(e.target.value)} style={{ width: 176 }} />
             <button className="primary" disabled={!name.trim() || !ticker.trim()} onClick={() => void run(MsgType.CorpCreate, { name, ticker }, reload, '军团已创建')}>
               创建
             </button>

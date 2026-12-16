@@ -119,6 +119,18 @@ button.btn-gold:hover:not(:disabled) {
   background: linear-gradient(180deg, rgba(202, 130, 28, 0.92) 0%, rgba(132, 78, 16, 0.95) 100%);
   box-shadow: inset 0 1px 0 rgba(255, 238, 196, 0.6), 0 0 24px rgba(240, 168, 48, 0.42);
 }
+button.danger {
+  border-color: rgba(255, 77, 90, 0.56);
+  color: #ff98a0;
+  background: linear-gradient(180deg, rgba(118, 26, 36, 0.55) 0%, rgba(70, 15, 22, 0.76) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 160, 170, 0.16);
+}
+button.danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  color: #ffe3e6;
+  background: linear-gradient(180deg, rgba(156, 32, 46, 0.78) 0%, rgba(96, 18, 28, 0.88) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 190, 196, 0.28), 0 0 14px rgba(255, 77, 90, 0.25);
+}
 
 input, select, textarea {
   font: inherit;
@@ -311,24 +323,31 @@ table.grid th {
   color: var(--text2);
   font-weight: 500;
   text-align: left;
-  padding: 0 7px;
-  height: 25px;
+  vertical-align: middle;
+  padding: 0 8px;
+  height: 26px;
   border-bottom: 1px solid var(--border);
   letter-spacing: 0.03em;
 }
 table.grid td {
-  padding: 0 7px;
-  height: 24px;
+  padding: 0 8px;
+  height: 26px;
+  vertical-align: middle;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   border-bottom: 1px solid rgba(94, 136, 174, 0.08);
 }
+table.grid th.num, table.grid td.num {
+  text-align: right;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
 table.grid tr.sel td { background: rgba(79, 209, 255, 0.16); color: #ffffff; }
 table.grid tr:hover td { background: rgba(79, 209, 255, 0.08); }
 table.grid tr.vpad td { background: none; border-bottom: none; }
-.tabs { display: flex; gap: 3px; padding: 5px 6px; border-bottom: 1px solid var(--border-subtle); }
-.tabs button { height: 24px; font-size: 12px; padding: 0 10px; }
+.tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--border-subtle); background: rgba(7, 13, 22, 0.56); }
+.tabs button { height: 26px; font-size: 12px; padding: 0 11px; }
 
 /* ============================================================================
  * 登录与创建角色终端（深空赛博星门控制台）
@@ -647,13 +666,12 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
   width: 312px;
   max-height: calc(100vh - 20px);
   overflow-y: auto;
-  background: rgba(8, 13, 22, 0.96);
-  backdrop-filter: blur(16px);
+  background: #080e18;
   border: 1px solid var(--border-strong);
   border-top: 2px solid var(--accent);
-  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.88);
   padding: 12px;
-  z-index: 40;
+  z-index: 120;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1483,7 +1501,7 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
 }
 /* EVE 选中项战术图标栏 */
 .selitem { padding: 8px 10px; display: flex; flex-direction: column; gap: 7px; }
-.sel-empty { padding: 14px 10px; color: var(--text3); font-size: 12px; text-align: center; }
+.sel-empty { padding: 14px 10px; color: var(--text2); font-size: 12px; text-align: center; }
 .sel-head { display: flex; align-items: baseline; gap: 7px; }
 .sel-name {
   font-size: 13px;
@@ -1829,15 +1847,16 @@ table.grid tr.vpad td { background: none; border-bottom: none; }
 .neocom-drawer > .neocom-drawer-item { flex-shrink: 0; padding: 8px; gap: 9px; }
 .ui-root.reduced-motion .pilot-flyout, .ui-root.reduced-motion .station-hp-fill { transition: none; }
 
-.hud { display: grid; grid-template-columns: 1fr auto 1fr; width: calc(100% - 116px); --module-diameter: clamp(30px, 3.05vw, 46px); }
+.hud { display: grid; grid-template-columns: 1fr auto 1fr; width: calc(100% - 116px); --module-diameter: clamp(38px, 3.4vw, 48px); }
 .hud-left-wing { grid-column: 1; grid-row: 1; justify-self: end; }
 .hud-center-cluster { grid-column: 2; grid-row: 1; }
 .hud-right-wing { grid-column: 3; grid-row: 1; justify-self: start; gap: 13px; }
-.hud .rack { gap: clamp(3px, 0.38vw, 7px); align-items: center; }
-.hud .mod, .rack-port { width: var(--module-diameter); height: var(--module-diameter); flex: none; border-radius: 50%; }
-.hud .mod > svg { inset: -3%; width: 106%; height: 106%; z-index: 1; }
-.hud .mod .inv-icon { width: 82% !important; height: 82% !important; pointer-events: none; border-radius: 50%; box-shadow: none; }
-.hud .mod .tech-mark { display: none; }
+.hud .rack { gap: clamp(4px, 0.45vw, 8px); align-items: center; }
+.hud .mod, .rack-port { width: var(--module-diameter); height: var(--module-diameter); flex: none; border-radius: 50%; padding: 0; }
+.hud .mod > svg { inset: -3%; width: 106%; height: 106%; z-index: 2; }
+.hud .mod .inv-icon { width: 92% !important; height: 92% !important; pointer-events: none; border-radius: 50%; box-shadow: none !important; background: transparent !important; }
+.hud .mod .inv-icon .module-glyph { width: 96%; height: 96%; inset: 2%; }
+.hud .mod .tech-mark, .hud .mod .tech-ticks { display: none; }
 .hud .mod .key, .hud .mod sup { z-index: 2; }
 .hud .mod.passive { border-color: #547b8a; background: #0c1c28; }
 .hud .mod.overloaded { background: radial-gradient(circle, #0e1e2b 42%, #d35236); border-color: #ff8646; box-shadow: 0 0 12px #da5f3485, inset 0 0 7px #fe9535; }
